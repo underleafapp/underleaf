@@ -30,6 +30,7 @@ export interface ImageBlockData {
   file: File | null
   preview: string
   caption: string
+  width: string
 }
 
 export interface ProblemBlockData {

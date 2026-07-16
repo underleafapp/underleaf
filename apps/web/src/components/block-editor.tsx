@@ -10,6 +10,7 @@ import {
   Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem,
 } from "@/components/ui/select"
 import { Button } from "@/components/ui/button"
+import { Slider } from "@/components/ui/slider"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
@@ -207,6 +208,12 @@ function ImageEditor({ block, onUpdate }: BlockEditorProps) {
             </div>
           </FieldContent>
         </Field>
+        <Field><FieldLabel>Width</FieldLabel><FieldContent>
+          <Slider
+            value={parseInt(d.width)}
+            onValueChange={(v: number) => onUpdate(block.id, { width: `${v}%` })}
+          />
+        </FieldContent></Field>
         <Field><FieldLabel>Caption (optional)</FieldLabel><FieldContent><Input value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="e.g. Screenshot of program output" /></FieldContent></Field>
       </FieldGroup>
     </div>

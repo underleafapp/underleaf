@@ -1,12 +1,14 @@
 import { Loader2, FileText, AlertCircle } from "lucide-react"
+import { Button } from "@/components/ui/button"
 
 interface PdfPreviewProps {
   pdfUrl: string | null | undefined
   isCompiling: boolean
   error: string | null | undefined
+  onCompile?: () => void
 }
 
-export function PdfPreview({ pdfUrl, isCompiling, error }: PdfPreviewProps) {
+export function PdfPreview({ pdfUrl, isCompiling, error, onCompile }: PdfPreviewProps) {
   if (isCompiling) {
     return (
       <div className="flex-1 flex items-center justify-center bg-muted/20">
@@ -44,7 +46,11 @@ export function PdfPreview({ pdfUrl, isCompiling, error }: PdfPreviewProps) {
     <div className="flex-1 flex items-center justify-center bg-muted/20">
       <div className="flex flex-col items-center gap-3 text-muted-foreground">
         <FileText className="size-10" />
-        <p className="text-sm">Click &quot;Generate PDF&quot; to preview</p>
+        <p className="text-sm text-center">Click to preview your PDF</p>
+        <Button variant="outline" onClick={onCompile} disabled={isCompiling} className="font-medium">
+          {isCompiling ? <Loader2 className="size-4 animate-spin" /> : <FileText className="size-4" />}
+          {isCompiling ? "Compiling..." : "Generate PDF"}
+        </Button>
       </div>
     </div>
   )

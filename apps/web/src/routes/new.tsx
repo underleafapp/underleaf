@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { useState, useCallback } from "react"
+import { useDraft } from "@/lib/use-draft"
 import {
   DndContext,
   closestCenter,
@@ -14,7 +15,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Plus, Loader2, Settings2, Download, Sun, Moon, Monitor } from "lucide-react"
+import { Plus, Loader2, Settings2, Download, Sun, Moon, Monitor, ChevronDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
@@ -30,45 +31,26 @@ import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/lib/theme-provider"
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu"
 import type { Block, BlockType } from "@/types/block"
 import { SortableBlock } from "@/components/sortable-block"
 import { BlockEditor } from "@/components/block-editor"
 import { PdfPreview } from "@/components/pdf-preview"
 import { useCompile } from "@/lib/use-compile"
-import { defaultPdfOptions, type PdfOptions } from "@/lib/api"
 import { toast } from "sonner"
 
 export const Route = createFileRoute("/new")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    draft: typeof search.draft === "string" ? search.draft : (undefined as string | undefined),
+  }),
   component: NewAssignment,
 })
-
-const defaultBlocks: Block[] = [
-  {
-    id: "1",
-    type: "cover",
-    data: { title: "", author: "", subject: "", date: new Date().toISOString().split("T")[0], college: "", registrationNumber: "" },
-  },
-  {
-    id: "2",
-    type: "section",
-    data: { heading: "Problem Statement", content: "" },
-  },
-  {
-    id: "3",
-    type: "code",
-    data: { language: "python", code: "", caption: "" },
-  },
-  {
-    id: "4",
-    type: "section",
-    data: { heading: "Output", content: "" },
-  },
-  {
-    id: "5",
-    type: "problem",
-    data: { number: 1, question: "", solution: "" },
-  },
-]
 
 function getDefaultData(type: BlockType): Block["data"] {
   switch (type) {
@@ -79,7 +61,7 @@ function getDefaultData(type: BlockType): Block["data"] {
     case "code":
       return { language: "python", code: "", caption: "" }
     case "image":
-      return { file: null, preview: "", caption: "" }
+      return { file: null, preview: "", caption: "", width: "100%" }
     case "problem":
       return { number: 1, question: "", solution: "" }
     case "table":
@@ -88,12 +70,10 @@ function getDefaultData(type: BlockType): Block["data"] {
 }
 
 function NewAssignment() {
-  const [blocks, setBlocks] = useState<Block[]>(defaultBlocks)
-  const [selectedId, setSelectedId] = useState<string>(blocks[0]?.id)
-  const [title, setTitle] = useState("Untitled Assignment")
+  const { draft: requestedDraftId } = Route.useSearch()
+  const { isLoaded, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, recentDrafts, switchDraft, createNewDraft } = useDraft(requestedDraftId)
   const [pdfUrl, setPdfUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [pdfOptions, setPdfOptions] = useState<PdfOptions>(defaultPdfOptions)
 
   const compile = useCompile()
 
@@ -122,9 +102,9 @@ function NewAssignment() {
   }, [])
 
   const removeBlock = useCallback((id: string) => {
+    setSelectedId((prev) => prev === id ? null : prev)
     setBlocks((prev) => prev.filter((b) => b.id !== id))
-    setSelectedId((prev) => (prev === id ? blocks[0]?.id ?? "" : prev))
-  }, [blocks])
+  }, [])
 
   const addBlock = useCallback((type: BlockType) => {
     const id = crypto.randomUUID()
@@ -185,7 +165,15 @@ function NewAssignment() {
     )
   }
 
-  const selected = blocks.find((b) => b.id === selectedId)
+  const selected = isLoaded ? blocks.find((b) => b.id === selectedId) : null
+
+  if (!isLoaded) {
+    return (
+      <div className="flex h-screen items-center justify-center">
+        <p className="text-sm text-muted-foreground">Loading...</p>
+      </div>
+    )
+  }
 
   return (
     <div className="flex h-screen">
@@ -224,11 +212,30 @@ function NewAssignment() {
 
       <main className="flex-1 flex flex-col">
         <header className="p-4 border-b flex items-center justify-between gap-4 min-h-[68px]">
-          <Input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            className="text-lg font-semibold border-none bg-transparent h-auto p-0 shadow-none focus-visible:ring-0"
-          />
+          <div className="flex items-center gap-1 min-w-0">
+            <Input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="text-lg font-semibold border-none bg-transparent h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
+            />
+            <DropdownMenu>
+              <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
+                <ChevronDown className="size-4 text-muted-foreground" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {recentDrafts.map((d) => (
+                  <DropdownMenuItem key={d.id} onClick={() => switchDraft(d.id)}>
+                    <span className="truncate max-w-[200px]">{d.title}</span>
+                    <span className="ml-auto text-xs text-muted-foreground shrink-0">{d.blockCount}</span>
+                  </DropdownMenuItem>
+                ))}
+                {recentDrafts.length > 0 && <DropdownMenuSeparator />}
+                <DropdownMenuItem onClick={createNewDraft}>
+                  New draft
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <Sheet>
@@ -303,6 +310,37 @@ function NewAssignment() {
                       />
                     </button>
                   </div>
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="figure-labels">Figure Labels</Label>
+                    <button
+                      id="figure-labels"
+                      role="switch"
+                      aria-checked={pdfOptions.figureLabels}
+                      onClick={() => setPdfOptions((p) => ({ ...p, figureLabels: !p.figureLabels }))}
+                      className={cn(
+                        "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                        pdfOptions.figureLabels ? "bg-primary" : "bg-input"
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                          pdfOptions.figureLabels ? "translate-x-4" : "translate-x-0"
+                        )}
+                      />
+                    </button>
+                  </div>
+                  {pdfOptions.figureLabels && (
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="figure-prefix">Label Prefix</Label>
+                      <Input
+                        id="figure-prefix"
+                        value={pdfOptions.figureLabelPrefix}
+                        onChange={(e) => setPdfOptions((p) => ({ ...p, figureLabelPrefix: e.target.value }))}
+                        className="w-24 text-xs"
+                      />
+                    </div>
+                  )}
                   <Separator />
                   <div className="flex items-center justify-between">
                     <Label htmlFor="page-offset">Page Number Offset</Label>
@@ -318,7 +356,7 @@ function NewAssignment() {
                 </div>
               </SheetContent>
             </Sheet>
-            <Button onClick={handleCompile} disabled={compile.isPending}>
+            <Button onClick={handleCompile} disabled={compile.isPending} className="font-medium">
               {compile.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
               {compile.isPending ? "Compiling..." : "Compile"}
             </Button>
@@ -348,6 +386,7 @@ function NewAssignment() {
           pdfUrl={pdfUrl}
           isCompiling={compile.isPending}
           error={error}
+          onCompile={handleCompile}
         />
       </aside>
 

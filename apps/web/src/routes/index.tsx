@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { useState, useCallback } from "react"
+import { useState, useEffect, useCallback } from "react"
+import { loadDraftMetas, deleteDraft, type DraftMeta } from "@/lib/draft-storage"
 import { ArrowRight, ArrowUpRight, GripVertical } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -173,6 +174,18 @@ function PdfPreview({ items }: { items: string[] }) {
 
 function Home() {
   const [items, setItems] = useState(defaultItems.map((i) => i.id))
+  const [drafts, setDrafts] = useState<DraftMeta[]>([])
+
+  useEffect(() => {
+    loadDraftMetas().then(setDrafts)
+  }, [])
+
+  const handleDeleteDraft = useCallback(async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation()
+    e.preventDefault()
+    await deleteDraft(id)
+    setDrafts((prev) => prev.filter((d) => d.id !== id))
+  }, [])
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -199,6 +212,7 @@ function Home() {
         <span className="text-sm font-medium tracking-tight">talex</span>
         <Link
           to="/new"
+          search={{ draft: undefined }}
           className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
         >
           New assignment
@@ -223,7 +237,7 @@ function Home() {
           </p>
 
           <div className="pt-2">
-            <Link to="/new">
+            <Link to="/new" search={{ draft: undefined }}>
               <Button size="lg" className="h-10 px-5 text-sm rounded-xl">
                 Create your first assignment
                 <ArrowRight data-icon="inline-end" />
@@ -292,6 +306,41 @@ function Home() {
             </div>
           </div>
         </div>
+        {drafts.length > 0 && (
+          <div className="w-full max-w-lg mx-auto mt-20">
+            <div className="relative mb-6">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t" />
+              </div>
+              <div className="relative flex justify-center">
+                <span className="bg-background px-4 text-xs text-foreground/60 tracking-widest uppercase font-pixel">Recent drafts</span>
+              </div>
+            </div>
+            <div className="space-y-2">
+              {drafts.slice(0, 5).map((d) => (
+                <Link
+                  key={d.id}
+                  to="/new"
+                  search={{ draft: d.id }}
+                  className="flex items-center justify-between p-3 rounded-lg border hover:bg-muted/50 transition-colors group"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium truncate">{d.title}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {d.blockCount} block{d.blockCount !== 1 ? "s" : ""} &middot; {new Date(d.updatedAt).toLocaleDateString()}
+                    </p>
+                  </div>
+                  <button
+                    onClick={(e) => handleDeleteDraft(d.id, e)}
+                    className="text-xs text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity shrink-0 ml-2"
+                  >
+                    Delete
+                  </button>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
       </main>
 
       <footer className="relative z-10 w-full max-w-5xl px-6 py-8 mx-auto border-t">

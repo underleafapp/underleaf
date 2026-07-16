@@ -14,6 +14,8 @@ export interface PdfOptions {
   headerFooter: boolean
   pageNumberOffset: number
   syntaxHighlighting: boolean
+  figureLabels: boolean
+  figureLabelPrefix: string
 }
 
 const defaultOptions: PdfOptions = {
@@ -21,6 +23,8 @@ const defaultOptions: PdfOptions = {
   headerFooter: true,
   pageNumberOffset: 0,
   syntaxHighlighting: true,
+  figureLabels: true,
+  figureLabelPrefix: "Figure",
 }
 
 function renderCover(data: any): string {
@@ -53,19 +57,24 @@ function renderCode(data: any): string {
   const lang = language || "text"
   let result = `\`\`\`${lang}\n${code}\n\`\`\``
   if (caption) {
-    result += `\n*${escapeTypst(caption)}*`
+    result += `\n#align(center)[#text(size: 9pt, fill: luma(80))[${escapeTypst(caption)}]]`
   }
   return result
 }
 
-function renderImage(data: any): string {
-  const { _imageId, _ext, caption } = data
+function renderImage(data: any, opts?: PdfOptions): string {
+  const { _imageId, _ext, caption, width } = data
   if (!_imageId) return ""
   const path = `/images/${_imageId}.${_ext || "png"}`
+  const imgWidth = width || "100%"
   if (caption) {
-    return `#figure(\n  image("${path}", width: 100%),\n  caption: [${escapeTypst(caption)}],\n)`
+    if (opts?.figureLabels !== false) {
+      const prefix = opts?.figureLabelPrefix || "Figure"
+      return `#figure(\n  image("${path}", width: ${imgWidth}),\n  caption: [${escapeTypst(caption)}],\n  supplement: [${escapeTypst(prefix)}],\n)`
+    }
+    return `#figure(\n  image("${path}", width: ${imgWidth}),\n  caption: [${escapeTypst(caption)}],\n  supplement: none,\n  numbering: none,\n)`
   }
-  return `#image("${path}", width: 100%)`
+  return `#image("${path}", width: ${imgWidth})`
 }
 
 function renderProblem(data: any): string {
@@ -73,7 +82,7 @@ function renderProblem(data: any): string {
   return `== Problem ${number}\n\n*Question:* ${renderMarkdown(question)}\n\n*Solution:* ${renderMarkdown(solution)}`
 }
 
-function renderTable(data: any): string {
+function renderTable(data: any, opts?: PdfOptions): string {
   const { caption, headers, rows, showHeader } = data
   const cols = Math.max(headers?.length || 1, 1)
   const colSpec = Array.from({ length: cols }, () => "auto").join(", ")
@@ -91,12 +100,13 @@ function renderTable(data: any): string {
   }
 
   if (caption) {
-    return `#figure(\n  table(\n    columns: (${colSpec}),\n    ${cells.join(",\n    ")},\n  ),\n  caption: [${escapeTypst(caption)}],\n)`
+    const figureOpts = opts?.figureLabels !== false ? "" : ",\n  supplement: none,\n  numbering: none"
+    return `#figure(\n  table(\n    columns: (${colSpec}),\n    ${cells.join(",\n    ")},\n  ),\n  caption: [${escapeTypst(caption)}]${figureOpts},\n)`
   }
   return `#table(\n  columns: (${colSpec}),\n  ${cells.join(",\n  ")},\n)`
 }
 
-const renderers: Record<string, (data: any) => string> = {
+const renderers: Record<string, (data: any, opts?: PdfOptions) => string> = {
   cover: renderCover,
   section: renderSection,
   code: renderCode,
@@ -162,7 +172,7 @@ export function renderTemplate(
   for (const block of blocks) {
     const render = renderers[block.type]
     if (!render) continue
-    parts.push(render(block.data))
+    parts.push(render(block.data, opts))
   }
 
   return parts.join("\n\n")

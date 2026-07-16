@@ -9,12 +9,14 @@ export const defaultPdfOptions: PdfOptions = {
   headerFooter: true,
   pageNumberOffset: 0,
   syntaxHighlighting: true,
+  figureLabels: true,
+  figureLabelPrefix: "Figure",
 }
 
 function sanitizeData(block: Block): Record<string, unknown> {
   const { file, preview, ...rest } = block.data as any
   if (block.type === "image") {
-    return { ...rest, caption: rest.caption || "" }
+    return { ...rest, caption: rest.caption || "", width: rest.width || "100%" }
   }
   return rest
 }
