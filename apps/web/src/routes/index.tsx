@@ -25,13 +25,13 @@ export const Route = createFileRoute("/")({
 })
 
 const defaultItems = [
-  { id: "cover", label: "Cover", color: "bg-foreground/10", pdfH: 56 },
-  { id: "section", label: "Section", color: "bg-foreground/12", pdfH: 40 },
-  { id: "screenshot", label: "Image", color: "bg-foreground/8", pdfH: 32 },
-  { id: "code", label: "Code Block", color: "bg-foreground/15", pdfH: 44 },
+  { id: "cover", label: "Cover" },
+  { id: "section", label: "Section" },
+  { id: "screenshot", label: "Image" },
+  { id: "code", label: "Code Block" },
 ]
 
-function DraggableBlock({ id, color, label }: { id: string; color: string; label: string }) {
+function DraggableBlock({ id, label }: { id: string; label: string }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
 
   const style = {
@@ -51,15 +51,14 @@ function DraggableBlock({ id, color, label }: { id: string; color: string; label
       <button {...attributes} {...listeners} className="touch-none cursor-grab active:cursor-grabbing shrink-0">
         <GripVertical className="size-4 text-muted-foreground/30 hover:text-muted-foreground/60 transition-colors" />
       </button>
-      <div className={cn("h-8 flex-1 rounded-md", color)} />
-      <span className="text-xs text-muted-foreground/60 min-w-[5.5rem]">{label}</span>
+      <span className="text-xs font-medium">{label}</span>
     </div>
   )
 }
 
 function SvgDoc() {
   return (
-    <svg viewBox="0 0 96 96" fill="none" className="w-24 h-24 text-foreground/80">
+    <svg viewBox="0 0 96 96" fill="none" className="w-24 h-24 sm:w-32 sm:h-32 text-foreground/80">
       <rect x="8" y="6" width="72" height="68" rx="5" stroke="currentColor" strokeWidth="1" className="text-border" fill="url(#d1)" />
       <rect x="4" y="2" width="72" height="68" rx="5" stroke="currentColor" strokeWidth="1" className="text-border" fill="url(#d2)" />
       <rect y="0" width="72" height="68" rx="5" stroke="currentColor" strokeWidth="1" className="text-border fill-foreground/8" />
@@ -78,7 +77,7 @@ function SvgDoc() {
 
 function SvgArrange() {
   return (
-    <svg viewBox="0 0 96 96" fill="none" className="w-24 h-24 text-foreground/80">
+    <svg viewBox="0 0 96 96" fill="none" className="w-24 h-24 sm:w-32 sm:h-32 text-foreground/80">
       <rect x="8" y="6" width="40" height="5" rx="2.5" className="fill-foreground/55" />
       <rect x="8" y="18" width="28" height="3" rx="1.5" className="fill-foreground/35" />
       <rect x="8" y="28" width="40" height="18" rx="3" className="fill-foreground/20" />
@@ -94,7 +93,7 @@ function SvgArrange() {
 
 function SvgPdf() {
   return (
-    <svg viewBox="0 0 96 96" fill="none" className="w-24 h-24 text-foreground/80">
+    <svg viewBox="0 0 96 96" fill="none" className="w-24 h-24 sm:w-32 sm:h-32 text-foreground/80">
       <rect x="6" y="4" width="64" height="52" rx="5" stroke="currentColor" strokeWidth="1" className="text-border" fill="url(#pdf)" />
       <rect x="16" y="16" width="18" height="3" rx="1.5" className="fill-foreground/55" />
       <rect x="16" y="24" width="36" height="3" rx="1.5" className="fill-foreground/30" />
@@ -111,51 +110,56 @@ function SvgPdf() {
 }
 
 function PdfPreview({ items }: { items: string[] }) {
-  const blockStyles: Record<string, { h: number; label: string; fill: string }> = {
-    cover: { h: 56, label: "Cover", fill: "rgba(0,0,0,0.10)" },
-    section: { h: 40, label: "Section", fill: "rgba(0,0,0,0.12)" },
-    screenshot: { h: 32, label: "Image", fill: "rgba(0,0,0,0.06)" },
-    code: { h: 44, label: "Code Block", fill: "rgba(0,0,0,0.15)" },
+  const heights: Record<string, number> = {
+    cover: 48,
+    section: 28,
+    screenshot: 20,
+    code: 30,
   }
 
-  let y = 16
-  const gap = 8
+  let cy = 18
 
   return (
     <svg viewBox="0 0 200 260" fill="none" className="w-full h-auto text-foreground/80" preserveAspectRatio="xMidYMid meet">
       <rect x="4" y="0" width="192" height="258" rx="6" stroke="currentColor" strokeWidth="1" className="text-border" fill="url(#pg)" />
       <rect x="14" y="10" width="172" height="238" rx="4" fill="white" />
       {items.map((id) => {
-        const s = blockStyles[id] || blockStyles.cover
-        const h = s.h
-        const thisY = y
-        y += h + gap
+        const y = cy
+        const h = heights[id] || 28
+        cy += h + 8
         return (
           <g key={id}>
-            <rect x="22" y={thisY} width="156" height={h} rx="3" fill={s.fill} />
-            <text x="30" y={thisY + 14} fill="rgba(0,0,0,0.35)" fontSize="6" fontFamily="Geist Variable, sans-serif">{s.label}</text>
             {id === "cover" && (
               <>
-                <rect x="30" y={thisY + 22} width="60" height="3" rx="1.5" fill="rgba(0,0,0,0.12)" />
-                <rect x="30" y={thisY + 29} width="40" height="2" rx="1" fill="rgba(0,0,0,0.08)" />
-                <rect x="30" y={thisY + 35} width="50" height="2" rx="1" fill="rgba(0,0,0,0.06)" />
+                <rect x="22" y={y} width="80" height="5" rx="2" fill="rgba(0,0,0,0.25)" />
+                <rect x="22" y={y + 11} width="50" height="3" rx="1.5" fill="rgba(0,0,0,0.12)" />
+                <rect x="22" y={y + 19} width="120" height="3" rx="1.5" fill="rgba(0,0,0,0.08)" />
+                <rect x="22" y={y + 27} width="90" height="3" rx="1.5" fill="rgba(0,0,0,0.06)" />
+                <rect x="22" y={y + 35} width="60" height="2" rx="1" fill="rgba(0,0,0,0.04)" />
               </>
             )}
             {id === "section" && (
               <>
-                <rect x="30" y={thisY + 22} width="100" height="3" rx="1.5" fill="rgba(0,0,0,0.10)" />
-                <rect x="30" y={thisY + 28} width="80" height="2" rx="1" fill="rgba(0,0,0,0.06)" />
+                <rect x="22" y={y} width="100" height="4" rx="2" fill="rgba(0,0,0,0.18)" />
+                <rect x="22" y={y + 9} width="140" height="2" rx="1" fill="rgba(0,0,0,0.08)" />
+                <rect x="22" y={y + 14} width="120" height="2" rx="1" fill="rgba(0,0,0,0.06)" />
+                <rect x="22" y={y + 19} width="130" height="2" rx="1" fill="rgba(0,0,0,0.05)" />
+              </>
+            )}
+            {id === "screenshot" && (
+              <>
+                <rect x="22" y={y} width="140" height="6" rx="1" fill="rgba(0,0,0,0.10)" />
+                <rect x="22" y={y + 11} width="50" height="2" rx="1" fill="rgba(0,0,0,0.06)" />
               </>
             )}
             {id === "code" && (
               <>
-                <rect x="30" y={thisY + 22} width="130" height="3" rx="1.5" fill="rgba(0,0,0,0.15)" />
-                <rect x="30" y={thisY + 28} width="120" height="2" rx="1" fill="rgba(0,0,0,0.08)" />
-                <rect x="30" y={thisY + 33} width="110" height="2" rx="1" fill="rgba(0,0,0,0.06)" />
+                <rect x="22" y={y} width="140" height="3" rx="1.5" fill="rgba(0,0,0,0.18)" />
+                <rect x="22" y={y + 7} width="130" height="2" rx="1" fill="rgba(0,0,0,0.10)" />
+                <rect x="22" y={y + 12} width="120" height="2" rx="1" fill="rgba(0,0,0,0.08)" />
+                <rect x="22" y={y + 17} width="135" height="2" rx="1" fill="rgba(0,0,0,0.06)" />
+                <rect x="22" y={y + 22} width="100" height="2" rx="1" fill="rgba(0,0,0,0.05)" />
               </>
-            )}
-            {id === "screenshot" && (
-              <rect x="30" y={thisY + 22} width="60" height="5" rx="1" fill="rgba(0,0,0,0.08)" />
             )}
           </g>
         )
@@ -195,22 +199,22 @@ function Home() {
         <span className="text-sm font-medium tracking-tight">talex</span>
         <Link
           to="/new"
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+          className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
         >
           New assignment
           <ArrowUpRight className="size-3.5" />
         </Link>
       </nav>
 
-      <main className="relative z-10 flex flex-col items-center w-full max-w-5xl px-6 pt-16 pb-20 mx-auto">
-        <div className="flex flex-col items-center max-w-2xl mx-auto text-center space-y-6">
+      <main className="relative z-10 flex flex-col items-center w-full max-w-5xl px-6 pb-20 mx-auto">
+        <div className="flex flex-col items-center max-w-2xl mx-auto text-center space-y-6 mt-12 sm:mt-20">
           <h1 className="font-pixel text-4xl leading-snug tracking-normal sm:text-5xl sm:leading-snug text-foreground">
             Turn your work into
             <br />
             beautiful PDFs
           </h1>
 
-          <p className="text-xs sm:text-sm text-muted-foreground/70 max-w-sm leading-relaxed">
+          <p className="text-xs sm:text-sm text-foreground/60 max-w-sm leading-relaxed">
             Add screenshots, code, and notes.
             <br />
             Arrange them on a visual canvas.
@@ -232,15 +236,15 @@ function Home() {
           <div className="grid grid-cols-[1fr_auto] gap-4 items-stretch">
             <div className="rounded-2xl border bg-card text-card-foreground shadow-xs p-4">
               <div className="flex items-center gap-2 pb-3 mb-3 border-b">
-                <span className="text-[0.6rem] tracking-widest text-muted-foreground/50 uppercase font-medium">Canvas</span>
-                <span className="ml-auto text-[0.55rem] text-muted-foreground/40">{items.length} blocks</span>
+                <span className="text-[0.6rem] tracking-widest text-foreground/50 uppercase font-medium">Canvas</span>
+                <span className="ml-auto text-[0.55rem] text-foreground/50">{items.length} blocks</span>
               </div>
               <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
                 <SortableContext items={items} strategy={verticalListSortingStrategy}>
                   <div className="space-y-2">
                     {items.map((id) => {
                       const item = defaultItems.find((i) => i.id === id)!
-                      return <DraggableBlock key={id} id={id} color={item.color} label={item.label} />
+                      return <DraggableBlock key={id} id={id} label={item.label} />
                     })}
                   </div>
                 </SortableContext>
@@ -248,7 +252,7 @@ function Home() {
             </div>
             <div className="rounded-2xl border bg-card text-card-foreground shadow-xs p-4 w-44 flex flex-col">
               <div className="flex items-center gap-2 pb-3 mb-3 border-b">
-                <span className="text-[0.6rem] tracking-widest text-muted-foreground/50 uppercase font-medium">Preview</span>
+                <span className="text-[0.6rem] tracking-widest text-foreground/50 uppercase font-medium">Preview</span>
               </div>
               <div className="flex-1 flex items-center">
                 <PdfPreview items={items} />
@@ -257,32 +261,43 @@ function Home() {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-8 w-full max-w-sm mx-auto mt-4">
-          <div className="flex flex-col items-center gap-3">
-            <div className="flex items-center justify-center text-foreground/60">
-              <SvgDoc />
+        <div className="w-full max-w-lg mx-auto mt-20">
+          <div className="relative mb-10">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t" />
             </div>
-            <span className="font-pixel text-[0.55rem] text-muted-foreground/70 tracking-wider uppercase">Add blocks</span>
+            <div className="relative flex justify-center">
+              <span className="bg-background px-4 text-xs text-foreground/60 tracking-widest uppercase font-pixel">How it works</span>
+            </div>
           </div>
-          <div className="flex flex-col items-center gap-3">
-            <div className="flex items-center justify-center text-foreground/60">
-              <SvgArrange />
+
+          <div className="grid grid-cols-3 gap-10 w-full">
+            <div className="flex flex-col items-center gap-4">
+              <div className="flex items-center justify-center text-foreground/60">
+                <SvgDoc />
+              </div>
+              <span className="font-pixel text-xs text-foreground/60 tracking-wider uppercase">Add blocks</span>
             </div>
-            <span className="font-pixel text-[0.55rem] text-muted-foreground/70 tracking-wider uppercase">Arrange</span>
-          </div>
-          <div className="flex flex-col items-center gap-3">
-            <div className="flex items-center justify-center text-foreground/60">
-              <SvgPdf />
+            <div className="flex flex-col items-center gap-4">
+              <div className="flex items-center justify-center text-foreground/60">
+                <SvgArrange />
+              </div>
+              <span className="font-pixel text-xs text-foreground/60 tracking-wider uppercase">Arrange</span>
             </div>
-            <span className="font-pixel text-[0.55rem] text-muted-foreground/70 tracking-wider uppercase">Export</span>
+            <div className="flex flex-col items-center gap-4">
+              <div className="flex items-center justify-center text-foreground/60">
+                <SvgPdf />
+              </div>
+              <span className="font-pixel text-xs text-foreground/60 tracking-wider uppercase">Export</span>
+            </div>
           </div>
         </div>
       </main>
 
       <footer className="relative z-10 w-full max-w-5xl px-6 py-8 mx-auto border-t">
         <div className="flex items-center justify-between">
-          <span className="text-xs text-muted-foreground/50 font-pixel">talex</span>
-          <span className="text-xs text-muted-foreground/50 font-pixel">Built with Typst</span>
+          <span className="text-xs text-foreground/60 font-pixel">talex</span>
+          <span className="text-xs text-foreground/60 font-pixel">Built with Typst</span>
         </div>
       </footer>
     </div>

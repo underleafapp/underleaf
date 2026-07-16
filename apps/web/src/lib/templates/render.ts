@@ -1,4 +1,4 @@
-import { renderMarkdown } from "./markdown.js"
+import { renderMarkdown } from "./markdown"
 
 function escapeTypst(text: string): string {
   return text
@@ -24,13 +24,14 @@ const defaultOptions: PdfOptions = {
 }
 
 function renderCover(data: any): string {
-  const { title, author, subject, date, college } = data
+  const { title, author, subject, college, registrationNumber } = data
   const lines: string[] = []
   lines.push(`#align(center + top, [`)
   lines.push(`  #v(3cm)`)
   lines.push(`  #text(size: 32pt, weight: "bold")[${escapeTypst(title || "Untitled")}]`)
   lines.push(`  #v(1cm)`)
   if (college) lines.push(`  ${escapeTypst(college)}`)
+  if (registrationNumber) lines.push(`  ${escapeTypst(registrationNumber)}`)
   lines.push(`  #v(1.5cm)`)
   if (subject) lines.push(`  ${escapeTypst(subject)}`)
   lines.push(`  #v(0.3cm)`)
@@ -143,7 +144,7 @@ function renderSyntaxHighlighting(enabled: boolean): string {
 }
 
 export function renderTemplate(
-  templateName: string,
+  _templateName: string,
   title: string,
   blocks: any[],
   options?: Partial<PdfOptions>

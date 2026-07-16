@@ -1,6 +1,8 @@
 import { useState } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
+import { format } from "date-fns"
+import { CalendarIcon } from "lucide-react"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -8,6 +10,8 @@ import {
   Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem,
 } from "@/components/ui/select"
 import { Button } from "@/components/ui/button"
+import { Calendar } from "@/components/ui/calendar"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
 import type { Block, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData } from "@/types/block"
 
@@ -35,14 +39,39 @@ export function BlockEditor({ block, onUpdate }: BlockEditorProps) {
 
 function CoverEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as CoverBlockData
+  const date = d.date ? new Date(d.date + "T00:00:00") : undefined
   return (
     <div className="max-w-xl">
       <FieldGroup>
         <Field><FieldLabel>Title</FieldLabel><FieldContent><Input value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Assignment title" /></FieldContent></Field>
         <Field><FieldLabel>Author</FieldLabel><FieldContent><Input value={d.author} onChange={(e) => onUpdate(block.id, { author: e.target.value })} placeholder="Your name" /></FieldContent></Field>
+        <Field><FieldLabel>Registration Number (optional)</FieldLabel><FieldContent><Input value={d.registrationNumber} onChange={(e) => onUpdate(block.id, { registrationNumber: e.target.value })} placeholder="e.g. 2021CSBXXXX" /></FieldContent></Field>
         <Field><FieldLabel>Subject</FieldLabel><FieldContent><Input value={d.subject} onChange={(e) => onUpdate(block.id, { subject: e.target.value })} placeholder="e.g. Data Structures" /></FieldContent></Field>
         <Field><FieldLabel>College</FieldLabel><FieldContent><Input value={d.college} onChange={(e) => onUpdate(block.id, { college: e.target.value })} placeholder="College name" /></FieldContent></Field>
-        <Field><FieldLabel>Date</FieldLabel><FieldContent><Input type="date" value={d.date} onChange={(e) => onUpdate(block.id, { date: e.target.value })} /></FieldContent></Field>
+        <Field><FieldLabel>Date</FieldLabel><FieldContent>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                variant="outline"
+                className={cn(
+                  "w-full justify-start text-left font-normal",
+                  !date && "text-muted-foreground"
+                )}
+              >
+                <CalendarIcon className="mr-2 size-4 shrink-0" />
+                {date ? format(date, "PPP") : <span>Pick a date</span>}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0">
+              <Calendar
+                mode="single"
+                selected={date}
+                onSelect={(d) => onUpdate(block.id, { date: d ? format(d, "yyyy-MM-dd") : "" })}
+                initialFocus
+              />
+            </PopoverContent>
+          </Popover>
+        </FieldContent></Field>
       </FieldGroup>
     </div>
   )
