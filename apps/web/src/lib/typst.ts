@@ -1,4 +1,5 @@
 import { $typst, TypstSnippet } from "@myriaddreamin/typst.ts/contrib/snippet"
+import { CompileFormatEnum } from "@myriaddreamin/typst.ts/compiler"
 
 const WASM_URL =
   "https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-ts-web-compiler@0.7.0/pkg/typst_ts_web_compiler_bg.wasm"
@@ -52,8 +53,29 @@ export function warmTypst(): void {
   isInteraction(() => init())
 }
 
-export async function compileToPdf(typstSource: string): Promise<Uint8Array> {
+export async function compileToPdf(
+  typstSource: string,
+  images?: Array<{ id: string; file: File }>
+): Promise<Uint8Array> {
   await init()
-  const result = await $typst.pdf({ mainContent: typstSource })
-  return result as Uint8Array
+  const compiler = await $typst.getCompiler()
+  await compiler.reset()
+
+  const destFile = `/tmp/${crypto.randomUUID()}.typ`
+  await compiler.addSource(destFile, typstSource)
+
+  if (images) {
+    for (const img of images) {
+      const buf = await img.file.arrayBuffer()
+      const ext = img.file.name.split(".").pop() || "png"
+      await compiler.mapShadow(`/images/${img.id}.${ext}`, new Uint8Array(buf))
+    }
+  }
+
+  const result = await compiler.compile({
+    mainFilePath: destFile,
+    format: CompileFormatEnum.pdf,
+    diagnostics: "none" as any,
+  })
+  return result.result as Uint8Array
 }

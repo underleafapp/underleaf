@@ -59,12 +59,13 @@ function renderCode(data: any): string {
 }
 
 function renderImage(data: any): string {
-  const { filename, caption } = data
-  if (!filename) return ""
+  const { _imageId, _ext, caption } = data
+  if (!_imageId) return ""
+  const path = `/images/${_imageId}.${_ext || "png"}`
   if (caption) {
-    return `#figure(\n  image("${filename}", width: 100%),\n  caption: [${escapeTypst(caption)}],\n)`
+    return `#figure(\n  image("${path}", width: 100%),\n  caption: [${escapeTypst(caption)}],\n)`
   }
-  return `#image("${filename}", width: 100%)`
+  return `#image("${path}", width: 100%)`
 }
 
 function renderProblem(data: any): string {
