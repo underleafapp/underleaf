@@ -1,17 +1,34 @@
-import { $typst } from "@myriaddreamin/typst.ts/contrib/snippet"
+import { $typst, TypstSnippet } from "@myriaddreamin/typst.ts/contrib/snippet"
 
 const WASM_URL =
   "https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-ts-web-compiler@0.7.0/pkg/typst_ts_web_compiler_bg.wasm"
 
+const LM_FONTS = [
+  "/fonts/lmroman10-regular.otf",
+  "/fonts/lmroman10-bold.otf",
+  "/fonts/lmroman10-italic.otf",
+  "/fonts/lmroman10-bolditalic.otf",
+  "/fonts/lmromancaps10-regular.otf",
+  "/fonts/lmromanslant10-regular.otf",
+  "/fonts/lmromandemi10-regular.otf",
+  "/fonts/lmromandunh10-regular.otf",
+]
+
 let ready: Promise<void> | null = null
+let initializing: Promise<void> | null = null
 
 function init(): Promise<void> {
   if (ready) return ready
-  $typst.setCompilerInitOptions({
-    getModule: () => WASM_URL,
-  })
-  ready = $typst.getCompiler() as Promise<unknown> as Promise<void>
-  return ready
+  if (initializing) return initializing
+  initializing = (async () => {
+    $typst.setCompilerInitOptions({
+      getModule: () => WASM_URL,
+    })
+    $typst.use(TypstSnippet.preloadFonts(LM_FONTS))
+    await $typst.getCompiler()
+    ready = Promise.resolve()
+  })()
+  return initializing
 }
 
 const isIdle = (cb: () => void) =>

@@ -193,7 +193,7 @@ function Home() {
   }, [])
 
   return (
-    <div className="relative flex flex-col items-center min-h-screen bg-background overflow-hidden">
+    <div className="force-light relative flex flex-col items-center min-h-screen bg-background overflow-hidden">
 
       <nav className="relative z-10 flex items-center justify-between w-full max-w-5xl px-6 py-5 mx-auto">
         <span className="text-sm font-medium tracking-tight">talex</span>

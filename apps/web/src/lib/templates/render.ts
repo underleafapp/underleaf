@@ -123,7 +123,7 @@ function renderPageSetup(title: string, opts: PdfOptions): string {
     settings.push(`  numbering: none,`)
   }
   settings.push(`)`)
-  settings.push(`#set text(font: "Libertinus Serif")`)
+  settings.push(`#set text(font: "Latin Modern Roman")`)
 
   if (opts.pageNumberOffset > 0 && opts.pageNumbers) {
     settings.push(`#counter(page).update(${opts.pageNumberOffset})`)

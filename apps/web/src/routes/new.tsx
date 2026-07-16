@@ -14,7 +14,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Plus, Loader2, Settings2, Download } from "lucide-react"
+import { Plus, Loader2, Settings2, Download, Sun, Moon, Monitor } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
@@ -29,6 +29,7 @@ import {
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
+import { useTheme } from "@/lib/theme-provider"
 import type { Block, BlockType } from "@/types/block"
 import { SortableBlock } from "@/components/sortable-block"
 import { BlockEditor } from "@/components/block-editor"
@@ -131,30 +132,60 @@ function NewAssignment() {
     setSelectedId(id)
   }, [])
 
-  const handleCompile = useCallback(async () => {
+  const compilePdf = useCallback(async () => {
     setError(null)
+    const pdfBytes = await compile.mutateAsync({ title, blocks, pdfOptions })
+    const blob = new Blob([pdfBytes], { type: "application/pdf" })
+    const url = URL.createObjectURL(blob)
+    setPdfUrl(url)
+    return url
+  }, [title, blocks, pdfOptions, compile])
+
+  const handleCompile = useCallback(async () => {
     try {
-      const pdfBytes = await compile.mutateAsync({ title, blocks, pdfOptions })
-      const blob = new Blob([pdfBytes], { type: "application/pdf" })
-      const url = URL.createObjectURL(blob)
-      setPdfUrl(url)
+      await compilePdf()
       toast.success("PDF generated")
     } catch (err: any) {
       const message = err?.message || "Compilation failed"
       setError(message)
       toast.error("Compilation failed")
     }
-  }, [title, blocks, pdfOptions, compile])
+  }, [compilePdf])
+
+  const handleCompileAndDownload = useCallback(async () => {
+    try {
+      const url = await compilePdf()
+      const a = document.createElement("a")
+      a.href = url
+      a.download = `${title.replace(/\s+/g, "_")}.pdf`
+      a.click()
+      toast.success("PDF downloaded")
+    } catch (err: any) {
+      const message = err?.message || "Compilation failed"
+      setError(message)
+      toast.error("Compilation failed")
+    }
+  }, [compilePdf, title])
+
+  const { theme, setTheme } = useTheme()
+
+  const themeIcons = { light: Sun, dark: Moon, system: Monitor } as const
+  const themeNext: Record<string, "light" | "dark" | "system"> = { light: "dark", dark: "system", system: "light" }
+  const ThemeIcon = themeIcons[theme]
+
+  function ThemeToggle() {
+    return (
+      <button
+        onClick={() => setTheme(themeNext[theme])}
+        className="inline-flex size-7 items-center justify-center rounded-[min(var(--radius-md),12px)] border border-border bg-background hover:bg-muted hover:text-foreground transition-colors shrink-0"
+        title={`${theme} mode`}
+      >
+        <ThemeIcon className="size-4" />
+      </button>
+    )
+  }
 
   const selected = blocks.find((b) => b.id === selectedId)
-
-  const handleDownload = useCallback(() => {
-    if (!pdfUrl) return
-    const a = document.createElement("a")
-    a.href = pdfUrl
-    a.download = `${title.replace(/\s+/g, "_")}.pdf`
-    a.click()
-  }, [pdfUrl, title])
 
   return (
     <div className="flex h-screen">
@@ -199,6 +230,7 @@ function NewAssignment() {
             className="text-lg font-semibold border-none bg-transparent h-auto p-0 shadow-none focus-visible:ring-0"
           />
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             <Sheet>
               <SheetTrigger render={<Button variant="outline" size="icon-sm" />}>
                 <Settings2 className="size-4" />
@@ -290,12 +322,10 @@ function NewAssignment() {
               {compile.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
               {compile.isPending ? "Compiling..." : "Compile"}
             </Button>
-            {pdfUrl && (
-              <Button variant="outline" onClick={handleDownload}>
-                <Download className="size-4" />
-                Download PDF
-              </Button>
-            )}
+            <Button variant="outline" onClick={handleCompileAndDownload} disabled={compile.isPending}>
+              <Download className="size-4" />
+              {compile.isPending ? "Compiling..." : "Download PDF"}
+            </Button>
           </div>
         </header>
 
