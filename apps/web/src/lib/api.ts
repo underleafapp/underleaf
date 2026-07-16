@@ -1,5 +1,19 @@
 import type { Block } from "@/types/block"
 
+export interface PdfOptions {
+  pageNumbers: boolean
+  headerFooter: boolean
+  pageNumberOffset: number
+  syntaxHighlighting: boolean
+}
+
+export const defaultPdfOptions: PdfOptions = {
+  pageNumbers: true,
+  headerFooter: true,
+  pageNumberOffset: 0,
+  syntaxHighlighting: true,
+}
+
 export interface CompileResponse {
   id: string
   status: "queued"
@@ -13,7 +27,7 @@ export interface StatusResponse {
   error?: string
 }
 
-export async function submitCompile(title: string, blocks: Block[]): Promise<CompileResponse> {
+export async function submitCompile(title: string, blocks: Block[], pdfOptions?: PdfOptions): Promise<CompileResponse> {
   const res = await fetch("/api/compile", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -25,6 +39,7 @@ export async function submitCompile(title: string, blocks: Block[]): Promise<Com
         type: b.type,
         data: sanitizeData(b),
       })),
+      pdfOptions,
     }),
   })
   if (!res.ok) throw new Error("Failed to submit compilation")
