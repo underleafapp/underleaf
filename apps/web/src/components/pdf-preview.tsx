@@ -1,0 +1,51 @@
+import { Loader2, FileText, AlertCircle } from "lucide-react"
+
+interface PdfPreviewProps {
+  pdfUrl: string | null | undefined
+  isCompiling: boolean
+  error: string | null | undefined
+}
+
+export function PdfPreview({ pdfUrl, isCompiling, error }: PdfPreviewProps) {
+  if (isCompiling) {
+    return (
+      <div className="flex-1 flex items-center justify-center bg-muted/20">
+        <div className="flex flex-col items-center gap-3 text-muted-foreground">
+          <Loader2 className="size-8 animate-spin" />
+          <p className="text-sm">Compiling PDF...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex-1 flex items-center justify-center bg-muted/20 p-6">
+        <div className="flex flex-col items-center gap-3 text-destructive text-center">
+          <AlertCircle className="size-8" />
+          <p className="text-sm font-medium">Compilation failed</p>
+          <p className="text-xs text-muted-foreground max-w-sm font-mono whitespace-pre-wrap">{error}</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (pdfUrl) {
+    return (
+      <iframe
+        src={`${pdfUrl}#toolbar=0`}
+        className="w-full h-full border-none"
+        title="PDF Preview"
+      />
+    )
+  }
+
+  return (
+    <div className="flex-1 flex items-center justify-center bg-muted/20">
+      <div className="flex flex-col items-center gap-3 text-muted-foreground">
+        <FileText className="size-10" />
+        <p className="text-sm">Click &quot;Generate PDF&quot; to preview</p>
+      </div>
+    </div>
+  )
+}

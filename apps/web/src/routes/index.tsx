@@ -111,30 +111,52 @@ function SvgPdf() {
 }
 
 function PdfPreview({ items }: { items: string[] }) {
-  const fills = [
-    "rgba(0,0,0,0.10)",
-    "rgba(0,0,0,0.15)",
-    "rgba(0,0,0,0.06)",
-    "rgba(0,0,0,0.12)",
-  ]
-  const labels: Record<string, string> = {
-    cover: "Cover",
-    code: "Code Block",
-    screenshot: "Screenshot",
-    section: "Section",
+  const blockStyles: Record<string, { h: number; label: string; fill: string }> = {
+    cover: { h: 56, label: "Cover", fill: "rgba(0,0,0,0.10)" },
+    section: { h: 40, label: "Section", fill: "rgba(0,0,0,0.12)" },
+    screenshot: { h: 32, label: "Image", fill: "rgba(0,0,0,0.06)" },
+    code: { h: 44, label: "Code Block", fill: "rgba(0,0,0,0.15)" },
   }
 
+  let y = 16
+  const gap = 8
+
   return (
-    <svg viewBox="0 0 200 260" fill="none" className="w-full h-auto text-foreground/80">
+    <svg viewBox="0 0 200 260" fill="none" className="w-full h-auto text-foreground/80" preserveAspectRatio="xMidYMid meet">
       <rect x="4" y="0" width="192" height="258" rx="6" stroke="currentColor" strokeWidth="1" className="text-border" fill="url(#pg)" />
-      <rect x="14" y="12" width="172" height="234" rx="4" fill="white" />
-      {items.map((id, i) => {
-        const idx = i % fills.length
-        const y = 22 + i * 52
+      <rect x="14" y="10" width="172" height="238" rx="4" fill="white" />
+      {items.map((id) => {
+        const s = blockStyles[id] || blockStyles.cover
+        const h = s.h
+        const thisY = y
+        y += h + gap
         return (
           <g key={id}>
-            <rect x="22" y={y} width="156" height="40" rx="3" fill={fills[idx]} />
-            <text x="30" y={y + 24} fill="rgba(0,0,0,0.4)" fontSize="7" fontFamily="Geist Variable, sans-serif">{labels[id] || id}</text>
+            <rect x="22" y={thisY} width="156" height={h} rx="3" fill={s.fill} />
+            <text x="30" y={thisY + 14} fill="rgba(0,0,0,0.35)" fontSize="6" fontFamily="Geist Variable, sans-serif">{s.label}</text>
+            {id === "cover" && (
+              <>
+                <rect x="30" y={thisY + 22} width="60" height="3" rx="1.5" fill="rgba(0,0,0,0.12)" />
+                <rect x="30" y={thisY + 29} width="40" height="2" rx="1" fill="rgba(0,0,0,0.08)" />
+                <rect x="30" y={thisY + 35} width="50" height="2" rx="1" fill="rgba(0,0,0,0.06)" />
+              </>
+            )}
+            {id === "section" && (
+              <>
+                <rect x="30" y={thisY + 22} width="100" height="3" rx="1.5" fill="rgba(0,0,0,0.10)" />
+                <rect x="30" y={thisY + 28} width="80" height="2" rx="1" fill="rgba(0,0,0,0.06)" />
+              </>
+            )}
+            {id === "code" && (
+              <>
+                <rect x="30" y={thisY + 22} width="130" height="3" rx="1.5" fill="rgba(0,0,0,0.15)" />
+                <rect x="30" y={thisY + 28} width="120" height="2" rx="1" fill="rgba(0,0,0,0.08)" />
+                <rect x="30" y={thisY + 33} width="110" height="2" rx="1" fill="rgba(0,0,0,0.06)" />
+              </>
+            )}
+            {id === "screenshot" && (
+              <rect x="30" y={thisY + 22} width="60" height="5" rx="1" fill="rgba(0,0,0,0.08)" />
+            )}
           </g>
         )
       })}
@@ -207,7 +229,7 @@ function Home() {
         </div>
 
         <div className="relative w-full max-w-2xl mx-auto mt-16 mb-16">
-          <div className="grid grid-cols-[1fr_auto] gap-4 items-start">
+          <div className="grid grid-cols-[1fr_auto] gap-4 items-stretch">
             <div className="rounded-2xl border bg-card text-card-foreground shadow-xs p-4">
               <div className="flex items-center gap-2 pb-3 mb-3 border-b">
                 <span className="text-[0.6rem] tracking-widest text-muted-foreground/50 uppercase font-medium">Canvas</span>
@@ -218,17 +240,19 @@ function Home() {
                   <div className="space-y-2">
                     {items.map((id) => {
                       const item = defaultItems.find((i) => i.id === id)!
-                      return <DraggableBlock key={id} id={id} color={item.color} />
+                      return <DraggableBlock key={id} id={id} color={item.color} label={item.label} />
                     })}
                   </div>
                 </SortableContext>
               </DndContext>
             </div>
-            <div className="rounded-2xl border bg-card text-card-foreground shadow-xs p-4 w-44">
+            <div className="rounded-2xl border bg-card text-card-foreground shadow-xs p-4 w-44 flex flex-col">
               <div className="flex items-center gap-2 pb-3 mb-3 border-b">
                 <span className="text-[0.6rem] tracking-widest text-muted-foreground/50 uppercase font-medium">Preview</span>
               </div>
-              <PdfPreview items={items} />
+              <div className="flex-1 flex items-center">
+                <PdfPreview items={items} />
+              </div>
             </div>
           </div>
         </div>
