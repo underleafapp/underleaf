@@ -92,6 +92,6 @@ compileRoute.get("/pdf/:id", async (c) => {
   const file = Bun.file(pdfPath)
   return c.newResponse(file, 200, {
     "Content-Type": "application/pdf",
-    "Content-Disposition": `attachment; filename="assignment.pdf"`,
+    "Content-Disposition": `inline; filename="assignment.pdf"`,
   })
 })

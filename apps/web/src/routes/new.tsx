@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { useState, useCallback } from "react"
+import { useState, useCallback, useEffect } from "react"
 import {
   DndContext,
   closestCenter,
@@ -14,17 +14,10 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Plus, Loader2, Settings2 } from "lucide-react"
+import { Plus, Loader2, Settings2, Download } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog"
-import { Badge } from "@/components/ui/badge"
+
 import {
   Sheet,
   SheetTrigger,
@@ -39,6 +32,7 @@ import { cn } from "@/lib/utils"
 import type { Block, BlockType } from "@/types/block"
 import { SortableBlock } from "@/components/sortable-block"
 import { BlockEditor } from "@/components/block-editor"
+import { PdfPreview } from "@/components/pdf-preview"
 import { useCompile, useCompileStatus } from "@/lib/use-compile"
 import { defaultPdfOptions, type PdfOptions } from "@/lib/api"
 import { toast } from "sonner"
@@ -97,6 +91,7 @@ function NewAssignment() {
   const [selectedId, setSelectedId] = useState<string>(blocks[0]?.id)
   const [title, setTitle] = useState("Untitled Assignment")
   const [compileId, setCompileId] = useState<string | null>(null)
+  const [lastPdfUrl, setLastPdfUrl] = useState<string | null>(null)
   const [pdfOptions, setPdfOptions] = useState<PdfOptions>(defaultPdfOptions)
 
   const compile = useCompile()
@@ -137,7 +132,7 @@ function NewAssignment() {
     setSelectedId(id)
   }, [])
 
-  const handleGenerate = useCallback(async () => {
+  const handleCompile = useCallback(async () => {
     try {
       const result = await compile.mutateAsync({ title, blocks, pdfOptions })
       setCompileId(result.id)
@@ -150,12 +145,22 @@ function NewAssignment() {
   const isDone = status.data?.status === "done"
   const isError = status.data?.status === "error"
 
+  useEffect(() => {
+    if (isDone && status.data?.pdfUrl) {
+      setLastPdfUrl(status.data.pdfUrl)
+    }
+  }, [isDone, status.data?.pdfUrl])
+
   const selected = blocks.find((b) => b.id === selectedId)
+
+  const isCompiling = !!compileId && !isDone && !isError
+  const displayPdfUrl = isDone ? (status.data?.pdfUrl ?? lastPdfUrl) : lastPdfUrl
+  const previewError = isError && !lastPdfUrl ? (status.data?.error ?? null) : null
 
   return (
     <div className="flex h-screen">
       <aside className="w-[320px] border-r flex flex-col">
-        <div className="p-4 border-b">
+        <div className="p-4 border-b min-h-[68px] flex items-center">
           <p className="text-xs text-muted-foreground">
             {blocks.length} block{blocks.length !== 1 ? "s" : ""} &middot; drag to reorder
           </p>
@@ -188,7 +193,7 @@ function NewAssignment() {
       </aside>
 
       <main className="flex-1 flex flex-col">
-        <header className="p-4 border-b flex items-center justify-between gap-4">
+        <header className="p-4 border-b flex items-center justify-between gap-4 min-h-[68px]">
           <Input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -282,10 +287,18 @@ function NewAssignment() {
                 </div>
               </SheetContent>
             </Sheet>
-            <Button onClick={handleGenerate} disabled={compile.isPending}>
+            <Button onClick={handleCompile} disabled={compile.isPending}>
               {compile.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-              {compile.isPending ? "Submitting..." : "Generate PDF"}
+              {compile.isPending ? "Compiling..." : "Compile"}
             </Button>
+            {displayPdfUrl && (
+              <a href={displayPdfUrl} download>
+                <Button variant="outline">
+                  <Download className="size-4" />
+                  Download PDF
+                </Button>
+              </a>
+            )}
           </div>
         </header>
 
@@ -300,43 +313,17 @@ function NewAssignment() {
         </div>
       </main>
 
-      <Dialog open={!!compileId} onOpenChange={(open) => { if (!open) setCompileId(null) }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {isDone ? "PDF Generated" : isError ? "Compilation Failed" : "Compiling..."}
-            </DialogTitle>
-            <DialogDescription>
-              {status.isLoading && "Submitting your assignment..."}
-              {status.data?.status === "queued" && `Waiting in queue (position: ${status.data.position ?? "..."})`}
-              {status.data?.status === "processing" && "Compiling LaTeX..."}
-              {isDone && "Your PDF is ready to download."}
-              {isError && `Error: ${status.data?.error}`}
-            </DialogDescription>
-          </DialogHeader>
+      <aside className="w-[520px] border-l flex flex-col">
+        <div className="p-4 border-b min-h-[68px] flex items-center">
+          <p className="text-xs text-muted-foreground">Preview</p>
+        </div>
+        <PdfPreview
+          pdfUrl={displayPdfUrl}
+          isCompiling={isCompiling}
+          error={previewError}
+        />
+      </aside>
 
-          <div className="flex items-center justify-center py-4">
-            {status.data?.status === "done" ? (
-              <Badge variant="outline" className="text-green-600 border-green-300">Complete</Badge>
-            ) : status.data?.status === "error" ? (
-              <Badge variant="outline" className="text-destructive border-destructive">Failed</Badge>
-            ) : (
-              <Loader2 className="size-6 animate-spin text-muted-foreground" />
-            )}
-          </div>
-
-          <div className="flex justify-end gap-2">
-            {isDone && status.data?.pdfUrl && (
-              <a href={status.data.pdfUrl} download>
-                <Button>Download PDF</Button>
-              </a>
-            )}
-            <Button variant="outline" onClick={() => setCompileId(null)}>
-              {isDone || isError ? "Close" : "Cancel"}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }
