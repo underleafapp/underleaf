@@ -51,19 +51,21 @@ function renderSection(data: any): string {
 function renderCode(data: any): string {
   const { language, code, caption } = data
   const lang = language || "text"
+  let result = `\`\`\`${lang}\n${code}\n\`\`\``
   if (caption) {
-    return `#figure(\n  \`\`\`${lang}\n${code}\n  \`\`\`,\n  caption: [${escapeTypst(caption)}],\n)`
+    result += `\n*${escapeTypst(caption)}*`
   }
-  return `\`\`\`${lang}\n${code}\n\`\`\``
+  return result
 }
 
 function renderImage(data: any): string {
-  const { filename, caption } = data
-  if (!filename) return ""
+  const { _imageId, _ext, caption } = data
+  if (!_imageId) return ""
+  const path = `/images/${_imageId}.${_ext || "png"}`
   if (caption) {
-    return `#figure(\n  image("${filename}", width: 100%),\n  caption: [${escapeTypst(caption)}],\n)`
+    return `#figure(\n  image("${path}", width: 100%),\n  caption: [${escapeTypst(caption)}],\n)`
   }
-  return `#image("${filename}", width: 100%)`
+  return `#image("${path}", width: 100%)`
 }
 
 function renderProblem(data: any): string {
@@ -123,7 +125,7 @@ function renderPageSetup(title: string, opts: PdfOptions): string {
     settings.push(`  numbering: none,`)
   }
   settings.push(`)`)
-  settings.push(`#set text(font: "Libertinus Serif")`)
+  settings.push(`#set text(font: "Latin Modern Roman")`)
 
   if (opts.pageNumberOffset > 0 && opts.pageNumbers) {
     settings.push(`#counter(page).update(${opts.pageNumberOffset})`)

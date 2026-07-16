@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, useRef } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { format } from "date-fns"
@@ -150,12 +150,55 @@ function CodeEditor({ block, onUpdate }: BlockEditorProps) {
 
 function ImageEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as ImageBlockData
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const handleClick = () => {
+    inputRef.current?.click()
+  }
+
+  const loadFile = (file: File) => {
+    if (!file.type.startsWith("image/")) return
+    const preview = URL.createObjectURL(file)
+    onUpdate(block.id, { file, preview } as any)
+  }
+
+  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    loadFile(file)
+    e.target.value = ""
+  }
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+  }
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const file = e.dataTransfer.files?.[0]
+    if (file) loadFile(file)
+  }
+
   return (
     <div className="max-w-xl">
       <FieldGroup>
         <Field><FieldLabel>Screenshot</FieldLabel>
           <FieldContent>
-            <div className="border-2 border-dashed rounded-lg p-8 text-center hover:border-muted-foreground/50 transition-colors cursor-pointer">
+            <input
+              ref={inputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleFile}
+              className="hidden"
+            />
+            <div
+              onClick={handleClick}
+              onDragOver={handleDragOver}
+              onDrop={handleDrop}
+              className="border-2 border-dashed rounded-lg p-8 text-center hover:border-muted-foreground/50 transition-colors cursor-pointer"
+            >
               {d.preview ? (
                 <img src={d.preview} alt="Upload preview" className="max-h-64 mx-auto rounded" />
               ) : (

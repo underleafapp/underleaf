@@ -207,7 +207,7 @@ function Home() {
       </nav>
 
       <main className="relative z-10 flex flex-col items-center w-full max-w-5xl px-6 pb-20 mx-auto">
-        <div className="flex flex-col items-center max-w-2xl mx-auto text-center space-y-6 mt-12 sm:mt-20">
+        <div className="flex flex-col items-center max-w-2xl mx-auto text-center space-y-6 mt-28 sm:mt-44">
           <h1 className="font-pixel text-4xl leading-snug tracking-normal sm:text-5xl sm:leading-snug text-foreground">
             Turn your work into
             <br />
@@ -232,7 +232,7 @@ function Home() {
           </div>
         </div>
 
-        <div className="relative w-full max-w-2xl mx-auto mt-16 mb-16">
+        <div className="relative w-full max-w-2xl mx-auto mt-24 mb-16">
           <div className="grid grid-cols-[1fr_auto] gap-4 items-stretch">
             <div className="rounded-2xl border bg-card text-card-foreground shadow-xs p-4">
               <div className="flex items-center gap-2 pb-3 mb-3 border-b">
