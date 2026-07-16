@@ -12,6 +12,7 @@ export interface CoverBlockData {
   subject: string
   date: string
   college: string
+  registrationNumber: string
 }
 
 export interface SectionBlockData {
