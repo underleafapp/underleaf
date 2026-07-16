@@ -1,26 +1,12 @@
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
-import { fileURLToPath } from "node:url"
 import { renderMarkdown } from "./markdown.js"
 
-const __dirname = join(fileURLToPath(import.meta.url), "..")
-
-function loadTemplate(name: string): string {
-  return readFileSync(join(__dirname, `${name}.tex`), "utf-8")
-}
-
-function escapeLatex(text: string): string {
+function escapeTypst(text: string): string {
   return text
-    .replace(/\\/g, "\\textbackslash{}")
-    .replace(/{/g, "\\{")
-    .replace(/}/g, "\\}")
-    .replace(/_/g, "\\_")
-    .replace(/&/g, "\\&")
-    .replace(/%/g, "\\%")
-    .replace(/\$/g, "\\$")
+    .replace(/\\/g, "\\\\")
+    .replace(/\[/g, "\\[")
+    .replace(/\]/g, "\\]")
     .replace(/#/g, "\\#")
-    .replace(/~/g, "\\textasciitilde{}")
-    .replace(/\^/g, "\\textasciicircum{}")
+    .replace(/\$/g, "\\$")
 }
 
 export interface PdfOptions {
@@ -39,98 +25,72 @@ const defaultOptions: PdfOptions = {
 
 function renderCover(data: any): string {
   const { title, author, subject, date, college } = data
-  const meta = []
-  if (college) meta.push(`${escapeLatex(college)}\\\\\n\\vspace{0.5cm}`)
-  if (subject) meta.push(`${escapeLatex(subject)}\\\\\n\\vspace{1.5cm}`)
-  return `
-\\begin{titlepage}
-\\centering
-\\vspace*{3cm}
-
-{\\Huge \\bfseries ${escapeLatex(title || "Untitled")}}\\\\[1cm]
-
-\\large
-${meta.join("\n")}
-\\vspace{0.3cm}
-${escapeLatex(author || "")}
-
-\\vspace{1cm}
-\\today
-
-\\vfill
-\\end{titlepage}
-\\newpage
-`
+  const lines: string[] = []
+  lines.push(`#align(center + top, [`)
+  lines.push(`  #v(3cm)`)
+  lines.push(`  #text(size: 32pt, weight: "bold")[${escapeTypst(title || "Untitled")}]`)
+  lines.push(`  #v(1cm)`)
+  if (college) lines.push(`  ${escapeTypst(college)}`)
+  lines.push(`  #v(1.5cm)`)
+  if (subject) lines.push(`  ${escapeTypst(subject)}`)
+  lines.push(`  #v(0.3cm)`)
+  lines.push(`  ${escapeTypst(author || "")}`)
+  lines.push(`  #v(1cm)`)
+  lines.push(`  #datetime.today().display()`)
+  lines.push(`])`)
+  lines.push(`#pagebreak()`)
+  return lines.join("\n")
 }
 
 function renderSection(data: any): string {
   const { heading, content } = data
-  return `
-\\section{${escapeLatex(heading || "Section")}}
-${renderMarkdown(content)}
-`
+  return `= ${escapeTypst(heading || "Section")}\n\n${renderMarkdown(content)}`
 }
 
 function renderCode(data: any): string {
   const { language, code, caption } = data
   const lang = language || "text"
-  const cap = caption ? `, caption={${escapeLatex(caption)}}` : ""
-  return `
-\\begin{lstlisting}[language=${lang}${cap}]
-${code}
-\\end{lstlisting}
-`
+  if (caption) {
+    return `#figure(\n  \`\`\`${lang}\n${code}\n  \`\`\`,\n  caption: [${escapeTypst(caption)}],\n)`
+  }
+  return `\`\`\`${lang}\n${code}\n\`\`\``
 }
 
 function renderImage(data: any): string {
   const { filename, caption } = data
   if (!filename) return ""
-  return `
-\\begin{figure}[H]
-\\centering
-\\includegraphics[width=\\textwidth]{${escapeLatex(filename)}}
-\\caption{${escapeLatex(caption || "")}}
-\\end{figure}
-`
+  if (caption) {
+    return `#figure(\n  image("${filename}", width: 100%),\n  caption: [${escapeTypst(caption)}],\n)`
+  }
+  return `#image("${filename}", width: 100%)`
 }
 
 function renderProblem(data: any): string {
   const { number, question, solution } = data
-  return `
-\\subsection*{Problem ${number}}
-\\textbf{Question:} ${renderMarkdown(question)}
-
-\\textbf{Solution:} ${renderMarkdown(solution)}
-`
+  return `== Problem ${number}\n\n*Question:* ${renderMarkdown(question)}\n\n*Solution:* ${renderMarkdown(solution)}`
 }
 
 function renderTable(data: any): string {
   const { caption, headers, rows, showHeader } = data
   const cols = Math.max(headers?.length || 1, 1)
-  const colSpec = `|${Array.from({ length: cols }).map(() => "c|").join("")}`
+  const colSpec = Array.from({ length: cols }, () => "auto").join(", ")
 
-  const showHdr = showHeader !== false
-  const escapedHeaders = (headers || []).map((h: string) => escapeLatex(h))
-  const headerRow = showHdr
-    ? `\\hline ${escapedHeaders.join(" & ")} \\\\ \\hline`
-    : `\\hline`
-  const bodyRows = (rows || [])
-    .map((row: string[]) => {
-      const cells = Array.from({ length: cols }, (_, i) => escapeLatex(row[i] || ""))
-      return `${cells.join(" & ")} \\\\ \\hline`
-    })
-    .join("\n")
+  const cells: string[] = []
+  if (showHeader !== false && headers?.length) {
+    for (const h of headers) {
+      cells.push(`[${escapeTypst(h)}]`)
+    }
+  }
+  for (const row of rows || []) {
+    for (let i = 0; i < cols; i++) {
+      cells.push(`[${escapeTypst(row[i] || "")}]`)
+    }
+  }
 
-  return `
-\\begin{table}[H]
-\\centering
-\\begin{tabular}{${colSpec}}
-${headerRow}
-${bodyRows}
-\\end{tabular}
-\\caption{${escapeLatex(caption || "")}}
-\\end{table}
-`
+  if (caption) {
+    return `#figure(\n  table(\n    columns: (${colSpec}),\n    ${cells.join(",\n    ")},\n  ),\n  caption: [${escapeTypst(caption)}],\n)`
+  }
+  return `#table(\n  columns: (${colSpec}),\n  ${cells.join(",\n  ")},\n)`
 }
 
 const renderers: Record<string, (data: any) => string> = {
@@ -142,48 +102,44 @@ const renderers: Record<string, (data: any) => string> = {
   table: renderTable,
 }
 
-function renderSyntaxHighlighting(enabled: boolean): string {
-  if (enabled) return ""
-  return `\\lstset{
-  keywordstyle={},
-  stringstyle={},
-  commentstyle={},
-}`
-}
-
-function renderHeaderFooterOptions(opts: PdfOptions): string {
+function renderPageSetup(title: string, opts: PdfOptions): string {
   const { pageNumbers, headerFooter } = opts
-  if (!pageNumbers && !headerFooter) {
-    return `\\pagestyle{empty}
-\\pagenumbering{gobble}`
+  const settings: string[] = []
+
+  settings.push(`#set page(`)
+  settings.push(`  paper: "a4",`)
+  settings.push(`  margin: (top: 2.5cm, bottom: 2.5cm, left: 2.5cm, right: 2.5cm),`)
+  if (headerFooter) {
+    settings.push(`  header: align(left)[${escapeTypst(title)}],`)
+  } else {
+    settings.push(`  header: none,`)
   }
-  if (!headerFooter) {
-    return `\\pagestyle{plain}
-\\pagenumbering{arabic}`
+  if (pageNumbers) {
+    settings.push(`  footer: align(center)[#context counter(page).display()],`)
+    settings.push(`  numbering: "1",`)
+  } else {
+    settings.push(`  footer: none,`)
+    settings.push(`  numbering: none,`)
   }
-  if (!pageNumbers) {
-    return `\\pagestyle{fancy}
-\\fancyhf{}
-\\fancyhead[L]{\\leftmark}
-\\fancyhead[R]{}
-\\renewcommand{\\headrulewidth}{0.5pt}
-\\fancyfoot[C]{}
-\\pagenumbering{gobble}`
+  settings.push(`)`)
+  settings.push(`#set text(font: "Latin Modern Roman")`)
+
+  if (opts.pageNumberOffset > 0 && opts.pageNumbers) {
+    settings.push(`#counter(page).update(${opts.pageNumberOffset})`)
   }
-  return `\\pagestyle{fancy}
-\\fancyhf{}
-\\fancyhead[L]{\\leftmark}
-\\fancyhead[R]{\\thepage}
-\\renewcommand{\\headrulewidth}{0.5pt}
-\\fancyfoot[C]{}
-\\pagenumbering{arabic}`
+
+  return settings.join("\n")
 }
 
-function renderPageNumberContent(opts: PdfOptions): string {
-  if (opts.pageNumberOffset > 0 && opts.pageNumbers) {
-    return `\\setcounter{page}{${opts.pageNumberOffset}}`
+function renderSyntaxHighlighting(enabled: boolean): string {
+  if (!enabled) {
+    return `#show raw.where(block: true): set text(fill: black)`
   }
-  return ""
+  return `#show raw.where(block: true): it => {
+  set block(fill: luma(242), inset: 8pt, stroke: 0.5pt + luma(204), radius: 4pt)
+  set text(size: 9pt)
+  it
+}`
 }
 
 export function renderTemplate(
@@ -193,22 +149,18 @@ export function renderTemplate(
   options?: Partial<PdfOptions>
 ): string {
   const opts = { ...defaultOptions, ...options }
-  let master = loadTemplate(templateName)
 
-  const body = blocks
-    .map((block) => {
-      const render = renderers[block.type]
-      if (!render) return `% unknown block type: ${block.type}`
-      return render(block.data)
-    })
-    .join("\n\n")
+  const parts: string[] = []
+  parts.push(renderPageSetup(title, opts))
+  parts.push("")
+  parts.push(renderSyntaxHighlighting(opts.syntaxHighlighting))
+  parts.push("")
 
-  master = master
-    .replace("{{title}}", escapeLatex(title))
-    .replace("{{body}}", body)
-    .replace("{{headerFooterContent}}", renderHeaderFooterOptions(opts))
-    .replace("{{pageNumberContent}}", renderPageNumberContent(opts))
-    .replace("{{syntaxHighlightingContent}}", renderSyntaxHighlighting(opts.syntaxHighlighting))
+  for (const block of blocks) {
+    const render = renderers[block.type]
+    if (!render) continue
+    parts.push(render(block.data))
+  }
 
-  return master
+  return parts.join("\n\n")
 }

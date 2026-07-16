@@ -1,6 +1,6 @@
 import { Queue, Worker } from "bullmq"
 import IORedis from "ioredis"
-import { compileLatex } from "../compiler/latex.js"
+import { compileTypst } from "../compiler/typst.js"
 import { jobs } from "../lib/store.js"
 
 const connection = new IORedis({
@@ -30,7 +30,7 @@ const worker = new Worker(
   async (job) => {
     const { id, title, template, blocks, pdfOptions } = job.data
     jobs.set(id, { id, status: "processing" })
-    const result = await compileLatex(id, title, template, blocks, pdfOptions)
+    const result = await compileTypst(id, title, template, blocks, pdfOptions)
     return result
   },
   {
@@ -62,4 +62,4 @@ worker.on("failed", (job, err) => {
   console.error(`job ${jid} failed:`, err)
 })
 
-console.log("latex worker started")
+console.log("typst worker started")
