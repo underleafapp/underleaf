@@ -1,9 +1,8 @@
 import { Hono } from "hono"
 import { z } from "zod"
 import { v4 as uuid } from "uuid"
-import { existsSync } from "node:fs"
 import { compileQueue, addJob } from "../queue/worker.js"
-import { getPdfPath } from "../compiler/latex.js"
+import { getPdfPath } from "../compiler/typst.js"
 import { jobs } from "../lib/store.js"
 
 export const compileRoute = new Hono()
