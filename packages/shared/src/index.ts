@@ -40,6 +40,7 @@ export interface TableBlockData {
   caption: string
   headers: string[]
   rows: string[][]
+  showHeader?: boolean
 }
 
 export type BlockData =
@@ -56,10 +57,25 @@ export interface Block {
   data: BlockData
 }
 
+export interface PdfOptions {
+  pageNumbers: boolean
+  headerFooter: boolean
+  pageNumberOffset: number
+  syntaxHighlighting: boolean
+}
+
+export const defaultPdfOptions: PdfOptions = {
+  pageNumbers: true,
+  headerFooter: true,
+  pageNumberOffset: 0,
+  syntaxHighlighting: true,
+}
+
 export interface CompileRequest {
   title: string
   template: string
   blocks: Block[]
+  pdfOptions?: PdfOptions
 }
 
 export interface CompileResponse {

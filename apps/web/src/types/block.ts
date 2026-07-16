@@ -41,6 +41,7 @@ export interface TableBlockData {
   caption: string
   headers: string[]
   rows: string[][]
+  showHeader?: boolean
 }
 
 export type BlockData =

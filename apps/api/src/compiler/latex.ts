@@ -1,5 +1,5 @@
 import { execSync } from "node:child_process"
-import { mkdtempSync, writeFileSync, copyFileSync, rmSync, existsSync, mkdirSync } from "node:fs"
+import { mkdtempSync, writeFileSync, copyFileSync, rmSync, existsSync, mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { renderTemplate } from "../templates/render.js"
@@ -11,12 +11,13 @@ export async function compileLatex(
   id: string,
   title: string,
   templateName: string,
-  blocks: any[]
+  blocks: any[],
+  pdfOptions?: any
 ): Promise<{ success: boolean; pdfPath?: string; error?: string }> {
   const tmpDir = mkdtempSync(join(tmpdir(), `talex-${id}-`))
 
   try {
-    const latex = renderTemplate(templateName, title, blocks)
+    const latex = renderTemplate(templateName, title, blocks, pdfOptions)
     const texPath = join(tmpDir, "main.tex")
     writeFileSync(texPath, latex, "utf-8")
 
@@ -37,8 +38,20 @@ export async function compileLatex(
 
     return { success: true, pdfPath: outPath }
   } catch (err: any) {
-    const stderr = err.stderr || err.message || "unknown error"
-    return { success: false, error: stderr }
+    let log = ""
+    try {
+      const logPath = join(tmpDir, "main.log")
+      if (existsSync(logPath)) {
+        log = readFileSync(logPath, "utf-8").slice(-2000)
+      }
+    } catch {}
+    const texPath2 = join(tmpDir, "main.tex")
+    if (existsSync(texPath2)) {
+      const debugTex = join(OUTPUT_DIR, `${id}-debug.tex`)
+      copyFileSync(texPath2, debugTex)
+    }
+    const msg = err.stderr?.toString() || err.message || "unknown error"
+    return { success: false, error: log ? `${msg}\n\nLaTeX log (last 2000 chars):\n${log}` : msg }
   } finally {
     rmSync(tmpDir, { recursive: true, force: true })
   }

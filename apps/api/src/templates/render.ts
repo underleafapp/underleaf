@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { renderMarkdown } from "./markdown.js"
 
 const __dirname = join(fileURLToPath(import.meta.url), "..")
 
@@ -22,8 +23,25 @@ function escapeLatex(text: string): string {
     .replace(/\^/g, "\\textasciicircum{}")
 }
 
+export interface PdfOptions {
+  pageNumbers: boolean
+  headerFooter: boolean
+  pageNumberOffset: number
+  syntaxHighlighting: boolean
+}
+
+const defaultOptions: PdfOptions = {
+  pageNumbers: true,
+  headerFooter: true,
+  pageNumberOffset: 0,
+  syntaxHighlighting: true,
+}
+
 function renderCover(data: any): string {
   const { title, author, subject, date, college } = data
+  const meta = []
+  if (college) meta.push(`${escapeLatex(college)}\\\\\n\\vspace{0.5cm}`)
+  if (subject) meta.push(`${escapeLatex(subject)}\\\\\n\\vspace{1.5cm}`)
   return `
 \\begin{titlepage}
 \\centering
@@ -32,10 +50,11 @@ function renderCover(data: any): string {
 {\\Huge \\bfseries ${escapeLatex(title || "Untitled")}}\\\\[1cm]
 
 \\large
-${escapeLatex(college)}\\\\[0.5cm]
-${escapeLatex(subject)}\\\\[1.5cm]
+${meta.join("\n")}
+\\vspace{0.3cm}
+${escapeLatex(author || "")}
 
-${escapeLatex(author)}\\\\[0.3cm]
+\\vspace{1cm}
 \\today
 
 \\vfill
@@ -48,15 +67,16 @@ function renderSection(data: any): string {
   const { heading, content } = data
   return `
 \\section{${escapeLatex(heading || "Section")}}
-${escapeLatex(content)}
+${renderMarkdown(content)}
 `
 }
 
 function renderCode(data: any): string {
   const { language, code, caption } = data
   const lang = language || "text"
+  const cap = caption ? `, caption={${escapeLatex(caption)}}` : ""
   return `
-\\begin{lstlisting}[language=${lang}, caption={${escapeLatex(caption || "")}}, frame=single, breaklines=true]
+\\begin{lstlisting}[language=${lang}${cap}]
 ${code}
 \\end{lstlisting}
 `
@@ -78,20 +98,27 @@ function renderProblem(data: any): string {
   const { number, question, solution } = data
   return `
 \\subsection*{Problem ${number}}
-\\textbf{Question:} ${escapeLatex(question || "")}
+\\textbf{Question:} ${renderMarkdown(question)}
 
-\\textbf{Solution:} ${escapeLatex(solution || "")}
+\\textbf{Solution:} ${renderMarkdown(solution)}
 `
 }
 
 function renderTable(data: any): string {
-  const { caption, headers, rows } = data
-  const cols = headers?.length || 1
-  const colSpec = `|${headers.map(() => "c|").join("")}`
+  const { caption, headers, rows, showHeader } = data
+  const cols = Math.max(headers?.length || 1, 1)
+  const colSpec = `|${Array.from({ length: cols }).map(() => "c|").join("")}`
 
-  const headerRow = `\\hline ${headers.join(" & ")} \\\\\\\\ \\hline`
+  const showHdr = showHeader !== false
+  const escapedHeaders = (headers || []).map((h: string) => escapeLatex(h))
+  const headerRow = showHdr
+    ? `\\hline ${escapedHeaders.join(" & ")} \\\\ \\hline`
+    : `\\hline`
   const bodyRows = (rows || [])
-    .map((row: string[]) => `${row.join(" & ")} \\\\\\\\ \\hline`)
+    .map((row: string[]) => {
+      const cells = Array.from({ length: cols }, (_, i) => escapeLatex(row[i] || ""))
+      return `${cells.join(" & ")} \\\\ \\hline`
+    })
     .join("\n")
 
   return `
@@ -115,12 +142,58 @@ const renderers: Record<string, (data: any) => string> = {
   table: renderTable,
 }
 
+function renderSyntaxHighlighting(enabled: boolean): string {
+  if (enabled) return ""
+  return `\\lstset{
+  keywordstyle={},
+  stringstyle={},
+  commentstyle={},
+}`
+}
+
+function renderHeaderFooterOptions(opts: PdfOptions): string {
+  const { pageNumbers, headerFooter } = opts
+  if (!pageNumbers && !headerFooter) {
+    return `\\pagestyle{empty}
+\\pagenumbering{gobble}`
+  }
+  if (!headerFooter) {
+    return `\\pagestyle{plain}
+\\pagenumbering{arabic}`
+  }
+  if (!pageNumbers) {
+    return `\\pagestyle{fancy}
+\\fancyhf{}
+\\fancyhead[L]{\\leftmark}
+\\fancyhead[R]{}
+\\renewcommand{\\headrulewidth}{0.5pt}
+\\fancyfoot[C]{}
+\\pagenumbering{gobble}`
+  }
+  return `\\pagestyle{fancy}
+\\fancyhf{}
+\\fancyhead[L]{\\leftmark}
+\\fancyhead[R]{\\thepage}
+\\renewcommand{\\headrulewidth}{0.5pt}
+\\fancyfoot[C]{}
+\\pagenumbering{arabic}`
+}
+
+function renderPageNumberContent(opts: PdfOptions): string {
+  if (opts.pageNumberOffset > 0 && opts.pageNumbers) {
+    return `\\setcounter{page}{${opts.pageNumberOffset}}`
+  }
+  return ""
+}
+
 export function renderTemplate(
   templateName: string,
   title: string,
-  blocks: any[]
+  blocks: any[],
+  options?: Partial<PdfOptions>
 ): string {
-  const master = loadTemplate(templateName)
+  const opts = { ...defaultOptions, ...options }
+  let master = loadTemplate(templateName)
 
   const body = blocks
     .map((block) => {
@@ -130,7 +203,12 @@ export function renderTemplate(
     })
     .join("\n\n")
 
-  return master
+  master = master
     .replace("{{title}}", escapeLatex(title))
     .replace("{{body}}", body)
+    .replace("{{headerFooterContent}}", renderHeaderFooterOptions(opts))
+    .replace("{{pageNumberContent}}", renderPageNumberContent(opts))
+    .replace("{{syntaxHighlightingContent}}", renderSyntaxHighlighting(opts.syntaxHighlighting))
+
+  return master
 }
