@@ -50,13 +50,15 @@ compileRoute.get("/status/:id", async (c) => {
       return c.json({ id, status: "processing" })
     }
     if (state === "completed") {
-      const result = queueJob.returnvalue
       const pdfPath = getPdfPath(id)
-      return c.json({
-        id,
-        status: "done",
-        pdfUrl: pdfPath ? `/api/pdf/${id}` : undefined,
-      })
+      if (pdfPath) {
+        return c.json({ id, status: "done", pdfUrl: `/api/pdf/${id}` })
+      }
+      const jobRecord = jobs.get(id)
+      if (jobRecord?.status === "error") {
+        return c.json({ id, status: "error", error: jobRecord.error })
+      }
+      return c.json({ id, status: "error", error: "PDF was not generated" })
     }
     if (state === "failed") {
       return c.json({
