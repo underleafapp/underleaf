@@ -14,12 +14,22 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Plus } from "lucide-react"
+import { Plus, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog"
+import { Badge } from "@/components/ui/badge"
 import type { Block, BlockType } from "@/types/block"
 import { SortableBlock } from "@/components/sortable-block"
 import { BlockEditor } from "@/components/block-editor"
+import { useCompile, useCompileStatus } from "@/lib/use-compile"
+import { toast } from "sonner"
 
 export const Route = createFileRoute("/new")({
   component: NewAssignment,
@@ -74,6 +84,10 @@ function NewAssignment() {
   const [blocks, setBlocks] = useState<Block[]>(defaultBlocks)
   const [selectedId, setSelectedId] = useState<string>(blocks[0]?.id)
   const [title, setTitle] = useState("Untitled Assignment")
+  const [compileId, setCompileId] = useState<string | null>(null)
+
+  const compile = useCompile()
+  const status = useCompileStatus(compileId)
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -109,6 +123,19 @@ function NewAssignment() {
     setBlocks((prev) => [...prev, { id, type, data: getDefaultData(type) }])
     setSelectedId(id)
   }, [])
+
+  const handleGenerate = useCallback(async () => {
+    try {
+      const result = await compile.mutateAsync({ title, blocks })
+      setCompileId(result.id)
+      toast.success("Compilation started")
+    } catch {
+      toast.error("Failed to start compilation")
+    }
+  }, [title, blocks, compile])
+
+  const isDone = status.data?.status === "done"
+  const isError = status.data?.status === "error"
 
   const selected = blocks.find((b) => b.id === selectedId)
 
@@ -154,7 +181,10 @@ function NewAssignment() {
             onChange={(e) => setTitle(e.target.value)}
             className="text-lg font-semibold border-none bg-transparent h-auto p-0 shadow-none focus-visible:ring-0"
           />
-          <Button>Generate PDF</Button>
+          <Button onClick={handleGenerate} disabled={compile.isPending}>
+            {compile.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+            {compile.isPending ? "Submitting..." : "Generate PDF"}
+          </Button>
         </header>
 
         <div className="flex-1 overflow-y-auto p-6">
@@ -167,6 +197,44 @@ function NewAssignment() {
           )}
         </div>
       </main>
+
+      <Dialog open={!!compileId} onOpenChange={(open) => { if (!open) setCompileId(null) }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {isDone ? "PDF Generated" : isError ? "Compilation Failed" : "Compiling..."}
+            </DialogTitle>
+            <DialogDescription>
+              {status.isLoading && "Submitting your assignment..."}
+              {status.data?.status === "queued" && `Waiting in queue (position: ${status.data.position ?? "..."})`}
+              {status.data?.status === "processing" && "Compiling LaTeX..."}
+              {isDone && "Your PDF is ready to download."}
+              {isError && `Error: ${status.data?.error}`}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex items-center justify-center py-4">
+            {status.data?.status === "done" ? (
+              <Badge variant="outline" className="text-green-600 border-green-300">Complete</Badge>
+            ) : status.data?.status === "error" ? (
+              <Badge variant="outline" className="text-destructive border-destructive">Failed</Badge>
+            ) : (
+              <Loader2 className="size-6 animate-spin text-muted-foreground" />
+            )}
+          </div>
+
+          <div className="flex justify-end gap-2">
+            {isDone && status.data?.pdfUrl && (
+              <a href={status.data.pdfUrl} download>
+                <Button>Download PDF</Button>
+              </a>
+            )}
+            <Button variant="outline" onClick={() => setCompileId(null)}>
+              {isDone || isError ? "Close" : "Cancel"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
