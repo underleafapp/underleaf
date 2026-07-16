@@ -1,7 +1,7 @@
 import { Hono } from "hono"
 import { z } from "zod"
 import { v4 as uuid } from "uuid"
-import { createReadStream } from "node:fs"
+import { existsSync } from "node:fs"
 import { compileQueue, addJob } from "../queue/worker.js"
 import { getPdfPath } from "../compiler/latex.js"
 import { jobs } from "../lib/store.js"
@@ -79,8 +79,8 @@ compileRoute.get("/pdf/:id", async (c) => {
   const pdfPath = getPdfPath(id)
   if (!pdfPath) return c.json({ error: "not found" }, 404)
 
-  const stream = createReadStream(pdfPath)
-  return c.newResponse(stream as any, 200, {
+  const file = Bun.file(pdfPath)
+  return c.newResponse(file, 200, {
     "Content-Type": "application/pdf",
     "Content-Disposition": `attachment; filename="assignment.pdf"`,
   })
