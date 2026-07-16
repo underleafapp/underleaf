@@ -20,19 +20,16 @@ export async function compileLatex(
     const texPath = join(tmpDir, "main.tex")
     writeFileSync(texPath, latex, "utf-8")
 
-    const result = execSync("xelatex -interaction=nonstopmode -halt-on-error main.tex", {
+    const opts = {
       cwd: tmpDir,
       timeout: 30000,
-      stdio: "pipe",
-      encoding: "utf-8",
-    })
+      stdio: "pipe" as const,
+      encoding: "utf-8" as const,
+      env: { ...process.env, PATH: process.env.PATH || "" },
+    }
 
-    execSync("xelatex -interaction=nonstopmode -halt-on-error main.tex", {
-      cwd: tmpDir,
-      timeout: 30000,
-      stdio: "pipe",
-      encoding: "utf-8",
-    })
+    const out1 = execSync("xelatex -interaction=nonstopmode -halt-on-error main.tex", opts)
+    const out2 = execSync("xelatex -interaction=nonstopmode -halt-on-error main.tex", opts)
 
     const pdfPath = join(tmpDir, "main.pdf")
     const outPath = join(OUTPUT_DIR, `${id}.pdf`)
