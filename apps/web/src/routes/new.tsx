@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { useState, useCallback, useEffect } from "react"
+import { useState, useCallback } from "react"
 import {
   DndContext,
   closestCenter,
@@ -14,7 +14,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Plus, Loader2, Settings2, Download } from "lucide-react"
+import { Plus, Loader2, Settings2, Download, Sun, Moon, Monitor } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
@@ -29,11 +29,12 @@ import {
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
+import { useTheme } from "@/lib/theme-provider"
 import type { Block, BlockType } from "@/types/block"
 import { SortableBlock } from "@/components/sortable-block"
 import { BlockEditor } from "@/components/block-editor"
 import { PdfPreview } from "@/components/pdf-preview"
-import { useCompile, useCompileStatus } from "@/lib/use-compile"
+import { useCompile } from "@/lib/use-compile"
 import { defaultPdfOptions, type PdfOptions } from "@/lib/api"
 import { toast } from "sonner"
 
@@ -45,7 +46,7 @@ const defaultBlocks: Block[] = [
   {
     id: "1",
     type: "cover",
-    data: { title: "", author: "", subject: "", date: new Date().toISOString().split("T")[0], college: "" },
+    data: { title: "", author: "", subject: "", date: new Date().toISOString().split("T")[0], college: "", registrationNumber: "" },
   },
   {
     id: "2",
@@ -72,7 +73,7 @@ const defaultBlocks: Block[] = [
 function getDefaultData(type: BlockType): Block["data"] {
   switch (type) {
     case "cover":
-      return { title: "", author: "", subject: "", date: "", college: "" }
+      return { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "" }
     case "section":
       return { heading: "", content: "" }
     case "code":
@@ -90,12 +91,11 @@ function NewAssignment() {
   const [blocks, setBlocks] = useState<Block[]>(defaultBlocks)
   const [selectedId, setSelectedId] = useState<string>(blocks[0]?.id)
   const [title, setTitle] = useState("Untitled Assignment")
-  const [compileId, setCompileId] = useState<string | null>(null)
-  const [lastPdfUrl, setLastPdfUrl] = useState<string | null>(null)
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const [pdfOptions, setPdfOptions] = useState<PdfOptions>(defaultPdfOptions)
 
   const compile = useCompile()
-  const status = useCompileStatus(compileId)
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -132,30 +132,60 @@ function NewAssignment() {
     setSelectedId(id)
   }, [])
 
-  const handleCompile = useCallback(async () => {
-    try {
-      const result = await compile.mutateAsync({ title, blocks, pdfOptions })
-      setCompileId(result.id)
-      toast.success("Compilation started")
-    } catch {
-      toast.error("Failed to start compilation")
-    }
+  const compilePdf = useCallback(async () => {
+    setError(null)
+    const pdfBytes = await compile.mutateAsync({ title, blocks, pdfOptions })
+    const blob = new Blob([pdfBytes], { type: "application/pdf" })
+    const url = URL.createObjectURL(blob)
+    setPdfUrl(url)
+    return url
   }, [title, blocks, pdfOptions, compile])
 
-  const isDone = status.data?.status === "done"
-  const isError = status.data?.status === "error"
-
-  useEffect(() => {
-    if (isDone && status.data?.pdfUrl) {
-      setLastPdfUrl(status.data.pdfUrl)
+  const handleCompile = useCallback(async () => {
+    try {
+      await compilePdf()
+      toast.success("PDF generated")
+    } catch (err: any) {
+      const message = err?.message || "Compilation failed"
+      setError(message)
+      toast.error("Compilation failed")
     }
-  }, [isDone, status.data?.pdfUrl])
+  }, [compilePdf])
+
+  const handleCompileAndDownload = useCallback(async () => {
+    try {
+      const url = await compilePdf()
+      const a = document.createElement("a")
+      a.href = url
+      a.download = `${title.replace(/\s+/g, "_")}.pdf`
+      a.click()
+      toast.success("PDF downloaded")
+    } catch (err: any) {
+      const message = err?.message || "Compilation failed"
+      setError(message)
+      toast.error("Compilation failed")
+    }
+  }, [compilePdf, title])
+
+  const { theme, setTheme } = useTheme()
+
+  const themeIcons = { light: Sun, dark: Moon, system: Monitor } as const
+  const themeNext: Record<string, "light" | "dark" | "system"> = { light: "dark", dark: "system", system: "light" }
+  const ThemeIcon = themeIcons[theme]
+
+  function ThemeToggle() {
+    return (
+      <button
+        onClick={() => setTheme(themeNext[theme])}
+        className="inline-flex size-7 items-center justify-center rounded-[min(var(--radius-md),12px)] border border-border bg-background hover:bg-muted hover:text-foreground transition-colors shrink-0"
+        title={`${theme} mode`}
+      >
+        <ThemeIcon className="size-4" />
+      </button>
+    )
+  }
 
   const selected = blocks.find((b) => b.id === selectedId)
-
-  const isCompiling = !!compileId && !isDone && !isError
-  const displayPdfUrl = isDone ? (status.data?.pdfUrl ?? lastPdfUrl) : lastPdfUrl
-  const previewError = isError && !lastPdfUrl ? (status.data?.error ?? null) : null
 
   return (
     <div className="flex h-screen">
@@ -200,6 +230,7 @@ function NewAssignment() {
             className="text-lg font-semibold border-none bg-transparent h-auto p-0 shadow-none focus-visible:ring-0"
           />
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             <Sheet>
               <SheetTrigger render={<Button variant="outline" size="icon-sm" />}>
                 <Settings2 className="size-4" />
@@ -291,14 +322,10 @@ function NewAssignment() {
               {compile.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
               {compile.isPending ? "Compiling..." : "Compile"}
             </Button>
-            {displayPdfUrl && (
-              <a href={displayPdfUrl} download>
-                <Button variant="outline">
-                  <Download className="size-4" />
-                  Download PDF
-                </Button>
-              </a>
-            )}
+            <Button variant="outline" onClick={handleCompileAndDownload} disabled={compile.isPending}>
+              <Download className="size-4" />
+              {compile.isPending ? "Compiling..." : "Download PDF"}
+            </Button>
           </div>
         </header>
 
@@ -318,9 +345,9 @@ function NewAssignment() {
           <p className="text-xs text-muted-foreground">Preview</p>
         </div>
         <PdfPreview
-          pdfUrl={displayPdfUrl}
-          isCompiling={isCompiling}
-          error={previewError}
+          pdfUrl={pdfUrl}
+          isCompiling={compile.isPending}
+          error={error}
         />
       </aside>
 

@@ -1,4 +1,4 @@
-import { renderMarkdown } from "./markdown.js"
+import { renderMarkdown } from "./markdown"
 
 function escapeTypst(text: string): string {
   return text
@@ -24,13 +24,14 @@ const defaultOptions: PdfOptions = {
 }
 
 function renderCover(data: any): string {
-  const { title, author, subject, date, college } = data
+  const { title, author, subject, college, registrationNumber } = data
   const lines: string[] = []
   lines.push(`#align(center + top, [`)
   lines.push(`  #v(3cm)`)
   lines.push(`  #text(size: 32pt, weight: "bold")[${escapeTypst(title || "Untitled")}]`)
   lines.push(`  #v(1cm)`)
   if (college) lines.push(`  ${escapeTypst(college)}`)
+  if (registrationNumber) lines.push(`  ${escapeTypst(registrationNumber)}`)
   lines.push(`  #v(1.5cm)`)
   if (subject) lines.push(`  ${escapeTypst(subject)}`)
   lines.push(`  #v(0.3cm)`)
@@ -50,19 +51,21 @@ function renderSection(data: any): string {
 function renderCode(data: any): string {
   const { language, code, caption } = data
   const lang = language || "text"
+  let result = `\`\`\`${lang}\n${code}\n\`\`\``
   if (caption) {
-    return `#figure(\n  \`\`\`${lang}\n${code}\n  \`\`\`,\n  caption: [${escapeTypst(caption)}],\n)`
+    result += `\n*${escapeTypst(caption)}*`
   }
-  return `\`\`\`${lang}\n${code}\n\`\`\``
+  return result
 }
 
 function renderImage(data: any): string {
-  const { filename, caption } = data
-  if (!filename) return ""
+  const { _imageId, _ext, caption } = data
+  if (!_imageId) return ""
+  const path = `/images/${_imageId}.${_ext || "png"}`
   if (caption) {
-    return `#figure(\n  image("${filename}", width: 100%),\n  caption: [${escapeTypst(caption)}],\n)`
+    return `#figure(\n  image("${path}", width: 100%),\n  caption: [${escapeTypst(caption)}],\n)`
   }
-  return `#image("${filename}", width: 100%)`
+  return `#image("${path}", width: 100%)`
 }
 
 function renderProblem(data: any): string {
@@ -143,7 +146,7 @@ function renderSyntaxHighlighting(enabled: boolean): string {
 }
 
 export function renderTemplate(
-  templateName: string,
+  _templateName: string,
   title: string,
   blocks: any[],
   options?: Partial<PdfOptions>
