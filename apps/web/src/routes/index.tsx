@@ -1,68 +1,266 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { ArrowRight, Sparkles, Image, Layout, FileDown } from "lucide-react"
+import { useState, useCallback } from "react"
+import { ArrowRight, ArrowUpRight, GripVertical } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core"
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable"
+import { cn } from "@/lib/utils"
+import { CSS } from "@dnd-kit/utilities"
 
 export const Route = createFileRoute("/")({
   component: Home,
 })
 
-const features = [
-  {
-    icon: Layout,
-    title: "Block Editor",
-    desc: "Drag and drop sections like cover page, code, and screenshots.",
-  },
-  {
-    icon: Image,
-    title: "Visual Arrangement",
-    desc: "Thumbnail previews of each block — reorder with drag-and-drop.",
-  },
-  {
-    icon: FileDown,
-    title: "Instant PDF",
-    desc: "Compiled with xelatex — clean, modern typography every time.",
-  },
+const defaultItems = [
+  { id: "cover", label: "Cover", color: "bg-foreground/10", pdfH: 56 },
+  { id: "section", label: "Section", color: "bg-foreground/12", pdfH: 40 },
+  { id: "screenshot", label: "Image", color: "bg-foreground/8", pdfH: 32 },
+  { id: "code", label: "Code Block", color: "bg-foreground/15", pdfH: 44 },
 ]
 
-function Home() {
+function DraggableBlock({ id, color, label }: { id: string; color: string; label: string }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  }
+
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen px-4">
-      <div className="max-w-2xl mx-auto text-center space-y-8">
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border bg-muted/50 text-sm text-muted-foreground">
-          <Sparkles />
-          LaTeX Assignment Generator
-        </div>
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={cn(
+        "flex items-center gap-3 p-3 rounded-lg bg-background border cursor-default transition-shadow",
+        isDragging && "shadow-lg border-foreground/20 z-10"
+      )}
+    >
+      <button {...attributes} {...listeners} className="touch-none cursor-grab active:cursor-grabbing shrink-0">
+        <GripVertical className="size-4 text-muted-foreground/30 hover:text-muted-foreground/60 transition-colors" />
+      </button>
+      <div className={cn("h-8 flex-1 rounded-md", color)} />
+      <span className="text-xs text-muted-foreground/60 min-w-[5.5rem]">{label}</span>
+    </div>
+  )
+}
 
-        <h1 className="text-5xl font-heading font-bold tracking-tight">
-          Turn your work into
-          <span className="text-primary block">beautiful PDFs</span>
-        </h1>
+function SvgDoc() {
+  return (
+    <svg viewBox="0 0 96 96" fill="none" className="w-24 h-24 text-foreground/80">
+      <rect x="8" y="6" width="72" height="68" rx="5" stroke="currentColor" strokeWidth="1" className="text-border" fill="url(#d1)" />
+      <rect x="4" y="2" width="72" height="68" rx="5" stroke="currentColor" strokeWidth="1" className="text-border" fill="url(#d2)" />
+      <rect y="0" width="72" height="68" rx="5" stroke="currentColor" strokeWidth="1" className="text-border fill-foreground/8" />
+      <rect x="14" y="14" width="44" height="4" rx="2" className="fill-foreground/60" />
+      <rect x="14" y="24" width="32" height="3" rx="1.5" className="fill-foreground/35" />
+      <rect x="14" y="32" width="44" height="3" rx="1.5" className="fill-foreground/35" />
+      <rect x="14" y="40" width="22" height="16" rx="2" className="fill-foreground/15" />
+      <rect x="14" y="60" width="28" height="3" rx="1.5" className="fill-foreground/35" />
+      <defs>
+        <linearGradient id="d2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity="0.08" /><stop offset="100%" stopColor="currentColor" stopOpacity="0.15" /></linearGradient>
+        <linearGradient id="d1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity="0.15" /><stop offset="100%" stopColor="currentColor" stopOpacity="0.25" /></linearGradient>
+      </defs>
+    </svg>
+  )
+}
 
-        <p className="text-lg text-muted-foreground max-w-md mx-auto">
-          Upload screenshots, code, and notes. Arrange them visually. Get a
-          polished LaTeX PDF in seconds.
-        </p>
+function SvgArrange() {
+  return (
+    <svg viewBox="0 0 96 96" fill="none" className="w-24 h-24 text-foreground/80">
+      <rect x="8" y="6" width="40" height="5" rx="2.5" className="fill-foreground/55" />
+      <rect x="8" y="18" width="28" height="3" rx="1.5" className="fill-foreground/35" />
+      <rect x="8" y="28" width="40" height="18" rx="3" className="fill-foreground/20" />
+      <rect x="8" y="52" width="18" height="3" rx="1.5" className="fill-foreground/35" />
+      <path d="M60 36l5-5 5 5M62 36V24" stroke="currentColor" strokeWidth="1" className="text-foreground/45" strokeLinecap="round" />
+      <circle cx="60" cy="24" r="2" className="fill-foreground/45" />
+      <path d="M44 64l-6-6-6 6M38 64V76" stroke="currentColor" strokeWidth="1" className="text-foreground/45" strokeLinecap="round" />
+      <circle cx="38" cy="76" r="2" className="fill-foreground/45" />
+      <circle cx="62" cy="24" r="2" className="fill-foreground/45" />
+    </svg>
+  )
+}
 
-        <Link to="/new">
-          <Button size="lg">
-            Create Assignment
-            <ArrowRight data-icon="inline-end" />
-          </Button>
+function SvgPdf() {
+  return (
+    <svg viewBox="0 0 96 96" fill="none" className="w-24 h-24 text-foreground/80">
+      <rect x="6" y="4" width="64" height="52" rx="5" stroke="currentColor" strokeWidth="1" className="text-border" fill="url(#pdf)" />
+      <rect x="16" y="16" width="18" height="3" rx="1.5" className="fill-foreground/55" />
+      <rect x="16" y="24" width="36" height="3" rx="1.5" className="fill-foreground/30" />
+      <rect x="16" y="32" width="28" height="3" rx="1.5" className="fill-foreground/30" />
+      <rect x="16" y="40" width="12" height="3" rx="1.5" className="fill-foreground/30" />
+      <rect x="26" y="64" width="28" height="5" rx="2.5" className="fill-foreground" />
+      <path d="M40 69v4a3 3 0 01-3 3h-8a3 3 0 01-3-3v-4" strokeWidth="1" stroke="currentColor" className="text-background" fill="none" />
+      <path d="M40 69l-7-7-7 7" strokeWidth="1" stroke="currentColor" className="text-background" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <defs>
+        <linearGradient id="pdf" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity="0.04" /><stop offset="100%" stopColor="currentColor" stopOpacity="0.1" /></linearGradient>
+      </defs>
+    </svg>
+  )
+}
+
+function PdfPreview({ items }: { items: string[] }) {
+  const fills = [
+    "rgba(0,0,0,0.10)",
+    "rgba(0,0,0,0.15)",
+    "rgba(0,0,0,0.06)",
+    "rgba(0,0,0,0.12)",
+  ]
+  const labels: Record<string, string> = {
+    cover: "Cover",
+    code: "Code Block",
+    screenshot: "Screenshot",
+    section: "Section",
+  }
+
+  return (
+    <svg viewBox="0 0 200 260" fill="none" className="w-full h-auto text-foreground/80">
+      <rect x="4" y="0" width="192" height="258" rx="6" stroke="currentColor" strokeWidth="1" className="text-border" fill="url(#pg)" />
+      <rect x="14" y="12" width="172" height="234" rx="4" fill="white" />
+      {items.map((id, i) => {
+        const idx = i % fills.length
+        const y = 22 + i * 52
+        return (
+          <g key={id}>
+            <rect x="22" y={y} width="156" height="40" rx="3" fill={fills[idx]} />
+            <text x="30" y={y + 24} fill="rgba(0,0,0,0.4)" fontSize="7" fontFamily="Geist Variable, sans-serif">{labels[id] || id}</text>
+          </g>
+        )
+      })}
+      <defs>
+        <linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity="0.08" /><stop offset="100%" stopColor="currentColor" stopOpacity="0.16" /></linearGradient>
+      </defs>
+    </svg>
+  )
+}
+
+function Home() {
+  const [items, setItems] = useState(defaultItems.map((i) => i.id))
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  )
+
+  const handleDragEnd = useCallback((event: DragEndEvent) => {
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+    setItems((prev) => {
+      const oldIndex = prev.indexOf(active.id as string)
+      const newIndex = prev.indexOf(over.id as string)
+      const result = [...prev]
+      const [removed] = result.splice(oldIndex, 1)
+      result.splice(newIndex, 0, removed)
+      return result
+    })
+  }, [])
+
+  return (
+    <div className="relative flex flex-col items-center min-h-screen bg-background overflow-hidden">
+
+      <nav className="relative z-10 flex items-center justify-between w-full max-w-5xl px-6 py-5 mx-auto">
+        <span className="text-sm font-medium tracking-tight">talex</span>
+        <Link
+          to="/new"
+          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+        >
+          New assignment
+          <ArrowUpRight className="size-3.5" />
         </Link>
+      </nav>
 
-        <div className="grid grid-cols-3 gap-4 pt-8 text-left">
-          {features.map((f) => (
-            <Card key={f.title} size="sm">
-              <CardHeader>
-                <f.icon className="size-5 text-primary" />
-                <CardTitle>{f.title}</CardTitle>
-                <CardDescription>{f.desc}</CardDescription>
-              </CardHeader>
-            </Card>
-          ))}
+      <main className="relative z-10 flex flex-col items-center w-full max-w-5xl px-6 pt-16 pb-20 mx-auto">
+        <div className="flex flex-col items-center max-w-2xl mx-auto text-center space-y-6">
+          <h1 className="font-pixel text-4xl leading-snug tracking-normal sm:text-5xl sm:leading-snug text-foreground">
+            Turn your work into
+            <br />
+            beautiful PDFs
+          </h1>
+
+          <p className="text-xs sm:text-sm text-muted-foreground/70 max-w-sm leading-relaxed">
+            Add screenshots, code, and notes.
+            <br />
+            Arrange them on a visual canvas.
+            <br />
+            Export a polished PDF instantly.
+          </p>
+
+          <div className="pt-2">
+            <Link to="/new">
+              <Button size="lg" className="h-10 px-5 text-sm rounded-xl">
+                Create your first assignment
+                <ArrowRight data-icon="inline-end" />
+              </Button>
+            </Link>
+          </div>
         </div>
-      </div>
+
+        <div className="relative w-full max-w-2xl mx-auto mt-16 mb-16">
+          <div className="grid grid-cols-[1fr_auto] gap-4 items-start">
+            <div className="rounded-2xl border bg-card text-card-foreground shadow-xs p-4">
+              <div className="flex items-center gap-2 pb-3 mb-3 border-b">
+                <span className="text-[0.6rem] tracking-widest text-muted-foreground/50 uppercase font-medium">Canvas</span>
+                <span className="ml-auto text-[0.55rem] text-muted-foreground/40">{items.length} blocks</span>
+              </div>
+              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                <SortableContext items={items} strategy={verticalListSortingStrategy}>
+                  <div className="space-y-2">
+                    {items.map((id) => {
+                      const item = defaultItems.find((i) => i.id === id)!
+                      return <DraggableBlock key={id} id={id} color={item.color} />
+                    })}
+                  </div>
+                </SortableContext>
+              </DndContext>
+            </div>
+            <div className="rounded-2xl border bg-card text-card-foreground shadow-xs p-4 w-44">
+              <div className="flex items-center gap-2 pb-3 mb-3 border-b">
+                <span className="text-[0.6rem] tracking-widest text-muted-foreground/50 uppercase font-medium">Preview</span>
+              </div>
+              <PdfPreview items={items} />
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-8 w-full max-w-sm mx-auto mt-4">
+          <div className="flex flex-col items-center gap-3">
+            <div className="flex items-center justify-center text-foreground/60">
+              <SvgDoc />
+            </div>
+            <span className="font-pixel text-[0.55rem] text-muted-foreground/70 tracking-wider uppercase">Add blocks</span>
+          </div>
+          <div className="flex flex-col items-center gap-3">
+            <div className="flex items-center justify-center text-foreground/60">
+              <SvgArrange />
+            </div>
+            <span className="font-pixel text-[0.55rem] text-muted-foreground/70 tracking-wider uppercase">Arrange</span>
+          </div>
+          <div className="flex flex-col items-center gap-3">
+            <div className="flex items-center justify-center text-foreground/60">
+              <SvgPdf />
+            </div>
+            <span className="font-pixel text-[0.55rem] text-muted-foreground/70 tracking-wider uppercase">Export</span>
+          </div>
+        </div>
+      </main>
+
+      <footer className="relative z-10 w-full max-w-5xl px-6 py-8 mx-auto border-t">
+        <div className="flex items-center justify-between">
+          <span className="text-xs text-muted-foreground/50 font-pixel">talex</span>
+          <span className="text-xs text-muted-foreground/50 font-pixel">Built with Typst</span>
+        </div>
+      </footer>
     </div>
   )
 }
