@@ -51,10 +51,11 @@ function renderSection(data: any): string {
 function renderCode(data: any): string {
   const { language, code, caption } = data
   const lang = language || "text"
+  let result = `\`\`\`${lang}\n${code}\n\`\`\``
   if (caption) {
-    return `#figure(\n  \`\`\`${lang}\n${code}\n  \`\`\`,\n  caption: [${escapeTypst(caption)}],\n)`
+    result += `\n*${escapeTypst(caption)}*`
   }
-  return `\`\`\`${lang}\n${code}\n\`\`\``
+  return result
 }
 
 function renderImage(data: any): string {
