@@ -1,9 +1,14 @@
+import { useState } from "react"
+import ReactMarkdown from "react-markdown"
+import remarkGfm from "remark-gfm"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import {
   Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem,
 } from "@/components/ui/select"
+import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import type { Block, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData } from "@/types/block"
 
 interface BlockEditorProps {
@@ -45,11 +50,35 @@ function CoverEditor({ block, onUpdate }: BlockEditorProps) {
 
 function SectionEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as SectionBlockData
+  const [preview, setPreview] = useState(false)
   return (
     <div className="max-w-xl">
       <FieldGroup>
         <Field><FieldLabel>Heading</FieldLabel><FieldContent><Input value={d.heading} onChange={(e) => onUpdate(block.id, { heading: e.target.value })} placeholder="Section heading" /></FieldContent></Field>
-        <Field><FieldLabel>Content</FieldLabel><FieldContent><Textarea value={d.content} onChange={(e) => onUpdate(block.id, { content: e.target.value })} placeholder="Write content here... (supports markdown)" className="min-h-[200px]" /></FieldContent></Field>
+        <Field>
+          <FieldLabel>
+            <div className="flex items-center justify-between w-full">
+              <span>Content</span>
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() => setPreview(!preview)}
+                className={cn(preview && "bg-accent")}
+              >
+                {preview ? "Edit" : "Preview"}
+              </Button>
+            </div>
+          </FieldLabel>
+          <FieldContent>
+            {preview ? (
+              <div className="min-h-[200px] rounded-md border border-input bg-transparent px-3 py-2 text-sm prose prose-sm max-w-none prose-pre:bg-muted prose-code:before:content-none prose-code:after:content-none">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>{d.content || "*Nothing to preview*"}</ReactMarkdown>
+              </div>
+            ) : (
+              <Textarea value={d.content} onChange={(e) => onUpdate(block.id, { content: e.target.value })} placeholder="Write content here... (supports markdown)" className="min-h-[200px]" />
+            )}
+          </FieldContent>
+        </Field>
       </FieldGroup>
     </div>
   )
@@ -127,21 +156,124 @@ function ProblemEditor({ block, onUpdate }: BlockEditorProps) {
 
 function TableEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as TableBlockData
+  const headers = d.headers || []
+  const rows = d.rows || []
+  const numCols = Math.max(headers.length, 1)
+
+  function setCell(ri: number, ci: number, value: string) {
+    if (ri === 0) {
+      const newHeaders = [...headers]
+      newHeaders[ci] = value
+      onUpdate(block.id, { headers: newHeaders })
+    } else {
+      const newRows = rows.map((r) => [...r])
+      newRows[ri - 1][ci] = value
+      onUpdate(block.id, { rows: newRows })
+    }
+  }
+
+  function addCol() {
+    const newHeaders = [...headers, ""]
+    onUpdate(block.id, { headers: newHeaders })
+  }
+
+  function removeCol(ci: number) {
+    const newHeaders = headers.filter((_, i) => i !== ci)
+    const newRows = rows.map((r) => r.filter((_, i) => i !== ci))
+    onUpdate(block.id, { headers: newHeaders, rows: newRows })
+  }
+
+  function addRow() {
+    const newRows = [...rows, Array.from({ length: numCols }, () => "")]
+    onUpdate(block.id, { rows: newRows })
+  }
+
+  function removeRow(ri: number) {
+    const newRows = rows.filter((_, i) => i !== ri)
+    onUpdate(block.id, { rows: newRows })
+  }
+
   return (
     <div className="max-w-xl">
       <FieldGroup>
         <Field><FieldLabel>Caption (optional)</FieldLabel><FieldContent><Input value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="e.g. Table 1: Student grades" /></FieldContent></Field>
-        <Field><FieldLabel>Headers</FieldLabel>
+        <Field>
+          <FieldLabel>
+            <div className="flex items-center justify-between w-full">
+              <span>Table</span>
+              <label className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={d.showHeader !== false}
+                  onChange={(e) => onUpdate(block.id, { showHeader: e.target.checked })}
+                  className="size-3.5"
+                />
+                Header row
+              </label>
+            </div>
+          </FieldLabel>
           <FieldContent>
-            <div className="flex gap-2">
-              {d.headers.map((header: string, i: number) => (
-                <Input key={i} value={header} onChange={(e) => {
-                  const headers = [...d.headers]
-                  headers[i] = e.target.value
-                  onUpdate(block.id, { headers })
-                }} placeholder={`Column ${i + 1}`} />
-              ))}
-              <button onClick={() => onUpdate(block.id, { headers: [...d.headers, ""] })} className="text-xs text-primary hover:underline shrink-0">+ Add</button>
+            <div className="overflow-x-auto border rounded-lg">
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr className="bg-muted/50">
+                    {Array.from({ length: numCols }).map((_, ci) => (
+                      <th key={ci} className="border-r border-b p-1 last:border-r-0 font-normal">
+                        <div className="flex items-center gap-1">
+                          <Input
+                            value={headers[ci] || ""}
+                            onChange={(e) => setCell(0, ci, e.target.value)}
+                            placeholder={`Col ${ci + 1}`}
+                            className="h-7 text-xs font-medium border-0 bg-transparent shadow-none focus-visible:ring-0 px-1"
+                          />
+                          <button
+                            onClick={() => removeCol(ci)}
+                            className="text-xs text-muted-foreground hover:text-destructive shrink-0"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </th>
+                    ))}
+                    <th className="w-8 p-1 font-normal">
+                      <button onClick={addCol} className="text-xs text-primary hover:underline w-full whitespace-nowrap">
+                        + Col
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row, ri) => (
+                    <tr key={ri} className="border-b last:border-b-0">
+                      {Array.from({ length: numCols }).map((_, ci) => (
+                        <td key={ci} className="border-r p-1 last:border-r-0">
+                          <Input
+                            value={row[ci] || ""}
+                            onChange={(e) => setCell(ri + 1, ci, e.target.value)}
+                            placeholder=""
+                            className="h-7 text-xs border-0 bg-transparent shadow-none focus-visible:ring-0 px-1"
+                          />
+                        </td>
+                      ))}
+                      <td className="w-8 p-1">
+                        <button
+                          onClick={() => removeRow(ri)}
+                          className="text-xs text-muted-foreground hover:text-destructive w-full"
+                        >
+                          ×
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  <tr>
+                    <td colSpan={numCols + 1} className="p-1">
+                      <button onClick={addRow} className="text-xs text-primary hover:underline w-full text-center py-1 whitespace-nowrap">
+                        + Row
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </FieldContent>
         </Field>

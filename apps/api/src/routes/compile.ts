@@ -8,6 +8,13 @@ import { jobs } from "../lib/store.js"
 
 export const compileRoute = new Hono()
 
+const pdfOptionsSchema = z.object({
+  pageNumbers: z.boolean().default(true),
+  headerFooter: z.boolean().default(true),
+  pageNumberOffset: z.number().int().min(0).default(0),
+  syntaxHighlighting: z.boolean().default(true),
+})
+
 const compileSchema = z.object({
   title: z.string().min(1),
   template: z.string().default("btech"),
@@ -16,6 +23,7 @@ const compileSchema = z.object({
     type: z.enum(["cover", "section", "code", "image", "problem", "table"]),
     data: z.record(z.any()),
   })),
+  pdfOptions: pdfOptionsSchema.optional(),
 })
 
 compileRoute.post("/compile", async (c) => {
@@ -26,7 +34,8 @@ compileRoute.post("/compile", async (c) => {
   }
 
   const id = uuid()
-  const job = await addJob({ id, ...parsed.data })
+  const pdfOptions = parsed.data.pdfOptions
+  const job = await addJob({ id, ...parsed.data, pdfOptions })
 
   jobs.set(id, { id, status: "queued", position: 0 })
 

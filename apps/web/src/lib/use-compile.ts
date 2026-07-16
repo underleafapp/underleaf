@@ -1,11 +1,12 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { submitCompile, getStatus } from "./api"
 import type { Block } from "@/types/block"
+import type { PdfOptions } from "./api"
 
 export function useCompile() {
   return useMutation({
-    mutationFn: ({ title, blocks }: { title: string; blocks: Block[] }) =>
-      submitCompile(title, blocks),
+    mutationFn: ({ title, blocks, pdfOptions }: { title: string; blocks: Block[]; pdfOptions?: PdfOptions }) =>
+      submitCompile(title, blocks, pdfOptions),
   })
 }
 
