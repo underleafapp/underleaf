@@ -791,7 +791,6 @@ const defaultChartColors = [
 function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as BarChartBlockData
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const renderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const chartRef = useRef<ChartJS | null>(null)
   const [chartValidationError, setChartValidationError] = useState<string | null>(null)
 
