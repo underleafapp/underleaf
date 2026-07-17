@@ -19,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Settings2, Sparkles, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, PanelRight, PanelLeft, Trash2, X, Ellipsis, History, Play, Download, Loader2 } from "lucide-react"
+import { Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, PanelRight, PanelLeft, Trash2, X, Ellipsis, History, Play, Download, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -52,7 +52,6 @@ import { getDefaultBlockName } from "@/types/block"
 import { SortableBlock, BlockCardContent, icons } from "@/components/sortable-block"
 import { BlockEditor } from "@/components/block-editor"
 import { PdfPreview } from "@/components/pdf-preview"
-import { AgentChat } from "@/components/agent-chat"
 
 import { useCompile } from "@/lib/use-compile"
 import { toast } from "sonner"
@@ -189,7 +188,6 @@ function NewAssignment() {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [showBlockToolbar, setShowBlockToolbar] = useState(true)
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
-  const [agentChatOpen, setAgentChatOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(true)
   const [rightSidebarOpen, setRightSidebarOpen] = useState(true)
@@ -841,10 +839,9 @@ function NewAssignment() {
           rightSidebarOpen={rightSidebarOpen}
           onToggleLeftSidebar={toggleLeftSidebar}
           onToggleRightSidebar={toggleRightSidebar}
-          quickActions={[
-            { id: "ai-chat", icon: <Sparkles className="size-4" />, label: "AI Assistant", onClick: () => setAgentChatOpen((o) => !o), isActive: agentChatOpen },
-            { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
-          ]}
+        quickActions={[
+          { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
+        ]}
         />
       )}
       {isTauriEnv() && (
@@ -1375,19 +1372,6 @@ function NewAssignment() {
         </SheetContent>
       </Sheet>
 
-      <AgentChat
-        hideTrigger
-        blocks={blocks}
-        title={title}
-        pdfOptions={pdfOptions}
-        template={template}
-        open={agentChatOpen}
-        onOpenChange={setAgentChatOpen}
-        onBlocksChange={(newBlocks) => setBlocks(newBlocks as Block[])}
-        onTitleChange={setTitle}
-        onPdfOptionsChange={setPdfOptions}
-      />
-
       <main className="flex-1 flex flex-col min-w-0">
 
         {/* Mobile toolbar */}
@@ -1530,9 +1514,6 @@ function NewAssignment() {
           <ModeToggle />
           <Button variant="ghost" size="icon-sm" onClick={handleOpenVersionHistory}>
             <History className="size-4" />
-          </Button>
-          <Button variant="ghost" size="icon-sm" onClick={() => setAgentChatOpen((o) => !o)} className={agentChatOpen ? "bg-accent" : undefined}>
-            <Sparkles className="size-4" />
           </Button>
           <div className="w-px h-5 bg-border" />
           <Button variant="outline" size="sm" onClick={handleCompile} disabled={compile.isPending}>
