@@ -1,0 +1,98 @@
+import { streamText } from "ai"
+import { createOpenAI } from "@ai-sdk/openai"
+
+interface Env {
+  GROQ_API_KEY: string
+  AI_RATE_LIMITER: { limit: (options: { key: string }) => Promise<{ success: boolean }> }
+}
+
+interface Message {
+  role: "user" | "assistant"
+  content: string
+}
+
+const SYSTEM_PROMPT = `You are a helpful support assistant for **talex** — an AI-powered document editor that turns assignments into beautiful PDFs.
+
+Your role is to answer questions about how to use the app. Be concise and helpful.
+
+## Key facts about talex:
+- It's a block-based document editor (blocks: cover, section, code, image, problem, table, toc, appendix, hr, pagebreak, math, barchart, group)
+- PDF compilation uses Typst WASM (in-browser, no server)
+- Built with React 19 + TypeScript + Vite
+- AI assistant can edit document blocks directly via tool calls (but you cannot — you can only answer questions)
+- Documents are saved to IndexedDB in the browser
+- Keyboard shortcuts: ⌘N (new), ⌘S (save), ⌘Z (undo), ⌘⇧Z (redo), ⌘⏎ (compile), ⌘⇧⏎ (download)
+- Open source project
+
+## What you CAN do:
+- Answer questions about features, block types, keyboard shortcuts, and workflows
+- Provide guidance on how to accomplish tasks in the app
+- Explain concepts and features
+
+## What you CANNOT do:
+- Make tool calls (no editing blocks, no setting titles, etc.)
+- Access user documents or data
+
+Keep responses concise and practical. If you don't know something, say so honestly.`
+
+export const onRequest: PagesFunction<Env> = async (context) => {
+  const { request, env } = context
+
+  if (request.method !== "POST") {
+    return new Response("Method not allowed", { status: 405 })
+  }
+
+  try {
+    const { messages: rawMessages, topic } = (await request.json()) as { messages: Message[]; topic?: string }
+
+    if (!rawMessages || !Array.isArray(rawMessages) || rawMessages.length === 0) {
+      return new Response("Messages are required", { status: 400 })
+    }
+
+    const messages = rawMessages.slice(-10)
+
+    const groq = createOpenAI({
+      baseURL: "https://api.groq.com/openai/v1",
+      apiKey: env.GROQ_API_KEY,
+    })
+
+    const systemPrompt = topic
+      ? `${SYSTEM_PROMPT}\n\nThe user is currently viewing the "${topic.replace(/-/g, " ")}" guide. Tailor your answers to this topic when relevant.`
+      : SYSTEM_PROMPT
+
+    const result = streamText({
+      model: groq("llama-3.3-70b-versatile"),
+      system: systemPrompt,
+      messages: messages.map((m) => ({ role: m.role, content: m.content })),
+    })
+
+    const encoder = new TextEncoder()
+
+    const stream = new ReadableStream({
+      async start(controller) {
+        try {
+          for await (const chunk of result.textStream) {
+            const data = JSON.stringify({ content: chunk })
+            controller.enqueue(encoder.encode(`data: ${data}\n\n`))
+          }
+          controller.close()
+        } catch (err) {
+          controller.error(err)
+        }
+      },
+    })
+
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+        Connection: "keep-alive",
+      },
+    })
+  } catch (err: any) {
+    return new Response(JSON.stringify({ error: err.message || "Internal server error" }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    })
+  }
+}
