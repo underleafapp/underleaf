@@ -249,7 +249,7 @@ export function EditorMenubar({
         </Tooltip>
         <Tooltip>
           <TooltipTrigger>
-            <Button size="sm" onClick={onCompile} disabled={compilePending} className="font-medium">
+            <Button variant="outline" size="icon-sm" onClick={onCompile} disabled={compilePending}>
               {compilePending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
             </Button>
           </TooltipTrigger>
@@ -257,7 +257,7 @@ export function EditorMenubar({
         </Tooltip>
         <Tooltip>
           <TooltipTrigger>
-            <Button variant="outline" size="sm" onClick={onDownload} disabled={compilePending}>
+            <Button variant="outline" size="icon-sm" onClick={onDownload} disabled={compilePending}>
               <Download className="size-4" />
             </Button>
           </TooltipTrigger>
