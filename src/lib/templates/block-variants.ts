@@ -30,7 +30,7 @@ export function renderCode(
   return result
 }
 
-export type TableVariant = "default" | "striped" | "bordered" | "minimal"
+export type TableVariant = "default" | "minimal"
 
 export function renderTable(
   data: { caption: string; headers: string[]; rows: string[][]; showHeader?: boolean },
@@ -40,31 +40,28 @@ export function renderTable(
   const cols = Math.max(headers?.length || 1, 1)
   const colSpec = Array.from({ length: cols }, () => "auto").join(", ")
 
-  const cells: string[] = []
+  const headerCells: string[] = []
+  const bodyCells: string[] = []
   if (showHeader !== false && headers?.length) {
     for (const h of headers) {
-      cells.push(`[${escapeTypst(h)}]`)
+      headerCells.push(`table.cell(fill: luma(220))[*${escapeTypst(h)}*]`)
     }
   }
   for (const row of rows || []) {
     for (let i = 0; i < cols; i++) {
-      cells.push(`[${escapeTypst(row[i] || "")}]`)
+      bodyCells.push(`[${escapeTypst(row[i] || "")}]`)
     }
   }
 
+  const allCells = headerCells.length > 0
+    ? [...headerCells, ...bodyCells]
+    : bodyCells
+
   let tableContent: string
-  if (variant === "striped") {
-    const stripedCells = cells.map((cell, i) => {
-      const rowIndex = Math.floor(i / cols)
-      return rowIndex % 2 === 0 ? cell : `table.cell(fill: luma(245), ${cell})`
-    })
-    tableContent = `#table(\n  columns: (${colSpec}),\n  ${stripedCells.join(",\n  ")},\n)`
-  } else if (variant === "bordered") {
-    tableContent = `#table(\n  columns: (${colSpec}),\n  stroke: 0.5pt + black,\n  ${cells.join(",\n  ")},\n)`
-  } else if (variant === "minimal") {
-    tableContent = `#table(\n  columns: (${colSpec}),\n  stroke: none,\n  ${cells.join(",\n  ")},\n)`
+  if (variant === "minimal") {
+    tableContent = `#table(\n  columns: (${colSpec}),\n  stroke: none,\n  ${allCells.join(",\n  ")},\n)`
   } else {
-    tableContent = `#table(\n  columns: (${colSpec}),\n  ${cells.join(",\n  ")},\n)`
+    tableContent = `#table(\n  columns: (${colSpec}),\n  stroke: 0.5pt + luma(160),\n  ${allCells.join(",\n  ")},\n)`
   }
 
   if (caption) {
