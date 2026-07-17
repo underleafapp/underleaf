@@ -769,7 +769,8 @@ function NewAssignment() {
       <div className="flex flex-1 min-h-0 relative">
         <div
           className={cn(
-            "relative hidden md:flex flex-col border-r shrink-0",
+            "relative hidden md:flex flex-col shrink-0",
+            leftSidebarOpen && "border-r"
           )}
           style={{ width: leftSidebarWidth }}
         >
@@ -859,8 +860,10 @@ function NewAssignment() {
           {leftSidebarOpen && (
             <div
               ref={leftResizeRef}
-              className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/50 active:bg-primary transition-colors"
-            />
+              className="absolute right-0 top-0 bottom-0 w-4 -right-1.5 cursor-col-resize z-10 flex items-center justify-center group"
+            >
+              <div className="w-px h-10 rounded-full bg-border/60 group-hover:bg-primary/50 group-active:bg-primary transition-colors" />
+            </div>
           )}
         </div>
 
@@ -1357,7 +1360,8 @@ function NewAssignment() {
 
       <div
         className={cn(
-          "relative hidden md:flex flex-col border-l shrink-0",
+          "relative hidden md:flex flex-col shrink-0",
+          rightSidebarOpen && "border-l"
         )}
         style={{ width: rightSidebarWidth }}
       >
@@ -1390,8 +1394,10 @@ function NewAssignment() {
         {rightSidebarOpen && (
           <div
             ref={rightResizeRef}
-            className="absolute left-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/50 active:bg-primary transition-colors"
-          />
+            className="absolute left-0 top-0 bottom-0 w-4 -left-1.5 cursor-col-resize z-10 flex items-center justify-center group"
+          >
+            <div className="w-px h-10 rounded-full bg-border/60 group-hover:bg-primary/50 group-active:bg-primary transition-colors" />
+          </div>
         )}
       </div>
 
