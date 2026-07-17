@@ -50,7 +50,7 @@ import { SortableBlock, BlockCardContent } from "@/components/sortable-block"
 import { BlockEditor } from "@/components/block-editor"
 import { PdfPreview } from "@/components/pdf-preview"
 import { AgentChat } from "@/components/agent-chat"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+
 import { useCompile } from "@/lib/use-compile"
 import { toast } from "sonner"
 import { getTypstSource } from "@/lib/api"

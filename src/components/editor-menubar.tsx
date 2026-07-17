@@ -1,5 +1,5 @@
 import { useState, useCallback, type ReactNode } from "react"
-import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2, Sparkles, Settings2, Ellipsis } from "lucide-react"
+import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus } from "lucide-react"
 import {
   Menubar,
   MenubarContent,
@@ -25,7 +25,12 @@ import type { BlockType } from "@/types/block"
 
 const STORAGE_KEY = "talex-quick-actions"
 
-function loadVisibility(): Record<string, boolean> {
+interface ActionState {
+  visible: boolean
+  separatorBefore: boolean
+}
+
+function loadActionState(): Record<string, ActionState> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) return JSON.parse(raw)
@@ -33,7 +38,7 @@ function loadVisibility(): Record<string, boolean> {
   return {}
 }
 
-function saveVisibility(state: Record<string, boolean>) {
+function saveActionState(state: Record<string, ActionState>) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
 }
 
@@ -141,22 +146,58 @@ export function EditorMenubar({
   quickActions = [],
 }: EditorMenubarProps) {
   const { theme, setTheme } = useTheme()
-  const [visibility, setVisibility] = useState<Record<string, boolean>>(() => loadVisibility())
+  const [actionState, setActionState] = useState<Record<string, ActionState>>(() => loadActionState())
 
-  const isVisible = useCallback((id: string) => {
-    // default: builtins and extra actions are visible unless explicitly hidden
-    return visibility[id] !== false
-  }, [visibility])
+  const getAction = useCallback((id: string): ActionState => {
+    return actionState[id] ?? { visible: true, separatorBefore: false }
+  }, [actionState])
 
   const toggleVisibility = useCallback((id: string) => {
-    setVisibility((prev) => {
-      const next = { ...prev, [id]: prev[id] === false ? true : false }
-      saveVisibility(next)
+    setActionState((prev) => {
+      const cur = prev[id] ?? { visible: true, separatorBefore: false }
+      const next = { ...prev, [id]: { ...cur, visible: !cur.visible } }
+      saveActionState(next)
       return next
     })
   }, [])
 
-  const allActionIds = [...BUILTIN_ACTIONS, ...quickActions.map((a) => a.id)]
+  const toggleSeparator = useCallback((id: string) => {
+    setActionState((prev) => {
+      const cur = prev[id] ?? { visible: true, separatorBefore: false }
+      const next = { ...prev, [id]: { ...cur, separatorBefore: !cur.separatorBefore } }
+      saveActionState(next)
+      return next
+    })
+  }, [])
+
+  const renderAction = useCallback((id: string, icon: ReactNode, label: string, onClick: () => void, disabled?: boolean, isActive?: boolean) => {
+    const state = getAction(id)
+    if (!state.visible) return null
+    return (
+      <div key={id} className="flex items-center gap-0">
+        {state.separatorBefore && <div className="w-px h-5 bg-border mx-1 shrink-0" />}
+        <Tooltip>
+          <TooltipTrigger>
+            <Button variant="ghost" size="icon-sm" onClick={onClick} disabled={disabled} className={isActive ? "bg-accent" : undefined}>
+              {icon}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{label}</TooltipContent>
+        </Tooltip>
+      </div>
+    )
+  }, [getAction])
+
+  const renderTheme = useCallback(() => {
+    const state = getAction("theme")
+    if (!state.visible) return null
+    return (
+      <div key="theme" className="flex items-center gap-0">
+        {state.separatorBefore && <div className="w-px h-5 bg-border mx-1 shrink-0" />}
+        <ModeToggle />
+      </div>
+    )
+  }, [getAction])
 
   return (
     <Menubar className="rounded-none border-x-0 border-t-0 px-2 hidden md:flex">
@@ -164,6 +205,7 @@ export function EditorMenubar({
         <MenubarTrigger>File</MenubarTrigger>
         <MenubarContent>
           <MenubarItem onClick={onNewDraft}>
+            <Plus className="size-4" />
             New Draft
             <MenubarShortcut>⌘N</MenubarShortcut>
           </MenubarItem>
@@ -183,15 +225,18 @@ export function EditorMenubar({
           </MenubarSub>
           <MenubarSeparator />
           <MenubarItem onClick={onSave}>
+            <Save className="size-4" />
             Save
             <MenubarShortcut>⌘S</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={onCompile}>
+            <Play className="size-4" />
             Export PDF
             <MenubarShortcut>⌘⏎</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={onDownload}>
+            <Download className="size-4" />
             Download PDF
           </MenubarItem>
           <MenubarSeparator />
@@ -206,10 +251,12 @@ export function EditorMenubar({
         <MenubarTrigger>Edit</MenubarTrigger>
         <MenubarContent>
           <MenubarItem onClick={onUndo} disabled={!canUndo}>
+            <Undo2 className="size-4" />
             Undo
             <MenubarShortcut>⌘Z</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={onRedo} disabled={!canRedo}>
+            <Redo2 className="size-4" />
             Redo
             <MenubarShortcut>⇧⌘Z</MenubarShortcut>
           </MenubarItem>
@@ -221,9 +268,9 @@ export function EditorMenubar({
         <MenubarContent>
           <MenubarGroup>
             <MenubarRadioGroup value={theme} onValueChange={(v) => setTheme(v as "light" | "dark" | "system")}>
-              <MenubarRadioItem value="light">Light</MenubarRadioItem>
-              <MenubarRadioItem value="dark">Dark</MenubarRadioItem>
-              <MenubarRadioItem value="system">System</MenubarRadioItem>
+              <MenubarRadioItem value="light"><Sun className="size-4" /> Light</MenubarRadioItem>
+              <MenubarRadioItem value="dark"><Moon className="size-4" /> Dark</MenubarRadioItem>
+              <MenubarRadioItem value="system"><Monitor className="size-4" /> System</MenubarRadioItem>
             </MenubarRadioGroup>
           </MenubarGroup>
           <MenubarSeparator />
@@ -252,15 +299,32 @@ export function EditorMenubar({
               <MenubarSub>
                 <MenubarSubTrigger>Quick Actions…</MenubarSubTrigger>
                 <MenubarSubContent>
-                  {quickActions.map((action) => (
-                    <MenubarCheckboxItem
-                      key={action.id}
-                      checked={isVisible(action.id)}
-                      onCheckedChange={() => toggleVisibility(action.id)}
-                    >
-                      {action.label}
-                    </MenubarCheckboxItem>
-                  ))}
+                  {BUILTIN_ACTIONS.map((id) => {
+                    const labels: Record<string, string> = { history: "Version History", compile: "Compile", download: "Download", theme: "Theme" }
+                    const state = getAction(id)
+                    return (
+                      <MenubarCheckboxItem key={id} checked={state.visible} onCheckedChange={() => toggleVisibility(id)}>
+                        {labels[id]}
+                      </MenubarCheckboxItem>
+                    )
+                  })}
+                  {BUILTIN_ACTIONS.length > 0 && quickActions.length > 0 && <MenubarSeparator />}
+                  {quickActions.map((action) => {
+                    const state = getAction(action.id)
+                    return (
+                      <div key={action.id}>
+                        <MenubarCheckboxItem checked={state.visible} onCheckedChange={() => toggleVisibility(action.id)}>
+                          {action.label}
+                        </MenubarCheckboxItem>
+                        <MenubarItem
+                          className="pl-7 text-xs text-muted-foreground"
+                          onClick={() => toggleSeparator(action.id)}
+                        >
+                          {state.separatorBefore ? "— Remove separator above" : "+ Add separator above"}
+                        </MenubarItem>
+                      </div>
+                    )
+                  })}
                 </MenubarSubContent>
               </MenubarSub>
             </>
@@ -302,56 +366,12 @@ export function EditorMenubar({
         </MenubarContent>
       </MenubarMenu>
 
-      <div className="ml-auto flex items-center gap-1">
-        {isVisible("history") && (
-          <Tooltip>
-            <TooltipTrigger>
-              <Button variant="ghost" size="icon-sm" onClick={onOpenVersionHistory}>
-                <History className="size-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">Version History</TooltipContent>
-          </Tooltip>
-        )}
-        {isVisible("compile") && (
-          <Tooltip>
-            <TooltipTrigger>
-              <Button variant="ghost" size="icon-sm" onClick={onCompile} disabled={compilePending}>
-                {compilePending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">{compilePending ? "Compiling..." : "Compile PDF"}</TooltipContent>
-          </Tooltip>
-        )}
-        {isVisible("download") && (
-          <Tooltip>
-            <TooltipTrigger>
-              <Button variant="ghost" size="icon-sm" onClick={onDownload} disabled={compilePending}>
-                <Download className="size-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">{compilePending ? "Compiling..." : "Download PDF"}</TooltipContent>
-          </Tooltip>
-        )}
-        {isVisible("theme") && <ModeToggle />}
-        {quickActions.map((action) =>
-          isVisible(action.id) ? (
-            <Tooltip key={action.id}>
-              <TooltipTrigger>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={action.onClick}
-                  disabled={action.disabled}
-                  className={action.isActive ? "bg-accent" : undefined}
-                >
-                  {action.isActive ? (action.activeIcon ?? action.icon) : action.icon}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{action.label}</TooltipContent>
-            </Tooltip>
-          ) : null,
-        )}
+      <div className="ml-auto flex items-center gap-0">
+        {renderAction("history", <History className="size-4" />, "Version History", onOpenVersionHistory)}
+        {renderAction("compile", compilePending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />, compilePending ? "Compiling..." : "Compile PDF", onCompile, compilePending)}
+        {renderAction("download", <Download className="size-4" />, compilePending ? "Compiling..." : "Download PDF", onDownload, compilePending)}
+        {renderTheme()}
+        {quickActions.map((action) => renderAction(action.id, action.isActive ? (action.activeIcon ?? action.icon) : action.icon, action.label, action.onClick, action.disabled, action.isActive))}
       </div>
     </Menubar>
   )
