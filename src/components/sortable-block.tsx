@@ -1,12 +1,14 @@
+import { useState, useRef, useEffect, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { GripVertical, X, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, Folder, Workflow, BarChart3, ChevronRight, ChevronDown, Square, CheckSquare } from "lucide-react"
+import { GripVertical, X, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, Folder, BarChart3, ChevronRight, ChevronDown, Square, CheckSquare } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
 import type { Block, BlockType, GroupBlockData } from "@/types/block"
 
-const icons: Record<BlockType, typeof FileText> = {
+export const icons: Record<BlockType, typeof FileText> = {
   cover: Book,
   section: FileText,
   code: Code,
@@ -18,12 +20,11 @@ const icons: Record<BlockType, typeof FileText> = {
   hr: Minus,
   pagebreak: ArrowDownToLine,
   math: Sigma,
-  mermaid: Workflow,
-  chart: BarChart3,
+  barchart: BarChart3,
   group: Folder,
 }
 
-const labels: Record<BlockType, string> = {
+export const labels: Record<BlockType, string> = {
   cover: "Cover Page",
   section: "Section",
   code: "Code Block",
@@ -35,16 +36,35 @@ const labels: Record<BlockType, string> = {
   hr: "Horizontal Rule",
   pagebreak: "Page Break",
   math: "Math Equation",
-  mermaid: "Mermaid Diagram",
-  chart: "Chart",
+  barchart: "Bar Chart",
   group: "Group",
+}
+
+export function BlockCardContent({ block, nameSlot }: { block: Block; nameSlot?: ReactNode }) {
+  const Icon = icons[block.type] ?? FileText
+  const displayName = block.name || labels[block.type]
+  const blockLabel = labels[block.type]
+  const preview = getPreview(block)
+  return (
+    <>
+      <Icon className="size-4 text-muted-foreground shrink-0" />
+      <div className="flex-1 min-w-0">
+        {nameSlot ?? <span className="text-sm font-medium truncate block">{displayName}</span>}
+        <p className="text-xs text-muted-foreground truncate">
+          {blockLabel}{preview ? ` — ${preview}` : ""}
+        </p>
+      </div>
+    </>
+  )
 }
 
 interface SortableBlockProps {
   block: Block
   isSelected: boolean
+  isDragOver?: boolean
   onSelect: () => void
   onRemove: () => void
+  onRename?: (id: string, name: string) => void
   depth?: number
   isExpanded?: boolean
   onToggleExpand?: () => void
@@ -53,20 +73,42 @@ interface SortableBlockProps {
   onToggleCheck?: () => void
 }
 
-export function SortableBlock({ block, isSelected, onSelect, onRemove, depth = 0, isExpanded, onToggleExpand, showCheckbox, isChecked, onToggleCheck }: SortableBlockProps) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemove, onRename, depth = 0, isExpanded, onToggleExpand, showCheckbox, isChecked, onToggleCheck }: SortableBlockProps) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useSortable({
     id: block.id,
-    disabled: depth > 0,
   })
+
+  const [editingName, setEditingName] = useState(false)
+  const [draftName, setDraftName] = useState(block.name || labels[block.type])
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (editingName && inputRef.current) {
+      inputRef.current.focus()
+      inputRef.current.select()
+    }
+  }, [editingName])
+
+  useEffect(() => {
+    setDraftName(block.name || labels[block.type])
+  }, [block.name])
+
+  const commitRename = () => {
+    setEditingName(false)
+    const trimmed = draftName.trim()
+    if (trimmed && trimmed !== block.name && onRename) {
+      onRename(block.id, trimmed)
+    } else {
+      setDraftName(block.name || labels[block.type])
+    }
+  }
 
   const style = {
     transform: CSS.Transform.toString(transform),
-    transition,
   }
 
-  const Icon = icons[block.type] ?? FileText
-  const preview = getPreview(block)
   const isGroup = block.type === "group"
+  const displayName = block.name || labels[block.type]
 
   return (
     <div ref={setNodeRef} style={style}>
@@ -74,9 +116,10 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, depth = 0
         size="sm"
         data-dragging={isDragging || undefined}
         className={cn(
-          "cursor-pointer transition-shadow",
+          "cursor-pointer transition-shadow duration-200",
           isSelected && "ring-2 ring-primary",
-          isDragging && "opacity-50 shadow-lg",
+          isDragOver && "ring-2 ring-primary/50 bg-primary/5",
+          isDragging && "invisible",
           depth > 0 && "ml-5"
         )}
         onClick={onSelect}
@@ -108,14 +151,37 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, depth = 0
             </button>
           )}
 
-          <Icon className="size-4 text-muted-foreground shrink-0" />
-
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium truncate">{labels[block.type]}</span>
-            </div>
-            <p className="text-xs text-muted-foreground truncate">{preview}</p>
-          </div>
+          <BlockCardContent
+            block={block}
+            nameSlot={editingName ? (
+              <Input
+                ref={inputRef}
+                value={draftName}
+                onChange={(e) => setDraftName(e.target.value)}
+                onBlur={commitRename}
+                onKeyDown={(e) => {
+                  e.stopPropagation()
+                  if (e.key === "Enter") commitRename()
+                  if (e.key === "Escape") {
+                    setDraftName(block.name || labels[block.type])
+                    setEditingName(false)
+                  }
+                }}
+                className="h-6 text-sm font-medium px-1 py-0"
+                onClick={(e) => e.stopPropagation()}
+              />
+            ) : (
+              <button
+                className="block w-full text-left"
+                onDoubleClick={(e) => {
+                  e.stopPropagation()
+                  setEditingName(true)
+                }}
+              >
+                <span className="text-sm font-medium truncate block">{displayName}</span>
+              </button>
+            )}
+          />
 
           <Button
             variant="ghost"
@@ -131,7 +197,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, depth = 0
   )
 }
 
-function getPreview(block: Block): string {
+export function getPreview(block: Block): string {
   const d = block.data as any
   switch (block.type) {
     case "cover": return d.title || "Untitled"
@@ -142,14 +208,10 @@ function getPreview(block: Block): string {
     case "table": return d.headers?.filter(Boolean).join(", ") || "New table"
     case "toc": return d.title || "Table of Contents"
     case "appendix": return d.title || "Untitled"
-    case "hr": return "──────────────"
+    case "hr": return ""
     case "pagebreak": return "── Page Break ──"
     case "math": return d.equation || "New equation"
-    case "mermaid": {
-      const m = block.data as any
-      return m.caption || m.code?.split("\n")[0] || "New diagram"
-    }
-    case "chart": {
+    case "barchart": {
       const c = block.data as any
       return c.title || c.caption || `${c.labels?.length || 0} labels`
     }

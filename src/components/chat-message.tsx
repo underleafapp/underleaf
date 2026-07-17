@@ -26,28 +26,9 @@ export function ChatMessage({ role, content, timestamp, isStreaming }: ChatMessa
     <Message align={align}>
       <MessageContent>
         <Bubble variant={variant} align={align}>
-          <BubbleContent className={cn(role === "assistant" && "prose prose-sm dark:prose-invert max-w-none")}>
+          <BubbleContent className={cn(role === "assistant" && "typeset typeset-chat max-w-none")}>
             {role === "assistant" ? (
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                components={{
-                  code({ className, children, ...props }) {
-                    const match = /language-(\w+)/.exec(className || "")
-                    const isInline = !match
-                    if (isInline) {
-                      return <code className="rounded bg-muted px-1 py-0.5 text-xs font-mono" {...props}>{children}</code>
-                    }
-                    return (
-                      <pre className="overflow-x-auto rounded-lg bg-muted p-3 text-xs">
-                        <code className={className} {...props}>{children}</code>
-                      </pre>
-                    )
-                  },
-                  pre({ children }) {
-                    return <>{children}</>
-                  },
-                }}
-              >
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
                 {content}
               </ReactMarkdown>
             ) : (
