@@ -19,7 +19,7 @@ const guideContent: Record<string, { title: string; sections: { heading: string;
       {
         heading: "Creating Your First Document",
         content:
-          "Start by clicking 'New Draft' from the File menu or pressing ⌘N. Give your document a title, then add blocks (cover page, sections, code blocks, images, etc.) from the Insert menu or by clicking the '+' buttons in the blocks panel on the left.",
+          "Start by clicking 'New Draft' from the File menu. Give your document a title, then add blocks (cover page, sections, code blocks, images, etc.) from the Insert menu or by clicking the '+' buttons in the blocks panel on the left.",
       },
       {
         heading: "Adding Blocks",
@@ -34,7 +34,7 @@ const guideContent: Record<string, { title: string; sections: { heading: string;
       {
         heading: "Compiling to PDF",
         content:
-          "Once your document is ready, click the Compile button (▶) or press ⌘⏎. The PDF preview will appear on the right. To download, click the Download button or press ⌘⇧⏎. Compilation happens entirely in your browser using WebAssembly.",
+          "Once your document is ready, click the Compile button (▶) or press ⌘⏎. The PDF preview will appear on the right. To download, click the Download button or press ⌘⇧⏎.",
       },
       {
         heading: "AI Assistant",
@@ -44,7 +44,7 @@ const guideContent: Record<string, { title: string; sections: { heading: string;
       {
         heading: "Saving and Versions",
         content:
-          "Your work auto-saves to your browser's IndexedDB with a 1-second debounce. Version snapshots are created every 30 seconds (up to 50 per draft). Use ⌘S to save manually, and ⌘H to open the version history to restore earlier versions.",
+          "Your work auto-saves to your browser's IndexedDB with a 1-second debounce. Version snapshots are created every 30 seconds (up to 50 per draft). Use ⌘S to save manually, and open the version history from the Edit menu to restore earlier versions.",
       },
     ],
   },
@@ -124,11 +124,11 @@ const guideContent: Record<string, { title: string; sections: { heading: string;
       {
         heading: "Document Actions",
         content: [
-          "⌘N — New Draft",
+          "N — New Draft",
           "⌘S — Save",
           "⌘⏎ — Export PDF (Compile)",
           "⌘⇧⏎ — Download PDF",
-          "⌘H — Version History",
+          "H — Version History",
         ].join("\n"),
       },
       {
@@ -141,9 +141,9 @@ const guideContent: Record<string, { title: string; sections: { heading: string;
       {
         heading: "View",
         content: [
-          "⌘B — Toggle Blocks Panel (left sidebar)",
-          "⌘J — Toggle Preview Panel (right sidebar)",
-          "⌘? — Help Center",
+          "B — Toggle Blocks Panel (left sidebar)",
+          "J — Toggle Preview Panel (right sidebar)",
+          "? — Help Center",
         ].join("\n"),
       },
       {
@@ -237,12 +237,12 @@ function HelpTopicPage() {
                     <ul className="space-y-1.5">
                       {section.content.split("\n").map((line, j) => (
                         <li key={j} className="text-sm text-muted-foreground leading-relaxed">
-                          {line.startsWith("⌘") ? (
+                          {line.includes(" —") ? (
                             <span className="flex items-center gap-2">
                               <kbd className="inline-flex items-center gap-1 rounded-md border bg-muted px-2 py-0.5 text-xs font-mono">
                                 {modDisplay(line.split(" —")[0])}
                               </kbd>
-                              {line.includes("—") && <span>—{line.split("—")[1]}</span>}
+                              <span>—{line.split("—")[1]}</span>
                             </span>
                           ) : (
                             line
