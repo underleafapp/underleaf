@@ -769,11 +769,11 @@ function NewAssignment() {
       <div className="flex flex-1 min-h-0 relative">
         <div
           className={cn(
-            "relative hidden md:flex flex-col border-r transition-[width] duration-150 ease-out overflow-hidden shrink-0",
-            !leftSidebarOpen && "w-0 min-w-0 border-r-0"
+            "relative hidden md:flex flex-col border-r shrink-0",
           )}
-          style={{ width: leftSidebarOpen ? leftSidebarWidth : 0 }}
+          style={{ width: leftSidebarWidth }}
         >
+          <div className={cn("flex flex-col flex-1 min-h-0", !leftSidebarOpen && "invisible")}>
           <div className="p-4 border-b space-y-2">
             <div className="flex items-center gap-2 min-w-0">
               <DropdownMenu>
@@ -854,6 +854,7 @@ function NewAssignment() {
               ))}
             </div>
           )}
+          </div>
 
           {leftSidebarOpen && (
             <div
@@ -1356,11 +1357,11 @@ function NewAssignment() {
 
       <div
         className={cn(
-          "relative hidden md:flex flex-col border-l transition-[width] duration-150 ease-out overflow-hidden shrink-0",
-          !rightSidebarOpen && "w-0 min-w-0 border-l-0"
+          "relative hidden md:flex flex-col border-l shrink-0",
         )}
-        style={{ width: rightSidebarOpen ? rightSidebarWidth : 0 }}
+        style={{ width: rightSidebarWidth }}
       >
+        <div className={cn("flex flex-col flex-1 min-h-0", !rightSidebarOpen && "invisible")}>
         <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0">
           {pdfOptions.showSourceTab && (
             <div className="flex items-center gap-2 px-3 border-b shrink-0 min-h-[36px]">
@@ -1384,6 +1385,7 @@ function NewAssignment() {
             </TabsContent>
           )}
         </Tabs>
+        </div>
 
         {rightSidebarOpen && (
           <div
