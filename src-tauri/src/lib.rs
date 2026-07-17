@@ -93,45 +93,151 @@ fn delete_file(path: String) -> Result<(), String> {
 fn setup_menu(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     use tauri::menu::*;
 
+    let new_item = MenuItemBuilder::with_id("new-draft", "New Draft")
+        .accelerator("CmdOrCtrl+N")
+        .build(app)?;
+    let open_item = MenuItemBuilder::with_id("open-file", "Open File…")
+        .accelerator("CmdOrCtrl+O")
+        .build(app)?;
+    let save_item = MenuItemBuilder::with_id("save", "Save")
+        .accelerator("CmdOrCtrl+S")
+        .build(app)?;
+    let export_item = MenuItemBuilder::with_id("export-pdf", "Export PDF")
+        .accelerator("CmdOrCtrl+Return")
+        .build(app)?;
+    let download_item = MenuItemBuilder::with_id("download-pdf", "Download PDF")
+        .accelerator("CmdOrCtrl+Shift+Return")
+        .build(app)?;
+
     let file_menu = SubmenuBuilder::new(app, "File")
-        .text("new-draft", "New Draft")
+        .item(&new_item)
         .separator()
-        .text("open-file", "Open File…")
-        .text("open-recent", "Open Recent")
+        .item(&open_item)
         .separator()
-        .text("save", "Save")
-        .text("save-as", "Save As…")
+        .item(&save_item)
         .separator()
-        .text("export-pdf", "Export PDF")
-        .separator()
-        .quit()
+        .item(&export_item)
+        .item(&download_item)
         .build()?;
 
+    let undo_item = MenuItemBuilder::with_id("undo", "Undo")
+        .accelerator("CmdOrCtrl+Z")
+        .build(app)?;
+    let redo_item = MenuItemBuilder::with_id("redo", "Redo")
+        .accelerator("CmdOrCtrl+Shift+Z")
+        .build(app)?;
+    let history_item = MenuItemBuilder::with_id("version-history", "Version History")
+        .accelerator("CmdOrCtrl+H")
+        .build(app)?;
+
     let edit_menu = SubmenuBuilder::new(app, "Edit")
-        .undo()
-        .redo()
+        .item(&undo_item)
+        .item(&redo_item)
         .separator()
         .cut()
         .copy()
         .paste()
         .separator()
-        .text("version-history", "Version History")
+        .item(&history_item)
         .build()?;
+
+    let toggle_blocks_item = MenuItemBuilder::with_id("toggle-blocks", "Toggle Blocks Panel")
+        .accelerator("CmdOrCtrl+B")
+        .build(app)?;
+    let toggle_preview_item = MenuItemBuilder::with_id("toggle-preview", "Toggle Preview Panel")
+        .accelerator("CmdOrCtrl+J")
+        .build(app)?;
+
+    let light_theme = MenuItemBuilder::with_id("theme-light", "Light").build(app)?;
+    let dark_theme = MenuItemBuilder::with_id("theme-dark", "Dark").build(app)?;
+    let system_theme = MenuItemBuilder::with_id("theme-system", "System").build(app)?;
+    let theme_menu = SubmenuBuilder::new(app, "Theme")
+        .item(&light_theme)
+        .item(&dark_theme)
+        .item(&system_theme)
+        .build()?;
+
+    let toolbar_item = MenuItemBuilder::with_id("show-blocks-toolbar", "Show Blocks Toolbar").build(app)?;
+    let source_item = MenuItemBuilder::with_id("show-source-tab", "Show Source Tab").build(app)?;
 
     let view_menu = SubmenuBuilder::new(app, "View")
-        .text("toggle-blocks", "Toggle Blocks Panel")
-        .text("toggle-preview", "Toggle Preview Panel")
+        .item(&theme_menu)
+        .separator()
+        .item(&toolbar_item)
+        .item(&source_item)
+        .separator()
+        .item(&toggle_blocks_item)
+        .item(&toggle_preview_item)
         .build()?;
 
+    let page_numbers = MenuItemBuilder::with_id("page-numbers", "Page Numbers").build(app)?;
+    let header_item = MenuItemBuilder::with_id("header", "Header").build(app)?;
+    let footer_item = MenuItemBuilder::with_id("footer", "Footer").build(app)?;
+    let syntax_item = MenuItemBuilder::with_id("syntax-highlighting", "Syntax Highlighting").build(app)?;
+
+    let doc_menu = SubmenuBuilder::new(app, "Document")
+        .item(&page_numbers)
+        .item(&header_item)
+        .item(&footer_item)
+        .item(&syntax_item)
+        .build()?;
+
+    let cover_item = MenuItemBuilder::with_id("insert-cover", "Cover Page").build(app)?;
+    let toc_item = MenuItemBuilder::with_id("insert-toc", "Table of Contents").build(app)?;
+    let section_item = MenuItemBuilder::with_id("insert-section", "Section").build(app)?;
+    let appendix_item = MenuItemBuilder::with_id("insert-appendix", "Appendix").build(app)?;
+    let pagebreak_item = MenuItemBuilder::with_id("insert-pagebreak", "Page Break").build(app)?;
+    let divider_item = MenuItemBuilder::with_id("insert-hr", "Divider").build(app)?;
+    let code_item = MenuItemBuilder::with_id("insert-code", "Code Block").build(app)?;
+    let image_item = MenuItemBuilder::with_id("insert-image", "Image").build(app)?;
+    let table_item = MenuItemBuilder::with_id("insert-table", "Table").build(app)?;
+    let math_item = MenuItemBuilder::with_id("insert-math", "Math").build(app)?;
+    let chart_item = MenuItemBuilder::with_id("insert-barchart", "Bar Chart").build(app)?;
+    let problem_item = MenuItemBuilder::with_id("insert-problem", "Problem").build(app)?;
+    let group_item = MenuItemBuilder::with_id("insert-group", "Group").build(app)?;
+
+    let insert_menu = SubmenuBuilder::new(app, "Insert")
+        .item(&cover_item)
+        .item(&toc_item)
+        .item(&section_item)
+        .item(&appendix_item)
+        .item(&pagebreak_item)
+        .item(&divider_item)
+        .separator()
+        .item(&code_item)
+        .item(&image_item)
+        .item(&table_item)
+        .item(&math_item)
+        .item(&chart_item)
+        .item(&problem_item)
+        .separator()
+        .item(&group_item)
+        .build()?;
+
+    let help_center = MenuItemBuilder::with_id("help-center", "Help Center")
+        .accelerator("CmdOrCtrl+/")
+        .build(app)?;
+    let getting_started = MenuItemBuilder::with_id("getting-started", "Getting Started").build(app)?;
+    let block_types = MenuItemBuilder::with_id("block-types", "Block Types Guide").build(app)?;
+    let shortcuts = MenuItemBuilder::with_id("keyboard-shortcuts", "Keyboard Shortcuts").build(app)?;
+    let about_item = MenuItemBuilder::with_id("about", "About Talex").build(app)?;
+
     let help_menu = SubmenuBuilder::new(app, "Help")
-        .text("about", "About Talex")
-        .text("check-updates", "Check for Updates…")
+        .item(&help_center)
+        .separator()
+        .item(&getting_started)
+        .item(&block_types)
+        .item(&shortcuts)
+        .separator()
+        .item(&about_item)
         .build()?;
 
     let menu = MenuBuilder::new(app)
         .item(&file_menu)
         .item(&edit_menu)
         .item(&view_menu)
+        .item(&doc_menu)
+        .item(&insert_menu)
         .item(&help_menu)
         .build()?;
 
@@ -149,28 +255,16 @@ fn handle_menu_events(app: &tauri::App) {
         };
 
         match id {
-            "new-draft" => { let _ = window.emit("menu-action", "new-draft"); }
-            "open-file" => { let _ = window.emit("menu-action", "open-file"); }
-            "save" => { let _ = window.emit("menu-action", "save"); }
-            "save-as" => { let _ = window.emit("menu-action", "save-as"); }
-            "export-pdf" => { let _ = window.emit("menu-action", "export-pdf"); }
-            "undo" => { let _ = window.emit("menu-action", "undo"); }
-            "redo" => { let _ = window.emit("menu-action", "redo"); }
-            "version-history" => { let _ = window.emit("menu-action", "version-history"); }
-            "toggle-blocks" => { let _ = window.emit("menu-action", "toggle-blocks"); }
-            "toggle-preview" => { let _ = window.emit("menu-action", "toggle-preview"); }
-            "check-updates" => {
-                use tauri_plugin_updater::UpdaterExt;
-                let handle_clone = handle.clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Ok(updater) = handle_clone.updater() {
-                        if let Ok(Some(update)) = updater.check().await {
-                            let _ = update.download_and_install(|_, _| {}, || {}).await;
-                        }
-                    }
-                });
-            }
-            "about" => { let _ = window.emit("menu-action", "about"); }
+            "new-draft" | "open-file" | "save" | "save-as"
+            | "export-pdf" | "download-pdf"
+            | "undo" | "redo" | "version-history"
+            | "toggle-blocks" | "toggle-preview"
+            | "show-blocks-toolbar" | "show-source-tab"
+            | "theme-light" | "theme-dark" | "theme-system"
+            | "page-numbers" | "header" | "footer" | "syntax-highlighting"
+            | "help-center" | "getting-started" | "block-types" | "keyboard-shortcuts" | "about"
+            => { let _ = window.emit("menu-action", id); }
+            id if id.starts_with("insert-") => { let _ = window.emit("menu-action", id); }
             _ => {}
         }
     });
