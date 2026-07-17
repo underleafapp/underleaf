@@ -24,6 +24,8 @@ export interface PdfOptions {
   tableLabelPrefix: string
   codeLabels: boolean
   codeLabelPrefix: string
+  mathLabels: boolean
+  mathLabelPrefix: string
   enforceMandatory: boolean
   showSourceTab: boolean
   accentColor?: string
@@ -44,6 +46,8 @@ const defaultOptions: PdfOptions = {
   tableLabelPrefix: "Table",
   codeLabels: true,
   codeLabelPrefix: "Listing",
+  mathLabels: true,
+  mathLabelPrefix: "Equation",
   enforceMandatory: false,
   showSourceTab: false,
   accentColor: "",
@@ -92,13 +96,18 @@ function renderPageBreak(): string {
   return `#pagebreak()`
 }
 
-function renderMath(data: any): string {
+function renderMath(data: any, opts?: PdfOptions): string {
   const { equation, isBlock, caption } = data
   const eq = equation || ""
   if (!eq.trim()) return ""
   let result = isBlock ? `\n$ ${eq} $\n` : `$${eq}$`
   if (caption && isBlock) {
-    result = `#figure(\n  $ ${eq} $,\n  caption: [${escapeTypst(caption)}],\n  supplement: [Equation],\n)`
+    if (opts?.mathLabels !== false) {
+      const prefix = opts?.mathLabelPrefix || "Equation"
+      result = `#figure(\n  $ ${eq} $,\n  caption: [${escapeTypst(caption)}],\n  supplement: [${escapeTypst(prefix)}],\n)`
+    } else {
+      result = `#figure(\n  $ ${eq} $,\n  caption: [${escapeTypst(caption)}],\n  supplement: none,\n  numbering: none,\n)`
+    }
   }
   return result
 }
@@ -234,7 +243,7 @@ const renderers: Record<string, (data: any, opts?: PdfOptions) => string> = {
   appendix: (data) => renderAppendix(data),
   hr: (data, _opts) => renderHr(data.variant),
   pagebreak: () => renderPageBreak(),
-  math: (data) => renderMath(data),
+  math: (data, opts) => renderMath(data, opts),
   barchart: (data) => renderBarChartBlock(data),
   group: (data, opts) => renderGroup(data, opts),
 }

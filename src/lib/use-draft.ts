@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from "react"
-import { saveDraft, loadLatestDraft, loadDraft, loadDraftMetas, saveVersionSnapshot, getVersionSnapshots, isQuotaError, type DraftMeta, type VersionSnapshot } from "./draft-storage"
 import { toast } from "sonner"
 import type { Block } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 import { defaultPdfOptions } from "@/lib/api"
+import { getStorage, isTauriEnv } from "./storage-adapter"
+import type { DraftMeta, VersionSnapshot } from "./draft-storage"
 
 const MAX_UNDO = 50
 
@@ -15,7 +16,28 @@ function deepCloneBlocks(blocks: Block[]): Block[] {
 }
 
 function createDefaultBlocks(_templateId: string): Block[] {
-  return []
+  return [
+    {
+      id: crypto.randomUUID(),
+      type: "cover",
+      data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] },
+    },
+    {
+      id: crypto.randomUUID(),
+      type: "toc",
+      data: { title: "Table of Contents" },
+    },
+    {
+      id: crypto.randomUUID(),
+      type: "pagebreak",
+      data: {},
+    },
+    {
+      id: crypto.randomUUID(),
+      type: "section",
+      data: { heading: "", content: "" },
+    },
+  ]
 }
 
 export function useDraft(requestedDraftId?: string) {
@@ -56,8 +78,9 @@ export function useDraft(requestedDraftId?: string) {
 
   useEffect(() => {
     ;(async () => {
+      const storage = getStorage()
       try {
-        const draft = requestedDraftId ? await loadDraft(requestedDraftId) : await loadLatestDraft()
+        const draft = requestedDraftId ? await storage.load(requestedDraftId) : null
         if (draft) {
           setDraftId(draft.id)
           setTitle(draft.title)
@@ -74,7 +97,7 @@ export function useDraft(requestedDraftId?: string) {
         setDraftId(crypto.randomUUID())
       }
       try {
-        const metas = await loadDraftMetas()
+        const metas = await storage.list()
         setRecentDrafts(metas)
       } catch {
         // non-critical
@@ -86,16 +109,17 @@ export function useDraft(requestedDraftId?: string) {
   const saveNow = useCallback(async () => {
     const { draftId, title, blocks, selectedId, pdfOptions, template } = currentRef.current
     setSaveStatus("saving")
+    const storage = getStorage()
     let lastError: unknown
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        await saveDraft(draftId, title, pdfOptions, blocks, selectedId, template)
-        await saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
+        await storage.save(draftId, title, pdfOptions, blocks, selectedId, template)
+        await storage.saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
         setSaveStatus("saved")
         return
       } catch (err) {
         lastError = err
-        if (isQuotaError(err)) break
+        break
       }
     }
     setSaveStatus("error")
@@ -112,20 +136,21 @@ export function useDraft(requestedDraftId?: string) {
       const { draftId, title, blocks, selectedId, pdfOptions, template } = currentRef.current
       setSaveStatus("saving")
       ;(async () => {
+        const storage = getStorage()
         let lastError: unknown
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
-            await saveDraft(draftId, title, pdfOptions, blocks, selectedId, template)
+            await storage.save(draftId, title, pdfOptions, blocks, selectedId, template)
             const now = Date.now()
             if (now - lastVersionTimeRef.current > 30000) {
               lastVersionTimeRef.current = now
-              await saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
+              await storage.saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
             }
             setSaveStatus("saved")
             return
           } catch (err) {
             lastError = err
-            if (isQuotaError(err)) break
+            break
           }
         }
         setSaveStatus("error")
@@ -147,7 +172,8 @@ export function useDraft(requestedDraftId?: string) {
     const handleVisibility = () => {
       if (document.hidden) {
         const { draftId, title, blocks, selectedId, pdfOptions, template } = currentRef.current
-        saveDraft(draftId, title, pdfOptions, blocks, selectedId, template).catch((err) => {
+        const storage = getStorage()
+        storage.save(draftId, title, pdfOptions, blocks, selectedId, template).catch((err) => {
           const msg = err instanceof Error ? err.message : "Failed to save on close"
           toast.error(msg)
         })
@@ -200,10 +226,10 @@ export function useDraft(requestedDraftId?: string) {
     setBlocks(snapshot.blocks)
     setTitle(snapshot.title)
     setSelectedId(snapshot.selectedId)
-    rawSetPdfOptions(snapshot.pdfOptions)
+    setPdfOptions(snapshot.pdfOptions)
     setTemplate(snapshot.template)
     updateUndoButtons()
-  }, [updateUndoButtons])
+  }, [updateUndoButtons, setPdfOptions])
 
   const redo = useCallback(() => {
     const snapshot = redoStack.current.pop()
@@ -219,15 +245,16 @@ export function useDraft(requestedDraftId?: string) {
     setBlocks(snapshot.blocks)
     setTitle(snapshot.title)
     setSelectedId(snapshot.selectedId)
-    rawSetPdfOptions(snapshot.pdfOptions)
+    setPdfOptions(snapshot.pdfOptions)
     setTemplate(snapshot.template)
     updateUndoButtons()
-  }, [updateUndoButtons])
+  }, [updateUndoButtons, setPdfOptions])
 
   const loadVersions = useCallback(async () => {
     const { draftId } = currentRef.current
     if (!draftId) return
-    const snaps = await getVersionSnapshots(draftId)
+    const storage = getStorage()
+    const snaps = await storage.getVersionSnapshots(draftId)
     setVersions(snaps)
   }, [])
 
@@ -241,11 +268,12 @@ export function useDraft(requestedDraftId?: string) {
     setBlocks(blocks)
     setTitle(snapshot.data.title)
     setSelectedId(snapshot.data.selectedId)
-    rawSetPdfOptions(snapshot.data.pdfOptions as PdfOptions)
-  }, [pushUndo])
+    setPdfOptions(snapshot.data.pdfOptions as PdfOptions)
+  }, [pushUndo, setPdfOptions])
 
   const switchDraft = useCallback(async (id: string) => {
-    const draft = await loadDraft(id)
+    const storage = getStorage()
+    const draft = await storage.load(id)
     if (!draft) return
     undoStack.current = []
     redoStack.current = []
@@ -256,7 +284,7 @@ export function useDraft(requestedDraftId?: string) {
     setBlocks(draft.blocks)
     setSelectedId(draft.selectedId ?? draft.blocks[0]?.id ?? null)
     setPdfOptions(draft.pdfOptions)
-    const metas = await loadDraftMetas()
+    const metas = await storage.list()
     setRecentDrafts(metas)
   }, [updateUndoButtons])
 
@@ -271,8 +299,11 @@ export function useDraft(requestedDraftId?: string) {
     setBlocks(createDefaultBlocks(tid))
     setSelectedId(null)
     setPdfOptions(defaultPdfOptions)
-    const metas = await loadDraftMetas()
-    setRecentDrafts(metas)
+    if (!isTauriEnv()) {
+      const storage = getStorage()
+      const metas = await storage.list()
+      setRecentDrafts(metas)
+    }
   }, [updateUndoButtons])
 
   return {
