@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, useEffect, type ReactNode } from "react"
-import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, PanelRightClose, PanelLeftClose, ExternalLink, Keyboard } from "lucide-react"
+import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, PanelRight, PanelLeft, ExternalLink, Keyboard } from "lucide-react"
 import {
   Menubar,
   MenubarContent,
@@ -334,12 +334,12 @@ export function EditorMenubar({
           </MenubarCheckboxItem>
           <MenubarSeparator />
           <MenubarItem onClick={onToggleLeftSidebar}>
-            <PanelRightClose className="size-4" />
+            <PanelRight className="size-4" />
             {leftSidebarOpen ? "Hide Blocks Panel" : "Show Blocks Panel"}
             <MenubarShortcut>⌘B</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={onToggleRightSidebar}>
-            <PanelLeftClose className="size-4" />
+            <PanelLeft className="size-4" />
             {rightSidebarOpen ? "Hide Preview Panel" : "Show Preview Panel"}
             <MenubarShortcut>⌘J</MenubarShortcut>
           </MenubarItem>
