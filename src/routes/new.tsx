@@ -1359,7 +1359,7 @@ function NewAssignment() {
       >
         <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0 relative">
           {pdfOptions.showSourceTab && (
-            <TabsList className="absolute top-1.5 right-1.5 z-10 gap-0 rounded-[6px] border bg-background/60 backdrop-blur-lg shadow-xs p-[2px]">
+            <TabsList className="absolute top-1.5 left-1.5 z-10 gap-0 rounded-[6px] border bg-background/60 backdrop-blur-lg shadow-xs p-[2px]">
               <TabsTrigger value="pdf" className="text-[10px] px-1.5 py-0.5 rounded-[4px] leading-none data-[state=active]:bg-background/80 data-[state=active]:backdrop-blur-lg">PDF</TabsTrigger>
               <TabsTrigger value="source" className="text-[10px] px-1.5 py-0.5 rounded-[4px] leading-none data-[state=active]:bg-background/80 data-[state=active]:backdrop-blur-lg">Source</TabsTrigger>
             </TabsList>
