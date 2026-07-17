@@ -1364,7 +1364,7 @@ function NewAssignment() {
               <TabsTrigger value="source" className="text-[10px] px-1.5 py-0.5 rounded-[4px] leading-none data-[state=active]:bg-background/80 data-[state=active]:backdrop-blur-lg">Source</TabsTrigger>
             </TabsList>
           )}
-          <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none">
+          <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none pt-5">
             <PdfPreview
               pdfUrl={pdfUrl}
               isCompiling={compile.isPending}
@@ -1373,7 +1373,7 @@ function NewAssignment() {
             />
           </TabsContent>
           {pdfOptions.showSourceTab && (
-            <TabsContent value="source" className="flex-1 flex flex-col min-h-0 outline-none overflow-hidden">
+            <TabsContent value="source" className="flex-1 flex flex-col min-h-0 outline-none overflow-hidden pt-5">
               <SourceView source={currentSourceCode} title={title} />
             </TabsContent>
           )}
