@@ -18,7 +18,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Plus, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical } from "lucide-react"
+import { Plus, Settings2, Sparkles, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -137,6 +137,8 @@ function NewAssignment() {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [showBlockToolbar, setShowBlockToolbar] = useState(true)
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
+  const [agentChatOpen, setAgentChatOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const currentSourceCode = getTypstSource(title, blocks, pdfOptions)
 
   const compile = useCompile()
@@ -636,6 +638,10 @@ function NewAssignment() {
         onFooterChange={(show) => setPdfOptions((p) => ({ ...p, footer: show }))}
         onSyntaxHighlightingChange={(show) => setPdfOptions((p) => ({ ...p, syntaxHighlighting: show }))}
         onAddBlock={addBlock}
+        quickActions={[
+          { id: "ai-chat", icon: <Sparkles className="size-4" />, label: "AI Assistant", onClick: () => setAgentChatOpen((o) => !o), isActive: agentChatOpen },
+          { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
+        ]}
       />
       <div className="flex flex-col md:flex-row flex-1 min-h-0">
         <aside className="hidden md:flex md:w-[320px] md:border-r md:flex-col">
@@ -865,19 +871,13 @@ function NewAssignment() {
                 title={title}
                 pdfOptions={pdfOptions}
                 template={template}
+                open={agentChatOpen}
+                onOpenChange={setAgentChatOpen}
                 onBlocksChange={(newBlocks) => setBlocks(newBlocks as Block[])}
                 onTitleChange={setTitle}
                 onPdfOptionsChange={setPdfOptions}
               />
-              <Sheet>
-                <Tooltip>
-                  <TooltipTrigger>
-                    <SheetTrigger render={<Button variant="outline" size="icon-sm" />}>
-                      <Settings2 className="size-4" />
-                    </SheetTrigger>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom">Settings</TooltipContent>
-                </Tooltip>
+              <Sheet open={settingsOpen} onOpenChange={setSettingsOpen}>
                 <SheetContent side="right" className="w-80">
                   <SheetHeader>
                     <SheetTitle>Settings</SheetTitle>
