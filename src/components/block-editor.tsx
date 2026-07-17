@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react"
 import { compileEquationPreview } from "@/lib/typst"
 import { Plus, X, AlertCircle, AlignLeft, AlignCenter, AlignRight } from "lucide-react"
+import { icons, labels } from "@/components/sortable-block"
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -592,7 +593,7 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
                           </button>
                         </td>
                         {Array.from({ length: numCols }).map((_, ci) => (
-                          <td key={ci} className="border-r p-1">
+                          <td key={ci} className={cn("p-1", ci < numCols - 1 && "border-r")}>
                             <Input
                               value={row[ci] || ""}
                               onChange={(e) => setCell(ri + 1, ci, e.target.value)}
@@ -650,23 +651,33 @@ function GroupEditor({ block, onUpdate }: BlockEditorProps) {
 
   return (
     <FieldGroup>
-      {childBlocks.map((child) => (
-        <Card key={child.id} size="sm">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-xs font-medium">{child.type}</CardTitle>
-            <Button variant="ghost" size="icon-xs" onClick={() => removeChild(child.id)}><X /></Button>
-          </CardHeader>
-          <div className="p-3 pt-0">
-            <BlockEditor block={child} onUpdate={updateChild} />
-          </div>
-        </Card>
-      ))}
+      {childBlocks.map((child) => {
+        const ChildIcon = icons[child.type]
+        return (
+          <Card key={child.id} size="sm">
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle className="text-xs font-medium flex items-center gap-1.5">
+                <ChildIcon className="size-3.5 text-muted-foreground" />
+                {labels[child.type]}
+              </CardTitle>
+              <Button variant="ghost" size="icon-xs" onClick={() => removeChild(child.id)}><X /></Button>
+            </CardHeader>
+            <div className="p-3 pt-0">
+              <BlockEditor block={child} onUpdate={updateChild} />
+            </div>
+          </Card>
+        )
+      })}
       <div className="flex gap-2 flex-wrap">
-        {(["section", "code", "image", "problem", "table", "toc", "math", "barchart"] as const).map((type) => (
-          <Button key={type} variant="outline" size="xs" onClick={() => addChild(type)}>
-            <Plus /> {type}
-          </Button>
-        ))}
+        {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "group"] as const).map((type) => {
+          const Icon = icons[type]
+          return (
+            <Button key={type} variant="outline" size="xs" onClick={() => addChild(type)}>
+              <Icon className="size-3.5" />
+              {labels[type]}
+            </Button>
+          )
+        })}
       </div>
     </FieldGroup>
   )
