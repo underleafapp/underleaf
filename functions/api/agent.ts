@@ -402,6 +402,7 @@ const BlockDataSchema: z.ZodType<any> = z.lazy(() => z.object({
 }))
 
 const setBlocksSchema = z.object({
+  reasoning: z.string().optional(),
   blocks: z.array(
     z.object({
       type: BlockTypeEnum,
@@ -412,12 +413,14 @@ const setBlocksSchema = z.object({
 })
 
 const addBlockSchema = z.object({
+  reasoning: z.string().optional(),
   type: BlockTypeEnum,
   name: z.string().optional(),
   data: BlockDataSchema,
 })
 
 const updateBlockSchema = z.object({
+  reasoning: z.string().optional(),
   blockId: z.string().describe("The ID of the block to update"),
   name: z.string().optional().describe("New display name for the block"),
   data: BlockDataSchema,
@@ -453,21 +456,32 @@ const typedBlockJsonSchema = {
 const setBlocksJsonSchema = {
   type: "object",
   properties: {
+    reasoning: { type: "string", description: "Explain your overall plan for the new document structure before defining the blocks." },
     blocks: { type: "array", items: typedBlockJsonSchema },
   },
-  required: ["blocks"],
+  required: ["reasoning", "blocks"],
 } as const
 
-const addBlockJsonSchema = typedBlockJsonSchema
+const addBlockJsonSchema = {
+  type: "object",
+  properties: {
+    reasoning: { type: "string", description: "Explain why you are adding this block and what content it should contain." },
+    type: { type: "string", enum: BLOCK_TYPES },
+    name: { type: "string" },
+    data: blockDataJsonSchema,
+  },
+  required: ["reasoning", "type", "data"],
+} as const
 
 const updateBlockJsonSchema = {
   type: "object",
   properties: {
+    reasoning: { type: "string", description: "Explain why you are updating this block and what changes you are making." },
     blockId: { type: "string", description: "The ID of the block to update" },
     name: { type: "string", description: "New display name for the block" },
     data: blockDataJsonSchema,
   },
-  required: ["blockId", "data"],
+  required: ["reasoning", "blockId", "data"],
 } as const
 
 const removeBlockJsonSchema = {
