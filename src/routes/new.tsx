@@ -84,8 +84,11 @@ function findBlockById(blocks: Block[], id: string): Block | undefined {
 function useResizeHandle(
   ref: React.RefObject<HTMLDivElement | null>,
   onResize: (delta: number) => void,
+  side: "left" | "right",
 ) {
   const isDragging = useRef(false)
+  const startX = useRef(0)
+  const startWidth = useRef(0)
 
   useEffect(() => {
     const el = ref.current
@@ -94,13 +97,17 @@ function useResizeHandle(
     const onMouseDown = (e: MouseEvent) => {
       e.preventDefault()
       isDragging.current = true
+      startX.current = e.clientX
+      const parent = el.parentElement
+      startWidth.current = parent ? parent.getBoundingClientRect().width : 0
       document.body.style.cursor = "col-resize"
       document.body.style.userSelect = "none"
     }
 
     const onMouseMove = (e: MouseEvent) => {
       if (!isDragging.current) return
-      onResize(e.movementX)
+      const delta = side === "left" ? e.clientX - startX.current : startX.current - e.clientX
+      onResize(startWidth.current + delta)
     }
 
     const onMouseUp = () => {
@@ -120,7 +127,7 @@ function useResizeHandle(
       document.removeEventListener("mousemove", onMouseMove)
       document.removeEventListener("mouseup", onMouseUp)
     }
-  }, [ref, onResize])
+  }, [ref, onResize, side])
 }
 
 function DragOverlayContent({ blockId, blocks }: { blockId: string; blocks: Block[] }) {
@@ -588,21 +595,17 @@ function NewAssignment() {
   const leftResizeRef = useRef<HTMLDivElement>(null)
   const rightResizeRef = useRef<HTMLDivElement>(null)
 
-  useResizeHandle(leftResizeRef, useCallback((delta: number) => {
-    setLeftSidebarWidth((p) => {
-      const next = Math.max(200, Math.min(600, p + delta))
-      localStorage.setItem("talex-left-width", String(next))
-      return next
-    })
-  }, []))
+  useResizeHandle(leftResizeRef, useCallback((width: number) => {
+    const clamped = Math.max(200, Math.min(600, width))
+    setLeftSidebarWidth(clamped)
+    localStorage.setItem("talex-left-width", String(clamped))
+  }, []), "left")
 
-  useResizeHandle(rightResizeRef, useCallback((delta: number) => {
-    setRightSidebarWidth((p) => {
-      const next = Math.max(300, Math.min(800, p - delta))
-      localStorage.setItem("talex-right-width", String(next))
-      return next
-    })
-  }, []))
+  useResizeHandle(rightResizeRef, useCallback((width: number) => {
+    const clamped = Math.max(300, Math.min(800, width))
+    setRightSidebarWidth(clamped)
+    localStorage.setItem("talex-right-width", String(clamped))
+  }, []), "right")
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -763,14 +766,15 @@ function NewAssignment() {
           { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
         ]}
       />
-      <div className="flex flex-1 min-h-0">
+      <div className="flex flex-1 min-h-0 relative">
         <div
           className={cn(
-            "relative hidden md:flex flex-col border-r transition-[width] duration-150 ease-out overflow-hidden shrink-0",
-            !leftSidebarOpen && "w-0 min-w-0 border-r-0"
+            "relative hidden md:flex flex-col shrink-0",
+            leftSidebarOpen && "border-r"
           )}
-          style={{ width: leftSidebarOpen ? leftSidebarWidth : 0 }}
+          style={{ width: leftSidebarWidth }}
         >
+          <div className={cn("flex flex-col flex-1 min-h-0", !leftSidebarOpen && "invisible")}>
           <div className="p-4 border-b space-y-2">
             <div className="flex items-center gap-2 min-w-0">
               <DropdownMenu>
@@ -851,22 +855,25 @@ function NewAssignment() {
               ))}
             </div>
           )}
+          </div>
 
           {leftSidebarOpen && (
             <div
               ref={leftResizeRef}
-              className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/50 active:bg-primary transition-colors"
-            />
+              className="absolute right-0 top-0 bottom-0 w-4 -right-1.5 cursor-col-resize z-10 flex items-center justify-center group"
+            >
+              <div className="w-px h-10 rounded-full bg-border/60 group-hover:bg-primary/50 group-active:bg-primary transition-colors" />
+            </div>
           )}
         </div>
 
       {!leftSidebarOpen && (
         <button
           onClick={toggleLeftSidebar}
-          className="hidden md:flex items-center justify-center w-5 h-full border-r hover:bg-muted transition-colors shrink-0"
+          className="hidden md:flex absolute left-0 top-2 z-20 items-center justify-center size-6 rounded-r-md border border-l-0 bg-background hover:bg-muted transition-colors shadow-sm"
           title="Show blocks panel"
         >
-          <PanelRightOpen className="size-3.5 text-muted-foreground" />
+          <PanelRightOpen className="size-3.5" />
         </button>
       )}
 
@@ -1344,28 +1351,31 @@ function NewAssignment() {
       {!rightSidebarOpen && (
         <button
           onClick={toggleRightSidebar}
-          className="hidden md:flex items-center justify-center w-5 h-full border-l hover:bg-muted transition-colors shrink-0"
+          className="hidden md:flex absolute right-0 top-2 z-20 items-center justify-center size-6 rounded-l-md border border-r-0 bg-background hover:bg-muted transition-colors shadow-sm"
           title="Show preview panel"
         >
-          <PanelLeftOpen className="size-3.5 text-muted-foreground" />
+          <PanelLeftOpen className="size-3.5" />
         </button>
       )}
 
       <div
         className={cn(
-          "relative hidden md:flex flex-col border-l transition-[width] duration-150 ease-out overflow-hidden shrink-0",
-          !rightSidebarOpen && "w-0 min-w-0 border-l-0"
+          "relative hidden md:flex flex-col shrink-0",
+          rightSidebarOpen && "border-l"
         )}
-        style={{ width: rightSidebarOpen ? rightSidebarWidth : 0 }}
+        style={{ width: rightSidebarWidth }}
       >
-        <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0 relative">
+        <div className={cn("flex flex-col flex-1 min-h-0", !rightSidebarOpen && "invisible")}>
+        <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0">
           {pdfOptions.showSourceTab && (
-            <TabsList className="absolute top-1.5 left-1.5 z-10 gap-0 rounded-[6px] border bg-background/60 backdrop-blur-lg shadow-xs p-[2px]">
-              <TabsTrigger value="pdf" className="text-[10px] px-1.5 py-0.5 rounded-[4px] leading-none data-[state=active]:bg-background/80 data-[state=active]:backdrop-blur-lg">PDF</TabsTrigger>
-              <TabsTrigger value="source" className="text-[10px] px-1.5 py-0.5 rounded-[4px] leading-none data-[state=active]:bg-background/80 data-[state=active]:backdrop-blur-lg">Source</TabsTrigger>
-            </TabsList>
+            <div className="flex items-center gap-2 px-3 border-b shrink-0 min-h-[36px]">
+              <TabsList variant="line" className="h-7">
+                <TabsTrigger value="pdf" className="text-xs px-2">PDF</TabsTrigger>
+                <TabsTrigger value="source" className="text-xs px-2">Source</TabsTrigger>
+              </TabsList>
+            </div>
           )}
-          <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none pt-8">
+          <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none">
             <PdfPreview
               pdfUrl={pdfUrl}
               isCompiling={compile.isPending}
@@ -1374,17 +1384,20 @@ function NewAssignment() {
             />
           </TabsContent>
           {pdfOptions.showSourceTab && (
-            <TabsContent value="source" className="flex-1 flex flex-col min-h-0 outline-none overflow-hidden pt-8">
+            <TabsContent value="source" className="flex-1 flex flex-col min-h-0 outline-none overflow-hidden">
               <SourceView source={currentSourceCode} title={title} />
             </TabsContent>
           )}
         </Tabs>
+        </div>
 
         {rightSidebarOpen && (
           <div
             ref={rightResizeRef}
-            className="absolute left-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/50 active:bg-primary transition-colors"
-          />
+            className="absolute left-0 top-0 bottom-0 w-4 -left-1.5 cursor-col-resize z-10 flex items-center justify-center group"
+          >
+            <div className="w-px h-10 rounded-full bg-border/60 group-hover:bg-primary/50 group-active:bg-primary transition-colors" />
+          </div>
         )}
       </div>
 
