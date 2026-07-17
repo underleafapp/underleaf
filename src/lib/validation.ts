@@ -33,6 +33,8 @@ export const ImageBlockSchema = z.object({
   preview: z.string(),
   caption: z.string(),
   width: z.string(),
+  alignment: z.enum(["left", "center", "right"]).optional(),
+  borderRadius: z.number().min(0).max(50).optional(),
 })
 
 export const ProblemBlockSchema = z.object({
@@ -72,21 +74,15 @@ export const MathBlockSchema = z.object({
   caption: z.string(),
 })
 
-export const MermaidBlockSchema = z.object({
-  code: z.string(),
-  caption: z.string(),
-  svg: z.string(),
-})
-
-export const ChartTypeEnum = z.enum(["bar", "line", "pie", "doughnut", "polarArea", "radar"])
-
-export const ChartBlockSchema = z.object({
-  chartType: ChartTypeEnum,
+export const BarChartBlockSchema = z.object({
   title: z.string(),
   labels: z.array(z.string()),
   datasets: z.array(z.object({ label: z.string(), data: z.array(z.number()) })),
   caption: z.string(),
-  chartImage: z.string().optional(),
+  colors: z.array(z.string()).default([]),
+  alignment: z.enum(["left", "center", "right"]).optional(),
+  barBorderRadius: z.number().optional(),
+  showValues: z.boolean().optional(),
 })
 
 export const GroupBlockSchema: z.ZodType<any> = z.lazy(() =>
@@ -98,8 +94,8 @@ export const GroupBlockSchema: z.ZodType<any> = z.lazy(() =>
 
 export const BlockTypeEnum = z.enum([
   "cover", "section", "code", "image", "problem", "table",
-  "toc", "appendix", "hr", "pagebreak", "math", "mermaid",
-  "chart", "group",
+  "toc", "appendix", "hr", "pagebreak", "math",
+  "barchart", "group",
 ])
 
 export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
@@ -114,14 +110,14 @@ export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ id: z.string(), type: z.literal("hr"), data: HrBlockSchema }),
   z.object({ id: z.string(), type: z.literal("pagebreak"), data: PageBreakBlockSchema }),
   z.object({ id: z.string(), type: z.literal("math"), data: MathBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("mermaid"), data: MermaidBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("chart"), data: ChartBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("barchart"), data: BarChartBlockSchema }),
   z.object({ id: z.string(), type: z.literal("group"), data: GroupBlockSchema }),
 ])
 
 export const PdfOptionsSchema = z.object({
   pageNumbers: z.boolean(),
   pageNumberStart: z.number().min(1, "Page start must be 1 or greater"),
+  pageNumberOffset: z.number().int().min(0, "Page offset must be 0 or greater"),
   header: z.boolean(),
   footer: z.boolean(),
   syntaxHighlighting: z.boolean(),
@@ -132,6 +128,7 @@ export const PdfOptionsSchema = z.object({
   codeLabels: z.boolean(),
   codeLabelPrefix: z.string().min(1, "Prefix cannot be empty"),
   enforceMandatory: z.boolean(),
+  showSourceTab: z.boolean(),
   accentColor: hexColor,
   margin: z.enum(["compact", "normal", "wide"]).optional(),
   paperSize: z.enum(["a4", "us-letter"]).optional(),
@@ -143,10 +140,13 @@ type ValidationResult = {
   titleError?: string
 }
 
+const KNOWN_TYPES = new Set(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "group"])
+
 export function validateBlocks(blocks: Block[], enforceMandatory: boolean): ValidationResult {
   const errors: Record<string, string> = {}
 
   for (const block of blocks) {
+    if (!KNOWN_TYPES.has(block.type)) continue
     const result = BlockSchema.safeParse(block)
     if (!result.success) {
       const issues = (result as any).error?.issues || (result as any).issues || []

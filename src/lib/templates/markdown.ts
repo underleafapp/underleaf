@@ -49,10 +49,16 @@ function renderInlineToken(token: Token): string {
       if (t.tokens && t.tokens.length > 0) return renderInline(t.tokens)
       return escapeTypst(t.text)
     }
-    case "strong":
-      return `*${renderInline((token as Tokens.Strong).tokens)}*`
-    case "em":
-      return `_${renderInline((token as Tokens.Em).tokens)}_`
+    case "strong": {
+      const content = renderInline((token as Tokens.Strong).tokens)
+      if (!content.trim()) return ""
+      return `*${content}*`
+    }
+    case "em": {
+      const content = renderInline((token as Tokens.Em).tokens)
+      if (!content.trim()) return ""
+      return `_${content}_`
+    }
     case "codespan":
       return `\`${(token as Tokens.Codespan).text}\``
     case "link":

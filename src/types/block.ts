@@ -10,8 +10,7 @@ export type BlockType =
   | "hr"
   | "pagebreak"
   | "math"
-  | "mermaid"
-  | "chart"
+  | "barchart"
   | "group"
 
 export interface CoverBlockData {
@@ -38,17 +37,22 @@ export interface CodeBlockData {
   variant?: string
 }
 
+export type Alignment = "left" | "center" | "right"
+
 export interface ImageBlockData {
   file: File | null
   preview: string
   caption: string
   width: string
+  alignment?: Alignment
+  borderRadius?: number
 }
 
 export interface ProblemBlockData {
   number: number
   question: string
   solution: string
+  variant?: string
 }
 
 export interface TableBlockData {
@@ -69,7 +73,7 @@ export interface AppendixBlockData {
 }
 
 export interface HrBlockData {
-  _placeholder?: never
+  variant?: string
 }
 
 export interface PageBreakBlockData {
@@ -82,22 +86,15 @@ export interface MathBlockData {
   caption: string
 }
 
-export interface MermaidBlockData {
-  code: string
-  caption: string
-  svg: string
-  width: string
-}
-
-export type ChartType = "bar" | "line" | "pie" | "doughnut" | "polarArea" | "radar"
-
-export interface ChartBlockData {
-  chartType: ChartType
+export interface BarChartBlockData {
   title: string
   labels: string[]
   datasets: { label: string; data: number[] }[]
   caption: string
-  chartImage?: string
+  colors?: string[]
+  alignment?: Alignment
+  barBorderRadius?: number
+  showValues?: boolean
 }
 
 export interface GroupBlockData {
@@ -117,14 +114,33 @@ export type BlockData =
   | HrBlockData
   | PageBreakBlockData
   | MathBlockData
-  | MermaidBlockData
-  | ChartBlockData
+  | BarChartBlockData
   | GroupBlockData
 
 export interface Block {
   id: string
   type: BlockType
+  name?: string
   data: BlockData
+}
+
+export function getDefaultBlockName(type: BlockType): string {
+  const names: Record<BlockType, string> = {
+    cover: "Cover Page",
+    section: "Section",
+    code: "Code Block",
+    image: "Image",
+    problem: "Problem",
+    table: "Table",
+    toc: "Table of Contents",
+    appendix: "Appendix",
+    hr: "Horizontal Rule",
+    pagebreak: "Page Break",
+    math: "Math Equation",
+    barchart: "Bar Chart",
+    group: "Group",
+  }
+  return names[type]
 }
 
 export interface Assignment {

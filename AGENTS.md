@@ -131,7 +131,6 @@
 | PDF compile | @myriaddreamin/typst-ts-web-compiler, @myriaddreamin/typst.ts |
 | AI SDK | ai (Vercel), @ai-sdk/openai, @ai-sdk/google |
 | Charts | chart.js, react-chartjs-2 |
-| Diagrams | mermaid |
 | Markdown | react-markdown, remark-gfm, marked, turndown |
 | Validation | zod v4 |
 | Dates | date-fns |
@@ -208,7 +207,6 @@ src/
 | `hr` | (no data — horizontal rule) |
 | `pagebreak` | (no data — page break) |
 | `math` | equation, isBlock, caption |
-| `mermaid` | code, caption, svg |
 | `chart` | chartType, title, labels[], datasets[], caption, chartImage |
 | `group` | title, blocks[] (nested blocks) |
 
