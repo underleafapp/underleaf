@@ -61,8 +61,8 @@ const toolLabels: Record<ToolCallName, string> = {
 
 function ThinkingIndicator() {
   return (
-    <div className="flex justify-center my-2">
-      <div className="flex px-4 py-2 text-xs font-medium relative overflow-hidden rounded-md max-w-fit border bg-muted/30">
+    <div className="flex justify-start my-2">
+      <div className="flex py-2 text-xs font-medium relative overflow-hidden max-w-fit">
         <ShimmeringText text="Thinking..." className="[--color:var(--muted-foreground)] [--shimmering-color:var(--primary)]" />
       </div>
     </div>
@@ -601,12 +601,7 @@ export function AgentChat({
           ) : (
             <ChatInput
               onSend={sendMessage}
-              disabled={status === "thinking"}
-              placeholder={
-                status === "thinking"
-                  ? "Agent is thinking..."
-                  : "Paste assignment or ask for edits..."
-              }
+              placeholder="Paste assignment or ask for edits..."
             />
           )}
         </div>

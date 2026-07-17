@@ -1,4 +1,4 @@
-import { generateText, tool, streamText } from "ai"
+import { generateText, tool, streamText, jsonSchema } from "ai"
 import { createOpenAI } from "@ai-sdk/openai"
 import { createGoogleGenerativeAI } from "@ai-sdk/google"
 import { z } from "zod"
@@ -116,15 +116,22 @@ AVAILABLE TEMPLATES (use selectTemplate first to pick the right structure):
 - custom: Custom / Freeform — no predefined blocks, you define everything from scratch
 
 Rules:
-1. FIRST, when the user asks to create a new document, call selectTemplate to pick the right template (e.g. "lab report" → "lab-report", "research paper" → "research-paper"). Then use setBlocks with the template's block structure, filling all content thoroughly. NEVER call setBlocks with empty or placeholder content.
+1. Use selectTemplate + setBlocks when the user wants to create a COMPLETE new document (e.g. "create a lab report", "write a research paper", "make a resume"). For adding individual blocks (code, section, image, etc.) to the existing document, use addBlock or updateBlock directly — do NOT call selectTemplate.
 2. askUser if critical info missing (author,college,etc). However, if the user explicitly mentions they will provide these details later or asks to skip them for now, DO NOT call askUser; proceed to call setBlocks with the full assignment blocks (leave cover block fields like author, college as "TBD" or empty).
-3. Fill cover, sections, code, problems, tables thoroughly with actual content
+3. Fill cover, sections, code, problems, tables thoroughly with actual content.
 4. Use proper reasonable casing! E.g. use Title Case for college names, course names, author names, etc.
 5. Always use existing prebuilt fields inside a block (like title, author, subject, college, date, etc. on the cover block) BEFORE creating custom fields inside 'lines'.
-6. For edits use updateBlock/addBlock/removeBlock/setTitle/setPdfOption
+6. For edits use updateBlock/addBlock/removeBlock/setTitle/setPdfOption.
 7. ALWAYS respond with a short text message explaining what you did BEFORE calling complete() or finishing your turn.
-8. CRITICAL: When providing multi-line text (like code or markdown content) in tool calls, format it as a standard JSON string with properly escaped newlines (using "\n").
-9. Call complete() when fully ready, provide summary message`
+8. Use actual newlines (line breaks) for multi-line text in code blocks, sections, etc. The system will handle JSON escaping automatically. Do NOT write literal "\n" characters.
+9. Call complete() when fully ready, provide summary message.
+10. If the user sends a vague greeting or doesn't specify what they want, use askUser to ask what type of document they need, then proceed with selectTemplate based on their answer.
+11. NEVER respond to the user without also calling a tool. Every response must make progress — use askUser to gather info, selectTemplate to choose a template, setBlocks to populate content, addBlock/updateBlock for individual changes, or complete() to finalize. Text-only responses are not allowed.
+12. When the user asks to add specific content like a code block, section, image, etc., use addBlock or updateBlock directly. Do NOT call selectTemplate for adding content to an existing document.
+13. PREFER updateBlock over addBlock when a block of the same type already exists in the document. Look at the current blocks (listed above) to find the right block ID. Only use addBlock when adding genuinely new content that has no corresponding block already.
+14. If the user's request is vague (e.g. "fix it", "make it better", "do something", "help", "hi", "idk", "change this", just a single word), do NOT proceed with any changes. Instead, call askUser to ask for specific instructions. Keep asking until you have enough detail to make concrete changes. Never guess what the user wants when they are being vague.
+15. AGENTIC LOOPS & REVIEW: You are an autonomous agent capable of agentic loops. After making changes (via setBlocks/updateBlock/etc.), review your own outputs. If the generated content is incomplete, lacks detail, or doesn't perfectly address the user's request, continue using tools to improve it. Strive for perfection and doing the job properly. Do NOT just make a single pass if more work is needed.
+16. ASK FOR CLARITY: If you do not have complete clarity over the task or the user's intent, use 'askUser' to get more information instead of making assumptions.`
 
 export const onRequestOptions: PagesFunction<Env> = async () => {
   return new Response(null, { headers: corsHeaders })
@@ -228,7 +235,7 @@ function getModel(env: Env, useGeminiFallback: boolean = false) {
       baseURL: "https://api.groq.com/openai/v1",
       apiKey: env.GROQ_API_KEY,
     })
-    return groq("llama-3.3-70b-versatile")
+    return groq.chat("llama-3.3-70b-versatile")
   }
   const google = createGoogleGenerativeAI({ apiKey: env.GEMINI_API_KEY })
   return google("gemini-3.1-flash-lite")
@@ -426,6 +433,101 @@ const reorderBlocksSchema = z.object({ blockIds: z.array(z.string()) })
 const setTitleSchema = z.object({ title: z.string() })
 const setPdfOptionSchema = z.object({ key: z.string(), value: z.string().describe("The option value as a string (will be cast if boolean or number)") })
 
+// Plain JSON Schema objects for tool parameters (avoids zod3-to-json-schema Zod v4 incompatibility)
+const BLOCK_TYPES = ["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "group"] as const
+
+const blockDataJsonSchema = {
+  type: "object",
+  description: "Block-specific data fields. See the block type definitions in the system prompt for the specific fields each block type expects.",
+} as const
+const typedBlockJsonSchema = {
+  type: "object",
+  properties: {
+    type: { type: "string", enum: BLOCK_TYPES },
+    name: { type: "string" },
+    data: blockDataJsonSchema,
+  },
+  required: ["type", "data"],
+} as const
+
+const setBlocksJsonSchema = {
+  type: "object",
+  properties: {
+    blocks: { type: "array", items: typedBlockJsonSchema },
+  },
+  required: ["blocks"],
+} as const
+
+const addBlockJsonSchema = typedBlockJsonSchema
+
+const updateBlockJsonSchema = {
+  type: "object",
+  properties: {
+    blockId: { type: "string", description: "The ID of the block to update" },
+    name: { type: "string", description: "New display name for the block" },
+    data: blockDataJsonSchema,
+  },
+  required: ["blockId", "data"],
+} as const
+
+const removeBlockJsonSchema = {
+  type: "object",
+  properties: {
+    blockId: { type: "string", description: "The ID of the block to remove" },
+  },
+  required: ["blockId"],
+} as const
+
+const selectTemplateJsonSchema = {
+  type: "object",
+  properties: {
+    templateId: {
+      type: "string",
+      description: "The template ID to use (e.g. 'lab-report', 'research-paper', 'memo', 'resume', 'thesis-chapter', 'custom')",
+    },
+  },
+  required: ["templateId"],
+} as const
+
+const reorderBlocksJsonSchema = {
+  type: "object",
+  properties: {
+    blockIds: { type: "array", items: { type: "string" } },
+  },
+  required: ["blockIds"],
+} as const
+
+const setTitleJsonSchema = {
+  type: "object",
+  properties: { title: { type: "string" } },
+  required: ["title"],
+} as const
+
+const setPdfOptionJsonSchema = {
+  type: "object",
+  properties: {
+    key: { type: "string" },
+    value: { type: "string", description: "The option value as a string (will be cast if boolean or number)" },
+  },
+  required: ["key", "value"],
+} as const
+
+const askUserJsonSchema = {
+  type: "object",
+  properties: {
+    question: { type: "string", description: "The question to ask the user about what they need help with." },
+  },
+  required: ["question"],
+} as const
+
+const completeJsonSchema = {
+  type: "object",
+  properties: {
+    message: { type: "string", description: "A summary message for the completed assignment." },
+  },
+  required: ["message"],
+} as const
+
 function createTools(
   session: Session,
   send: (data: unknown) => Promise<void>,
@@ -435,7 +537,7 @@ function createTools(
     setBlocks: tool({
       description:
         "Replace all blocks with a new set. Use this to fill out the initial assignment.",
-      parameters: setBlocksSchema,
+      inputSchema: jsonSchema(setBlocksJsonSchema),
       execute: async (rawArgs) => {
         try {
           const { blocks } = setBlocksSchema.parse(rawArgs)
@@ -451,7 +553,7 @@ function createTools(
     }),
     addBlock: tool({
       description: "Append a new block at the end.",
-      parameters: addBlockSchema,
+      inputSchema: jsonSchema(addBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
           const { type, data } = addBlockSchema.parse(rawArgs)
@@ -471,7 +573,7 @@ function createTools(
     }),
     updateBlock: tool({
       description: "Update fields of a block by ID.",
-      parameters: updateBlockSchema,
+      inputSchema: jsonSchema(updateBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
           const { blockId, data } = updateBlockSchema.parse(rawArgs)
@@ -495,7 +597,7 @@ function createTools(
     }),
     removeBlock: tool({
       description: "Remove a block by ID.",
-      parameters: removeBlockSchema,
+      inputSchema: jsonSchema(removeBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
           const parsed = removeBlockSchema.parse(rawArgs)
@@ -521,7 +623,7 @@ function createTools(
     reorderBlocks: tool({
       description:
         "Reorder blocks by providing the full ordered list of block IDs.",
-      parameters: reorderBlocksSchema,
+      inputSchema: jsonSchema(reorderBlocksJsonSchema),
       execute: async (rawArgs) => {
         const { blockIds } = reorderBlocksSchema.parse(rawArgs)
         const result = executeTool("reorderBlocks", { blockIds }, session)
@@ -536,7 +638,7 @@ function createTools(
     }),
     setTitle: tool({
       description: "Set the assignment title.",
-      parameters: setTitleSchema,
+      inputSchema: jsonSchema(setTitleJsonSchema),
       execute: async (rawArgs) => {
         const { title } = setTitleSchema.parse(rawArgs)
         const result = executeTool("setTitle", { title }, session)
@@ -547,7 +649,7 @@ function createTools(
     }),
     setPdfOption: tool({
       description: "Set a PDF formatting option (key-value).",
-      parameters: setPdfOptionSchema,
+      inputSchema: jsonSchema(setPdfOptionJsonSchema),
       execute: async (rawArgs) => {
         const { key, value } = setPdfOptionSchema.parse(rawArgs)
         const result = executeTool("setPdfOption", { key, value }, session)
@@ -563,12 +665,13 @@ function createTools(
     selectTemplate: tool({
       description:
         "Select a template for the document. Returns the block structure that you should fill with content. Call this FIRST when creating a new document, then use setBlocks with the returned structure filled with content.",
-      parameters: selectTemplateSchema,
-      execute: async ({ templateId }) => {
-        const template = TEMPLATES[templateId]
-        if (!template) {
-          throw new Error(`Unknown template: '${templateId}'. Available: ${Object.keys(TEMPLATES).join(", ")}`)
+      inputSchema: jsonSchema(selectTemplateJsonSchema),
+      execute: async (rawArgs) => {
+        const templateId = rawArgs?.templateId
+        if (!templateId || !TEMPLATES[templateId]) {
+          throw new Error(`Missing or invalid templateId${templateId ? `: '${templateId}'` : ''}. Available: ${Object.keys(TEMPLATES).join(", ")}. Call askUser to ask the user what type of document they want.`)
         }
+        const template = TEMPLATES[templateId]
         await send({ type: "tool_call", name: "selectTemplate", args: { templateId } })
         return {
           templateId,
@@ -581,12 +684,13 @@ function createTools(
     askUser: tool({
       description:
         "Ask the user a question when critical information is missing.",
-      parameters: z.object({ question: z.string().optional() }),
-      execute: async ({ question }) => {
+      inputSchema: jsonSchema(askUserJsonSchema),
+      execute: async (rawArgs) => {
+        const question = rawArgs?.question ?? "Please provide more information."
         session.status = "waiting"
         await send({
           type: "question",
-          question: question ?? "Please provide more information.",
+          question,
           sessionId: session.id,
         })
         return { status: "waiting" }
@@ -595,12 +699,13 @@ function createTools(
     complete: tool({
       description:
         "Call when the assignment is fully filled and ready.",
-      parameters: z.object({ message: z.string().optional() }),
-      execute: async ({ message }) => {
+      inputSchema: jsonSchema(completeJsonSchema),
+      execute: async (rawArgs) => {
+        const message = rawArgs?.message ?? "Assignment completed!"
         session.status = "complete"
         await send({
           type: "complete",
-          message: message ?? "Assignment completed!",
+          message,
           sessionId: session.id,
           blocks: session.blocks,
           title: session.title,
@@ -672,7 +777,7 @@ Important Context:
       const tools = createTools(session, send, writer)
 
       const timeoutController = new AbortController()
-      const timeoutId = setTimeout(() => timeoutController.abort(), 8000)
+      const timeoutId = setTimeout(() => timeoutController.abort(), 120000)
 
       try {
         console.log("--> Instantiating streamText...")
@@ -702,6 +807,12 @@ Important Context:
               await send({ type: "text", content: text })
             }
           }
+          if (chunk.type === "tool-error") {
+            const toolName = (chunk as any).toolName || "unknown tool"
+            const errMsg = (chunk as any).error?.message || "empty arguments"
+            console.error("--> Tool error in:", toolName, errMsg)
+            await send({ type: "text", content: `\n\n[Tool error: ${toolName} — ${errMsg}]` })
+          }
         }
 
         console.log("--> Awaiting result.response...")
@@ -719,10 +830,6 @@ Important Context:
       const hasChanges = JSON.stringify(session.blocks) !== initialBlocks || 
                          session.title !== initialTitle || 
                          JSON.stringify(session.pdfOptions) !== initialPdfOptions
-
-      if (!hasChanges && session.status === "complete") {
-        throw new Error("Agent called complete but failed to make any changes to the document.")
-      }
 
       // Once done (or aborted), update session messages
       if (session.status !== "waiting" && session.status !== "complete") {
@@ -758,7 +865,6 @@ Important Context:
         console.log("--> GROQ FAILED. RETRYING WITH GEMINI FALLBACK...")
         useGeminiFallback = true
         attempt = 0 // Reset attempt counter for Gemini
-        await send({ type: "text", content: `\n\n[System: Primary model (Groq) failed or timed out. Falling back to Gemini...]` })
         continue // Retry immediately inside the loop
       }
 

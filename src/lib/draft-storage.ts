@@ -16,6 +16,10 @@ export function isQuotaError(error: unknown): boolean {
     (error.name === "QuotaExceededError" || error.name === "NS_ERROR_DOM_QUOTA_REACHED")
 }
 
+export function isDataCloneError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "DataCloneError"
+}
+
 function wrapRequest<T>(req: IDBRequest<T>, _context: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     req.onsuccess = () => resolve(req.result)
@@ -126,31 +130,55 @@ export function openDB(): Promise<IDBDatabase> {
   })
 }
 
-function serializeBlock(block: Block): { record: StoredBlock; image?: StoredImage } {
+function serializeBlock(block: Block, imageAccum: StoredImage[] = []): { record: StoredBlock; images: StoredImage[] } {
   if (block.type === "image") {
     const { file, preview, ...rest } = block.data as any
     const record: StoredBlock = { id: block.id, type: "image", data: { ...rest }, _hasImage: !!file }
     if (file) {
-      return {
-        record,
-        image: { blockId: block.id, blob: file, name: file.name, type: file.type },
-      }
+      imageAccum.push({ blockId: block.id, blob: file, name: file.name, type: file.type })
     }
-    return { record }
+    return { record, images: imageAccum }
   }
-  return { record: { id: block.id, type: block.type, data: { ...block.data as any } } }
+  if (block.type === "group") {
+    const { blocks: subBlocks, ...rest } = block.data as any
+    const serializedSub: StoredBlock[] = []
+    for (const sub of (subBlocks ?? [])) {
+      const { record } = serializeBlock(sub, imageAccum)
+      serializedSub.push(record)
+    }
+    return { record: { id: block.id, type: "group", data: { ...rest, blocks: serializedSub } }, images: imageAccum }
+  }
+  return { record: { id: block.id, type: block.type, data: { ...block.data as any } }, images: imageAccum }
 }
 
-function deserializeBlock(r: StoredBlock, image?: StoredImage): Block {
+function deserializeBlock(r: StoredBlock, imageMap?: ReadonlyMap<string, StoredImage>): Block {
   if (r.type === "image") {
-    if (image) {
-      const file = new File([image.blob], image.name, { type: image.type })
+    const stored = imageMap?.get(r.id)
+    if (stored) {
+      const file = new File([stored.blob], stored.name, { type: stored.type })
       const preview = URL.createObjectURL(file)
       return { id: r.id, type: "image", data: { ...r.data, file, preview } } as unknown as Block
     }
     return { id: r.id, type: "image", data: { ...r.data, file: null, preview: "" } } as unknown as Block
   }
+  if (r.type === "group") {
+    const d = r.data as any
+    const subBlocks: Block[] = (d.blocks ?? []).map((sr: StoredBlock) => deserializeBlock(sr, imageMap))
+    return { id: r.id, type: "group", data: { ...d, blocks: subBlocks } } as unknown as Block
+  }
   return { id: r.id, type: r.type, data: r.data } as unknown as Block
+}
+
+function collectImageBlockIds(blocks: StoredBlock[]): string[] {
+  const ids: string[] = []
+  for (const b of blocks) {
+    if (b._hasImage) ids.push(b.id)
+    if (b.type === "group") {
+      const sub = (b.data as any)?.blocks as StoredBlock[] | undefined
+      if (sub) ids.push(...collectImageBlockIds(sub))
+    }
+  }
+  return ids
 }
 
 async function getImageMap(db: IDBDatabase, blockIds: string[]): Promise<Map<string, StoredImage>> {
@@ -182,12 +210,11 @@ export async function saveDraft(
   const images: StoredImage[] = []
 
   for (const block of blocks) {
-    const { record, image } = serializeBlock(block)
+    const { record } = serializeBlock(block, images)
     serialized.push(record)
-    if (image) images.push(image)
   }
 
-  const currentImageBlockIds = new Set(blocks.filter(b => b.type === "image").map(b => b.id))
+  const currentImageBlockIds = new Set(images.map(img => img.blockId))
 
   const tx = db.transaction(["drafts", "images"], "readwrite")
 
@@ -233,13 +260,10 @@ export async function loadDraft(id: string): Promise<DraftOutput | null> {
   const draft = await wrapRequest<StoredDraft | undefined>(tx.objectStore("drafts").get(id), "loadDraft")
   if (!draft) { db.close(); return null }
 
-  const imageBlockIds = draft.blocks.filter(b => b._hasImage).map(b => b.id)
+  const imageBlockIds = collectImageBlockIds(draft.blocks)
   const imageMap = await getImageMap(db, imageBlockIds)
 
-  const blocks = draft.blocks.map(r => {
-    const stored = r._hasImage ? imageMap.get(r.id) : undefined
-    return deserializeBlock(r, stored)
-  })
+  const blocks = draft.blocks.map(r => deserializeBlock(r, imageMap))
 
   db.close()
   return { id: draft.id, title: draft.title, pdfOptions: draft.pdfOptions, blocks, selectedId: draft.selectedId ?? null, updatedAt: draft.updatedAt, template: draft.template }
@@ -274,8 +298,9 @@ export async function deleteDraft(id: string): Promise<void> {
 
   if (draft) {
     const imgStore = tx.objectStore("images")
-    for (const b of draft.blocks) {
-      if (b._hasImage) imgStore.delete(b.id)
+    const allImageIds = collectImageBlockIds(draft.blocks)
+    for (const id of allImageIds) {
+      imgStore.delete(id)
     }
   }
 
