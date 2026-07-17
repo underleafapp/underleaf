@@ -526,8 +526,6 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
             onChange={(v) => onUpdate(block.id, { variant: v })}
             options={[
               { value: "default", label: "Default", preview: <div className="grid grid-cols-2 gap-0 w-full border border-border rounded-sm overflow-hidden"><div className="border-r border-b border-border bg-muted/30 h-2"></div><div className="border-b border-border bg-muted/30 h-2"></div><div className="border-r border-border bg-background h-2"></div><div className="bg-background h-2"></div></div> },
-              { value: "striped", label: "Striped", preview: <div className="grid grid-cols-2 gap-0 w-full border border-border rounded-sm overflow-hidden"><div className="border-r border-b border-border bg-muted/30 h-2"></div><div className="border-b border-border bg-muted/30 h-2"></div><div className="border-r border-border bg-muted/15 h-2"></div><div className="bg-muted/15 h-2"></div></div> },
-              { value: "bordered", label: "Bordered", preview: <div className="grid grid-cols-2 gap-0 w-full border-2 border-foreground/40 rounded-sm overflow-hidden"><div className="border-r border-b border-foreground/40 bg-muted/30 h-2"></div><div className="border-b border-foreground/40 bg-muted/30 h-2"></div><div className="border-r border-foreground/40 bg-background h-2"></div><div className="bg-background h-2"></div></div> },
               { value: "minimal", label: "Minimal", preview: <div className="grid grid-cols-2 gap-1 w-full"><div className="bg-muted/30 h-2 rounded-sm"></div><div className="bg-muted/30 h-2 rounded-sm"></div><div className="bg-muted/30 h-2 rounded-sm"></div><div className="bg-muted/30 h-2 rounded-sm"></div></div> },
             ]}
           />
@@ -555,34 +553,38 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
         <FieldContent>
           <div className="overflow-x-auto">
             <div className="flex gap-1 items-start">
-              <div className="border rounded-lg flex-1 min-w-0">
-                <table className="w-full border-collapse">
-                  <thead>
-                    <tr className="bg-muted/50">
-                      <th className="w-6 p-0 border-r border-b" />
-                      {Array.from({ length: numCols }).map((_, ci) => (
-                        <th key={ci} className="border-r border-b p-1 font-normal relative pt-4">
+              <div className="border rounded-lg flex-1 min-w-0 overflow-hidden">
+                <table className="w-full border-separate border-spacing-0">
+                  {d.showHeader !== false && (
+                    <thead>
+                      <tr>
+                        <th className="w-6 p-0 border-r border-b bg-muted/40" />
+                        {Array.from({ length: numCols }).map((_, ci) => (
+                          <th key={ci} className={cn("border-b p-1 font-normal relative pt-4 bg-muted/40", ci < numCols - 1 && "border-r")}>
                           <button
+                            tabIndex={-1}
                             onClick={() => removeCol(ci)}
                             className="absolute top-0 left-1/2 -translate-x-1/2 text-xs text-muted-foreground hover:text-destructive leading-none"
                           >
                             ×
                           </button>
-                          <Input
-                            value={headers[ci] || ""}
-                            onChange={(e) => setCell(0, ci, e.target.value)}
-                            placeholder={`Col ${ci + 1}`}
-                            className="h-7 text-xs font-medium border-0 bg-transparent shadow-none focus-visible:ring-0 px-1"
-                          />
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
+                            <Input
+                              value={headers[ci] || ""}
+                              onChange={(e) => setCell(0, ci, e.target.value)}
+                              placeholder={`Col ${ci + 1}`}
+                              className="h-7 text-xs font-bold border-0 bg-transparent shadow-none focus-visible:ring-0 px-1"
+                            />
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                  )}
                   <tbody>
                     {rows.map((row, ri) => (
                       <tr key={ri} className="border-b last:border-b-0">
                         <td className="w-6 p-0 border-r relative">
                           <button
+                            tabIndex={-1}
                             onClick={() => removeRow(ri)}
                             className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-destructive leading-none"
                           >
