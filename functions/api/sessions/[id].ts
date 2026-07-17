@@ -3,11 +3,16 @@ interface Env {
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const { env, params } = context
+  const { env, params, request } = context
   const id = params.id as string
   
+  const userId = request.headers.get("x-user-id")
+  if (!userId) {
+    return new Response(JSON.stringify({ error: "Missing x-user-id header" }), { status: 400 })
+  }
+  
   try {
-    const data = await env.AGENT_SESSIONS.get(id, "json")
+    const data = await env.AGENT_SESSIONS.get(`${userId}:${id}`, "json")
     if (!data) {
       return new Response("Not found", { status: 404 })
     }

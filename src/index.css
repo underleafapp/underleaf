@@ -159,3 +159,11 @@
   --typeset-leading: 1.6;
   --typeset-flow: 1em;
 }
+/* Override PrismJS default operator background */
+.token.operator,
+.token.entity,
+.token.url,
+.language-css .token.string,
+.style .token.string {
+  background: none !important;
+}
