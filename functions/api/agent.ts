@@ -105,6 +105,7 @@ const SYSTEM_PROMPT = `You fill assignment PDFs via tools. Each block has an opt
 - hr: {} - horizontal rule separator
 - pagebreak: {} - explicit page break
 - math: {equation,isBlock,caption?}
+- barchart: {title,labels[],datasets[{label,data[]}],caption?,colors?,showValues?}
 - group: {title,blocks[{type,data}]} - grouping of multiple blocks
 
 AVAILABLE TEMPLATES (use selectTemplate first to pick the right structure):
@@ -151,6 +152,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
   }
 
+  const userId = request.headers.get("x-user-id")
+  if (!userId) {
+    return new Response(JSON.stringify({ error: "Missing x-user-id header" }), {
+      status: 400,
+      headers: { "Content-Type": "application/json", ...corsHeaders },
+    })
+  }
+
   try {
     console.log("--> REQUEST POST. Key lengths:", {
       GEMINI: env.GEMINI_API_KEY?.length,
@@ -173,7 +182,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     let session: Session
     if (body.sessionId) {
-      const stored = await env.AGENT_SESSIONS.get(body.sessionId, "json")
+      const stored = await env.AGENT_SESSIONS.get(`${userId}:${body.sessionId}`, "json")
       if (!stored) {
         return new Response(JSON.stringify({ error: "Session not found" }), {
           status: 404,
@@ -203,7 +212,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       writer.write(encoder.encode(`data: ${JSON.stringify(data)}\n\n`))
 
     context.waitUntil(
-      runAgentLoop(env, session, send, writer).catch(async (err: Error) => {
+      runAgentLoop(env, session, userId, send, writer).catch(async (err: Error) => {
         console.error("API RUNAGENTLOOP OUTER ERROR:", err.stack || err.message || err)
         try {
           await send({ type: "error", message: err.message })
@@ -265,6 +274,8 @@ function getDefaultData(type: string): Record<string, unknown> {
       return {}
     case "math":
       return { equation: "", isBlock: true, caption: "" }
+    case "barchart":
+      return { title: "", labels: ["A", "B", "C"], datasets: [{ label: "Dataset", data: [1, 2, 3] }], caption: "", colors: ["#3B82F6", "#EF4444", "#22C55E"], barBorderRadius: 1, showValues: false }
     case "group":
       return { title: "New Group", blocks: [] }
     default:
@@ -298,9 +309,10 @@ function executeTool(
       return { blocks: session.blocks }
     }
     case "updateBlock": {
-      const index = session.blocks.findIndex((b) => (b as Record<string, unknown>).id === args.blockId)
+      const blockId = String(args.blockId).replace(/,+$/, "").trim()
+      const index = session.blocks.findIndex((b) => (b as Record<string, unknown>).id === blockId)
       if (index === -1) {
-        throw new Error(`Block with id '${args.blockId}' not found! You must use the exact 'id' field from the Current Blocks state.`)
+        throw new Error(`Block with id '${blockId}' not found! You must use the exact 'id' field from the Current Blocks state.`)
       }
       const block = session.blocks[index] as Record<string, unknown>
       session.blocks[index] = {
@@ -314,12 +326,13 @@ function executeTool(
       return { blocks: session.blocks }
     }
     case "removeBlock": {
-      const index = session.blocks.findIndex((b) => (b as Record<string, unknown>).id === args.blockId)
+      const blockId = String(args.blockId).replace(/,+$/, "").trim()
+      const index = session.blocks.findIndex((b) => (b as Record<string, unknown>).id === blockId)
       if (index === -1) {
-        throw new Error(`Block with id '${args.blockId}' not found!`)
+        throw new Error(`Block with id '${blockId}' not found!`)
       }
       session.blocks = session.blocks.filter(
-        (b) => (b as Record<string, unknown>).id !== args.blockId,
+        (b) => (b as Record<string, unknown>).id !== blockId,
       )
       return { blocks: session.blocks }
     }
@@ -372,6 +385,7 @@ const BlockTypeEnum = z.enum([
   "hr",
   "pagebreak",
   "math",
+  "barchart",
   "group",
 ])
 
@@ -398,6 +412,12 @@ const BlockDataSchema: z.ZodType<any> = z.lazy(() => z.object({
   showHeader: z.boolean().default(true),
   equation: z.string().default(""),
   isBlock: z.boolean().default(true),
+  labels: z.array(z.string()).default([]),
+  datasets: z.array(z.object({ label: z.string(), data: z.array(z.number()) })).default([]),
+  colors: z.array(z.string()).default([]),
+  alignment: z.enum(["left", "center", "right"]).default("center"),
+  barBorderRadius: z.number().default(0),
+  showValues: z.boolean().default(false),
   blocks: z.array(z.object({ type: BlockTypeEnum, data: z.lazy(() => BlockDataSchema) })).default([]),
 }))
 
@@ -437,7 +457,8 @@ const setTitleSchema = z.object({ title: z.string() })
 const setPdfOptionSchema = z.object({ key: z.string(), value: z.string().describe("The option value as a string (will be cast if boolean or number)") })
 
 // Plain JSON Schema objects for tool parameters (avoids zod3-to-json-schema Zod v4 incompatibility)
-const BLOCK_TYPES = ["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "group"] as const
+const BLOCK_TYPES = ["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math",
+  "barchart", "group"] as const
 
 const blockDataJsonSchema = {
   type: "object",
@@ -747,6 +768,7 @@ function createTools(
 async function runAgentLoop(
   env: Env,
   session: Session,
+  userId: string,
   send: (data: unknown) => Promise<void>,
   writer: WritableStreamDefaultWriter,
 ): Promise<void> {
@@ -881,7 +903,7 @@ Important Context:
         }
       }
 
-      await env.AGENT_SESSIONS.put(session.id, JSON.stringify(session))
+      await env.AGENT_SESSIONS.put(`${userId}:${session.id}`, JSON.stringify(session))
 
       if (!writer.locked) {
         await writer.close().catch(() => {});
@@ -907,7 +929,7 @@ Important Context:
       if (attempt > (useGeminiFallback ? maxGeminiRetries : maxRetries)) {
         if (err.message === "NO_CHANGES_MADE" || err.message === "DID_NOT_CALL_COMPLETE") {
           session.status = "waiting"
-          await env.AGENT_SESSIONS.put(session.id, JSON.stringify(session))
+          await env.AGENT_SESSIONS.put(`${userId}:${session.id}`, JSON.stringify(session))
           if (!writer.locked) {
             await writer.close().catch(() => {});
           }
