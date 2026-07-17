@@ -952,11 +952,10 @@ function NewAssignment() {
                 <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
                   <ChevronDown className="size-4 text-muted-foreground" />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="min-w-[280px]">
+                <DropdownMenuContent align="start" className="w-auto max-w-[360px]">
                   {recentDrafts.map((d) => (
                     <DropdownMenuItem key={d.id} onClick={() => switchDraft(d.id)}>
                       <span className="truncate">{d.title}</span>
-                      <span className="ml-auto text-xs text-muted-foreground shrink-0">{d.blockCount}</span>
                     </DropdownMenuItem>
                   ))}
                   {recentDrafts.length > 0 && <DropdownMenuSeparator />}
@@ -1468,11 +1467,10 @@ function NewAssignment() {
                     <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
                       <ChevronDown className="size-4 text-muted-foreground" />
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" className="min-w-[280px]">
+                    <DropdownMenuContent align="start" className="w-auto max-w-[360px]">
                       {recentDrafts.map((d) => (
                         <DropdownMenuItem key={d.id} onClick={() => switchDraft(d.id)}>
                       <span className="truncate">{d.title}</span>
-                          <span className="ml-auto text-xs text-muted-foreground shrink-0">{d.blockCount}</span>
                         </DropdownMenuItem>
                       ))}
                       {recentDrafts.length > 0 && <DropdownMenuSeparator />}
