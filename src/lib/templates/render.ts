@@ -270,6 +270,7 @@ function renderPageSetup(title: string, opts: PdfOptions): string {
   }
   settings.push(`)`)
   settings.push(`#set text(font: "Latin Modern Roman")`)
+  settings.push(`#set heading(numbering: "1.1")`)
 
   if (accentColor && accentColor.trim() !== "" && accentColor !== "#000000") {
     settings.push(`#show heading: set text(fill: rgb("${accentColor}"))`)

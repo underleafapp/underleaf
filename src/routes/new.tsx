@@ -84,8 +84,11 @@ function findBlockById(blocks: Block[], id: string): Block | undefined {
 function useResizeHandle(
   ref: React.RefObject<HTMLDivElement | null>,
   onResize: (delta: number) => void,
+  side: "left" | "right",
 ) {
   const isDragging = useRef(false)
+  const startX = useRef(0)
+  const startWidth = useRef(0)
 
   useEffect(() => {
     const el = ref.current
@@ -94,13 +97,17 @@ function useResizeHandle(
     const onMouseDown = (e: MouseEvent) => {
       e.preventDefault()
       isDragging.current = true
+      startX.current = e.clientX
+      const parent = el.parentElement
+      startWidth.current = parent ? parent.getBoundingClientRect().width : 0
       document.body.style.cursor = "col-resize"
       document.body.style.userSelect = "none"
     }
 
     const onMouseMove = (e: MouseEvent) => {
       if (!isDragging.current) return
-      onResize(e.movementX)
+      const delta = side === "left" ? e.clientX - startX.current : startX.current - e.clientX
+      onResize(startWidth.current + delta)
     }
 
     const onMouseUp = () => {
@@ -120,7 +127,7 @@ function useResizeHandle(
       document.removeEventListener("mousemove", onMouseMove)
       document.removeEventListener("mouseup", onMouseUp)
     }
-  }, [ref, onResize])
+  }, [ref, onResize, side])
 }
 
 function DragOverlayContent({ blockId, blocks }: { blockId: string; blocks: Block[] }) {
@@ -588,21 +595,17 @@ function NewAssignment() {
   const leftResizeRef = useRef<HTMLDivElement>(null)
   const rightResizeRef = useRef<HTMLDivElement>(null)
 
-  useResizeHandle(leftResizeRef, useCallback((delta: number) => {
-    setLeftSidebarWidth((p) => {
-      const next = Math.max(200, Math.min(600, p + delta))
-      localStorage.setItem("talex-left-width", String(next))
-      return next
-    })
-  }, []))
+  useResizeHandle(leftResizeRef, useCallback((width: number) => {
+    const clamped = Math.max(200, Math.min(600, width))
+    setLeftSidebarWidth(clamped)
+    localStorage.setItem("talex-left-width", String(clamped))
+  }, []), "left")
 
-  useResizeHandle(rightResizeRef, useCallback((delta: number) => {
-    setRightSidebarWidth((p) => {
-      const next = Math.max(300, Math.min(800, p - delta))
-      localStorage.setItem("talex-right-width", String(next))
-      return next
-    })
-  }, []))
+  useResizeHandle(rightResizeRef, useCallback((width: number) => {
+    const clamped = Math.max(300, Math.min(800, width))
+    setRightSidebarWidth(clamped)
+    localStorage.setItem("talex-right-width", String(clamped))
+  }, []), "right")
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -763,14 +766,15 @@ function NewAssignment() {
           { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
         ]}
       />
-      <div className="flex flex-1 min-h-0">
+      <div className="flex flex-1 min-h-0 relative">
         <div
           className={cn(
-            "relative hidden md:flex flex-col border-r transition-[width] duration-150 ease-out overflow-hidden shrink-0",
-            !leftSidebarOpen && "w-0 min-w-0 border-r-0"
+            "relative hidden md:flex flex-col shrink-0",
+            leftSidebarOpen && "border-r"
           )}
-          style={{ width: leftSidebarOpen ? leftSidebarWidth : 0 }}
+          style={{ width: leftSidebarWidth }}
         >
+          <div className={cn("flex flex-col flex-1 min-h-0", !leftSidebarOpen && "invisible")}>
           <div className="p-4 border-b space-y-2">
             <div className="flex items-center gap-2 min-w-0">
               <DropdownMenu>
@@ -851,22 +855,25 @@ function NewAssignment() {
               ))}
             </div>
           )}
+          </div>
 
           {leftSidebarOpen && (
             <div
               ref={leftResizeRef}
-              className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/50 active:bg-primary transition-colors"
-            />
+              className="absolute right-0 top-0 bottom-0 w-4 -right-1.5 cursor-col-resize z-10 flex items-center justify-center group"
+            >
+              <div className="w-px h-10 rounded-full bg-border/60 group-hover:bg-primary/50 group-active:bg-primary transition-colors" />
+            </div>
           )}
         </div>
 
       {!leftSidebarOpen && (
         <button
           onClick={toggleLeftSidebar}
-          className="hidden md:flex items-center justify-center w-5 h-full border-r hover:bg-muted transition-colors shrink-0"
+          className="hidden md:flex absolute left-0 top-2 z-20 items-center justify-center size-6 rounded-r-md border border-l-0 bg-background hover:bg-muted transition-colors shadow-sm"
           title="Show blocks panel"
         >
-          <PanelRightOpen className="size-3.5 text-muted-foreground" />
+          <PanelRightOpen className="size-3.5" />
         </button>
       )}
 
@@ -903,6 +910,344 @@ function NewAssignment() {
           </div>
         </SheetContent>
       </Sheet>
+
+      <Sheet open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <SheetContent side="right" className="w-80">
+          <SheetHeader>
+            <SheetTitle>Settings</SheetTitle>
+            <SheetDescription>
+              Configure theme, page layout, and formatting options
+            </SheetDescription>
+          </SheetHeader>
+          <div className="flex flex-col gap-4 p-4 pt-0">
+            <div className="flex items-center justify-between">
+              <Label>Theme</Label>
+              <div className="flex gap-1">
+                {([
+                  { value: "light", icon: Sun },
+                  { value: "dark", icon: Moon },
+                  { value: "system", icon: Monitor },
+                ] as const).map(({ value, icon: Icon }) => (
+                  <button
+                    key={value}
+                    onClick={() => setTheme(value)}
+                    className={cn(
+                      "inline-flex size-7 items-center justify-center rounded-[min(var(--radius-md),12px)] border transition-colors",
+                      theme === value
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "border-border bg-background hover:bg-muted hover:text-foreground"
+                    )}
+                    title={value}
+                  >
+                    <Icon className="size-4" />
+                  </button>
+                ))}
+              </div>
+            </div>
+            <Separator />
+            <div className="flex items-center justify-between">
+              <Label htmlFor="enforce-mandatory">Enforce Mandatory Fields</Label>
+              <button
+                id="enforce-mandatory"
+                role="switch"
+                aria-checked={pdfOptions.enforceMandatory}
+                onClick={() => setPdfOptions((p) => ({ ...p, enforceMandatory: !p.enforceMandatory }))}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  pdfOptions.enforceMandatory ? "bg-primary" : "bg-input"
+                )}
+              >
+                <span
+                  className={cn(
+                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                  pdfOptions.enforceMandatory ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </button>
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="show-source">Typst Source Tab</Label>
+              <button
+                id="show-source"
+                role="switch"
+                aria-checked={pdfOptions.showSourceTab}
+                onClick={() => setPdfOptions((p) => ({ ...p, showSourceTab: !p.showSourceTab }))}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  pdfOptions.showSourceTab ? "bg-primary" : "bg-input"
+                )}
+              >
+                <span
+                  className={cn(
+                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                    pdfOptions.showSourceTab ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </button>
+            </div>
+            <Separator />
+            <div className="flex items-center justify-between">
+              <Label htmlFor="page-numbers">Page Numbers</Label>
+              <button
+                id="page-numbers"
+                role="switch"
+                aria-checked={pdfOptions.pageNumbers}
+                onClick={() => setPdfOptions((p) => ({ ...p, pageNumbers: !p.pageNumbers }))}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  pdfOptions.pageNumbers ? "bg-primary" : "bg-input"
+                )}
+              >
+                <span
+                  className={cn(
+                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                    pdfOptions.pageNumbers ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </button>
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="pdf-header">Header</Label>
+              <button
+                id="pdf-header"
+                role="switch"
+                aria-checked={pdfOptions.header}
+                onClick={() => setPdfOptions((p) => ({ ...p, header: !p.header }))}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  pdfOptions.header ? "bg-primary" : "bg-input"
+                )}
+              >
+                <span
+                  className={cn(
+                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                    pdfOptions.header ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </button>
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="pdf-footer">Footer</Label>
+              <button
+                id="pdf-footer"
+                role="switch"
+                aria-checked={pdfOptions.footer}
+                onClick={() => setPdfOptions((p) => ({ ...p, footer: !p.footer }))}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  pdfOptions.footer ? "bg-primary" : "bg-input"
+                )}
+              >
+                <span
+                  className={cn(
+                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                    pdfOptions.footer ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </button>
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="syntax-hl">Syntax Highlighting</Label>
+              <button
+                id="syntax-hl"
+                role="switch"
+                aria-checked={pdfOptions.syntaxHighlighting}
+                onClick={() => setPdfOptions((p) => ({ ...p, syntaxHighlighting: !p.syntaxHighlighting }))}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  pdfOptions.syntaxHighlighting ? "bg-primary" : "bg-input"
+                )}
+              >
+                <span
+                  className={cn(
+                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                    pdfOptions.syntaxHighlighting ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </button>
+            </div>
+            <Separator />
+            <div className="flex items-center justify-between">
+              <Label htmlFor="figure-labels">Figure Prefix</Label>
+              <button
+                id="figure-labels"
+                role="switch"
+                aria-checked={pdfOptions.figureLabels}
+                onClick={() => setPdfOptions((p) => ({ ...p, figureLabels: !p.figureLabels }))}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  pdfOptions.figureLabels ? "bg-primary" : "bg-input"
+                )}
+              >
+                <span
+                  className={cn(
+                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                    pdfOptions.figureLabels ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </button>
+            </div>
+            {pdfOptions.figureLabels && (
+              <div className="flex items-center justify-between">
+                <Label htmlFor="figure-prefix">Prefix</Label>
+                <Input
+                  id="figure-prefix"
+                  value={pdfOptions.figureLabelPrefix}
+                  onChange={(e) => setPdfOptions((p) => ({ ...p, figureLabelPrefix: e.target.value }))}
+                  className="w-24 text-xs"
+                />
+              </div>
+            )}
+            <div className="flex items-center justify-between">
+              <Label htmlFor="table-labels">Table Prefix</Label>
+              <button
+                id="table-labels"
+                role="switch"
+                aria-checked={pdfOptions.tableLabels}
+                onClick={() => setPdfOptions((p) => ({ ...p, tableLabels: !p.tableLabels }))}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  pdfOptions.tableLabels ? "bg-primary" : "bg-input"
+                )}
+              >
+                <span
+                  className={cn(
+                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                    pdfOptions.tableLabels ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </button>
+            </div>
+            {pdfOptions.tableLabels && (
+              <div className="flex items-center justify-between">
+                <Label htmlFor="table-prefix">Prefix</Label>
+                <Input
+                  id="table-prefix"
+                  value={pdfOptions.tableLabelPrefix}
+                  onChange={(e) => setPdfOptions((p) => ({ ...p, tableLabelPrefix: e.target.value }))}
+                  className="w-24 text-xs"
+                />
+              </div>
+            )}
+            <div className="flex items-center justify-between">
+              <Label htmlFor="code-labels">Code Prefix</Label>
+              <button
+                id="code-labels"
+                role="switch"
+                aria-checked={pdfOptions.codeLabels}
+                onClick={() => setPdfOptions((p) => ({ ...p, codeLabels: !p.codeLabels }))}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  pdfOptions.codeLabels ? "bg-primary" : "bg-input"
+                )}
+              >
+                <span
+                  className={cn(
+                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                    pdfOptions.codeLabels ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </button>
+            </div>
+            {pdfOptions.codeLabels && (
+              <div className="flex items-center justify-between">
+                <Label htmlFor="code-prefix">Prefix</Label>
+                <Input
+                  id="code-prefix"
+                  value={pdfOptions.codeLabelPrefix}
+                  onChange={(e) => setPdfOptions((p) => ({ ...p, codeLabelPrefix: e.target.value }))}
+                  className="w-24 text-xs"
+                />
+              </div>
+            )}
+            <Separator />
+            <div className="flex items-center justify-between">
+              <Label htmlFor="page-start">Start Page</Label>
+              <Input
+                id="page-start"
+                type="number"
+                min={1}
+                value={pdfOptions.pageNumberStart}
+                onChange={(e) => {
+                  const v = parseInt(e.target.value)
+                  setPdfOptions((p) => ({ ...p, pageNumberStart: isNaN(v) || v < 1 ? 1 : v }))
+                }}
+                className="w-20 text-right"
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="page-offset">Page Offset</Label>
+              <Input
+                id="page-offset"
+                type="number"
+                min={0}
+                value={pdfOptions.pageNumberOffset}
+                onChange={(e) => {
+                  const v = parseInt(e.target.value)
+                  setPdfOptions((p) => ({ ...p, pageNumberOffset: isNaN(v) || v < 0 ? 0 : v }))
+                }}
+                className="w-20 text-right"
+              />
+            </div>
+            <Separator />
+            <div className="flex flex-col gap-2">
+              <Label>Accent Color</Label>
+              <ColorPicker
+                value={pdfOptions.accentColor || ""}
+                onChange={(v) => setPdfOptions((p) => ({ ...p, accentColor: v }))}
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="page-margin">Page Margins</Label>
+              <Select
+                value={pdfOptions.margin || "normal"}
+                onValueChange={(v) => setPdfOptions((p) => ({ ...p, margin: v as any }))}
+              >
+                <SelectTrigger className="w-32 h-8 text-xs">
+                  <SelectValue placeholder="Normal" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="compact">Compact (1.5cm)</SelectItem>
+                    <SelectItem value="normal">Normal (2.5cm)</SelectItem>
+                    <SelectItem value="wide">Wide (3.5cm)</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="paper-size">Paper Size</Label>
+              <Select
+                value={pdfOptions.paperSize || "a4"}
+                onValueChange={(v) => setPdfOptions((p) => ({ ...p, paperSize: v as any }))}
+              >
+                <SelectTrigger className="w-32 h-8 text-xs">
+                  <SelectValue placeholder="A4" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="a4">A4</SelectItem>
+                    <SelectItem value="us-letter">US Letter</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      <AgentChat
+        hideTrigger
+        blocks={blocks}
+        title={title}
+        pdfOptions={pdfOptions}
+        template={template}
+        open={agentChatOpen}
+        onOpenChange={setAgentChatOpen}
+        onBlocksChange={(newBlocks) => setBlocks(newBlocks as Block[])}
+        onTitleChange={setTitle}
+        onPdfOptionsChange={setPdfOptions}
+      />
 
       <main className="flex-1 flex flex-col min-w-0">
 
@@ -1006,364 +1351,30 @@ function NewAssignment() {
       {!rightSidebarOpen && (
         <button
           onClick={toggleRightSidebar}
-          className="hidden md:flex items-center justify-center w-5 h-full border-l hover:bg-muted transition-colors shrink-0"
+          className="hidden md:flex absolute right-0 top-2 z-20 items-center justify-center size-6 rounded-l-md border border-r-0 bg-background hover:bg-muted transition-colors shadow-sm"
           title="Show preview panel"
         >
-          <PanelLeftOpen className="size-3.5 text-muted-foreground" />
+          <PanelLeftOpen className="size-3.5" />
         </button>
       )}
 
       <div
         className={cn(
-          "relative hidden md:flex flex-col border-l transition-[width] duration-150 ease-out overflow-hidden shrink-0",
-          !rightSidebarOpen && "w-0 min-w-0 border-l-0"
+          "relative hidden md:flex flex-col shrink-0",
+          rightSidebarOpen && "border-l"
         )}
-        style={{ width: rightSidebarOpen ? rightSidebarWidth : 0 }}
+        style={{ width: rightSidebarWidth }}
       >
+        <div className={cn("flex flex-col flex-1 min-h-0", !rightSidebarOpen && "invisible")}>
         <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0">
-          <div className="px-4 border-b min-h-[68px] flex items-center justify-between shrink-0 gap-2">
-            <TabsList variant="line" className="h-8">
-              <TabsTrigger value="pdf">PDF Preview</TabsTrigger>
-              {pdfOptions.showSourceTab && <TabsTrigger value="source">Typst Source</TabsTrigger>}
-            </TabsList>
-            <div className="flex items-center gap-1">
-              <AgentChat
-                blocks={blocks}
-                title={title}
-                pdfOptions={pdfOptions}
-                template={template}
-                open={agentChatOpen}
-                onOpenChange={setAgentChatOpen}
-                onBlocksChange={(newBlocks) => setBlocks(newBlocks as Block[])}
-                onTitleChange={setTitle}
-                onPdfOptionsChange={setPdfOptions}
-              />
-              <Sheet open={settingsOpen} onOpenChange={setSettingsOpen}>
-                <SheetContent side="right" className="w-80">
-                  <SheetHeader>
-                    <SheetTitle>Settings</SheetTitle>
-                    <SheetDescription>
-                      Configure theme, page layout, and formatting options
-                    </SheetDescription>
-                  </SheetHeader>
-                  <div className="flex flex-col gap-4 p-4 pt-0">
-                    <div className="flex items-center justify-between">
-                      <Label>Theme</Label>
-                      <div className="flex gap-1">
-                        {([
-                          { value: "light", icon: Sun },
-                          { value: "dark", icon: Moon },
-                          { value: "system", icon: Monitor },
-                        ] as const).map(({ value, icon: Icon }) => (
-                          <button
-                            key={value}
-                            onClick={() => setTheme(value)}
-                            className={cn(
-                              "inline-flex size-7 items-center justify-center rounded-[min(var(--radius-md),12px)] border transition-colors",
-                              theme === value
-                                ? "border-primary bg-primary/10 text-primary"
-                                : "border-border bg-background hover:bg-muted hover:text-foreground"
-                            )}
-                            title={value}
-                          >
-                            <Icon className="size-4" />
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <Separator />
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="enforce-mandatory">Enforce Mandatory Fields</Label>
-                      <button
-                        id="enforce-mandatory"
-                        role="switch"
-                        aria-checked={pdfOptions.enforceMandatory}
-                        onClick={() => setPdfOptions((p) => ({ ...p, enforceMandatory: !p.enforceMandatory }))}
-                        className={cn(
-                          "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
-                          pdfOptions.enforceMandatory ? "bg-primary" : "bg-input"
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
-                          pdfOptions.enforceMandatory ? "translate-x-4" : "translate-x-0"
-                          )}
-                        />
-                      </button>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="show-source">Typst Source Tab</Label>
-                      <button
-                        id="show-source"
-                        role="switch"
-                        aria-checked={pdfOptions.showSourceTab}
-                        onClick={() => setPdfOptions((p) => ({ ...p, showSourceTab: !p.showSourceTab }))}
-                        className={cn(
-                          "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
-                          pdfOptions.showSourceTab ? "bg-primary" : "bg-input"
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
-                            pdfOptions.showSourceTab ? "translate-x-4" : "translate-x-0"
-                          )}
-                        />
-                      </button>
-                    </div>
-                    <Separator />
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="page-numbers">Page Numbers</Label>
-                      <button
-                        id="page-numbers"
-                        role="switch"
-                        aria-checked={pdfOptions.pageNumbers}
-                        onClick={() => setPdfOptions((p) => ({ ...p, pageNumbers: !p.pageNumbers }))}
-                        className={cn(
-                          "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
-                          pdfOptions.pageNumbers ? "bg-primary" : "bg-input"
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
-                            pdfOptions.pageNumbers ? "translate-x-4" : "translate-x-0"
-                          )}
-                        />
-                      </button>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="pdf-header">Header</Label>
-                      <button
-                        id="pdf-header"
-                        role="switch"
-                        aria-checked={pdfOptions.header}
-                        onClick={() => setPdfOptions((p) => ({ ...p, header: !p.header }))}
-                        className={cn(
-                          "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
-                          pdfOptions.header ? "bg-primary" : "bg-input"
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
-                            pdfOptions.header ? "translate-x-4" : "translate-x-0"
-                          )}
-                        />
-                      </button>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="pdf-footer">Footer</Label>
-                      <button
-                        id="pdf-footer"
-                        role="switch"
-                        aria-checked={pdfOptions.footer}
-                        onClick={() => setPdfOptions((p) => ({ ...p, footer: !p.footer }))}
-                        className={cn(
-                          "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
-                          pdfOptions.footer ? "bg-primary" : "bg-input"
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
-                            pdfOptions.footer ? "translate-x-4" : "translate-x-0"
-                          )}
-                        />
-                      </button>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="syntax-hl">Syntax Highlighting</Label>
-                      <button
-                        id="syntax-hl"
-                        role="switch"
-                        aria-checked={pdfOptions.syntaxHighlighting}
-                        onClick={() => setPdfOptions((p) => ({ ...p, syntaxHighlighting: !p.syntaxHighlighting }))}
-                        className={cn(
-                          "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
-                          pdfOptions.syntaxHighlighting ? "bg-primary" : "bg-input"
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
-                            pdfOptions.syntaxHighlighting ? "translate-x-4" : "translate-x-0"
-                          )}
-                        />
-                      </button>
-                    </div>
-                    <Separator />
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="figure-labels">Figure Prefix</Label>
-                      <button
-                        id="figure-labels"
-                        role="switch"
-                        aria-checked={pdfOptions.figureLabels}
-                        onClick={() => setPdfOptions((p) => ({ ...p, figureLabels: !p.figureLabels }))}
-                        className={cn(
-                          "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
-                          pdfOptions.figureLabels ? "bg-primary" : "bg-input"
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
-                            pdfOptions.figureLabels ? "translate-x-4" : "translate-x-0"
-                          )}
-                        />
-                      </button>
-                    </div>
-                    {pdfOptions.figureLabels && (
-                      <div className="flex items-center justify-between">
-                        <Label htmlFor="figure-prefix">Prefix</Label>
-                        <Input
-                          id="figure-prefix"
-                          value={pdfOptions.figureLabelPrefix}
-                          onChange={(e) => setPdfOptions((p) => ({ ...p, figureLabelPrefix: e.target.value }))}
-                          className="w-24 text-xs"
-                        />
-                      </div>
-                    )}
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="table-labels">Table Prefix</Label>
-                      <button
-                        id="table-labels"
-                        role="switch"
-                        aria-checked={pdfOptions.tableLabels}
-                        onClick={() => setPdfOptions((p) => ({ ...p, tableLabels: !p.tableLabels }))}
-                        className={cn(
-                          "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
-                          pdfOptions.tableLabels ? "bg-primary" : "bg-input"
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
-                            pdfOptions.tableLabels ? "translate-x-4" : "translate-x-0"
-                          )}
-                        />
-                      </button>
-                    </div>
-                    {pdfOptions.tableLabels && (
-                      <div className="flex items-center justify-between">
-                        <Label htmlFor="table-prefix">Prefix</Label>
-                        <Input
-                          id="table-prefix"
-                          value={pdfOptions.tableLabelPrefix}
-                          onChange={(e) => setPdfOptions((p) => ({ ...p, tableLabelPrefix: e.target.value }))}
-                          className="w-24 text-xs"
-                        />
-                      </div>
-                    )}
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="code-labels">Code Prefix</Label>
-                      <button
-                        id="code-labels"
-                        role="switch"
-                        aria-checked={pdfOptions.codeLabels}
-                        onClick={() => setPdfOptions((p) => ({ ...p, codeLabels: !p.codeLabels }))}
-                        className={cn(
-                          "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
-                          pdfOptions.codeLabels ? "bg-primary" : "bg-input"
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
-                            pdfOptions.codeLabels ? "translate-x-4" : "translate-x-0"
-                          )}
-                        />
-                      </button>
-                    </div>
-                    {pdfOptions.codeLabels && (
-                      <div className="flex items-center justify-between">
-                        <Label htmlFor="code-prefix">Prefix</Label>
-                        <Input
-                          id="code-prefix"
-                          value={pdfOptions.codeLabelPrefix}
-                          onChange={(e) => setPdfOptions((p) => ({ ...p, codeLabelPrefix: e.target.value }))}
-                          className="w-24 text-xs"
-                        />
-                      </div>
-                    )}
-                    <Separator />
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="page-start">Start Page</Label>
-                      <Input
-                        id="page-start"
-                        type="number"
-                        min={1}
-                        value={pdfOptions.pageNumberStart}
-                        onChange={(e) => {
-                          const v = parseInt(e.target.value)
-                          setPdfOptions((p) => ({ ...p, pageNumberStart: isNaN(v) || v < 1 ? 1 : v }))
-                        }}
-                        className="w-20 text-right"
-                      />
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="page-offset">Page Offset</Label>
-                      <Input
-                        id="page-offset"
-                        type="number"
-                        min={0}
-                        value={pdfOptions.pageNumberOffset}
-                        onChange={(e) => {
-                          const v = parseInt(e.target.value)
-                          setPdfOptions((p) => ({ ...p, pageNumberOffset: isNaN(v) || v < 0 ? 0 : v }))
-                        }}
-                        className="w-20 text-right"
-                      />
-                    </div>
-                    <Separator />
-                    <div className="flex flex-col gap-2">
-                      <Label>Accent Color</Label>
-                      <ColorPicker
-                        value={pdfOptions.accentColor || ""}
-                        onChange={(v) => setPdfOptions((p) => ({ ...p, accentColor: v }))}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="page-margin">Page Margins</Label>
-                      <Select
-                        value={pdfOptions.margin || "normal"}
-                        onValueChange={(v) => setPdfOptions((p) => ({ ...p, margin: v as any }))}
-                      >
-                        <SelectTrigger className="w-32 h-8 text-xs">
-                          <SelectValue placeholder="Normal" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectGroup>
-                            <SelectItem value="compact">Compact (1.5cm)</SelectItem>
-                            <SelectItem value="normal">Normal (2.5cm)</SelectItem>
-                            <SelectItem value="wide">Wide (3.5cm)</SelectItem>
-                          </SelectGroup>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="paper-size">Paper Size</Label>
-                      <Select
-                        value={pdfOptions.paperSize || "a4"}
-                        onValueChange={(v) => setPdfOptions((p) => ({ ...p, paperSize: v as any }))}
-                      >
-                        <SelectTrigger className="w-32 h-8 text-xs">
-                          <SelectValue placeholder="A4" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectGroup>
-                            <SelectItem value="a4">A4</SelectItem>
-                            <SelectItem value="us-letter">US Letter</SelectItem>
-                          </SelectGroup>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                </SheetContent>
-              </Sheet>
+          {pdfOptions.showSourceTab && (
+            <div className="flex items-center gap-2 px-3 border-b shrink-0 min-h-[36px]">
+              <TabsList variant="line" className="h-7">
+                <TabsTrigger value="pdf" className="text-xs px-2">PDF</TabsTrigger>
+                <TabsTrigger value="source" className="text-xs px-2">Source</TabsTrigger>
+              </TabsList>
             </div>
-          </div>
+          )}
           <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none">
             <PdfPreview
               pdfUrl={pdfUrl}
@@ -1378,12 +1389,15 @@ function NewAssignment() {
             </TabsContent>
           )}
         </Tabs>
+        </div>
 
         {rightSidebarOpen && (
           <div
             ref={rightResizeRef}
-            className="absolute left-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/50 active:bg-primary transition-colors"
-          />
+            className="absolute left-0 top-0 bottom-0 w-4 -left-1.5 cursor-col-resize z-10 flex items-center justify-center group"
+          >
+            <div className="w-px h-10 rounded-full bg-border/60 group-hover:bg-primary/50 group-active:bg-primary transition-colors" />
+          </div>
         )}
       </div>
 
