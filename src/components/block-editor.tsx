@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react"
 import { compileEquationPreview } from "@/lib/typst"
 import { Plus, X, AlertCircle, AlignLeft, AlignCenter, AlignRight } from "lucide-react"
+import { icons, labels } from "@/components/sortable-block"
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -592,7 +593,7 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
                           </button>
                         </td>
                         {Array.from({ length: numCols }).map((_, ci) => (
-                          <td key={ci} className="border-r p-1">
+                          <td key={ci} className={cn("p-1", ci < numCols - 1 && "border-r")}>
                             <Input
                               value={row[ci] || ""}
                               onChange={(e) => setCell(ri + 1, ci, e.target.value)}
