@@ -19,7 +19,7 @@ function PopoverPositioner({
     <PopoverPrimitive.Positioner
       data-slot="popover-positioner"
       className={cn(
-        "outline-none",
+        "z-50 outline-none",
         className
       )}
       {...props}
@@ -29,11 +29,13 @@ function PopoverPositioner({
 
 function PopoverContent({
   className,
+  align,
+  sideOffset = 4,
   ...props
-}: PopoverPrimitive.Popup.Props) {
+}: PopoverPrimitive.Popup.Props & Pick<PopoverPrimitive.Positioner.Props, "align" | "sideOffset">) {
   return (
     <PopoverPrimitive.Portal>
-      <PopoverPositioner>
+      <PopoverPositioner align={align} sideOffset={sideOffset}>
         <PopoverPrimitive.Popup
           data-slot="popover-content"
           className={cn(
