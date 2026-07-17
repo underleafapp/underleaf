@@ -8,3 +8,8 @@ dist/
 *.tsbuildinfo
 .wrangler/
 .dev.vars
+
+# Tauri
+src-tauri/target/
+src-tauri/gen/schemas/
+*.dmg

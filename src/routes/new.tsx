@@ -6,7 +6,8 @@ import {
   DragOverlay,
   closestCenter,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useSensor,
   useSensors,
   type DragEndEvent,
@@ -18,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Plus, Settings2, Sparkles, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, PanelRight, PanelLeft } from "lucide-react"
+import { Settings2, Sparkles, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, PanelRight, PanelLeft, Trash2, X, Ellipsis, History, Play, Download, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -37,6 +38,7 @@ import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/lib/theme-provider"
+import { ModeToggle } from "@/components/mode-toggle"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -46,7 +48,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { Block, BlockType, GroupBlockData } from "@/types/block"
 import { getDefaultBlockName } from "@/types/block"
-import { SortableBlock, BlockCardContent } from "@/components/sortable-block"
+import { SortableBlock, BlockCardContent, icons } from "@/components/sortable-block"
 import { BlockEditor } from "@/components/block-editor"
 import { PdfPreview } from "@/components/pdf-preview"
 import { AgentChat } from "@/components/agent-chat"
@@ -54,7 +56,7 @@ import { AgentChat } from "@/components/agent-chat"
 import { useCompile } from "@/lib/use-compile"
 import { toast } from "sonner"
 import { getTypstSource } from "@/lib/api"
-import { saveVersionSnapshot } from "@/lib/draft-storage"
+import { getStorage, desktopOpenFile, desktopSaveAs, isTauriEnv } from "@/lib/storage-adapter"
 import { SourceView } from "@/components/source-view"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import {
@@ -192,6 +194,7 @@ function NewAssignment() {
   const [rightSidebarOpen, setRightSidebarOpen] = useState(true)
   const [leftSidebarWidth, setLeftSidebarWidth] = useState(320)
   const [rightSidebarWidth, setRightSidebarWidth] = useState(520)
+  const [compileKey, setCompileKey] = useState(0)
 
   useEffect(() => {
     try {
@@ -225,7 +228,8 @@ function NewAssignment() {
   const compile = useCompile()
 
   const sensors = useSensors(
-    useSensor(PointerSensor),
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
 
@@ -299,6 +303,19 @@ function NewAssignment() {
     if (activeContainerId === overContainerId) {
       pushUndo()
       setBlocks((prev) => {
+        // If dropping onto a group block, move the dragged block into it
+        const overBlock = findBlockRecursive(prev, overId)
+        if (overBlock?.type === "group" && overId !== activeId) {
+          const cleanResult = removeFromBlocks(prev, activeId)
+          if (!cleanResult) return prev
+          const g = overBlock.data as GroupBlockData
+          return cleanResult.blocks.map((b) =>
+            b.id === overId
+              ? { ...b, data: { ...g, blocks: [...(g.blocks || []), cleanResult.removed] } }
+              : b
+          )
+        }
+
         if (activeContainerId === "top-level") {
           const oldIdx = prev.findIndex((b) => b.id === activeId)
           const newIdx = prev.findIndex((b) => b.id === overId)
@@ -525,11 +542,12 @@ function NewAssignment() {
     const blob = new Blob([pdfBytes], { type: "application/pdf" })
     const url = URL.createObjectURL(blob)
     setPdfUrl(url)
-    saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
+    getStorage().saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
     return url
   }, [title, blocks, pdfOptions, compile, draftId, selectedId])
 
   const handleCompile = useCallback(async () => {
+    setCompileKey((k) => k + 1)
     const check = validateBlocksFn()
     if (!check.valid) {
       const firstError = Object.values(check.errors)[0]
@@ -556,6 +574,7 @@ function NewAssignment() {
   }, [compilePdf, validateBlocksFn, pdfOptions, title])
 
   const handleCompileAndDownload = useCallback(async () => {
+    setCompileKey((k) => k + 1)
     const check = validateBlocksFn()
     if (!check.valid) {
       const firstError = Object.values(check.errors)[0]
@@ -666,6 +685,65 @@ function NewAssignment() {
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
   }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, toggleLeftSidebar, toggleRightSidebar, handleOpenVersionHistory])
+
+  const handleOpenFile = useCallback(async () => {
+    const path = await desktopOpenFile()
+    if (!path) return
+    await switchDraft(path)
+  }, [switchDraft])
+
+  const handleSaveAs = useCallback(async () => {
+    const path = await desktopSaveAs(title)
+    if (!path) return
+    saveNow()
+  }, [title, saveNow])
+
+  useEffect(() => {
+    if (!isTauriEnv()) return
+
+    let unlisten: (() => void) | undefined
+    ;(async () => {
+      const { listen } = await import("@tauri-apps/api/event")
+      unlisten = await listen<string>("menu-action", (event) => {
+        switch (event.payload) {
+          case "new-draft":
+            createNewDraft()
+            break
+          case "open-file":
+            handleOpenFile()
+            break
+          case "save":
+            saveNow()
+            break
+          case "save-as":
+            handleSaveAs()
+            break
+          case "export-pdf":
+            handleCompile()
+            break
+          case "undo":
+            undo()
+            break
+          case "redo":
+            redo()
+            break
+          case "version-history":
+            handleOpenVersionHistory()
+            break
+          case "toggle-blocks":
+            toggleLeftSidebar()
+            break
+          case "toggle-preview":
+            toggleRightSidebar()
+            break
+        }
+      })
+    })()
+
+    return () => {
+      if (unlisten) unlisten()
+    }
+  }, [createNewDraft, handleOpenFile, saveNow, handleSaveAs, handleCompile, undo, redo, handleOpenVersionHistory, toggleLeftSidebar, toggleRightSidebar])
 
   const findBlockRecursive = useCallback((blocks: Block[], id: string): Block | undefined => {
     for (const b of blocks) {
@@ -797,6 +875,18 @@ function NewAssignment() {
               placeholder="Assignment title"
               className="text-lg font-semibold border-none bg-transparent h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
             />
+            {!selectionMode && (
+              <DropdownMenu>
+                <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
+                  <Ellipsis className="size-4 text-muted-foreground" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => { setSelectionMode(true); setCheckedBlocks(new Set()) }}>
+                    Select blocks
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             <button
               onClick={toggleLeftSidebar}
               className="size-6 flex items-center justify-center rounded-md hover:bg-muted transition-colors shrink-0 -mr-1"
@@ -805,33 +895,30 @@ function NewAssignment() {
               <PanelLeft className="size-3.5 text-muted-foreground" />
             </button>
           </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant={selectionMode ? "default" : "outline"}
-                size="xs"
-                onClick={() => {
-                  setSelectionMode((prev) => !prev)
-                  if (selectionMode) setCheckedBlocks(new Set())
-                }}
-              >
-                {selectionMode ? "Done" : "Select"}
-              </Button>
-              {selectionMode && checkedBlocks.size >= 2 && (
-                <Button variant="outline" size="xs" onClick={groupSelected}>
-                  Group {checkedBlocks.size}
+            {selectionMode && (
+              <div className="flex items-center gap-2">
+                <Button variant="default" size="xs" onClick={() => { setSelectionMode(false); setCheckedBlocks(new Set()) }}>
+                  Done
                 </Button>
-              )}
-              {selectionMode && checkedBlocks.size > 0 && (
-                <Button variant="destructive" size="xs" onClick={deleteCheckedBlocks}>
-                  Delete {checkedBlocks.size}
-                </Button>
-              )}
-              {selectionMode && checkedBlocks.size > 0 && (
-                <Button variant="ghost" size="xs" onClick={() => setCheckedBlocks(new Set())}>
-                  Clear
-                </Button>
-              )}
-            </div>
+                {checkedBlocks.size >= 2 && (
+                  <Button variant="outline" size="xs" onClick={groupSelected}>
+                    Group {checkedBlocks.size}
+                  </Button>
+                )}
+                {checkedBlocks.size >= 1 && (
+                  <>
+                    <Button variant="destructive" size="xs" onClick={deleteCheckedBlocks}>
+                      <Trash2 data-icon="inline-start" className="size-3.5" />
+                      {checkedBlocks.size}
+                    </Button>
+                    <Button variant="ghost" size="xs" onClick={() => setCheckedBlocks(new Set())}>
+                      <X data-icon="inline-start" className="size-3.5" />
+                      Clear
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
@@ -841,9 +928,7 @@ function NewAssignment() {
               </SortableContext>
               <DragOverlay>
                 {activeId ? (
-                  <div className="w-[320px] shadow-2xl">
-                    <DragOverlayContent blockId={activeId} blocks={blocks} />
-                  </div>
+                  <DragOverlayContent blockId={activeId} blocks={blocks} />
                 ) : null}
               </DragOverlay>
             </DndContext>
@@ -851,24 +936,25 @@ function NewAssignment() {
 
           {showBlockToolbar && (
             <div className="p-3 border-t flex gap-2 flex-wrap">
-              {(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "group"] as const).map((type) => (
-                <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
-                  <Plus data-icon="inline-start" />
-                  {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "group" ? "Group" : type.charAt(0).toUpperCase() + type.slice(1)}
-                </Button>
-              ))}
+              {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "group"] as const).map((type) => {
+                const Icon = icons[type]
+                return (
+                  <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
+                    <Icon className="size-3.5" />
+                    {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "group" ? "Group" : type.charAt(0).toUpperCase() + type.slice(1)}
+                  </Button>
+                )
+              })}
             </div>
           )}
           </div>
 
-          {leftSidebarOpen && (
-            <div
-              ref={leftResizeRef}
-              className="absolute right-0 top-0 bottom-0 w-4 -right-1.5 cursor-col-resize z-10 flex items-center justify-center group"
-            >
-              <div className="w-px h-10 rounded-full bg-border/60 group-hover:bg-primary/50 group-active:bg-primary transition-colors" />
-            </div>
-          )}
+          <div
+            ref={leftResizeRef}
+            className={cn("absolute right-0 top-0 bottom-0 w-4 -right-1.5 cursor-col-resize z-10 flex items-center justify-center group", !leftSidebarOpen && "hidden")}
+          >
+            <div className="w-px h-10 rounded-full bg-border/60 group-hover:bg-primary/50 group-active:bg-primary transition-colors" />
+          </div>
         </div>
 
       {!leftSidebarOpen && (
@@ -1164,6 +1250,37 @@ function NewAssignment() {
                 />
               </div>
             )}
+            <div className="flex items-center justify-between">
+              <Label htmlFor="math-labels">Math Prefix</Label>
+              <button
+                id="math-labels"
+                role="switch"
+                aria-checked={pdfOptions.mathLabels}
+                onClick={() => setPdfOptions((p) => ({ ...p, mathLabels: !p.mathLabels }))}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  pdfOptions.mathLabels ? "bg-primary" : "bg-input"
+                )}
+              >
+                <span
+                  className={cn(
+                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                    pdfOptions.mathLabels ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </button>
+            </div>
+            {pdfOptions.mathLabels && (
+              <div className="flex items-center justify-between">
+                <Label htmlFor="math-prefix">Prefix</Label>
+                <Input
+                  id="math-prefix"
+                  value={pdfOptions.mathLabelPrefix}
+                  onChange={(e) => setPdfOptions((p) => ({ ...p, mathLabelPrefix: e.target.value }))}
+                  className="w-24 text-xs"
+                />
+              </div>
+            )}
             <Separator />
             <div className="flex items-center justify-between">
               <Label htmlFor="page-start">Start Page</Label>
@@ -1261,13 +1378,70 @@ function NewAssignment() {
             <SheetTrigger render={<Button variant="outline" size="icon-sm" />}>
               <List className="size-4" />
             </SheetTrigger>
-            <SheetContent side="left" className="p-0 flex flex-col">
-              <SheetHeader className="p-4 border-b shrink-0">
-                <SheetTitle>Blocks</SheetTitle>
-                <SheetDescription>
-                  {blocks.length} block{blocks.length !== 1 ? "s" : ""} &middot; drag to reorder
-                </SheetDescription>
-              </SheetHeader>
+            <SheetContent side="left" className="p-0 flex flex-col" showCloseButton={false}>
+              <div className="p-4 border-b space-y-2 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
+                      <ChevronDown className="size-4 text-muted-foreground" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      {recentDrafts.map((d) => (
+                        <DropdownMenuItem key={d.id} onClick={() => switchDraft(d.id)}>
+                          <span className="truncate max-w-[200px]">{d.title}</span>
+                          <span className="ml-auto text-xs text-muted-foreground shrink-0">{d.blockCount}</span>
+                        </DropdownMenuItem>
+                      ))}
+                      {recentDrafts.length > 0 && <DropdownMenuSeparator />}
+                      <DropdownMenuItem onClick={() => createNewDraft()}>
+                        New draft
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <Input
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value.slice(0, 100))}
+                    placeholder="Assignment title"
+                    className="text-lg font-semibold border-none bg-transparent h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
+                  />
+                  {!selectionMode && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
+                        <Ellipsis className="size-4 text-muted-foreground" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => { setSelectionMode(true); setCheckedBlocks(new Set()) }}>
+                          Select blocks
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </div>
+                {selectionMode && (
+                  <div className="flex items-center gap-2">
+                    <Button variant="default" size="xs" onClick={() => { setSelectionMode(false); setCheckedBlocks(new Set()) }}>
+                      Done
+                    </Button>
+                    {checkedBlocks.size >= 2 && (
+                      <Button variant="outline" size="xs" onClick={groupSelected}>
+                        Group {checkedBlocks.size}
+                      </Button>
+                    )}
+                    {checkedBlocks.size >= 1 && (
+                      <>
+                        <Button variant="destructive" size="xs" onClick={deleteCheckedBlocks}>
+                          <Trash2 data-icon="inline-start" className="size-3.5" />
+                          {checkedBlocks.size}
+                        </Button>
+                        <Button variant="ghost" size="xs" onClick={() => setCheckedBlocks(new Set())}>
+                          <X data-icon="inline-start" className="size-3.5" />
+                          Clear
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
               <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
                 <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
                   <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
@@ -1275,42 +1449,50 @@ function NewAssignment() {
                   </SortableContext>
                   <DragOverlay>
                     {activeId ? (
-                      <div className="w-[280px] shadow-2xl">
-                        <DragOverlayContent blockId={activeId} blocks={blocks} />
-                      </div>
+                      <DragOverlayContent blockId={activeId} blocks={blocks} />
                     ) : null}
                   </DragOverlay>
                 </DndContext>
               </div>
               {showBlockToolbar && (
                 <div className="p-3 border-t flex gap-2 flex-wrap shrink-0">
-                  {(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "group"] as const).map((type) => (
-                    <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
-                      <Plus data-icon="inline-start" />
-                      {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "group" ? "Group" : type.charAt(0).toUpperCase() + type.slice(1)}
-                    </Button>
-                  ))}
+                  {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "group"] as const).map((type) => {
+                    const Icon = icons[type]
+                    return (
+                      <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
+                        <Icon className="size-3.5" />
+                        {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "group" ? "Group" : type.charAt(0).toUpperCase() + type.slice(1)}
+                      </Button>
+                    )
+                  })}
                 </div>
               )}
             </SheetContent>
           </Sheet>
           <span className="flex-1 truncate text-sm font-medium text-center">{title || "Untitled"}</span>
+          <Button variant="outline" size="icon-sm" onClick={() => setSettingsOpen(true)}>
+            <Settings2 className="size-4" />
+          </Button>
           <Sheet>
             <SheetTrigger render={<Button variant="outline" size="icon-sm" />}>
               <FileText className="size-4" />
             </SheetTrigger>
-            <SheetContent side="right" className="p-0 flex flex-col">
+            <SheetContent side="right" className="p-0 flex flex-col" showCloseButton={false}>
               <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0">
                 <SheetHeader className="p-4 border-b shrink-0 flex flex-row items-center justify-between gap-4">
                   <TabsList variant="line" className="h-8">
                     <TabsTrigger value="pdf">PDF Preview</TabsTrigger>
                     {pdfOptions.showSourceTab && <TabsTrigger value="source">Typst Source</TabsTrigger>}
                   </TabsList>
+                  <Button variant="outline" size="icon-sm" onClick={handleCompile} disabled={compile.isPending}>
+                    {compile.isPending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
+                  </Button>
                 </SheetHeader>
                 <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none">
                   <PdfPreview
                     pdfUrl={pdfUrl}
                     isCompiling={compile.isPending}
+                    compileKey={compileKey}
                     error={error}
                     onCompile={handleCompile}
                   />
@@ -1323,6 +1505,26 @@ function NewAssignment() {
               </Tabs>
             </SheetContent>
           </Sheet>
+        </div>
+
+        {/* Mobile quick actions */}
+        <div className="md:hidden flex items-center justify-end gap-1 px-3 py-1.5 border-b overflow-x-auto">
+          <ModeToggle />
+          <Button variant="ghost" size="icon-sm" onClick={handleOpenVersionHistory}>
+            <History className="size-4" />
+          </Button>
+          <Button variant="ghost" size="icon-sm" onClick={() => setAgentChatOpen((o) => !o)} className={agentChatOpen ? "bg-accent" : undefined}>
+            <Sparkles className="size-4" />
+          </Button>
+          <div className="w-px h-5 bg-border" />
+          <Button variant="outline" size="sm" onClick={handleCompile} disabled={compile.isPending}>
+            {compile.isPending ? <Loader2 className="size-4 animate-spin" data-icon="inline-start" /> : <Play className="size-4" data-icon="inline-start" />}
+            Compile
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleCompileAndDownload} disabled={compile.isPending}>
+            <Download className="size-4" data-icon="inline-start" />
+            Download
+          </Button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 md:p-6">
@@ -1389,6 +1591,7 @@ function NewAssignment() {
             <PdfPreview
               pdfUrl={pdfUrl}
               isCompiling={compile.isPending}
+              compileKey={compileKey}
               error={error}
               onCompile={handleCompile}
             />
@@ -1401,14 +1604,12 @@ function NewAssignment() {
         </Tabs>
         </div>
 
-        {rightSidebarOpen && (
-          <div
-            ref={rightResizeRef}
-            className="absolute left-0 top-0 bottom-0 w-4 -left-1.5 cursor-col-resize z-10 flex items-center justify-center group"
-          >
-            <div className="w-px h-10 rounded-full bg-border/60 group-hover:bg-primary/50 group-active:bg-primary transition-colors" />
-          </div>
-        )}
+        <div
+          ref={rightResizeRef}
+          className={cn("absolute left-0 top-0 bottom-0 w-4 -left-1.5 cursor-col-resize z-10 flex items-center justify-center group", !rightSidebarOpen && "hidden")}
+        >
+          <div className="w-px h-10 rounded-full bg-border/60 group-hover:bg-primary/50 group-active:bg-primary transition-colors" />
+        </div>
       </div>
 
       </div>

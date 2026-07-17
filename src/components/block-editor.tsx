@@ -151,27 +151,27 @@ function CoverEditor({ block, onUpdate, enforceMandatory }: BlockEditorProps) {
           />
         </FieldContent>
       </Field>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>{enforceMandatory ? <span className="text-destructive">Title *</span> : "Title"}</FieldLabel>
         <FieldContent><Input value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Assignment Title" /></FieldContent>
       </Field>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>{enforceMandatory ? <span className="text-destructive">Author *</span> : "Author"}</FieldLabel>
         <FieldContent><Input value={d.author} onChange={(e) => onUpdate(block.id, { author: e.target.value })} placeholder="Author Name" /></FieldContent>
       </Field>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>Subject</FieldLabel>
         <FieldContent><Input value={d.subject} onChange={(e) => onUpdate(block.id, { subject: e.target.value })} placeholder="Subject" /></FieldContent>
       </Field>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>Date</FieldLabel>
         <FieldContent><Input value={d.date} onChange={(e) => onUpdate(block.id, { date: e.target.value })} placeholder="2025-01-01" /></FieldContent>
       </Field>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>College</FieldLabel>
         <FieldContent><Input value={d.college} onChange={(e) => onUpdate(block.id, { college: e.target.value })} placeholder="University Name" /></FieldContent>
       </Field>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>Reg. No.</FieldLabel>
         <FieldContent><Input value={d.registrationNumber} onChange={(e) => onUpdate(block.id, { registrationNumber: e.target.value })} placeholder="Registration Number" /></FieldContent>
       </Field>
@@ -210,7 +210,7 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
           />
         </FieldContent>
       </Field>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>Heading</FieldLabel>
         <FieldContent><Input value={d.heading} onChange={(e) => onUpdate(block.id, { heading: e.target.value })} placeholder="Section heading" /></FieldContent>
       </Field>
@@ -232,7 +232,7 @@ function CodeEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as CodeBlockData
   return (
     <FieldGroup>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>Language</FieldLabel>
         <FieldContent><Input value={d.language} onChange={(e) => onUpdate(block.id, { language: e.target.value })} placeholder="python" /></FieldContent>
       </Field>
@@ -248,7 +248,7 @@ function CodeEditor({ block, onUpdate }: BlockEditorProps) {
           />
         </FieldContent>
       </Field>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>Caption</FieldLabel>
         <FieldContent><Input value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Listing caption (optional)" /></FieldContent>
       </Field>
@@ -366,19 +366,19 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
           </div>
         </FieldContent>
       </Field>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>Caption</FieldLabel>
         <FieldContent><Input value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Image caption" /></FieldContent>
       </Field>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>Alignment</FieldLabel>
         <FieldContent><AlignmentPicker value={d.alignment} onChange={(v) => onUpdate(block.id, { alignment: v })} /></FieldContent>
       </Field>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>Width</FieldLabel>
         <FieldContent><Slider value={parseInt(d.width || "100")} onValueChange={(v) => onUpdate(block.id, { width: `${v}%` })} /></FieldContent>
       </Field>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>Rounded</FieldLabel>
         <FieldContent>
           <Slider
@@ -414,7 +414,7 @@ function ProblemEditor({ block, onUpdate }: BlockEditorProps) {
           />
         </FieldContent>
       </Field>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>Number</FieldLabel>
         <FieldContent>
           <Input
@@ -448,7 +448,7 @@ function TocEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as TocBlockData
   return (
     <FieldGroup>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>Title</FieldLabel>
         <FieldContent><Input value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Table of Contents" /></FieldContent>
       </Field>
@@ -461,7 +461,7 @@ function AppendixEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as AppendixBlockData
   return (
     <FieldGroup>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>Title</FieldLabel>
         <FieldContent><Input value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Appendix title" /></FieldContent>
       </Field>
@@ -533,7 +533,7 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
           />
         </FieldContent>
       </Field>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>Caption</FieldLabel>
         <FieldContent><Input value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Table caption" /></FieldContent>
       </Field>
@@ -740,7 +740,7 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
           />
         </FieldContent>
       </Field>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>Display</FieldLabel>
         <FieldContent>
           <select
@@ -748,12 +748,12 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
             onChange={(e) => onUpdate(block.id, { isBlock: e.target.value === "block" })}
             className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
           >
-            <option value="block">Block (centered, numbered)</option>
+            <option value="block">Block (centered)</option>
             <option value="inline">Inline</option>
           </select>
         </FieldContent>
       </Field>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>Caption</FieldLabel>
         <FieldContent><Input value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Equation caption (optional)" /></FieldContent>
       </Field>
@@ -931,7 +931,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
 
   return (
     <FieldGroup>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>Title</FieldLabel>
         <FieldContent>
           <div className="flex items-center gap-2">
@@ -1043,11 +1043,11 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
           </div>
         </FieldContent>
       </Field>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>Caption</FieldLabel>
         <FieldContent><Input value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Figure caption (optional)" /></FieldContent>
       </Field>
-      <Field orientation="horizontal">
+      <Field>
         <FieldLabel>Design</FieldLabel>
         <FieldContent>
           <div className="flex items-center gap-4">

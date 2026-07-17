@@ -1,4 +1,18 @@
-import { useState, useCallback, useMemo, useEffect, type ReactNode } from "react"
+import { useState, useCallback, useMemo, type ReactNode } from "react"
+import {
+  DndContext,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  pointerWithin,
+  type DragEndEvent,
+} from "@dnd-kit/core"
+import {
+  SortableContext,
+  useSortable,
+  horizontalListSortingStrategy,
+} from "@dnd-kit/sortable"
+import { CSS } from "@dnd-kit/utilities"
 import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, PanelRight, PanelLeft, ExternalLink, Keyboard } from "lucide-react"
 import {
   Menubar,
@@ -23,23 +37,19 @@ import { useTheme } from "@/lib/theme-provider"
 import type { DraftMeta } from "@/lib/draft-storage"
 import type { BlockType } from "@/types/block"
 
-const STORAGE_KEY = "talex-quick-actions"
-
 interface ActionState {
   visible: boolean
-  separatorBefore: boolean
+}
+
+function isSeparator(id: string) {
+  return id.startsWith("__separator__")
 }
 
 function loadActionState(): Record<string, ActionState> {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) return JSON.parse(raw)
-  } catch {}
   return {}
 }
 
-function saveActionState(state: Record<string, ActionState>) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+function saveActionState(_state: Record<string, ActionState>) {
 }
 
 function loadActionOrder(): string[] {
@@ -133,6 +143,75 @@ interface EditorMenubarProps {
 
 const BUILTIN_ACTIONS = ["history", "compile", "download", "theme"] as const
 
+class CmdPointerSensor extends PointerSensor {
+  static activators = [
+    {
+      eventName: "onPointerDown" as const,
+      handler: ({ nativeEvent: event }: { nativeEvent: PointerEvent }) => {
+        return event.metaKey || event.ctrlKey
+      },
+    },
+  ]
+}
+
+function ToolbarButton({
+  id,
+  icon,
+  label,
+  onClick,
+  disabled,
+  isActive,
+  isTheme,
+  isSep,
+}: {
+  id: string
+  icon?: ReactNode
+  label?: string
+  onClick?: () => void
+  disabled?: boolean
+  isActive?: boolean
+  isTheme?: boolean
+  isSep?: boolean
+}) {
+  const { setNodeRef, listeners, transform, isDragging } = useSortable({ id })
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    opacity: isDragging ? 0.5 : 1,
+    cursor: isDragging ? "grabbing" : "grab",
+  }
+
+  if (isSep) {
+    return (
+      <div ref={setNodeRef} style={style} className="flex items-center gap-0" {...listeners}>
+        <div className="flex items-center justify-center w-4">
+          <div className="w-px h-5 bg-border shrink-0" />
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div ref={setNodeRef} style={style} className="flex items-center gap-0" {...listeners}>
+      {isTheme ? (
+        <Tooltip>
+          <TooltipTrigger render={<ModeToggle />} />
+          <TooltipContent side="bottom">Toggle theme</TooltipContent>
+        </Tooltip>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger>
+            <Button variant="ghost" size="icon-sm" onClick={onClick} disabled={disabled} className={isActive ? "bg-accent" : undefined}>
+              {icon}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{label}</TooltipContent>
+        </Tooltip>
+      )}
+    </div>
+  )
+}
+
 export function EditorMenubar({
   recentDrafts,
   canUndo,
@@ -170,55 +249,40 @@ export function EditorMenubar({
   const [actionOrder, setActionOrder] = useState<string[]>(() => loadActionOrder())
 
   const getAction = useCallback((id: string): ActionState => {
-    return actionState[id] ?? { visible: true, separatorBefore: false }
+    return actionState[id] ?? { visible: true }
   }, [actionState])
 
   const toggleVisibility = useCallback((id: string) => {
     setActionState((prev) => {
-      const cur = prev[id] ?? { visible: true, separatorBefore: false }
+      const cur = prev[id] ?? { visible: true }
       const next = { ...prev, [id]: { ...cur, visible: !cur.visible } }
       saveActionState(next)
       return next
     })
   }, [])
 
-  const toggleSeparator = useCallback((id: string) => {
-    setActionState((prev) => {
-      const cur = prev[id] ?? { visible: true, separatorBefore: false }
-      const next = { ...prev, [id]: { ...cur, separatorBefore: !cur.separatorBefore } }
-      saveActionState(next)
-      return next
-    })
-  }, [])
-
-  const [modifierHeld, setModifierHeld] = useState(false)
-  const [dragOverId, setDragOverId] = useState<string | null>(null)
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey) setModifierHeld(true)
-    }
-    const handleKeyUp = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey)) setModifierHeld(false)
-    }
-    const handleBlur = () => setModifierHeld(false)
-    window.addEventListener("keydown", handleKeyDown)
-    window.addEventListener("keyup", handleKeyUp)
-    window.addEventListener("blur", handleBlur)
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown)
-      window.removeEventListener("keyup", handleKeyUp)
-      window.removeEventListener("blur", handleBlur)
-    }
-  }, [])
+  const sensors = useSensors(useSensor(CmdPointerSensor))
 
   const orderedIds = useMemo(() => {
     const stored = actionOrder.length > 0 ? actionOrder : []
     const allDefault = ["history", "compile", "download", "theme", ...quickActions.map((a) => a.id)]
     if (stored.length === 0) return allDefault
+    return computeOrderedIds(stored, quickActions)
+  }, [actionOrder, quickActions])
+
+  function computeOrderedIds(order: string[], actions: QuickAction[]): string[] {
+    const allDefault = ["history", "compile", "download", "theme", ...actions.map((a) => a.id)]
+    const allItems = new Set(allDefault)
+    const maxSeparators = allDefault.length - 1
     const result: string[] = []
-    for (const id of stored) {
-      if (allDefault.includes(id) && !result.includes(id)) {
+    let separatorCount = 0
+    for (const id of order) {
+      if (isSeparator(id)) {
+        if (separatorCount < maxSeparators && !result.includes(id)) {
+          result.push(id)
+          separatorCount++
+        }
+      } else if (allItems.has(id) && !result.includes(id)) {
         result.push(id)
       }
     }
@@ -228,22 +292,48 @@ export function EditorMenubar({
       }
     }
     return result
-  }, [actionOrder, quickActions])
+  }
 
-  const handleDropReorder = useCallback((fromId: string, toId: string) => {
-    if (!fromId || fromId === toId) return
+  const handleDragEnd = useCallback((event: DragEndEvent) => {
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+    const fromId = String(active.id)
+    const toId = String(over.id)
     setActionOrder((prev) => {
       const currentOrder = prev.length > 0 ? prev : ["history", "compile", "download", "theme", ...quickActions.map((a) => a.id)]
-      const fromIdx = currentOrder.indexOf(fromId)
-      const toIdx = currentOrder.indexOf(toId)
+      const ordered = computeOrderedIds(currentOrder, quickActions)
+      const fromIdx = ordered.indexOf(fromId)
+      const toIdx = ordered.indexOf(toId)
       if (fromIdx === -1 || toIdx === -1) return prev
-      const next = [...currentOrder]
+      const next = [...ordered]
       const [moved] = next.splice(fromIdx, 1)
       next.splice(toIdx, 0, moved)
       saveActionOrder(next)
       return next
     })
   }, [quickActions])
+
+  const addSeparator = useCallback(() => {
+    const id = `__separator__${crypto.randomUUID()}`
+    setActionOrder((prev) => {
+      const currentOrder = prev.length > 0 ? prev : ["history", "compile", "download", "theme", ...quickActions.map((a) => a.id)]
+      const nonSeparators = currentOrder.filter((id) => !isSeparator(id))
+      if (nonSeparators.length <= 1) return prev
+      if (currentOrder.filter(isSeparator).length >= nonSeparators.length - 1) return prev
+      const next = [...currentOrder]
+      next.push(id)
+      saveActionOrder(next)
+      return next
+    })
+  }, [quickActions])
+
+  const removeSeparator = useCallback((sepId: string) => {
+    setActionOrder((prev) => {
+      const next = prev.filter((id) => id !== sepId)
+      saveActionOrder(next)
+      return next
+    })
+  }, [])
 
   const allExtraActions = actionOrder.length > 0
     ? actionOrder.map((id) => quickActions.find((a) => a.id === id)).filter(Boolean) as QuickAction[]
@@ -290,12 +380,6 @@ export function EditorMenubar({
             Download PDF
             <MenubarShortcut>⌘⇧⏎</MenubarShortcut>
           </MenubarItem>
-          <MenubarSeparator />
-          <MenubarItem onClick={onOpenVersionHistory}>
-            <History className="size-4" />
-            Version History
-            <MenubarShortcut>⌘H</MenubarShortcut>
-          </MenubarItem>
         </MenubarContent>
       </MenubarMenu>
 
@@ -311,6 +395,12 @@ export function EditorMenubar({
             <Redo2 className="size-4" />
             Redo
             <MenubarShortcut>⇧⌘Z</MenubarShortcut>
+          </MenubarItem>
+          <MenubarSeparator />
+          <MenubarItem onClick={onOpenVersionHistory}>
+            <History className="size-4" />
+            Version History
+            <MenubarShortcut>⌘H</MenubarShortcut>
           </MenubarItem>
         </MenubarContent>
       </MenubarMenu>
@@ -343,21 +433,15 @@ export function EditorMenubar({
             {rightSidebarOpen ? "Hide Preview Panel" : "Show Preview Panel"}
             <MenubarShortcut>⌘J</MenubarShortcut>
           </MenubarItem>
-          <MenubarSeparator />
-          <MenubarCheckboxItem checked={pageNumbers} onCheckedChange={onPageNumbersChange}>
-            Page Numbers
-          </MenubarCheckboxItem>
-          <MenubarCheckboxItem checked={header} onCheckedChange={onHeaderChange}>
-            Header
-          </MenubarCheckboxItem>
-          <MenubarCheckboxItem checked={footer} onCheckedChange={onFooterChange}>
-            Footer
-          </MenubarCheckboxItem>
-          <MenubarCheckboxItem checked={syntaxHighlighting} onCheckedChange={onSyntaxHighlightingChange}>
-            Syntax Highlighting
-          </MenubarCheckboxItem>
           {quickActions.length > 0 && (
             <>
+              <MenubarSeparator />
+              {quickActions.map((action) => (
+                <MenubarItem key={action.id} onClick={action.onClick}>
+                  {action.icon}
+                  {action.label}
+                </MenubarItem>
+              ))}
               <MenubarSeparator />
               <MenubarSub>
                 <MenubarSubTrigger>Quick Actions…</MenubarSubTrigger>
@@ -385,19 +469,41 @@ export function EditorMenubar({
                             {action.label}
                           </div>
                         </MenubarCheckboxItem>
-                        <MenubarItem
-                          className="pl-7 text-xs text-muted-foreground"
-                          onClick={() => toggleSeparator(action.id)}
-                        >
-                          {state.separatorBefore ? "— Remove separator above" : "+ Add separator above"}
-                        </MenubarItem>
                       </div>
                     )
                   })}
+                  <MenubarSeparator />
+                  <MenubarItem onClick={addSeparator} disabled={orderedIds.filter(isSeparator).length >= orderedIds.filter((id) => !isSeparator(id)).length - 1}>
+                    <div className="w-px h-4 bg-border shrink-0" />
+                    <span className="ml-2">Add Separator</span>
+                  </MenubarItem>
+                  {orderedIds.filter(isSeparator).map((sepId) => (
+                    <MenubarItem key={sepId} onClick={() => removeSeparator(sepId)}>
+                      — Remove Separator
+                    </MenubarItem>
+                  ))}
                 </MenubarSubContent>
               </MenubarSub>
             </>
           )}
+        </MenubarContent>
+      </MenubarMenu>
+
+      <MenubarMenu>
+        <MenubarTrigger>Document</MenubarTrigger>
+        <MenubarContent>
+          <MenubarCheckboxItem checked={pageNumbers} onCheckedChange={onPageNumbersChange}>
+            Page Numbers
+          </MenubarCheckboxItem>
+          <MenubarCheckboxItem checked={header} onCheckedChange={onHeaderChange}>
+            Header
+          </MenubarCheckboxItem>
+          <MenubarCheckboxItem checked={footer} onCheckedChange={onFooterChange}>
+            Footer
+          </MenubarCheckboxItem>
+          <MenubarCheckboxItem checked={syntaxHighlighting} onCheckedChange={onSyntaxHighlightingChange}>
+            Syntax Highlighting
+          </MenubarCheckboxItem>
         </MenubarContent>
       </MenubarMenu>
 
@@ -464,111 +570,62 @@ export function EditorMenubar({
         </MenubarContent>
       </MenubarMenu>
 
-      <div className="ml-auto flex items-center gap-0">
-        {orderedIds.map((id) => {
-          const state = getAction(id)
-          if (!state.visible) return null
+      <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragEnd={handleDragEnd}>
+        <SortableContext items={orderedIds} strategy={horizontalListSortingStrategy}>
+          <div className="ml-auto flex items-center gap-0">
+            {orderedIds.map((id) => {
+              const state = getAction(id)
+              if (!state.visible) return null
 
-          if (id === "theme") {
-            return (
-              <div
-                key={id}
-                className={`flex items-center gap-0${modifierHeld ? " cursor-grab active:cursor-grabbing" : ""}${dragOverId === id ? " bg-accent/50 rounded-sm" : ""}`}
-                draggable={modifierHeld}
-                onDragStart={(e) => {
-                  if (!(e.metaKey || e.ctrlKey)) { e.preventDefault(); return }
-                  e.dataTransfer.effectAllowed = "move"
-                  e.dataTransfer.setData("text/plain", id)
-                }}
-                onDragOver={(e) => {
-                  if (!modifierHeld) return
-                  e.preventDefault()
-                  e.dataTransfer.dropEffect = "move"
-                  setDragOverId(id)
-                }}
-                onDragLeave={() => setDragOverId(null)}
-                onDrop={(e) => {
-                  e.preventDefault()
-                  setDragOverId(null)
-                  const fromId = e.dataTransfer.getData("text/plain")
-                  if (fromId && fromId !== id) handleDropReorder(fromId, id)
-                }}
-                onDragEnd={() => setDragOverId(null)}
-              >
-                {state.separatorBefore && <div className="w-px h-5 bg-border mx-1 shrink-0" />}
-                <ModeToggle />
-              </div>
-            )
-          }
+              if (isSeparator(id)) {
+                return (
+                  <ToolbarButton key={id} id={id} isSep />
+                )
+              }
 
-          let icon: ReactNode
-          let label: string
-          let onClick: () => void
-          let disabled: boolean | undefined
-          let isActive: boolean | undefined
+              if (id === "theme") {
+                return (
+                  <ToolbarButton key={id} id={id} isTheme />
+                )
+              }
 
-          if (id === "history") {
-            icon = <History className="size-4" />
-            label = "Version History (⌘H)"
-            onClick = onOpenVersionHistory
-          } else if (id === "compile") {
-            icon = compilePending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />
-            label = compilePending ? "Compiling..." : "Compile PDF (⌘⏎)"
-            onClick = onCompile
-            disabled = compilePending
-          } else if (id === "download") {
-            icon = <Download className="size-4" />
-            label = compilePending ? "Compiling..." : "Download PDF (⌘⇧⏎)"
-            onClick = onDownload
-            disabled = compilePending
-          } else {
-            const extra = quickActions.find((a) => a.id === id)
-            if (!extra) return null
-            icon = extra.isActive ? (extra.activeIcon ?? extra.icon) : extra.icon
-            label = extra.label
-            onClick = extra.onClick
-            disabled = extra.disabled
-            isActive = extra.isActive
-          }
+              let icon: ReactNode
+              let label: string
+              let onClick: () => void
+              let disabled: boolean | undefined
+              let isActive: boolean | undefined
 
-          return (
-            <div
-              key={id}
-              className={`flex items-center gap-0${modifierHeld ? " cursor-grab active:cursor-grabbing" : ""}${dragOverId === id ? " bg-accent/50 rounded-sm" : ""}`}
-              draggable={modifierHeld}
-              onDragStart={(e) => {
-                if (!(e.metaKey || e.ctrlKey)) { e.preventDefault(); return }
-                e.dataTransfer.effectAllowed = "move"
-                e.dataTransfer.setData("text/plain", id)
-              }}
-              onDragOver={(e) => {
-                if (!modifierHeld) return
-                e.preventDefault()
-                e.dataTransfer.dropEffect = "move"
-                setDragOverId(id)
-              }}
-              onDragLeave={() => setDragOverId(null)}
-              onDrop={(e) => {
-                e.preventDefault()
-                setDragOverId(null)
-                const fromId = e.dataTransfer.getData("text/plain")
-                if (fromId && fromId !== id) handleDropReorder(fromId, id)
-              }}
-              onDragEnd={() => setDragOverId(null)}
-            >
-              {state.separatorBefore && <div className="w-px h-5 bg-border mx-1 shrink-0" />}
-              <Tooltip>
-                <TooltipTrigger>
-                  <Button variant="ghost" size="icon-sm" onClick={onClick} disabled={disabled} className={isActive ? "bg-accent" : undefined}>
-                    {icon}
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom">{label}</TooltipContent>
-              </Tooltip>
-            </div>
-          )
-        })}
-      </div>
+              if (id === "history") {
+                icon = <History className="size-4" />
+                label = "Version History (⌘H)"
+                onClick = onOpenVersionHistory
+              } else if (id === "compile") {
+                icon = compilePending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />
+                label = compilePending ? "Compiling..." : "Compile PDF (⌘⏎)"
+                onClick = onCompile
+                disabled = compilePending
+              } else if (id === "download") {
+                icon = <Download className="size-4" />
+                label = compilePending ? "Compiling..." : "Download PDF (⌘⇧⏎)"
+                onClick = onDownload
+                disabled = compilePending
+              } else {
+                const extra = quickActions.find((a) => a.id === id)
+                if (!extra) return null
+                icon = extra.isActive ? (extra.activeIcon ?? extra.icon) : extra.icon
+                label = extra.label
+                onClick = extra.onClick
+                disabled = extra.disabled
+                isActive = extra.isActive
+              }
+
+              return (
+                <ToolbarButton key={id} id={id} icon={icon} label={label} onClick={onClick} disabled={disabled} isActive={isActive} />
+              )
+            })}
+          </div>
+        </SortableContext>
+      </DndContext>
     </Menubar>
   )
 }
