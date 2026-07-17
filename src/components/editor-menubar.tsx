@@ -1,5 +1,5 @@
-import { useState, useCallback, type ReactNode } from "react"
-import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, PanelRightClose, PanelLeftClose, ExternalLink, Keyboard, ChevronUp, ChevronDown } from "lucide-react"
+import { useState, useCallback, useMemo, useEffect, type ReactNode } from "react"
+import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, PanelRightClose, PanelLeftClose, ExternalLink, Keyboard } from "lucide-react"
 import {
   Menubar,
   MenubarContent,
@@ -191,49 +191,59 @@ export function EditorMenubar({
     })
   }, [])
 
-  const moveAction = useCallback((id: string, direction: -1 | 1) => {
+  const [modifierHeld, setModifierHeld] = useState(false)
+  const [dragOverId, setDragOverId] = useState<string | null>(null)
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey) setModifierHeld(true)
+    }
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey)) setModifierHeld(false)
+    }
+    const handleBlur = () => setModifierHeld(false)
+    window.addEventListener("keydown", handleKeyDown)
+    window.addEventListener("keyup", handleKeyUp)
+    window.addEventListener("blur", handleBlur)
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown)
+      window.removeEventListener("keyup", handleKeyUp)
+      window.removeEventListener("blur", handleBlur)
+    }
+  }, [])
+
+  const orderedIds = useMemo(() => {
+    const stored = actionOrder.length > 0 ? actionOrder : []
+    const allDefault = ["history", "compile", "download", "theme", ...quickActions.map((a) => a.id)]
+    if (stored.length === 0) return allDefault
+    const result: string[] = []
+    for (const id of stored) {
+      if (allDefault.includes(id) && !result.includes(id)) {
+        result.push(id)
+      }
+    }
+    for (const id of allDefault) {
+      if (!result.includes(id)) {
+        result.push(id)
+      }
+    }
+    return result
+  }, [actionOrder, quickActions])
+
+  const handleDropReorder = useCallback((fromId: string, toId: string) => {
+    if (!fromId || fromId === toId) return
     setActionOrder((prev) => {
-      const order = prev.length > 0 ? prev : quickActions.map((a) => a.id)
-      const idx = order.indexOf(id)
-      if (idx === -1) return prev
-      const newIdx = idx + direction
-      if (newIdx < 0 || newIdx >= order.length) return order
-      const next = [...order]
-      const [moved] = next.splice(idx, 1)
-      next.splice(newIdx, 0, moved)
+      const currentOrder = prev.length > 0 ? prev : ["history", "compile", "download", "theme", ...quickActions.map((a) => a.id)]
+      const fromIdx = currentOrder.indexOf(fromId)
+      const toIdx = currentOrder.indexOf(toId)
+      if (fromIdx === -1 || toIdx === -1) return prev
+      const next = [...currentOrder]
+      const [moved] = next.splice(fromIdx, 1)
+      next.splice(toIdx, 0, moved)
       saveActionOrder(next)
       return next
     })
   }, [quickActions])
-
-  const renderAction = useCallback((id: string, icon: ReactNode, label: string, onClick: () => void, disabled?: boolean, isActive?: boolean) => {
-    const state = getAction(id)
-    if (!state.visible) return null
-    return (
-      <div key={id} className="flex items-center gap-0">
-        {state.separatorBefore && <div className="w-px h-5 bg-border mx-1 shrink-0" />}
-        <Tooltip>
-          <TooltipTrigger>
-            <Button variant="ghost" size="icon-sm" onClick={onClick} disabled={disabled} className={isActive ? "bg-accent" : undefined}>
-              {icon}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">{label}</TooltipContent>
-        </Tooltip>
-      </div>
-    )
-  }, [getAction])
-
-  const renderTheme = useCallback(() => {
-    const state = getAction("theme")
-    if (!state.visible) return null
-    return (
-      <div key="theme" className="flex items-center gap-0">
-        {state.separatorBefore && <div className="w-px h-5 bg-border mx-1 shrink-0" />}
-        <ModeToggle />
-      </div>
-    )
-  }, [getAction])
 
   const allExtraActions = actionOrder.length > 0
     ? actionOrder.map((id) => quickActions.find((a) => a.id === id)).filter(Boolean) as QuickAction[]
@@ -362,28 +372,16 @@ export function EditorMenubar({
                     )
                   })}
                   {BUILTIN_ACTIONS.length > 0 && allExtraActions.length > 0 && <MenubarSeparator />}
-                  {allExtraActions.map((action, idx) => {
+                  <MenubarItem disabled className="text-xs text-muted-foreground">
+                    Hold ⌘ and drag toolbar buttons to reorder
+                  </MenubarItem>
+                  <MenubarSeparator />
+                  {allExtraActions.map((action) => {
                     const state = getAction(action.id)
                     return (
                       <div key={action.id}>
                         <MenubarCheckboxItem checked={state.visible} onCheckedChange={() => toggleVisibility(action.id)}>
                           <div className="flex items-center gap-1 min-w-0">
-                            <div className="flex flex-col gap-px mr-1">
-                              <button
-                                className="size-3 flex items-center justify-center rounded-sm hover:bg-muted text-muted-foreground disabled:opacity-30"
-                                disabled={idx === 0}
-                                onClick={(e) => { e.stopPropagation(); e.preventDefault(); moveAction(action.id, -1) }}
-                              >
-                                <ChevronUp className="size-2.5" />
-                              </button>
-                              <button
-                                className="size-3 flex items-center justify-center rounded-sm hover:bg-muted text-muted-foreground disabled:opacity-30"
-                                disabled={idx === allExtraActions.length - 1}
-                                onClick={(e) => { e.stopPropagation(); e.preventDefault(); moveAction(action.id, 1) }}
-                              >
-                                <ChevronDown className="size-2.5" />
-                              </button>
-                            </div>
                             {action.label}
                           </div>
                         </MenubarCheckboxItem>
@@ -467,11 +465,109 @@ export function EditorMenubar({
       </MenubarMenu>
 
       <div className="ml-auto flex items-center gap-0">
-        {renderAction("history", <History className="size-4" />, "Version History (⌘H)", onOpenVersionHistory)}
-        {renderAction("compile", compilePending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />, compilePending ? "Compiling..." : "Compile PDF (⌘⏎)", onCompile, compilePending)}
-        {renderAction("download", <Download className="size-4" />, compilePending ? "Compiling..." : "Download PDF (⌘⇧⏎)", onDownload, compilePending)}
-        {renderTheme()}
-        {allExtraActions.map((action) => renderAction(action.id, action.isActive ? (action.activeIcon ?? action.icon) : action.icon, action.label, action.onClick, action.disabled, action.isActive))}
+        {orderedIds.map((id) => {
+          const state = getAction(id)
+          if (!state.visible) return null
+
+          if (id === "theme") {
+            return (
+              <div
+                key={id}
+                className={`flex items-center gap-0${modifierHeld ? " cursor-grab active:cursor-grabbing" : ""}${dragOverId === id ? " bg-accent/50 rounded-sm" : ""}`}
+                draggable={modifierHeld}
+                onDragStart={(e) => {
+                  if (!(e.metaKey || e.ctrlKey)) { e.preventDefault(); return }
+                  e.dataTransfer.effectAllowed = "move"
+                  e.dataTransfer.setData("text/plain", id)
+                }}
+                onDragOver={(e) => {
+                  if (!modifierHeld) return
+                  e.preventDefault()
+                  e.dataTransfer.dropEffect = "move"
+                  setDragOverId(id)
+                }}
+                onDragLeave={() => setDragOverId(null)}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  setDragOverId(null)
+                  const fromId = e.dataTransfer.getData("text/plain")
+                  if (fromId && fromId !== id) handleDropReorder(fromId, id)
+                }}
+                onDragEnd={() => setDragOverId(null)}
+              >
+                {state.separatorBefore && <div className="w-px h-5 bg-border mx-1 shrink-0" />}
+                <ModeToggle />
+              </div>
+            )
+          }
+
+          let icon: ReactNode
+          let label: string
+          let onClick: () => void
+          let disabled: boolean | undefined
+          let isActive: boolean | undefined
+
+          if (id === "history") {
+            icon = <History className="size-4" />
+            label = "Version History (⌘H)"
+            onClick = onOpenVersionHistory
+          } else if (id === "compile") {
+            icon = compilePending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />
+            label = compilePending ? "Compiling..." : "Compile PDF (⌘⏎)"
+            onClick = onCompile
+            disabled = compilePending
+          } else if (id === "download") {
+            icon = <Download className="size-4" />
+            label = compilePending ? "Compiling..." : "Download PDF (⌘⇧⏎)"
+            onClick = onDownload
+            disabled = compilePending
+          } else {
+            const extra = quickActions.find((a) => a.id === id)
+            if (!extra) return null
+            icon = extra.isActive ? (extra.activeIcon ?? extra.icon) : extra.icon
+            label = extra.label
+            onClick = extra.onClick
+            disabled = extra.disabled
+            isActive = extra.isActive
+          }
+
+          return (
+            <div
+              key={id}
+              className={`flex items-center gap-0${modifierHeld ? " cursor-grab active:cursor-grabbing" : ""}${dragOverId === id ? " bg-accent/50 rounded-sm" : ""}`}
+              draggable={modifierHeld}
+              onDragStart={(e) => {
+                if (!(e.metaKey || e.ctrlKey)) { e.preventDefault(); return }
+                e.dataTransfer.effectAllowed = "move"
+                e.dataTransfer.setData("text/plain", id)
+              }}
+              onDragOver={(e) => {
+                if (!modifierHeld) return
+                e.preventDefault()
+                e.dataTransfer.dropEffect = "move"
+                setDragOverId(id)
+              }}
+              onDragLeave={() => setDragOverId(null)}
+              onDrop={(e) => {
+                e.preventDefault()
+                setDragOverId(null)
+                const fromId = e.dataTransfer.getData("text/plain")
+                if (fromId && fromId !== id) handleDropReorder(fromId, id)
+              }}
+              onDragEnd={() => setDragOverId(null)}
+            >
+              {state.separatorBefore && <div className="w-px h-5 bg-border mx-1 shrink-0" />}
+              <Tooltip>
+                <TooltipTrigger>
+                  <Button variant="ghost" size="icon-sm" onClick={onClick} disabled={disabled} className={isActive ? "bg-accent" : undefined}>
+                    {icon}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{label}</TooltipContent>
+              </Tooltip>
+            </div>
+          )
+        })}
       </div>
     </Menubar>
   )
