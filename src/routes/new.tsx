@@ -791,13 +791,20 @@ function NewAssignment() {
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <Input
-                value={title}
-                onChange={(e) => setTitle(e.target.value.slice(0, 100))}
-                placeholder="Assignment title"
-                className="text-lg font-semibold border-none bg-transparent h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
-              />
-            </div>
+            <Input
+              value={title}
+              onChange={(e) => setTitle(e.target.value.slice(0, 100))}
+              placeholder="Assignment title"
+              className="text-lg font-semibold border-none bg-transparent h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
+            />
+            <button
+              onClick={toggleLeftSidebar}
+              className="size-6 flex items-center justify-center rounded-md hover:bg-muted transition-colors shrink-0 -mr-1"
+              title="Hide blocks panel"
+            >
+              <PanelLeft className="size-3.5 text-muted-foreground" />
+            </button>
+          </div>
             <div className="flex items-center gap-2">
               <Button
                 variant={selectionMode ? "default" : "outline"}
@@ -1361,14 +1368,23 @@ function NewAssignment() {
       >
         <div className={cn("flex flex-col flex-1 min-h-0 border-l transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]", !rightSidebarOpen && "translate-x-full opacity-0 pointer-events-none")}>
         <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0">
-          {pdfOptions.showSourceTab && (
-            <div className="flex items-center gap-2 px-3 border-b shrink-0 min-h-[36px]">
+          <div className="flex items-center gap-2 px-3 border-b shrink-0 min-h-[36px]">
+            {pdfOptions.showSourceTab && (
               <TabsList variant="line" className="h-7">
                 <TabsTrigger value="pdf" className="text-xs px-2">PDF</TabsTrigger>
                 <TabsTrigger value="source" className="text-xs px-2">Source</TabsTrigger>
               </TabsList>
+            )}
+            <div className="ml-auto">
+              <button
+                onClick={toggleRightSidebar}
+                className="size-6 flex items-center justify-center rounded-md hover:bg-muted transition-colors shrink-0"
+                title="Hide preview panel"
+              >
+                <PanelRight className="size-3.5 text-muted-foreground" />
+              </button>
             </div>
-          )}
+          </div>
           <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none">
             <PdfPreview
               pdfUrl={pdfUrl}
