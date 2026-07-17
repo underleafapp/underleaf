@@ -348,7 +348,6 @@ export function EditorMenubar({
           <MenubarItem onClick={onNewDraft}>
             <Plus className="size-4" />
             New Draft
-            <MenubarShortcut>{modDisplay("⌘N")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSub>
             <MenubarSubTrigger>Open Draft…</MenubarSubTrigger>
@@ -401,7 +400,6 @@ export function EditorMenubar({
           <MenubarItem onClick={onOpenVersionHistory}>
             <History className="size-4" />
             Version History
-            <MenubarShortcut>{modDisplay("⌘H")}</MenubarShortcut>
           </MenubarItem>
         </MenubarContent>
       </MenubarMenu>
@@ -427,12 +425,10 @@ export function EditorMenubar({
           <MenubarItem onClick={onToggleLeftSidebar}>
             <PanelRight className="size-4" />
             {leftSidebarOpen ? "Hide Blocks Panel" : "Show Blocks Panel"}
-            <MenubarShortcut>{modDisplay("⌘B")}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={onToggleRightSidebar}>
             <PanelLeft className="size-4" />
             {rightSidebarOpen ? "Hide Preview Panel" : "Show Preview Panel"}
-            <MenubarShortcut>{modDisplay("⌘J")}</MenubarShortcut>
           </MenubarItem>
           {quickActions.length > 0 && (
             <>
@@ -548,7 +544,6 @@ export function EditorMenubar({
           <MenubarItem onClick={() => window.open("/help", "_self")}>
             <ExternalLink className="size-4" />
             Help Center
-            <MenubarShortcut>{modDisplay("⌘?")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={() => window.open("/help/getting-started", "_self")}>
@@ -598,7 +593,7 @@ export function EditorMenubar({
 
               if (id === "history") {
                 icon = <History className="size-4" />
-                label = `Version History (${modDisplay("⌘H")})`
+                label = "Version History"
                 onClick = onOpenVersionHistory
               } else if (id === "compile") {
                 icon = compilePending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />

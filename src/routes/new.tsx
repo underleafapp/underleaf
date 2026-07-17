@@ -83,55 +83,6 @@ function findBlockById(blocks: Block[], id: string): Block | undefined {
   return undefined
 }
 
-function useResizeHandle(
-  ref: React.RefObject<HTMLDivElement | null>,
-  onResize: (delta: number) => void,
-  side: "left" | "right",
-) {
-  const isDragging = useRef(false)
-  const startX = useRef(0)
-  const startWidth = useRef(0)
-
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-
-    const onMouseDown = (e: MouseEvent) => {
-      e.preventDefault()
-      isDragging.current = true
-      startX.current = e.clientX
-      const parent = el.parentElement
-      startWidth.current = parent ? parent.getBoundingClientRect().width : 0
-      document.body.style.cursor = "col-resize"
-      document.body.style.userSelect = "none"
-    }
-
-    const onMouseMove = (e: MouseEvent) => {
-      if (!isDragging.current) return
-      const delta = side === "left" ? e.clientX - startX.current : startX.current - e.clientX
-      onResize(startWidth.current + delta)
-    }
-
-    const onMouseUp = () => {
-      if (isDragging.current) {
-        isDragging.current = false
-        document.body.style.cursor = ""
-        document.body.style.userSelect = ""
-      }
-    }
-
-    el.addEventListener("mousedown", onMouseDown)
-    document.addEventListener("mousemove", onMouseMove)
-    document.addEventListener("mouseup", onMouseUp)
-
-    return () => {
-      el.removeEventListener("mousedown", onMouseDown)
-      document.removeEventListener("mousemove", onMouseMove)
-      document.removeEventListener("mouseup", onMouseUp)
-    }
-  }, [ref, onResize, side])
-}
-
 function DragOverlayContent({ blockId, blocks }: { blockId: string; blocks: Block[] }) {
   const block = findBlockById(blocks, blockId)
   if (!block) return null
@@ -191,16 +142,10 @@ function NewAssignment() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(true)
   const [rightSidebarOpen, setRightSidebarOpen] = useState(true)
-  const [leftSidebarWidth, setLeftSidebarWidth] = useState(320)
-  const [rightSidebarWidth, setRightSidebarWidth] = useState(520)
   const [compileKey, setCompileKey] = useState(0)
 
   useEffect(() => {
     try {
-      const lw = localStorage.getItem("talex-left-width")
-      if (lw) setLeftSidebarWidth(parseInt(lw))
-      const rw = localStorage.getItem("talex-right-width")
-      if (rw) setRightSidebarWidth(parseInt(rw))
       const lo = localStorage.getItem("talex-left-open")
       if (lo !== null) setLeftSidebarOpen(lo === "true")
       const ro = localStorage.getItem("talex-right-open")
@@ -231,17 +176,6 @@ function NewAssignment() {
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n") {
-        e.preventDefault()
-        createNewDraft()
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown)
-    return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [createNewDraft])
 
   const handleDragOverBlocks = useCallback((e: React.DragEvent) => {
     if (e.dataTransfer.types.includes("Files")) {
@@ -620,80 +554,45 @@ function NewAssignment() {
     loadVersions()
   }, [loadVersions])
 
-  const leftResizeRef = useRef<HTMLDivElement>(null)
-  const rightResizeRef = useRef<HTMLDivElement>(null)
-
-  useResizeHandle(leftResizeRef, useCallback((width: number) => {
-    const clamped = Math.max(200, Math.min(600, width))
-    setLeftSidebarWidth(clamped)
-    localStorage.setItem("talex-left-width", String(clamped))
-  }, []), "left")
-
-  useResizeHandle(rightResizeRef, useCallback((width: number) => {
-    const clamped = Math.max(300, Math.min(800, width))
-    setRightSidebarWidth(clamped)
-    localStorage.setItem("talex-right-width", String(clamped))
-  }, []), "right")
-
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      const isInput = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || ((e.target as HTMLElement).isContentEditable ?? false)
-
-      const meta = e.metaKey || e.ctrlKey
-      if (!meta) return
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || ((e.target as HTMLElement).isContentEditable ?? false)) return
 
       switch (e.key.toLowerCase()) {
-        case "b":
-          if (!isInput) { e.preventDefault(); toggleLeftSidebar() }
+        case "n":
+          createNewDraft()
           break
-        case "j":
-          if (!isInput) { e.preventDefault(); toggleRightSidebar() }
-          break
-        case "h":
-          e.preventDefault()
-          handleOpenVersionHistory()
-          break
-        case "?":
-          if (e.shiftKey) { e.preventDefault(); window.open("/help", "_self") }
-          break
-      }
-
-      switch (e.key.toLowerCase()) {
         case "s":
-          e.preventDefault()
           saveNow()
           break
-        case "enter":
-          if (e.shiftKey) {
-            e.preventDefault()
-            handleCompileAndDownload()
-          } else {
-            e.preventDefault()
-            handleCompile()
-          }
+        case "b":
+          toggleLeftSidebar()
+          break
+        case "j":
+          toggleRightSidebar()
+          break
+        case "h":
+          handleOpenVersionHistory()
           break
         case "z":
-          if (!isInput) {
-            e.preventDefault()
-            if (e.shiftKey) {
-              redo()
-            } else {
-              undo()
-            }
-          }
+          if (e.shiftKey) { redo() } else { undo() }
           break
         case "y":
-          if (!isInput) {
-            e.preventDefault()
-            redo()
-          }
+          redo()
+          break
+        case "enter":
+          e.preventDefault()
+          if (e.shiftKey) { handleCompileAndDownload() } else { handleCompile() }
+          break
+        case "?":
+          window.open("/help", "_self")
           break
       }
     }
 
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
-  }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, toggleLeftSidebar, toggleRightSidebar, handleOpenVersionHistory])
+  }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, toggleLeftSidebar, toggleRightSidebar, handleOpenVersionHistory, createNewDraft])
 
   const handleOpenFile = useCallback(async () => {
     const path = await desktopOpenFile()
@@ -941,10 +840,7 @@ function NewAssignment() {
         />
       )}
       <div className="flex flex-1 min-h-0 relative">
-        <div
-          className="relative hidden md:flex flex-col shrink-0"
-          style={{ width: leftSidebarWidth }}
-        >
+        <div className="hidden md:flex flex-col shrink-0 w-80">
           <div className={cn("flex flex-col flex-1 min-h-0 border-r bg-background/70 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] overflow-x-clip", !leftSidebarOpen && "-translate-x-full opacity-0 pointer-events-none")}>
           <div className="p-4 border-b border-border/50 space-y-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -968,7 +864,7 @@ function NewAssignment() {
               value={title}
               onChange={(e) => setTitle(e.target.value.slice(0, 100))}
               placeholder="Assignment title"
-              className="text-lg font-semibold border-none bg-input/30 h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
+              className="text-lg font-semibold border-none bg-input/30 dark:bg-background/70 h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
             />
             {!selectionMode && (
               <DropdownMenu>
@@ -1044,12 +940,6 @@ function NewAssignment() {
           )}
           </div>
 
-          <div
-            ref={leftResizeRef}
-            className={cn("absolute right-0 top-0 bottom-0 w-6 cursor-col-resize z-10 flex items-center justify-end pr-0.5 group", !leftSidebarOpen && "hidden")}
-          >
-            <div className="w-px h-10 rounded-full bg-border/60 group-hover:bg-primary/50 group-active:bg-primary transition-colors" />
-          </div>
         </div>
 
       {!leftSidebarOpen && (
@@ -1483,7 +1373,7 @@ function NewAssignment() {
                     value={title}
                     onChange={(e) => setTitle(e.target.value.slice(0, 100))}
                     placeholder="Assignment title"
-              className="text-lg font-semibold border-none bg-input/30 h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
+              className="text-lg font-semibold border-none bg-input/30 dark:bg-background/70 h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
                   />
                   {!selectionMode && (
                     <DropdownMenu>
@@ -1642,10 +1532,7 @@ function NewAssignment() {
         </button>
       )}
 
-        <div
-          className="relative hidden md:flex flex-col shrink-0"
-          style={{ width: rightSidebarWidth }}
-        >
+        <div className="hidden md:flex flex-col shrink-0 w-[520px]">
         <div className={cn("flex flex-col flex-1 min-h-0 border-l bg-background/70 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] overflow-x-clip", !rightSidebarOpen && "translate-x-full opacity-0 pointer-events-none")}>
         <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0">
           <div className="flex items-center gap-2 px-3 border-b border-border/50 shrink-0 min-h-[36px]">
@@ -1682,12 +1569,6 @@ function NewAssignment() {
         </Tabs>
         </div>
 
-        <div
-          ref={rightResizeRef}
-          className={cn("absolute left-0 top-0 bottom-0 w-4 -left-1.5 cursor-col-resize z-10 flex items-center justify-center group", !rightSidebarOpen && "hidden")}
-        >
-          <div className="w-px h-10 rounded-full bg-border/60 group-hover:bg-primary/50 group-active:bg-primary transition-colors" />
-        </div>
       </div>
 
       </div>

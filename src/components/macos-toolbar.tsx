@@ -67,7 +67,7 @@ export function MacosToolbar({
               </Button>
             }
           />
-          <TooltipContent side="bottom">Version History ({modDisplay("⌘H")})</TooltipContent>
+          <TooltipContent side="bottom">Version History</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger
