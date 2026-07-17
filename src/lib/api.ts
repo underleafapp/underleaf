@@ -7,6 +7,7 @@ export type { PdfOptions }
 export const defaultPdfOptions: PdfOptions = {
   pageNumbers: true,
   pageNumberStart: 1,
+  pageNumberOffset: 0,
   header: true,
   footer: true,
   syntaxHighlighting: true,
@@ -17,6 +18,7 @@ export const defaultPdfOptions: PdfOptions = {
   codeLabels: true,
   codeLabelPrefix: "Listing",
   enforceMandatory: false,
+  showSourceTab: false,
   accentColor: "",
   margin: "normal",
   paperSize: "a4",
@@ -32,52 +34,36 @@ function sanitizeData(block: Block): Record<string, unknown> {
 
 export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfOptions): string {
   let imgCounter = 1
-  let mermaidCounter = 1
-  let chartCounter = 1
-  const sanitized = blocks.map((b) => {
+  function process(b: Block): { id: string; type: string; data: Record<string, unknown> } {
+    if (b.type === "group") {
+      const g = b.data as any
+      return {
+        id: b.id,
+        type: b.type,
+        data: { ...sanitizeData(b), blocks: (g.blocks || []).map(process) }
+      }
+    }
     if (b.type === "image") {
       const imgData = b.data as any
       if (imgData.file) {
         const ext = imgData.file.name.split(".").pop() || "png"
-        return {
-          id: b.id,
-          type: b.type,
-          data: { ...sanitizeData(b), _imageId: `image${imgCounter++}`, _ext: ext }
-        }
+        return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: `image${imgCounter++}`, _ext: ext } }
       }
       return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
     }
-    if (b.type === "mermaid") {
-      const mermaidData = b.data as any
-      if (mermaidData.svg) {
-        return {
-          id: b.id,
-          type: b.type,
-          data: { ...sanitizeData(b), _imageId: `mermaid${mermaidCounter++}` }
-        }
-      }
-      return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
-    }
-    if (b.type === "chart") {
-      const chartData = b.data as any
-      if (chartData.chartImage) {
-        return {
-          id: b.id,
-          type: b.type,
-          data: { ...sanitizeData(b), _imageId: `chart${chartCounter++}` }
-        }
-      }
-      return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
+    if (b.type === "barchart") {
+      return { id: b.id, type: b.type, data: sanitizeData(b) }
     }
     return { id: b.id, type: b.type, data: sanitizeData(b) }
-  })
+  }
+  const sanitized = blocks.map(process)
   return renderTemplate(title, sanitized, pdfOptions)
 }
 
 export async function submitCompile(title: string, blocks: Block[], pdfOptions?: PdfOptions): Promise<Uint8Array> {
   const images: Array<{ id: string; file: File }> = []
 
-  const sanitized = blocks.map((b) => {
+  async function process(b: Block): Promise<{ id: string; type: string; data: Record<string, unknown> }> {
     if (b.type === "image") {
       const imgData = b.data as any
       if (imgData.file) {
@@ -87,34 +73,21 @@ export async function submitCompile(title: string, blocks: Block[], pdfOptions?:
       }
       return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
     }
-    if (b.type === "mermaid") {
-      const mermaidData = b.data as any
-      if (mermaidData.svg) {
-        const imgId = crypto.randomUUID()
-        const svgFile = new File([mermaidData.svg], "diagram.svg", { type: "image/svg+xml" })
-        images.push({ id: imgId, file: svgFile })
-        return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId } }
-      }
-      return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
+    if (b.type === "barchart") {
+      return { id: b.id, type: b.type, data: sanitizeData(b) }
     }
-    if (b.type === "chart") {
-      const chartData = b.data as any
-      if (chartData.chartImage) {
-        const imgId = crypto.randomUUID()
-        const base64 = chartData.chartImage.replace(/^data:image\/png;base64,/, "")
-        const byteChars = atob(base64)
-        const byteArr = new Uint8Array(byteChars.length)
-        for (let i = 0; i < byteChars.length; i++) {
-          byteArr[i] = byteChars.charCodeAt(i)
-        }
-        const pngFile = new File([byteArr], "chart.png", { type: "image/png" })
-        images.push({ id: imgId, file: pngFile })
-        return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId } }
+    if (b.type === "group") {
+      const g = b.data as any
+      return {
+        id: b.id,
+        type: b.type,
+        data: { ...sanitizeData(b), blocks: await Promise.all((g.blocks || []).map(process)) }
       }
-      return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
     }
     return { id: b.id, type: b.type, data: sanitizeData(b) }
-  })
+  }
+
+  const sanitized = await Promise.all(blocks.map(process))
 
   const typstSource = renderTemplate(title, sanitized, pdfOptions)
   const pdfBytes = await compileToPdf(typstSource, images)
