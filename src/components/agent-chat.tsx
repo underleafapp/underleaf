@@ -199,7 +199,19 @@ export function AgentChat({
         role: "user",
         content: text,
       }
-      setEntries((prev) => [...prev, userEntry])
+      setEntries((prev) => {
+        const updated = [...prev]
+        if (currentQuestion) {
+          updated.push({
+            id: `e-${entryIdCounter.current++}`,
+            type: "message",
+            role: "assistant",
+            content: currentQuestion,
+          })
+        }
+        updated.push(userEntry)
+        return updated
+      })
       setStatus("thinking")
       setCurrentQuestion(null)
 
@@ -312,23 +324,10 @@ export function AgentChat({
                 setEntries((prev) => {
                   const updated = [...prev]
                   const last = updated[updated.length - 1]
-                  if (last?.type === "message" && last.role === "assistant") {
-                    updated[updated.length - 1] = {
-                      ...last,
-                      content: last.content ? (last.content.endsWith(q) ? last.content : last.content + "\n\n" + q) : q,
-                      isStreaming: false,
-                    }
-                    return updated
+                  if (last?.type === "message" && last.isStreaming) {
+                    updated[updated.length - 1] = { ...last, isStreaming: false }
                   }
-                  return [
-                    ...updated,
-                    {
-                      id: `e-${entryIdCounter.current++}`,
-                      type: "message",
-                      role: "assistant",
-                      content: q,
-                    },
-                  ]
+                  return updated
                 })
                 break
               }
