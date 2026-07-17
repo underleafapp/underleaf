@@ -1,18 +1,28 @@
 import { useState, useEffect, useRef, useCallback } from "react"
 import { toast } from "sonner"
-import type { Block } from "@/types/block"
+import type { Block, GroupBlockData } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 import { defaultPdfOptions } from "@/lib/api"
 import { getStorage, isTauriEnv } from "./storage-adapter"
 import type { DraftMeta, VersionSnapshot } from "./draft-storage"
+import { isDataCloneError } from "./draft-storage"
 
 const MAX_UNDO = 50
 
 function deepCloneBlocks(blocks: Block[]): Block[] {
-  return blocks.map(b => ({
-    ...b,
-    data: { ...b.data },
-  }))
+  return blocks.map(b => {
+    if (b.type === "group") {
+      const g = b.data as GroupBlockData
+      return {
+        ...b,
+        data: { ...g, blocks: deepCloneBlocks(g.blocks ?? []) },
+      }
+    }
+    return {
+      ...b,
+      data: { ...b.data },
+    }
+  })
 }
 
 function createDefaultBlocks(_templateId: string): Block[] {
@@ -123,8 +133,10 @@ export function useDraft(requestedDraftId?: string) {
       }
     }
     setSaveStatus("error")
-    const msg = lastError instanceof Error ? lastError.message : "Failed to save draft"
-    toast.error(msg)
+    if (lastError && !isDataCloneError(lastError)) {
+      const msg = lastError instanceof Error ? lastError.message : "Failed to save draft"
+      toast.error(msg)
+    }
   }, [])
 
   const lastVersionTimeRef = useRef(0)
@@ -154,8 +166,10 @@ export function useDraft(requestedDraftId?: string) {
           }
         }
         setSaveStatus("error")
-        const msg = lastError instanceof Error ? lastError.message : "Failed to auto-save"
-        toast.error(msg)
+        if (lastError && !isDataCloneError(lastError)) {
+          const msg = lastError instanceof Error ? lastError.message : "Failed to auto-save"
+          toast.error(msg)
+        }
       })()
     }, 1000)
     return () => { if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current) }
@@ -174,6 +188,7 @@ export function useDraft(requestedDraftId?: string) {
         const { draftId, title, blocks, selectedId, pdfOptions, template } = currentRef.current
         const storage = getStorage()
         storage.save(draftId, title, pdfOptions, blocks, selectedId, template).catch((err) => {
+          if (isDataCloneError(err)) return
           const msg = err instanceof Error ? err.message : "Failed to save on close"
           toast.error(msg)
         })

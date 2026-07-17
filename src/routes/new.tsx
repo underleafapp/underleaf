@@ -53,6 +53,7 @@ import { SortableBlock, BlockCardContent, icons } from "@/components/sortable-bl
 import { BlockEditor } from "@/components/block-editor"
 import { PdfPreview } from "@/components/pdf-preview"
 
+import { AgentChat } from "@/components/agent-chat"
 import { useCompile } from "@/lib/use-compile"
 import { toast } from "sonner"
 import { getTypstSource } from "@/lib/api"
@@ -1542,7 +1543,15 @@ function NewAssignment() {
                 <TabsTrigger value="source" className="text-xs px-2">Source</TabsTrigger>
               </TabsList>
             )}
-            <div className="ml-auto">
+            <div className="ml-auto flex items-center gap-1">
+              <AgentChat
+                blocks={blocks}
+                title={title}
+                pdfOptions={pdfOptions}
+                onBlocksChange={setBlocks}
+                onTitleChange={setTitle}
+                onPdfOptionsChange={setPdfOptions}
+              />
               <button
                 onClick={toggleRightSidebar}
                 className="size-6 flex items-center justify-center rounded-md hover:bg-muted transition-colors shrink-0"
