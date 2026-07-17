@@ -34,7 +34,7 @@ const guideContent: Record<string, { title: string; sections: { heading: string;
       {
         heading: "Compiling to PDF",
         content:
-          "Once your document is ready, click the Compile button (▶) or press ⌘⏎. The PDF preview will appear on the right. To download, click the Download button or press ⌘⇧⏎.",
+          "Once your document is ready, click the Compile button (▶) or press ⏎. The PDF preview will appear on the right. To download, click the Download button or press ⇧⏎.",
       },
       {
         heading: "AI Assistant",
@@ -44,7 +44,7 @@ const guideContent: Record<string, { title: string; sections: { heading: string;
       {
         heading: "Saving and Versions",
         content:
-          "Your work auto-saves to your browser's IndexedDB with a 1-second debounce. Version snapshots are created every 30 seconds (up to 50 per draft). Use ⌘S to save manually, and open the version history from the Edit menu to restore earlier versions.",
+          "Your work auto-saves to your browser's IndexedDB with a 1-second debounce. Version snapshots are created every 30 seconds (up to 50 per draft). Use S to save manually, and open the version history from the Edit menu to restore earlier versions.",
       },
     ],
   },
@@ -125,17 +125,17 @@ const guideContent: Record<string, { title: string; sections: { heading: string;
         heading: "Document Actions",
         content: [
           "N — New Draft",
-          "⌘S — Save",
-          "⌘⏎ — Export PDF (Compile)",
-          "⌘⇧⏎ — Download PDF",
+          "S — Save",
+          "⏎ — Export PDF (Compile)",
+          "⇧⏎ — Download PDF",
           "H — Version History",
         ].join("\n"),
       },
       {
         heading: "Editing",
         content: [
-          "⌘Z — Undo",
-          "⌘⇧Z (or ⌘Y) — Redo",
+          "Z — Undo",
+          "⇧Z (or Y) — Redo",
         ].join("\n"),
       },
       {
