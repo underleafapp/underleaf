@@ -257,18 +257,28 @@ function NewAssignment() {
       toast.error("Drop image files only")
       return
     }
+    const newBlocks: Block[] = []
+    const errors: string[] = []
     for (const file of files) {
       const error = validateImageFile(file)
       if (error) {
-        toast.error(error)
+        errors.push(`${file.name}: ${error}`)
         continue
       }
-      pushUndo()
       const id = crypto.randomUUID()
       const preview = URL.createObjectURL(file)
       const imgName = file.name.replace(/\.[^.]+$/, "")
-      setBlocks((prev) => [...prev, { id, type: "image", data: { file, preview, caption: "", width: "100%" }, name: imgName }])
-      setSelectedId(id)
+      newBlocks.push({ id, type: "image" as const, data: { file, preview, caption: "", width: "100%" }, name: imgName })
+    }
+    if (newBlocks.length === 0) {
+      toast.error(errors[0])
+      return
+    }
+    pushUndo()
+    setBlocks((prev) => [...prev, ...newBlocks])
+    setSelectedId(newBlocks[0].id)
+    if (errors.length > 0) {
+      toast.error(`${errors.length} file(s) skipped: ${errors[0]}`)
     }
   }, [pushUndo])
 
