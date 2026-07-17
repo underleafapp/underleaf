@@ -1,0 +1,306 @@
+import { useState, useEffect, useRef, useCallback } from "react"
+import { saveDraft, loadLatestDraft, loadDraft, loadDraftMetas, saveVersionSnapshot, getVersionSnapshots, isQuotaError, type DraftMeta, type VersionSnapshot } from "./draft-storage"
+import { toast } from "sonner"
+import type { Block } from "@/types/block"
+import type { PdfOptions } from "@/lib/api"
+import { defaultPdfOptions } from "@/lib/api"
+
+const MAX_UNDO = 50
+
+function deepCloneBlocks(blocks: Block[]): Block[] {
+  return blocks.map(b => ({
+    ...b,
+    data: { ...b.data },
+  }))
+}
+
+function createDefaultBlocks(_templateId: string): Block[] {
+  return []
+}
+
+export function useDraft(requestedDraftId?: string) {
+  const [isLoaded, setIsLoaded] = useState(false)
+  const [draftId, setDraftId] = useState("")
+  const [template, setTemplate] = useState<string>("blank")
+  const [blocks, setBlocks] = useState<Block[]>(() => createDefaultBlocks("blank"))
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [title, setTitle] = useState("Untitled Assignment")
+  const [pdfOptions, rawSetPdfOptions] = useState<PdfOptions>(defaultPdfOptions)
+
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle")
+  const [versions, setVersions] = useState<VersionSnapshot[]>([])
+
+  const undoStack = useRef<Array<{ blocks: Block[]; title: string; selectedId: string | null; pdfOptions: PdfOptions; template: string }>>([])
+  const redoStack = useRef<typeof undoStack.current>([])
+  const undoDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [canUndo, setCanUndo] = useState(false)
+  const [canRedo, setCanRedo] = useState(false)
+
+  const updateUndoButtons = useCallback(() => {
+    setCanUndo(undoStack.current.length > 0)
+    setCanRedo(redoStack.current.length > 0)
+  }, [])
+
+  const setPdfOptions = useCallback((val: PdfOptions | ((prev: PdfOptions) => PdfOptions)) => {
+    rawSetPdfOptions((prev) => {
+      const next = typeof val === "function" ? val(prev) : val
+      return { ...defaultPdfOptions, ...next }
+    })
+  }, [])
+
+  const [recentDrafts, setRecentDrafts] = useState<DraftMeta[]>([])
+
+  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const currentRef = useRef({ draftId, title, blocks, selectedId, pdfOptions, template })
+  currentRef.current = { draftId, title, blocks, selectedId, pdfOptions, template }
+
+  useEffect(() => {
+    ;(async () => {
+      try {
+        const draft = requestedDraftId ? await loadDraft(requestedDraftId) : await loadLatestDraft()
+        if (draft) {
+          setDraftId(draft.id)
+          setTitle(draft.title)
+          setTemplate(draft.template || "blank")
+          setBlocks(draft.blocks)
+          setSelectedId(draft.selectedId ?? draft.blocks[0]?.id ?? null)
+          setPdfOptions(draft.pdfOptions)
+        } else {
+          setDraftId(crypto.randomUUID())
+        }
+      } catch (err: any) {
+        const msg = err?.message || "Failed to load drafts"
+        toast.error(msg)
+        setDraftId(crypto.randomUUID())
+      }
+      try {
+        const metas = await loadDraftMetas()
+        setRecentDrafts(metas)
+      } catch {
+        // non-critical
+      }
+      setIsLoaded(true)
+    })()
+  }, [])
+
+  const saveNow = useCallback(async () => {
+    const { draftId, title, blocks, selectedId, pdfOptions, template } = currentRef.current
+    setSaveStatus("saving")
+    let lastError: unknown
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await saveDraft(draftId, title, pdfOptions, blocks, selectedId, template)
+        await saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
+        setSaveStatus("saved")
+        return
+      } catch (err) {
+        lastError = err
+        if (isQuotaError(err)) break
+      }
+    }
+    setSaveStatus("error")
+    const msg = lastError instanceof Error ? lastError.message : "Failed to save draft"
+    toast.error(msg)
+  }, [])
+
+  const lastVersionTimeRef = useRef(0)
+
+  useEffect(() => {
+    if (!isLoaded) return
+    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
+    saveTimeoutRef.current = setTimeout(() => {
+      const { draftId, title, blocks, selectedId, pdfOptions, template } = currentRef.current
+      setSaveStatus("saving")
+      ;(async () => {
+        let lastError: unknown
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            await saveDraft(draftId, title, pdfOptions, blocks, selectedId, template)
+            const now = Date.now()
+            if (now - lastVersionTimeRef.current > 30000) {
+              lastVersionTimeRef.current = now
+              await saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
+            }
+            setSaveStatus("saved")
+            return
+          } catch (err) {
+            lastError = err
+            if (isQuotaError(err)) break
+          }
+        }
+        setSaveStatus("error")
+        const msg = lastError instanceof Error ? lastError.message : "Failed to auto-save"
+        toast.error(msg)
+      })()
+    }, 1000)
+    return () => { if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current) }
+  }, [blocks, title, selectedId, pdfOptions, isLoaded])
+
+  useEffect(() => {
+    if (saveStatus === "saved") {
+      const timer = setTimeout(() => setSaveStatus("idle"), 3000)
+      return () => clearTimeout(timer)
+    }
+  }, [saveStatus])
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.hidden) {
+        const { draftId, title, blocks, selectedId, pdfOptions, template } = currentRef.current
+        saveDraft(draftId, title, pdfOptions, blocks, selectedId, template).catch((err) => {
+          const msg = err instanceof Error ? err.message : "Failed to save on close"
+          toast.error(msg)
+        })
+      }
+    }
+    document.addEventListener("visibilitychange", handleVisibility)
+    return () => document.removeEventListener("visibilitychange", handleVisibility)
+  }, [])
+
+  const pushUndo = useCallback(() => {
+    const { blocks, title, selectedId, pdfOptions, template } = currentRef.current
+    undoStack.current.push({
+      blocks: deepCloneBlocks(blocks),
+      title,
+      selectedId,
+      pdfOptions: { ...pdfOptions },
+      template,
+    })
+    if (undoStack.current.length > MAX_UNDO) {
+      undoStack.current.shift()
+    }
+    redoStack.current = []
+    updateUndoButtons()
+  }, [updateUndoButtons])
+
+  const pushUndoDebounced = useCallback(() => {
+    if (undoDebounceRef.current) clearTimeout(undoDebounceRef.current)
+    undoDebounceRef.current = setTimeout(() => {
+      pushUndo()
+    }, 2000)
+  }, [pushUndo])
+
+  useEffect(() => {
+    return () => {
+      if (undoDebounceRef.current) clearTimeout(undoDebounceRef.current)
+    }
+  }, [])
+
+  const undo = useCallback(() => {
+    const snapshot = undoStack.current.pop()
+    if (!snapshot) return
+    const { blocks: currentBlocks, title: currentTitle, selectedId: currentSelectedId, pdfOptions: currentPdfOptions, template: currentTemplate } = currentRef.current
+    redoStack.current.push({
+      blocks: deepCloneBlocks(currentBlocks),
+      title: currentTitle,
+      selectedId: currentSelectedId,
+      pdfOptions: { ...currentPdfOptions },
+      template: currentTemplate,
+    })
+    setBlocks(snapshot.blocks)
+    setTitle(snapshot.title)
+    setSelectedId(snapshot.selectedId)
+    rawSetPdfOptions(snapshot.pdfOptions)
+    setTemplate(snapshot.template)
+    updateUndoButtons()
+  }, [updateUndoButtons])
+
+  const redo = useCallback(() => {
+    const snapshot = redoStack.current.pop()
+    if (!snapshot) return
+    const { blocks: currentBlocks, title: currentTitle, selectedId: currentSelectedId, pdfOptions: currentPdfOptions, template: currentTemplate } = currentRef.current
+    undoStack.current.push({
+      blocks: deepCloneBlocks(currentBlocks),
+      title: currentTitle,
+      selectedId: currentSelectedId,
+      pdfOptions: { ...currentPdfOptions },
+      template: currentTemplate,
+    })
+    setBlocks(snapshot.blocks)
+    setTitle(snapshot.title)
+    setSelectedId(snapshot.selectedId)
+    rawSetPdfOptions(snapshot.pdfOptions)
+    setTemplate(snapshot.template)
+    updateUndoButtons()
+  }, [updateUndoButtons])
+
+  const loadVersions = useCallback(async () => {
+    const { draftId } = currentRef.current
+    if (!draftId) return
+    const snaps = await getVersionSnapshots(draftId)
+    setVersions(snaps)
+  }, [])
+
+  const restoreVersion = useCallback(async (snapshot: VersionSnapshot) => {
+    const blocks = snapshot.data.blocks.map((r: any) => ({
+      id: r.id,
+      type: r.type,
+      data: { ...r.data },
+    })) as Block[]
+    pushUndo()
+    setBlocks(blocks)
+    setTitle(snapshot.data.title)
+    setSelectedId(snapshot.data.selectedId)
+    rawSetPdfOptions(snapshot.data.pdfOptions as PdfOptions)
+  }, [pushUndo])
+
+  const switchDraft = useCallback(async (id: string) => {
+    const draft = await loadDraft(id)
+    if (!draft) return
+    undoStack.current = []
+    redoStack.current = []
+    updateUndoButtons()
+    setDraftId(draft.id)
+    setTitle(draft.title)
+    setTemplate(draft.template || "blank")
+    setBlocks(draft.blocks)
+    setSelectedId(draft.selectedId ?? draft.blocks[0]?.id ?? null)
+    setPdfOptions(draft.pdfOptions)
+    const metas = await loadDraftMetas()
+    setRecentDrafts(metas)
+  }, [updateUndoButtons])
+
+  const createNewDraft = useCallback(async (templateId?: string) => {
+    const tid = templateId || "blank"
+    undoStack.current = []
+    redoStack.current = []
+    updateUndoButtons()
+    setDraftId(crypto.randomUUID())
+    setTitle("Untitled Assignment")
+    setTemplate(tid)
+    setBlocks(createDefaultBlocks(tid))
+    setSelectedId(null)
+    setPdfOptions(defaultPdfOptions)
+    const metas = await loadDraftMetas()
+    setRecentDrafts(metas)
+  }, [updateUndoButtons])
+
+  return {
+    isLoaded,
+    draftId,
+    template,
+    setTemplate,
+    blocks,
+    setBlocks,
+    selectedId,
+    setSelectedId,
+    title,
+    setTitle,
+    pdfOptions,
+    setPdfOptions,
+    recentDrafts,
+    switchDraft,
+    createNewDraft,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
+    pushUndo,
+    pushUndoDebounced,
+    saveStatus,
+    saveNow,
+    versions,
+    loadVersions,
+    restoreVersion,
+  }
+}
