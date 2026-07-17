@@ -637,7 +637,7 @@ function NewAssignment() {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      const isInput = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
+      const isInput = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || ((e.target as HTMLElement).isContentEditable ?? false)
 
       const meta = e.metaKey || e.ctrlKey
       if (!meta) return
@@ -945,18 +945,17 @@ function NewAssignment() {
           className="relative hidden md:flex flex-col shrink-0"
           style={{ width: leftSidebarWidth }}
         >
-          <div className={cn("flex flex-col flex-1 min-h-0 border-r bg-background/70 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] overflow-hidden", !leftSidebarOpen && "-translate-x-full opacity-0 pointer-events-none")}>
+          <div className={cn("flex flex-col flex-1 min-h-0 border-r bg-background/70 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] overflow-x-clip", !leftSidebarOpen && "-translate-x-full opacity-0 pointer-events-none")}>
           <div className="p-4 border-b border-border/50 space-y-2">
             <div className="flex items-center gap-2 min-w-0">
               <DropdownMenu>
                 <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
                   <ChevronDown className="size-4 text-muted-foreground" />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
+                <DropdownMenuContent align="start" className="w-auto max-w-[360px]">
                   {recentDrafts.map((d) => (
                     <DropdownMenuItem key={d.id} onClick={() => switchDraft(d.id)}>
-                      <span className="truncate max-w-[200px]">{d.title}</span>
-                      <span className="ml-auto text-xs text-muted-foreground shrink-0">{d.blockCount}</span>
+                      <span className="truncate">{d.title}</span>
                     </DropdownMenuItem>
                   ))}
                   {recentDrafts.length > 0 && <DropdownMenuSeparator />}
@@ -969,7 +968,7 @@ function NewAssignment() {
               value={title}
               onChange={(e) => setTitle(e.target.value.slice(0, 100))}
               placeholder="Assignment title"
-              className="text-lg font-semibold border-none bg-transparent h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
+              className="text-lg font-semibold border-none bg-input/30 h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
             />
             {!selectionMode && (
               <DropdownMenu>
@@ -1468,11 +1467,10 @@ function NewAssignment() {
                     <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
                       <ChevronDown className="size-4 text-muted-foreground" />
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
+                    <DropdownMenuContent align="start" className="w-auto max-w-[360px]">
                       {recentDrafts.map((d) => (
                         <DropdownMenuItem key={d.id} onClick={() => switchDraft(d.id)}>
-                          <span className="truncate max-w-[200px]">{d.title}</span>
-                          <span className="ml-auto text-xs text-muted-foreground shrink-0">{d.blockCount}</span>
+                      <span className="truncate">{d.title}</span>
                         </DropdownMenuItem>
                       ))}
                       {recentDrafts.length > 0 && <DropdownMenuSeparator />}
@@ -1485,7 +1483,7 @@ function NewAssignment() {
                     value={title}
                     onChange={(e) => setTitle(e.target.value.slice(0, 100))}
                     placeholder="Assignment title"
-                    className="text-lg font-semibold border-none bg-transparent h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
+              className="text-lg font-semibold border-none bg-input/30 h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
                   />
                   {!selectionMode && (
                     <DropdownMenu>
@@ -1648,7 +1646,7 @@ function NewAssignment() {
           className="relative hidden md:flex flex-col shrink-0"
           style={{ width: rightSidebarWidth }}
         >
-        <div className={cn("flex flex-col flex-1 min-h-0 border-l bg-background/70 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] overflow-hidden", !rightSidebarOpen && "translate-x-full opacity-0 pointer-events-none")}>
+        <div className={cn("flex flex-col flex-1 min-h-0 border-l bg-background/70 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] overflow-x-clip", !rightSidebarOpen && "translate-x-full opacity-0 pointer-events-none")}>
         <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0">
           <div className="flex items-center gap-2 px-3 border-b border-border/50 shrink-0 min-h-[36px]">
             {pdfOptions.showSourceTab && (

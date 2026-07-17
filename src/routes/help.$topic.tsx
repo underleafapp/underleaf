@@ -1,6 +1,7 @@
 import { createFileRoute, useParams } from "@tanstack/react-router"
 import { ArrowLeft, ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { modDisplay } from "@/lib/platform"
 
 export const Route = createFileRoute("/help/$topic")({
   component: HelpTopicPage,
@@ -236,10 +237,10 @@ function HelpTopicPage() {
                     <ul className="space-y-1.5">
                       {section.content.split("\n").map((line, j) => (
                         <li key={j} className="text-sm text-muted-foreground leading-relaxed">
-                          {line.startsWith("⌘") || line.startsWith("⌘⇧") ? (
+                          {line.startsWith("⌘") ? (
                             <span className="flex items-center gap-2">
                               <kbd className="inline-flex items-center gap-1 rounded-md border bg-muted px-2 py-0.5 text-xs font-mono">
-                                {line.split(" —")[0]}
+                                {modDisplay(line.split(" —")[0])}
                               </kbd>
                               {line.includes("—") && <span>—{line.split("—")[1]}</span>}
                             </span>
