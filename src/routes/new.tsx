@@ -91,50 +91,43 @@ function useResizeHandle(
   const isDragging = useRef(false)
   const startX = useRef(0)
   const startWidth = useRef(0)
-  const pointerId = useRef(-1)
 
   useEffect(() => {
     const el = ref.current
     if (!el) return
 
-    const onPointerDown = (e: PointerEvent) => {
-      el.setPointerCapture(e.pointerId)
-      pointerId.current = e.pointerId
+    const onMouseDown = (e: MouseEvent) => {
+      e.preventDefault()
       isDragging.current = true
       startX.current = e.clientX
       const parent = el.parentElement
       startWidth.current = parent ? parent.getBoundingClientRect().width : 0
       document.body.style.cursor = "col-resize"
       document.body.style.userSelect = "none"
-      e.preventDefault()
     }
 
-    const onPointerMove = (e: PointerEvent) => {
+    const onMouseMove = (e: MouseEvent) => {
       if (!isDragging.current) return
       const delta = side === "left" ? e.clientX - startX.current : startX.current - e.clientX
       onResize(startWidth.current + delta)
     }
 
-    const onPointerUp = () => {
+    const onMouseUp = () => {
       if (isDragging.current) {
         isDragging.current = false
-        if (pointerId.current !== -1) {
-          try { el.releasePointerCapture(pointerId.current) } catch {}
-          pointerId.current = -1
-        }
         document.body.style.cursor = ""
         document.body.style.userSelect = ""
       }
     }
 
-    el.addEventListener("pointerdown", onPointerDown)
-    el.addEventListener("pointermove", onPointerMove)
-    el.addEventListener("pointerup", onPointerUp)
+    el.addEventListener("mousedown", onMouseDown)
+    document.addEventListener("mousemove", onMouseMove)
+    document.addEventListener("mouseup", onMouseUp)
 
     return () => {
-      el.removeEventListener("pointerdown", onPointerDown)
-      el.removeEventListener("pointermove", onPointerMove)
-      el.removeEventListener("pointerup", onPointerUp)
+      el.removeEventListener("mousedown", onMouseDown)
+      document.removeEventListener("mousemove", onMouseMove)
+      document.removeEventListener("mouseup", onMouseUp)
     }
   }, [ref, onResize, side])
 }
@@ -1022,7 +1015,7 @@ function NewAssignment() {
 
           <div
             ref={leftResizeRef}
-            className={cn("absolute right-0 top-0 bottom-0 w-6 cursor-col-resize z-10 flex items-center justify-end pr-0.5 group touch-none", !leftSidebarOpen && "hidden")}
+            className={cn("absolute right-0 top-0 bottom-0 w-6 cursor-col-resize z-10 flex items-center justify-end pr-0.5 group", !leftSidebarOpen && "hidden")}
           >
             <div className="w-px h-10 rounded-full bg-border/60 group-hover:bg-primary/50 group-active:bg-primary transition-colors" />
           </div>
@@ -1660,7 +1653,7 @@ function NewAssignment() {
 
         <div
           ref={rightResizeRef}
-          className={cn("absolute left-0 top-0 bottom-0 w-4 -left-1.5 cursor-col-resize z-10 flex items-center justify-center group touch-none", !rightSidebarOpen && "hidden")}
+          className={cn("absolute left-0 top-0 bottom-0 w-4 -left-1.5 cursor-col-resize z-10 flex items-center justify-center group", !rightSidebarOpen && "hidden")}
         >
           <div className="w-px h-10 rounded-full bg-border/60 group-hover:bg-primary/50 group-active:bg-primary transition-colors" />
         </div>
