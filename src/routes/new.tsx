@@ -1230,6 +1230,7 @@ function NewAssignment() {
       </Sheet>
 
       <AgentChat
+        hideTrigger
         blocks={blocks}
         title={title}
         pdfOptions={pdfOptions}

@@ -80,6 +80,7 @@ interface AgentChatProps {
   onTemplateChange?: (template: string) => void
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  hideTrigger?: boolean
 }
 
 export function AgentChat({
@@ -93,6 +94,7 @@ export function AgentChat({
   onTemplateChange: _onTemplateChange,
   open: openProp,
   onOpenChange,
+  hideTrigger = false,
 }: AgentChatProps) {
   const [isOpenInternal, setIsOpenInternal] = useState(false)
   const isOpen = openProp ?? isOpenInternal
@@ -443,19 +445,21 @@ export function AgentChat({
 
   return (
     <>
-      <Button
-        variant="outline"
-        size="icon-sm"
-        onClick={() => setIsOpen(!isOpen)}
-        className={cn(isOpen && "bg-accent")}
-        title="AI Assignment Assistant"
-      >
-        {status === "thinking" ? (
-          <Loader2 className="size-4 animate-spin" />
-        ) : (
-          <Sparkles className="size-4" />
-        )}
-      </Button>
+      {!hideTrigger && (
+        <Button
+          variant="outline"
+          size="icon-sm"
+          onClick={() => setIsOpen(!isOpen)}
+          className={cn(isOpen && "bg-accent")}
+          title="AI Assignment Assistant"
+        >
+          {status === "thinking" ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Sparkles className="size-4" />
+          )}
+        </Button>
+      )}
 
       {isOpen && (
         <div
