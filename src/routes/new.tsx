@@ -18,7 +18,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Plus, Settings2, Sparkles, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, PanelRightOpen, PanelLeftOpen } from "lucide-react"
+import { Plus, Settings2, Sparkles, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, PanelRight, PanelLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -867,10 +867,10 @@ function NewAssignment() {
       {!leftSidebarOpen && (
         <button
           onClick={toggleLeftSidebar}
-          className="hidden md:flex absolute left-0 top-2 z-20 items-center justify-center size-6 rounded-r-md border border-l-0 bg-background hover:bg-muted transition-colors shadow-sm"
+          className="hidden md:flex absolute left-2 top-2 z-20 items-center justify-center size-7 rounded-md border bg-background hover:bg-muted transition-colors shadow-sm"
           title="Show blocks panel"
         >
-          <PanelRightOpen className="size-3.5" />
+          <PanelRight className="size-4" />
         </button>
       )}
 
@@ -1348,10 +1348,10 @@ function NewAssignment() {
       {!rightSidebarOpen && (
         <button
           onClick={toggleRightSidebar}
-          className="hidden md:flex absolute right-0 top-2 z-20 items-center justify-center size-6 rounded-l-md border border-r-0 bg-background hover:bg-muted transition-colors shadow-sm"
+          className="hidden md:flex absolute right-2 top-2 z-20 items-center justify-center size-7 rounded-md border bg-background hover:bg-muted transition-colors shadow-sm"
           title="Show preview panel"
         >
-          <PanelLeftOpen className="size-3.5" />
+          <PanelLeft className="size-4" />
         </button>
       )}
 
