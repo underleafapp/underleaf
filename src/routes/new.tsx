@@ -136,7 +136,7 @@ function DragOverlayContent({ blockId, blocks }: { blockId: string; blocks: Bloc
   const block = findBlockById(blocks, blockId)
   if (!block) return null
   return (
-    <Card size="sm">
+    <Card size="sm" className="opacity-50">
       <CardContent className="flex items-center gap-2">
         <GripVertical className="size-4 text-muted-foreground shrink-0" />
         <BlockCardContent block={block} />
@@ -178,7 +178,7 @@ function getDefaultData(type: BlockType): Block["data"] {
 
 function NewAssignment() {
   const { draft: requestedDraftId } = Route.useSearch()
-  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, template, recentDrafts, switchDraft, createNewDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId)
+  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, recentDrafts, switchDraft, createNewDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId)
   const [pdfUrl, setPdfUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
@@ -707,52 +707,123 @@ function NewAssignment() {
     saveNow()
   }, [title, saveNow])
 
+  const menuHandlersRef = useRef({
+    addBlock,
+    createNewDraft,
+    handleOpenFile,
+    saveNow,
+    handleSaveAs,
+    handleCompile,
+    handleCompileAndDownload,
+    undo,
+    redo,
+    handleOpenVersionHistory,
+    toggleLeftSidebar,
+    toggleRightSidebar,
+    setShowBlockToolbar,
+    setPdfOptions,
+    setTheme,
+  })
+  menuHandlersRef.current = {
+    addBlock,
+    createNewDraft,
+    handleOpenFile,
+    saveNow,
+    handleSaveAs,
+    handleCompile,
+    handleCompileAndDownload,
+    undo,
+    redo,
+    handleOpenVersionHistory,
+    toggleLeftSidebar,
+    toggleRightSidebar,
+    setShowBlockToolbar,
+    setPdfOptions,
+    setTheme,
+  }
+
   useEffect(() => {
     if (!isTauriEnv()) return
 
     let unlisten: (() => void) | undefined
+    let active = true
+
     ;(async () => {
       const { listen } = await import("@tauri-apps/api/event")
+      if (!active) return
       unlisten = await listen<string>("menu-action", (event) => {
-        switch (event.payload) {
+        const h = menuHandlersRef.current
+        const action = event.payload
+        if (action.startsWith("insert-")) {
+          h.addBlock(action.slice("insert-".length) as BlockType)
+          return
+        }
+        switch (action) {
           case "new-draft":
-            createNewDraft()
-            break
+            h.createNewDraft(); break
           case "open-file":
-            handleOpenFile()
-            break
+            h.handleOpenFile(); break
           case "save":
-            saveNow()
-            break
+            h.saveNow(); break
           case "save-as":
-            handleSaveAs()
-            break
+            h.handleSaveAs(); break
           case "export-pdf":
-            handleCompile()
-            break
+            h.handleCompile(); break
+          case "download-pdf":
+            h.handleCompileAndDownload(); break
           case "undo":
-            undo()
-            break
+            h.undo(); break
           case "redo":
-            redo()
-            break
+            h.redo(); break
           case "version-history":
-            handleOpenVersionHistory()
-            break
+            h.handleOpenVersionHistory(); break
           case "toggle-blocks":
-            toggleLeftSidebar()
-            break
+            h.toggleLeftSidebar(); break
           case "toggle-preview":
-            toggleRightSidebar()
-            break
+            h.toggleRightSidebar(); break
+          case "show-blocks-toolbar":
+            h.setShowBlockToolbar((p: boolean) => !p); break
+          case "show-source-tab":
+            h.setPdfOptions((p: any) => ({ ...p, showSourceTab: !p.showSourceTab })); break
+          case "theme-light":
+            h.setTheme("light"); break
+          case "theme-dark":
+            h.setTheme("dark"); break
+          case "theme-system":
+            h.setTheme("system"); break
+          case "page-numbers":
+            h.setPdfOptions((p: any) => ({ ...p, pageNumbers: !p.pageNumbers })); break
+          case "header":
+            h.setPdfOptions((p: any) => ({ ...p, header: !p.header })); break
+          case "footer":
+            h.setPdfOptions((p: any) => ({ ...p, footer: !p.footer })); break
+          case "syntax-highlighting":
+            h.setPdfOptions((p: any) => ({ ...p, syntaxHighlighting: !p.syntaxHighlighting })); break
+          case "help-center":
+            window.open("/help", "_self"); break
+          case "getting-started":
+            window.open("/help/getting-started", "_self"); break
+          case "block-types":
+            window.open("/help/block-types", "_self"); break
+          case "keyboard-shortcuts":
+            window.open("/help/keyboard-shortcuts", "_self"); break
+          case "about":
+            window.open("/help/about", "_self"); break
         }
       })
+      if (!active && unlisten) {
+        unlisten()
+        unlisten = undefined
+      }
     })()
 
     return () => {
-      if (unlisten) unlisten()
+      active = false
+      if (unlisten) {
+        unlisten()
+      }
     }
-  }, [createNewDraft, handleOpenFile, saveNow, handleSaveAs, handleCompile, undo, redo, handleOpenVersionHistory, toggleLeftSidebar, toggleRightSidebar])
+  }, [])
 
   const findBlockRecursive = useCallback((blocks: Block[], id: string): Block | undefined => {
     for (const b of blocks) {
