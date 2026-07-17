@@ -626,42 +626,14 @@ function NewAssignment() {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      const isInput = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || ((e.target as HTMLElement).isContentEditable ?? false)
-      const meta = e.metaKey || e.ctrlKey
-
-      if (meta) {
-        switch (e.key.toLowerCase()) {
-          case "s":
-            e.preventDefault()
-            saveNow()
-            break
-          case "enter":
-            if (e.shiftKey) {
-              e.preventDefault()
-              handleCompileAndDownload()
-            } else {
-              e.preventDefault()
-              handleCompile()
-            }
-            break
-          case "z":
-            if (!isInput) {
-              e.preventDefault()
-              if (e.shiftKey) { redo() } else { undo() }
-            }
-            break
-          case "y":
-            if (!isInput) { e.preventDefault(); redo() }
-            break
-        }
-        return
-      }
-
-      if (isInput) return
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || ((e.target as HTMLElement).isContentEditable ?? false)) return
 
       switch (e.key.toLowerCase()) {
         case "n":
           createNewDraft()
+          break
+        case "s":
+          saveNow()
           break
         case "b":
           toggleLeftSidebar()
@@ -671,6 +643,16 @@ function NewAssignment() {
           break
         case "h":
           handleOpenVersionHistory()
+          break
+        case "z":
+          if (e.shiftKey) { redo() } else { undo() }
+          break
+        case "y":
+          redo()
+          break
+        case "enter":
+          e.preventDefault()
+          if (e.shiftKey) { handleCompileAndDownload() } else { handleCompile() }
           break
         case "?":
           window.open("/help", "_self")
