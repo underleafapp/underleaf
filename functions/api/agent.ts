@@ -93,7 +93,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type",
 }
 
-const SYSTEM_PROMPT = `You fill assignment PDFs via tools. Block types:
+const SYSTEM_PROMPT = `You fill assignment PDFs via tools. Each block has an optional "name" field (display label). Block types:
 - cover: {title,author,registrationNumber,subject,college,date,lines[{label,value}]}
 - section: {heading,content(markdown)}
 - code: {language(python|js|ts|java|cpp|c|go|rust|bash|sql|html|css),code,caption?}
@@ -286,7 +286,7 @@ function executeTool(
       const data = rawData && Object.keys(rawData).length > 0 ? rawData : getDefaultData(args.type as string)
       session.blocks = [
         ...session.blocks,
-        { id, type: args.type, data },
+        { id, type: args.type, data, ...(args.name ? { name: args.name as string } : {}) },
       ]
       return { blocks: session.blocks }
     }
@@ -298,6 +298,7 @@ function executeTool(
       const block = session.blocks[index] as Record<string, unknown>
       session.blocks[index] = {
         ...block,
+        ...(args.name !== undefined ? { name: args.name as string } : {}),
         data: {
           ...(block.data as Record<string, unknown>),
           ...(args.data as Record<string, unknown>),
@@ -397,6 +398,7 @@ const setBlocksSchema = z.object({
   blocks: z.array(
     z.object({
       type: BlockTypeEnum,
+      name: z.string().optional(),
       data: BlockDataSchema,
     }),
   ),
@@ -404,11 +406,13 @@ const setBlocksSchema = z.object({
 
 const addBlockSchema = z.object({
   type: BlockTypeEnum,
+  name: z.string().optional(),
   data: BlockDataSchema,
 })
 
 const updateBlockSchema = z.object({
   blockId: z.string().describe("The ID of the block to update"),
+  name: z.string().optional().describe("New display name for the block"),
   data: BlockDataSchema,
 })
 

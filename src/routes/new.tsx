@@ -3,21 +3,27 @@ import { useState, useCallback, useEffect, type ReactNode } from "react"
 import { useDraft } from "@/lib/use-draft"
 import {
   DndContext,
+  DragOverlay,
   closestCenter,
   KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
 } from "@dnd-kit/core"
 import {
   SortableContext,
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Plus, Loader2, Settings2, Download, Sun, Moon, Monitor, ChevronDown, List, FileText, Play, Undo2, Redo2, History, Clock } from "lucide-react"
+import { Plus, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { ColorPicker } from "@/components/ui/color-picker"
+import { EditorMenubar } from "@/components/editor-menubar"
 
 import {
   Sheet,
@@ -39,7 +45,8 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import type { Block, BlockType, GroupBlockData } from "@/types/block"
-import { SortableBlock } from "@/components/sortable-block"
+import { getDefaultBlockName } from "@/types/block"
+import { SortableBlock, BlockCardContent } from "@/components/sortable-block"
 import { BlockEditor } from "@/components/block-editor"
 import { PdfPreview } from "@/components/pdf-preview"
 import { AgentChat } from "@/components/agent-chat"
@@ -53,7 +60,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import {
   Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem,
 } from "@/components/ui/select"
-import { validateBlocks, validatePdfOptions } from "@/lib/validation"
+import { validateBlocks, validatePdfOptions, validateImageFile } from "@/lib/validation"
 import { CompileError } from "@/lib/typst"
 
 export const Route = createFileRoute("/new")({
@@ -62,6 +69,30 @@ export const Route = createFileRoute("/new")({
   }),
   component: NewAssignment,
 })
+
+function findBlockById(blocks: Block[], id: string): Block | undefined {
+  for (const b of blocks) {
+    if (b.id === id) return b
+    if (b.type === "group") {
+      const found = findBlockById((b.data as GroupBlockData).blocks || [], id)
+      if (found) return found
+    }
+  }
+  return undefined
+}
+
+function DragOverlayContent({ blockId, blocks }: { blockId: string; blocks: Block[] }) {
+  const block = findBlockById(blocks, blockId)
+  if (!block) return null
+  return (
+    <Card size="sm">
+      <CardContent className="flex items-center gap-2">
+        <GripVertical className="size-4 text-muted-foreground shrink-0" />
+        <BlockCardContent block={block} />
+      </CardContent>
+    </Card>
+  )
+}
 
 function getDefaultData(type: BlockType): Block["data"] {
   switch (type) {
@@ -87,10 +118,8 @@ function getDefaultData(type: BlockType): Block["data"] {
       return {}
     case "math":
       return { equation: "", isBlock: true, caption: "" }
-    case "mermaid":
-      return { code: "", caption: "", svg: "", width: "100%" }
-    case "chart":
-      return { chartType: "bar", title: "", labels: ["A", "B", "C"], datasets: [{ label: "Dataset", data: [1, 2, 3] }], caption: "" }
+    case "barchart":
+      return { title: "", labels: ["A", "B", "C"], datasets: [{ label: "Dataset", data: [1, 2, 3] }], caption: "", colors: ["#3B82F6", "#EF4444", "#22C55E", "#EAB308", "#A855F7", "#F97316", "#EC4899", "#14B8A6"], barBorderRadius: 1, showValues: false }
     case "group":
       return { title: "", blocks: [] }
   }
@@ -104,6 +133,10 @@ function NewAssignment() {
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
   const [checkedBlocks, setCheckedBlocks] = useState<Set<string>>(new Set())
   const [selectionMode, setSelectionMode] = useState(false)
+  const [dragOverGroupId, setDragOverGroupId] = useState<string | null>(null)
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const [showBlockToolbar, setShowBlockToolbar] = useState(true)
+  const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
   const currentSourceCode = getTypstSource(title, blocks, pdfOptions)
 
   const compile = useCompile()
@@ -124,19 +157,162 @@ function NewAssignment() {
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [createNewDraft])
 
+  const handleDragOverBlocks = useCallback((e: React.DragEvent) => {
+    if (e.dataTransfer.types.includes("Files")) {
+      e.preventDefault()
+      e.dataTransfer.dropEffect = "copy"
+    }
+  }, [])
+
+  const handleDropOnBlocks = useCallback((e: React.DragEvent) => {
+    e.preventDefault()
+    const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith("image/"))
+    if (files.length === 0) {
+      toast.error("Drop image files only")
+      return
+    }
+    for (const file of files) {
+      const error = validateImageFile(file)
+      if (error) {
+        toast.error(error)
+        continue
+      }
+      pushUndo()
+      const id = crypto.randomUUID()
+      const preview = URL.createObjectURL(file)
+      const imgName = file.name.replace(/\.[^.]+$/, "")
+      setBlocks((prev) => [...prev, { id, type: "image", data: { file, preview, caption: "", width: "100%" }, name: imgName }])
+      setSelectedId(id)
+    }
+  }, [pushUndo])
+
+  const handleDragStart = useCallback((event: DragStartEvent) => {
+    setActiveId(event.active.id.toString())
+  }, [])
+
+  const handleDragCancel = useCallback(() => {
+    setActiveId(null)
+    setDragOverGroupId(null)
+  }, [])
+
+  const handleDragOver = useCallback((_event: DragOverEvent) => {
+    const overId = _event.over?.id?.toString() ?? null
+    const overBlock = overId ? findBlockRecursive(blocks, overId) : null
+    setDragOverGroupId(overBlock?.type === "group" ? overId : null)
+  }, [blocks])
+
   const handleDragEnd = useCallback((event: DragEndEvent) => {
+    setActiveId(null)
+    setDragOverGroupId(null)
     const { active, over } = event
     if (!over || active.id === over.id) return
+
+    const activeId = active.id.toString()
+    const overId = over.id.toString()
+    const activeContainerId = active.data.current?.sortable?.containerId
+    const overContainerId = over.data.current?.sortable?.containerId
+
+    // Same container → splice within that container's array
+    if (activeContainerId === overContainerId) {
+      pushUndo()
+      setBlocks((prev) => {
+        if (activeContainerId === "top-level") {
+          const oldIdx = prev.findIndex((b) => b.id === activeId)
+          const newIdx = prev.findIndex((b) => b.id === overId)
+          if (oldIdx === -1 || newIdx === -1) return prev
+          const result = [...prev]
+          const [removed] = result.splice(oldIdx, 1)
+          result.splice(newIdx, 0, removed)
+          return result
+        }
+        return prev.map((b) => {
+          if (b.id === activeContainerId && b.type === "group") {
+            const g = b.data as GroupBlockData
+            const children = g.blocks || []
+            const oldIdx = children.findIndex((c) => c.id === activeId)
+            const newIdx = children.findIndex((c) => c.id === overId)
+            if (oldIdx === -1 || newIdx === -1) return b
+            const newChildren = [...children]
+            const [removed] = newChildren.splice(oldIdx, 1)
+            newChildren.splice(newIdx, 0, removed)
+            return { ...b, data: { ...g, blocks: newChildren } }
+          }
+          return b
+        })
+      })
+      return
+    }
+
+    // Cross-container → remove from source, insert at target
     pushUndo()
     setBlocks((prev) => {
-      const oldIndex = prev.findIndex((b) => b.id === active.id)
-      const newIndex = prev.findIndex((b) => b.id === over.id)
-      const result = [...prev]
-      const [removed] = result.splice(oldIndex, 1)
-      result.splice(newIndex, 0, removed)
-      return result
+      const cleanResult = removeFromBlocks(prev, activeId)
+      if (!cleanResult) return prev
+      const { blocks: cleaned, removed } = cleanResult
+
+      const overBlock = findBlockRecursive(cleaned, overId)
+
+      if (overBlock?.type === "group") {
+        const g = overBlock.data as GroupBlockData
+        return cleaned.map((b) =>
+          b.id === overId
+            ? { ...b, data: { ...g, blocks: [...(g.blocks || []), removed] } }
+            : b
+        )
+      }
+
+      if (overContainerId === "top-level") {
+        const idx = cleaned.findIndex((b) => b.id === overId)
+        if (idx === -1) return prev
+        const result = [...cleaned]
+        result.splice(idx, 0, removed)
+        return result
+      }
+
+      return cleaned.map((b) => {
+        if (b.id === overContainerId && b.type === "group") {
+          const g = b.data as GroupBlockData
+          const children = g.blocks || []
+          const idx = children.findIndex((c) => c.id === overId)
+          const newChildren = [...children]
+          if (idx === -1) {
+            newChildren.push(removed)
+          } else {
+            newChildren.splice(idx, 0, removed)
+          }
+          return { ...b, data: { ...g, blocks: newChildren } }
+        }
+        return b
+      })
     })
-  }, [pushUndo])
+  }, [pushUndo, blocks])
+
+  function removeFromBlocks(
+    list: Block[],
+    id: string,
+  ): { blocks: Block[]; removed: Block } | null {
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id === id) {
+        const removed = list[i]
+        return { blocks: [...list.slice(0, i), ...list.slice(i + 1)], removed }
+      }
+      if (list[i].type === "group") {
+        const g = list[i].data as GroupBlockData
+        const result = removeFromBlocks(g.blocks || [], id)
+        if (result) {
+          const updated = {
+            ...list[i],
+            data: { ...g, blocks: result.blocks },
+          }
+          return {
+            blocks: [...list.slice(0, i), updated, ...list.slice(i + 1)],
+            removed: result.removed,
+          }
+        }
+      }
+    }
+    return null
+  }
 
   const updateBlock = useCallback((id: string, data: Partial<Block["data"]>) => {
     setBlocks((prev) => updateBlockRecursive(prev, id, data))
@@ -153,12 +329,38 @@ function NewAssignment() {
     })
   }, [])
 
+  const renameBlock = useCallback((id: string, name: string) => {
+    pushUndo()
+    setBlocks((prev) => prev.map((b) => b.id === id ? { ...b, name } : b))
+  }, [pushUndo])
+
   const removeBlock = useCallback((id: string) => {
     pushUndo()
     setSelectedId((prev) => prev === id ? null : prev)
     setCheckedBlocks((prev) => { const next = new Set(prev); next.delete(id); return next })
     setBlocks((prev) => removeBlockRecursive(prev, id))
   }, [pushUndo])
+
+  const deleteCheckedBlocks = useCallback(() => {
+    pushUndo()
+    const ids = [...checkedBlocks]
+    setSelectedId((prev) => ids.includes(prev!) ? null : prev)
+    setCheckedBlocks(new Set())
+    setBlocks((prev) => ids.reduce((acc, id) => removeBlockRecursiveInPlace(acc, id), prev))
+  }, [pushUndo, checkedBlocks])
+
+  const removeBlockRecursiveInPlace = useCallback((blocks: Block[], id: string): Block[] => {
+    return blocks.reduce<Block[]>((acc, b) => {
+      if (b.id === id) return acc
+      if (b.type === "group") {
+        const g = b.data as GroupBlockData
+        acc.push({ ...b, data: { ...g, blocks: removeBlockRecursiveInPlace(g.blocks || [], id) } })
+        return acc
+      }
+      acc.push(b)
+      return acc
+    }, [])
+  }, [])
 
   const removeBlockRecursive = useCallback((blocks: Block[], id: string): Block[] => {
     return blocks.reduce<Block[]>((acc, b) => {
@@ -176,7 +378,7 @@ function NewAssignment() {
   const addBlock = useCallback((type: BlockType) => {
     pushUndo()
     const id = crypto.randomUUID()
-    setBlocks((prev) => [...prev, { id, type, data: getDefaultData(type) }])
+    setBlocks((prev) => [...prev, { id, type, data: getDefaultData(type), name: getDefaultBlockName(type) }])
     setSelectedId(id)
   }, [pushUndo])
 
@@ -267,7 +469,6 @@ function NewAssignment() {
       const message = err instanceof CompileError ? err.message : (err?.message || "Compilation failed")
       const details = err instanceof CompileError && err.details ? err.details : undefined
       setError(details || message)
-      toast.error(message)
     }
   }, [compilePdf, validateBlocksFn, pdfOptions, title])
 
@@ -298,7 +499,6 @@ function NewAssignment() {
       const message = err instanceof CompileError ? err.message : (err?.message || "Compilation failed")
       const details = err instanceof CompileError && err.details ? err.details : undefined
       setError(details || message)
-      toast.error(message)
     }
   }, [compilePdf, title, validateBlocksFn, pdfOptions])
 
@@ -315,9 +515,13 @@ function NewAssignment() {
           e.preventDefault()
           saveNow()
           break
-        case "enter":
+        case "'":
           e.preventDefault()
           handleCompile()
+          break
+        case "enter":
+          e.preventDefault()
+          handleCompileAndDownload()
           break
         case "z":
           if (!isInput) {
@@ -340,7 +544,7 @@ function NewAssignment() {
 
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
-  }, [undo, redo, saveNow, handleCompile])
+  }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload])
 
   const findBlockRecursive = useCallback((blocks: Block[], id: string): Block | undefined => {
     for (const b of blocks) {
@@ -360,23 +564,37 @@ function NewAssignment() {
       const isGroup = block.type === "group"
       const isExpanded = isGroup && expandedGroups.has(block.id)
       const items: ReactNode[] = [
-        <SortableBlock
-          key={block.id}
-          block={block}
-          depth={depth}
-          isSelected={block.id === selectedId}
-          onSelect={() => setSelectedId(block.id)}
-          onRemove={() => removeBlock(block.id)}
-          isExpanded={isExpanded}
-          onToggleExpand={isGroup ? () => toggleExpand(block.id) : undefined}
-          showCheckbox={selectionMode && !isGroup}
-          isChecked={checkedBlocks.has(block.id)}
-          onToggleCheck={() => toggleCheck(block.id)}
-        />,
+        <div key={block.id}>
+          <SortableBlock
+            block={block}
+            depth={depth}
+            isSelected={block.id === selectedId}
+            onSelect={() => setSelectedId(block.id)}
+            onRemove={() => removeBlock(block.id)}
+            onRename={renameBlock}
+            isDragOver={block.id === dragOverGroupId}
+            isExpanded={isExpanded}
+            onToggleExpand={isGroup ? () => toggleExpand(block.id) : undefined}
+            showCheckbox={selectionMode && !isGroup}
+            isChecked={checkedBlocks.has(block.id)}
+            onToggleCheck={() => toggleCheck(block.id)}
+          />
+        </div>,
       ]
       if (isGroup && isExpanded) {
         const g = block.data as GroupBlockData
-        items.push(...renderBlockList(g.blocks || [], depth + 1))
+        const childBlocks = g.blocks || []
+        items.push(
+          <div key={`${block.id}-children`} className="space-y-2">
+            <SortableContext id={block.id} items={childBlocks.map((c) => c.id)} strategy={verticalListSortingStrategy}>
+              {childBlocks.map((child) => (
+                <div key={child.id}>
+                  {renderBlockList([child], depth + 1)}
+                </div>
+              ))}
+            </SortableContext>
+          </div>
+        )
       }
       return items
     })
@@ -391,83 +609,40 @@ function NewAssignment() {
   }
 
   return (
-    <div className="flex flex-col md:flex-row md:h-screen">
-      <aside className="hidden md:flex md:w-[320px] md:border-r md:flex-col">
-        <div className="p-4 border-b min-h-[68px] flex items-center gap-2">
-          <Button
-            variant={selectionMode ? "default" : "outline"}
-            size="xs"
-            onClick={() => {
-              setSelectionMode((prev) => !prev)
-              if (selectionMode) setCheckedBlocks(new Set())
-            }}
-          >
-            {selectionMode ? "Done" : "Select"}
-          </Button>
-          {selectionMode && checkedBlocks.size >= 2 && (
-            <Button variant="outline" size="xs" onClick={groupSelected}>
-              Group {checkedBlocks.size}
-            </Button>
-          )}
-          {selectionMode && checkedBlocks.size > 0 && (
-            <Button variant="ghost" size="xs" onClick={() => setCheckedBlocks(new Set())}>
-              Clear
-            </Button>
-          )}
-          <div className="mr-auto" />
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-3 space-y-2">
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-            <SortableContext items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
-              {renderBlockList(blocks)}
-            </SortableContext>
-          </DndContext>
-        </div>
-
-        <div className="p-3 border-t flex gap-2 flex-wrap">
-          {(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "mermaid", "chart", "group"] as const).map((type) => (
-            <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
-              <Plus data-icon="inline-start" />
-              {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "mermaid" ? "Mermaid" : type === "chart" ? "Chart" : type === "group" ? "Group" : type.charAt(0).toUpperCase() + type.slice(1)}
-            </Button>
-          ))}
-        </div>
-      </aside>
-
-      <main className="flex-1 flex flex-col">
-        <header className="p-4 border-b flex items-center justify-between gap-4 min-h-[68px]">
-          <div className="flex items-center gap-1 min-w-0 flex-1">
-            <Sheet>
-              <SheetTrigger render={<Button variant="outline" size="icon-sm" className="md:hidden" />}>
-                <List className="size-4" />
-              </SheetTrigger>
-              <SheetContent side="left" className="p-0 flex flex-col">
-                <SheetHeader className="p-4 border-b shrink-0">
-                  <SheetTitle>Blocks</SheetTitle>
-                  <SheetDescription>
-                    {blocks.length} block{blocks.length !== 1 ? "s" : ""} &middot; drag to reorder
-                  </SheetDescription>
-                </SheetHeader>
-                <div className="flex-1 overflow-y-auto p-3 space-y-2">
-                  <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-                    <SortableContext items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
-                      {renderBlockList(blocks)}
-                    </SortableContext>
-                  </DndContext>
-                </div>
-                <div className="p-3 border-t flex gap-2 flex-wrap shrink-0">
-                  {(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "mermaid", "chart", "group"] as const).map((type) => (
-                    <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
-                      <Plus data-icon="inline-start" />
-                      {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "mermaid" ? "Mermaid" : type === "chart" ? "Chart" : type === "group" ? "Group" : type.charAt(0).toUpperCase() + type.slice(1)}
-                    </Button>
-                  ))}
-                </div>
-              </SheetContent>
-            </Sheet>
+    <div className="flex flex-col md:h-screen">
+      <EditorMenubar
+        recentDrafts={recentDrafts}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        showBlockToolbar={showBlockToolbar}
+        showSourceTab={pdfOptions.showSourceTab ?? false}
+        pageNumbers={pdfOptions.pageNumbers ?? true}
+        header={pdfOptions.header ?? true}
+        footer={pdfOptions.footer ?? true}
+        syntaxHighlighting={pdfOptions.syntaxHighlighting ?? true}
+        compilePending={compile.isPending}
+        onNewDraft={createNewDraft}
+        onOpenDraft={switchDraft}
+        onSave={saveNow}
+        onUndo={undo}
+        onRedo={redo}
+        onCompile={handleCompile}
+        onDownload={handleCompileAndDownload}
+        onOpenVersionHistory={() => { setVersionHistoryOpen(true); loadVersions() }}
+        onShowBlockToolbarChange={setShowBlockToolbar}
+        onShowSourceTabChange={(show) => setPdfOptions((p) => ({ ...p, showSourceTab: show }))}
+        onPageNumbersChange={(show) => setPdfOptions((p) => ({ ...p, pageNumbers: show }))}
+        onHeaderChange={(show) => setPdfOptions((p) => ({ ...p, header: show }))}
+        onFooterChange={(show) => setPdfOptions((p) => ({ ...p, footer: show }))}
+        onSyntaxHighlightingChange={(show) => setPdfOptions((p) => ({ ...p, syntaxHighlighting: show }))}
+        onAddBlock={addBlock}
+      />
+      <div className="flex flex-col md:flex-row flex-1 min-h-0">
+        <aside className="hidden md:flex md:w-[320px] md:border-r md:flex-col">
+        <div className="p-4 border-b space-y-2">
+          <div className="flex items-center gap-2 min-w-0">
             <DropdownMenu>
-              <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0 -ml-1">
+              <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
                 <ChevronDown className="size-4 text-muted-foreground" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
@@ -486,32 +661,108 @@ function NewAssignment() {
             <Input
               value={title}
               onChange={(e) => setTitle(e.target.value.slice(0, 100))}
+              placeholder="Assignment title"
               className="text-lg font-semibold border-none bg-transparent h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
             />
           </div>
-          <div className="flex items-center gap-0.5 -ml-1">
-            <Tooltip>
-              <TooltipTrigger render={<Button variant="ghost" size="icon-sm" disabled={!canUndo} onClick={undo} />}>
-                <Undo2 className="size-4" />
-              </TooltipTrigger>
-              <TooltipContent side="bottom">Undo (Ctrl+Z)</TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger render={<Button variant="ghost" size="icon-sm" disabled={!canRedo} onClick={redo} />}>
-                <Redo2 className="size-4" />
-              </TooltipTrigger>
-              <TooltipContent side="bottom">Redo (Ctrl+Shift+Z)</TooltipContent>
-            </Tooltip>
+          <div className="flex items-center gap-2">
+            <Button
+              variant={selectionMode ? "default" : "outline"}
+              size="xs"
+              onClick={() => {
+                setSelectionMode((prev) => !prev)
+                if (selectionMode) setCheckedBlocks(new Set())
+              }}
+            >
+              {selectionMode ? "Done" : "Select"}
+            </Button>
+            {selectionMode && checkedBlocks.size >= 2 && (
+              <Button variant="outline" size="xs" onClick={groupSelected}>
+                Group {checkedBlocks.size}
+              </Button>
+            )}
+            {selectionMode && checkedBlocks.size > 0 && (
+              <Button variant="destructive" size="xs" onClick={deleteCheckedBlocks}>
+                Delete {checkedBlocks.size}
+              </Button>
+            )}
+            {selectionMode && checkedBlocks.size > 0 && (
+              <Button variant="ghost" size="xs" onClick={() => setCheckedBlocks(new Set())}>
+                Clear
+              </Button>
+            )}
           </div>
-          <Sheet onOpenChange={(open) => { if (open) loadVersions() }}>
-            <Tooltip>
-              <TooltipTrigger>
-                <SheetTrigger render={<Button variant="outline" size="icon-sm" />}>
-                  <History className="size-4" />
-                </SheetTrigger>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">Version History</TooltipContent>
-            </Tooltip>
+        </div>
+
+                        <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
+            <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
+              {renderBlockList(blocks)}
+            </SortableContext>
+            <DragOverlay>
+              {activeId ? (
+                <div className="w-[calc(320px-1.5rem)] shadow-2xl">
+                  <DragOverlayContent blockId={activeId} blocks={blocks} />
+                </div>
+              ) : null}
+            </DragOverlay>
+          </DndContext>
+        </div>
+
+        {showBlockToolbar && (
+          <div className="p-3 border-t flex gap-2 flex-wrap">
+            {(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "group"] as const).map((type) => (
+              <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
+                <Plus data-icon="inline-start" />
+                {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "group" ? "Group" : type.charAt(0).toUpperCase() + type.slice(1)}
+              </Button>
+            ))}
+          </div>
+        )}
+      </aside>
+
+      <main className="flex-1 flex flex-col">
+        <header className="p-4 border-b flex items-center justify-between gap-4 min-h-[68px]">
+          <div className="flex items-center gap-1 min-w-0 flex-1">
+            <Sheet>
+              <SheetTrigger render={<Button variant="outline" size="icon-sm" className="md:hidden" />}>
+                <List className="size-4" />
+              </SheetTrigger>
+              <SheetContent side="left" className="p-0 flex flex-col">
+                <SheetHeader className="p-4 border-b shrink-0">
+                  <SheetTitle>Blocks</SheetTitle>
+                  <SheetDescription>
+                    {blocks.length} block{blocks.length !== 1 ? "s" : ""} &middot; drag to reorder
+                  </SheetDescription>
+                </SheetHeader>
+                <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
+                  <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
+                    <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
+                      {renderBlockList(blocks)}
+                    </SortableContext>
+                    <DragOverlay>
+                      {activeId ? (
+                        <div className="w-[calc(320px-1.5rem)] shadow-2xl">
+                          <DragOverlayContent blockId={activeId} blocks={blocks} />
+                        </div>
+                      ) : null}
+                    </DragOverlay>
+                  </DndContext>
+                </div>
+                {showBlockToolbar && (
+                  <div className="p-3 border-t flex gap-2 flex-wrap shrink-0">
+                    {(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "group"] as const).map((type) => (
+                      <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
+                        <Plus data-icon="inline-start" />
+                        {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "group" ? "Group" : type.charAt(0).toUpperCase() + type.slice(1)}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </SheetContent>
+            </Sheet>
+          </div>
+          <Sheet open={versionHistoryOpen} onOpenChange={(open) => { setVersionHistoryOpen(open); if (open) loadVersions() }}>
             <SheetContent side="right" className="w-80 p-0">
               <SheetHeader className="p-4 border-b">
                 <SheetTitle>Version History</SheetTitle>
@@ -544,25 +795,7 @@ function NewAssignment() {
               </div>
             </SheetContent>
           </Sheet>
-          <div className="flex items-center gap-2">
-            <Tooltip>
-              <TooltipTrigger>
-                <Button size="sm" onClick={handleCompile} disabled={compile.isPending} className="font-medium">
-                  {compile.isPending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{compile.isPending ? "Compiling..." : "Compile (Ctrl+Enter)"}</TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger>
-                <Button variant="outline" size="sm" onClick={handleCompileAndDownload} disabled={compile.isPending}>
-                  <Download className="size-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{compile.isPending ? "Compiling..." : "Download PDF"}</TooltipContent>
-            </Tooltip>
-            <Separator orientation="vertical" className="md:hidden h-6" />
-            <Sheet>
+          <Sheet>
               <SheetTrigger render={<Button variant="outline" size="icon-sm" className="md:hidden" />}>
                 <FileText className="size-4" />
               </SheetTrigger>
@@ -571,7 +804,7 @@ function NewAssignment() {
                   <SheetHeader className="p-4 border-b shrink-0 flex flex-row items-center justify-between gap-4">
                     <TabsList variant="line" className="h-8">
                       <TabsTrigger value="pdf">PDF Preview</TabsTrigger>
-                      <TabsTrigger value="source">Typst Source</TabsTrigger>
+                      {pdfOptions.showSourceTab && <TabsTrigger value="source">Typst Source</TabsTrigger>}
                     </TabsList>
                   </SheetHeader>
                   <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none">
@@ -582,13 +815,14 @@ function NewAssignment() {
                       onCompile={handleCompile}
                     />
                   </TabsContent>
-                  <TabsContent value="source" className="flex-1 flex flex-col min-h-0 outline-none overflow-hidden">
-                    <SourceView source={currentSourceCode} title={title} />
-                  </TabsContent>
+                  {pdfOptions.showSourceTab && (
+                    <TabsContent value="source" className="flex-1 flex flex-col min-h-0 outline-none overflow-hidden">
+                      <SourceView source={currentSourceCode} title={title} />
+                    </TabsContent>
+                  )}
                 </Tabs>
               </SheetContent>
             </Sheet>
-          </div>
         </header>
 
         <div className="flex-1 overflow-y-auto p-4 md:p-6">
@@ -608,7 +842,7 @@ function NewAssignment() {
                   </Button>
                 </div>
               )}
-              <BlockEditor block={selected} onUpdate={updateBlock} enforceMandatory={pdfOptions.enforceMandatory} />
+              <BlockEditor block={selected} onUpdate={updateBlock} onNameChange={renameBlock} enforceMandatory={pdfOptions.enforceMandatory} />
             </div>
           ) : (
             <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
@@ -622,9 +856,9 @@ function NewAssignment() {
         <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0">
           <div className="px-4 border-b min-h-[68px] flex items-center justify-between shrink-0 gap-2">
             <TabsList variant="line" className="h-8">
-              <TabsTrigger value="pdf">PDF Preview</TabsTrigger>
-              <TabsTrigger value="source">Typst Source</TabsTrigger>
-            </TabsList>
+                        <TabsTrigger value="pdf">PDF Preview</TabsTrigger>
+                        {pdfOptions.showSourceTab && <TabsTrigger value="source">Typst Source</TabsTrigger>}
+                      </TabsList>
             <div className="flex items-center gap-1">
               <AgentChat
                 blocks={blocks}
@@ -692,11 +926,32 @@ function NewAssignment() {
                         <span
                           className={cn(
                             "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
-                            pdfOptions.enforceMandatory ? "translate-x-4" : "translate-x-0"
+                          pdfOptions.enforceMandatory ? "translate-x-4" : "translate-x-0"
                           )}
                         />
                       </button>
                     </div>
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="show-source">Typst Source Tab</Label>
+                      <button
+                        id="show-source"
+                        role="switch"
+                        aria-checked={pdfOptions.showSourceTab}
+                        onClick={() => setPdfOptions((p) => ({ ...p, showSourceTab: !p.showSourceTab }))}
+                        className={cn(
+                          "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                          pdfOptions.showSourceTab ? "bg-primary" : "bg-input"
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                            pdfOptions.showSourceTab ? "translate-x-4" : "translate-x-0"
+                          )}
+                        />
+                      </button>
+                    </div>
+                    <Separator />
                     <div className="flex items-center justify-between">
                       <Label htmlFor="page-numbers">Page Numbers</Label>
                       <button
@@ -777,8 +1032,9 @@ function NewAssignment() {
                         />
                       </button>
                     </div>
+                    <Separator />
                     <div className="flex items-center justify-between">
-                      <Label htmlFor="figure-labels">Figure Labels</Label>
+                      <Label htmlFor="figure-labels">Figure Prefix</Label>
                       <button
                         id="figure-labels"
                         role="switch"
@@ -799,7 +1055,7 @@ function NewAssignment() {
                     </div>
                     {pdfOptions.figureLabels && (
                       <div className="flex items-center justify-between">
-                        <Label htmlFor="figure-prefix">Figure Prefix</Label>
+                        <Label htmlFor="figure-prefix">Prefix</Label>
                         <Input
                           id="figure-prefix"
                           value={pdfOptions.figureLabelPrefix}
@@ -809,7 +1065,7 @@ function NewAssignment() {
                       </div>
                     )}
                     <div className="flex items-center justify-between">
-                      <Label htmlFor="table-labels">Table Labels</Label>
+                      <Label htmlFor="table-labels">Table Prefix</Label>
                       <button
                         id="table-labels"
                         role="switch"
@@ -830,7 +1086,7 @@ function NewAssignment() {
                     </div>
                     {pdfOptions.tableLabels && (
                       <div className="flex items-center justify-between">
-                        <Label htmlFor="table-prefix">Table Prefix</Label>
+                        <Label htmlFor="table-prefix">Prefix</Label>
                         <Input
                           id="table-prefix"
                           value={pdfOptions.tableLabelPrefix}
@@ -840,7 +1096,7 @@ function NewAssignment() {
                       </div>
                     )}
                     <div className="flex items-center justify-between">
-                      <Label htmlFor="code-labels">Code Labels</Label>
+                      <Label htmlFor="code-labels">Code Prefix</Label>
                       <button
                         id="code-labels"
                         role="switch"
@@ -861,7 +1117,7 @@ function NewAssignment() {
                     </div>
                     {pdfOptions.codeLabels && (
                       <div className="flex items-center justify-between">
-                        <Label htmlFor="code-prefix">Listing Prefix</Label>
+                        <Label htmlFor="code-prefix">Prefix</Label>
                         <Input
                           id="code-prefix"
                           value={pdfOptions.codeLabelPrefix}
@@ -872,7 +1128,7 @@ function NewAssignment() {
                     )}
                     <Separator />
                     <div className="flex items-center justify-between">
-                      <Label htmlFor="page-start">Start Page #</Label>
+                      <Label htmlFor="page-start">Start Page</Label>
                       <Input
                         id="page-start"
                         type="number"
@@ -885,51 +1141,27 @@ function NewAssignment() {
                         className="w-20 text-right"
                       />
                     </div>
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="page-offset">Page Offset</Label>
+                      <Input
+                        id="page-offset"
+                        type="number"
+                        min={0}
+                        value={pdfOptions.pageNumberOffset}
+                        onChange={(e) => {
+                          const v = parseInt(e.target.value)
+                          setPdfOptions((p) => ({ ...p, pageNumberOffset: isNaN(v) || v < 0 ? 0 : v }))
+                        }}
+                        className="w-20 text-right"
+                      />
+                    </div>
                     <Separator />
                     <div className="flex flex-col gap-2">
                       <Label>Accent Color</Label>
-                      <div className="flex gap-2 items-center">
-                        <Input
-                          type="color"
-                          value={pdfOptions.accentColor || "#000000"}
-                          onChange={(e) => setPdfOptions((p) => ({ ...p, accentColor: e.target.value }))}
-                          className="w-8 h-8 p-0 border rounded cursor-pointer shrink-0"
-                        />
-                        <Input
-                          type="text"
-                          placeholder="Default (#000000)"
-                          value={pdfOptions.accentColor || ""}
-                          onChange={(e) => {
-                            const val = e.target.value
-                            if (val && !/^#[0-9a-fA-F]{0,6}$/.test(val)) return
-                            setPdfOptions((p) => ({ ...p, accentColor: val }))
-                          }}
-                          className="h-8 text-xs font-mono"
-                        />
-                      </div>
-                      <div className="flex gap-1.5 mt-1">
-                        {[
-                          { label: "Default", color: "" },
-                          { label: "Indigo", color: "#4f46e5" },
-                          { label: "Emerald", color: "#10b981" },
-                          { label: "Amber", color: "#f59e0b" },
-                          { label: "Rose", color: "#f43f5e" },
-                          { label: "Violet", color: "#8b5cf6" },
-                        ].map((item) => (
-                          <button
-                            key={item.label}
-                            type="button"
-                            onClick={() => setPdfOptions((p) => ({ ...p, accentColor: item.color }))}
-                            className={cn(
-                              "w-5 h-5 rounded-full border transition-transform hover:scale-110",
-                              item.color === "" ? "bg-black border-foreground/30" : "",
-                              pdfOptions.accentColor === item.color ? "ring-2 ring-primary ring-offset-1" : ""
-                            )}
-                            style={item.color ? { backgroundColor: item.color } : undefined}
-                            title={item.label}
-                          />
-                        ))}
-                      </div>
+                      <ColorPicker
+                        value={pdfOptions.accentColor || ""}
+                        onChange={(v) => setPdfOptions((p) => ({ ...p, accentColor: v }))}
+                      />
                     </div>
                     <div className="flex items-center justify-between">
                       <Label htmlFor="page-margin">Page Margins</Label>
@@ -980,12 +1212,15 @@ function NewAssignment() {
               onCompile={handleCompile}
             />
           </TabsContent>
-          <TabsContent value="source" className="flex-1 flex flex-col min-h-0 outline-none overflow-hidden">
-            <SourceView source={currentSourceCode} title={title} />
-          </TabsContent>
+          {pdfOptions.showSourceTab && (
+            <TabsContent value="source" className="flex-1 flex flex-col min-h-0 outline-none overflow-hidden">
+              <SourceView source={currentSourceCode} title={title} />
+            </TabsContent>
+          )}
         </Tabs>
       </aside>
 
+      </div>
     </div>
   )
 }
