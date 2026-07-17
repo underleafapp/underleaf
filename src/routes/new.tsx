@@ -232,17 +232,6 @@ function NewAssignment() {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n") {
-        e.preventDefault()
-        createNewDraft()
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown)
-    return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [createNewDraft])
-
   const handleDragOverBlocks = useCallback((e: React.DragEvent) => {
     if (e.dataTransfer.types.includes("Files")) {
       e.preventDefault()
@@ -638,62 +627,60 @@ function NewAssignment() {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const isInput = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || ((e.target as HTMLElement).isContentEditable ?? false)
-
       const meta = e.metaKey || e.ctrlKey
-      if (!meta) return
+
+      if (meta) {
+        switch (e.key.toLowerCase()) {
+          case "s":
+            e.preventDefault()
+            saveNow()
+            break
+          case "enter":
+            if (e.shiftKey) {
+              e.preventDefault()
+              handleCompileAndDownload()
+            } else {
+              e.preventDefault()
+              handleCompile()
+            }
+            break
+          case "z":
+            if (!isInput) {
+              e.preventDefault()
+              if (e.shiftKey) { redo() } else { undo() }
+            }
+            break
+          case "y":
+            if (!isInput) { e.preventDefault(); redo() }
+            break
+        }
+        return
+      }
+
+      if (isInput) return
 
       switch (e.key.toLowerCase()) {
+        case "n":
+          createNewDraft()
+          break
         case "b":
-          if (!isInput) { e.preventDefault(); toggleLeftSidebar() }
+          toggleLeftSidebar()
           break
         case "j":
-          if (!isInput) { e.preventDefault(); toggleRightSidebar() }
+          toggleRightSidebar()
           break
         case "h":
-          e.preventDefault()
           handleOpenVersionHistory()
           break
         case "?":
-          if (e.shiftKey) { e.preventDefault(); window.open("/help", "_self") }
-          break
-      }
-
-      switch (e.key.toLowerCase()) {
-        case "s":
-          e.preventDefault()
-          saveNow()
-          break
-        case "enter":
-          if (e.shiftKey) {
-            e.preventDefault()
-            handleCompileAndDownload()
-          } else {
-            e.preventDefault()
-            handleCompile()
-          }
-          break
-        case "z":
-          if (!isInput) {
-            e.preventDefault()
-            if (e.shiftKey) {
-              redo()
-            } else {
-              undo()
-            }
-          }
-          break
-        case "y":
-          if (!isInput) {
-            e.preventDefault()
-            redo()
-          }
+          window.open("/help", "_self")
           break
       }
     }
 
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
-  }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, toggleLeftSidebar, toggleRightSidebar, handleOpenVersionHistory])
+  }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, toggleLeftSidebar, toggleRightSidebar, handleOpenVersionHistory, createNewDraft])
 
   const handleOpenFile = useCallback(async () => {
     const path = await desktopOpenFile()
@@ -968,7 +955,7 @@ function NewAssignment() {
               value={title}
               onChange={(e) => setTitle(e.target.value.slice(0, 100))}
               placeholder="Assignment title"
-              className="text-lg font-semibold border-none bg-input/30 h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
+              className="text-lg font-semibold border-none bg-input/30 dark:bg-background/70 h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
             />
             {!selectionMode && (
               <DropdownMenu>
@@ -1483,7 +1470,7 @@ function NewAssignment() {
                     value={title}
                     onChange={(e) => setTitle(e.target.value.slice(0, 100))}
                     placeholder="Assignment title"
-              className="text-lg font-semibold border-none bg-input/30 h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
+              className="text-lg font-semibold border-none bg-input/30 dark:bg-background/70 h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
                   />
                   {!selectionMode && (
                     <DropdownMenu>
