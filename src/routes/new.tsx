@@ -1021,12 +1021,12 @@ function NewAssignment() {
         style={{ width: rightSidebarOpen ? rightSidebarWidth : 0 }}
       >
         <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0">
-          <div className="px-4 border-b min-h-[68px] flex items-center justify-between shrink-0 gap-2">
-            <TabsList variant="line" className="h-8">
-              <TabsTrigger value="pdf">PDF Preview</TabsTrigger>
-              {pdfOptions.showSourceTab && <TabsTrigger value="source">Typst Source</TabsTrigger>}
+          <div className="flex items-center gap-2 px-2 border-b shrink-0 min-h-[32px]">
+            <TabsList variant="line" className="h-6 gap-1">
+              <TabsTrigger value="pdf" className="text-[11px] px-1.5 h-5">PDF</TabsTrigger>
+              {pdfOptions.showSourceTab && <TabsTrigger value="source" className="text-[11px] px-1.5 h-5">Source</TabsTrigger>}
             </TabsList>
-            <div className="flex items-center gap-1">
+            <div className="ml-auto flex items-center gap-0.5">
               <AgentChat
                 blocks={blocks}
                 title={title}
