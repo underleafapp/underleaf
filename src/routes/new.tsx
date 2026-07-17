@@ -25,6 +25,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { ColorPicker } from "@/components/ui/color-picker"
 import { EditorMenubar } from "@/components/editor-menubar"
+import { MacosToolbar } from "@/components/macos-toolbar"
 
 import {
   Sheet,
@@ -808,42 +809,59 @@ function NewAssignment() {
   }
 
   return (
-    <div className="flex flex-col md:h-screen">
-      <EditorMenubar
-        recentDrafts={recentDrafts}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        showBlockToolbar={showBlockToolbar}
-        showSourceTab={pdfOptions.showSourceTab ?? false}
-        pageNumbers={pdfOptions.pageNumbers ?? true}
-        header={pdfOptions.header ?? true}
-        footer={pdfOptions.footer ?? true}
-        syntaxHighlighting={pdfOptions.syntaxHighlighting ?? true}
-        compilePending={compile.isPending}
-        onNewDraft={createNewDraft}
-        onOpenDraft={switchDraft}
-        onSave={saveNow}
-        onUndo={undo}
-        onRedo={redo}
-        onCompile={handleCompile}
-        onDownload={handleCompileAndDownload}
-        onOpenVersionHistory={handleOpenVersionHistory}
-        onShowBlockToolbarChange={setShowBlockToolbar}
-        onShowSourceTabChange={(show) => setPdfOptions((p) => ({ ...p, showSourceTab: show }))}
-        onPageNumbersChange={(show) => setPdfOptions((p) => ({ ...p, pageNumbers: show }))}
-        onHeaderChange={(show) => setPdfOptions((p) => ({ ...p, header: show }))}
-        onFooterChange={(show) => setPdfOptions((p) => ({ ...p, footer: show }))}
-        onSyntaxHighlightingChange={(show) => setPdfOptions((p) => ({ ...p, syntaxHighlighting: show }))}
-        onAddBlock={addBlock}
-        leftSidebarOpen={leftSidebarOpen}
-        rightSidebarOpen={rightSidebarOpen}
-        onToggleLeftSidebar={toggleLeftSidebar}
-        onToggleRightSidebar={toggleRightSidebar}
-        quickActions={[
-          { id: "ai-chat", icon: <Sparkles className="size-4" />, label: "AI Assistant", onClick: () => setAgentChatOpen((o) => !o), isActive: agentChatOpen },
-          { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
-        ]}
-      />
+    <div className={cn("flex flex-col md:h-screen", isTauriEnv() && "pt-0")}>
+      {!isTauriEnv() && (
+        <EditorMenubar
+          recentDrafts={recentDrafts}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          showBlockToolbar={showBlockToolbar}
+          showSourceTab={pdfOptions.showSourceTab ?? false}
+          pageNumbers={pdfOptions.pageNumbers ?? true}
+          header={pdfOptions.header ?? true}
+          footer={pdfOptions.footer ?? true}
+          syntaxHighlighting={pdfOptions.syntaxHighlighting ?? true}
+          compilePending={compile.isPending}
+          onNewDraft={createNewDraft}
+          onOpenDraft={switchDraft}
+          onSave={saveNow}
+          onUndo={undo}
+          onRedo={redo}
+          onCompile={handleCompile}
+          onDownload={handleCompileAndDownload}
+          onOpenVersionHistory={handleOpenVersionHistory}
+          onShowBlockToolbarChange={setShowBlockToolbar}
+          onShowSourceTabChange={(show) => setPdfOptions((p) => ({ ...p, showSourceTab: show }))}
+          onPageNumbersChange={(show) => setPdfOptions((p) => ({ ...p, pageNumbers: show }))}
+          onHeaderChange={(show) => setPdfOptions((p) => ({ ...p, header: show }))}
+          onFooterChange={(show) => setPdfOptions((p) => ({ ...p, footer: show }))}
+          onSyntaxHighlightingChange={(show) => setPdfOptions((p) => ({ ...p, syntaxHighlighting: show }))}
+          onAddBlock={addBlock}
+          leftSidebarOpen={leftSidebarOpen}
+          rightSidebarOpen={rightSidebarOpen}
+          onToggleLeftSidebar={toggleLeftSidebar}
+          onToggleRightSidebar={toggleRightSidebar}
+          quickActions={[
+            { id: "ai-chat", icon: <Sparkles className="size-4" />, label: "AI Assistant", onClick: () => setAgentChatOpen((o) => !o), isActive: agentChatOpen },
+            { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
+          ]}
+        />
+      )}
+      {isTauriEnv() && (
+        <MacosToolbar
+          canUndo={canUndo}
+          canRedo={canRedo}
+          compilePending={compile.isPending}
+          onUndo={undo}
+          onRedo={redo}
+          onCompile={handleCompile}
+          onDownload={handleCompileAndDownload}
+          onOpenVersionHistory={handleOpenVersionHistory}
+          quickActions={[
+            { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
+          ]}
+        />
+      )}
       <div className="flex flex-1 min-h-0 relative">
         <div
           className="relative hidden md:flex flex-col shrink-0 overflow-hidden"

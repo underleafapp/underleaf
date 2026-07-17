@@ -1,0 +1,113 @@
+import { type ReactNode } from "react"
+import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { ModeToggle } from "@/components/mode-toggle"
+import { History, Loader2, Play, Download, Undo2, Redo2 } from "lucide-react"
+
+interface MacosToolbarProps {
+  canUndo: boolean
+  canRedo: boolean
+  compilePending: boolean
+  onUndo: () => void
+  onRedo: () => void
+  onCompile: () => void
+  onDownload: () => void
+  onOpenVersionHistory: () => void
+  quickActions?: { id: string; icon: ReactNode; activeIcon?: ReactNode; label: string; onClick: () => void; disabled?: boolean; isActive?: boolean }[]
+}
+
+export function MacosToolbar({
+  canUndo,
+  canRedo,
+  compilePending,
+  onUndo,
+  onRedo,
+  onCompile,
+  onDownload,
+  onOpenVersionHistory,
+  quickActions = [],
+}: MacosToolbarProps) {
+  return (
+    <div
+      data-tauri-drag-region
+      className="flex h-10 items-center gap-1 pl-[80px] pr-3 border-b border-border shrink-0 bg-background/80 backdrop-blur-xl"
+    >
+      <div className="flex items-center gap-0.5">
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button variant="ghost" size="icon-sm" onClick={onUndo} disabled={!canUndo}>
+                <Undo2 className="size-4" />
+              </Button>
+            }
+          />
+          <TooltipContent side="bottom">Undo</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button variant="ghost" size="icon-sm" onClick={onRedo} disabled={!canRedo}>
+                <Redo2 className="size-4" />
+              </Button>
+            }
+          />
+          <TooltipContent side="bottom">Redo</TooltipContent>
+        </Tooltip>
+      </div>
+
+      <div className="flex-1" />
+
+      <div className="flex items-center gap-0.5">
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button variant="ghost" size="icon-sm" onClick={onOpenVersionHistory}>
+                <History className="size-4" />
+              </Button>
+            }
+          />
+          <TooltipContent side="bottom">Version History (⌘H)</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button variant="ghost" size="icon-sm" onClick={onCompile} disabled={compilePending}>
+                {compilePending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
+              </Button>
+            }
+          />
+          <TooltipContent side="bottom">{compilePending ? "Compiling…" : "Compile PDF (⌘⏎)"}</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button variant="ghost" size="icon-sm" onClick={onDownload} disabled={compilePending}>
+                <Download className="size-4" />
+              </Button>
+            }
+          />
+          <TooltipContent side="bottom">{compilePending ? "Compiling…" : "Download PDF (⌘⇧⏎)"}</TooltipContent>
+        </Tooltip>
+        <ModeToggle />
+        {quickActions.map((action) => (
+          <Tooltip key={action.id}>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={action.onClick}
+                  disabled={action.disabled}
+                  className={action.isActive ? "bg-accent" : undefined}
+                >
+                  {action.isActive && action.activeIcon ? action.activeIcon : action.icon}
+                </Button>
+              }
+            />
+            <TooltipContent side="bottom">{action.label}</TooltipContent>
+          </Tooltip>
+        ))}
+      </div>
+    </div>
+  )
+}

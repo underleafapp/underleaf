@@ -296,8 +296,9 @@ export function useDraft(requestedDraftId?: string) {
     setDraftId(crypto.randomUUID())
     setTitle("Untitled Assignment")
     setTemplate(tid)
-    setBlocks(createDefaultBlocks(tid))
-    setSelectedId(null)
+    const defaultBlocks = createDefaultBlocks(tid)
+    setBlocks(defaultBlocks)
+    setSelectedId(defaultBlocks[0]?.id ?? null)
     setPdfOptions(defaultPdfOptions)
     if (!isTauriEnv()) {
       const storage = getStorage()
