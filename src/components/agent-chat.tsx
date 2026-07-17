@@ -1,0 +1,606 @@
+import { useState, useRef, useCallback, useEffect } from "react"
+import { Bot, Loader2, X, Sparkles, Plus, CheckSquare, SquarePen, Trash2, ArrowUpDown, FileText, ChevronDown } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
+import type { Block } from "@/types/block"
+import type { PdfOptions } from "@/lib/api"
+import { ChatMessage } from "@/components/chat-message"
+import { ChatInput } from "@/components/chat-input"
+import { ChatQuestion } from "@/components/chat-question"
+import { toast } from "sonner"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  MessageScrollerProvider,
+  MessageScroller,
+  MessageScrollerViewport,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerButton,
+} from "@/components/ui/message-scroller"
+import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker"
+import { ShimmeringText } from "@/components/shimmering-text"
+
+type ToolCallName = "setBlocks" | "addBlock" | "updateBlock" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate"
+
+interface ChatEntry {
+  id: string
+  type: "message" | "tool_call" | "marker"
+  role?: "user" | "assistant"
+  content?: string
+  toolName?: ToolCallName
+  toolLabel?: string
+  isStreaming?: boolean
+}
+
+const toolIcons: Record<ToolCallName, typeof CheckSquare> = {
+  setBlocks: CheckSquare,
+  addBlock: SquarePen,
+  updateBlock: SquarePen,
+  removeBlock: Trash2,
+  reorderBlocks: ArrowUpDown,
+  setTitle: FileText,
+  setPdfOption: FileText,
+  selectTemplate: FileText,
+}
+
+const toolLabels: Record<ToolCallName, string> = {
+  setBlocks: "Filled blocks",
+  addBlock: "Added block",
+  updateBlock: "Updated block",
+  removeBlock: "Removed block",
+  reorderBlocks: "Reordered blocks",
+  setTitle: "Set title",
+  setPdfOption: "Set PDF option",
+  selectTemplate: "Selected template",
+}
+
+function ThinkingIndicator() {
+  return (
+    <div className="flex justify-center my-2">
+      <div className="flex px-4 py-2 text-xs font-medium relative overflow-hidden rounded-md max-w-fit border bg-muted/30">
+        <ShimmeringText text="Thinking..." className="[--color:var(--muted-foreground)] [--shimmering-color:var(--primary)]" />
+      </div>
+    </div>
+  )
+}
+
+interface AgentChatProps {
+  blocks: Block[]
+  title: string
+  pdfOptions: PdfOptions
+  onBlocksChange: (blocks: Block[]) => void
+  onTitleChange: (title: string) => void
+  onPdfOptionsChange: (options: PdfOptions) => void
+  template?: string
+  onTemplateChange?: (template: string) => void
+}
+
+export function AgentChat({
+  blocks,
+  title,
+  pdfOptions,
+  onBlocksChange,
+  onTitleChange,
+  onPdfOptionsChange,
+  template: _template,
+  onTemplateChange: _onTemplateChange,
+}: AgentChatProps) {
+  const [isOpen, setIsOpen] = useState(false)
+  const [entries, setEntries] = useState<ChatEntry[]>([])
+  const [status, setStatus] = useState<"idle" | "thinking" | "waiting">("idle")
+  const [sessionId, setSessionId] = useState<string | null>(null)
+  const [currentQuestion, setCurrentQuestion] = useState<string | null>(null)
+  const [historySessions, setHistorySessions] = useState<{id: string, title: string}[]>([])
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false)
+
+  const loadHistory = useCallback(async () => {
+    setIsLoadingHistory(true)
+    try {
+      const res = await fetch("/api/sessions")
+      if (res.ok) {
+        setHistorySessions(await res.json())
+      }
+    } catch {
+      toast.error("Failed to load chat history")
+    }
+    setIsLoadingHistory(false)
+  }, [])
+
+  useEffect(() => {
+    if (isOpen) {
+      loadHistory()
+    }
+  }, [isOpen, loadHistory])
+
+  const loadSession = useCallback(async (id: string) => {
+    if (abortRef.current) {
+      abortRef.current.abort()
+    }
+    setEntries([])
+    setSessionId(id)
+    setStatus("idle")
+    setCurrentQuestion(null)
+    entryIdCounter.current = 0
+    try {
+      const res = await fetch(`/api/sessions/${id}`)
+      if (res.ok) {
+        const data = await res.json()
+        const newEntries: ChatEntry[] = []
+        for (const msg of data.messages || []) {
+          if (msg.role === "user") {
+            newEntries.push({ id: `e-${entryIdCounter.current++}`, type: "message", role: "user", content: msg.content })
+          } else if (msg.role === "assistant") {
+            if (typeof msg.content === "string" && msg.content) {
+              newEntries.push({ id: `e-${entryIdCounter.current++}`, type: "message", role: "assistant", content: msg.content })
+            } else if (Array.isArray(msg.content)) {
+              for (const part of msg.content) {
+                if (part.type === "text") {
+                  newEntries.push({ id: `e-${entryIdCounter.current++}`, type: "message", role: "assistant", content: part.text })
+                } else if (part.type === "tool-call") {
+                   newEntries.push({ 
+                     id: `e-${entryIdCounter.current++}`, 
+                     type: "tool_call", 
+                     toolName: part.toolName as ToolCallName, 
+                     toolLabel: toolLabels[part.toolName as ToolCallName] || part.toolName 
+                   })
+                }
+              }
+            }
+          }
+        }
+        setEntries(newEntries)
+        if (data.status === "waiting") {
+          setStatus("waiting")
+        }
+      }
+    } catch {}
+  }, [])
+
+  const abortRef = useRef<AbortController | null>(null)
+  const generationRef = useRef(0)
+  const entryIdCounter = useRef(0)
+  const newChat = useCallback(() => {
+    if (abortRef.current) {
+      abortRef.current.abort()
+    }
+    setEntries([])
+    setSessionId(null)
+    setStatus("idle")
+    setCurrentQuestion(null)
+    entryIdCounter.current = 0
+  }, [])
+
+  const sendMessage = useCallback(
+    async (text: string) => {
+      if (!text.trim()) return
+
+      const gen = ++generationRef.current
+
+      if (abortRef.current) {
+        abortRef.current.abort()
+      }
+
+      const userEntry: ChatEntry = {
+        id: `e-${entryIdCounter.current++}`,
+        type: "message",
+        role: "user",
+        content: text,
+      }
+      setEntries((prev) => [...prev, userEntry])
+      setStatus("thinking")
+      setCurrentQuestion(null)
+
+      const controller = new AbortController()
+      abortRef.current = controller
+
+      try {
+        const response = await fetch("/api/agent", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionId,
+            message: text,
+            blocks,
+            title,
+            pdfOptions,
+          }),
+          signal: controller.signal,
+        })
+
+        if (!response.ok) {
+          const errBody = await response.json().catch(() => ({}))
+          throw new Error(
+            (errBody as Record<string, unknown>).error as string ||
+              `API error: ${response.status}`,
+          )
+        }
+
+        const reader = response.body!.getReader()
+        const decoder = new TextDecoder()
+        let buffer = ""
+
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+
+          buffer += decoder.decode(value, { stream: true })
+          const lines = buffer.split("\n")
+          buffer = lines.pop() || ""
+
+          for (const line of lines) {
+            if (!line.startsWith("data: ")) continue
+            let data: Record<string, unknown>
+            try {
+              data = JSON.parse(line.slice(6))
+            } catch {
+              continue
+            }
+
+            switch (data.type) {
+              case "text": {
+                const content = data.content as string
+                setEntries((prev) => {
+                  const last = prev[prev.length - 1]
+                  if (last?.type === "message" && last.role === "assistant") {
+                    const updated = [...prev]
+                    updated[updated.length - 1] = {
+                      ...last,
+                      content: last.content + content,
+                      isStreaming: true,
+                    }
+                    return updated
+                  }
+                  return [
+                    ...prev,
+                    {
+                      id: `e-${entryIdCounter.current++}`,
+                      type: "message",
+                      role: "assistant",
+                      content,
+                      isStreaming: true,
+                    },
+                  ]
+                })
+                break
+              }
+              case "tool_call": {
+                const name = data.name as string
+                if (name === "askUser" || name === "complete") break
+                setEntries((prev) => {
+                  const updated = [...prev]
+                  const last = updated[updated.length - 1]
+                  if (last?.type === "message" && last.isStreaming) {
+                    updated[updated.length - 1] = { ...last, isStreaming: false }
+                  }
+                  return [
+                    ...updated,
+                    {
+                      id: `e-${entryIdCounter.current++}`,
+                      type: "tool_call",
+                      toolName: name as ToolCallName,
+                      toolLabel: toolLabels[name as ToolCallName] || name,
+                    },
+                  ]
+                })
+                break
+              }
+              case "state_update":
+                if (data.blocks) onBlocksChange(data.blocks as Block[])
+                if (data.title) onTitleChange(data.title as string)
+                if (data.pdfOptions) {
+                  onPdfOptionsChange(data.pdfOptions as PdfOptions)
+                }
+                break
+              case "question": {
+                const q = data.question as string
+                setCurrentQuestion(q)
+                setSessionId(data.sessionId as string)
+                setStatus("waiting")
+                setEntries((prev) => {
+                  const updated = [...prev]
+                  const last = updated[updated.length - 1]
+                  if (last?.type === "message" && last.role === "assistant") {
+                    updated[updated.length - 1] = {
+                      ...last,
+                      content: last.content ? (last.content.endsWith(q) ? last.content : last.content + "\n\n" + q) : q,
+                      isStreaming: false,
+                    }
+                    return updated
+                  }
+                  return [
+                    ...updated,
+                    {
+                      id: `e-${entryIdCounter.current++}`,
+                      type: "message",
+                      role: "assistant",
+                      content: q,
+                    },
+                  ]
+                })
+                break
+              }
+              case "complete":
+                setStatus("idle")
+                setEntries((prev) => {
+                  const updated = [...prev]
+                  const last = updated[updated.length - 1]
+                  if (last?.type === "message" && last.isStreaming) {
+                    updated[updated.length - 1] = { ...last, isStreaming: false }
+                  }
+                  return updated
+                })
+                if (data.sessionId) setSessionId(data.sessionId as string)
+                if (data.blocks) onBlocksChange(data.blocks as Block[])
+                if (data.title) onTitleChange(data.title as string)
+                if (data.pdfOptions) {
+                  onPdfOptionsChange(data.pdfOptions as PdfOptions)
+                }
+                if (data.message) {
+                  const msg = data.message as string
+                  if (msg !== "Assignment ready!") {
+                    setEntries((prev) => [
+                      ...prev,
+                      {
+                        id: `e-${entryIdCounter.current++}`,
+                        type: "message",
+                        role: "assistant",
+                        content: msg,
+                      },
+                    ])
+                  }
+                }
+                break
+              case "error":
+                setEntries((prev) => [
+                  ...prev,
+                  {
+                    id: `e-${entryIdCounter.current++}`,
+                    type: "message",
+                    role: "assistant",
+                    content: `Error: ${data.message as string}`,
+                  },
+                ])
+                setStatus("idle")
+                break
+            }
+          }
+        }
+      } catch (err: unknown) {
+        if (
+          err instanceof Error &&
+          err.name !== "AbortError" &&
+          gen === generationRef.current
+        ) {
+          if (!navigator.onLine) {
+            toast.error("You are offline. Please check your internet connection.")
+            setEntries((prev) => [
+              ...prev,
+              {
+                id: `e-${entryIdCounter.current++}`,
+                type: "message",
+                role: "assistant",
+                content: "You appear to be offline. Please check your internet connection and try again.",
+              },
+            ])
+          } else if (err.message.includes("429") || err.message.includes("Rate limit")) {
+            toast.error("Too many requests. Please wait a moment before sending another message.")
+            setEntries((prev) => [
+              ...prev,
+              {
+                id: `e-${entryIdCounter.current++}`,
+                type: "message",
+                role: "assistant",
+                content: "I'm receiving too many requests right now. Please wait a moment and try again.",
+              },
+            ])
+          } else {
+            setEntries((prev) => [
+              ...prev,
+              {
+                id: `e-${entryIdCounter.current++}`,
+                type: "message",
+                role: "assistant",
+                content: `Connection error: ${err.message}`,
+              },
+            ])
+          }
+        }
+      } finally {
+        if (gen === generationRef.current) {
+          setStatus((s) => (s === "thinking" ? "idle" : s))
+          setEntries((prev) => {
+            const updated = [...prev]
+            const last = updated[updated.length - 1]
+            if (last?.type === "message" && last.isStreaming) {
+              updated[updated.length - 1] = { ...last, isStreaming: false }
+            }
+            return updated
+          })
+        }
+      }
+    },
+    [
+      sessionId,
+      blocks,
+      title,
+      pdfOptions,
+      onBlocksChange,
+      onTitleChange,
+      onPdfOptionsChange,
+    ],
+  )
+
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="icon-sm"
+        onClick={() => setIsOpen(!isOpen)}
+        className={cn(isOpen && "bg-accent")}
+        title="AI Assignment Assistant"
+      >
+        {status === "thinking" ? (
+          <Loader2 className="size-4 animate-spin" />
+        ) : (
+          <Sparkles className="size-4" />
+        )}
+      </Button>
+
+      {isOpen && (
+        <div
+          className={cn(
+            "fixed bottom-0 left-0 right-0 z-50",
+            "md:left-auto md:right-4 md:bottom-4 md:w-[420px] md:h-[600px]",
+            "border-t md:border md:rounded-xl bg-background shadow-2xl flex flex-col",
+            "animate-in slide-in-from-bottom-2 fade-in md:slide-in-from-right-2 md:slide-in-from-bottom-0",
+            "duration-200 ease-out",
+          )}
+        >
+          <div className="flex items-center justify-between p-3 border-b shrink-0">
+            <div className="flex items-center gap-1">
+              <Bot className="size-4 text-primary ml-1" />
+              <DropdownMenu>
+                <DropdownMenuTrigger className="inline-flex items-center gap-1 hover:bg-muted p-1 rounded-md transition-colors font-medium text-sm">
+                  AI Assistant
+                  <ChevronDown className="size-3 text-muted-foreground" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-56 max-h-[300px] overflow-y-auto">
+                  {isLoadingHistory ? (
+                    <div className="p-2 text-xs text-muted-foreground text-center">Loading...</div>
+                  ) : historySessions.length === 0 ? (
+                    <div className="p-2 text-xs text-muted-foreground text-center">No history found</div>
+                  ) : (
+                    historySessions.map(s => (
+                      <DropdownMenuItem key={s.id} onClick={() => loadSession(s.id)}>
+                        <span className="truncate">{s.title}</span>
+                      </DropdownMenuItem>
+                    ))
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              {status === "thinking" && (
+                <div className="flex px-2 py-0.5 text-xs relative overflow-hidden rounded-md max-w-fit">
+                  <ShimmeringText text="Thinking..." className="[--color:var(--muted-foreground)] [--shimmering-color:var(--primary)]" />
+                </div>
+              )}
+              {status === "waiting" && (
+                <span className="text-xs text-amber-500">
+                  Awaiting answer...
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={newChat}
+                className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
+                title="New chat"
+              >
+                <Plus className="size-4" />
+              </button>
+              <button
+                onClick={() => setIsOpen(false)}
+                className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+          </div>
+
+          <MessageScrollerProvider autoScroll>
+            <MessageScroller>
+              <MessageScrollerViewport>
+                <MessageScrollerContent
+                  aria-busy={status === "thinking" || undefined}
+                  className="p-4"
+                >
+                  {entries.length === 0 && (
+                    <div className="flex flex-col items-center justify-center text-center text-muted-foreground text-sm py-8 px-3">
+                      <Sparkles className="size-8 mb-2 opacity-50" />
+                      <p>Paste your assignment prompt below</p>
+                      <p className="text-xs mt-1">
+                        I&apos;ll help you fill out the PDF
+                      </p>
+                    </div>
+                  )}
+
+                  {entries.map((entry) => {
+                    if (entry.type === "tool_call") {
+                      const Icon = entry.toolName ? toolIcons[entry.toolName] : CheckSquare
+                      return (
+                        <MessageScrollerItem
+                          key={entry.id}
+                          messageId={entry.id}
+                        >
+                          <Marker variant="default" className="px-3">
+                            <MarkerIcon>
+                              <Icon className="size-3 text-muted-foreground" />
+                            </MarkerIcon>
+                            <MarkerContent className="text-xs text-muted-foreground">
+                              {entry.toolLabel}
+                            </MarkerContent>
+                          </Marker>
+                        </MessageScrollerItem>
+                      )
+                    }
+
+                    if (entry.type === "message" && entry.role) {
+                      const isUser = entry.role === "user"
+                      return (
+                        <MessageScrollerItem
+                          key={entry.id}
+                          messageId={entry.id}
+                          scrollAnchor={isUser}
+                        >
+                          <ChatMessage
+                            role={entry.role}
+                            content={entry.content || ""}
+                            isStreaming={entry.isStreaming}
+                          />
+                        </MessageScrollerItem>
+                      )
+                    }
+
+                    return null
+                  })}
+
+                  {status === "thinking" && (
+                    <MessageScrollerItem messageId="thinking-indicator">
+                      <ThinkingIndicator />
+                    </MessageScrollerItem>
+                  )}
+
+
+                </MessageScrollerContent>
+              </MessageScrollerViewport>
+              <MessageScrollerButton />
+            </MessageScroller>
+          </MessageScrollerProvider>
+
+          {status === "waiting" && currentQuestion ? (
+            <div className="p-3 border-t shrink-0">
+              <ChatQuestion
+                question={currentQuestion}
+                onAnswer={sendMessage}
+              />
+            </div>
+          ) : (
+            <ChatInput
+              onSend={sendMessage}
+              disabled={status === "thinking"}
+              placeholder={
+                status === "thinking"
+                  ? "Agent is thinking..."
+                  : "Paste assignment or ask for edits..."
+              }
+            />
+          )}
+        </div>
+      )}
+    </>
+  )
+}

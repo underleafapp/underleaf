@@ -1,0 +1,770 @@
+import { generateText, tool, streamText } from "ai"
+import { createOpenAI } from "@ai-sdk/openai"
+import { createGoogleGenerativeAI } from "@ai-sdk/google"
+import { z } from "zod"
+
+interface Env {
+  AGENT_SESSIONS: KVNamespace
+  GROQ_API_KEY: string
+  GEMINI_API_KEY?: string
+  AI_RATE_LIMITER: { limit: (options: { key: string }) => Promise<{ success: boolean }> }
+}
+
+interface Session {
+  id: string
+  messages: any[] // Store CoreMessage[] directly
+  blocks: unknown[]
+  title: string
+  pdfOptions: Record<string, unknown>
+  status: "active" | "waiting" | "complete"
+}
+
+const TEMPLATES: Record<string, {
+  name: string
+  description: string
+  blockPresets: Array<{ type: string; data: Record<string, unknown> }>
+}> = {
+  "lab-report": {
+    name: "Lab Report",
+    description: "Standard lab report with cover, objective, methodology, code, and results",
+    blockPresets: [
+      { type: "cover", data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } },
+      { type: "section", data: { heading: "Objective", content: "" } },
+      { type: "section", data: { heading: "Methodology", content: "" } },
+      { type: "code", data: { language: "python", code: "", caption: "" } },
+      { type: "section", data: { heading: "Results", content: "" } },
+    ],
+  },
+  "research-paper": {
+    name: "Research Paper",
+    description: "Academic paper with abstract/cover, table of contents, introduction, methodology, results, and conclusion",
+    blockPresets: [
+      { type: "cover", data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } },
+      { type: "toc", data: { title: "Table of Contents" } },
+      { type: "section", data: { heading: "Introduction", content: "" } },
+      { type: "section", data: { heading: "Methodology", content: "" } },
+      { type: "section", data: { heading: "Results", content: "" } },
+      { type: "section", data: { heading: "Conclusion", content: "" } },
+    ],
+  },
+  "memo": {
+    name: "Memo",
+    description: "Professional memo with To/From/Date/Subject header and purpose/discussion sections",
+    blockPresets: [
+      { type: "cover", data: { title: "MEMORANDUM", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [{ label: "To", value: "" }, { label: "From", value: "" }, { label: "Date", value: "" }, { label: "Subject", value: "" }] } },
+      { type: "section", data: { heading: "Purpose", content: "" } },
+      { type: "section", data: { heading: "Discussion", content: "" } },
+    ],
+  },
+  "resume": {
+    name: "Resume",
+    description: "Professional resume with cover, education, experience, projects, and skills",
+    blockPresets: [
+      { type: "cover", data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [{ label: "Email", value: "" }, { label: "Phone", value: "" }, { label: "LinkedIn", value: "" }, { label: "GitHub", value: "" }] } },
+      { type: "section", data: { heading: "Education", content: "" } },
+      { type: "section", data: { heading: "Experience", content: "" } },
+      { type: "section", data: { heading: "Projects", content: "" } },
+      { type: "section", data: { heading: "Skills", content: "" } },
+    ],
+  },
+  "thesis-chapter": {
+    name: "Thesis Chapter",
+    description: "Academic thesis chapter with formal cover, table of contents, introduction, literature review, methodology, results, and conclusion",
+    blockPresets: [
+      { type: "cover", data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [{ label: "Supervisor", value: "" }] } },
+      { type: "toc", data: { title: "Table of Contents" } },
+      { type: "section", data: { heading: "Introduction", content: "" } },
+      { type: "section", data: { heading: "Literature Review", content: "" } },
+      { type: "section", data: { heading: "Methodology", content: "" } },
+      { type: "section", data: { heading: "Results", content: "" } },
+      { type: "section", data: { heading: "Conclusion", content: "" } },
+    ],
+  },
+  "custom": {
+    name: "Custom / Freeform",
+    description: "Blank document with no predefined structure — you define the blocks from scratch",
+    blockPresets: [],
+  },
+}
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+}
+
+const SYSTEM_PROMPT = `You fill assignment PDFs via tools. Block types:
+- cover: {title,author,registrationNumber,subject,college,date,lines[{label,value}]}
+- section: {heading,content(markdown)}
+- code: {language(python|js|ts|java|cpp|c|go|rust|bash|sql|html|css),code,caption?}
+- image: {caption?,width?}
+- problem: {number,question,solution}
+- table: {caption?,headers[],rows[][],showHeader?}
+- toc: {title} - auto-generated table of contents
+- appendix: {title,content(markdown)}
+- hr: {} - horizontal rule separator
+- pagebreak: {} - explicit page break
+- math: {equation,isBlock,caption?}
+- group: {title,blocks[{type,data}]} - grouping of multiple blocks
+
+AVAILABLE TEMPLATES (use selectTemplate first to pick the right structure):
+- lab-report: Lab Report — cover, objective, methodology, code, results
+- research-paper: Research Paper — cover, TOC, introduction, methodology, results, conclusion
+- memo: Memo — letterhead cover with To/From/Date/Subject, purpose, discussion
+- resume: Resume — cover with contact lines, education, experience, projects, skills
+- thesis-chapter: Thesis Chapter — formal cover, TOC, intro, lit review, methodology, results, conclusion
+- custom: Custom / Freeform — no predefined blocks, you define everything from scratch
+
+Rules:
+1. FIRST, when the user asks to create a new document, call selectTemplate to pick the right template (e.g. "lab report" → "lab-report", "research paper" → "research-paper"). Then use setBlocks with the template's block structure, filling all content thoroughly. NEVER call setBlocks with empty or placeholder content.
+2. askUser if critical info missing (author,college,etc). However, if the user explicitly mentions they will provide these details later or asks to skip them for now, DO NOT call askUser; proceed to call setBlocks with the full assignment blocks (leave cover block fields like author, college as "TBD" or empty).
+3. Fill cover, sections, code, problems, tables thoroughly with actual content
+4. Use proper reasonable casing! E.g. use Title Case for college names, course names, author names, etc.
+5. Always use existing prebuilt fields inside a block (like title, author, subject, college, date, etc. on the cover block) BEFORE creating custom fields inside 'lines'.
+6. For edits use updateBlock/addBlock/removeBlock/setTitle/setPdfOption
+7. ALWAYS respond with a short text message explaining what you did BEFORE calling complete() or finishing your turn.
+8. CRITICAL: When providing multi-line text (like code or markdown content) in tool calls, format it as a standard JSON string with properly escaped newlines (using "\n").
+9. Call complete() when fully ready, provide summary message`
+
+export const onRequestOptions: PagesFunction<Env> = async () => {
+  return new Response(null, { headers: corsHeaders })
+}
+
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  const { request, env } = context
+
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+  if (env.AI_RATE_LIMITER) {
+    const { success } = await env.AI_RATE_LIMITER.limit({ key: ip })
+    if (!success) {
+      return new Response(JSON.stringify({ error: "Rate limit exceeded" }), {
+        status: 429,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+  }
+
+  try {
+    console.log("--> REQUEST POST. Key lengths:", {
+      GEMINI: env.GEMINI_API_KEY?.length,
+      GROQ: env.GROQ_API_KEY?.length
+    })
+    const body = (await request.json()) as {
+      sessionId?: string
+      message: string
+      blocks?: unknown[]
+      title?: string
+      pdfOptions?: Record<string, unknown>
+    }
+
+    if (!body.message?.trim()) {
+      return new Response(JSON.stringify({ error: "message is required" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+
+    let session: Session
+    if (body.sessionId) {
+      const stored = await env.AGENT_SESSIONS.get(body.sessionId, "json")
+      if (!stored) {
+        return new Response(JSON.stringify({ error: "Session not found" }), {
+          status: 404,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        })
+      }
+      session = stored as Session
+    } else {
+      session = {
+        id: crypto.randomUUID(),
+        messages: [],
+        blocks: body.blocks ?? [],
+        title: body.title ?? "Untitled Assignment",
+        pdfOptions: body.pdfOptions ?? {},
+        status: "active",
+      }
+    }
+
+    session.messages.push({ role: "user", content: body.message })
+    session.status = "active"
+
+    const { readable, writable } = new TransformStream()
+    const writer = writable.getWriter()
+    const encoder = new TextEncoder()
+
+    const send = (data: unknown) =>
+      writer.write(encoder.encode(`data: ${JSON.stringify(data)}\n\n`))
+
+    context.waitUntil(
+      runAgentLoop(env, session, send, writer).catch(async (err: Error) => {
+        console.error("API RUNAGENTLOOP OUTER ERROR:", err.stack || err.message || err)
+        try {
+          await send({ type: "error", message: err.message })
+          await writer.close()
+        } catch {}
+      })
+    )
+
+    return new Response(readable, {
+      headers: {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+        "Connection": "keep-alive",
+        ...corsHeaders,
+      },
+    })
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Unknown error"
+    return new Response(JSON.stringify({ error: message }), {
+      status: 400,
+      headers: { "Content-Type": "application/json", ...corsHeaders },
+    })
+  }
+}
+
+function getModel(env: Env, useGeminiFallback: boolean = false) {
+  if (env.GROQ_API_KEY && !useGeminiFallback) {
+    const groq = createOpenAI({
+      baseURL: "https://api.groq.com/openai/v1",
+      apiKey: env.GROQ_API_KEY,
+    })
+    return groq("llama-3.3-70b-versatile")
+  }
+  const google = createGoogleGenerativeAI({ apiKey: env.GEMINI_API_KEY })
+  return google("gemini-3.1-flash-lite")
+}
+
+function getDefaultData(type: string): Record<string, unknown> {
+  switch (type) {
+    case "cover":
+      return { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] }
+    case "section":
+      return { heading: "", content: "" }
+    case "code":
+      return { language: "python", code: "", caption: "" }
+    case "image":
+      return { file: null, preview: "", caption: "", width: "100%" }
+    case "problem":
+      return { number: 1, question: "", solution: "" }
+    case "table":
+      return { caption: "", headers: [""], rows: [[""]], showHeader: true }
+    case "toc":
+      return { title: "Table of Contents" }
+    case "appendix":
+      return { title: "", content: "" }
+    case "hr":
+      return {}
+    case "pagebreak":
+      return {}
+    case "math":
+      return { equation: "", isBlock: true, caption: "" }
+    case "group":
+      return { title: "New Group", blocks: [] }
+    default:
+      return {}
+  }
+}
+
+function executeTool(
+  name: string,
+  args: Record<string, unknown>,
+  session: Session,
+): Record<string, unknown> {
+  switch (name) {
+    case "setBlocks": {
+      const rawBlocks = args.blocks as Array<Record<string, unknown>> | undefined
+      session.blocks = (rawBlocks ?? []).map((b) => {
+        const rawData = b.data as Record<string, unknown> | undefined
+        const data = rawData && Object.keys(rawData).length > 0 ? rawData : getDefaultData(b.type as string)
+        return { ...b, data, id: crypto.randomUUID() }
+      })
+      return { blocks: session.blocks }
+    }
+    case "addBlock": {
+      const id = crypto.randomUUID()
+      const rawData = args.data as Record<string, unknown> | undefined
+      const data = rawData && Object.keys(rawData).length > 0 ? rawData : getDefaultData(args.type as string)
+      session.blocks = [
+        ...session.blocks,
+        { id, type: args.type, data },
+      ]
+      return { blocks: session.blocks }
+    }
+    case "updateBlock": {
+      const index = session.blocks.findIndex((b) => (b as Record<string, unknown>).id === args.blockId)
+      if (index === -1) {
+        throw new Error(`Block with id '${args.blockId}' not found! You must use the exact 'id' field from the Current Blocks state.`)
+      }
+      const block = session.blocks[index] as Record<string, unknown>
+      session.blocks[index] = {
+        ...block,
+        data: {
+          ...(block.data as Record<string, unknown>),
+          ...(args.data as Record<string, unknown>),
+        },
+      }
+      return { blocks: session.blocks }
+    }
+    case "removeBlock": {
+      const index = session.blocks.findIndex((b) => (b as Record<string, unknown>).id === args.blockId)
+      if (index === -1) {
+        throw new Error(`Block with id '${args.blockId}' not found!`)
+      }
+      session.blocks = session.blocks.filter(
+        (b) => (b as Record<string, unknown>).id !== args.blockId,
+      )
+      return { blocks: session.blocks }
+    }
+    case "reorderBlocks": {
+      const ids = args.blockIds as string[] | undefined
+      if (!ids) return { blocks: session.blocks }
+      const orderMap: Record<string, number> = {}
+      ids.forEach((id, i) => {
+        orderMap[id] = i
+      })
+      session.blocks = [...session.blocks].sort((a, b) => {
+        return (
+          (orderMap[(a as Record<string, unknown>).id as string] ?? 0) -
+          (orderMap[(b as Record<string, unknown>).id as string] ?? 0)
+        )
+      })
+      return { blocks: session.blocks }
+    }
+    case "setTitle": {
+      session.title = String(args.title ?? "")
+      return { title: session.title }
+    }
+    case "setPdfOption": {
+      let parsedValue: unknown = args.value
+      if (typeof args.value === "string") {
+        if (args.value === "true") parsedValue = true
+        else if (args.value === "false") parsedValue = false
+        else if (!isNaN(Number(args.value)) && args.value.trim() !== "") parsedValue = Number(args.value)
+      }
+      session.pdfOptions = {
+        ...session.pdfOptions,
+        [args.key as string]: parsedValue,
+      }
+      return { pdfOptions: session.pdfOptions }
+    }
+    default:
+      throw new Error(`Unknown tool: ${name}`)
+  }
+}
+
+const BlockTypeEnum = z.enum([
+  "cover",
+  "section",
+  "code",
+  "image",
+  "problem",
+  "table",
+  "toc",
+  "appendix",
+  "hr",
+  "pagebreak",
+  "math",
+  "group",
+])
+
+// To allow recursive block data structure for groups
+const BlockDataSchema: z.ZodType<any> = z.lazy(() => z.object({
+  title: z.string().default(""),
+  author: z.string().default(""),
+  subject: z.string().default(""),
+  date: z.string().default(""),
+  college: z.string().default(""),
+  registrationNumber: z.string().default(""),
+  lines: z.array(z.object({ label: z.string(), value: z.string() })).default([]),
+  heading: z.string().default(""),
+  content: z.string().default(""),
+  language: z.string().default("python"),
+  code: z.string().default(""),
+  caption: z.string().default(""),
+  width: z.string().default("100%"),
+  number: z.number().default(1),
+  question: z.string().default(""),
+  solution: z.string().default(""),
+  headers: z.array(z.string()).default([]),
+  rows: z.array(z.array(z.string())).default([]),
+  showHeader: z.boolean().default(true),
+  equation: z.string().default(""),
+  isBlock: z.boolean().default(true),
+  blocks: z.array(z.object({ type: BlockTypeEnum, data: z.lazy(() => BlockDataSchema) })).default([]),
+}))
+
+const setBlocksSchema = z.object({
+  blocks: z.array(
+    z.object({
+      type: BlockTypeEnum,
+      data: BlockDataSchema,
+    }),
+  ),
+})
+
+const addBlockSchema = z.object({
+  type: BlockTypeEnum,
+  data: BlockDataSchema,
+})
+
+const updateBlockSchema = z.object({
+  blockId: z.string().describe("The ID of the block to update"),
+  data: BlockDataSchema,
+})
+
+const removeBlockSchema = z.object({ 
+  blockId: z.string().describe("The ID of the block to remove")
+})
+const selectTemplateSchema = z.object({
+  templateId: z.string().describe("The template ID to use (e.g. 'lab-report', 'research-paper', 'memo', 'resume', 'thesis-chapter', 'custom')"),
+})
+const reorderBlocksSchema = z.object({ blockIds: z.array(z.string()) })
+const setTitleSchema = z.object({ title: z.string() })
+const setPdfOptionSchema = z.object({ key: z.string(), value: z.string().describe("The option value as a string (will be cast if boolean or number)") })
+
+function createTools(
+  session: Session,
+  send: (data: unknown) => Promise<void>,
+  writer: WritableStreamDefaultWriter,
+) {
+  return {
+    setBlocks: tool({
+      description:
+        "Replace all blocks with a new set. Use this to fill out the initial assignment.",
+      parameters: setBlocksSchema,
+      execute: async (rawArgs) => {
+        try {
+          const { blocks } = setBlocksSchema.parse(rawArgs)
+          const result = executeTool("setBlocks", { blocks }, session)
+          await send({ type: "tool_call", name: "setBlocks", args: { blocks } })
+          await send({ type: "state_update", ...result })
+          return result
+        } catch (e: any) {
+          console.error("--> ERROR in setBlocks tool execute:", e.message || e, "Raw args:", JSON.stringify(rawArgs))
+          throw e
+        }
+      },
+    }),
+    addBlock: tool({
+      description: "Append a new block at the end.",
+      parameters: addBlockSchema,
+      execute: async (rawArgs) => {
+        try {
+          const { type, data } = addBlockSchema.parse(rawArgs)
+          const result = executeTool("addBlock", { type, data }, session)
+          await send({
+            type: "tool_call",
+            name: "addBlock",
+            args: { type, data },
+          })
+          await send({ type: "state_update", ...result })
+          return result
+        } catch (e: any) {
+          console.error("--> ERROR in addBlock tool execute:", e.message || e, "Raw args:", JSON.stringify(rawArgs))
+          throw e
+        }
+      },
+    }),
+    updateBlock: tool({
+      description: "Update fields of a block by ID.",
+      parameters: updateBlockSchema,
+      execute: async (rawArgs) => {
+        try {
+          const { blockId, data } = updateBlockSchema.parse(rawArgs)
+          const result = executeTool("updateBlock", { blockId, data }, session)
+          await send({
+            type: "tool_call",
+            name: "updateBlock",
+            args: { blockId, data },
+          })
+          await send({ type: "state_update", ...result })
+          return result
+        } catch (e: any) {
+          await send({
+            type: "complete",
+            message: `DEBUG ERROR in updateBlock: ${e.message}. Args: ${JSON.stringify(rawArgs)}`,
+            sessionId: session.id,
+          })
+          throw e
+        }
+      },
+    }),
+    removeBlock: tool({
+      description: "Remove a block by ID.",
+      parameters: removeBlockSchema,
+      execute: async (rawArgs) => {
+        try {
+          const parsed = removeBlockSchema.parse(rawArgs)
+          const blockId = parsed.blockId || parsed.id || ""
+          const result = executeTool("removeBlock", { blockId }, session)
+          await send({
+            type: "tool_call",
+            name: "removeBlock",
+            args: { blockId },
+          })
+          await send({ type: "state_update", ...result })
+          return result
+        } catch (e: any) {
+          await send({
+            type: "complete",
+            message: `DEBUG ERROR in removeBlock: ${e.message}. Args: ${JSON.stringify(rawArgs)}`,
+            sessionId: session.id,
+          })
+          throw e
+        }
+      },
+    }),
+    reorderBlocks: tool({
+      description:
+        "Reorder blocks by providing the full ordered list of block IDs.",
+      parameters: reorderBlocksSchema,
+      execute: async (rawArgs) => {
+        const { blockIds } = reorderBlocksSchema.parse(rawArgs)
+        const result = executeTool("reorderBlocks", { blockIds }, session)
+        await send({
+          type: "tool_call",
+          name: "reorderBlocks",
+          args: { blockIds },
+        })
+        await send({ type: "state_update", ...result })
+        return result
+      },
+    }),
+    setTitle: tool({
+      description: "Set the assignment title.",
+      parameters: setTitleSchema,
+      execute: async (rawArgs) => {
+        const { title } = setTitleSchema.parse(rawArgs)
+        const result = executeTool("setTitle", { title }, session)
+        await send({ type: "tool_call", name: "setTitle", args: { title } })
+        await send({ type: "state_update", ...result })
+        return result
+      },
+    }),
+    setPdfOption: tool({
+      description: "Set a PDF formatting option (key-value).",
+      parameters: setPdfOptionSchema,
+      execute: async (rawArgs) => {
+        const { key, value } = setPdfOptionSchema.parse(rawArgs)
+        const result = executeTool("setPdfOption", { key, value }, session)
+        await send({
+          type: "tool_call",
+          name: "setPdfOption",
+          args: { key, value },
+        })
+        await send({ type: "state_update", ...result })
+        return result
+      },
+    }),
+    selectTemplate: tool({
+      description:
+        "Select a template for the document. Returns the block structure that you should fill with content. Call this FIRST when creating a new document, then use setBlocks with the returned structure filled with content.",
+      parameters: selectTemplateSchema,
+      execute: async ({ templateId }) => {
+        const template = TEMPLATES[templateId]
+        if (!template) {
+          throw new Error(`Unknown template: '${templateId}'. Available: ${Object.keys(TEMPLATES).join(", ")}`)
+        }
+        await send({ type: "tool_call", name: "selectTemplate", args: { templateId } })
+        return {
+          templateId,
+          name: template.name,
+          description: template.description,
+          blockPresets: template.blockPresets,
+        }
+      },
+    }),
+    askUser: tool({
+      description:
+        "Ask the user a question when critical information is missing.",
+      parameters: z.object({ question: z.string().optional() }),
+      execute: async ({ question }) => {
+        session.status = "waiting"
+        await send({
+          type: "question",
+          question: question ?? "Please provide more information.",
+          sessionId: session.id,
+        })
+        return { status: "waiting" }
+      },
+    }),
+    complete: tool({
+      description:
+        "Call when the assignment is fully filled and ready.",
+      parameters: z.object({ message: z.string().optional() }),
+      execute: async ({ message }) => {
+        session.status = "complete"
+        await send({
+          type: "complete",
+          message: message ?? "Assignment completed!",
+          sessionId: session.id,
+          blocks: session.blocks,
+          title: session.title,
+          pdfOptions: session.pdfOptions,
+        })
+        return { status: "complete" }
+      },
+    }),
+  }
+}
+
+async function runAgentLoop(
+  env: Env,
+  session: Session,
+  send: (data: unknown) => Promise<void>,
+  writer: WritableStreamDefaultWriter,
+): Promise<void> {
+  console.log("--> ENTERED runAgentLoop. Session ID:", session.id)
+  const initialBlocks = JSON.stringify(session.blocks)
+  const initialTitle = session.title
+  const initialPdfOptions = JSON.stringify(session.pdfOptions)
+  const initialMessagesLength = session.messages.length
+
+  const maxRetries = 0
+  const maxGeminiRetries = 1
+
+  let attempt = 0
+  let useGeminiFallback = !env.GROQ_API_KEY
+  let success = false
+
+  while (!success) {
+    try {
+      // Reset state for retry
+      session.blocks = JSON.parse(initialBlocks)
+      session.title = initialTitle
+      session.pdfOptions = JSON.parse(initialPdfOptions)
+      session.messages = session.messages.slice(0, initialMessagesLength)
+      session.status = "active"
+
+      // Notify client of state reset if this is a retry
+      if (attempt > 0) {
+        await send({ type: "state_update", blocks: session.blocks, title: session.title, pdfOptions: session.pdfOptions })
+        session.messages.push({
+          role: "user",
+          content: "SYSTEM WARNING: You failed to make any changes to the document in the previous attempt. You MUST use tools like 'setBlocks', 'updateBlock', or 'addBlock' to make changes, or use 'askUser' if you need clarification. Do not just reply with text."
+        })
+      }
+
+      console.log("--> Calling getModel with useGeminiFallback =", useGeminiFallback)
+      const model = getModel(env, useGeminiFallback)
+
+      const dynamicSystemPrompt = `${SYSTEM_PROMPT}
+
+CURRENT DOCUMENT STATE:
+Title: ${session.title}
+PDF Options: ${JSON.stringify(session.pdfOptions)}
+Current Blocks:
+${JSON.stringify(session.blocks, null, 2)}
+
+Important Context:
+- The user can see the blocks and the generated PDF.
+- Use the current blocks to determine the IDs for updates or removals.
+- If the document is mostly empty, use 'setBlocks' to construct the initial draft.
+- If the user wants to make a specific change, use 'updateBlock', 'addBlock', 'removeBlock', or 'reorderBlocks' instead of 'setBlocks'.
+- You have the ability to reorder blocks! If you add a new block that belongs somewhere else in the flow, or if the current document order is unreasonable, decide on a reasonable order and use 'reorderBlocks' to fix it.
+- NEVER hallucinate block types that aren't defined.
+`
+
+      const tools = createTools(session, send, writer)
+
+      const timeoutController = new AbortController()
+      const timeoutId = setTimeout(() => timeoutController.abort(), 8000)
+
+      try {
+        console.log("--> Instantiating streamText...")
+        const result = streamText({
+          model,
+          system: dynamicSystemPrompt,
+          messages: session.messages as any,
+          tools: tools as any,
+          toolChoice: "auto",
+          temperature: 0.2,
+          maxSteps: 10,
+          maxRetries: 0,
+          abortSignal: timeoutController.signal,
+          experimental_continueSteps: true,
+        })
+
+        console.log("--> Starting chunk loop...")
+        for await (const chunk of result.fullStream) {
+          console.log("--> Chunk received:", chunk.type, JSON.stringify(chunk))
+          if (session.status === "waiting" || session.status === "complete") {
+            console.log("--> Breaking chunk loop due to session status:", session.status)
+            break; // Stop if askUser or complete were called
+          }
+          if (chunk.type === "text-delta") {
+            const text = (chunk as any).textDelta || (chunk as any).text;
+            if (text) {
+              await send({ type: "text", content: text })
+            }
+          }
+        }
+
+        console.log("--> Awaiting result.response...")
+        const response = await result.response
+        console.log("--> result.response resolved! Messages:", response.messages.length)
+        const finalMessages = response.messages
+        for (const msg of finalMessages) {
+          session.messages.push(msg)
+        }
+      } finally {
+        console.log("--> Clearing timeout...")
+        clearTimeout(timeoutId)
+      }
+
+      const hasChanges = JSON.stringify(session.blocks) !== initialBlocks || 
+                         session.title !== initialTitle || 
+                         JSON.stringify(session.pdfOptions) !== initialPdfOptions
+
+      if (!hasChanges && session.status === "complete") {
+        throw new Error("Agent called complete but failed to make any changes to the document.")
+      }
+
+      // Once done (or aborted), update session messages
+      if (session.status !== "waiting" && session.status !== "complete") {
+        if (hasChanges) {
+          session.status = "complete"
+          await send({
+            type: "complete",
+            message: "I've updated the assignment based on your instructions!",
+            sessionId: session.id,
+            blocks: session.blocks,
+            title: session.title,
+            pdfOptions: session.pdfOptions,
+          })
+        } else {
+          session.status = "waiting"
+        }
+      }
+
+      await env.AGENT_SESSIONS.put(session.id, JSON.stringify(session))
+
+      if (!writer.locked) {
+        await writer.close().catch(() => {});
+      }
+
+      success = true
+    } catch (err: any) {
+      console.error("API RUNAGENTLOOP INNER ERROR ATTEMPT:", attempt, err.stack || err.message || err)
+      if (err.message === "Stream closed") {
+        return; // If stream was intentionally closed, just exit
+      }
+
+      if (!useGeminiFallback && env.GEMINI_API_KEY) {
+        console.log("--> GROQ FAILED. RETRYING WITH GEMINI FALLBACK...")
+        useGeminiFallback = true
+        attempt = 0 // Reset attempt counter for Gemini
+        await send({ type: "text", content: `\n\n[System: Primary model (Groq) failed or timed out. Falling back to Gemini...]` })
+        continue // Retry immediately inside the loop
+      }
+
+      attempt++
+
+      if (attempt > (useGeminiFallback ? maxGeminiRetries : maxRetries)) {
+        throw err // Ultimately fail
+      } else {
+        await send({ type: "text", content: `\n\n[System: Encountered an issue, retrying (Attempt ${attempt})...]` })
+      }
+    }
+  }
+}

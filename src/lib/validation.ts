@@ -1,0 +1,202 @@
+import { z } from "zod"
+import type { Block } from "@/types/block"
+import type { PdfOptions } from "@/lib/api"
+
+const hexColor = z.string().regex(/^(#[0-9a-fA-F]{3,6}|)$/, "Must be a valid hex color")
+
+export const CoverBlockSchema = z.object({
+  title: z.string(),
+  author: z.string(),
+  subject: z.string(),
+  date: z.string(),
+  college: z.string(),
+  registrationNumber: z.string(),
+  lines: z.array(z.object({ label: z.string(), value: z.string() })),
+  variant: z.string().optional(),
+})
+
+export const SectionBlockSchema = z.object({
+  heading: z.string(),
+  content: z.string(),
+  variant: z.string().optional(),
+})
+
+export const CodeBlockSchema = z.object({
+  language: z.string(),
+  code: z.string(),
+  caption: z.string(),
+  variant: z.string().optional(),
+})
+
+export const ImageBlockSchema = z.object({
+  file: z.custom<File | null>().nullable().optional(),
+  preview: z.string(),
+  caption: z.string(),
+  width: z.string(),
+})
+
+export const ProblemBlockSchema = z.object({
+  number: z.number(),
+  question: z.string(),
+  solution: z.string(),
+})
+
+export const TableBlockSchema = z.object({
+  caption: z.string(),
+  headers: z.array(z.string()),
+  rows: z.array(z.array(z.string())),
+  showHeader: z.boolean().optional(),
+  variant: z.string().optional(),
+})
+
+export const TocBlockSchema = z.object({
+  title: z.string(),
+})
+
+export const AppendixBlockSchema = z.object({
+  title: z.string(),
+  content: z.string(),
+})
+
+export const HrBlockSchema = z.object({
+  _placeholder: z.never().optional(),
+})
+
+export const PageBreakBlockSchema = z.object({
+  _placeholder: z.never().optional(),
+})
+
+export const MathBlockSchema = z.object({
+  equation: z.string(),
+  isBlock: z.boolean(),
+  caption: z.string(),
+})
+
+export const MermaidBlockSchema = z.object({
+  code: z.string(),
+  caption: z.string(),
+  svg: z.string(),
+})
+
+export const ChartTypeEnum = z.enum(["bar", "line", "pie", "doughnut", "polarArea", "radar"])
+
+export const ChartBlockSchema = z.object({
+  chartType: ChartTypeEnum,
+  title: z.string(),
+  labels: z.array(z.string()),
+  datasets: z.array(z.object({ label: z.string(), data: z.array(z.number()) })),
+  caption: z.string(),
+  chartImage: z.string().optional(),
+})
+
+export const GroupBlockSchema: z.ZodType<any> = z.lazy(() =>
+  z.object({
+    title: z.string(),
+    blocks: z.array(BlockSchema),
+  })
+)
+
+export const BlockTypeEnum = z.enum([
+  "cover", "section", "code", "image", "problem", "table",
+  "toc", "appendix", "hr", "pagebreak", "math", "mermaid",
+  "chart", "group",
+])
+
+export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
+  z.object({ id: z.string(), type: z.literal("cover"), data: CoverBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("section"), data: SectionBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("code"), data: CodeBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("image"), data: ImageBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("problem"), data: ProblemBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("table"), data: TableBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("toc"), data: TocBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("appendix"), data: AppendixBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("hr"), data: HrBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("pagebreak"), data: PageBreakBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("math"), data: MathBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("mermaid"), data: MermaidBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("chart"), data: ChartBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("group"), data: GroupBlockSchema }),
+])
+
+export const PdfOptionsSchema = z.object({
+  pageNumbers: z.boolean(),
+  pageNumberStart: z.number().min(1, "Page start must be 1 or greater"),
+  header: z.boolean(),
+  footer: z.boolean(),
+  syntaxHighlighting: z.boolean(),
+  figureLabels: z.boolean(),
+  figureLabelPrefix: z.string().min(1, "Prefix cannot be empty"),
+  tableLabels: z.boolean(),
+  tableLabelPrefix: z.string().min(1, "Prefix cannot be empty"),
+  codeLabels: z.boolean(),
+  codeLabelPrefix: z.string().min(1, "Prefix cannot be empty"),
+  enforceMandatory: z.boolean(),
+  accentColor: hexColor,
+  margin: z.enum(["compact", "normal", "wide"]).optional(),
+  paperSize: z.enum(["a4", "us-letter"]).optional(),
+})
+
+type ValidationResult = {
+  valid: boolean
+  errors: Record<string, string>
+  titleError?: string
+}
+
+export function validateBlocks(blocks: Block[], enforceMandatory: boolean): ValidationResult {
+  const errors: Record<string, string> = {}
+
+  for (const block of blocks) {
+    const result = BlockSchema.safeParse(block)
+    if (!result.success) {
+      const issues = (result as any).error?.issues || (result as any).issues || []
+      const firstIssue = issues[0]
+      if (firstIssue) {
+        const path = firstIssue.path?.join(".") || "field"
+        errors[block.id] = `${path}: ${firstIssue.message}`
+      } else {
+        errors[block.id] = "Invalid block data"
+      }
+    }
+
+    if (enforceMandatory && block.type === "cover") {
+      const d = block.data as any
+      if (!d.title?.trim()) errors[block.id] = errors[block.id] || "Title is required"
+      if (!d.author?.trim()) errors[block.id] = (errors[block.id] || "") + (errors[block.id] ? "; " : "") + "Author is required"
+    }
+  }
+
+  return { valid: Object.keys(errors).length === 0, errors }
+}
+
+export function validatePdfOptions(options: PdfOptions): Record<string, string> {
+  const result = PdfOptionsSchema.safeParse(options)
+  if (!result.success) {
+    const issues = (result as any).error?.issues || (result as any).issues || []
+    const errs: Record<string, string> = {}
+    for (const issue of issues) {
+      const path = issue.path?.join(".") || "unknown"
+      errs[path] = issue.message
+    }
+    return errs
+  }
+  return {}
+}
+
+export function validateImageFile(file: File): string | null {
+  const maxSize = 10 * 1024 * 1024
+  if (file.size > maxSize) return "Image must be smaller than 10MB"
+  const validTypes = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/svg+xml"]
+  if (!validTypes.includes(file.type)) return "Unsupported image type. Use JPEG, PNG, GIF, WebP, or SVG"
+  return null
+}
+
+export function validateChartData(labels: string[], datasets: { label: string; data: number[] }[]): string | null {
+  if (labels.length === 0) return "At least one label is required"
+  if (datasets.length === 0) return "At least one dataset is required"
+  for (const ds of datasets) {
+    if (!ds.label.trim()) return "All datasets must have a label"
+    if (ds.data.length !== labels.length) return `Dataset "${ds.label}" must have ${labels.length} data points`
+  }
+  return null
+}
