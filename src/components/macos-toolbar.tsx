@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ModeToggle } from "@/components/mode-toggle"
 import { History, Loader2, Play, Download, Undo2, Redo2 } from "lucide-react"
+import { modDisplay } from "@/lib/platform"
 
 interface MacosToolbarProps {
   canUndo: boolean
@@ -66,7 +67,7 @@ export function MacosToolbar({
               </Button>
             }
           />
-          <TooltipContent side="bottom">Version History (⌘H)</TooltipContent>
+          <TooltipContent side="bottom">Version History ({modDisplay("⌘H")})</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger
@@ -76,7 +77,7 @@ export function MacosToolbar({
               </Button>
             }
           />
-          <TooltipContent side="bottom">{compilePending ? "Compiling…" : "Compile PDF (⌘⏎)"}</TooltipContent>
+          <TooltipContent side="bottom">{compilePending ? "Compiling…" : `Compile PDF (${modDisplay("⌘⏎")})`}</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger
@@ -86,7 +87,7 @@ export function MacosToolbar({
               </Button>
             }
           />
-          <TooltipContent side="bottom">{compilePending ? "Compiling…" : "Download PDF (⌘⇧⏎)"}</TooltipContent>
+          <TooltipContent side="bottom">{compilePending ? "Compiling…" : `Download PDF (${modDisplay("⌘⇧⏎")})`}</TooltipContent>
         </Tooltip>
         <ModeToggle />
         {quickActions.map((action) => (

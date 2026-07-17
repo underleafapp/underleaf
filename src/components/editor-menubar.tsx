@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo, type ReactNode } from "react"
+import { modDisplay } from "@/lib/platform"
 import {
   DndContext,
   PointerSensor,
@@ -347,7 +348,7 @@ export function EditorMenubar({
           <MenubarItem onClick={onNewDraft}>
             <Plus className="size-4" />
             New Draft
-            <MenubarShortcut>⌘N</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("⌘N")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSub>
             <MenubarSubTrigger>Open Draft…</MenubarSubTrigger>
@@ -367,18 +368,18 @@ export function EditorMenubar({
           <MenubarItem onClick={onSave}>
             <Save className="size-4" />
             Save
-            <MenubarShortcut>⌘S</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("⌘S")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={onCompile}>
             <Play className="size-4" />
             Export PDF
-            <MenubarShortcut>⌘⏎</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("⌘⏎")}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={onDownload}>
             <Download className="size-4" />
             Download PDF
-            <MenubarShortcut>⌘⇧⏎</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("⌘⇧⏎")}</MenubarShortcut>
           </MenubarItem>
         </MenubarContent>
       </MenubarMenu>
@@ -389,18 +390,18 @@ export function EditorMenubar({
           <MenubarItem onClick={onUndo} disabled={!canUndo}>
             <Undo2 className="size-4" />
             Undo
-            <MenubarShortcut>⌘Z</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("⌘Z")}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={onRedo} disabled={!canRedo}>
             <Redo2 className="size-4" />
             Redo
-            <MenubarShortcut>⇧⌘Z</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("⇧⌘Z")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={onOpenVersionHistory}>
             <History className="size-4" />
             Version History
-            <MenubarShortcut>⌘H</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("⌘H")}</MenubarShortcut>
           </MenubarItem>
         </MenubarContent>
       </MenubarMenu>
@@ -426,12 +427,12 @@ export function EditorMenubar({
           <MenubarItem onClick={onToggleLeftSidebar}>
             <PanelRight className="size-4" />
             {leftSidebarOpen ? "Hide Blocks Panel" : "Show Blocks Panel"}
-            <MenubarShortcut>⌘B</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("⌘B")}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={onToggleRightSidebar}>
             <PanelLeft className="size-4" />
             {rightSidebarOpen ? "Hide Preview Panel" : "Show Preview Panel"}
-            <MenubarShortcut>⌘J</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("⌘J")}</MenubarShortcut>
           </MenubarItem>
           {quickActions.length > 0 && (
             <>
@@ -457,7 +458,7 @@ export function EditorMenubar({
                   })}
                   {BUILTIN_ACTIONS.length > 0 && allExtraActions.length > 0 && <MenubarSeparator />}
                   <MenubarItem disabled className="text-xs text-muted-foreground">
-                    Hold ⌘ and drag toolbar buttons to reorder
+                    Hold {modDisplay("⌘")} and drag toolbar buttons to reorder
                   </MenubarItem>
                   <MenubarSeparator />
                   {allExtraActions.map((action) => {
@@ -547,7 +548,7 @@ export function EditorMenubar({
           <MenubarItem onClick={() => window.open("/help", "_self")}>
             <ExternalLink className="size-4" />
             Help Center
-            <MenubarShortcut>⌘?</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("⌘?")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={() => window.open("/help/getting-started", "_self")}>
@@ -597,16 +598,16 @@ export function EditorMenubar({
 
               if (id === "history") {
                 icon = <History className="size-4" />
-                label = "Version History (⌘H)"
+                label = `Version History (${modDisplay("⌘H")})`
                 onClick = onOpenVersionHistory
               } else if (id === "compile") {
                 icon = compilePending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />
-                label = compilePending ? "Compiling..." : "Compile PDF (⌘⏎)"
+                label = compilePending ? "Compiling..." : `Compile PDF (${modDisplay("⌘⏎")})`
                 onClick = onCompile
                 disabled = compilePending
               } else if (id === "download") {
                 icon = <Download className="size-4" />
-                label = compilePending ? "Compiling..." : "Download PDF (⌘⇧⏎)"
+                label = compilePending ? "Compiling..." : `Download PDF (${modDisplay("⌘⇧⏎")})`
                 onClick = onDownload
                 disabled = compilePending
               } else {

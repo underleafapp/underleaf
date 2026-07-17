@@ -637,7 +637,7 @@ function NewAssignment() {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      const isInput = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
+      const isInput = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || ((e.target as HTMLElement).isContentEditable ?? false)
 
       const meta = e.metaKey || e.ctrlKey
       if (!meta) return
