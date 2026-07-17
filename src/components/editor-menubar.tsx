@@ -1,5 +1,5 @@
 import { useState, useCallback, type ReactNode } from "react"
-import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus } from "lucide-react"
+import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, PanelRightClose, PanelLeftClose, ExternalLink, Keyboard, ChevronUp, ChevronDown } from "lucide-react"
 import {
   Menubar,
   MenubarContent,
@@ -30,6 +30,10 @@ interface ActionState {
   separatorBefore: boolean
 }
 
+interface QuickActionOrder {
+  order: string[]
+}
+
 function loadActionState(): Record<string, ActionState> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -40,6 +44,18 @@ function loadActionState(): Record<string, ActionState> {
 
 function saveActionState(state: Record<string, ActionState>) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+}
+
+function loadActionOrder(): string[] {
+  try {
+    const raw = localStorage.getItem("talex-quick-actions-order")
+    if (raw) return JSON.parse(raw)
+  } catch {}
+  return []
+}
+
+function saveActionOrder(order: string[]) {
+  localStorage.setItem("talex-quick-actions-order", JSON.stringify(order))
 }
 
 const blockIcon: Record<BlockType, typeof FileText> = {
@@ -97,6 +113,8 @@ interface EditorMenubarProps {
   footer: boolean
   syntaxHighlighting: boolean
   compilePending: boolean
+  leftSidebarOpen: boolean
+  rightSidebarOpen: boolean
   onNewDraft: () => void
   onOpenDraft: (id: string) => void
   onSave: () => void
@@ -112,6 +130,8 @@ interface EditorMenubarProps {
   onFooterChange: (show: boolean) => void
   onSyntaxHighlightingChange: (show: boolean) => void
   onAddBlock: (type: BlockType) => void
+  onToggleLeftSidebar: () => void
+  onToggleRightSidebar: () => void
   quickActions?: QuickAction[]
 }
 
@@ -128,6 +148,8 @@ export function EditorMenubar({
   footer,
   syntaxHighlighting,
   compilePending,
+  leftSidebarOpen,
+  rightSidebarOpen,
   onNewDraft,
   onOpenDraft,
   onSave,
@@ -143,10 +165,13 @@ export function EditorMenubar({
   onFooterChange,
   onSyntaxHighlightingChange,
   onAddBlock,
+  onToggleLeftSidebar,
+  onToggleRightSidebar,
   quickActions = [],
 }: EditorMenubarProps) {
   const { theme, setTheme } = useTheme()
   const [actionState, setActionState] = useState<Record<string, ActionState>>(() => loadActionState())
+  const [actionOrder, setActionOrder] = useState<string[]>(() => loadActionOrder())
 
   const getAction = useCallback((id: string): ActionState => {
     return actionState[id] ?? { visible: true, separatorBefore: false }
@@ -169,6 +194,21 @@ export function EditorMenubar({
       return next
     })
   }, [])
+
+  const moveAction = useCallback((id: string, direction: -1 | 1) => {
+    setActionOrder((prev) => {
+      const order = prev.length > 0 ? prev : quickActions.map((a) => a.id)
+      const idx = order.indexOf(id)
+      if (idx === -1) return prev
+      const newIdx = idx + direction
+      if (newIdx < 0 || newIdx >= order.length) return order
+      const next = [...order]
+      const [moved] = next.splice(idx, 1)
+      next.splice(newIdx, 0, moved)
+      saveActionOrder(next)
+      return next
+    })
+  }, [quickActions])
 
   const renderAction = useCallback((id: string, icon: ReactNode, label: string, onClick: () => void, disabled?: boolean, isActive?: boolean) => {
     const state = getAction(id)
@@ -198,6 +238,10 @@ export function EditorMenubar({
       </div>
     )
   }, [getAction])
+
+  const allExtraActions = actionOrder.length > 0
+    ? actionOrder.map((id) => quickActions.find((a) => a.id === id)).filter(Boolean) as QuickAction[]
+    : quickActions
 
   return (
     <Menubar className="rounded-none border-x-0 border-t-0 px-2 hidden md:flex">
@@ -238,11 +282,13 @@ export function EditorMenubar({
           <MenubarItem onClick={onDownload}>
             <Download className="size-4" />
             Download PDF
+            <MenubarShortcut>⌘⇧⏎</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={onOpenVersionHistory}>
             <History className="size-4" />
             Version History
+            <MenubarShortcut>⌘H</MenubarShortcut>
           </MenubarItem>
         </MenubarContent>
       </MenubarMenu>
@@ -281,6 +327,17 @@ export function EditorMenubar({
             Show Source Tab
           </MenubarCheckboxItem>
           <MenubarSeparator />
+          <MenubarItem onClick={onToggleLeftSidebar}>
+            <PanelRightClose className="size-4" />
+            {leftSidebarOpen ? "Hide Blocks Panel" : "Show Blocks Panel"}
+            <MenubarShortcut>⌘B</MenubarShortcut>
+          </MenubarItem>
+          <MenubarItem onClick={onToggleRightSidebar}>
+            <PanelLeftClose className="size-4" />
+            {rightSidebarOpen ? "Hide Preview Panel" : "Show Preview Panel"}
+            <MenubarShortcut>⌘J</MenubarShortcut>
+          </MenubarItem>
+          <MenubarSeparator />
           <MenubarCheckboxItem checked={pageNumbers} onCheckedChange={onPageNumbersChange}>
             Page Numbers
           </MenubarCheckboxItem>
@@ -308,13 +365,31 @@ export function EditorMenubar({
                       </MenubarCheckboxItem>
                     )
                   })}
-                  {BUILTIN_ACTIONS.length > 0 && quickActions.length > 0 && <MenubarSeparator />}
-                  {quickActions.map((action) => {
+                  {BUILTIN_ACTIONS.length > 0 && allExtraActions.length > 0 && <MenubarSeparator />}
+                  {allExtraActions.map((action, idx) => {
                     const state = getAction(action.id)
                     return (
                       <div key={action.id}>
                         <MenubarCheckboxItem checked={state.visible} onCheckedChange={() => toggleVisibility(action.id)}>
-                          {action.label}
+                          <div className="flex items-center gap-1 min-w-0">
+                            <div className="flex flex-col gap-px mr-1">
+                              <button
+                                className="size-3 flex items-center justify-center rounded-sm hover:bg-muted text-muted-foreground disabled:opacity-30"
+                                disabled={idx === 0}
+                                onClick={(e) => { e.stopPropagation(); e.preventDefault(); moveAction(action.id, -1) }}
+                              >
+                                <ChevronUp className="size-2.5" />
+                              </button>
+                              <button
+                                className="size-3 flex items-center justify-center rounded-sm hover:bg-muted text-muted-foreground disabled:opacity-30"
+                                disabled={idx === allExtraActions.length - 1}
+                                onClick={(e) => { e.stopPropagation(); e.preventDefault(); moveAction(action.id, 1) }}
+                              >
+                                <ChevronDown className="size-2.5" />
+                              </button>
+                            </div>
+                            {action.label}
+                          </div>
                         </MenubarCheckboxItem>
                         <MenubarItem
                           className="pl-7 text-xs text-muted-foreground"
@@ -366,12 +441,41 @@ export function EditorMenubar({
         </MenubarContent>
       </MenubarMenu>
 
+      <MenubarMenu>
+        <MenubarTrigger>Help</MenubarTrigger>
+        <MenubarContent>
+          <MenubarItem onClick={() => window.open("/help", "_self")}>
+            <ExternalLink className="size-4" />
+            Help Center
+            <MenubarShortcut>⌘?</MenubarShortcut>
+          </MenubarItem>
+          <MenubarSeparator />
+          <MenubarItem onClick={() => window.open("/help/getting-started", "_self")}>
+            <Book className="size-4" />
+            Getting Started
+          </MenubarItem>
+          <MenubarItem onClick={() => window.open("/help/block-types", "_self")}>
+            <FileText className="size-4" />
+            Block Types Guide
+          </MenubarItem>
+          <MenubarItem onClick={() => window.open("/help/keyboard-shortcuts", "_self")}>
+            <Keyboard className="size-4" />
+            Keyboard Shortcuts
+          </MenubarItem>
+          <MenubarSeparator />
+          <MenubarItem onClick={() => window.open("/help/about", "_self")}>
+            <HelpCircle className="size-4" />
+            About talex
+          </MenubarItem>
+        </MenubarContent>
+      </MenubarMenu>
+
       <div className="ml-auto flex items-center gap-0">
-        {renderAction("history", <History className="size-4" />, "Version History", onOpenVersionHistory)}
-        {renderAction("compile", compilePending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />, compilePending ? "Compiling..." : "Compile PDF", onCompile, compilePending)}
-        {renderAction("download", <Download className="size-4" />, compilePending ? "Compiling..." : "Download PDF", onDownload, compilePending)}
+        {renderAction("history", <History className="size-4" />, "Version History (⌘H)", onOpenVersionHistory)}
+        {renderAction("compile", compilePending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />, compilePending ? "Compiling..." : "Compile PDF (⌘⏎)", onCompile, compilePending)}
+        {renderAction("download", <Download className="size-4" />, compilePending ? "Compiling..." : "Download PDF (⌘⇧⏎)", onDownload, compilePending)}
         {renderTheme()}
-        {quickActions.map((action) => renderAction(action.id, action.isActive ? (action.activeIcon ?? action.icon) : action.icon, action.label, action.onClick, action.disabled, action.isActive))}
+        {allExtraActions.map((action) => renderAction(action.id, action.isActive ? (action.activeIcon ?? action.icon) : action.icon, action.label, action.onClick, action.disabled, action.isActive))}
       </div>
     </Menubar>
   )
