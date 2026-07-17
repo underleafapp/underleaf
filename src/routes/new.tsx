@@ -632,13 +632,14 @@ function NewAssignment() {
           e.preventDefault()
           saveNow()
           break
-        case "'":
-          e.preventDefault()
-          handleCompile()
-          break
         case "enter":
-          e.preventDefault()
-          handleCompileAndDownload()
+          if (e.shiftKey) {
+            e.preventDefault()
+            handleCompileAndDownload()
+          } else {
+            e.preventDefault()
+            handleCompile()
+          }
           break
         case "z":
           if (!isInput) {

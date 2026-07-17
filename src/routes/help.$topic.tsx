@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useParams, useNavigate } from "@tanstack/react-router"
+import { createFileRoute, useParams, useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
 import { Book, FileText, Keyboard, HelpCircle, Sparkles, ArrowLeft, ChevronRight, MessageSquare, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -201,7 +201,6 @@ function HelpTopicPage() {
   const [chatOpen, setChatOpen] = useState(false)
 
   const content = guideContent[topic]
-  const currentGuide = guides.find((g) => g.slug === topic)
 
   if (!content) {
     return (

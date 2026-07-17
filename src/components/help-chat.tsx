@@ -1,6 +1,5 @@
 import { useState, useRef, useEffect } from "react"
-import { Bot, Loader2, Sparkles, User } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Sparkles, User } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ChatInput } from "@/components/chat-input"
 import { ShimmeringText } from "@/components/shimmering-text"
@@ -24,7 +23,6 @@ export function HelpChat({ topic }: HelpChatProps) {
       content: `Hi! I can help answer questions about talex, especially about ${topic.replace(/-/g, " ")}. What would you like to know?`,
     },
   ])
-  const [input, setInput] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const viewportRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -35,10 +33,8 @@ export function HelpChat({ topic }: HelpChatProps) {
     }
   }, [messages])
 
-  const handleSend = async () => {
-    const text = input.trim()
-    if (!text || isLoading) return
-    setInput("")
+  const handleSend = async (text: string) => {
+    if (!text.trim() || isLoading) return
 
     const userMessage: Message = { id: crypto.randomUUID(), role: "user", content: text }
     const assistantMessage: Message = { id: crypto.randomUUID(), role: "assistant", content: "" }
@@ -101,11 +97,6 @@ export function HelpChat({ topic }: HelpChatProps) {
     }
   }
 
-  const handleStop = () => {
-    abortRef.current?.abort()
-    setIsLoading(false)
-  }
-
   return (
     <div className="flex flex-col h-full">
       <div ref={viewportRef} className="flex-1 overflow-y-auto p-3 space-y-3">
@@ -138,14 +129,7 @@ export function HelpChat({ topic }: HelpChatProps) {
       </div>
 
       <div className="border-t p-3 shrink-0">
-        <ChatInput
-          value={input}
-          onChange={setInput}
-          onSend={handleSend}
-          onStop={handleStop}
-          isStreaming={isLoading}
-          placeholder="Ask about talex..."
-        />
+        <ChatInput onSend={handleSend} disabled={isLoading} placeholder="Ask about talex..." />
       </div>
     </div>
   )
