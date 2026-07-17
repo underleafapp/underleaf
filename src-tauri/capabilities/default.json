@@ -20,6 +20,7 @@
     "updater:default",
     "updater:allow-check",
     "updater:allow-install",
-    "updater:allow-download"
+    "updater:allow-download",
+    "core:window:allow-start-dragging"
   ]
 }
