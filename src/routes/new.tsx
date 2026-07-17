@@ -861,11 +861,11 @@ function NewAssignment() {
       )}
       <div className="flex flex-1 min-h-0 relative">
         <div
-          className="relative hidden md:flex flex-col shrink-0 overflow-hidden"
+          className="relative hidden md:flex flex-col shrink-0"
           style={{ width: leftSidebarWidth }}
         >
-          <div className={cn("flex flex-col flex-1 min-h-0 border-r transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]", !leftSidebarOpen && "-translate-x-full opacity-0 pointer-events-none")}>
-          <div className="p-4 border-b space-y-2">
+          <div className={cn("flex flex-col flex-1 min-h-0 border-r bg-background/70 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] overflow-hidden", !leftSidebarOpen && "-translate-x-full opacity-0 pointer-events-none")}>
+          <div className="p-4 border-b border-border/50 space-y-2">
             <div className="flex items-center gap-2 min-w-0">
               <DropdownMenu>
                 <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
@@ -966,7 +966,7 @@ function NewAssignment() {
 
           <div
             ref={leftResizeRef}
-            className={cn("absolute right-0 top-0 bottom-0 w-4 -right-1.5 cursor-col-resize z-10 flex items-center justify-center group", !leftSidebarOpen && "hidden")}
+            className={cn("absolute right-0 top-0 bottom-0 w-6 cursor-col-resize z-10 flex items-center justify-end pr-0.5 group", !leftSidebarOpen && "hidden")}
           >
             <div className="w-px h-10 rounded-full bg-border/60 group-hover:bg-primary/50 group-active:bg-primary transition-colors" />
           </div>
@@ -1563,13 +1563,13 @@ function NewAssignment() {
         </button>
       )}
 
-      <div
-        className="relative hidden md:flex flex-col shrink-0 overflow-hidden"
-        style={{ width: rightSidebarWidth }}
-      >
-        <div className={cn("flex flex-col flex-1 min-h-0 border-l transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]", !rightSidebarOpen && "translate-x-full opacity-0 pointer-events-none")}>
+        <div
+          className="relative hidden md:flex flex-col shrink-0"
+          style={{ width: rightSidebarWidth }}
+        >
+        <div className={cn("flex flex-col flex-1 min-h-0 border-l bg-background/70 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] overflow-hidden", !rightSidebarOpen && "translate-x-full opacity-0 pointer-events-none")}>
         <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0">
-          <div className="flex items-center gap-2 px-3 border-b shrink-0 min-h-[36px]">
+          <div className="flex items-center gap-2 px-3 border-b border-border/50 shrink-0 min-h-[36px]">
             {pdfOptions.showSourceTab && (
               <TabsList variant="line" className="h-7">
                 <TabsTrigger value="pdf" className="text-xs px-2">PDF</TabsTrigger>
