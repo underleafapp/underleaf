@@ -1,0 +1,85 @@
+import { useState, useCallback } from "react"
+import { Copy, Check, Download } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { toast } from "sonner"
+
+interface SourceViewProps {
+  source: string
+  title: string
+}
+
+export function SourceView({ source, title }: SourceViewProps) {
+  const [copied, setCopied] = useState(false)
+
+  const handleCopy = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(source)
+      setCopied(true)
+      toast.success("Copied Typst source code to clipboard")
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      toast.error("Failed to copy code")
+    }
+  }, [source])
+
+  const handleDownload = useCallback(() => {
+    try {
+      const blob = new Blob([source], { type: "text/plain;charset=utf-8" })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = `${title.toLowerCase().replace(/\s+/g, "_") || "document"}.typ`
+      a.click()
+      URL.revokeObjectURL(url)
+      toast.success("Downloaded .typ file")
+    } catch {
+      toast.error("Failed to download file")
+    }
+  }, [source, title])
+
+  const lines = source.split("\n")
+
+  return (
+    <div className="flex-1 flex flex-col min-h-0 bg-muted/20 border rounded-lg m-4 overflow-hidden">
+      <div className="flex items-center justify-between px-3 py-2 border-b bg-muted/40 shrink-0">
+        <span className="text-xs font-semibold text-muted-foreground font-mono">
+          {title || "Untitled"}.typ
+        </span>
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="outline"
+            size="icon-xs"
+            onClick={handleCopy}
+            title="Copy Typst source code"
+          >
+            {copied ? <Check className="size-3 text-emerald-500" /> : <Copy className="size-3" />}
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-xs"
+            onClick={handleDownload}
+            title="Download .typ file"
+          >
+            <Download className="size-3" />
+          </Button>
+        </div>
+      </div>
+      <div className="flex-1 overflow-auto p-4 font-mono text-xs text-foreground/85 select-text selection:bg-primary/20 bg-background leading-relaxed">
+        <table className="border-collapse w-full">
+          <tbody>
+            {lines.map((line, idx) => (
+              <tr key={idx} className="hover:bg-muted/30">
+                <td className="w-8 select-none pr-3 text-right text-muted-foreground/45 border-r border-border/30 text-[10px]">
+                  {idx + 1}
+                </td>
+                <td className="pl-4 whitespace-pre-wrap breakdown-words font-mono">
+                  {line || " "}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
