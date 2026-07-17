@@ -3,9 +3,15 @@ interface Env {
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const { env } = context
+  const { env, request } = context
+  
+  const userId = request.headers.get("x-user-id")
+  if (!userId) {
+    return new Response(JSON.stringify({ error: "Missing x-user-id header" }), { status: 400 })
+  }
+
   try {
-    const listResult = await env.AGENT_SESSIONS.list({ limit: 50 })
+    const listResult = await env.AGENT_SESSIONS.list({ prefix: `${userId}:`, limit: 50 })
     const sessions = []
     
     // Fetch values to get the title
@@ -17,7 +23,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       const data = results[i] as any
       if (data) {
         sessions.push({
-          id: data.id || keys[i].name,
+          id: data.id || keys[i].name.replace(`${userId}:`, ""),
           title: data.title || "Untitled Session",
         })
       }

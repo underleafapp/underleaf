@@ -97,7 +97,7 @@ export function isTauriEnv(): boolean {
 // --- Desktop File Storage ---
 
 const desktopStorage = {
-  async save(_id: string, title: string, pdfOptions: PdfOptions, blocks: Block[], _selectedId: string | null, template?: string): Promise<void> {
+  async save(_id: string, title: string, pdfOptions: PdfOptions, blocks: Block[], _selectedId: string | null, template?: string, _agentSessionId?: string): Promise<void> {
     const { blocks: serializedBlocks, images } = serializeBlocksForFile(blocks)
 
     for (const b of blocks) {

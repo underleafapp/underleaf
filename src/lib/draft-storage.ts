@@ -81,6 +81,7 @@ export interface DraftOutput {
   selectedId: string | null
   updatedAt: number
   template?: string
+  agentSessionId?: string
 }
 
 interface StoredBlock {
@@ -98,6 +99,7 @@ interface StoredDraft {
   selectedId: string | null
   updatedAt: number
   template?: string
+  agentSessionId?: string
 }
 
 interface StoredImage {
@@ -202,7 +204,8 @@ export async function saveDraft(
   pdfOptions: PdfOptions,
   blocks: Block[],
   selectedId: string | null = null,
-  template?: string
+  template?: string,
+  agentSessionId?: string
 ): Promise<void> {
   const db = await openDB()
 
@@ -226,6 +229,7 @@ export async function saveDraft(
     selectedId,
     updatedAt: Date.now(),
     template,
+    agentSessionId,
   } satisfies StoredDraft)
 
   const imgStore = tx.objectStore("images")
@@ -266,7 +270,7 @@ export async function loadDraft(id: string): Promise<DraftOutput | null> {
   const blocks = draft.blocks.map(r => deserializeBlock(r, imageMap))
 
   db.close()
-  return { id: draft.id, title: draft.title, pdfOptions: draft.pdfOptions, blocks, selectedId: draft.selectedId ?? null, updatedAt: draft.updatedAt, template: draft.template }
+  return { id: draft.id, title: draft.title, pdfOptions: draft.pdfOptions, blocks, selectedId: draft.selectedId ?? null, updatedAt: draft.updatedAt, template: draft.template, agentSessionId: draft.agentSessionId }
 }
 
 export async function loadLatestDraft(): Promise<DraftOutput | null> {

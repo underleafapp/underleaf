@@ -1,5 +1,22 @@
 import { useState, useRef, useEffect, useCallback } from "react"
 import { compileEquationPreview } from "@/lib/typst"
+import Editor from "react-simple-code-editor"
+import Prism from "prismjs"
+import "prismjs/themes/prism.css"
+import "prismjs/components/prism-python"
+import "prismjs/components/prism-javascript"
+import "prismjs/components/prism-typescript"
+import "prismjs/components/prism-java"
+import "prismjs/components/prism-c"
+import "prismjs/components/prism-cpp"
+import "prismjs/components/prism-csharp"
+import "prismjs/components/prism-go"
+import "prismjs/components/prism-rust"
+import "prismjs/components/prism-bash"
+import "prismjs/components/prism-sql"
+import "prismjs/components/prism-json"
+import "prismjs/components/prism-yaml"
+import "prismjs/components/prism-markdown"
 import { Plus, X, AlertCircle, AlignLeft, AlignCenter, AlignRight } from "lucide-react"
 import { icons, labels } from "@/components/sortable-block"
 import { MarkdownEditor } from "@/components/markdown-editor"
@@ -9,6 +26,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
 import { Card, CardHeader, CardTitle } from "@/components/ui/card"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { validateImageFile, validateChartData } from "@/lib/validation"
 import type { Block, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, GroupBlockData, BlockType, Alignment } from "@/types/block"
@@ -46,11 +64,12 @@ interface BlockEditorProps {
   onUpdate: (id: string, data: Partial<Block["data"]>) => void
   onNameChange?: (id: string, name: string) => void
   enforceMandatory?: boolean
+  syntaxHighlighting?: boolean
 }
 
-export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory }: BlockEditorProps) {
+export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory, syntaxHighlighting }: BlockEditorProps) {
   return (
-    <BlockEditorInner block={block} onUpdate={onUpdate} onNameChange={onNameChange} enforceMandatory={enforceMandatory} />
+    <BlockEditorInner block={block} onUpdate={onUpdate} onNameChange={onNameChange} enforceMandatory={enforceMandatory} syntaxHighlighting={syntaxHighlighting} />
   )
 }
 
@@ -229,24 +248,58 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
   )
 }
 
-function CodeEditor({ block, onUpdate }: BlockEditorProps) {
+function CodeEditor({ block, onUpdate, syntaxHighlighting }: BlockEditorProps) {
   const d = block.data as CodeBlockData
+  const highlight = useCallback((code: string) => {
+    if (!syntaxHighlighting) return code
+    const lang = Prism.languages[d.language] || Prism.languages.javascript
+    return Prism.highlight(code, lang, d.language)
+  }, [d.language, syntaxHighlighting])
+
   return (
     <FieldGroup>
       <Field>
         <FieldLabel>Language</FieldLabel>
-        <FieldContent><Input value={d.language} onChange={(e) => onUpdate(block.id, { language: e.target.value })} placeholder="python" /></FieldContent>
+        <FieldContent>
+          <Select value={d.language || "python"} onValueChange={(value) => onUpdate(block.id, { language: value ?? "python" })}>
+            <SelectTrigger className="w-36 h-8">
+              <SelectValue placeholder="Select language" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="python">Python</SelectItem>
+              <SelectItem value="javascript">JavaScript</SelectItem>
+              <SelectItem value="typescript">TypeScript</SelectItem>
+              <SelectItem value="java">Java</SelectItem>
+              <SelectItem value="cpp">C++</SelectItem>
+              <SelectItem value="c">C</SelectItem>
+              <SelectItem value="csharp">C#</SelectItem>
+              <SelectItem value="go">Go</SelectItem>
+              <SelectItem value="rust">Rust</SelectItem>
+              <SelectItem value="bash">Bash</SelectItem>
+              <SelectItem value="sql">SQL</SelectItem>
+              <SelectItem value="html">HTML</SelectItem>
+              <SelectItem value="css">CSS</SelectItem>
+              <SelectItem value="json">JSON</SelectItem>
+              <SelectItem value="yaml">YAML</SelectItem>
+              <SelectItem value="markdown">Markdown</SelectItem>
+            </SelectContent>
+          </Select>
+        </FieldContent>
       </Field>
       <Field>
         <FieldLabel>Code</FieldLabel>
         <FieldContent>
-          <Textarea
-            value={d.code}
-            onChange={(e) => onUpdate(block.id, { code: e.target.value })}
-            placeholder="Write your code here..."
-            className="min-h-[120px] font-mono text-sm"
-            onKeyDown={handleTabKey}
-          />
+          <div className="w-full min-h-[120px] rounded-lg border border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30 overflow-hidden">
+            <Editor
+              value={d.code}
+              onValueChange={(code) => onUpdate(block.id, { code })}
+              highlight={highlight}
+              padding={12}
+              className="font-mono text-sm md:text-[13px] md:leading-relaxed"
+              textareaClassName="outline-none"
+              style={{ minHeight: "120px" }}
+            />
+          </div>
         </FieldContent>
       </Field>
       <Field>

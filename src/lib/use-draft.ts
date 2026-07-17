@@ -58,6 +58,7 @@ export function useDraft(requestedDraftId?: string) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [title, setTitle] = useState("Untitled Assignment")
   const [pdfOptions, rawSetPdfOptions] = useState<PdfOptions>(defaultPdfOptions)
+  const [agentSessionId, setAgentSessionId] = useState<string | null>(null)
 
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle")
   const [versions, setVersions] = useState<VersionSnapshot[]>([])
@@ -83,8 +84,8 @@ export function useDraft(requestedDraftId?: string) {
   const [recentDrafts, setRecentDrafts] = useState<DraftMeta[]>([])
 
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const currentRef = useRef({ draftId, title, blocks, selectedId, pdfOptions, template })
-  currentRef.current = { draftId, title, blocks, selectedId, pdfOptions, template }
+  const currentRef = useRef({ draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId })
+  currentRef.current = { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId }
 
   useEffect(() => {
     ;(async () => {
@@ -98,6 +99,7 @@ export function useDraft(requestedDraftId?: string) {
           setBlocks(draft.blocks)
           setSelectedId(draft.selectedId ?? draft.blocks[0]?.id ?? null)
           setPdfOptions(draft.pdfOptions)
+          setAgentSessionId(draft.agentSessionId ?? null)
         } else {
           setDraftId(crypto.randomUUID())
         }
@@ -117,13 +119,13 @@ export function useDraft(requestedDraftId?: string) {
   }, [])
 
   const saveNow = useCallback(async () => {
-    const { draftId, title, blocks, selectedId, pdfOptions, template } = currentRef.current
+    const { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId } = currentRef.current
     setSaveStatus("saving")
     const storage = getStorage()
     let lastError: unknown
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        await storage.save(draftId, title, pdfOptions, blocks, selectedId, template)
+        await storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined)
         await storage.saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
         setSaveStatus("saved")
         return
@@ -145,14 +147,14 @@ export function useDraft(requestedDraftId?: string) {
     if (!isLoaded) return
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
     saveTimeoutRef.current = setTimeout(() => {
-      const { draftId, title, blocks, selectedId, pdfOptions, template } = currentRef.current
+      const { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId } = currentRef.current
       setSaveStatus("saving")
       ;(async () => {
         const storage = getStorage()
         let lastError: unknown
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
-            await storage.save(draftId, title, pdfOptions, blocks, selectedId, template)
+            await storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined)
             const now = Date.now()
             if (now - lastVersionTimeRef.current > 30000) {
               lastVersionTimeRef.current = now
@@ -173,7 +175,7 @@ export function useDraft(requestedDraftId?: string) {
       })()
     }, 1000)
     return () => { if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current) }
-  }, [blocks, title, selectedId, pdfOptions, isLoaded])
+  }, [blocks, title, selectedId, pdfOptions, template, agentSessionId, isLoaded])
 
   useEffect(() => {
     if (saveStatus === "saved") {
@@ -185,9 +187,9 @@ export function useDraft(requestedDraftId?: string) {
   useEffect(() => {
     const handleVisibility = () => {
       if (document.hidden) {
-        const { draftId, title, blocks, selectedId, pdfOptions, template } = currentRef.current
+        const { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId } = currentRef.current
         const storage = getStorage()
-        storage.save(draftId, title, pdfOptions, blocks, selectedId, template).catch((err) => {
+        storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined).catch((err) => {
           if (isDataCloneError(err)) return
           const msg = err instanceof Error ? err.message : "Failed to save on close"
           toast.error(msg)
@@ -299,6 +301,7 @@ export function useDraft(requestedDraftId?: string) {
     setBlocks(draft.blocks)
     setSelectedId(draft.selectedId ?? draft.blocks[0]?.id ?? null)
     setPdfOptions(draft.pdfOptions)
+    setAgentSessionId(draft.agentSessionId ?? null)
     const metas = await storage.list()
     setRecentDrafts(metas)
   }, [updateUndoButtons])
@@ -308,15 +311,23 @@ export function useDraft(requestedDraftId?: string) {
     undoStack.current = []
     redoStack.current = []
     updateUndoButtons()
-    setDraftId(crypto.randomUUID())
-    setTitle("Untitled Assignment")
-    setTemplate(tid)
+    const newDraftId = crypto.randomUUID()
+    const newTitle = "Untitled Assignment"
     const defaultBlocks = createDefaultBlocks(tid)
+    const newSelectedId = defaultBlocks[0]?.id ?? null
+
+    setDraftId(newDraftId)
+    setTitle(newTitle)
+    setTemplate(tid)
     setBlocks(defaultBlocks)
-    setSelectedId(defaultBlocks[0]?.id ?? null)
+    setSelectedId(newSelectedId)
     setPdfOptions(defaultPdfOptions)
+    setAgentSessionId(null)
+    
+    const storage = getStorage()
+    await storage.save(newDraftId, newTitle, defaultPdfOptions, defaultBlocks, newSelectedId, tid, undefined)
+
     if (!isTauriEnv()) {
-      const storage = getStorage()
       const metas = await storage.list()
       setRecentDrafts(metas)
     }
@@ -335,6 +346,8 @@ export function useDraft(requestedDraftId?: string) {
     setTitle,
     pdfOptions,
     setPdfOptions,
+    agentSessionId,
+    setAgentSessionId,
     recentDrafts,
     switchDraft,
     createNewDraft,

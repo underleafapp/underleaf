@@ -130,7 +130,7 @@ function getDefaultData(type: BlockType): Block["data"] {
 
 function NewAssignment() {
   const { draft: requestedDraftId } = Route.useSearch()
-  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, recentDrafts, switchDraft, createNewDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId)
+  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId)
   const [pdfUrl, setPdfUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
@@ -1516,7 +1516,7 @@ function NewAssignment() {
                   </Button>
                 </div>
               )}
-              <BlockEditor block={selected} onUpdate={updateBlock} onNameChange={renameBlock} enforceMandatory={pdfOptions.enforceMandatory} />
+              <BlockEditor block={selected} onUpdate={updateBlock} onNameChange={renameBlock} enforceMandatory={pdfOptions.enforceMandatory} syntaxHighlighting={pdfOptions.syntaxHighlighting} />
             </div>
           ) : (
             <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
@@ -1548,6 +1548,8 @@ function NewAssignment() {
             )}
             <div className="ml-auto flex items-center gap-1">
               <AgentChat
+                sessionId={agentSessionId}
+                onSessionIdChange={setAgentSessionId}
                 blocks={blocks}
                 title={title}
                 pdfOptions={pdfOptions}

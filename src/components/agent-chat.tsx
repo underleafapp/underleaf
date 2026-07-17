@@ -8,6 +8,7 @@ import { ChatMessage } from "@/components/chat-message"
 import { ChatInput } from "@/components/chat-input"
 import { ChatQuestion } from "@/components/chat-question"
 import { toast } from "sonner"
+import { getUserId } from "@/lib/utils"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -81,6 +82,8 @@ interface AgentChatProps {
   open?: boolean
   onOpenChange?: (open: boolean) => void
   hideTrigger?: boolean
+  sessionId?: string | null
+  onSessionIdChange?: (id: string | null) => void
 }
 
 export function AgentChat({
@@ -95,13 +98,18 @@ export function AgentChat({
   open: openProp,
   onOpenChange,
   hideTrigger = false,
+  sessionId: propsSessionId,
+  onSessionIdChange,
 }: AgentChatProps) {
   const [isOpenInternal, setIsOpenInternal] = useState(false)
   const isOpen = openProp ?? isOpenInternal
   const setIsOpen = onOpenChange ?? setIsOpenInternal
   const [entries, setEntries] = useState<ChatEntry[]>([])
   const [status, setStatus] = useState<"idle" | "thinking" | "waiting">("idle")
-  const [sessionId, setSessionId] = useState<string | null>(null)
+  
+  const [internalSessionId, setInternalSessionId] = useState<string | null>(null)
+  const sessionId = propsSessionId !== undefined ? propsSessionId : internalSessionId
+  const setSessionId = onSessionIdChange ?? setInternalSessionId
   const [currentQuestion, setCurrentQuestion] = useState<string | null>(null)
   const [historySessions, setHistorySessions] = useState<{id: string, title: string}[]>([])
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
@@ -109,7 +117,9 @@ export function AgentChat({
   const loadHistory = useCallback(async () => {
     setIsLoadingHistory(true)
     try {
-      const res = await fetch("/api/sessions")
+      const res = await fetch("/api/sessions", {
+        headers: { "x-user-id": getUserId() },
+      })
       if (res.ok) {
         setHistorySessions(await res.json())
       }
@@ -135,10 +145,13 @@ export function AgentChat({
     setCurrentQuestion(null)
     entryIdCounter.current = 0
     try {
-      const res = await fetch(`/api/sessions/${id}`)
+      const res = await fetch(`/api/sessions/${id}`, {
+        headers: { "x-user-id": getUserId() },
+      })
       if (res.ok) {
         const data = await res.json()
         const newEntries: ChatEntry[] = []
+        let lastQuestion: string | null = null
         for (const msg of data.messages || []) {
           if (msg.role === "user") {
             newEntries.push({ id: `e-${entryIdCounter.current++}`, type: "message", role: "user", content: msg.content })
@@ -150,6 +163,11 @@ export function AgentChat({
                 if (part.type === "text") {
                   newEntries.push({ id: `e-${entryIdCounter.current++}`, type: "message", role: "assistant", content: part.text })
                 } else if (part.type === "tool-call") {
+                   if (part.toolName === "askUser") {
+                     lastQuestion = part.args?.question as string || "Please provide more information."
+                     continue
+                   }
+                   if (part.toolName === "complete") continue
                    newEntries.push({ 
                      id: `e-${entryIdCounter.current++}`, 
                      type: "tool_call", 
@@ -164,10 +182,25 @@ export function AgentChat({
         setEntries(newEntries)
         if (data.status === "waiting") {
           setStatus("waiting")
+          setCurrentQuestion(lastQuestion || "Please provide more information.")
         }
       }
     } catch {}
-  }, [])
+  }, [setSessionId])
+
+  const loadedSessionIdRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (sessionId && sessionId !== loadedSessionIdRef.current) {
+      loadedSessionIdRef.current = sessionId
+      loadSession(sessionId)
+    } else if (!sessionId && loadedSessionIdRef.current) {
+      loadedSessionIdRef.current = null
+      setEntries([])
+      setStatus("idle")
+      setCurrentQuestion(null)
+    }
+  }, [sessionId, loadSession])
 
   const abortRef = useRef<AbortController | null>(null)
   const generationRef = useRef(0)
@@ -221,7 +254,10 @@ export function AgentChat({
       try {
         const response = await fetch("/api/agent", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { 
+            "Content-Type": "application/json",
+            "x-user-id": getUserId(),
+          },
           body: JSON.stringify({
             sessionId,
             message: text,
@@ -539,7 +575,7 @@ export function AgentChat({
 
                   {entries.map((entry) => {
                     if (entry.type === "tool_call") {
-                      const Icon = entry.toolName ? toolIcons[entry.toolName] : CheckSquare
+                      const Icon = (entry.toolName && toolIcons[entry.toolName]) || CheckSquare
                       return (
                         <MessageScrollerItem
                           key={entry.id}
