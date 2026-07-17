@@ -7,7 +7,7 @@ export function renderSection(
   const { heading, content } = data
   switch (variant) {
     case "decorative":
-      return `#block({\n  align(left)[\n    #block(width: 3pt, height: 1em, fill: rgb("#4f46e5"))\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${escapeTypst(heading || "Section")}]\n  ]\n})\n\n${content}`
+      return `#block({\n  align(left)[\n    #rect(width: 3pt, height: 1em, fill: rgb("#4f46e5"), display: "inline-block")\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${escapeTypst(heading || "Section")}]\n  ]\n})\n\n${content}`
     case "numbered":
       return `= ${escapeTypst(heading || "Section")}\n\n${content}`
     default:
