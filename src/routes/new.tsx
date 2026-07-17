@@ -107,7 +107,7 @@ function useResizeHandle(
     const onMouseMove = (e: MouseEvent) => {
       if (!isDragging.current) return
       const delta = side === "left" ? e.clientX - startX.current : startX.current - e.clientX
-      onResize(delta)
+      onResize(startWidth.current + delta)
     }
 
     const onMouseUp = () => {
@@ -595,20 +595,16 @@ function NewAssignment() {
   const leftResizeRef = useRef<HTMLDivElement>(null)
   const rightResizeRef = useRef<HTMLDivElement>(null)
 
-  useResizeHandle(leftResizeRef, useCallback((delta: number) => {
-    setLeftSidebarWidth((p) => {
-      const next = Math.max(200, Math.min(600, p + delta))
-      localStorage.setItem("talex-left-width", String(next))
-      return next
-    })
+  useResizeHandle(leftResizeRef, useCallback((width: number) => {
+    const clamped = Math.max(200, Math.min(600, width))
+    setLeftSidebarWidth(clamped)
+    localStorage.setItem("talex-left-width", String(clamped))
   }, []), "left")
 
-  useResizeHandle(rightResizeRef, useCallback((delta: number) => {
-    setRightSidebarWidth((p) => {
-      const next = Math.max(300, Math.min(800, p - delta))
-      localStorage.setItem("talex-right-width", String(next))
-      return next
-    })
+  useResizeHandle(rightResizeRef, useCallback((width: number) => {
+    const clamped = Math.max(300, Math.min(800, width))
+    setRightSidebarWidth(clamped)
+    localStorage.setItem("talex-right-width", String(clamped))
   }, []), "right")
 
   useEffect(() => {
