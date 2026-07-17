@@ -30,10 +30,6 @@ interface ActionState {
   separatorBefore: boolean
 }
 
-interface QuickActionOrder {
-  order: string[]
-}
-
 function loadActionState(): Record<string, ActionState> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
