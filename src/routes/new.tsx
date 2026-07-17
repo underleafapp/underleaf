@@ -18,7 +18,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Plus, Settings2, Sparkles, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, PanelRight, PanelLeft, PanelLeftClose, PanelRightClose } from "lucide-react"
+import { Plus, Settings2, Sparkles, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, PanelRightOpen, PanelLeftOpen, PanelLeftClose, PanelRightClose } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -877,7 +877,7 @@ function NewAssignment() {
           className="hidden md:flex absolute left-2 top-2 z-20 items-center justify-center size-7 rounded-md border bg-background hover:bg-muted transition-colors shadow-sm"
           title="Show blocks panel"
         >
-          <PanelRight className="size-4" />
+          <PanelRightOpen className="size-4" />
         </button>
       )}
 
@@ -1358,7 +1358,7 @@ function NewAssignment() {
           className="hidden md:flex absolute right-2 top-2 z-20 items-center justify-center size-7 rounded-md border bg-background hover:bg-muted transition-colors shadow-sm"
           title="Show preview panel"
         >
-          <PanelLeft className="size-4" />
+          <PanelLeftOpen className="size-4" />
         </button>
       )}
 
