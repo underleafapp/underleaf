@@ -523,9 +523,21 @@ const askUserJsonSchema = {
 const completeJsonSchema = {
   type: "object",
   properties: {
-    message: { type: "string", description: "A summary message for the completed assignment." },
+    changesMade: { 
+      type: "array", 
+      items: { type: "string" }, 
+      description: "A detailed list of the specific changes you just made." 
+    },
+    validation: { 
+      type: "string", 
+      description: "Explain how these changes fully satisfy the user's request. If you realize you forgot something, DO NOT call complete yet." 
+    },
+    message: { 
+      type: "string", 
+      description: "A summary message for the completed assignment to show to the user." 
+    },
   },
-  required: ["message"],
+  required: ["changesMade", "validation", "message"],
 } as const
 
 function createTools(
@@ -698,10 +710,11 @@ function createTools(
     }),
     complete: tool({
       description:
-        "Call when the assignment is fully filled and ready.",
+        "Call when the assignment is fully filled and ready. You MUST self-validate that you have completed the user's request before calling this.",
       inputSchema: jsonSchema(completeJsonSchema),
       execute: async (rawArgs) => {
         const message = rawArgs?.message ?? "Assignment completed!"
+        console.log("--> Agent self-validation:", rawArgs?.validation)
         session.status = "complete"
         await send({
           type: "complete",
@@ -729,12 +742,13 @@ async function runAgentLoop(
   const initialPdfOptions = JSON.stringify(session.pdfOptions)
   const initialMessagesLength = session.messages.length
 
-  const maxRetries = 0
-  const maxGeminiRetries = 1
+  const maxRetries = 2
+  const maxGeminiRetries = 2
 
   let attempt = 0
   let useGeminiFallback = !env.GROQ_API_KEY
   let success = false
+  let lastErrorMsg = ""
 
   while (!success) {
     try {
@@ -748,9 +762,12 @@ async function runAgentLoop(
       // Notify client of state reset if this is a retry
       if (attempt > 0) {
         await send({ type: "state_update", blocks: session.blocks, title: session.title, pdfOptions: session.pdfOptions })
+        const warningMsg = lastErrorMsg === "DID_NOT_CALL_COMPLETE"
+          ? "SYSTEM WARNING: You made some changes but failed to call the 'complete' tool. You MUST call the 'complete' tool to validate your changes and finish your turn."
+          : "SYSTEM WARNING: You failed to make any changes to the document in the previous attempt. You MUST use tools like 'setBlocks', 'updateBlock', or 'addBlock' to make changes, or use 'askUser' if you need clarification. Do not just reply with text."
         session.messages.push({
           role: "user",
-          content: "SYSTEM WARNING: You failed to make any changes to the document in the previous attempt. You MUST use tools like 'setBlocks', 'updateBlock', or 'addBlock' to make changes, or use 'askUser' if you need clarification. Do not just reply with text."
+          content: warningMsg
         })
       }
 
@@ -780,11 +797,21 @@ Important Context:
       const timeoutId = setTimeout(() => timeoutController.abort(), 120000)
 
       try {
-        console.log("--> Instantiating streamText...")
+        const messagesWithCache = [...session.messages]
+        if (messagesWithCache.length > 0) {
+          const lastMsg = messagesWithCache[messagesWithCache.length - 1]
+          messagesWithCache[messagesWithCache.length - 1] = {
+            ...lastMsg,
+            experimental_providerMetadata: {
+              anthropic: { cacheControl: { type: 'ephemeral' } }
+            }
+          }
+        }
+
         const result = streamText({
           model,
           system: dynamicSystemPrompt,
-          messages: session.messages as any,
+          messages: messagesWithCache as any,
           tools: tools as any,
           toolChoice: "auto",
           temperature: 0.2,
@@ -833,18 +860,10 @@ Important Context:
 
       // Once done (or aborted), update session messages
       if (session.status !== "waiting" && session.status !== "complete") {
-        if (hasChanges) {
-          session.status = "complete"
-          await send({
-            type: "complete",
-            message: "I've updated the assignment based on your instructions!",
-            sessionId: session.id,
-            blocks: session.blocks,
-            title: session.title,
-            pdfOptions: session.pdfOptions,
-          })
+        if (!hasChanges) {
+          throw new Error("NO_CHANGES_MADE")
         } else {
-          session.status = "waiting"
+          throw new Error("DID_NOT_CALL_COMPLETE")
         }
       }
 
@@ -861,19 +880,29 @@ Important Context:
         return; // If stream was intentionally closed, just exit
       }
 
-      if (!useGeminiFallback && env.GEMINI_API_KEY) {
+      if (err.message !== "NO_CHANGES_MADE" && err.message !== "DID_NOT_CALL_COMPLETE" && !useGeminiFallback && env.GEMINI_API_KEY) {
         console.log("--> GROQ FAILED. RETRYING WITH GEMINI FALLBACK...")
         useGeminiFallback = true
         attempt = 0 // Reset attempt counter for Gemini
         continue // Retry immediately inside the loop
       }
 
+      lastErrorMsg = err.message
       attempt++
 
       if (attempt > (useGeminiFallback ? maxGeminiRetries : maxRetries)) {
+        if (err.message === "NO_CHANGES_MADE" || err.message === "DID_NOT_CALL_COMPLETE") {
+          session.status = "waiting"
+          await env.AGENT_SESSIONS.put(session.id, JSON.stringify(session))
+          if (!writer.locked) {
+            await writer.close().catch(() => {});
+          }
+          success = true
+          return
+        }
         throw err // Ultimately fail
       } else {
-        await send({ type: "text", content: `\n\n[System: Encountered an issue, retrying (Attempt ${attempt})...]` })
+        console.log("--> Retrying attempt", attempt, "Reason:", err.message)
       }
     }
   }

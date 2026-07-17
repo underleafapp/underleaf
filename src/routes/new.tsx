@@ -19,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, PanelRight, PanelLeft, Trash2, X, Ellipsis, History, Play, Download, Loader2 } from "lucide-react"
+import { Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, PanelRight, PanelLeft, Trash2, X, Ellipsis, History, Play, Download, Loader2, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -144,6 +144,7 @@ function NewAssignment() {
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(true)
   const [rightSidebarOpen, setRightSidebarOpen] = useState(true)
   const [compileKey, setCompileKey] = useState(0)
+  const [agentChatOpen, setAgentChatOpen] = useState(false)
 
   useEffect(() => {
     try {
@@ -821,6 +822,7 @@ function NewAssignment() {
           onToggleLeftSidebar={toggleLeftSidebar}
           onToggleRightSidebar={toggleRightSidebar}
         quickActions={[
+          { id: "agent", icon: <Sparkles className="size-4" />, label: "AI Assistant", onClick: () => setAgentChatOpen((o) => !o) },
           { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
         ]}
         />
@@ -836,6 +838,7 @@ function NewAssignment() {
           onDownload={handleCompileAndDownload}
           onOpenVersionHistory={handleOpenVersionHistory}
           quickActions={[
+            { id: "agent", icon: <Sparkles className="size-4" />, label: "AI Assistant", onClick: () => setAgentChatOpen((o) => !o) },
             { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
           ]}
         />
@@ -1551,6 +1554,9 @@ function NewAssignment() {
                 onBlocksChange={setBlocks}
                 onTitleChange={setTitle}
                 onPdfOptionsChange={setPdfOptions}
+                open={agentChatOpen}
+                onOpenChange={setAgentChatOpen}
+                hideTrigger={true}
               />
               <button
                 onClick={toggleRightSidebar}
