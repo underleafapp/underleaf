@@ -1,4 +1,5 @@
-import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2 } from "lucide-react"
+import { useState, useCallback, type ReactNode } from "react"
+import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2, Sparkles, Settings2, Ellipsis } from "lucide-react"
 import {
   Menubar,
   MenubarContent,
@@ -21,6 +22,20 @@ import { ModeToggle } from "@/components/mode-toggle"
 import { useTheme } from "@/lib/theme-provider"
 import type { DraftMeta } from "@/lib/draft-storage"
 import type { BlockType } from "@/types/block"
+
+const STORAGE_KEY = "talex-quick-actions"
+
+function loadVisibility(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw) return JSON.parse(raw)
+  } catch {}
+  return {}
+}
+
+function saveVisibility(state: Record<string, boolean>) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+}
 
 const blockIcon: Record<BlockType, typeof FileText> = {
   cover: Book,
@@ -56,6 +71,16 @@ const contentBlocks: { type: BlockType; label: string }[] = [
   { type: "problem", label: "Problem" },
 ]
 
+interface QuickAction {
+  id: string
+  icon: ReactNode
+  activeIcon?: ReactNode
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  isActive?: boolean
+}
+
 interface EditorMenubarProps {
   recentDrafts: DraftMeta[]
   canUndo: boolean
@@ -82,7 +107,10 @@ interface EditorMenubarProps {
   onFooterChange: (show: boolean) => void
   onSyntaxHighlightingChange: (show: boolean) => void
   onAddBlock: (type: BlockType) => void
+  quickActions?: QuickAction[]
 }
+
+const BUILTIN_ACTIONS = ["history", "compile", "download", "theme"] as const
 
 export function EditorMenubar({
   recentDrafts,
@@ -110,8 +138,25 @@ export function EditorMenubar({
   onFooterChange,
   onSyntaxHighlightingChange,
   onAddBlock,
+  quickActions = [],
 }: EditorMenubarProps) {
   const { theme, setTheme } = useTheme()
+  const [visibility, setVisibility] = useState<Record<string, boolean>>(() => loadVisibility())
+
+  const isVisible = useCallback((id: string) => {
+    // default: builtins and extra actions are visible unless explicitly hidden
+    return visibility[id] !== false
+  }, [visibility])
+
+  const toggleVisibility = useCallback((id: string) => {
+    setVisibility((prev) => {
+      const next = { ...prev, [id]: prev[id] === false ? true : false }
+      saveVisibility(next)
+      return next
+    })
+  }, [])
+
+  const allActionIds = [...BUILTIN_ACTIONS, ...quickActions.map((a) => a.id)]
 
   return (
     <Menubar className="rounded-none border-x-0 border-t-0 px-2 hidden md:flex">
@@ -201,6 +246,25 @@ export function EditorMenubar({
           <MenubarCheckboxItem checked={syntaxHighlighting} onCheckedChange={onSyntaxHighlightingChange}>
             Syntax Highlighting
           </MenubarCheckboxItem>
+          {quickActions.length > 0 && (
+            <>
+              <MenubarSeparator />
+              <MenubarSub>
+                <MenubarSubTrigger>Quick Actions…</MenubarSubTrigger>
+                <MenubarSubContent>
+                  {quickActions.map((action) => (
+                    <MenubarCheckboxItem
+                      key={action.id}
+                      checked={isVisible(action.id)}
+                      onCheckedChange={() => toggleVisibility(action.id)}
+                    >
+                      {action.label}
+                    </MenubarCheckboxItem>
+                  ))}
+                </MenubarSubContent>
+              </MenubarSub>
+            </>
+          )}
         </MenubarContent>
       </MenubarMenu>
 
@@ -239,31 +303,55 @@ export function EditorMenubar({
       </MenubarMenu>
 
       <div className="ml-auto flex items-center gap-1">
-        <Tooltip>
-          <TooltipTrigger>
-            <Button variant="ghost" size="icon-sm" onClick={onOpenVersionHistory}>
-              <History className="size-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">Version History</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger>
-            <Button variant="ghost" size="icon-sm" onClick={onCompile} disabled={compilePending}>
-              {compilePending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">{compilePending ? "Compiling..." : "Compile PDF"}</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger>
-            <Button variant="ghost" size="icon-sm" onClick={onDownload} disabled={compilePending}>
-              <Download className="size-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">{compilePending ? "Compiling..." : "Download PDF"}</TooltipContent>
-        </Tooltip>
-        <ModeToggle />
+        {isVisible("history") && (
+          <Tooltip>
+            <TooltipTrigger>
+              <Button variant="ghost" size="icon-sm" onClick={onOpenVersionHistory}>
+                <History className="size-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Version History</TooltipContent>
+          </Tooltip>
+        )}
+        {isVisible("compile") && (
+          <Tooltip>
+            <TooltipTrigger>
+              <Button variant="ghost" size="icon-sm" onClick={onCompile} disabled={compilePending}>
+                {compilePending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{compilePending ? "Compiling..." : "Compile PDF"}</TooltipContent>
+          </Tooltip>
+        )}
+        {isVisible("download") && (
+          <Tooltip>
+            <TooltipTrigger>
+              <Button variant="ghost" size="icon-sm" onClick={onDownload} disabled={compilePending}>
+                <Download className="size-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{compilePending ? "Compiling..." : "Download PDF"}</TooltipContent>
+          </Tooltip>
+        )}
+        {isVisible("theme") && <ModeToggle />}
+        {quickActions.map((action) =>
+          isVisible(action.id) ? (
+            <Tooltip key={action.id}>
+              <TooltipTrigger>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={action.onClick}
+                  disabled={action.disabled}
+                  className={action.isActive ? "bg-accent" : undefined}
+                >
+                  {action.isActive ? (action.activeIcon ?? action.icon) : action.icon}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{action.label}</TooltipContent>
+            </Tooltip>
+          ) : null,
+        )}
       </div>
     </Menubar>
   )

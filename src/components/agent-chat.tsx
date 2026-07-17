@@ -78,6 +78,8 @@ interface AgentChatProps {
   onPdfOptionsChange: (options: PdfOptions) => void
   template?: string
   onTemplateChange?: (template: string) => void
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 export function AgentChat({
@@ -89,8 +91,12 @@ export function AgentChat({
   onPdfOptionsChange,
   template: _template,
   onTemplateChange: _onTemplateChange,
+  open: openProp,
+  onOpenChange,
 }: AgentChatProps) {
-  const [isOpen, setIsOpen] = useState(false)
+  const [isOpenInternal, setIsOpenInternal] = useState(false)
+  const isOpen = openProp ?? isOpenInternal
+  const setIsOpen = onOpenChange ?? setIsOpenInternal
   const [entries, setEntries] = useState<ChatEntry[]>([])
   const [status, setStatus] = useState<"idle" | "thinking" | "waiting">("idle")
   const [sessionId, setSessionId] = useState<string | null>(null)
