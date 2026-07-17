@@ -768,13 +768,10 @@ function NewAssignment() {
       />
       <div className="flex flex-1 min-h-0 relative">
         <div
-          className={cn(
-            "relative hidden md:flex flex-col shrink-0 transition-[border] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]",
-            leftSidebarOpen && "border-r"
-          )}
+          className="relative hidden md:flex flex-col shrink-0 overflow-hidden"
           style={{ width: leftSidebarWidth }}
         >
-          <div className={cn("flex flex-col flex-1 min-h-0 transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]", !leftSidebarOpen && "opacity-0 -translate-x-full pointer-events-none")}>
+          <div className={cn("flex flex-col flex-1 min-h-0 border-r transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]", !leftSidebarOpen && "-translate-x-full opacity-0 pointer-events-none")}>
           <div className="p-4 border-b space-y-2">
             <div className="flex items-center gap-2 min-w-0">
               <DropdownMenu>
@@ -1359,13 +1356,10 @@ function NewAssignment() {
       )}
 
       <div
-        className={cn(
-          "relative hidden md:flex flex-col shrink-0 transition-[border] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]",
-          rightSidebarOpen && "border-l"
-        )}
+        className="relative hidden md:flex flex-col shrink-0 overflow-hidden"
         style={{ width: rightSidebarWidth }}
       >
-        <div className={cn("flex flex-col flex-1 min-h-0 transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]", !rightSidebarOpen && "opacity-0 translate-x-full pointer-events-none")}>
+        <div className={cn("flex flex-col flex-1 min-h-0 border-l transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]", !rightSidebarOpen && "translate-x-full opacity-0 pointer-events-none")}>
         <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0">
           {pdfOptions.showSourceTab && (
             <div className="flex items-center gap-2 px-3 border-b shrink-0 min-h-[36px]">
