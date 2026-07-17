@@ -84,8 +84,11 @@ function findBlockById(blocks: Block[], id: string): Block | undefined {
 function useResizeHandle(
   ref: React.RefObject<HTMLDivElement | null>,
   onResize: (delta: number) => void,
+  side: "left" | "right",
 ) {
   const isDragging = useRef(false)
+  const startX = useRef(0)
+  const startWidth = useRef(0)
 
   useEffect(() => {
     const el = ref.current
@@ -94,13 +97,17 @@ function useResizeHandle(
     const onMouseDown = (e: MouseEvent) => {
       e.preventDefault()
       isDragging.current = true
+      startX.current = e.clientX
+      const parent = el.parentElement
+      startWidth.current = parent ? parent.getBoundingClientRect().width : 0
       document.body.style.cursor = "col-resize"
       document.body.style.userSelect = "none"
     }
 
     const onMouseMove = (e: MouseEvent) => {
       if (!isDragging.current) return
-      onResize(e.movementX)
+      const delta = side === "left" ? e.clientX - startX.current : startX.current - e.clientX
+      onResize(delta)
     }
 
     const onMouseUp = () => {
@@ -120,7 +127,7 @@ function useResizeHandle(
       document.removeEventListener("mousemove", onMouseMove)
       document.removeEventListener("mouseup", onMouseUp)
     }
-  }, [ref, onResize])
+  }, [ref, onResize, side])
 }
 
 function DragOverlayContent({ blockId, blocks }: { blockId: string; blocks: Block[] }) {
@@ -594,7 +601,7 @@ function NewAssignment() {
       localStorage.setItem("talex-left-width", String(next))
       return next
     })
-  }, []))
+  }, []), "left")
 
   useResizeHandle(rightResizeRef, useCallback((delta: number) => {
     setRightSidebarWidth((p) => {
@@ -602,7 +609,7 @@ function NewAssignment() {
       localStorage.setItem("talex-right-width", String(next))
       return next
     })
-  }, []))
+  }, []), "right")
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -763,7 +770,7 @@ function NewAssignment() {
           { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
         ]}
       />
-      <div className="flex flex-1 min-h-0">
+      <div className="flex flex-1 min-h-0 relative">
         <div
           className={cn(
             "relative hidden md:flex flex-col border-r transition-[width] duration-150 ease-out overflow-hidden shrink-0",
@@ -863,10 +870,10 @@ function NewAssignment() {
       {!leftSidebarOpen && (
         <button
           onClick={toggleLeftSidebar}
-          className="hidden md:flex items-center justify-center w-5 h-full border-r hover:bg-muted transition-colors shrink-0"
+          className="hidden md:flex absolute left-0 top-2 z-20 items-center justify-center size-6 rounded-r-md border border-l-0 bg-background hover:bg-muted transition-colors shadow-sm"
           title="Show blocks panel"
         >
-          <PanelRightOpen className="size-3.5 text-muted-foreground" />
+          <PanelRightOpen className="size-3.5" />
         </button>
       )}
 
@@ -1344,10 +1351,10 @@ function NewAssignment() {
       {!rightSidebarOpen && (
         <button
           onClick={toggleRightSidebar}
-          className="hidden md:flex items-center justify-center w-5 h-full border-l hover:bg-muted transition-colors shrink-0"
+          className="hidden md:flex absolute right-0 top-2 z-20 items-center justify-center size-6 rounded-l-md border border-r-0 bg-background hover:bg-muted transition-colors shadow-sm"
           title="Show preview panel"
         >
-          <PanelLeftOpen className="size-3.5 text-muted-foreground" />
+          <PanelLeftOpen className="size-3.5" />
         </button>
       )}
 
