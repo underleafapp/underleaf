@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { Book, FileText, Keyboard, HelpCircle, Sparkles, ArrowRight } from "lucide-react"
+import { Book, FileText, Keyboard, HelpCircle, Sparkles, ArrowRight, ArrowLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 
@@ -40,11 +40,10 @@ function HelpPage() {
       <header className="border-b">
         <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Sparkles className="size-5 text-primary" />
             <h1 className="text-lg font-semibold">Help Center</h1>
           </div>
-          <Button variant="outline" size="sm" onClick={() => window.open("/new", "_self")}>
-            Back to Editor
+          <Button variant="ghost" size="icon-sm" onClick={() => window.open("/new", "_self")}>
+            <ArrowLeft className="size-4" />
           </Button>
         </div>
       </header>

@@ -1,6 +1,5 @@
 import { useEditor, EditorContent, type Editor } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
-import ImageExtension from "@tiptap/extension-image"
 import LinkExtension from "@tiptap/extension-link"
 import Placeholder from "@tiptap/extension-placeholder"
 import Underline from "@tiptap/extension-underline"
@@ -11,7 +10,7 @@ import { marked } from "marked"
 import TurndownService from "turndown"
 import {
   Bold, Italic, Underline as UnderlineIcon, Code, List, ListOrdered,
-  Heading1, Heading2, Heading3, Image, Link, Undo, Redo,
+  Heading1, Heading2, Heading3, Link, Undo, Redo,
   AlignLeft, AlignCenter, AlignRight,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -28,18 +27,6 @@ const turndownService = new TurndownService({
 turndownService.addRule("strikethrough", {
   filter: (node) => ["s", "del", "strike"].includes(node.nodeName.toLowerCase()),
   replacement: (content) => `~~${content}~~`,
-})
-
-turndownService.addRule("image", {
-  filter: "img",
-  replacement: (_content, node) => {
-    const el = node as HTMLImageElement
-    const alt = el.alt || ""
-    const src = el.getAttribute("src") || ""
-    const title = el.getAttribute("title") || ""
-    if (title) return `![${alt}](${src} "${title}")`
-    return `![${alt}](${src})`
-  },
 })
 
 function markdownToHtml(md: string): string {
@@ -65,13 +52,6 @@ interface RichTextEditorProps {
 
 function MenuBar({ editor }: { editor: Editor | null }) {
   if (!editor) return null
-
-  const addImage = () => {
-    const url = window.prompt("Enter image URL:")
-    if (url) {
-      editor.chain().focus().setImage({ src: url }).run()
-    }
-  }
 
   const addLink = () => {
     const url = window.prompt("Enter URL:")
@@ -103,8 +83,6 @@ function MenuBar({ editor }: { editor: Editor | null }) {
       <button type="button" onClick={() => editor.chain().focus().toggleCodeBlock().run()} className={buttonClass(editor.isActive("codeBlock"))} title="Code Block"><Code className="size-3.5" /></button>
       <span className="w-px h-5 bg-border mx-0.5" />
       <button type="button" onClick={addLink} className={buttonClass(editor.isActive("link"))} title="Link"><Link className="size-3.5" /></button>
-      <button type="button" onClick={addImage} className={buttonClass(editor.isActive("image"))} title="Image"><Image className="size-3.5" /></button>
-      <span className="w-px h-5 bg-border mx-0.5" />
       <button type="button" onClick={() => editor.chain().focus().setTextAlign("left").run()} className={buttonClass(editor.isActive({ textAlign: "left" }))} title="Align Left"><AlignLeft className="size-3.5" /></button>
       <button type="button" onClick={() => editor.chain().focus().setTextAlign("center").run()} className={buttonClass(editor.isActive({ textAlign: "center" }))} title="Align Center"><AlignCenter className="size-3.5" /></button>
       <button type="button" onClick={() => editor.chain().focus().setTextAlign("right").run()} className={buttonClass(editor.isActive({ textAlign: "right" }))} title="Align Right"><AlignRight className="size-3.5" /></button>
@@ -132,10 +110,6 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
         heading: { levels: [1, 2, 3] },
       }),
       Underline,
-      ImageExtension.configure({
-        inline: true,
-        allowBase64: true,
-      }),
       LinkExtension.configure({
         openOnClick: false,
         HTMLAttributes: { class: "text-primary underline underline-offset-2" },

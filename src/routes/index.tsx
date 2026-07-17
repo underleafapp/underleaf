@@ -1,14 +1,16 @@
-import { createFileRoute, Link } from "@tanstack/react-router"
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { useState, useEffect, useCallback } from "react"
 import { loadDraftMetas, deleteDraft, type DraftMeta } from "@/lib/draft-storage"
 import { toast } from "sonner"
 import { ArrowRight, ArrowUpRight, GripVertical } from "lucide-react"
+import { isTauri } from "@/lib/is-tauri"
 import { Button } from "@/components/ui/button"
 import {
   DndContext,
   closestCenter,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useSensor,
   useSensors,
   type DragStartEvent,
@@ -176,9 +178,16 @@ function PdfPreview({ items }: { items: string[] }) {
 }
 
 function Home() {
+  const navigate = useNavigate()
   const [items, setItems] = useState(defaultItems.map((i) => i.id))
   const [dragPreviewIds, setDragPreviewIds] = useState<string[] | null>(null)
   const [drafts, setDrafts] = useState<DraftMeta[]>([])
+
+  useEffect(() => {
+    if (isTauri()) {
+      navigate({ to: "/new", search: { draft: undefined } })
+    }
+  }, [navigate])
 
   useEffect(() => {
     loadDraftMetas().then(setDrafts).catch(() => {
@@ -199,7 +208,8 @@ function Home() {
   }, [])
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
 

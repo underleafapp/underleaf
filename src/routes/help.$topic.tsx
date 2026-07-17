@@ -1,20 +1,10 @@
-import { createFileRoute, useParams, useNavigate } from "@tanstack/react-router"
-import { useState } from "react"
-import { Book, FileText, Keyboard, HelpCircle, Sparkles, ArrowLeft, ChevronRight, MessageSquare, X } from "lucide-react"
+import { createFileRoute, useParams } from "@tanstack/react-router"
+import { ArrowLeft, ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { HelpChat } from "@/components/help-chat"
-import { cn } from "@/lib/utils"
 
 export const Route = createFileRoute("/help/$topic")({
   component: HelpTopicPage,
 })
-
-const guides = [
-  { slug: "getting-started", title: "Getting Started", icon: Book },
-  { slug: "block-types", title: "Block Types Guide", icon: FileText },
-  { slug: "keyboard-shortcuts", title: "Keyboard Shortcuts", icon: Keyboard },
-  { slug: "about", title: "About talex", icon: HelpCircle },
-]
 
 const guideContent: Record<string, { title: string; sections: { heading: string; content: string }[] }> = {
   "getting-started": {
@@ -197,8 +187,6 @@ const guideContent: Record<string, { title: string; sections: { heading: string;
 
 function HelpTopicPage() {
   const { topic } = useParams({ from: "/help/$topic" })
-  const navigate = useNavigate()
-  const [chatOpen, setChatOpen] = useState(false)
 
   const content = guideContent[topic]
 
@@ -217,55 +205,26 @@ function HelpTopicPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="h-screen bg-background flex flex-col">
       <header className="border-b shrink-0">
-        <div className="max-w-6xl mx-auto px-4 md:px-6 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-3 min-w-0">
-            <Button variant="ghost" size="icon-sm" onClick={() => window.open("/help", "_self")}>
-              <ArrowLeft className="size-4" />
-            </Button>
-            <div className="flex items-center gap-2 text-sm text-muted-foreground min-w-0">
+        <div className="px-2 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-1 text-sm text-muted-foreground min-w-0">
+              <Button variant="ghost" size="icon-xs" onClick={() => window.open("/help", "_self")}>
+                <ArrowLeft className="size-4" />
+              </Button>
               <button onClick={() => window.open("/help", "_self")} className="hover:text-foreground shrink-0">
                 Help Center
               </button>
               <ChevronRight className="size-3 shrink-0" />
               <span className="text-foreground font-medium truncate">{content.title}</span>
             </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setChatOpen((o) => !o)}>
-              <MessageSquare className="size-4" />
-              {chatOpen ? "Close Chat" : "Ask AI"}
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => window.open("/new", "_self")}>
-              Back to Editor
-            </Button>
-          </div>
+          <Button variant="outline" size="sm" onClick={() => window.open("/new", "_self")}>
+            Home
+          </Button>
         </div>
       </header>
 
       <div className="flex flex-1 min-h-0">
-        <nav className="hidden md:flex w-56 shrink-0 border-r p-4 flex-col gap-1 overflow-y-auto">
-          {guides.map((guide) => {
-            const Icon = guide.icon
-            return (
-              <button
-                key={guide.slug}
-                onClick={() => navigate({ to: "/help/$topic", params: { topic: guide.slug } })}
-                className={cn(
-                  "flex items-center gap-2 px-3 py-2 rounded-md text-sm text-left transition-colors",
-                  guide.slug === topic
-                    ? "bg-accent text-accent-foreground font-medium"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                )}
-              >
-                <Icon className="size-4 shrink-0" />
-                <span className="truncate">{guide.title}</span>
-              </button>
-            )
-          })}
-        </nav>
-
         <main className="flex-1 overflow-y-auto min-w-0">
           <div className="max-w-3xl mx-auto px-4 md:px-8 py-8 pb-24">
             <h1 className="text-2xl font-bold mb-8">{content.title}</h1>
@@ -298,24 +257,7 @@ function HelpTopicPage() {
             </div>
           </div>
         </main>
-
-        {chatOpen && (
-          <aside className="w-80 shrink-0 border-l flex flex-col">
-            <div className="flex items-center justify-between px-4 py-3 border-b shrink-0">
-              <span className="text-sm font-medium flex items-center gap-2">
-                <Sparkles className="size-4 text-primary" />
-                AI Help
-              </span>
-              <Button variant="ghost" size="icon-xs" onClick={() => setChatOpen(false)}>
-                <X className="size-4" />
-              </Button>
-            </div>
-            <div className="flex-1 min-h-0">
-              <HelpChat topic={topic} />
-            </div>
-          </aside>
-        )}
-      </div>
+    </div>
     </div>
   )
 }

@@ -1,0 +1,288 @@
+import type { Block, BlockType } from "@/types/block"
+import type { PdfOptions } from "@/lib/api"
+import { isTauri } from "@/lib/is-tauri"
+import {
+  saveDraft as idbSaveDraft,
+  loadDraft as idbLoadDraft,
+  deleteDraft as idbDeleteDraft,
+  loadDraftMetas as idbLoadDraftMetas,
+  saveVersionSnapshot as idbSaveVersionSnapshot,
+  getVersionSnapshots as idbGetVersionSnapshots,
+  type DraftMeta,
+  type VersionSnapshot,
+} from "./draft-storage"
+
+export interface DraftData {
+  version: number
+  title: string
+  blocks: BlockData[]
+  pdfOptions: PdfOptions
+  images: Record<string, string>
+  metadata: {
+    createdAt: number
+    updatedAt: number
+    template?: string
+  }
+}
+
+interface BlockData {
+  id: string
+  type: BlockType
+  name?: string
+  data: Record<string, unknown>
+}
+
+interface TalexFile {
+  id: string
+  title: string
+  pdfOptions: PdfOptions
+  blocks: Block[]
+  selectedId: string | null
+  updatedAt: number
+  template?: string
+}
+
+function serializeBlocksForFile(blocks: Block[]): { blocks: BlockData[]; images: Record<string, string> } {
+  const blockData: BlockData[] = []
+  const images: Record<string, string> = {}
+
+  for (const b of blocks) {
+    if (b.type === "image") {
+      const { file, preview, ...rest } = b.data as { file: File | null; preview: string; [key: string]: unknown }
+      blockData.push({ id: b.id, type: b.type, name: b.name, data: rest as Record<string, unknown> })
+    } else if (b.type === "group") {
+      const g = b.data as { blocks: Block[]; [key: string]: unknown }
+      const { blocks: subBlocks, ...rest } = g
+      const serialized = serializeBlocksForFile(subBlocks)
+      blockData.push({ id: b.id, type: b.type, name: b.name, data: { ...rest, blocks: serialized.blocks } })
+      Object.assign(images, serialized.images)
+    } else {
+      blockData.push({ id: b.id, type: b.type, name: b.name, data: { ...b.data as Record<string, unknown> } })
+    }
+  }
+
+  return { blocks: blockData, images }
+}
+
+async function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const result = reader.result as string
+      resolve(result.split(",")[1])
+    }
+    reader.onerror = () => reject(new Error("Failed to read file"))
+    reader.readAsDataURL(file)
+  })
+}
+
+function base64ToBlob(base64: string, mime: string): Blob {
+  const byteChars = atob(base64)
+  const bytes = new Uint8Array(byteChars.length)
+  for (let i = 0; i < byteChars.length; i++) {
+    bytes[i] = byteChars.charCodeAt(i)
+  }
+  return new Blob([bytes], { type: mime })
+}
+
+async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const { invoke: tauriInvoke } = await import("@tauri-apps/api/core")
+  return tauriInvoke(cmd, args)
+}
+
+export function isTauriEnv(): boolean {
+  return isTauri()
+}
+
+// --- Desktop File Storage ---
+
+const desktopStorage = {
+  async save(_id: string, title: string, pdfOptions: PdfOptions, blocks: Block[], _selectedId: string | null, template?: string): Promise<void> {
+    const { blocks: serializedBlocks, images } = serializeBlocksForFile(blocks)
+
+    for (const b of blocks) {
+      if (b.type === "image") {
+        const imgData = b.data as { file: File | null }
+        if (imgData.file) {
+          const b64 = await fileToBase64(imgData.file)
+          images[b.id] = b64
+        }
+      }
+    }
+
+    const data: DraftData = {
+      version: 1,
+      title,
+      blocks: serializedBlocks,
+      pdfOptions,
+      images,
+      metadata: {
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        template,
+      },
+    }
+
+    const currentPath = currentFilePath
+    if (currentPath) {
+      await invoke("write_talex_file", { path: currentPath, data: JSON.stringify(data, null, 2) })
+    } else {
+      const dir = await invoke<string>("get_documents_dir")
+      const sanitized = title.replace(/[^a-zA-Z0-9_-]/g, "_")
+      const path = `${dir}/${sanitized}.talex`
+      await invoke("write_talex_file", { path, data: JSON.stringify(data, null, 2) })
+      currentFilePath = path
+    }
+  },
+
+  async load(_id: string): Promise<TalexFile | null> {
+    try {
+      const path = _id
+      const raw = await invoke<string>("read_talex_file", { path })
+      const data: DraftData = JSON.parse(raw)
+
+      const blocks: Block[] = data.blocks.map((b) => {
+        if (b.type === "image") {
+          const b64 = data.images[b.id]
+          if (b64) {
+            const mime = (b.data as { type?: string }).type || "image/png"
+            const blob = base64ToBlob(b64, mime)
+            const fileName = (b.data as { name?: string }).name || `image.${mime.split("/")[1] || "png"}`
+            const file = new File([blob], fileName, { type: mime })
+            const preview = URL.createObjectURL(file)
+            return { id: b.id, type: b.type, name: b.name, data: { ...b.data, file, preview } } as unknown as Block
+          }
+          return { id: b.id, type: b.type, name: b.name, data: { ...b.data, file: null, preview: "" } } as unknown as Block
+        }
+        if (b.type === "group") {
+          return { id: b.id, type: b.type, name: b.name, data: b.data } as unknown as Block
+        }
+        return { id: b.id, type: b.type, name: b.name, data: b.data } as unknown as Block
+      })
+
+      return {
+        id: path,
+        title: data.title,
+        pdfOptions: data.pdfOptions,
+        blocks,
+        selectedId: blocks[0]?.id ?? null,
+        updatedAt: data.metadata.updatedAt,
+        template: data.metadata.template,
+      }
+    } catch {
+      return null
+    }
+  },
+
+  async list(): Promise<DraftMeta[]> {
+    try {
+      const dir = await invoke<string>("get_documents_dir")
+      const files = await invoke<string[]>("list_directory", { path: dir })
+      const metas: DraftMeta[] = []
+      for (const file of files) {
+        try {
+          const raw = await invoke<string>("read_talex_file", { path: file })
+          const data = JSON.parse(raw) as DraftData
+          metas.push({
+            id: file,
+            title: data.title,
+            updatedAt: data.metadata.updatedAt,
+            blockCount: data.blocks.length,
+          })
+        } catch {
+          continue
+        }
+      }
+      return metas.sort((a, b) => b.updatedAt - a.updatedAt)
+    } catch {
+      return []
+    }
+  },
+
+  async delete(id: string): Promise<void> {
+    try {
+      await invoke("delete_file", { path: id })
+    } catch {}
+  },
+
+  async saveVersionSnapshot(_draftId: string, _title: string, _blocks: Block[], _selectedId: string | null, _pdfOptions: PdfOptions): Promise<void> {
+    // Version snapshots not yet implemented for desktop file storage
+  },
+
+  async getVersionSnapshots(_draftId: string): Promise<VersionSnapshot[]> {
+    return []
+  },
+}
+
+// --- Current file path tracking ---
+let currentFilePath: string | null = null
+
+export function getCurrentFilePath(): string | null {
+  return currentFilePath
+}
+
+export function setCurrentFilePath(path: string | null) {
+  currentFilePath = path
+}
+
+export async function desktopOpenFile(): Promise<string | null> {
+  try {
+    const path = await invoke<string | null>("open_file_dialog")
+    if (path) {
+      currentFilePath = path
+    }
+    return path
+  } catch {
+    return null
+  }
+}
+
+export async function desktopSaveAs(title: string): Promise<string | null> {
+  try {
+    const defaultName = `${title.replace(/[^a-zA-Z0-9_-]/g, "_")}.talex`
+    const path = await invoke<string | null>("save_file_dialog", { defaultName })
+    if (path) {
+      currentFilePath = path
+    }
+    return path
+  } catch {
+    return null
+  }
+}
+
+export async function openInBrowser(url: string) {
+  if (isTauriEnv()) {
+    try {
+      const { open } = await import("@tauri-apps/plugin-shell")
+      await open(url)
+    } catch {}
+  } else {
+    window.open(url, "_blank")
+  }
+}
+
+// --- Unified API ---
+
+const idbStorage = {
+  save: idbSaveDraft,
+  load: idbLoadDraft,
+  delete: idbDeleteDraft,
+  list: idbLoadDraftMetas,
+  saveVersionSnapshot: idbSaveVersionSnapshot,
+  getVersionSnapshots: idbGetVersionSnapshots,
+}
+
+export type StorageBackend = typeof idbStorage
+
+export function getStorage(): StorageBackend {
+  return isTauriEnv() ? (desktopStorage as unknown as StorageBackend) : idbStorage
+}
+
+export {
+  idbSaveDraft,
+  idbLoadDraft,
+  idbDeleteDraft,
+  idbLoadDraftMetas,
+  idbSaveVersionSnapshot,
+  idbGetVersionSnapshots,
+}
