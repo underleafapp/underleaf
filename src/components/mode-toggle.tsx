@@ -26,7 +26,7 @@ export function ModeToggle() {
 
   return (
     <Button
-      variant="outline"
+      variant="ghost"
       size="icon-sm"
       onClick={() => setTheme(next[theme])}
       title={`${labels[theme]} mode`}
