@@ -1358,14 +1358,16 @@ function NewAssignment() {
         )}
         style={{ width: rightSidebarOpen ? rightSidebarWidth : 0 }}
       >
-        <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0 relative">
+        <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0">
           {pdfOptions.showSourceTab && (
-            <TabsList className="absolute top-1.5 left-1.5 z-10 gap-0 rounded-[6px] border bg-background/60 backdrop-blur-lg shadow-xs p-[2px]">
-              <TabsTrigger value="pdf" className="text-[10px] px-1.5 py-0.5 rounded-[4px] leading-none data-[state=active]:bg-background/80 data-[state=active]:backdrop-blur-lg">PDF</TabsTrigger>
-              <TabsTrigger value="source" className="text-[10px] px-1.5 py-0.5 rounded-[4px] leading-none data-[state=active]:bg-background/80 data-[state=active]:backdrop-blur-lg">Source</TabsTrigger>
-            </TabsList>
+            <div className="flex items-center gap-2 px-3 border-b shrink-0 min-h-[36px]">
+              <TabsList variant="line" className="h-7">
+                <TabsTrigger value="pdf" className="text-xs px-2">PDF</TabsTrigger>
+                <TabsTrigger value="source" className="text-xs px-2">Source</TabsTrigger>
+              </TabsList>
+            </div>
           )}
-          <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none pt-8">
+          <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none">
             <PdfPreview
               pdfUrl={pdfUrl}
               isCompiling={compile.isPending}
@@ -1374,7 +1376,7 @@ function NewAssignment() {
             />
           </TabsContent>
           {pdfOptions.showSourceTab && (
-            <TabsContent value="source" className="flex-1 flex flex-col min-h-0 outline-none overflow-hidden pt-8">
+            <TabsContent value="source" className="flex-1 flex flex-col min-h-0 outline-none overflow-hidden">
               <SourceView source={currentSourceCode} title={title} />
             </TabsContent>
           )}
