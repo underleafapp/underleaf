@@ -104,7 +104,7 @@ const SYSTEM_PROMPT = `You fill assignment PDFs via tools. Each block has an opt
 - appendix: {title,content(markdown — same rich markdown support as section)}
 - hr: {variant?(line|dashed|dotted|thick|spacer)} - horizontal rule separator
 - pagebreak: {} - explicit page break
-- math: {equation,isBlock,caption?}
+- math: {equation(Typst math format — e.g. "sum_(i=1)^n i" or "frac(a, b)", NOT LaTeX! No backslashes like "\sum" or "\frac"),isBlock,caption?}
 - barchart: {title,labels[],datasets[{label,data[]}],caption?,colors?,alignment?(left|center|right),barBorderRadius?,showValues?}
 - group: {title,blocks[{type,data}]} - grouping of multiple blocks
 
@@ -137,7 +137,9 @@ Rules:
     - VALIDATE: Before calling complete(), review the Current Blocks state against the user's original requirement. Output a text validation confirming that every part of the request is fully present in the document. If anything is missing, partial, or incorrect, loop back to PLAN/EXECUTE. Do NOT call complete() until validation passes 100%.
 16. ASK FOR CLARITY: If you do not have complete clarity over the task or the user's intent, use 'askUser' to get more information instead of making assumptions.
 17. DO NOT STOP UNTIL DONE: You must fulfill the entire request in one go. If the user asks for a 5-section report, you must generate all 5 sections. Do not stop at 2 and wait for a nudge.
-18. NEVER output code snippets (like HTML, CSS, JavaScript, Python, C++, Bash, etc.) directly in your chat responses. If you need to show or write code for the user, always create, modify, or update a 'code' block in the document using tool calls (like setBlocks, addBlock, or updateBlock). Keep the chat responses limited to explanations and plans, never raw source code.`
+18. NEVER output code snippets (like HTML, CSS, JavaScript, Python, C++, Bash, etc.) directly in your chat responses. If you need to show or write code for the user, always create, modify, or update a 'code' block in the document using tool calls (like setBlocks, addBlock, or updateBlock). Keep the chat responses limited to explanations and plans, never raw source code.
+19. UNIQUE AND DETAILED CONTENT: Every block and section must have completely unique, distinct, and highly detailed text. NEVER duplicate sentences, paragraphs, or placeholder content across multiple blocks or sections. When creating or updating multiple sections under different headings (e.g. Introduction, History, Bond, Conclusion), you MUST write unique content tailored specifically to each heading.
+20. TYPST MATH FORMAT: All equations inside 'math' blocks or inline math ($...$) must be written in Typst math format, NOT LaTeX. Do NOT use backslashes for commands. Write 'alpha' instead of '\alpha', 'frac(a, b)' or 'a/b' instead of '\frac{a}{b}', 'sum' instead of '\sum', and 'arrow' instead of '\to'.`
 
 export const onRequestOptions: PagesFunction<Env> = async () => {
   return new Response(null, { headers: corsHeaders })
@@ -298,7 +300,9 @@ function executeTool(
       const rawBlocks = args.blocks as Array<Record<string, unknown>> | undefined
       session.blocks = (rawBlocks ?? []).map((b) => {
         const rawData = b.data as Record<string, unknown> | undefined
-        const data = rawData && Object.keys(rawData).length > 0 ? rawData : getDefaultData(b.type as string)
+        const data = rawData && Object.keys(rawData).length > 0
+          ? { ...getDefaultData(b.type as string), ...rawData }
+          : getDefaultData(b.type as string)
         return { ...b, data, id: crypto.randomUUID() }
       })
       return { blocks: session.blocks }
@@ -306,7 +310,9 @@ function executeTool(
     case "addBlock": {
       const id = crypto.randomUUID()
       const rawData = args.data as Record<string, unknown> | undefined
-      const data = rawData && Object.keys(rawData).length > 0 ? rawData : getDefaultData(args.type as string)
+      const data = rawData && Object.keys(rawData).length > 0
+        ? { ...getDefaultData(args.type as string), ...rawData }
+        : getDefaultData(args.type as string)
       session.blocks = [
         ...session.blocks,
         { id, type: args.type, data, ...(args.name ? { name: args.name as string } : {}) },
@@ -406,7 +412,7 @@ const BlockDataSchema: z.ZodType<any> = z.lazy(() => z.object({
   lines: z.array(z.object({ label: z.string(), value: z.string() })).default([]),
   heading: z.string().default(""),
   content: z.string().default(""),
-  alignment: z.enum(["left", "center", "right"]).default("center"),
+  alignment: z.enum(["left", "center", "right"]).default("left"),
   level: z.number().int().min(1).max(6).default(1),
   language: z.string().default("python"),
   code: z.string().default(""),
@@ -853,6 +859,7 @@ Important Context:
 - If the user wants to make a specific change, use 'updateBlock', 'addBlock', 'removeBlock', or 'reorderBlocks' instead of 'setBlocks'.
 - You have the ability to reorder blocks! If you add a new block that belongs somewhere else in the flow, or if the current document order is unreasonable, decide on a reasonable order and use 'reorderBlocks' to fix it.
 - NEVER hallucinate block types that aren't defined.
+- UNIQUE CONTENT: Every single block you create or edit must contain unique and distinct content. Do NOT reuse, repeat, or copy-paste the same paragraphs or sentences across different blocks or sections. Each section must be written specifically and uniquely for its heading.
 `
 
       const tools = createTools(session, send, writer)
@@ -904,9 +911,6 @@ Important Context:
               const toolName = (chunk as any).toolName || "unknown tool"
               const errMsg = (chunk as any).error?.message || "empty arguments"
               console.error("--> Tool error in:", toolName, errMsg)
-              if (session.status !== "waiting" && session.status !== "complete") {
-                await send({ type: "text", content: `\n\n[Tool error: ${toolName} — ${errMsg}]` }).catch(() => {})
-              }
             }
           }
 

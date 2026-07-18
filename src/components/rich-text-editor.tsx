@@ -1,3 +1,4 @@
+import { useEffect } from "react"
 import { useEditor, EditorContent, type Editor } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
 import LinkExtension from "@tiptap/extension-link"
@@ -132,6 +133,15 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
       },
     },
   })
+
+  useEffect(() => {
+    if (!editor) return
+    const currentHtml = editor.getHTML()
+    const currentMd = htmlToMarkdown(currentHtml)
+    if (value !== currentMd) {
+      editor.commands.setContent(markdownToHtml(value))
+    }
+  }, [value, editor])
 
   return (
     <div className="border border-input rounded-md overflow-hidden dark:bg-muted/20" style={{ minHeight }}>

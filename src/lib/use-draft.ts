@@ -47,6 +47,7 @@ export function useDraft(requestedDraftId?: string) {
   const undoDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [canUndo, setCanUndo] = useState(false)
   const [canRedo, setCanRedo] = useState(false)
+  const lastLoadedIdRef = useRef<string | null>(null)
 
   const updateUndoButtons = useCallback(() => {
     setCanUndo(undoStack.current.length > 0)
@@ -67,11 +68,15 @@ export function useDraft(requestedDraftId?: string) {
   currentRef.current = { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId }
 
   useEffect(() => {
+    if (requestedDraftId === lastLoadedIdRef.current && (requestedDraftId || lastLoadedIdRef.current)) {
+      return
+    }
     ;(async () => {
       const storage = getStorage()
       try {
         const draft = requestedDraftId ? await storage.load(requestedDraftId) : null
         if (draft) {
+          lastLoadedIdRef.current = draft.id
           setDraftId(draft.id)
           setTitle(draft.title)
           setTemplate(draft.template || "blank")
@@ -80,12 +85,16 @@ export function useDraft(requestedDraftId?: string) {
           setPdfOptions(draft.pdfOptions)
           setAgentSessionId(draft.agentSessionId ?? null)
         } else {
-          setDraftId(crypto.randomUUID())
+          const newId = crypto.randomUUID()
+          lastLoadedIdRef.current = newId
+          setDraftId(newId)
         }
       } catch (err: any) {
         const msg = err?.message || "Failed to load drafts"
         toast.error(msg)
-        setDraftId(crypto.randomUUID())
+        const newId = crypto.randomUUID()
+        lastLoadedIdRef.current = newId
+        setDraftId(newId)
       }
       try {
         const metas = await storage.list()
@@ -95,7 +104,7 @@ export function useDraft(requestedDraftId?: string) {
       }
       setIsLoaded(true)
     })()
-  }, [])
+  }, [requestedDraftId])
 
   const saveNow = useCallback(async () => {
     const { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId } = currentRef.current
@@ -274,6 +283,7 @@ export function useDraft(requestedDraftId?: string) {
     undoStack.current = []
     redoStack.current = []
     updateUndoButtons()
+    lastLoadedIdRef.current = draft.id
     setDraftId(draft.id)
     setTitle(draft.title)
     setTemplate(draft.template || "blank")
@@ -301,6 +311,7 @@ export function useDraft(requestedDraftId?: string) {
     const defaultBlocks = createDefaultBlocks(tid)
     const newSelectedId = defaultBlocks[0]?.id ?? null
 
+    lastLoadedIdRef.current = newDraftId
     setDraftId(newDraftId)
     setTitle(newTitle)
     setTemplate(tid)

@@ -1,128 +1,220 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { Book, FileText, Keyboard, HelpCircle, Lightbulb, ArrowRight, ArrowLeft } from "lucide-react"
+import { Search, ArrowRight, ArrowLeft, Book, FileText, Keyboard, HelpCircle, Lightbulb } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { guides } from "@/lib/help-content"
+import { searchHelpContent } from "@/lib/help-search"
+import { useState, useMemo } from "react"
 
 export const Route = createFileRoute("/help/")({
   component: HelpPage,
 })
 
-const guides = [
-  {
-    slug: "getting-started",
-    title: "Getting Started",
-    description: "Learn how to create your first document with talex",
-    icon: Book,
-  },
-  {
-    slug: "block-types",
-    title: "Block Types Guide",
-    description: "Comprehensive reference for all 14 block types",
-    icon: FileText,
-  },
-  {
-    slug: "keyboard-shortcuts",
-    title: "Keyboard Shortcuts",
-    description: "All available keyboard shortcuts to speed up your workflow",
-    icon: Keyboard,
-  },
-  {
-    slug: "tips",
-    title: "Tips & Tricks",
-    description: "Power-user tips, hidden features, and best practices",
-    icon: Lightbulb,
-  },
-  {
-    slug: "about",
-    title: "About talex",
-    description: "Technology, data privacy, and version information",
-    icon: HelpCircle,
-  },
-]
+const guideIcons: Record<string, typeof Book> = {
+  "getting-started": Book,
+  "block-types": FileText,
+  "keyboard-shortcuts": Keyboard,
+  tips: Lightbulb,
+  about: HelpCircle,
+}
 
 function HelpPage() {
+  const [query, setQuery] = useState("")
+  const results = useMemo(() => searchHelpContent(query), [query])
+  const hasQuery = query.trim().length > 0
+
+  const matchingGuides = useMemo(
+    () => guides.filter((g) => {
+      const q = query.toLowerCase().trim()
+      if (!q) return true
+      return g.title.toLowerCase().includes(q) || g.description.toLowerCase().includes(q)
+    }),
+    [query],
+  )
+
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b shrink-0">
-        <div className="px-2 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-1 text-sm text-muted-foreground min-w-0">
+        <div className="px-2 py-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1 text-sm text-muted-foreground min-w-0 shrink-0">
             <Button variant="ghost" size="icon-xs" onClick={() => window.open("/new", "_self")}>
               <ArrowLeft className="size-4" />
             </Button>
             <span className="text-foreground font-medium shrink-0">Help Center</span>
           </div>
-          <Button variant="outline" size="sm" onClick={() => window.open("/new", "_self")}>
-            Home
-          </Button>
+          <div className="flex items-center gap-2 min-w-0 flex-1 justify-end">
+            <div className="relative w-full max-w-56">
+              <Search className="size-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+              <Input
+                placeholder="Search guides..."
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="pl-7 h-7 text-xs rounded-md"
+              />
+            </div>
+            <Button variant="outline" size="sm" onClick={() => window.open("/new", "_self")}>
+              Home
+            </Button>
+          </div>
         </div>
       </header>
       <main className="max-w-2xl mx-auto px-6 py-12">
-        <div className="mb-8">
-          <h2 className="text-xl font-bold mb-1">Welcome to talex</h2>
-          <p className="text-sm text-muted-foreground">
-            Transform assignments into beautiful PDFs. Choose a guide below.
-          </p>
-        </div>
-        <div className="flex flex-col gap-2">
-          {guides.map((guide) => {
-            const Icon = guide.icon
-            return (
-              <Link key={guide.slug} to="/help/$topic" params={{ topic: guide.slug }} className="block">
-                <Card size="sm" className="hover:bg-muted/50 transition-colors cursor-pointer">
-                  <CardHeader className="flex-row items-center gap-3 space-y-0">
-                    <Icon className="size-4 text-primary shrink-0" />
-                    <div>
-                      <CardTitle>{guide.title}</CardTitle>
-                      <CardDescription>{guide.description}</CardDescription>
+        {!hasQuery ? (
+          <>
+            <div className="mb-8">
+              <h2 className="text-xl font-bold mb-1">Welcome to talex</h2>
+              <p className="text-sm text-muted-foreground">
+                Transform assignments into beautiful PDFs. Choose a guide below.
+              </p>
+            </div>
+            <div className="flex flex-col gap-2">
+              {guides.map((guide) => {
+                const Icon = guideIcons[guide.slug]
+                return (
+                  <Link key={guide.slug} to="/help/$topic" params={{ topic: guide.slug }} className="block">
+                    <Card size="sm" className="hover:bg-muted/50 transition-colors cursor-pointer">
+                      <CardHeader className="flex-row items-center gap-3 space-y-0">
+                        <Icon className="size-4 text-primary shrink-0" />
+                        <div>
+                          <CardTitle>{guide.title}</CardTitle>
+                          <CardDescription>{guide.description}</CardDescription>
+                        </div>
+                      </CardHeader>
+                      <CardContent className="pt-0">
+                        <span className="text-xs text-primary/70">
+                          Read guide <ArrowRight className="size-3 inline" />
+                        </span>
+                      </CardContent>
+                    </Card>
+                  </Link>
+                )
+              })}
+            </div>
+          </>
+        ) : (
+          <div>
+            <div className="mb-6">
+              <h2 className="text-lg font-bold">
+                {results.length > 0
+                  ? `Results for "${query}"`
+                  : `No results for "${query}"`}
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                {results.length > 0
+                  ? `${results.length} match${results.length === 1 ? "" : "es"} found`
+                  : "Try a different search term"}
+              </p>
+            </div>
+            {matchingGuides.length > 0 && (
+              <div className="mb-8">
+                <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">
+                  Guides
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {matchingGuides.map((guide) => {
+                    const Icon = guideIcons[guide.slug]
+                    return (
+                      <Link key={guide.slug} to="/help/$topic" params={{ topic: guide.slug }}>
+                        <Button variant="secondary" size="xs" className="gap-1.5">
+                          <Icon className="size-3" />
+                          {guide.title}
+                        </Button>
+                      </Link>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+            {results.length > 0 && (
+              <div className="space-y-2">
+                {groupResults(results).map((group) => (
+                  <div key={group.topic}>
+                    <Link
+                      to="/help/$topic"
+                      params={{ topic: group.topic }}
+                      className="block text-sm font-semibold text-primary hover:underline mb-1"
+                    >
+                      {group.topicTitle}
+                    </Link>
+                    <div className="space-y-1">
+                      {group.matches.map((match, i) => (
+                        <Link
+                          key={i}
+                          to="/help/$topic"
+                          params={{ topic: match.topic }}
+                          hash={match.sectionSlug}
+                          className="block rounded-lg border p-3 hover:bg-muted/50 transition-colors"
+                        >
+                          <div className="text-sm font-medium mb-0.5">
+                            {match.sectionHeading}
+                          </div>
+                          <div className="text-xs text-muted-foreground line-clamp-2">
+                            {match.snippet}
+                          </div>
+                        </Link>
+                      ))}
                     </div>
-                  </CardHeader>
-                  <CardContent className="pt-0">
-                    <span className="text-xs text-primary/70">
-                      Read guide <ArrowRight className="size-3 inline" />
-                    </span>
-                  </CardContent>
-                </Card>
-              </Link>
-            )
-          })}
-        </div>
-        <div className="mt-10 border-t pt-8">
-          <h3 className="text-sm font-medium text-muted-foreground mb-4">Quick tips</h3>
-          <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
-            <div className="flex items-center gap-2">
-              <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">N</kbd>
-              <span>New draft</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">?</kbd>
-              <span>Help center</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">⏎</kbd>
-              <span>Compile PDF</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">⇧⏎</kbd>
-              <span>Download PDF</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">H</kbd>
-              <span>Version history</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">Z</kbd>
-              <span>Undo / Redo</span>
-            </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-        </div>
-        <div className="mt-10 flex items-center justify-center gap-4 text-xs text-muted-foreground border-t pt-6">
-          <span>© {new Date().getFullYear()} talex</span>
-          <span className="text-muted-foreground/30">·</span>
-          <button onClick={() => window.open("/privacy", "_self")} className="hover:text-foreground transition-colors">
-            Privacy Policy
-          </button>
-        </div>
+        )}
+        {!hasQuery && (
+          <>
+            <div className="mt-10 border-t pt-8">
+              <h3 className="text-sm font-medium text-muted-foreground mb-4">Quick tips</h3>
+              <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
+                <div className="flex items-center gap-2">
+                  <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">N</kbd>
+                  <span>New draft</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">?</kbd>
+                  <span>Help center</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">⏎</kbd>
+                  <span>Compile PDF</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">⇧⏎</kbd>
+                  <span>Download PDF</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">H</kbd>
+                  <span>Version history</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">Z</kbd>
+                  <span>Undo / Redo</span>
+                </div>
+              </div>
+            </div>
+            <div className="mt-10 flex items-center justify-center gap-4 text-xs text-muted-foreground border-t pt-6">
+              <span>© {new Date().getFullYear()} talex</span>
+              <span className="text-muted-foreground/30">·</span>
+              <button onClick={() => window.open("/privacy", "_self")} className="hover:text-foreground transition-colors">
+                Privacy Policy
+              </button>
+            </div>
+          </>
+        )}
       </main>
     </div>
   )
+}
+
+function groupResults(results: ReturnType<typeof searchHelpContent>) {
+  const groups: { topic: string; topicTitle: string; matches: typeof results }[] = []
+  const seen = new Set<string>()
+  for (const r of results) {
+    if (!seen.has(r.topic)) {
+      seen.add(r.topic)
+      groups.push({ topic: r.topic, topicTitle: r.topicTitle, matches: [] })
+    }
+    groups[groups.length - 1].matches.push(r)
+  }
+  return groups
 }

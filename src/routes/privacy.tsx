@@ -92,7 +92,7 @@ function PrivacyPage() {
               Network & App Loading
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              When you first load talex, the browser fetches the application code (JavaScript, WASM binaries, fonts, Typst compiler assets) from Cloudflare Pages and a CDN. After the initial page load, document editing works offline. PDF compilation requires the Typst compiler (WASM binary and font assets) to have been loaded successfully—compilation may not work if you navigate to the page while offline or if initialization fails. PDF compilation runs entirely in-browser via WebAssembly — no server-side processing.
+              talex requires an internet connection to load the application and compile PDFs. When you visit the app, the browser fetches JavaScript, WASM binaries, fonts, and Typst compiler assets from Cloudflare Pages and a CDN. Your documents and edits are stored locally in IndexedDB, but a network connection is needed to load the app and initialize the Typst compiler. PDF compilation runs entirely in-browser via WebAssembly — no server-side processing.
             </p>
           </section>
 
