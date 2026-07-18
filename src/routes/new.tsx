@@ -46,6 +46,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
 } from "@/components/ui/dropdown-menu"
 import type { Block, BlockType, GroupBlockData } from "@/types/block"
 import { getDefaultBlockName } from "@/types/block"
@@ -145,6 +148,8 @@ function NewAssignment() {
   const [rightSidebarOpen, setRightSidebarOpen] = useState(true)
   const [compileKey, setCompileKey] = useState(0)
   const [agentChatOpen, setAgentChatOpen] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [hasUnviewedCompile, setHasUnviewedCompile] = useState(false)
 
   useEffect(() => {
     try {
@@ -511,13 +516,16 @@ function NewAssignment() {
     }
     try {
       await compilePdf()
+      if (!previewOpen) {
+        setHasUnviewedCompile(true)
+      }
       toast.success("PDF generated")
     } catch (err: any) {
       const message = err instanceof CompileError ? err.message : (err?.message || "Compilation failed")
       const details = err instanceof CompileError && err.details ? err.details : undefined
       setError(details || message)
     }
-  }, [compilePdf, validateBlocksFn, pdfOptions, title])
+  }, [compilePdf, validateBlocksFn, pdfOptions, title, previewOpen])
 
   const handleCompileAndDownload = useCallback(async () => {
     setCompileKey((k) => k + 1)
@@ -846,13 +854,9 @@ function NewAssignment() {
           enforceMandatory={pdfOptions.enforceMandatory ?? false}
           margin={pdfOptions.margin ?? "normal"}
           paperSize={pdfOptions.paperSize ?? "a4"}
-          pageNumberStart={pdfOptions.pageNumberStart ?? 1}
-          pageNumberOffset={pdfOptions.pageNumberOffset ?? 0}
           onEnforceMandatoryChange={(show) => setPdfOptions((p) => ({ ...p, enforceMandatory: show }))}
           onMarginChange={(margin) => setPdfOptions((p) => ({ ...p, margin: margin as any }))}
           onPaperSizeChange={(paperSize) => setPdfOptions((p) => ({ ...p, paperSize: paperSize as any }))}
-          onPageNumberStartChange={(v) => setPdfOptions((p) => ({ ...p, pageNumberStart: v }))}
-          onPageNumberOffsetChange={(v) => setPdfOptions((p) => ({ ...p, pageNumberOffset: v }))}
           onAddBlock={addBlock}
           leftSidebarOpen={leftSidebarOpen}
           rightSidebarOpen={rightSidebarOpen}
@@ -906,7 +910,7 @@ function NewAssignment() {
               value={title}
               onChange={(e) => setTitle(e.target.value.slice(0, 100))}
               placeholder="Assignment title"
-              className="text-lg font-semibold border-none bg-input/30 dark:bg-background/70 h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
+              className="text-lg font-semibold border-none bg-input/30 dark:bg-background/70 h-auto p-0 shadow-none min-w-0 flex-1 hover:underline decoration-muted-foreground/30 underline-offset-4"
             />
             {!selectionMode && (
               <DropdownMenu>
@@ -1052,11 +1056,12 @@ function NewAssignment() {
           <SheetHeader>
             <SheetTitle>Settings</SheetTitle>
             <SheetDescription>
-              Configure theme, page layout, and formatting options
+              <span className="md:hidden">Configure theme, page layout, and formatting options</span>
+              <span className="hidden md:inline">Configure labels, numbering, and colors</span>
             </SheetDescription>
           </SheetHeader>
           <div className="flex flex-col gap-4 p-4 pt-0">
-            <div className="flex items-center justify-between">
+            <div className="md:hidden flex items-center justify-between">
               <Label>Theme</Label>
               <div className="flex gap-1">
                 {([
@@ -1080,8 +1085,10 @@ function NewAssignment() {
                 ))}
               </div>
             </div>
-            <Separator />
-            <div className="flex items-center justify-between">
+            <div className="md:hidden">
+              <Separator />
+            </div>
+            <div className="md:hidden flex items-center justify-between">
               <Label htmlFor="enforce-mandatory">Enforce Mandatory Fields</Label>
               <button
                 id="enforce-mandatory"
@@ -1101,7 +1108,7 @@ function NewAssignment() {
                 />
               </button>
             </div>
-            <div className="flex items-center justify-between">
+            <div className="md:hidden flex items-center justify-between">
               <Label htmlFor="show-source">Typst Source Tab</Label>
               <button
                 id="show-source"
@@ -1121,8 +1128,10 @@ function NewAssignment() {
                 />
               </button>
             </div>
-            <Separator />
-            <div className="flex items-center justify-between">
+            <div className="md:hidden">
+              <Separator />
+            </div>
+            <div className="md:hidden flex items-center justify-between">
               <Label htmlFor="page-numbers">Page Numbers</Label>
               <button
                 id="page-numbers"
@@ -1142,7 +1151,7 @@ function NewAssignment() {
                 />
               </button>
             </div>
-            <div className="flex items-center justify-between">
+            <div className="md:hidden flex items-center justify-between">
               <Label htmlFor="pdf-header">Header</Label>
               <button
                 id="pdf-header"
@@ -1162,7 +1171,7 @@ function NewAssignment() {
                 />
               </button>
             </div>
-            <div className="flex items-center justify-between">
+            <div className="md:hidden flex items-center justify-between">
               <Label htmlFor="pdf-footer">Footer</Label>
               <button
                 id="pdf-footer"
@@ -1182,7 +1191,7 @@ function NewAssignment() {
                 />
               </button>
             </div>
-            <div className="flex items-center justify-between">
+            <div className="md:hidden flex items-center justify-between">
               <Label htmlFor="syntax-hl">Syntax Highlighting</Label>
               <button
                 id="syntax-hl"
@@ -1202,7 +1211,9 @@ function NewAssignment() {
                 />
               </button>
             </div>
-            <Separator />
+            <div className="md:hidden">
+              <Separator />
+            </div>
             <div className="flex items-center justify-between">
               <Label htmlFor="figure-labels">Figure Prefix</Label>
               <button
@@ -1357,14 +1368,14 @@ function NewAssignment() {
               />
             </div>
             <Separator />
-            <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
               <Label>Accent Color</Label>
               <ColorPicker
                 value={pdfOptions.accentColor || ""}
                 onChange={(v) => setPdfOptions((p) => ({ ...p, accentColor: v }))}
               />
             </div>
-            <div className="flex items-center justify-between">
+            <div className="md:hidden flex items-center justify-between">
               <Label htmlFor="page-margin">Page Margins</Label>
               <Select
                 value={pdfOptions.margin || "normal"}
@@ -1382,7 +1393,7 @@ function NewAssignment() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex items-center justify-between">
+            <div className="md:hidden flex items-center justify-between">
               <Label htmlFor="paper-size">Paper Size</Label>
               <Select
                 value={pdfOptions.paperSize || "a4"}
@@ -1403,7 +1414,7 @@ function NewAssignment() {
         </SheetContent>
       </Sheet>
 
-      <main className="flex-1 flex flex-col min-w-0">
+      <main className="flex-1 flex flex-col min-w-0 relative">
 
         {/* Mobile toolbar */}
         <div className="flex md:hidden items-center gap-2 px-3 py-2 border-b shrink-0">
@@ -1435,14 +1446,14 @@ function NewAssignment() {
                     value={title}
                     onChange={(e) => setTitle(e.target.value.slice(0, 100))}
                     placeholder="Assignment title"
-              className="text-lg font-semibold border-none bg-input/30 dark:bg-background/70 h-auto p-0 shadow-none focus-visible:ring-0 min-w-0 flex-1"
+              className="text-lg font-semibold border-none bg-input/30 dark:bg-background/70 h-auto p-0 shadow-none min-w-0 flex-1 hover:underline decoration-muted-foreground/30 underline-offset-4"
                   />
                   {!selectionMode && (
                     <DropdownMenu>
                       <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
                         <Ellipsis className="size-4 text-muted-foreground" />
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
+            <DropdownMenuContent align="start" className="w-56">
                         <DropdownMenuItem onClick={() => { setSelectionMode(true); setCheckedBlocks(new Set()) }}>
                           Select blocks
                         </DropdownMenuItem>
@@ -1522,41 +1533,38 @@ function NewAssignment() {
             </SheetContent>
           </Sheet>
           <span className="flex-1 truncate text-sm font-medium text-center">{title || "Untitled"}</span>
+          <DropdownMenu>
+            <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
+              <Ellipsis className="size-4 text-muted-foreground" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <Download className="size-4" />
+                  Export…
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuItem onClick={handleExportDocx}>
+                    <FileText className="size-4" />
+                    Export as Word
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem disabled className="text-muted-foreground text-xs">
+                    Word export may differ from PDF layout
+                  </DropdownMenuItem>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button variant="outline" size="icon-sm" onClick={() => setSettingsOpen(true)} data-cuelume-press>
             <Settings2 className="size-4" />
           </Button>
-          <Sheet>
-            <SheetTrigger render={<Button variant="outline" size="icon-sm" data-cuelume-press />}>
-              <FileText className="size-4" />
-            </SheetTrigger>
-            <SheetContent side="right" className="p-0 flex flex-col" showCloseButton={false}>
-              <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0">
-                <SheetHeader className="p-4 border-b shrink-0 flex flex-row items-center justify-between gap-4">
-                  <TabsList variant="line" className="h-8">
-                    <TabsTrigger value="pdf">PDF Preview</TabsTrigger>
-                    {pdfOptions.showSourceTab && <TabsTrigger value="source">Typst Source</TabsTrigger>}
-                  </TabsList>
-                  <Button variant="outline" size="icon-sm" onClick={handleCompile} disabled={compile.isPending}>
-                    {compile.isPending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
-                  </Button>
-                </SheetHeader>
-                <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none">
-                  <PdfPreview
-                    pdfUrl={pdfUrl}
-                    isCompiling={compile.isPending}
-                    compileKey={compileKey}
-                    error={error}
-                    onCompile={handleCompile}
-                  />
-                </TabsContent>
-                {pdfOptions.showSourceTab && (
-                  <TabsContent value="source" className="flex-1 flex flex-col min-h-0 outline-none overflow-hidden">
-                    <SourceView source={currentSourceCode} title={title} />
-                  </TabsContent>
-                )}
-              </Tabs>
-            </SheetContent>
-          </Sheet>
+          <Button variant="outline" size="icon-sm" onClick={() => { setPreviewOpen(true); setHasUnviewedCompile(false) }} className="relative" data-cuelume-press>
+            <FileText className="size-4" />
+            {hasUnviewedCompile && (
+              <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
+            )}
+          </Button>
         </div>
 
         {/* Mobile quick actions */}
@@ -1588,12 +1596,7 @@ function NewAssignment() {
                   <Button variant="outline" size="xs" onClick={() => ungroupBlock(selected.id)}>
                     Ungroup
                   </Button>
-                  <Button variant="outline" size="xs" onClick={() => {
-                    setSelectionMode(true)
-                    setCheckedBlocks(new Set((selected.data as GroupBlockData).blocks?.map((b) => b.id) || []))
-                  }}>
-                    Select children
-                  </Button>
+
                 </div>
               )}
               <BlockEditor block={selected} onUpdate={updateBlock} onNameChange={renameBlock} enforceMandatory={pdfOptions.enforceMandatory} syntaxHighlighting={pdfOptions.syntaxHighlighting} />
@@ -1617,19 +1620,58 @@ function NewAssignment() {
             </div>
           )}
         </div>
+
+        {/* Tablet PDF preview FAB */}
+        <div className="hidden md:flex xl:hidden absolute top-2 right-2 z-10">
+          <Sheet open={previewOpen} onOpenChange={(open) => { setPreviewOpen(open); if (open) setHasUnviewedCompile(false) }}>
+            <SheetTrigger render={<Button variant="outline" size="icon-sm" className="relative" data-cuelume-press />}>
+              <FileText className="size-4" />
+              {hasUnviewedCompile && (
+                <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
+              )}
+            </SheetTrigger>
+            <SheetContent side="right" className="p-0 flex flex-col" showCloseButton={false}>
+              <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0">
+                <SheetHeader className="p-4 border-b shrink-0 flex flex-row items-center justify-between gap-4">
+                  <TabsList variant="line" className="h-8">
+                    <TabsTrigger value="pdf">PDF Preview</TabsTrigger>
+                    {pdfOptions.showSourceTab && <TabsTrigger value="source">Typst Source</TabsTrigger>}
+                  </TabsList>
+                  <Button variant="outline" size="icon-sm" onClick={handleCompile} disabled={compile.isPending}>
+                    {compile.isPending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
+                  </Button>
+                </SheetHeader>
+                <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none">
+                  <PdfPreview
+                    pdfUrl={pdfUrl}
+                    isCompiling={compile.isPending}
+                    compileKey={compileKey}
+                    error={error}
+                    onCompile={handleCompile}
+                  />
+                </TabsContent>
+                {pdfOptions.showSourceTab && (
+                  <TabsContent value="source" className="flex-1 flex flex-col min-h-0 outline-none overflow-hidden">
+                    <SourceView source={currentSourceCode} title={title} />
+                  </TabsContent>
+                )}
+              </Tabs>
+            </SheetContent>
+          </Sheet>
+        </div>
       </main>
 
       {!rightSidebarOpen && (
         <button
           onClick={toggleRightSidebar}
-          className="hidden md:flex absolute right-2 top-2 z-20 items-center justify-center size-7 rounded-md border bg-background hover:bg-muted transition-colors shadow-sm"
+          className="hidden xl:flex absolute right-2 top-2 z-20 items-center justify-center size-7 rounded-md border bg-background hover:bg-muted transition-colors shadow-sm"
           title="Show preview panel"
         >
           <PanelLeft className="size-4" />
         </button>
       )}
 
-        <div className="hidden md:flex flex-col shrink-0 w-[520px]">
+        <div className="hidden xl:flex flex-col shrink-0 w-[520px]">
         <div className={cn("flex flex-col flex-1 min-h-0 border-l bg-background/70 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] overflow-x-clip", !rightSidebarOpen && "translate-x-full opacity-0 pointer-events-none")}>
         <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0">
           <div className="flex items-center gap-2 px-3 border-b border-border/50 shrink-0 min-h-[36px]">
