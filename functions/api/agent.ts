@@ -136,7 +136,8 @@ Rules:
     - EXECUTE: Call the necessary tools (setBlocks, addBlock, updateBlock, etc.) to perform the steps.
     - VALIDATE: Before calling complete(), review the Current Blocks state against the user's original requirement. Output a text validation confirming that every part of the request is fully present in the document. If anything is missing, partial, or incorrect, loop back to PLAN/EXECUTE. Do NOT call complete() until validation passes 100%.
 16. ASK FOR CLARITY: If you do not have complete clarity over the task or the user's intent, use 'askUser' to get more information instead of making assumptions.
-17. DO NOT STOP UNTIL DONE: You must fulfill the entire request in one go. If the user asks for a 5-section report, you must generate all 5 sections. Do not stop at 2 and wait for a nudge.`
+17. DO NOT STOP UNTIL DONE: You must fulfill the entire request in one go. If the user asks for a 5-section report, you must generate all 5 sections. Do not stop at 2 and wait for a nudge.
+18. NEVER output code snippets (like HTML, CSS, JavaScript, Python, C++, Bash, etc.) directly in your chat responses. If you need to show or write code for the user, always create, modify, or update a 'code' block in the document using tool calls (like setBlocks, addBlock, or updateBlock). Keep the chat responses limited to explanations and plans, never raw source code.`
 
 export const onRequestOptions: PagesFunction<Env> = async () => {
   return new Response(null, { headers: corsHeaders })
@@ -469,7 +470,7 @@ const BLOCK_TYPES = ["cover", "section", "code", "image", "problem", "table", "t
 
 const blockSchemas = [
   { type: "cover", props: { title: { type: "string" }, author: { type: "string" }, subject: { type: "string" }, date: { type: "string" }, college: { type: "string" }, registrationNumber: { type: "string" }, variant: { type: "string" }, lines: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"] } } } },
-  { type: "section", props: { heading: { type: "string" }, content: { type: "string" }, variant: { type: "string" }, alignment: { type: "string", enum: ["left", "center", "right"] }, level: { type: "number", enum: [1, 2, 3, 4, 5, 6] } } },
+  { type: "section", props: { heading: { type: "string" }, content: { type: "string" }, variant: { type: "string" }, alignment: { type: "string", enum: ["left", "center", "right"] }, level: { type: "number", minimum: 1, maximum: 6 } } },
   { type: "code", props: { language: { type: "string" }, code: { type: "string" }, caption: { type: "string" }, variant: { type: "string" } } },
   { type: "image", props: { caption: { type: "string" }, width: { type: "string" }, alignment: { type: "string", enum: ["left", "center", "right"] }, borderRadius: { type: "number", minimum: 0, maximum: 50 } } },
   { type: "problem", props: { number: { type: "number" }, question: { type: "string" }, solution: { type: "string" }, variant: { type: "string" } } },
