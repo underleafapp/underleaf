@@ -1,4 +1,4 @@
-import { renderMarkdown } from "./markdown"
+import { renderMarkdown, convertLatexToTypstMath } from "./markdown"
 import { renderCover } from "./cover-styles"
 import { renderSection, renderCode, renderTable, renderProblem, renderHr } from "./block-variants"
 
@@ -100,13 +100,14 @@ function renderMath(data: any, opts?: PdfOptions): string {
   const { equation, isBlock, caption } = data
   const eq = equation || ""
   if (!eq.trim()) return ""
-  let result = isBlock ? `\n$ ${eq} $\n` : `$${eq}$`
+  const convertedEq = convertLatexToTypstMath(eq)
+  let result = isBlock ? `\n$ ${convertedEq} $\n` : `$${convertedEq}$`
   if (caption && isBlock) {
     if (opts?.mathLabels !== false) {
       const prefix = opts?.mathLabelPrefix || "Equation"
-      result = `#figure(\n  $ ${eq} $,\n  caption: [${escapeTypst(caption)}],\n  supplement: [${escapeTypst(prefix)}],\n)`
+      result = `#figure(\n  $ ${convertedEq} $,\n  caption: [${escapeTypst(caption)}],\n  supplement: [${escapeTypst(prefix)}],\n)`
     } else {
-      result = `#figure(\n  $ ${eq} $,\n  caption: [${escapeTypst(caption)}],\n  supplement: none,\n  numbering: none,\n)`
+      result = `#figure(\n  $ ${convertedEq} $,\n  caption: [${escapeTypst(caption)}],\n  supplement: none,\n  numbering: none,\n)`
     }
   }
   return result
@@ -287,6 +288,8 @@ function renderPageSetup(title: string, opts: PdfOptions): string {
     settings.push(`#set table(stroke: 0.5pt + rgb("${accentColor}"))`)
     settings.push(`#set list(marker: text(fill: rgb("${accentColor}"))[•])`)
     settings.push(`#set enum(indent: 0pt, body-indent: 0.5em, numbering: n => text(fill: rgb("${accentColor}"))[#n.])`)
+  } else {
+    settings.push(`#show link: set text(fill: rgb("#1d4ed8"))`)
   }
 
   return settings.join("\n")

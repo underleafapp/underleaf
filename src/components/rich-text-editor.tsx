@@ -1,6 +1,7 @@
 import { useEffect } from "react"
 import { useEditor, EditorContent, type Editor } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
+import { DOMParser as ProseMirrorDOMParser } from "prosemirror-model"
 import LinkExtension from "@tiptap/extension-link"
 import Placeholder from "@tiptap/extension-placeholder"
 import Underline from "@tiptap/extension-underline"
@@ -22,6 +23,8 @@ const turndownService = new TurndownService({
   emDelimiter: "*",
   bulletListMarker: "-",
 })
+
+turndownService.escape = (text) => text
 
 turndownService.addRule("strikethrough", {
   filter: (node) => ["s", "del", "strike"].includes(node.nodeName.toLowerCase()),
@@ -131,6 +134,29 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
       attributes: {
         class: "prose prose-sm dark:prose-invert max-w-none focus:outline-none min-h-[200px] px-3 py-2",
       },
+      handlePaste: (view, event) => {
+        const text = event.clipboardData?.getData("text/plain")
+        const html = event.clipboardData?.getData("text/html")
+        if (html) return false
+        if (!text) return false
+
+        const isMarkdown = /^\s*(?:[#\-+*>]|\d+\.)|[*_`~|]|\$\$/.test(text)
+        if (isMarkdown) {
+          try {
+            const parsedHtml = markdownToHtml(text)
+            const parser = new window.DOMParser()
+            const doc = parser.parseFromString(parsedHtml, "text/html")
+            const schema = view.state.schema
+            const slice = ProseMirrorDOMParser.fromSchema(schema).parseSlice(doc.body)
+            view.dispatch(view.state.tr.replaceSelection(slice))
+            return true
+          } catch (e) {
+            console.error("Failed to parse markdown paste:", e)
+            return false
+          }
+        }
+        return false
+      }
     },
   })
 
