@@ -26,7 +26,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const sessions = []
     
     // Fetch values to get the title
-    const keys = listResult.keys.slice(0, 20)
+    const keys = listResult.keys.slice(0, 10)
     const fetches = keys.map(k => env.AGENT_SESSIONS.get(k.name, "json"))
     const results = await Promise.all(fetches)
     
