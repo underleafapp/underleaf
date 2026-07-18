@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { ArrowRight, ArrowUpRight, GripVertical } from "lucide-react"
-import { motion } from "motion/react"
+import { motion, useInView } from "motion/react"
 import { isTauri } from "@/lib/is-tauri"
 import { Button } from "@/components/ui/button"
 import {
@@ -49,6 +49,8 @@ import {
 } from "@/components/testimonial"
 import { LogosCarousel } from "@/components/logos-carousel"
 import { SPONSORS } from "@/features/sponsor/data"
+import { MultiStepLoader } from "@/components/ui/multi-step-loader"
+import { TextFlip } from "@/components/text-flip"
 
 export const Route = createFileRoute("/")({
   component: Home,
@@ -238,6 +240,15 @@ function Home() {
   const navigate = useNavigate()
   const [items, setItems] = useState(defaultItems.map((i) => i.id))
   const [dragPreviewIds, setDragPreviewIds] = useState<string[] | null>(null)
+  const agentRef = useRef<HTMLDivElement>(null)
+  const agentInView = useInView(agentRef, { once: true })
+  const [agentLoading, setAgentLoading] = useState(false)
+  useEffect(() => {
+    if (agentInView && !agentLoading) {
+      const timer = setTimeout(() => setAgentLoading(true), 300)
+      return () => clearTimeout(timer)
+    }
+  }, [agentInView, agentLoading])
   useEffect(() => {
     if (isTauri()) {
       navigate({ to: "/new", search: { draft: undefined } })
@@ -320,23 +331,29 @@ function Home() {
             beautiful PDFs
           </motion.h1>
 
-          <motion.p
+          <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.35, delay: 0.1, ease: "easeOut" }}
-            className="text-xs sm:text-sm text-foreground/60 max-w-sm leading-relaxed"
+            className="text-xs sm:text-sm text-foreground/60 leading-relaxed"
           >
-            Add screenshots, code, and notes.
-            <br />
-            Arrange them on a visual canvas.
-            <br />
-            Export a polished PDF instantly.
-          </motion.p>
+            <TextFlip
+              as={motion.span}
+              className="text-foreground/60"
+              interval={2.5}
+              transition={{ duration: 0.25, ease: "easeInOut" }}
+            >
+              <span>Drag in screenshots, code, and notes.</span>
+              <span>Arrange blocks on a visual canvas.</span>
+              <span>Export a polished PDF instantly.</span>
+              <span>Or let the AI Agent handle it.</span>
+            </TextFlip>
+          </motion.div>
 
           <motion.div
             initial={{ opacity: 0, y: 10, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.25, delay: 0.15, ease: "easeOut" }}
+            transition={{ duration: 0.25, ease: "easeOut" }}
             className="pt-2"
           >
             <Link to="/new" search={{ draft: undefined }}>
@@ -421,6 +438,44 @@ function Home() {
             </div>
           </div>
         </div>
+
+        <div className="w-full max-w-lg mx-auto mt-12 md:mt-20">
+          <div className="relative mb-10">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t" />
+            </div>
+            <div className="relative flex justify-center">
+              <span className="bg-background px-4 text-xs text-foreground/60 tracking-widest uppercase font-pixel">AI Agent</span>
+            </div>
+          </div>
+
+          <div ref={agentRef} className="flex flex-col items-center text-center max-w-sm mx-auto">
+            <p className="text-sm text-foreground/60 mb-6 leading-relaxed">
+              Describe what you want. The AI Agent adds blocks, rewrites content, and adjusts layout — no prompts to craft.
+            </p>
+            <div className="relative h-36 w-full pt-8 overflow-hidden">
+              <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-background to-transparent z-10 pointer-events-none" />
+              <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-b from-transparent to-background z-10 pointer-events-none" />
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: agentInView ? 1 : 0 }}
+                transition={{ duration: 0.5, ease: "easeOut" }}
+              >
+                <MultiStepLoader
+                loadingStates={[
+                  { text: "Reading your document..." },
+                  { text: "Adding blocks to canvas..." },
+                  { text: "Arranging content..." },
+                  { text: "Polishing typography..." },
+                  { text: "Ready!" },
+                ]}
+                loading={agentLoading}
+                duration={1800}
+              />
+            </motion.div>
+          </div>
+        </div>
+      </div>
 
         <div className="w-full max-w-5xl mx-auto mt-12 md:mt-20">
           <div className="relative mb-10 max-w-lg mx-auto">
