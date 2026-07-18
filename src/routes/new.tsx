@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useState, useRef, useCallback, useEffect, type ReactNode } from "react"
 import { useDraft } from "@/lib/use-draft"
 import {
@@ -55,11 +55,13 @@ import { getDefaultBlockName } from "@/types/block"
 import { SortableBlock, BlockCardContent, icons } from "@/components/sortable-block"
 import { BlockEditor } from "@/components/block-editor"
 import { PdfPreview } from "@/components/pdf-preview"
+import { DotGridSpotlight } from "@/components/dot-grid-spotlight"
+import { motion, AnimatePresence } from "motion/react"
 
 import { AgentChat } from "@/components/agent-chat"
 import { useCompile, useExportDocx } from "@/lib/use-compile"
 import { toast } from "sonner"
-import { getTypstSource } from "@/lib/api"
+import { getTypstSource, type PdfOptions } from "@/lib/api"
 import { getStorage, desktopOpenFile, desktopSaveAs, isTauriEnv } from "@/lib/storage-adapter"
 import { SourceView } from "@/components/source-view"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -134,6 +136,17 @@ function getDefaultData(type: BlockType): Block["data"] {
 function NewAssignment() {
   const { draft: requestedDraftId } = Route.useSearch()
   const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId)
+  const navigate = useNavigate()
+
+  useEffect(() => {
+    if (isLoaded && draftId) {
+      navigate({
+        to: "/new",
+        search: { draft: draftId },
+        replace: true,
+      })
+    }
+  }, [draftId, isLoaded, navigate])
   const [pdfUrl, setPdfUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
@@ -150,6 +163,35 @@ function NewAssignment() {
   const [agentChatOpen, setAgentChatOpen] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [hasUnviewedCompile, setHasUnviewedCompile] = useState(false)
+
+  const [agentStatus, setAgentStatus] = useState<"idle" | "thinking" | "waiting">("idle")
+  const [showBlocksOverlay, setShowBlocksOverlay] = useState(false)
+  const [mobileBlocksOpen, setMobileBlocksOpen] = useState(false)
+  const [hasUnviewedAgentUpdate, setHasUnviewedAgentUpdate] = useState(false)
+  const lastBlocksRef = useRef(blocks)
+  const agentUpdateStartRef = useRef(0)
+
+  useEffect(() => {
+    if (blocks !== lastBlocksRef.current) {
+      lastBlocksRef.current = blocks
+      if (agentStatus === "thinking") {
+        setShowBlocksOverlay(true)
+        agentUpdateStartRef.current = Date.now()
+        if (!mobileBlocksOpen) {
+          setHasUnviewedAgentUpdate(true)
+        }
+      }
+    }
+  }, [blocks, agentStatus, mobileBlocksOpen])
+
+  useEffect(() => {
+    if (showBlocksOverlay && agentStatus !== "thinking") {
+      const elapsed = Date.now() - agentUpdateStartRef.current
+      const remaining = Math.max(500 - elapsed, 0)
+      const timer = setTimeout(() => setShowBlocksOverlay(false), remaining)
+      return () => clearTimeout(timer)
+    }
+  }, [showBlocksOverlay, agentStatus])
 
   useEffect(() => {
     try {
@@ -486,7 +528,6 @@ function NewAssignment() {
   const validateBlocksFn = useCallback(() => {
     return validateBlocks(blocks, pdfOptions.enforceMandatory)
   }, [blocks, pdfOptions.enforceMandatory])
-
   const compilePdf = useCallback(async () => {
     setError(null)
     const pdfBytes = await compile.mutateAsync({ title, blocks, pdfOptions })
@@ -496,6 +537,24 @@ function NewAssignment() {
     getStorage().saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
     return url
   }, [title, blocks, pdfOptions, compile, draftId, selectedId])
+
+  const handleAgentComplete = useCallback(async (latestBlocks: Block[], latestTitle: string, latestPdfOptions: PdfOptions) => {
+    setError(null)
+    try {
+      const pdfBytes = await compile.mutateAsync({ title: latestTitle, blocks: latestBlocks, pdfOptions: latestPdfOptions })
+      const blob = new Blob([pdfBytes], { type: "application/pdf" })
+      const url = URL.createObjectURL(blob)
+      setPdfUrl(url)
+      getStorage().saveVersionSnapshot(draftId, latestTitle, latestBlocks, selectedId, latestPdfOptions)
+      return { success: true }
+    } catch (err: any) {
+      const message = err instanceof CompileError ? err.message : (err?.message || "Compilation failed")
+      const details = err instanceof CompileError && err.details ? err.details : undefined
+      const fullError = details || message
+      setError(fullError)
+      return { success: false, error: fullError }
+    }
+  }, [compile, draftId, selectedId])
 
   const handleCompile = useCallback(async () => {
     setCompileKey((k) => k + 1)
@@ -583,7 +642,7 @@ function NewAssignment() {
     }
   }, [title, blocks, pdfOptions, exportDocx, validateBlocksFn])
 
-  const { theme, setTheme } = useTheme()
+  const { theme, setTheme, resolvedTheme } = useTheme()
 
   const handleOpenVersionHistory = useCallback(() => {
     setVersionHistoryOpen(true)
@@ -886,8 +945,29 @@ function NewAssignment() {
       )}
       <div className="flex flex-1 min-h-0 relative">
         <div className="hidden md:flex flex-col shrink-0 w-80">
-          <div className={cn("flex flex-col flex-1 min-h-0 border-r bg-background/70 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] overflow-x-clip", !leftSidebarOpen && "-translate-x-full opacity-0 pointer-events-none")}>
-          <div className="p-4 border-b border-border/50 space-y-2">
+          <div className={cn("flex flex-col flex-1 min-h-0 border-r bg-background/70 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] overflow-x-clip relative", !leftSidebarOpen && "-translate-x-full opacity-0 pointer-events-none")}>
+            <AnimatePresence>
+              {showBlocksOverlay && (
+                <motion.div
+                  key="blocks-updating-overlay"
+                  className="absolute inset-0 z-20 bg-background"
+                  initial={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.3, ease: "easeOut" }}
+                >
+                  <DotGridSpotlight
+                    dotColor={resolvedTheme === "dark" ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.06)"}
+                    activeDotColor={resolvedTheme === "dark" ? "rgba(255, 255, 255, 0.2)" : "rgba(0, 0, 0, 0.14)"}
+                    spacing={14}
+                    baseRadius={1.2}
+                    activeRadius={2}
+                    interactionRadius={160}
+                    ambient
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+            <div className="p-4 border-b border-border/50 space-y-2">
             <div className="flex items-center gap-2 min-w-0">
               <DropdownMenu>
                 <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
@@ -1418,9 +1498,12 @@ function NewAssignment() {
 
         {/* Mobile toolbar */}
         <div className="flex md:hidden items-center gap-2 px-3 py-2 border-b shrink-0">
-          <Sheet>
-            <SheetTrigger render={<Button variant="outline" size="icon-sm" data-cuelume-press />}>
+          <Sheet open={mobileBlocksOpen} onOpenChange={(open) => { setMobileBlocksOpen(open); if (open) setHasUnviewedAgentUpdate(false) }}>
+            <SheetTrigger render={<Button variant="outline" size="icon-sm" className="relative" data-cuelume-press />}>
               <List className="size-4" />
+              {hasUnviewedAgentUpdate && (
+                <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background animate-pulse" />
+              )}
             </SheetTrigger>
             <SheetContent side="left" className="p-0 flex flex-col" showCloseButton={false}>
               <div className="p-4 border-b space-y-2 shrink-0">
@@ -1682,19 +1765,6 @@ function NewAssignment() {
               </TabsList>
             )}
             <div className="ml-auto flex items-center gap-1">
-              <AgentChat
-                sessionId={agentSessionId}
-                onSessionIdChange={setAgentSessionId}
-                blocks={blocks}
-                title={title}
-                pdfOptions={pdfOptions}
-                onBlocksChange={setBlocks}
-                onTitleChange={setTitle}
-                onPdfOptionsChange={setPdfOptions}
-                open={agentChatOpen}
-                onOpenChange={setAgentChatOpen}
-                hideTrigger={true}
-              />
               <button
                 onClick={toggleRightSidebar}
                 className="size-6 flex items-center justify-center rounded-md hover:bg-muted transition-colors shrink-0"
@@ -1724,6 +1794,22 @@ function NewAssignment() {
       </div>
 
       </div>
+
+      <AgentChat
+        sessionId={agentSessionId}
+        onSessionIdChange={setAgentSessionId}
+        blocks={blocks}
+        title={title}
+        pdfOptions={pdfOptions}
+        onBlocksChange={setBlocks}
+        onTitleChange={setTitle}
+        onPdfOptionsChange={setPdfOptions}
+        open={agentChatOpen}
+        onOpenChange={setAgentChatOpen}
+        hideTrigger={true}
+        onStatusChange={setAgentStatus}
+        onComplete={handleAgentComplete}
+      />
     </div>
   )
 }

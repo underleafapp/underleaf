@@ -329,7 +329,7 @@ function Home() {
 
         <div className="w-full max-w-xl mx-auto mt-16 md:mt-24 space-y-4">
           <p className="text-center text-[0.65rem] tracking-widest text-foreground/45 uppercase font-pixel">
-            used by people who also use:
+            used by people who also use
           </p>
           <LogosCarousel className="w-full h-12 text-foreground" columnCount={4}>
             {SPONSORS.map((sponsor, index) => (
@@ -495,10 +495,9 @@ function Home() {
             <AccordionItem value="offline">
               <AccordionTrigger>Can I use talex offline?</AccordionTrigger>
               <AccordionContent>
-                talex stores your drafts locally and editing works offline. PDF compilation
-                runs in-browser via WebAssembly, but the compiler assets (WASM binary and
-                fonts) must be loaded from a CDN on the first visit or after a page refresh.
-                An internet connection is needed for that initial load in each session.
+                talex requires an internet connection to load the app and compile PDFs.
+                The Typst compiler and font assets are fetched from a CDN each session.
+                Your drafts are saved locally in your browser between visits.
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="export">
