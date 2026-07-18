@@ -129,6 +129,7 @@ interface EditorMenubarProps {
   onRedo: () => void
   onCompile: () => void
   onDownload: () => void
+  onExportDocx: () => void
   onOpenVersionHistory: () => void
   onShowBlockToolbarChange: (show: boolean) => void
   onShowSourceTabChange: (show: boolean) => void
@@ -233,6 +234,7 @@ export function EditorMenubar({
   onRedo,
   onCompile,
   onDownload,
+  onExportDocx,
   onOpenVersionHistory,
   onShowBlockToolbarChange,
   onShowSourceTabChange,
@@ -379,6 +381,10 @@ export function EditorMenubar({
             <Download className="size-4" />
             Download PDF
             <MenubarShortcut>{modDisplay("⌘⇧⏎")}</MenubarShortcut>
+          </MenubarItem>
+          <MenubarItem onClick={onExportDocx}>
+            <FileText className="size-4" />
+            Export as Word
           </MenubarItem>
         </MenubarContent>
       </MenubarMenu>

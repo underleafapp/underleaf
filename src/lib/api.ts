@@ -1,6 +1,7 @@
 import type { Block } from "@/types/block"
 import { renderTemplate, type PdfOptions } from "./templates/render"
 import { compileToPdf, warmTypst } from "./typst"
+import { blocksToDocxBlob } from "./export-docx"
 
 export type { PdfOptions }
 
@@ -95,6 +96,39 @@ export async function submitCompile(title: string, blocks: Block[], pdfOptions?:
   const pdfBytes = await compileToPdf(typstSource, images)
 
   return pdfBytes
+}
+
+export async function submitDocxExport(
+  title: string,
+  blocks: Block[],
+  pdfOptions?: PdfOptions,
+): Promise<Blob> {
+  const images: Array<{ id: string; file: File }> = []
+
+  async function sanitize(b: Block): Promise<{ id: string; type: string; data: Record<string, unknown> }> {
+    if (b.type === "image") {
+      const imgData = b.data as any
+      if (imgData.file) {
+        const imgId = crypto.randomUUID()
+        images.push({ id: imgId, file: imgData.file })
+        return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: imgData.file.name.split(".").pop() || "png" } }
+      }
+      return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
+    }
+    if (b.type === "group") {
+      const g = b.data as any
+      return {
+        id: b.id,
+        type: b.type,
+        data: { ...sanitizeData(b), blocks: await Promise.all((g.blocks || []).map(sanitize)) },
+      }
+    }
+    return { id: b.id, type: b.type, data: sanitizeData(b) }
+  }
+
+  const sanitized = await Promise.all(blocks.map(sanitize))
+
+  return blocksToDocxBlob(title, sanitized, images, pdfOptions)
 }
 
 export { warmTypst }
