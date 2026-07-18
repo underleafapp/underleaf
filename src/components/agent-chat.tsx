@@ -716,14 +716,14 @@ export function AgentChat({
       </div>
 
       {status === "waiting" && currentQuestion ? (
-        <div className="p-3 border-t shrink-0 max-md:pb-[env(safe-area-inset-bottom)]">
+        <div className="p-3 border-t shrink-0 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <ChatQuestion
             question={currentQuestion}
             onAnswer={sendMessage}
           />
         </div>
       ) : (
-        <div className="max-md:pb-[env(safe-area-inset-bottom)]">
+        <div>
           <ChatInput
             onSend={sendMessage}
             placeholder="Paste assignment or ask for edits..."
