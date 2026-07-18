@@ -298,7 +298,9 @@ function executeTool(
       const rawBlocks = args.blocks as Array<Record<string, unknown>> | undefined
       session.blocks = (rawBlocks ?? []).map((b) => {
         const rawData = b.data as Record<string, unknown> | undefined
-        const data = rawData && Object.keys(rawData).length > 0 ? rawData : getDefaultData(b.type as string)
+        const data = rawData && Object.keys(rawData).length > 0
+          ? { ...getDefaultData(b.type as string), ...rawData }
+          : getDefaultData(b.type as string)
         return { ...b, data, id: crypto.randomUUID() }
       })
       return { blocks: session.blocks }
@@ -306,7 +308,9 @@ function executeTool(
     case "addBlock": {
       const id = crypto.randomUUID()
       const rawData = args.data as Record<string, unknown> | undefined
-      const data = rawData && Object.keys(rawData).length > 0 ? rawData : getDefaultData(args.type as string)
+      const data = rawData && Object.keys(rawData).length > 0
+        ? { ...getDefaultData(args.type as string), ...rawData }
+        : getDefaultData(args.type as string)
       session.blocks = [
         ...session.blocks,
         { id, type: args.type, data, ...(args.name ? { name: args.name as string } : {}) },
