@@ -61,21 +61,18 @@ const TESTIMONIALS = [
     authorAvatar: "https://api.dicebear.com/10.x/dylan/svg?seed=Tanmay%20Aaglave",
     authorName: "Tanmay Aaglave",
     authorTagline: "My Friend",
-    url: "https://github.com/tanmay-aaglave",
     quote: "No more formatting hell. Doing college assignments actually feels clean now.",
   },
   {
     authorAvatar: "https://api.dicebear.com/10.x/dylan/svg?seed=Dhruv%20Jain",
     authorName: "Dhruv Jain",
     authorTagline: "My Roommate",
-    url: "https://github.com/dhruv-jain",
     quote: "Fuck MS Word. talex is just so much better and more intuitive.",
   },
   {
     authorAvatar: "https://api.dicebear.com/10.x/dylan/svg?seed=Piyush%20Aggarwal",
     authorName: "Piyush Aggarwal",
     authorTagline: "My Friend",
-    url: "https://github.com/piyush-aggarwal",
     quote: "How the hell is this so smooth? The PDF compiles literally instantly.",
   },
 ]
@@ -495,15 +492,10 @@ function Home() {
               <MarqueeContent>
                 {TESTIMONIALS.map((item) => (
                   <MarqueeItem
-                    key={item.url}
+                    key={item.authorName}
                     className="mx-0 h-full w-xs border-r border-border/40"
                   >
-                    <a
-                      className="block h-full transition-[background-color] ease-out hover:bg-accent/25"
-                      href={item.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
+                    <div className="flex h-full flex-col">
                       <Testimonial>
                         <TestimonialQuote className="font-sans">
                           <p className="text-sm leading-relaxed">{item.quote}</p>
@@ -524,7 +516,7 @@ function Home() {
                           </TestimonialAuthorTagline>
                         </TestimonialAuthor>
                       </Testimonial>
-                    </a>
+                    </div>
                   </MarqueeItem>
                 ))}
               </MarqueeContent>
