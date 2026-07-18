@@ -198,6 +198,12 @@ function NewAssignment() {
     }
   }, [pdfOptions.showSourceTab, previewTab])
 
+  useEffect(() => {
+    if (!pdfOptions.showAgentTab && centerTab === "agent") {
+      setCenterTab("editor")
+    }
+  }, [pdfOptions.showAgentTab, centerTab])
+
   const currentSourceCode = getTypstSource(title, blocks, pdfOptions)
 
   const compile = useCompile()
@@ -747,6 +753,8 @@ function NewAssignment() {
             h.setShowBlockToolbar((p: boolean) => !p); break
           case "show-source-tab":
             h.setPdfOptions((p: any) => ({ ...p, showSourceTab: !p.showSourceTab })); break
+          case "show-agent-tab":
+            h.setPdfOptions((p: any) => ({ ...p, showAgentTab: !p.showAgentTab })); break
           case "theme-light":
             h.setTheme("light"); break
           case "theme-dark":
@@ -858,6 +866,7 @@ function NewAssignment() {
           canRedo={canRedo}
           showBlockToolbar={showBlockToolbar}
           showSourceTab={pdfOptions.showSourceTab ?? false}
+          showAgentTab={pdfOptions.showAgentTab ?? true}
           pageNumbers={pdfOptions.pageNumbers ?? true}
           header={pdfOptions.header ?? true}
           footer={pdfOptions.footer ?? true}
@@ -874,6 +883,7 @@ function NewAssignment() {
           onOpenVersionHistory={handleOpenVersionHistory}
           onShowBlockToolbarChange={setShowBlockToolbar}
           onShowSourceTabChange={(show) => setPdfOptions((p) => ({ ...p, showSourceTab: show }))}
+          onShowAgentTabChange={(show) => setPdfOptions((p) => ({ ...p, showAgentTab: show }))}
           onPageNumbersChange={(show) => setPdfOptions((p) => ({ ...p, pageNumbers: show }))}
           onHeaderChange={(show) => setPdfOptions((p) => ({ ...p, header: show }))}
           onFooterChange={(show) => setPdfOptions((p) => ({ ...p, footer: show }))}
@@ -1149,6 +1159,26 @@ function NewAssignment() {
                   className={cn(
                     "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
                     pdfOptions.showSourceTab ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </button>
+            </div>
+            <div className="md:hidden flex items-center justify-between">
+              <Label htmlFor="show-agent">AI Agent Tab</Label>
+              <button
+                id="show-agent"
+                role="switch"
+                aria-checked={pdfOptions.showAgentTab}
+                onClick={() => setPdfOptions((p) => ({ ...p, showAgentTab: !p.showAgentTab }))}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  pdfOptions.showAgentTab ? "bg-primary" : "bg-input"
+                )}
+              >
+                <span
+                  className={cn(
+                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                    pdfOptions.showAgentTab ? "translate-x-4" : "translate-x-0"
                   )}
                 />
               </button>
@@ -1597,6 +1627,7 @@ function NewAssignment() {
 
         {/* Mobile quick actions */}
         <div className="md:hidden flex items-center gap-1 px-3 py-1.5 border-b overflow-x-auto">
+          {pdfOptions.showAgentTab && (
           <Tabs value={centerTab} onValueChange={(v) => { setCenterTab(v as "editor" | "agent"); if (v === "agent") setHasUnviewedAgentUpdate(false) }} className="flex-row items-center gap-0">
             <TabsList variant="line" className="h-7">
               <TabsTrigger value="editor" className="text-xs px-1.5">
@@ -1610,6 +1641,7 @@ function NewAssignment() {
               </TabsTrigger>
             </TabsList>
           </Tabs>
+          )}
           <div className="ml-auto flex items-center gap-1">
             <ModeToggle />
             <Button variant="ghost" size="icon-sm" onClick={handleOpenVersionHistory} data-cuelume-press>
@@ -1628,17 +1660,19 @@ function NewAssignment() {
         </div>
 
         <Tabs value={centerTab} onValueChange={(v) => { setCenterTab(v as "editor" | "agent"); if (v === "agent") setHasUnviewedAgentUpdate(false) }} className="flex flex-col flex-1 min-h-0 gap-0">
-          <div className="hidden md:flex items-center gap-2 px-4 border-b border-border/50 shrink-0 min-h-[36px]">
+          <div className={cn("hidden md:flex items-center gap-2 px-4 border-b border-border/50 shrink-0 min-h-[36px]", !pdfOptions.showAgentTab && "md:hidden")}>
             <TabsList variant="line" className="h-7">
               <TabsTrigger value="editor" className="text-xs px-2">
                 Editor
               </TabsTrigger>
-              <TabsTrigger value="agent" className="text-xs px-2 relative">
-                Agent
-                {hasUnviewedAgentUpdate && agentStatus !== "thinking" && centerTab !== "agent" && (
-                  <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
-                )}
-              </TabsTrigger>
+              {pdfOptions.showAgentTab && (
+                <TabsTrigger value="agent" className="text-xs px-2 relative">
+                  Agent
+                  {hasUnviewedAgentUpdate && agentStatus !== "thinking" && centerTab !== "agent" && (
+                    <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
+                  )}
+                </TabsTrigger>
+              )}
             </TabsList>
             <div className="xl:hidden ml-auto -mr-2">
               <Sheet open={previewOpen} onOpenChange={(open) => { setPreviewOpen(open); if (open) setHasUnviewedCompile(false) }}>
@@ -1678,6 +1712,16 @@ function NewAssignment() {
               </Sheet>
             </div>
           </div>
+          {!pdfOptions.showAgentTab && (
+            <div className="hidden md:flex xl:hidden fixed right-4 top-11 z-50">
+              <Button variant="outline" size="icon-sm" className="rounded-lg shadow-md" onClick={() => setPreviewOpen(true)}>
+                <FileText className="size-4" />
+                {hasUnviewedCompile && (
+                  <span className="absolute -top-0.5 -right-0.5 size-3 rounded-full bg-yellow-400 ring-2 ring-background" />
+                )}
+              </Button>
+            </div>
+          )}
           <TabsContent value="editor" className="flex-1 flex flex-col min-h-0 outline-none overflow-y-auto p-4 md:p-6">
             {selected ? (
               <div>
@@ -1710,22 +1754,24 @@ function NewAssignment() {
               </div>
             )}
           </TabsContent>
-          <TabsContent value="agent" className="flex-1 flex flex-col min-h-0 outline-none">
-            <AgentChat
-              sessionId={agentSessionId}
-              onSessionIdChange={setAgentSessionId}
-              blocks={blocks}
-              title={title}
-              pdfOptions={pdfOptions}
-              onBlocksChange={setBlocks}
-              onTitleChange={setTitle}
-              onPdfOptionsChange={setPdfOptions}
-              embedded
-              hideTrigger
-              onStatusChange={setAgentStatus}
-              onComplete={handleAgentComplete}
-            />
-          </TabsContent>
+          {pdfOptions.showAgentTab && (
+            <TabsContent value="agent" className="flex-1 flex flex-col min-h-0 outline-none">
+              <AgentChat
+                sessionId={agentSessionId}
+                onSessionIdChange={setAgentSessionId}
+                blocks={blocks}
+                title={title}
+                pdfOptions={pdfOptions}
+                onBlocksChange={setBlocks}
+                onTitleChange={setTitle}
+                onPdfOptionsChange={setPdfOptions}
+                embedded
+                hideTrigger
+                onStatusChange={setAgentStatus}
+                onComplete={handleAgentComplete}
+              />
+            </TabsContent>
+          )}
         </Tabs>
 
       </main>
