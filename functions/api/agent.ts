@@ -95,7 +95,7 @@ const corsHeaders = {
 
 const SYSTEM_PROMPT = `You fill assignment PDFs via tools. Each block has an optional "name" field (display label). Block types:
 - cover: {title,author,registrationNumber,subject,college,date,lines[{label,value}],variant?(centered|minimal|academic)}
-- section: {heading,content(markdown — supports bold, italic, inline code, fenced code blocks, ordered/unordered lists, links, images, blockquotes, inline $...$ and $$...$$ math, headings),variant?(plain|decorative|numbered),alignment?(left|center|right),level?(1-6)}
+- section: {heading,content(markdown — supports bold, italic, inline code, fenced code blocks, ordered/unordered lists, links, blockquotes, inline $...$ and $$...$$ math, headings),variant?(plain|decorative|numbered),alignment?(left|center|right),level?(1-6)}
 - code: {language(python|js|ts|java|cpp|c|go|rust|bash|sql|html|css),code,caption?,variant?(default|minimal|bordered|terminal)}
 - image: {caption?,width?,alignment?(left|center|right),borderRadius?(0-50)}
 - problem: {number,question,solution,variant?(standard|compact|boxed)}

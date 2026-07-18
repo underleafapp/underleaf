@@ -1,5 +1,6 @@
 import { $typst, TypstSnippet } from "@myriaddreamin/typst.ts/contrib/snippet"
 import { CompileFormatEnum } from "@myriaddreamin/typst.ts/compiler"
+import { convertLatexToTypstMath } from "./templates/markdown"
 
 const WASM_URL =
   "https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-ts-web-compiler@0.7.0/pkg/typst_ts_web_compiler_bg.wasm"
@@ -113,6 +114,7 @@ export async function compileToPdf(
 
 export async function compileEquationPreview(equation: string, isBlock: boolean): Promise<Uint8Array> {
   if (!equation.trim()) throw new Error("Empty equation")
-  const source = `#set page(width: 400pt, height: 120pt, margin: 12pt)\n${isBlock ? `$ ${equation} $` : `$${equation}$`}`
+  const converted = convertLatexToTypstMath(equation)
+  const source = `#set page(width: 400pt, height: 120pt, margin: 12pt)\n${isBlock ? `$ ${converted} $` : `$${converted}$`}`
   return compileToPdf(source)
 }

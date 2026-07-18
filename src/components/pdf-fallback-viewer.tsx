@@ -3,8 +3,6 @@ import { Document, Page, pdfjs } from "react-pdf"
 import { AlertCircle } from "lucide-react"
 import { motion } from "motion/react"
 
-import "react-pdf/dist/Page/AnnotationLayer.css"
-import "react-pdf/dist/Page/TextLayer.css"
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
   "pdfjs-dist/build/pdf.worker.min.mjs",
@@ -88,6 +86,7 @@ export function PdfFallbackViewer({ pdfUrl, onError }: PdfFallbackViewerProps) {
           key={docKeyRef.current}
           onLoadSuccess={onDocumentLoadSuccess}
           onLoadError={onDocumentLoadError}
+          externalLinkTarget="_blank"
           loading={
             <div className="flex flex-col items-center gap-4 py-4 px-4">
               {numPages
