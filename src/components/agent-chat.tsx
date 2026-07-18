@@ -84,6 +84,8 @@ interface AgentChatProps {
   hideTrigger?: boolean
   sessionId?: string | null
   onSessionIdChange?: (id: string | null) => void
+  onStatusChange?: (status: "idle" | "thinking" | "waiting") => void
+  onComplete?: (blocks: Block[], title: string, pdfOptions: PdfOptions) => Promise<{ success: boolean; error?: string }>
 }
 
 export function AgentChat({
@@ -100,12 +102,18 @@ export function AgentChat({
   hideTrigger = false,
   sessionId: propsSessionId,
   onSessionIdChange,
+  onStatusChange,
+  onComplete,
 }: AgentChatProps) {
   const [isOpenInternal, setIsOpenInternal] = useState(false)
   const isOpen = openProp ?? isOpenInternal
   const setIsOpen = onOpenChange ?? setIsOpenInternal
   const [entries, setEntries] = useState<ChatEntry[]>([])
   const [status, setStatus] = useState<"idle" | "thinking" | "waiting">("idle")
+
+  useEffect(() => {
+    onStatusChange?.(status)
+  }, [status, onStatusChange])
   
   const [internalSessionId, setInternalSessionId] = useState<string | null>(null)
   const sessionId = propsSessionId !== undefined ? propsSessionId : internalSessionId
@@ -380,7 +388,25 @@ export function AgentChat({
                 })
                 break
               }
-              case "complete":
+              case "complete": {
+                if (data.sessionId) setSessionId(data.sessionId as string)
+                const finalBlocks = (data.blocks as Block[]) || blocks
+                const finalTitle = (data.title as string) || title
+                const finalPdfOptions = (data.pdfOptions as PdfOptions) || pdfOptions
+
+                if (data.blocks) onBlocksChange(finalBlocks)
+                if (data.title) onTitleChange(finalTitle)
+                if (data.pdfOptions) onPdfOptionsChange(finalPdfOptions)
+
+                if (onComplete) {
+                  setStatus("thinking")
+                  const res = await onComplete(finalBlocks, finalTitle, finalPdfOptions)
+                  if (!res.success) {
+                    sendMessage(`SYSTEM: The document compiled with the following error. Please fix the Typst syntax, blocks, or equations to resolve this error:\n\n${res.error}`)
+                    break
+                  }
+                }
+
                 setStatus("idle")
                 setEntries((prev) => {
                   const updated = [...prev]
@@ -390,12 +416,6 @@ export function AgentChat({
                   }
                   return updated
                 })
-                if (data.sessionId) setSessionId(data.sessionId as string)
-                if (data.blocks) onBlocksChange(data.blocks as Block[])
-                if (data.title) onTitleChange(data.title as string)
-                if (data.pdfOptions) {
-                  onPdfOptionsChange(data.pdfOptions as PdfOptions)
-                }
                 if (data.message) {
                   const msg = data.message as string
                   if (msg !== "Assignment ready!") {
@@ -411,6 +431,7 @@ export function AgentChat({
                   }
                 }
                 break
+              }
               case "error":
                 setEntries((prev) => [
                   ...prev,
@@ -511,9 +532,14 @@ export function AgentChat({
       )}
 
       {isOpen && (
-        <div
-          className={cn(
-            "fixed bottom-0 left-0 right-0 z-50",
+        <>
+          <div
+            onClick={() => setIsOpen(false)}
+            className="fixed inset-0 bg-black/40 backdrop-blur-[2px] z-40 animate-in fade-in duration-200 md:hidden"
+          />
+          <div
+            className={cn(
+            "fixed bottom-0 left-0 right-0 h-[500px] z-50",
             "md:left-auto md:right-4 md:bottom-4 md:w-[420px] md:h-[600px]",
             "border-t md:border md:rounded-xl bg-background shadow-2xl flex flex-col",
             "animate-in slide-in-from-bottom-2 fade-in md:slide-in-from-right-2 md:slide-in-from-bottom-0",
@@ -654,6 +680,7 @@ export function AgentChat({
             />
           )}
         </div>
+        </>
       )}
     </>
   )
