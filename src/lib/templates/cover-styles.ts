@@ -15,21 +15,27 @@ function renderDefault(data: {
   subject?: string
   college?: string
   registrationNumber?: string
+  date?: string
 }): string {
-  const { title, author, subject, college, registrationNumber } = data
+  const { title, author, subject, college, registrationNumber, date } = data
   const lines: string[] = []
   lines.push(`#align(center + top, [`)
   lines.push(`  #v(3cm)`)
   lines.push(`  #text(size: 32pt, weight: "bold")[${escapeTypst(title || "Untitled")}]`)
   lines.push(`  #v(1cm)`)
-  if (college) lines.push(`  ${escapeTypst(college)}`)
+  if (college) lines.push(`  #text(size: 14pt, weight: "medium")[${escapeTypst(college)}]`)
+  if (college && registrationNumber) lines.push(`  #v(0.3cm)`)
   if (registrationNumber) lines.push(`  ${escapeTypst(registrationNumber)}`)
   lines.push(`  #v(1.5cm)`)
   if (subject) lines.push(`  ${escapeTypst(subject)}`)
   lines.push(`  #v(0.3cm)`)
   lines.push(`  ${escapeTypst(author || "")}`)
   lines.push(`  #v(1cm)`)
-  lines.push(`  #datetime.today().display()`)
+  if (date?.trim()) {
+    lines.push(`  ${escapeTypst(date.trim())}`)
+  } else {
+    lines.push(`  #datetime.today().display()`)
+  }
   lines.push(`])`)
   lines.push(`#pagebreak()`)
   return lines.join("\n")
@@ -41,8 +47,9 @@ function renderMinimal(data: {
   subject?: string
   college?: string
   registrationNumber?: string
+  date?: string
 }): string {
-  const { title, author, subject, college, registrationNumber } = data
+  const { title, author, subject, college, registrationNumber, date } = data
   const l: string[] = []
   l.push(`#align(left, [`)
   l.push(`  #v(4cm)`)
@@ -52,10 +59,25 @@ function renderMinimal(data: {
   l.push(`  #v(2cm)`)
   l.push(`  #line(length: 40%, stroke: 1pt)`)
   l.push(`  #v(0.8cm)`)
-  const authorStr = [author, college, registrationNumber].filter(Boolean).join(" \\ ")
-  if (authorStr) l.push(`  ${escapeTypst(authorStr)}`)
+  
+  let hasContentBefore = false
+  if (author) {
+    l.push(`  #text(size: 12pt)[${escapeTypst(author)}]`)
+    hasContentBefore = true
+  }
+  if (college) {
+    if (hasContentBefore) l.push(` \\`)
+    l.push(`  #text(size: 13pt, weight: "medium")[${escapeTypst(college)}]`)
+    hasContentBefore = true
+  }
+  if (registrationNumber) {
+    if (hasContentBefore) l.push(` \\`)
+    l.push(`  #text(size: 11pt, fill: luma(120))[${escapeTypst(registrationNumber)}]`)
+  }
+  
   l.push(`  #v(0.3cm)`)
-  l.push(`  #text(fill: luma(120), size: 10pt)[${escapeTypst(new Date().toLocaleDateString())}]`)
+  const dateStr = date?.trim() || new Date().toLocaleDateString()
+  l.push(`  #text(fill: luma(120), size: 10pt)[${escapeTypst(dateStr)}]`)
   l.push(`])`)
   l.push(`#pagebreak()`)
   return l.join("\n")
@@ -67,13 +89,14 @@ function renderAcademic(data: {
   subject?: string
   college?: string
   registrationNumber?: string
+  date?: string
   lines?: { label: string; value: string }[]
 }): string {
-  const { title, author, subject, college, registrationNumber, lines } = data
+  const { title, author, subject, college, registrationNumber, date, lines } = data
   const l: string[] = []
   l.push(`#align(center, [`)
   l.push(`  #v(2.5cm)`)
-  if (college) l.push(`  #text(size: 14pt, weight: "bold")[${escapeTypst(college)}]`)
+  if (college) l.push(`  #text(size: 16pt, weight: "bold")[${escapeTypst(college)}]`)
   if (college) l.push(`  #v(1cm)`)
   l.push(`  #block(width: 60%, stroke: 1pt + black, height: 0pt)`)
   l.push(`  #v(1cm)`)
@@ -81,17 +104,25 @@ function renderAcademic(data: {
   l.push(`  #v(0.5cm)`)
   if (subject) l.push(`  #text(size: 13pt)[${escapeTypst(subject)}]`)
   l.push(`  #v(2cm)`)
-  if (author) l.push(`  #text(size: 12pt)[${escapeTypst(author)}]`)
-  if (registrationNumber) l.push(`  #text(size: 11pt, fill: luma(100))[${escapeTypst(registrationNumber)}]`)
+
+  const details: string[] = []
+  if (author) details.push(`  #text(size: 12pt)[${escapeTypst(author)}]`)
+  if (registrationNumber) details.push(`  #text(size: 11pt, fill: luma(100))[${escapeTypst(registrationNumber)}]`)
   if (lines) {
     for (const line of lines) {
       if (line.label && line.value) {
-        l.push(`  #text(size: 11pt)[${escapeTypst(line.label)}: ${escapeTypst(line.value)}]`)
+        details.push(`  #text(size: 11pt)[${escapeTypst(line.label)}: ${escapeTypst(line.value)}]`)
       }
     }
   }
+
+  if (details.length > 0) {
+    l.push(details.join("\n  #v(0.2cm)\n"))
+  }
+
   l.push(`  #v(1.5cm)`)
-  l.push(`  #text(size: 10pt, fill: luma(100))[${escapeTypst(new Date().toLocaleDateString())}]`)
+  const dateStr = date?.trim() || new Date().toLocaleDateString()
+  l.push(`  #text(size: 10pt, fill: luma(100))[${escapeTypst(dateStr)}]`)
   l.push(`])`)
   l.push(`#pagebreak()`)
   return l.join("\n")
@@ -104,6 +135,7 @@ export function renderCover(
     subject?: string
     college?: string
     registrationNumber?: string
+    date?: string
     lines?: { label: string; value: string }[]
   },
   variant?: CoverStyle,
