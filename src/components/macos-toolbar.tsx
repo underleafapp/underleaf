@@ -100,6 +100,7 @@ export function MacosToolbar({
                   onClick={action.onClick}
                   disabled={action.disabled}
                   className={action.isActive ? "bg-accent" : undefined}
+                  {...(action.id === "agent" ? { "data-cuelume-press": "sparkle" } : { "data-cuelume-press": "" })}
                 >
                   {action.isActive && action.activeIcon ? action.activeIcon : action.icon}
                 </Button>

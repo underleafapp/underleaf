@@ -19,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, PanelRight, PanelLeft, Trash2, X, Ellipsis, History, Play, Download, Loader2, Sparkles, Plus, Book } from "lucide-react"
+import { Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, Trash2, X, Ellipsis, History, Play, Download, Loader2, Sparkles, Plus, Book } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -157,12 +157,11 @@ function NewAssignment() {
   const [showBlockToolbar, setShowBlockToolbar] = useState(true)
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [leftSidebarOpen, setLeftSidebarOpen] = useState(true)
-  const [rightSidebarOpen, setRightSidebarOpen] = useState(true)
   const [compileKey, setCompileKey] = useState(0)
   const [agentChatOpen, setAgentChatOpen] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [hasUnviewedCompile, setHasUnviewedCompile] = useState(false)
+  const [previewTab, setPreviewTab] = useState("pdf")
 
   const [agentStatus, setAgentStatus] = useState<"idle" | "thinking" | "waiting">("idle")
   const [showBlocksOverlay, setShowBlocksOverlay] = useState(false)
@@ -194,27 +193,10 @@ function NewAssignment() {
   }, [showBlocksOverlay, agentStatus])
 
   useEffect(() => {
-    try {
-      const lo = localStorage.getItem("talex-left-open")
-      if (lo !== null) setLeftSidebarOpen(lo === "true")
-      const ro = localStorage.getItem("talex-right-open")
-      if (ro !== null) setRightSidebarOpen(ro === "true")
-    } catch {}
-  }, [])
-
-  const toggleLeftSidebar = useCallback(() => {
-    setLeftSidebarOpen((p) => {
-      localStorage.setItem("talex-left-open", String(!p))
-      return !p
-    })
-  }, [])
-
-  const toggleRightSidebar = useCallback(() => {
-    setRightSidebarOpen((p) => {
-      localStorage.setItem("talex-right-open", String(!p))
-      return !p
-    })
-  }, [])
+    if (!pdfOptions.showSourceTab && previewTab !== "pdf") {
+      setPreviewTab("pdf")
+    }
+  }, [pdfOptions.showSourceTab, previewTab])
 
   const currentSourceCode = getTypstSource(title, blocks, pdfOptions)
 
@@ -660,12 +642,6 @@ function NewAssignment() {
         case "s":
           saveNow()
           break
-        case "b":
-          toggleLeftSidebar()
-          break
-        case "j":
-          toggleRightSidebar()
-          break
         case "h":
           handleOpenVersionHistory()
           break
@@ -687,7 +663,7 @@ function NewAssignment() {
 
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
-  }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, toggleLeftSidebar, toggleRightSidebar, handleOpenVersionHistory, createNewDraft])
+  }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, handleOpenVersionHistory, createNewDraft])
 
   const handleOpenFile = useCallback(async () => {
     const path = await desktopOpenFile()
@@ -712,8 +688,6 @@ function NewAssignment() {
     undo,
     redo,
     handleOpenVersionHistory,
-    toggleLeftSidebar,
-    toggleRightSidebar,
     setShowBlockToolbar,
     setPdfOptions,
     setTheme,
@@ -729,8 +703,6 @@ function NewAssignment() {
     undo,
     redo,
     handleOpenVersionHistory,
-    toggleLeftSidebar,
-    toggleRightSidebar,
     setShowBlockToolbar,
     setPdfOptions,
     setTheme,
@@ -771,10 +743,6 @@ function NewAssignment() {
             h.redo(); break
           case "version-history":
             h.handleOpenVersionHistory(); break
-          case "toggle-blocks":
-            h.toggleLeftSidebar(); break
-          case "toggle-preview":
-            h.toggleRightSidebar(); break
           case "show-blocks-toolbar":
             h.setShowBlockToolbar((p: boolean) => !p); break
           case "show-source-tab":
@@ -917,10 +885,6 @@ function NewAssignment() {
           onMarginChange={(margin) => setPdfOptions((p) => ({ ...p, margin: margin as any }))}
           onPaperSizeChange={(paperSize) => setPdfOptions((p) => ({ ...p, paperSize: paperSize as any }))}
           onAddBlock={addBlock}
-          leftSidebarOpen={leftSidebarOpen}
-          rightSidebarOpen={rightSidebarOpen}
-          onToggleLeftSidebar={toggleLeftSidebar}
-          onToggleRightSidebar={toggleRightSidebar}
         quickActions={[
           { id: "agent", icon: <Sparkles className="size-4" />, label: "AI Assistant", onClick: () => setAgentChatOpen((o) => !o) },
           { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
@@ -945,7 +909,7 @@ function NewAssignment() {
       )}
       <div className="flex flex-1 min-h-0 relative">
         <div className="hidden md:flex flex-col shrink-0 w-80">
-          <div className={cn("flex flex-col flex-1 min-h-0 border-r bg-background/70 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] overflow-x-clip relative", !leftSidebarOpen && "-translate-x-full opacity-0 pointer-events-none")}>
+          <div className="flex flex-col flex-1 min-h-0 border-r bg-background/70 backdrop-blur-xl overflow-x-clip relative">
             <AnimatePresence>
               {showBlocksOverlay && (
                 <motion.div
@@ -1004,13 +968,6 @@ function NewAssignment() {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            <button
-              onClick={toggleLeftSidebar}
-              className="size-6 flex items-center justify-center rounded-md hover:bg-muted transition-colors shrink-0 -mr-1"
-              title="Hide blocks panel"
-            >
-              <PanelLeft className="size-3.5 text-muted-foreground" />
-            </button>
           </div>
             {selectionMode && (
               <div className="flex items-center gap-2">
@@ -1086,16 +1043,6 @@ function NewAssignment() {
           </div>
 
         </div>
-
-      {!leftSidebarOpen && (
-        <button
-          onClick={toggleLeftSidebar}
-          className="hidden md:flex absolute left-2 top-2 z-20 items-center justify-center size-7 rounded-md border bg-background hover:bg-muted transition-colors shadow-sm"
-          title="Show blocks panel"
-        >
-          <PanelRight className="size-4" />
-        </button>
-      )}
 
       <Sheet open={versionHistoryOpen} onOpenChange={(open) => { setVersionHistoryOpen(open); if (open) loadVersions() }}>
         <SheetContent side="right" className="w-80 p-0">
@@ -1494,7 +1441,7 @@ function NewAssignment() {
         </SheetContent>
       </Sheet>
 
-      <main className={cn("flex-1 flex flex-col min-w-0 relative transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]", !leftSidebarOpen && "md:-ml-40", !rightSidebarOpen && "xl:-mr-[260px]")}>
+      <main className="flex-1 flex flex-col min-w-0 relative">
 
         {/* Mobile toolbar */}
         <div className="flex md:hidden items-center gap-2 px-3 py-2 border-b shrink-0">
@@ -1714,7 +1661,7 @@ function NewAssignment() {
               )}
             </SheetTrigger>
             <SheetContent side="right" className="p-0 flex flex-col" showCloseButton={false}>
-              <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0">
+              <Tabs value={previewTab} onValueChange={setPreviewTab} className="flex flex-col h-full gap-0">
                 <SheetHeader className="p-4 border-b shrink-0 flex flex-row items-center justify-between gap-4">
                   <TabsList variant="line" className="h-8">
                     <TabsTrigger value="pdf">PDF Preview</TabsTrigger>
@@ -1744,36 +1691,17 @@ function NewAssignment() {
         </div>
       </main>
 
-      {!rightSidebarOpen && (
-        <button
-          onClick={toggleRightSidebar}
-          className="hidden xl:flex absolute right-2 top-2 z-20 items-center justify-center size-7 rounded-md border bg-background hover:bg-muted transition-colors shadow-sm"
-          title="Show preview panel"
-        >
-          <PanelLeft className="size-4" />
-        </button>
-      )}
-
         <div className="hidden xl:flex flex-col shrink-0 w-[520px]">
-        <div className={cn("flex flex-col flex-1 min-h-0 border-l bg-background/70 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] overflow-x-clip", !rightSidebarOpen && "translate-x-full opacity-0 pointer-events-none")}>
-        <Tabs defaultValue="pdf" className="flex flex-col h-full gap-0">
-          <div className="flex items-center gap-2 px-3 border-b border-border/50 shrink-0 min-h-[36px]">
-            {pdfOptions.showSourceTab && (
+        <div className="flex flex-col flex-1 min-h-0 border-l bg-background/70 backdrop-blur-xl overflow-x-clip">
+        <Tabs value={previewTab} onValueChange={setPreviewTab} className="flex flex-col h-full gap-0">
+          {pdfOptions.showSourceTab && (
+            <div className="flex items-center gap-2 px-3 border-b border-border/50 shrink-0 min-h-[36px]">
               <TabsList variant="line" className="h-7">
                 <TabsTrigger value="pdf" className="text-xs px-2">PDF</TabsTrigger>
                 <TabsTrigger value="source" className="text-xs px-2">Source</TabsTrigger>
               </TabsList>
-            )}
-            <div className="ml-auto flex items-center gap-1">
-              <button
-                onClick={toggleRightSidebar}
-                className="size-6 flex items-center justify-center rounded-md hover:bg-muted transition-colors shrink-0"
-                title="Hide preview panel"
-              >
-                <PanelRight className="size-3.5 text-muted-foreground" />
-              </button>
             </div>
-          </div>
+          )}
           <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none">
             <PdfPreview
               pdfUrl={pdfUrl}
