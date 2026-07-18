@@ -32,7 +32,6 @@ import {
   MenubarCheckboxItem,
 } from "@/components/ui/menubar"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ModeToggle } from "@/components/mode-toggle"
 import { useTheme } from "@/lib/theme-provider"
@@ -145,13 +144,9 @@ interface EditorMenubarProps {
   enforceMandatory?: boolean
   margin?: string
   paperSize?: string
-  pageNumberStart?: number
-  pageNumberOffset?: number
   onEnforceMandatoryChange?: (show: boolean) => void
   onMarginChange?: (margin: string) => void
   onPaperSizeChange?: (paperSize: string) => void
-  onPageNumberStartChange?: (value: number) => void
-  onPageNumberOffsetChange?: (value: number) => void
 }
 
 const BUILTIN_ACTIONS = ["history", "compile", "download", "theme"] as const
@@ -260,13 +255,9 @@ export function EditorMenubar({
   enforceMandatory,
   margin = "normal",
   paperSize = "a4",
-  pageNumberStart = 1,
-  pageNumberOffset = 0,
   onEnforceMandatoryChange,
   onMarginChange,
   onPaperSizeChange,
-  onPageNumberStartChange,
-  onPageNumberOffsetChange,
 }: EditorMenubarProps) {
   const { theme, setTheme } = useTheme()
   const [actionState, setActionState] = useState<Record<string, ActionState>>(() => loadActionState())
@@ -529,7 +520,7 @@ export function EditorMenubar({
 
       <MenubarMenu>
         <MenubarTrigger data-cuelume-hover="tick">Document</MenubarTrigger>
-        <MenubarContent>
+        <MenubarContent className="min-w-56">
           <MenubarCheckboxItem checked={pageNumbers} onCheckedChange={onPageNumbersChange}>
             Page Numbers
           </MenubarCheckboxItem>
@@ -566,43 +557,7 @@ export function EditorMenubar({
               </MenubarRadioGroup>
             </MenubarSubContent>
           </MenubarSub>
-          <MenubarSeparator />
-          <MenubarSub>
-            <MenubarSubTrigger>Start Page…</MenubarSubTrigger>
-            <MenubarSubContent>
-              <div className="flex items-center gap-2 px-1.5 py-1">
-                <span className="text-xs text-muted-foreground">Start at</span>
-                <Input
-                  type="number"
-                  min={1}
-                  value={pageNumberStart}
-                  onChange={(e) => {
-                    const v = parseInt(e.target.value)
-                    onPageNumberStartChange?.(isNaN(v) || v < 1 ? 1 : v)
-                  }}
-                  className="w-16 text-xs"
-                />
-              </div>
-            </MenubarSubContent>
-          </MenubarSub>
-          <MenubarSub>
-            <MenubarSubTrigger>Page Offset…</MenubarSubTrigger>
-            <MenubarSubContent>
-              <div className="flex items-center gap-2 px-1.5 py-1">
-                <span className="text-xs text-muted-foreground">Offset by</span>
-                <Input
-                  type="number"
-                  min={0}
-                  value={pageNumberOffset}
-                  onChange={(e) => {
-                    const v = parseInt(e.target.value)
-                    onPageNumberOffsetChange?.(isNaN(v) || v < 0 ? 0 : v)
-                  }}
-                  className="w-16 text-xs"
-                />
-              </div>
-            </MenubarSubContent>
-          </MenubarSub>
+
         </MenubarContent>
       </MenubarMenu>
 

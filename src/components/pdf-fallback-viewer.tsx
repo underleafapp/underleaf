@@ -24,8 +24,12 @@ export function PdfFallbackViewer({ pdfUrl, onError }: PdfFallbackViewerProps) {
   const [docLoaded, setDocLoaded] = useState(false)
   const docKeyRef = useRef(0)
   const containerRef = useRef<HTMLDivElement>(null)
+  const scrollPositionRef = useRef(0)
 
   useEffect(() => {
+    if (containerRef.current) {
+      scrollPositionRef.current = containerRef.current.scrollTop
+    }
     docKeyRef.current += 1
     setIsBlurred(true)
     setLoadFailed(false)
@@ -39,6 +43,9 @@ export function PdfFallbackViewer({ pdfUrl, onError }: PdfFallbackViewerProps) {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         setIsBlurred(false)
+        if (containerRef.current && scrollPositionRef.current > 0) {
+          containerRef.current.scrollTop = scrollPositionRef.current
+        }
       })
     })
   }

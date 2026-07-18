@@ -29,7 +29,7 @@ import { Card, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { validateImageFile, validateChartData } from "@/lib/validation"
-import type { Block, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, GroupBlockData, BlockType, Alignment } from "@/types/block"
+import type { Block, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, GroupBlockData, BlockType, Alignment, HeadingLevel } from "@/types/block"
 import { getDefaultBlockName } from "@/types/block"
 import { Document as PdfDocument, Page as PdfPage } from "react-pdf"
 import "react-pdf/dist/Page/AnnotationLayer.css"
@@ -212,8 +212,18 @@ function CoverEditor({ block, onUpdate, enforceMandatory }: BlockEditorProps) {
   )
 }
 
+const HEADING_LEVELS: { label: string; value: HeadingLevel }[] = [
+  { label: "H1", value: 1 },
+  { label: "H2", value: 2 },
+  { label: "H3", value: 3 },
+  { label: "H4", value: 4 },
+  { label: "H5", value: 5 },
+  { label: "H6", value: 6 },
+]
+
 function SectionEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as SectionBlockData
+  const level = d.level || 1
   return (
     <FieldGroup>
       <Field>
@@ -233,6 +243,32 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
       <Field>
         <FieldLabel>Heading</FieldLabel>
         <FieldContent><Input value={d.heading} onChange={(e) => onUpdate(block.id, { heading: e.target.value })} placeholder="Section heading" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Level</FieldLabel>
+        <FieldContent>
+          <div className="flex gap-1">
+            {HEADING_LEVELS.map(({ label, value }) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => onUpdate(block.id, { level: value })}
+                className={cn(
+                  "flex h-7 min-w-7 items-center justify-center rounded-md px-2 text-xs font-semibold transition-colors",
+                  level === value
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-secondary text-secondary-foreground hover:bg-secondary/80",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Content Alignment</FieldLabel>
+        <FieldContent><AlignmentPicker value={d.alignment} onChange={(v) => onUpdate(block.id, { alignment: v })} /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Content (Markdown)</FieldLabel>
@@ -1161,7 +1197,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
 function getDefaultData(type: BlockType): Block["data"] {
   switch (type) {
     case "cover": return { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] }
-    case "section": return { heading: "", content: "" }
+    case "section": return { heading: "", content: "", level: 1 }
     case "code": return { language: "python", code: "", caption: "" }
     case "image": return { file: null, preview: "", caption: "", width: "100%" }
     case "problem": return { number: 1, question: "", solution: "" }

@@ -259,7 +259,7 @@ function getDefaultData(type: string): Record<string, unknown> {
     case "cover":
       return { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] }
     case "section":
-      return { heading: "", content: "" }
+      return { heading: "", content: "", level: 1 }
     case "code":
       return { language: "python", code: "", caption: "" }
     case "image":
@@ -404,6 +404,7 @@ const BlockDataSchema: z.ZodType<any> = z.lazy(() => z.object({
   lines: z.array(z.object({ label: z.string(), value: z.string() })).default([]),
   heading: z.string().default(""),
   content: z.string().default(""),
+  level: z.number().int().min(1).max(6).default(1),
   language: z.string().default("python"),
   code: z.string().default(""),
   caption: z.string().default(""),
@@ -466,7 +467,7 @@ const BLOCK_TYPES = ["cover", "section", "code", "image", "problem", "table", "t
 
 const blockSchemas = [
   { type: "cover", props: { title: { type: "string" }, author: { type: "string" }, subject: { type: "string" }, date: { type: "string" }, college: { type: "string" }, registrationNumber: { type: "string" }, lines: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"] } } } },
-  { type: "section", props: { heading: { type: "string" }, content: { type: "string" } } },
+  { type: "section", props: { heading: { type: "string" }, content: { type: "string" }, level: { type: "number", enum: [1, 2, 3, 4, 5, 6] } } },
   { type: "code", props: { language: { type: "string" }, code: { type: "string" }, caption: { type: "string" } } },
   { type: "image", props: { caption: { type: "string" }, width: { type: "string" } } },
   { type: "problem", props: { number: { type: "number" }, question: { type: "string" }, solution: { type: "string" } } },

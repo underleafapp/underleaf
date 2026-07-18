@@ -2,6 +2,8 @@ import { marked, type Token, type Tokens } from "marked"
 
 const MATH_PLACEHOLDER = "\x00MATH\x00"
 const DISPLAY_MATH_PLACEHOLDER = "\x00DMATH\x00"
+const UL_START = "\x00UL\x00"
+const UL_END = "\x00/UL\x00"
 
 function escapeTypst(text: string): string {
   return text
@@ -88,7 +90,8 @@ function renderBlock(token: Token): string {
     case "code": {
       const code = token as Tokens.Code
       const lang = code.lang || "text"
-      return `\`\`\`${lang}\n${code.text}\n\`\`\`\n\n`
+      const text = code.text.replace(/^\n+|\n+$/g, "")
+      return `\`\`\`${lang}\n${text}\n\`\`\`\n\n`
     }
     case "list": {
       const list = token as Tokens.List
@@ -107,7 +110,7 @@ function renderBlock(token: Token): string {
       return `#block(fill: luma(245), inset: 8pt, width: 100%)[\n${content}\n]\n\n`
     }
     case "hr":
-      return "#line()\n\n"
+      return "#v(0.5em)\n#line(length: 100%, stroke: 0.5pt)\n#v(0.5em)\n\n"
     case "space":
       return ""
     default:
@@ -118,7 +121,19 @@ function renderBlock(token: Token): string {
 export function renderMarkdown(md: string): string {
   if (!md || !md.trim()) return ""
   const { text, mathBlocks, displayMathBlocks } = protectMath(md)
-  const tokens = marked.lexer(text)
+  const text2 = text
+    .replace(/<u>/g, UL_START)
+    .replace(/<\/u>/g, UL_END)
+    .replace(/^\\---$/gm, "---")
+  const tokens = marked.lexer(text2)
   const rendered = tokens.map(renderBlock).join("").trim()
-  return restoreMath(rendered, mathBlocks, displayMathBlocks)
+  const withUnderline = rendered.replace(
+    new RegExp(`${escapeRegex(UL_START)}(.*?)${escapeRegex(UL_END)}`, "gs"),
+    (_, content) => `#underline[${content}]`
+  )
+  return restoreMath(withUnderline, mathBlocks, displayMathBlocks)
+}
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }

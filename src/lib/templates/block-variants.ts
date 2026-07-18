@@ -1,17 +1,25 @@
 export type SectionVariant = "plain" | "decorative" | "numbered"
 
+function alignContent(content: string, alignment?: string): string {
+  if (!alignment || alignment === "left") return content
+  return `#align(${alignment})[\n  ${content.replace(/\n/g, "\n  ")}\n]`
+}
+
 export function renderSection(
-  data: { heading: string; content: string },
+  data: { heading: string; content: string; alignment?: string; level?: number },
   variant?: SectionVariant,
 ): string {
-  const { heading, content } = data
+  const { heading, content, alignment } = data
+  const alignedContent = alignContent(content, alignment)
+  const level = data.level || 1
+  const headingPrefix = "=".repeat(level)
   switch (variant) {
     case "decorative":
-      return `#block({\n  align(left)[\n    #box(rect(width: 3pt, height: 1em, fill: rgb("#4f46e5")))\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${escapeTypst(heading || "Section")}]\n  ]\n})\n\n${content}`
+      return `#block({\n  align(left)[\n    #box(rect(width: 3pt, height: 1em, fill: rgb("#4f46e5")))\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${escapeTypst(heading || "Section")}]\n  ]\n})\n\n${alignedContent}`
     case "numbered":
-      return `= ${escapeTypst(heading || "Section")}\n\n${content}`
+      return `${headingPrefix} ${escapeTypst(heading || "Section")}\n\n${alignedContent}`
     default:
-      return `= ${escapeTypst(heading || "Section")}\n\n${content}`
+      return `${headingPrefix} ${escapeTypst(heading || "Section")}\n\n${alignedContent}`
   }
 }
 

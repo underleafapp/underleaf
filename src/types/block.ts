@@ -24,10 +24,14 @@ export interface CoverBlockData {
   variant?: string
 }
 
+export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6
+
 export interface SectionBlockData {
   heading: string
   content: string
   variant?: string
+  alignment?: Alignment
+  level?: HeadingLevel
 }
 
 export interface CodeBlockData {

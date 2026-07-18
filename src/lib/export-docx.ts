@@ -40,6 +40,8 @@ const HEADING_SIZES: Record<number, number> = {
   2: ptToHalfPt(16),
   3: ptToHalfPt(14),
   4: ptToHalfPt(12),
+  5: ptToHalfPt(11),
+  6: ptToHalfPt(10),
 }
 
 const PAGE_CONTENT_WIDTH_TWIPS = twipInches(6.27)
@@ -336,11 +338,21 @@ function renderCoverBlock(data: any, _options?: Partial<PdfOptions>): Paragraph[
   }
 }
 
+const HEADING_LEVELS = [
+  HeadingLevel.HEADING_1,
+  HeadingLevel.HEADING_2,
+  HeadingLevel.HEADING_3,
+  HeadingLevel.HEADING_4,
+  HeadingLevel.HEADING_5,
+  HeadingLevel.HEADING_6,
+]
+
 function renderSectionBlock(data: any, options?: Partial<PdfOptions>): Paragraph[] {
   const paragraphs: Paragraph[] = []
   const variant = (data.variant || "plain") as string
   const heading = data.heading || ""
   const content = data.content || ""
+  const level = data.level || 1
 
   if (heading) {
     if (variant === "decorative") {
@@ -353,8 +365,8 @@ function renderSectionBlock(data: any, options?: Partial<PdfOptions>): Paragraph
       }))
     } else {
       paragraphs.push(new Paragraph({
-        children: [new TextRun({ text: heading, font: BODY_FONT, size: HEADING_SIZES[1], bold: true })],
-        heading: HeadingLevel.HEADING_1,
+        children: [new TextRun({ text: heading, font: BODY_FONT, size: HEADING_SIZES[level] || HEADING_SIZES[1], bold: true })],
+        heading: HEADING_LEVELS[level - 1] || HeadingLevel.HEADING_1,
         spacing: { before: 240, after: 120 },
       }))
     }
