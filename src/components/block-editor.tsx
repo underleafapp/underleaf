@@ -1201,7 +1201,7 @@ function getDefaultData(type: BlockType): Block["data"] {
     case "code": return { language: "python", code: "", caption: "" }
     case "image": return { file: null, preview: "", caption: "", width: "100%" }
     case "problem": return { number: 1, question: "", solution: "" }
-    case "table": return { caption: "", headers: [""], rows: [[""]], showHeader: true }
+    case "table": return { caption: "", headers: ["", "", ""], rows: [["", "", ""], ["", "", ""], ["", "", ""]], showHeader: true }
     case "toc": return { title: "Table of Contents" }
     case "appendix": return { title: "", content: "" }
     case "hr": return {}

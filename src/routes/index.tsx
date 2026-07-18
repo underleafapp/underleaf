@@ -1,10 +1,14 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { useState, useEffect, useCallback } from "react"
-import { loadDraftMetas, deleteDraft, type DraftMeta } from "@/lib/draft-storage"
-import { toast } from "sonner"
-import { ArrowRight, ArrowUpRight, GripVertical, Plus } from "lucide-react"
+import { ArrowRight, ArrowUpRight, GripVertical } from "lucide-react"
 import { isTauri } from "@/lib/is-tauri"
 import { Button } from "@/components/ui/button"
+import {
+  Accordion,
+  AccordionItem,
+  AccordionTrigger,
+  AccordionContent,
+} from "@/components/ui/accordion"
 import {
   DndContext,
   closestCenter,
@@ -25,10 +29,53 @@ import {
 } from "@dnd-kit/sortable"
 import { cn } from "@/lib/utils"
 import { CSS } from "@dnd-kit/utilities"
+import { FluidGradientText } from "@/components/fluid-gradient-text"
+import {
+  Marquee,
+  MarqueeContent,
+  MarqueeFade,
+  MarqueeItem,
+} from "@/components/kibo-ui/marquee"
+import {
+  Testimonial,
+  TestimonialAuthor,
+  TestimonialAuthorName,
+  TestimonialAuthorTagline,
+  TestimonialAvatar,
+  TestimonialAvatarImg,
+  TestimonialAvatarRing,
+  TestimonialQuote,
+} from "@/components/testimonial"
+import { LogosCarousel } from "@/components/logos-carousel"
+import { SPONSORS } from "@/features/sponsor/data"
 
 export const Route = createFileRoute("/")({
   component: Home,
 })
+
+const TESTIMONIALS = [
+  {
+    authorAvatar: "https://api.dicebear.com/10.x/dylan/svg?seed=Tanmay%20Aaglave",
+    authorName: "Tanmay Aaglave",
+    authorTagline: "My Roommate",
+    url: "https://github.com/tanmay-aaglave",
+    quote: "No more wrestling with LaTeX compilation errors. This makes typesetting assignments actually fun.",
+  },
+  {
+    authorAvatar: "https://api.dicebear.com/10.x/dylan/svg?seed=Dhruv%20Jain",
+    authorName: "Dhruv Jain",
+    authorTagline: "My Roommate",
+    url: "https://github.com/dhruv-jain",
+    quote: "I literally use talex to build all my physics lab reports. Drag-and-drop code blocks are a lifesaver.",
+  },
+  {
+    authorAvatar: "https://api.dicebear.com/10.x/dylan/svg?seed=Piyush%20Aggarwal",
+    authorName: "Piyush Aggarwal",
+    authorTagline: "My Roommate",
+    url: "https://github.com/piyush-aggarwal",
+    quote: "The Typst compilation speed is pure magic. It compiles instant, pixel-perfect PDFs locally in-browser.",
+  },
+]
 
 const defaultItems = [
   { id: "cover", label: "Cover" },
@@ -126,9 +173,20 @@ function PdfPreview({ items }: { items: string[] }) {
   let cy = 18
 
   return (
-    <svg viewBox="0 0 200 260" fill="none" className="w-full h-auto text-foreground/80" preserveAspectRatio="xMidYMid meet">
-      <rect x="4" y="0" width="192" height="258" rx="6" stroke="currentColor" strokeWidth="1" className="text-border" fill="url(#pg)" />
-      <rect x="14" y="10" width="172" height="238" rx="4" fill="white" />
+    <svg viewBox="0 0 200 260" fill="none" className="w-full h-auto" preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <filter id="pageShadow">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="currentColor" floodOpacity="0.15" />
+        </filter>
+        <filter id="outerShadow">
+          <feDropShadow dx="0" dy="4" stdDeviation="6" floodColor="currentColor" floodOpacity="0.2" />
+        </filter>
+        <linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity="0.08" /><stop offset="100%" stopColor="currentColor" stopOpacity="0.18" /></linearGradient>
+        <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity="0.04" /><stop offset="100%" stopColor="currentColor" stopOpacity="0.01" /></linearGradient>
+      </defs>
+      <rect x="4" y="0" width="192" height="258" rx="6" className="text-border" stroke="currentColor" strokeWidth="1" fill="url(#pg)" filter="url(#outerShadow)" />
+      <rect x="14" y="10" width="172" height="238" rx="4" className="text-card" fill="currentColor" filter="url(#pageShadow)" />
+      <rect x="14" y="10" width="172" height="238" rx="4" fill="url(#paper)" />
       {items.map((id) => {
         const y = cy
         const h = heights[id] || 28
@@ -137,42 +195,40 @@ function PdfPreview({ items }: { items: string[] }) {
           <g key={id} style={{ transform: `translateY(${y}px)`, transition: 'transform 0.15s ease' }}>
             {id === "cover" && (
               <>
-                <rect x="22" y={0} width="80" height="5" rx="2" fill="rgba(0,0,0,0.25)" />
-                <rect x="22" y={11} width="50" height="3" rx="1.5" fill="rgba(0,0,0,0.12)" />
-                <rect x="22" y={19} width="120" height="3" rx="1.5" fill="rgba(0,0,0,0.08)" />
-                <rect x="22" y={27} width="90" height="3" rx="1.5" fill="rgba(0,0,0,0.06)" />
-                <rect x="22" y={35} width="60" height="2" rx="1" fill="rgba(0,0,0,0.04)" />
+                <rect x="22" y={0} width="80" height="5" rx="2" className="fill-foreground/20" />
+                <rect x="22" y={11} width="50" height="3" rx="1.5" className="fill-foreground/10" />
+                <rect x="22" y={19} width="120" height="3" rx="1.5" className="fill-foreground/8" />
+                <rect x="22" y={27} width="90" height="3" rx="1.5" className="fill-foreground/6" />
+                <rect x="22" y={35} width="60" height="2" rx="1" className="fill-foreground/5" />
               </>
             )}
             {id === "section" && (
               <>
-                <rect x="22" y={0} width="100" height="4" rx="2" fill="rgba(0,0,0,0.18)" />
-                <rect x="22" y={9} width="140" height="2" rx="1" fill="rgba(0,0,0,0.08)" />
-                <rect x="22" y={14} width="120" height="2" rx="1" fill="rgba(0,0,0,0.06)" />
-                <rect x="22" y={19} width="130" height="2" rx="1" fill="rgba(0,0,0,0.05)" />
+                <rect x="22" y={0} width="4" height="18" rx="1" className="fill-primary/20" />
+                <rect x="30" y={1} width="100" height="4" rx="2" className="fill-foreground/18" />
+                <rect x="30" y={9} width="140" height="2" rx="1" className="fill-foreground/8" />
+                <rect x="30" y={14} width="120" height="2" rx="1" className="fill-foreground/6" />
               </>
             )}
             {id === "screenshot" && (
               <>
-                <rect x="22" y={0} width="140" height="6" rx="1" fill="rgba(0,0,0,0.10)" />
-                <rect x="22" y={11} width="50" height="2" rx="1" fill="rgba(0,0,0,0.06)" />
+                <rect x="22" y={0} width="140" height="16" rx="2" className="fill-foreground/8 stroke-foreground/10" stroke="currentColor" strokeWidth="0.5" />
+                <circle cx="30" cy="8" r="2" className="fill-foreground/15" />
               </>
             )}
             {id === "code" && (
               <>
-                <rect x="22" y={0} width="140" height="3" rx="1.5" fill="rgba(0,0,0,0.18)" />
-                <rect x="22" y={7} width="130" height="2" rx="1" fill="rgba(0,0,0,0.10)" />
-                <rect x="22" y={12} width="120" height="2" rx="1" fill="rgba(0,0,0,0.08)" />
-                <rect x="22" y={17} width="135" height="2" rx="1" fill="rgba(0,0,0,0.06)" />
-                <rect x="22" y={22} width="100" height="2" rx="1" fill="rgba(0,0,0,0.05)" />
+                <rect x="22" y={0} width="140" height="3" rx="1.5" className="fill-foreground/18" />
+                <rect x="22" y={7} width="130" height="2" rx="1" className="fill-foreground/10" />
+                <rect x="22" y={12} width="120" height="2" rx="1" className="fill-foreground/8" />
+                <rect x="22" y={17} width="135" height="2" rx="1" className="fill-foreground/6" />
+                <rect x="22" y={22} width="100" height="2" rx="1" className="fill-foreground/5" />
+                <rect x="28" y={0} width="3" height="26" rx="1" className="fill-foreground/8" />
               </>
             )}
           </g>
         )
       })}
-      <defs>
-        <linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity="0.08" /><stop offset="100%" stopColor="currentColor" stopOpacity="0.16" /></linearGradient>
-      </defs>
     </svg>
   )
 }
@@ -181,31 +237,11 @@ function Home() {
   const navigate = useNavigate()
   const [items, setItems] = useState(defaultItems.map((i) => i.id))
   const [dragPreviewIds, setDragPreviewIds] = useState<string[] | null>(null)
-  const [drafts, setDrafts] = useState<DraftMeta[]>([])
-
   useEffect(() => {
     if (isTauri()) {
       navigate({ to: "/new", search: { draft: undefined } })
     }
   }, [navigate])
-
-  useEffect(() => {
-    loadDraftMetas().then(setDrafts).catch(() => {
-      toast.error("Failed to load recent drafts")
-    })
-  }, [])
-
-  const handleDeleteDraft = useCallback(async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation()
-    e.preventDefault()
-    try {
-      await deleteDraft(id)
-      setDrafts((prev) => prev.filter((d) => d.id !== id))
-      toast.success("Draft deleted")
-    } catch {
-      toast.error("Failed to delete draft")
-    }
-  }, [])
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
@@ -291,16 +327,29 @@ function Home() {
           </div>
         </div>
 
+        <div className="w-full max-w-xl mx-auto mt-16 md:mt-24 space-y-4">
+          <p className="text-center text-[0.65rem] tracking-widest text-foreground/45 uppercase font-pixel">
+            used by people who also use:
+          </p>
+          <LogosCarousel className="w-full h-12 text-foreground" columnCount={4}>
+            {SPONSORS.map((sponsor, index) => (
+              <sponsor.logo key={index} className="h-auto w-full scale-105" />
+            ))}
+          </LogosCarousel>
+        </div>
+
         <div className="relative w-full max-w-2xl mx-auto mt-12 md:mt-24 mb-8 md:mb-16">
-          <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-4 items-stretch">
-            <div className="rounded-2xl border bg-card text-card-foreground shadow-xs p-4">
-              <div className="flex items-center gap-2 pb-3 mb-3 border-b">
+          <div className="absolute -inset-6 bg-gradient-to-b from-primary/5 via-transparent to-transparent rounded-3xl blur-2xl pointer-events-none" />
+          <div className="grid grid-cols-[1fr_auto] gap-4 items-stretch relative">
+            <div className="rounded-2xl border bg-card text-card-foreground shadow-md p-4 relative overflow-hidden">
+              <div className="absolute inset-0 bg-[radial-gradient(#000_1px,transparent_1px)] [background-size:16px_16px] opacity-[0.03] dark:opacity-[0.05] pointer-events-none" />
+              <div className="flex items-center gap-2 pb-3 mb-3 border-b relative">
                 <span className="text-[0.6rem] tracking-widest text-foreground/50 uppercase font-medium">Canvas</span>
-                <span className="ml-auto text-[0.55rem] text-foreground/50">{items.length} blocks</span>
+                
               </div>
               <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd}>
                 <SortableContext items={items} strategy={verticalListSortingStrategy}>
-                  <div className="space-y-2">
+                  <div className="space-y-2 relative">
                     {items.map((id) => {
                       const item = defaultItems.find((i) => i.id === id)!
                       return <DraggableBlock key={id} id={id} label={item.label} />
@@ -309,7 +358,7 @@ function Home() {
                 </SortableContext>
               </DndContext>
             </div>
-            <div className="rounded-2xl border bg-card text-card-foreground shadow-xs p-4 md:w-44 flex flex-col">
+            <div className="rounded-2xl border bg-card text-card-foreground shadow-md p-4 max-w-44 md:w-44 flex flex-col">
               <div className="flex items-center gap-2 pb-3 mb-3 border-b">
                 <span className="text-[0.6rem] tracking-widest text-foreground/50 uppercase font-medium">Preview</span>
               </div>
@@ -351,58 +400,136 @@ function Home() {
             </div>
           </div>
         </div>
-        <div className="w-full max-w-lg mx-auto mt-12 md:mt-20">
-          <div className="relative mb-6">
+
+        <div className="w-full max-w-5xl mx-auto mt-12 md:mt-20">
+          <div className="relative mb-10 max-w-lg mx-auto">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
             </div>
             <div className="relative flex justify-center">
-              <span className="bg-background px-4 text-xs text-foreground/60 tracking-widest uppercase font-pixel">Recent drafts</span>
+              <span className="bg-background px-4 text-xs text-foreground/60 tracking-widest uppercase font-pixel">Testimonials</span>
             </div>
           </div>
-          {drafts.length > 0 ? (
-            <div className="space-y-2">
-              {drafts.slice(0, 5).map((d) => (
-                <Link
-                  key={d.id}
-                  to="/new"
-                  search={{ draft: d.id }}
-                  className="flex items-center justify-between p-3 rounded-lg border hover:bg-muted/50 transition-colors group"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium truncate">{d.title}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {d.blockCount} block{d.blockCount !== 1 ? "s" : ""} &middot; {new Date(d.updatedAt).toLocaleDateString()}
-                    </p>
-                  </div>
-                  <button
-                    onClick={(e) => handleDeleteDraft(d.id, e)}
-                    className="text-xs text-muted-foreground hover:text-destructive md:opacity-0 md:group-hover:opacity-100 transition-opacity shrink-0 ml-2"
+
+          <div className="w-full bg-background [&_.rfm-initial-child-container]:items-stretch! [&_.rfm-marquee]:items-stretch!">
+            <Marquee className="border-y border-border/40">
+              <MarqueeFade side="left" />
+              <MarqueeFade side="right" />
+
+              <MarqueeContent>
+                {TESTIMONIALS.map((item) => (
+                  <MarqueeItem
+                    key={item.url}
+                    className="mx-0 h-full w-xs border-r border-border/40"
                   >
-                    Delete
-                  </button>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <div className="flex flex-col items-center gap-3 py-8 text-center">
-              <p className="text-sm text-muted-foreground">No drafts yet</p>
-              <p className="text-xs text-muted-foreground/60 max-w-56">Create your first document and start building with blocks</p>
-              <Link to="/new" search={{ draft: undefined }}>
-                <Button variant="outline" size="sm">
-                  <Plus className="size-4" data-icon="inline-start" />
-                  New draft
-                </Button>
-              </Link>
-            </div>
-          )}
+                    <a
+                      className="block h-full transition-[background-color] ease-out hover:bg-accent/25"
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <Testimonial>
+                        <TestimonialQuote className="font-sans">
+                          <p className="text-sm leading-relaxed">{item.quote}</p>
+                        </TestimonialQuote>
+
+                        <TestimonialAuthor>
+                          <TestimonialAvatar>
+                            <TestimonialAvatarImg src={item.authorAvatar} />
+                            <TestimonialAvatarRing />
+                          </TestimonialAvatar>
+
+                          <TestimonialAuthorName>
+                            {item.authorName}
+                          </TestimonialAuthorName>
+
+                          <TestimonialAuthorTagline>
+                            {item.authorTagline}
+                          </TestimonialAuthorTagline>
+                        </TestimonialAuthor>
+                      </Testimonial>
+                    </a>
+                  </MarqueeItem>
+                ))}
+              </MarqueeContent>
+            </Marquee>
+          </div>
         </div>
+
+        <div className="w-full max-w-lg mx-auto mt-12 md:mt-20">
+          <div className="relative mb-10">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t" />
+            </div>
+            <div className="relative flex justify-center">
+              <span className="bg-background px-4 text-xs text-foreground/60 tracking-widest uppercase font-pixel">FAQ</span>
+            </div>
+          </div>
+
+          <Accordion className="w-full">
+            <AccordionItem value="what-is">
+              <AccordionTrigger>What is talex?</AccordionTrigger>
+              <AccordionContent>
+                talex is an in-browser document editor that turns assignments into polished PDFs.
+                You compose documents using blocks — cover pages, sections, code blocks, images,
+                math, charts, and more — arrange them on a visual canvas, and compile to PDF
+                directly in your browser using Typst.
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="how-pdf">
+              <AccordionTrigger>How does PDF compilation work?</AccordionTrigger>
+              <AccordionContent>
+                PDF compilation happens entirely in your browser via a WebAssembly build of Typst.
+                No files are sent to a server — everything stays on your machine. The compiler is
+                warmed up on page load so compilation is fast when you need it.
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="storage">
+              <AccordionTrigger>Where is my data stored?</AccordionTrigger>
+              <AccordionContent>
+                Your drafts are saved locally in your browser's IndexedDB. Nothing is uploaded
+                to a server unless you explicitly share it. Version snapshots are created
+                automatically every 30 seconds so you never lose work.
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="offline">
+              <AccordionTrigger>Can I use talex offline?</AccordionTrigger>
+              <AccordionContent>
+                Yes. Once the page has loaded, talex works fully offline. The Typst compiler,
+                all UI assets, and your drafts are all local to your browser. An internet
+                connection is only needed for the initial page load.
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="export">
+              <AccordionTrigger>What can I export?</AccordionTrigger>
+              <AccordionContent>
+                talex compiles your document into a PDF. You can preview it directly in the
+                browser before downloading. The generated PDFs are professional-grade, with
+                support for custom templates, cover pages, tables of contents, and more.
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="cost">
+              <AccordionTrigger>Is talex free?</AccordionTrigger>
+              <AccordionContent>
+                Yes, talex is completely free and open source. There are no paid plans,
+                subscriptions, or hidden fees. All features are available to everyone.
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        </div>
+
       </main>
 
-      <footer className="relative z-10 w-full max-w-5xl px-6 py-8 mx-auto border-t">
-        <div className="flex items-center justify-between">
-          <span className="text-xs text-foreground/60 font-pixel">talex</span>
-          <span className="text-xs text-foreground/60 font-pixel">Built with Typst</span>
+      <footer className="relative z-10 w-full max-w-5xl px-6 py-12 mx-auto">
+        <div className="relative w-full text-foreground mb-8">
+          <div className="w-full h-32 md:h-48 flex items-end select-none">
+            <FluidGradientText text="talex" />
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-foreground/50 font-pixel">
+          <span>talex</span>
+          <span>Built with Typst</span>
         </div>
       </footer>
     </div>
