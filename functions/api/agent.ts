@@ -225,7 +225,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       runAgentLoop(env, session, userId, send, writer, userKeys).catch(async (err: Error) => {
         console.error("API RUNAGENTLOOP OUTER ERROR:", err.stack || err.message || err)
         try {
-          await send({ type: "error", message: err.message })
+          let errMsg = err.message
+          if (err.message !== "BOTH_MODELS_RATE_LIMITED" && err.message !== "MODEL_RATE_LIMITED") {
+            if (isRateLimitError(err)) {
+              errMsg = "MODEL_RATE_LIMITED"
+            }
+          }
+          await send({ type: "error", message: errMsg })
           await writer.close()
         } catch {}
       })
@@ -246,6 +252,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       headers: { "Content-Type": "application/json", ...corsHeaders },
     })
   }
+}
+
+function isRateLimitError(err: any): boolean {
+  if (!err) return false
+  if (err.status === 429 || err.statusCode === 429) return true
+  if (typeof err.message === "string") {
+    const lower = err.message.toLowerCase()
+    return lower.includes("rate limit") || lower.includes("rate_limit") || lower.includes("ratelimit") || lower.includes("429")
+  }
+  return false
 }
 
 function getModel(env: Env, useGeminiFallback: boolean = false, userKeys?: { groqApiKey?: string; geminiApiKey?: string }) {
@@ -531,16 +547,16 @@ const setBlocksJsonSchema = {
   required: ["reasoning", "blocks"],
 } as const
 
-const addBlockAnyOf = typedBlockAnyOf.map(b => ({
+const addBlockJsonSchema = {
   type: "object",
   properties: {
     reasoning: { type: "string", description: "Explain why you are adding this block and what content it should contain." },
-    ...b.properties
+    type: { type: "string", enum: BLOCK_TYPES, description: "The type of block to add (e.g. 'cover', 'section', 'code', 'image', 'problem', 'table', 'toc', 'appendix', 'hr', 'pagebreak', 'math', 'barchart', 'group')" },
+    name: { type: "string", description: "Optional display name/label for the block." },
+    data: blockDataJsonSchema,
   },
-  required: ["reasoning", ...b.required]
-}));
-
-const addBlockJsonSchema = { anyOf: addBlockAnyOf } as const
+  required: ["reasoning", "type", "data"],
+} as const
 
 const updateBlockJsonSchema = {
   type: "object",
@@ -829,6 +845,8 @@ async function runAgentLoop(
   let useGeminiFallback = !effectiveGroqKey
   let success = false
   let lastErrorMsg = ""
+  let groqRateLimited = false
+  let geminiRateLimited = false
 
   while (!success) {
     try {
@@ -969,6 +987,14 @@ Important Context:
         return; // If stream was intentionally closed, just exit
       }
 
+      if (isRateLimitError(err)) {
+        if (useGeminiFallback) {
+          geminiRateLimited = true
+        } else {
+          groqRateLimited = true
+        }
+      }
+
       if (err.message !== "NO_CHANGES_MADE" && err.message !== "DID_NOT_CALL_COMPLETE" && !useGeminiFallback && effectiveGeminiKey) {
         console.log("--> GROQ FAILED. RETRYING WITH GEMINI FALLBACK...")
         useGeminiFallback = true
@@ -988,6 +1014,11 @@ Important Context:
           }
           success = true
           return
+        }
+        if (groqRateLimited && geminiRateLimited) {
+          throw new Error("BOTH_MODELS_RATE_LIMITED")
+        } else if (groqRateLimited || geminiRateLimited) {
+          throw new Error("MODEL_RATE_LIMITED")
         }
         throw err // Ultimately fail
       } else {

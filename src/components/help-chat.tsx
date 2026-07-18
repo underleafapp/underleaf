@@ -55,7 +55,11 @@ export function HelpChat({ topic }: HelpChatProps) {
         signal: abortRef.current.signal,
       })
 
-      if (!res.ok) throw new Error("Failed to get response")
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}))
+        const errMsg = errBody.error || `API error: ${res.status}`
+        throw new Error(errMsg)
+      }
 
       const reader = res.body?.getReader()
       if (!reader) throw new Error("No response body")
@@ -89,8 +93,28 @@ export function HelpChat({ topic }: HelpChatProps) {
       }
     } catch (err: any) {
       if (err.name === "AbortError") return
-      toast.error("Failed to get response from AI assistant")
-      setMessages((prev) => prev.slice(0, -1))
+      const isRateLimit = err.message?.includes("RATE_LIMIT_EXCEEDED") ||
+                          err.message?.toLowerCase().includes("rate limit") ||
+                          err.message?.toLowerCase().includes("rate_limit") ||
+                          err.message?.toLowerCase().includes("ratelimit") ||
+                          err.message?.includes("429");
+      if (isRateLimit) {
+        toast.error("Too many requests. Please wait a moment.")
+        setMessages((prev) => {
+          const next = [...prev]
+          const last = next[next.length - 1]
+          if (last && last.role === "assistant") {
+            next[next.length - 1] = {
+              ...last,
+              content: "I'm sorry, but my support assistant is currently experiencing high traffic and has been rate limited. Please wait a moment before sending another message."
+            }
+          }
+          return next
+        })
+      } else {
+        toast.error("Failed to get response from AI assistant")
+        setMessages((prev) => prev.slice(0, -1))
+      }
     } finally {
       setIsLoading(false)
       abortRef.current = null
