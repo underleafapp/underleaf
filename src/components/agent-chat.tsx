@@ -716,7 +716,7 @@ export function AgentChat({
       </div>
 
       {status === "waiting" && currentQuestion ? (
-        <div className="p-3 border-t shrink-0 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+        <div className="p-3 border-t shrink-0 pb-[calc(0.75rem+env(safe-area-inset-bottom)+20px)]">
           <ChatQuestion
             question={currentQuestion}
             onAnswer={sendMessage}
