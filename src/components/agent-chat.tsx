@@ -597,7 +597,7 @@ export function AgentChat({
               <Bot className="size-4 text-primary ml-1" />
               <DropdownMenu>
                 <DropdownMenuTrigger className="inline-flex items-center gap-1 hover:bg-muted p-1 rounded-md transition-colors font-medium text-sm">
-                  AI Assistant
+                  AI Agent
                   <ChevronDown className="size-3 text-muted-foreground" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-56 max-h-[300px] overflow-y-auto">

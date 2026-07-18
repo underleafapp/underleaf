@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { useState, useEffect, useCallback } from "react"
 import { ArrowRight, ArrowUpRight, GripVertical } from "lucide-react"
+import { motion } from "motion/react"
 import { isTauri } from "@/lib/is-tauri"
 import { Button } from "@/components/ui/button"
 import {
@@ -301,39 +302,59 @@ function Home() {
       </nav>
 
       <main className="relative z-10 flex flex-col items-center w-full max-w-5xl px-6 pb-20 mx-auto">
-          <div className="flex flex-col items-center max-w-2xl mx-auto text-center space-y-6 mt-12 sm:mt-16 md:mt-24">
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.3, ease: "easeOut" }}
+          className="flex flex-col items-center max-w-2xl mx-auto text-center space-y-6 mt-12 sm:mt-16 md:mt-24"
+        >
           <img src="/talex-icon.png" alt="talex" className="h-12 sm:h-14" />
-          <h1 className="font-pixel text-3xl leading-snug tracking-normal sm:text-5xl sm:leading-snug text-foreground">
+          <motion.h1
+            initial={{ opacity: 0, y: 20, filter: "blur(4px)" }}
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+            transition={{ duration: 0.3, ease: "easeOut" }}
+            className="font-pixel text-3xl leading-snug tracking-normal sm:text-5xl sm:leading-snug text-foreground"
+          >
             Turn your work into
             <br />
             beautiful PDFs
-          </h1>
+          </motion.h1>
 
-          <p className="text-xs sm:text-sm text-foreground/60 max-w-sm leading-relaxed">
+          <motion.p
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, delay: 0.1, ease: "easeOut" }}
+            className="text-xs sm:text-sm text-foreground/60 max-w-sm leading-relaxed"
+          >
             Add screenshots, code, and notes.
             <br />
             Arrange them on a visual canvas.
             <br />
             Export a polished PDF instantly.
-          </p>
+          </motion.p>
 
-          <div className="pt-2">
+          <motion.div
+            initial={{ opacity: 0, y: 10, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.25, delay: 0.15, ease: "easeOut" }}
+            className="pt-2"
+          >
             <Link to="/new" search={{ draft: undefined }}>
               <Button size="lg" className="h-10 px-5 text-sm rounded-xl">
                 Create your first assignment
                 <ArrowRight data-icon="inline-end" />
               </Button>
             </Link>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
 
         <div className="w-full max-w-xl mx-auto mt-16 md:mt-24 space-y-4">
           <p className="text-center text-[0.65rem] tracking-widest text-foreground/45 uppercase font-pixel">
             used by people who also use
           </p>
-          <LogosCarousel className="w-full h-12 text-foreground" columnCount={4}>
+          <LogosCarousel className="w-full h-10 sm:h-12 text-foreground" columnCount={4}>
             {SPONSORS.map((sponsor, index) => (
-              <sponsor.logo key={index} className="h-auto w-full scale-105" />
+              <sponsor.logo key={index} className="h-auto w-full scale-90 sm:scale-105" />
             ))}
           </LogosCarousel>
         </div>
