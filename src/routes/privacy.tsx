@@ -46,10 +46,10 @@ function PrivacyPage() {
           <section>
             <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
               <Bot className="size-4 text-primary" />
-              AI Assistant
+              AI Agent
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              talex includes an optional AI Assistant feature (Sparkles icon). When you send a message to the AI Assistant, the following is transmitted to our server:
+              talex includes an optional AI Agent feature (Sparkles icon). When you send a message to the AI Agent, the following is transmitted to our server:
             </p>
             <div className="space-y-2 text-sm text-muted-foreground mt-3">
               <div className="flex items-start gap-2">
@@ -65,7 +65,7 @@ function PrivacyPage() {
               This data is received by a Cloudflare Pages Function, which forwards it to a third-party AI provider (Groq with Llama 3.3 70B, or Google Gemini as fallback). The AI provider processes your content solely to generate a response. Your document data is never used for training or retained by the AI provider beyond the duration of the request.
             </p>
             <p className="text-sm text-muted-foreground leading-relaxed mt-3">
-              The AI Assistant is entirely optional. You can use all core features of talex (creating documents, compiling PDFs, exporting Word files) without ever opening the AI Assistant. No document content is sent anywhere unless you explicitly use this feature.
+              The AI Agent is entirely optional. You can use all core features of talex (creating documents, compiling PDFs, exporting Word files) without ever opening the AI Agent. No document content is sent anywhere unless you explicitly use this feature.
             </p>
           </section>
 
@@ -77,10 +77,10 @@ function PrivacyPage() {
               Chat Session Storage (Cloudflare KV)
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              When you use the AI Assistant, your chat session is stored in Cloudflare KV — a key-value data store. Each session stores your messages, the document state (blocks, title, PDF options) at the time of the conversation, and is linked to an anonymous user ID. Sessions are retained so you can resume previous conversations. We do not access, analyze, or share these stored sessions.
+              When you use the AI Agent, your chat session is stored in Cloudflare KV — a key-value data store. Each session stores your messages, the document state (blocks, title, PDF options) at the time of the conversation, and is linked to an anonymous user ID. Sessions are retained so you can resume previous conversations. We do not access, analyze, or share these stored sessions.
             </p>
             <p className="text-sm text-muted-foreground leading-relaxed mt-3">
-              You can start a new chat at any time by clicking the "+" button in the AI Assistant panel. Sessions not actively used may be automatically pruned.
+              You can start a new chat at any time by clicking the "+" button in the AI Agent panel. Sessions not actively used may be automatically pruned.
             </p>
           </section>
 
@@ -116,7 +116,7 @@ function PrivacyPage() {
               Rate Limiting
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              The AI Assistant API endpoint is rate-limited by IP address to prevent abuse. This is a temporary check and no IP data is stored beyond the rate limit window.
+              The AI Agent API endpoint is rate-limited by IP address to prevent abuse. This is a temporary check and no IP data is stored beyond the rate limit window.
             </p>
           </section>
 
@@ -135,7 +135,7 @@ function PrivacyPage() {
                 <strong className="text-foreground font-medium">Export anytime.</strong> Export documents as PDF or Word (.docx) files. These are your documents.
               </p>
               <p>
-                <strong className="text-foreground font-medium">Opt out of AI.</strong> You can use the full editor, compile PDFs, and manage documents without ever using the AI Assistant. No document data is sent anywhere unless you explicitly open and use the AI chat.
+                <strong className="text-foreground font-medium">Opt out of AI.</strong> You can use the full editor, compile PDFs, and manage documents without ever using the AI Agent. No document data is sent anywhere unless you explicitly open and use the AI chat.
               </p>
             </div>
           </section>

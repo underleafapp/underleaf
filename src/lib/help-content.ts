@@ -152,7 +152,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Privacy & Offline Use",
         content: [
           { type: "p", text: "Your documents are stored in your browser's IndexedDB — no cloud sync, no automatic uploads. PDF compilation runs entirely in-browser via WebAssembly. You can work completely offline for all editing and PDF generation." },
-          { type: "p", text: "The optional AI Assistant (Sparkles icon) sends your current document blocks and chat message to a Cloudflare function, which forwards it to Groq (Llama) or Google Gemini to generate a response. Chat sessions are stored in Cloudflare KV so you can resume conversations. This feature is entirely optional — you can use every other part of talex without ever opening it." },
+          { type: "p", text: "The optional AI Agent (Sparkles icon) sends your current document blocks and chat message to a Cloudflare function, which forwards it to Groq (Llama) or Google Gemini to generate a response. Chat sessions are stored in Cloudflare KV so you can resume conversations. This feature is entirely optional — you can use every other part of talex without ever opening it." },
           { type: "badges", items: ["Local document storage", "No tracking", "Optional AI (opt-in)", "Offline capable"] },
         ],
       },
@@ -431,7 +431,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Data Privacy",
         content: [
           { type: "p", text: "Your documents, images, and version history are stored locally in your browser's IndexedDB. They are never automatically uploaded or synced. PDF compilation runs entirely in-browser via WebAssembly. The app has no tracking, analytics, or telemetry." },
-          { type: "p", text: "The optional AI Assistant (Sparkles icon) sends your current document blocks and chat messages to a Cloudflare function, which forwards them to Groq (Llama) or Google Gemini. Chat sessions are stored in Cloudflare KV for continuity. The AI feature is opt-in — no document data is sent anywhere unless you explicitly open and use it." },
+          { type: "p", text: "The optional AI Agent (Sparkles icon) sends your current document blocks and chat messages to a Cloudflare function, which forwards them to Groq (Llama) or Google Gemini. Chat sessions are stored in Cloudflare KV for continuity. The AI feature is opt-in — no document data is sent anywhere unless you explicitly open and use it." },
           { type: "badges", items: ["Local document storage", "No tracking", "Optional AI (opt-in)", "No account needed"] },
         ],
       },

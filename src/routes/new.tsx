@@ -886,7 +886,7 @@ function NewAssignment() {
           onPaperSizeChange={(paperSize) => setPdfOptions((p) => ({ ...p, paperSize: paperSize as any }))}
           onAddBlock={addBlock}
         quickActions={[
-          { id: "agent", icon: <Sparkles className="size-4" />, label: "AI Assistant", onClick: () => setAgentChatOpen((o) => !o) },
+          { id: "agent", icon: <Sparkles className="size-4" />, label: "AI Agent", onClick: () => setAgentChatOpen((o) => !o) },
           { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
         ]}
         />
@@ -902,7 +902,7 @@ function NewAssignment() {
           onDownload={handleCompileAndDownload}
           onOpenVersionHistory={handleOpenVersionHistory}
           quickActions={[
-            { id: "agent", icon: <Sparkles className="size-4" />, label: "AI Assistant", onClick: () => setAgentChatOpen((o) => !o) },
+            { id: "agent", icon: <Sparkles className="size-4" />, label: "AI Agent", onClick: () => setAgentChatOpen((o) => !o) },
             { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
           ]}
         />
