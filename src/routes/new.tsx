@@ -1674,7 +1674,7 @@ function NewAssignment() {
                 <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none">
                   <PdfPreview
                     pdfUrl={pdfUrl}
-                    isCompiling={compile.isPending}
+                    isCompiling={compile.isPending || agentStatus === "thinking"}
                     compileKey={compileKey}
                     error={error}
                     onCompile={handleCompile}
@@ -1705,7 +1705,7 @@ function NewAssignment() {
           <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none">
             <PdfPreview
               pdfUrl={pdfUrl}
-              isCompiling={compile.isPending}
+              isCompiling={compile.isPending || agentStatus === "thinking"}
               compileKey={compileKey}
               error={error}
               onCompile={handleCompile}
