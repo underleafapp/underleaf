@@ -1482,7 +1482,7 @@ function NewAssignment() {
         </SheetContent>
       </Sheet>
 
-      <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative">
+      <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative max-md:pb-[calc(env(safe-area-inset-bottom)+20px)]">
 
         {/* Mobile toolbar */}
         <div className="flex md:hidden items-center gap-2 px-3 py-2 border-b shrink-0">

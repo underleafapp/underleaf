@@ -716,7 +716,7 @@ export function AgentChat({
       </div>
 
       {status === "waiting" && currentQuestion ? (
-        <div className="p-3 border-t shrink-0 pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+20px)]">
+        <div className="p-3 border-t shrink-0">
           <ChatQuestion
             question={currentQuestion}
             onAnswer={sendMessage}
@@ -768,7 +768,7 @@ export function AgentChat({
             "border-t md:border md:rounded-xl bg-background shadow-2xl flex flex-col",
             "animate-in slide-in-from-bottom-2 fade-in md:slide-in-from-right-2 md:slide-in-from-bottom-0",
             "duration-200 ease-out",
-            "max-md:pb-[env(safe-area-inset-bottom)]",
+            "max-md:pb-[calc(env(safe-area-inset-bottom)+20px)]",
           )}
         >
           {chatContent}
