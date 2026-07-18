@@ -1,4 +1,21 @@
-export const onRequest: PagesFunction = async () => {
+import { isRateLimited } from "./utils/rate-limit"
+
+interface Env {
+  AGENT_SESSIONS: KVNamespace
+}
+
+export const onRequest: PagesFunction<Env> = async (context) => {
+  const { request, env } = context
+  
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+  const limited = await isRateLimited(env.AGENT_SESSIONS, ip, 30, 60, "api")
+  if (limited) {
+    return new Response(JSON.stringify({ error: "Rate limit exceeded" }), {
+      status: 429,
+      headers: { "Content-Type": "application/json" },
+    })
+  }
+
   console.log("--> ENTERED test_fetch endpoint");
   const startTime = Date.now();
   try {

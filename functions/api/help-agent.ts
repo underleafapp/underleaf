@@ -1,9 +1,10 @@
 import { streamText } from "ai"
 import { createOpenAI } from "@ai-sdk/openai"
+import { isRateLimited } from "./utils/rate-limit"
 
 interface Env {
   GROQ_API_KEY: string
-  AI_RATE_LIMITER: { limit: (options: { key: string }) => Promise<{ success: boolean }> }
+  AGENT_SESSIONS: KVNamespace
 }
 
 interface Message {
@@ -40,6 +41,15 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
   if (request.method !== "POST") {
     return new Response("Method not allowed", { status: 405 })
+  }
+
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+  const limited = await isRateLimited(env.AGENT_SESSIONS, ip, 8, 60, "ai")
+  if (limited) {
+    return new Response(JSON.stringify({ error: "Rate limit exceeded" }), {
+      status: 429,
+      headers: { "Content-Type": "application/json" },
+    })
   }
 
   try {
