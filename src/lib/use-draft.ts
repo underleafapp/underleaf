@@ -293,7 +293,11 @@ export function useDraft(requestedDraftId?: string) {
     const newDraftId = crypto.randomUUID()
     const storage = getStorage()
     const existing = await storage.list()
-    const newTitle = `Assignment ${existing.length + 1}`
+    const maxNumber = existing.reduce((max, meta) => {
+      const match = meta.title.match(/^Assignment (\d+)$/)
+      return match ? Math.max(max, parseInt(match[1], 10)) : max
+    }, 0)
+    const newTitle = `Assignment ${maxNumber + 1}`
     const defaultBlocks = createDefaultBlocks(tid)
     const newSelectedId = defaultBlocks[0]?.id ?? null
 

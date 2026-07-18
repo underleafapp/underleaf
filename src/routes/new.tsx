@@ -54,7 +54,7 @@ import { BlockEditor } from "@/components/block-editor"
 import { PdfPreview } from "@/components/pdf-preview"
 
 import { AgentChat } from "@/components/agent-chat"
-import { useCompile } from "@/lib/use-compile"
+import { useCompile, useExportDocx } from "@/lib/use-compile"
 import { toast } from "sonner"
 import { getTypstSource } from "@/lib/api"
 import { getStorage, desktopOpenFile, desktopSaveAs, isTauriEnv } from "@/lib/storage-adapter"
@@ -172,6 +172,7 @@ function NewAssignment() {
   const currentSourceCode = getTypstSource(title, blocks, pdfOptions)
 
   const compile = useCompile()
+  const exportDocx = useExportDocx()
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
@@ -549,6 +550,31 @@ function NewAssignment() {
     }
   }, [compilePdf, title, validateBlocksFn, pdfOptions])
 
+  const handleExportDocx = useCallback(async () => {
+    const check = validateBlocksFn()
+    if (!check.valid) {
+      const firstError = Object.values(check.errors)[0]
+      toast.error(firstError || "Some blocks have invalid data")
+      return
+    }
+    if (!title.trim()) {
+      toast.error("Assignment title is required")
+      return
+    }
+    try {
+      const blob = await exportDocx.mutateAsync({ title, blocks, pdfOptions })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = `${title.replace(/\s+/g, "_")}.docx`
+      a.click()
+      URL.revokeObjectURL(url)
+      toast.success("Word document downloaded")
+    } catch (err: any) {
+      toast.error(err?.message || "Word export failed")
+    }
+  }, [title, blocks, pdfOptions, exportDocx, validateBlocksFn])
+
   const { theme, setTheme } = useTheme()
 
   const handleOpenVersionHistory = useCallback(() => {
@@ -809,6 +835,7 @@ function NewAssignment() {
           onRedo={redo}
           onCompile={handleCompile}
           onDownload={handleCompileAndDownload}
+          onExportDocx={handleExportDocx}
           onOpenVersionHistory={handleOpenVersionHistory}
           onShowBlockToolbarChange={setShowBlockToolbar}
           onShowSourceTabChange={(show) => setPdfOptions((p) => ({ ...p, showSourceTab: show }))}
