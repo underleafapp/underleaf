@@ -843,6 +843,16 @@ function NewAssignment() {
           onHeaderChange={(show) => setPdfOptions((p) => ({ ...p, header: show }))}
           onFooterChange={(show) => setPdfOptions((p) => ({ ...p, footer: show }))}
           onSyntaxHighlightingChange={(show) => setPdfOptions((p) => ({ ...p, syntaxHighlighting: show }))}
+          enforceMandatory={pdfOptions.enforceMandatory ?? false}
+          margin={pdfOptions.margin ?? "normal"}
+          paperSize={pdfOptions.paperSize ?? "a4"}
+          pageNumberStart={pdfOptions.pageNumberStart ?? 1}
+          pageNumberOffset={pdfOptions.pageNumberOffset ?? 0}
+          onEnforceMandatoryChange={(show) => setPdfOptions((p) => ({ ...p, enforceMandatory: show }))}
+          onMarginChange={(margin) => setPdfOptions((p) => ({ ...p, margin: margin as any }))}
+          onPaperSizeChange={(paperSize) => setPdfOptions((p) => ({ ...p, paperSize: paperSize as any }))}
+          onPageNumberStartChange={(v) => setPdfOptions((p) => ({ ...p, pageNumberStart: v }))}
+          onPageNumberOffsetChange={(v) => setPdfOptions((p) => ({ ...p, pageNumberOffset: v }))}
           onAddBlock={addBlock}
           leftSidebarOpen={leftSidebarOpen}
           rightSidebarOpen={rightSidebarOpen}

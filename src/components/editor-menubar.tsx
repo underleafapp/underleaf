@@ -32,6 +32,7 @@ import {
   MenubarCheckboxItem,
 } from "@/components/ui/menubar"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ModeToggle } from "@/components/mode-toggle"
 import { useTheme } from "@/lib/theme-provider"
@@ -141,6 +142,16 @@ interface EditorMenubarProps {
   onToggleLeftSidebar: () => void
   onToggleRightSidebar: () => void
   quickActions?: QuickAction[]
+  enforceMandatory?: boolean
+  margin?: string
+  paperSize?: string
+  pageNumberStart?: number
+  pageNumberOffset?: number
+  onEnforceMandatoryChange?: (show: boolean) => void
+  onMarginChange?: (margin: string) => void
+  onPaperSizeChange?: (paperSize: string) => void
+  onPageNumberStartChange?: (value: number) => void
+  onPageNumberOffsetChange?: (value: number) => void
 }
 
 const BUILTIN_ACTIONS = ["history", "compile", "download", "theme"] as const
@@ -246,6 +257,16 @@ export function EditorMenubar({
   onToggleLeftSidebar,
   onToggleRightSidebar,
   quickActions = [],
+  enforceMandatory,
+  margin = "normal",
+  paperSize = "a4",
+  pageNumberStart = 1,
+  pageNumberOffset = 0,
+  onEnforceMandatoryChange,
+  onMarginChange,
+  onPaperSizeChange,
+  onPageNumberStartChange,
+  onPageNumberOffsetChange,
 }: EditorMenubarProps) {
   const { theme, setTheme } = useTheme()
   const [actionState, setActionState] = useState<Record<string, ActionState>>(() => loadActionState())
@@ -350,6 +371,7 @@ export function EditorMenubar({
           <MenubarItem onClick={onNewDraft}>
             <Plus className="size-4" />
             New Draft
+            <MenubarShortcut>{modDisplay("N")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSub>
             <MenubarSubTrigger>Open Draft…</MenubarSubTrigger>
@@ -369,23 +391,35 @@ export function EditorMenubar({
           <MenubarItem onClick={onSave}>
             <Save className="size-4" />
             Save
-            <MenubarShortcut>{modDisplay("⌘S")}</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("S")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={onCompile}>
             <Play className="size-4" />
-            Export PDF
-            <MenubarShortcut>{modDisplay("⌘⏎")}</MenubarShortcut>
+            Compile PDF
+            <MenubarShortcut>{modDisplay("⏎")}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={onDownload}>
             <Download className="size-4" />
             Download PDF
-            <MenubarShortcut>{modDisplay("⌘⇧⏎")}</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("⇧⏎")}</MenubarShortcut>
           </MenubarItem>
-          <MenubarItem onClick={onExportDocx}>
-            <FileText className="size-4" />
-            Export as Word
-          </MenubarItem>
+          <MenubarSub>
+            <MenubarSubTrigger>
+              <Download className="size-4" />
+              Export…
+            </MenubarSubTrigger>
+            <MenubarSubContent>
+              <MenubarItem onClick={onExportDocx}>
+                <FileText className="size-4" />
+                Export as Word
+              </MenubarItem>
+              <MenubarSeparator />
+              <MenubarItem disabled className="text-muted-foreground text-xs">
+                Word export may differ from PDF layout
+              </MenubarItem>
+            </MenubarSubContent>
+          </MenubarSub>
         </MenubarContent>
       </MenubarMenu>
 
@@ -395,17 +429,18 @@ export function EditorMenubar({
           <MenubarItem onClick={onUndo} disabled={!canUndo}>
             <Undo2 className="size-4" />
             Undo
-            <MenubarShortcut>{modDisplay("⌘Z")}</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("Z")}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={onRedo} disabled={!canRedo}>
             <Redo2 className="size-4" />
             Redo
-            <MenubarShortcut>{modDisplay("⇧⌘Z")}</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("⇧Z")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={onOpenVersionHistory}>
             <History className="size-4" />
             Version History
+            <MenubarShortcut>{modDisplay("H")}</MenubarShortcut>
           </MenubarItem>
         </MenubarContent>
       </MenubarMenu>
@@ -507,6 +542,67 @@ export function EditorMenubar({
           <MenubarCheckboxItem checked={syntaxHighlighting} onCheckedChange={onSyntaxHighlightingChange}>
             Syntax Highlighting
           </MenubarCheckboxItem>
+          <MenubarSeparator />
+          <MenubarCheckboxItem checked={enforceMandatory} onCheckedChange={onEnforceMandatoryChange}>
+            Enforce Mandatory Fields
+          </MenubarCheckboxItem>
+          <MenubarSeparator />
+          <MenubarSub>
+            <MenubarSubTrigger>Page Margins</MenubarSubTrigger>
+            <MenubarSubContent>
+              <MenubarRadioGroup value={margin} onValueChange={onMarginChange}>
+                <MenubarRadioItem value="compact">Compact (1.5cm)</MenubarRadioItem>
+                <MenubarRadioItem value="normal">Normal (2.5cm)</MenubarRadioItem>
+                <MenubarRadioItem value="wide">Wide (3.5cm)</MenubarRadioItem>
+              </MenubarRadioGroup>
+            </MenubarSubContent>
+          </MenubarSub>
+          <MenubarSub>
+            <MenubarSubTrigger>Paper Size</MenubarSubTrigger>
+            <MenubarSubContent>
+              <MenubarRadioGroup value={paperSize} onValueChange={onPaperSizeChange}>
+                <MenubarRadioItem value="a4">A4</MenubarRadioItem>
+                <MenubarRadioItem value="us-letter">US Letter</MenubarRadioItem>
+              </MenubarRadioGroup>
+            </MenubarSubContent>
+          </MenubarSub>
+          <MenubarSeparator />
+          <MenubarSub>
+            <MenubarSubTrigger>Start Page…</MenubarSubTrigger>
+            <MenubarSubContent>
+              <div className="flex items-center gap-2 px-1.5 py-1">
+                <span className="text-xs text-muted-foreground">Start at</span>
+                <Input
+                  type="number"
+                  min={1}
+                  value={pageNumberStart}
+                  onChange={(e) => {
+                    const v = parseInt(e.target.value)
+                    onPageNumberStartChange?.(isNaN(v) || v < 1 ? 1 : v)
+                  }}
+                  className="w-16 text-xs"
+                />
+              </div>
+            </MenubarSubContent>
+          </MenubarSub>
+          <MenubarSub>
+            <MenubarSubTrigger>Page Offset…</MenubarSubTrigger>
+            <MenubarSubContent>
+              <div className="flex items-center gap-2 px-1.5 py-1">
+                <span className="text-xs text-muted-foreground">Offset by</span>
+                <Input
+                  type="number"
+                  min={0}
+                  value={pageNumberOffset}
+                  onChange={(e) => {
+                    const v = parseInt(e.target.value)
+                    onPageNumberOffsetChange?.(isNaN(v) || v < 0 ? 0 : v)
+                  }}
+                  className="w-16 text-xs"
+                />
+              </div>
+            </MenubarSubContent>
+          </MenubarSub>
         </MenubarContent>
       </MenubarMenu>
 
@@ -603,12 +699,12 @@ export function EditorMenubar({
                 onClick = onOpenVersionHistory
               } else if (id === "compile") {
                 icon = compilePending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />
-                label = compilePending ? "Compiling..." : `Compile PDF (${modDisplay("⌘⏎")})`
+                label = compilePending ? "Compiling..." : `Compile PDF (${modDisplay("⏎")})`
                 onClick = onCompile
                 disabled = compilePending
               } else if (id === "download") {
                 icon = <Download className="size-4" />
-                label = compilePending ? "Compiling..." : `Download PDF (${modDisplay("⌘⇧⏎")})`
+                label = compilePending ? "Compiling..." : `Download PDF (${modDisplay("⇧⏎")})`
                 onClick = onDownload
                 disabled = compilePending
               } else {

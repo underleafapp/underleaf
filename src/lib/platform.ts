@@ -9,6 +9,7 @@ export function modDisplay(shortcut: string): string {
     .replace(/⌘⇧/g, "Ctrl+Shift+")
     .replace(/⇧⌘/g, "Ctrl+Shift+")
     .replace(/⌘/g, "Ctrl+")
+    .replace(/⇧/g, "Shift+")
     .replace(/⌥/g, "Alt+")
     .replace(/⏎/g, "Enter")
 }
