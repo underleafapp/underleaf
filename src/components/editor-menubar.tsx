@@ -14,7 +14,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, PanelRight, PanelLeft, ExternalLink, Keyboard } from "lucide-react"
+import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, PanelRight, PanelLeft, ExternalLink, Keyboard, Shield, Lightbulb } from "lucide-react"
 import {
   Menubar,
   MenubarContent,
@@ -615,10 +615,19 @@ export function EditorMenubar({
             <Keyboard className="size-4" />
             Keyboard Shortcuts
           </MenubarItem>
+          <MenubarItem onClick={() => window.open("/help/tips", "_self")}>
+            <Lightbulb className="size-4" />
+            Tips &amp; Tricks
+          </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={() => window.open("/help/about", "_self")}>
             <HelpCircle className="size-4" />
             About talex
+          </MenubarItem>
+          <MenubarSeparator />
+          <MenubarItem onClick={() => window.open("/privacy", "_self")}>
+            <Shield className="size-4" />
+            Privacy Policy
           </MenubarItem>
         </MenubarContent>
       </MenubarMenu>

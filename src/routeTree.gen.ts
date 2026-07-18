@@ -9,11 +9,17 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as HelpIndexRouteImport } from './routes/help/index'
 import { Route as HelpTopicRouteImport } from './routes/help.$topic'
 
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NewRoute = NewRouteImport.update({
   id: '/new',
   path: '/new',
@@ -38,12 +44,14 @@ const HelpTopicRoute = HelpTopicRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/new': typeof NewRoute
+  '/privacy': typeof PrivacyRoute
   '/help/$topic': typeof HelpTopicRoute
   '/help/': typeof HelpIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/new': typeof NewRoute
+  '/privacy': typeof PrivacyRoute
   '/help/$topic': typeof HelpTopicRoute
   '/help': typeof HelpIndexRoute
 }
@@ -51,26 +59,35 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/new': typeof NewRoute
+  '/privacy': typeof PrivacyRoute
   '/help/$topic': typeof HelpTopicRoute
   '/help/': typeof HelpIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/new' | '/help/$topic' | '/help/'
+  fullPaths: '/' | '/new' | '/privacy' | '/help/$topic' | '/help/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/new' | '/help/$topic' | '/help'
-  id: '__root__' | '/' | '/new' | '/help/$topic' | '/help/'
+  to: '/' | '/new' | '/privacy' | '/help/$topic' | '/help'
+  id: '__root__' | '/' | '/new' | '/privacy' | '/help/$topic' | '/help/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   NewRoute: typeof NewRoute
+  PrivacyRoute: typeof PrivacyRoute
   HelpTopicRoute: typeof HelpTopicRoute
   HelpIndexRoute: typeof HelpIndexRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/new': {
       id: '/new'
       path: '/new'
@@ -105,6 +122,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   NewRoute: NewRoute,
+  PrivacyRoute: PrivacyRoute,
   HelpTopicRoute: HelpTopicRoute,
   HelpIndexRoute: HelpIndexRoute,
 }
