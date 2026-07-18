@@ -1653,8 +1653,8 @@ function NewAssignment() {
             Compile
           </Button>
           <Button variant="outline" size="sm" onClick={handleCompileAndDownload} disabled={compile.isPending} data-cuelume-press>
-            <Download className="size-4" data-icon="inline-start" />
-            Download
+            <Download className="size-4" />
+            <span className="hidden md:inline">Download</span>
           </Button>
           </div>
         </div>

@@ -124,7 +124,8 @@ export function AgentChat({
   const sessionId = propsSessionId !== undefined ? propsSessionId : internalSessionId
   const setSessionId = onSessionIdChange ?? setInternalSessionId
   const [currentQuestion, setCurrentQuestion] = useState<string | null>(null)
-  const [sessionName, setSessionName] = useState("AI Agent")
+  const untitledChatCounter = useRef(0)
+  const [sessionName, setSessionName] = useState("Untitled Chat 1")
   const [historySessions, setHistorySessions] = useState<{id: string, title: string}[]>([])
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
   const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false)
@@ -155,6 +156,19 @@ export function AgentChat({
       loadHistory()
     }
   }, [isOpen, embedded, loadHistory])
+
+  useEffect(() => {
+    const maxUntitledNum = historySessions.reduce((max, s) => {
+      const match = s.title?.match(/^Untitled Chat (\d+)$/)
+      return match ? Math.max(max, parseInt(match[1], 10)) : max
+    }, 0)
+    if (maxUntitledNum > untitledChatCounter.current) {
+      untitledChatCounter.current = maxUntitledNum
+      if (!sessionId) {
+        setSessionName(`Untitled Chat ${maxUntitledNum + 1}`)
+      }
+    }
+  }, [historySessions, sessionId])
 
   const loadSession = useCallback(async (id: string) => {
     if (abortRef.current) {
@@ -253,7 +267,8 @@ export function AgentChat({
     setSessionId(null)
     setStatus("idle")
     setCurrentQuestion(null)
-    setSessionName("AI Agent")
+    untitledChatCounter.current += 1
+    setSessionName(`Untitled Chat ${untitledChatCounter.current + 1}`)
     entryIdCounter.current = 0
   }, [])
 
