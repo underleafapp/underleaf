@@ -353,7 +353,7 @@ function Home() {
           <motion.div
             initial={{ opacity: 0, y: 10, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.25, delay: 0.15, ease: "easeOut" }}
+            transition={{ duration: 0.25, ease: "easeOut" }}
             className="pt-2"
           >
             <Link to="/new" search={{ draft: undefined }}>
