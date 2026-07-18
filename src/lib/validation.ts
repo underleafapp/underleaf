@@ -20,6 +20,7 @@ export const SectionBlockSchema = z.object({
   content: z.string(),
   variant: z.string().optional(),
   level: z.number().int().min(1).max(6).optional(),
+  alignment: z.enum(["left", "center", "right"]).optional(),
 })
 
 export const CodeBlockSchema = z.object({

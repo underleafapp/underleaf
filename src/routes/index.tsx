@@ -57,23 +57,23 @@ const TESTIMONIALS = [
   {
     authorAvatar: "https://api.dicebear.com/10.x/dylan/svg?seed=Tanmay%20Aaglave",
     authorName: "Tanmay Aaglave",
-    authorTagline: "My Roommate",
+    authorTagline: "My Friend",
     url: "https://github.com/tanmay-aaglave",
-    quote: "No more wrestling with LaTeX compilation errors. This makes typesetting assignments actually fun.",
+    quote: "No more formatting hell. Doing college assignments actually feels clean now.",
   },
   {
     authorAvatar: "https://api.dicebear.com/10.x/dylan/svg?seed=Dhruv%20Jain",
     authorName: "Dhruv Jain",
     authorTagline: "My Roommate",
     url: "https://github.com/dhruv-jain",
-    quote: "I literally use talex to build all my physics lab reports. Drag-and-drop code blocks are a lifesaver.",
+    quote: "Fuck MS Word. talex is just so much better and more intuitive.",
   },
   {
     authorAvatar: "https://api.dicebear.com/10.x/dylan/svg?seed=Piyush%20Aggarwal",
     authorName: "Piyush Aggarwal",
-    authorTagline: "My Roommate",
+    authorTagline: "My Friend",
     url: "https://github.com/piyush-aggarwal",
-    quote: "The Typst compilation speed is pure magic. It compiles instant, pixel-perfect PDFs locally in-browser.",
+    quote: "How the hell is this so smooth? The PDF compiles literally instantly.",
   },
 ]
 
@@ -495,9 +495,10 @@ function Home() {
             <AccordionItem value="offline">
               <AccordionTrigger>Can I use talex offline?</AccordionTrigger>
               <AccordionContent>
-                Yes. Once the page has loaded, talex works fully offline. The Typst compiler,
-                all UI assets, and your drafts are all local to your browser. An internet
-                connection is only needed for the initial page load.
+                talex stores your drafts locally and editing works offline. PDF compilation
+                runs in-browser via WebAssembly, but the compiler assets (WASM binary and
+                fonts) must be loaded from a CDN on the first visit or after a page refresh.
+                An internet connection is needed for that initial load in each session.
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="export">
@@ -511,8 +512,8 @@ function Home() {
             <AccordionItem value="cost">
               <AccordionTrigger>Is talex free?</AccordionTrigger>
               <AccordionContent>
-                Yes, talex is completely free and open source. There are no paid plans,
-                subscriptions, or hidden fees. All features are available to everyone.
+                Yes, talex is completely free. There are no paid plans, subscriptions, or
+                hidden fees. All features are available to everyone.
               </AccordionContent>
             </AccordionItem>
           </Accordion>

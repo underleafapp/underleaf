@@ -22,12 +22,17 @@ function init(): Promise<void> {
   if (ready) return ready
   if (initializing) return initializing
   initializing = (async () => {
-    $typst.setCompilerInitOptions({
-      getModule: () => WASM_URL,
-    })
-    $typst.use(TypstSnippet.preloadFonts(LM_FONTS))
-    await $typst.getCompiler()
-    ready = Promise.resolve()
+    try {
+      $typst.setCompilerInitOptions({
+        getModule: () => WASM_URL,
+      })
+      $typst.use(TypstSnippet.preloadFonts(LM_FONTS))
+      await $typst.getCompiler()
+      ready = Promise.resolve()
+    } catch (e) {
+      initializing = null
+      throw e
+    }
   })()
   return initializing
 }
