@@ -1,4 +1,5 @@
 import { generateText, tool, streamText, jsonSchema } from "ai"
+import { isRateLimited } from "./utils/rate-limit"
 import { createOpenAI } from "@ai-sdk/openai"
 import { createGoogleGenerativeAI } from "@ai-sdk/google"
 import { z } from "zod"
@@ -7,7 +8,6 @@ interface Env {
   AGENT_SESSIONS: KVNamespace
   GROQ_API_KEY: string
   GEMINI_API_KEY?: string
-  AI_RATE_LIMITER: { limit: (options: { key: string }) => Promise<{ success: boolean }> }
 }
 
 interface Session {
@@ -149,14 +149,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { request, env } = context
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  if (env.AI_RATE_LIMITER) {
-    const { success } = await env.AI_RATE_LIMITER.limit({ key: ip })
-    if (!success) {
-      return new Response(JSON.stringify({ error: "Rate limit exceeded" }), {
-        status: 429,
-        headers: { "Content-Type": "application/json", ...corsHeaders },
-      })
-    }
+  const limited = await isRateLimited(env.AGENT_SESSIONS, ip, 8, 60, "ai")
+  if (limited) {
+    return new Response(JSON.stringify({ error: "Rate limit exceeded" }), {
+      status: 429,
+      headers: { "Content-Type": "application/json", ...corsHeaders },
+    })
   }
 
   const userId = request.headers.get("x-user-id")

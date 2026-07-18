@@ -7,5 +7,3 @@ pages_build_output_dir = "dist"
 binding = "AGENT_SESSIONS"
 id = "d071be3b287642ad800565c527b1ed71"
 preview_id = "83441dfcca284fa8b6e97de9baf763c3"
-
-

@@ -1,9 +1,20 @@
+import { isRateLimited } from "../utils/rate-limit"
+
 interface Env {
   AGENT_SESSIONS: KVNamespace
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { env, request } = context
+
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+  const limited = await isRateLimited(env.AGENT_SESSIONS, ip, 30, 60, "api")
+  if (limited) {
+    return new Response(JSON.stringify({ error: "Rate limit exceeded" }), {
+      status: 429,
+      headers: { "Content-Type": "application/json" },
+    })
+  }
   
   const userId = request.headers.get("x-user-id")
   if (!userId) {
