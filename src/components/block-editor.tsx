@@ -346,7 +346,7 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting }: BlockEditorProps) {
   )
 }
 
-function AlignmentPicker({ value, onChange }: { value?: Alignment; onChange: (v: Alignment) => void }) {
+function AlignmentPicker({ value, onChange, disabled }: { value?: Alignment; onChange: (v: Alignment) => void; disabled?: boolean }) {
   const options: { value: Alignment; icon: typeof AlignLeft; label: string }[] = [
     { value: "left", icon: AlignLeft, label: "Left" },
     { value: "center", icon: AlignCenter, label: "Center" },
@@ -357,12 +357,15 @@ function AlignmentPicker({ value, onChange }: { value?: Alignment; onChange: (v:
       {options.map((opt) => (
         <button
           key={opt.value}
+          disabled={disabled}
           onClick={() => onChange(opt.value)}
           className={cn(
             "flex items-center justify-center w-8 h-8 rounded-md border transition-all cursor-pointer",
-            (value || "center") === opt.value
+            disabled && "opacity-50 cursor-not-allowed",
+            !disabled && "hover:border-muted-foreground/30",
+            (value || "left") === opt.value
               ? "border-primary bg-primary/5 ring-1 ring-primary"
-              : "border-border hover:border-muted-foreground/30"
+              : "border-border"
           )}
         >
           <opt.icon className="size-4" />
@@ -462,7 +465,10 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
       </Field>
       <Field>
         <FieldLabel>Alignment</FieldLabel>
-        <FieldContent><AlignmentPicker value={d.alignment} onChange={(v) => onUpdate(block.id, { alignment: v })} /></FieldContent>
+        <FieldContent>
+          <AlignmentPicker value={d.caption ? "center" : d.alignment} disabled={!!d.caption} onChange={(v) => onUpdate(block.id, { alignment: v })} />
+          {d.caption && <p className="text-[10px] text-muted-foreground mt-1">Not available when captioned (figure centres in PDF)</p>}
+        </FieldContent>
       </Field>
       <Field>
         <FieldLabel>Width</FieldLabel>
@@ -1197,7 +1203,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
 function getDefaultData(type: BlockType): Block["data"] {
   switch (type) {
     case "cover": return { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] }
-    case "section": return { heading: "", content: "", level: 1 }
+    case "section": return { heading: "", content: "", level: 1, alignment: "left" }
     case "code": return { language: "python", code: "", caption: "" }
     case "image": return { file: null, preview: "", caption: "", width: "100%" }
     case "problem": return { number: 1, question: "", solution: "" }
