@@ -3,15 +3,13 @@ import StarterKit from "@tiptap/starter-kit"
 import LinkExtension from "@tiptap/extension-link"
 import Placeholder from "@tiptap/extension-placeholder"
 import Underline from "@tiptap/extension-underline"
-import TextAlign from "@tiptap/extension-text-align"
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight"
 import { common, createLowlight } from "lowlight"
 import { marked } from "marked"
 import TurndownService from "turndown"
 import {
   Bold, Italic, Underline as UnderlineIcon, Code, List, ListOrdered,
-  Heading1, Heading2, Heading3, Link, Undo, Redo,
-  AlignLeft, AlignCenter, AlignRight,
+  Heading1, Heading2, Heading3, Link,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -29,6 +27,11 @@ turndownService.addRule("strikethrough", {
   replacement: (content) => `~~${content}~~`,
 })
 
+turndownService.addRule("underline", {
+  filter: "u",
+  replacement: (content) => `<u>${content}</u>`,
+})
+
 function markdownToHtml(md: string): string {
   if (!md) return ""
   try {
@@ -40,7 +43,11 @@ function markdownToHtml(md: string): string {
 
 function htmlToMarkdown(html: string): string {
   if (!html) return ""
-  return turndownService.turndown(html)
+  let md = turndownService.turndown(html)
+  // TipTap puts a leading \n inside <pre><code>, clean it up
+  md = md.replace(/^(```\w*\n)\n+/gm, "$1")
+  md = md.replace(/\n+(\n```)/g, "$1")
+  return md
 }
 
 interface RichTextEditorProps {
@@ -83,12 +90,6 @@ function MenuBar({ editor }: { editor: Editor | null }) {
       <button type="button" onClick={() => editor.chain().focus().toggleCodeBlock().run()} className={buttonClass(editor.isActive("codeBlock"))} title="Code Block"><Code className="size-3.5" /></button>
       <span className="w-px h-5 bg-border mx-0.5" />
       <button type="button" onClick={addLink} className={buttonClass(editor.isActive("link"))} title="Link"><Link className="size-3.5" /></button>
-      <button type="button" onClick={() => editor.chain().focus().setTextAlign("left").run()} className={buttonClass(editor.isActive({ textAlign: "left" }))} title="Align Left"><AlignLeft className="size-3.5" /></button>
-      <button type="button" onClick={() => editor.chain().focus().setTextAlign("center").run()} className={buttonClass(editor.isActive({ textAlign: "center" }))} title="Align Center"><AlignCenter className="size-3.5" /></button>
-      <button type="button" onClick={() => editor.chain().focus().setTextAlign("right").run()} className={buttonClass(editor.isActive({ textAlign: "right" }))} title="Align Right"><AlignRight className="size-3.5" /></button>
-      <span className="w-px h-5 bg-border mx-0.5" />
-      <button type="button" onClick={() => editor.chain().focus().undo().run()} className={buttonClass(false)} title="Undo"><Undo className="size-3.5" /></button>
-      <button type="button" onClick={() => editor.chain().focus().redo().run()} className={buttonClass(false)} title="Redo"><Redo className="size-3.5" /></button>
     </div>
   )
 }
@@ -117,9 +118,6 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
       Placeholder.configure({
         placeholder: placeholder || "Write content here...",
       }),
-      TextAlign.configure({
-        types: ["heading", "paragraph"],
-      }),
       CodeBlockLowlight.configure({ lowlight }),
     ],
     content: markdownToHtml(value),
@@ -136,7 +134,7 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
   })
 
   return (
-    <div className="border border-input rounded-md overflow-hidden" style={{ minHeight }}>
+    <div className="border border-input rounded-md overflow-hidden dark:bg-muted/20" style={{ minHeight }}>
       <MenuBar editor={editor} />
       <EditorContent editor={editor} className="[&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[200px]" />
     </div>

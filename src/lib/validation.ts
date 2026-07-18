@@ -19,6 +19,7 @@ export const SectionBlockSchema = z.object({
   heading: z.string(),
   content: z.string(),
   variant: z.string().optional(),
+  level: z.number().int().min(1).max(6).optional(),
 })
 
 export const CodeBlockSchema = z.object({
