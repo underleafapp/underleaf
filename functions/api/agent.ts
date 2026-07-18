@@ -94,18 +94,18 @@ const corsHeaders = {
 }
 
 const SYSTEM_PROMPT = `You fill assignment PDFs via tools. Each block has an optional "name" field (display label). Block types:
-- cover: {title,author,registrationNumber,subject,college,date,lines[{label,value}]}
-- section: {heading,content(markdown)}
-- code: {language(python|js|ts|java|cpp|c|go|rust|bash|sql|html|css),code,caption?}
-- image: {caption?,width?}
-- problem: {number,question,solution}
-- table: {caption?,headers[],rows[][],showHeader?}
+- cover: {title,author,registrationNumber,subject,college,date,lines[{label,value}],variant?(centered|minimal|academic)}
+- section: {heading,content(markdown — supports bold, italic, inline code, fenced code blocks, ordered/unordered lists, links, images, blockquotes, inline $...$ and $$...$$ math, headings),variant?(plain|decorative|numbered),alignment?(left|center|right),level?(1-6)}
+- code: {language(python|js|ts|java|cpp|c|go|rust|bash|sql|html|css),code,caption?,variant?(default|minimal|bordered|terminal)}
+- image: {caption?,width?,alignment?(left|center|right),borderRadius?(0-50)}
+- problem: {number,question,solution,variant?(standard|compact|boxed)}
+- table: {caption?,headers[],rows[][],showHeader?,variant?(default|minimal)}
 - toc: {title} - auto-generated table of contents
-- appendix: {title,content(markdown)}
-- hr: {} - horizontal rule separator
+- appendix: {title,content(markdown — same rich markdown support as section)}
+- hr: {variant?(line|dashed|dotted|thick|spacer)} - horizontal rule separator
 - pagebreak: {} - explicit page break
 - math: {equation,isBlock,caption?}
-- barchart: {title,labels[],datasets[{label,data[]}],caption?,colors?,showValues?}
+- barchart: {title,labels[],datasets[{label,data[]}],caption?,colors?,alignment?(left|center|right),barBorderRadius?,showValues?}
 - group: {title,blocks[{type,data}]} - grouping of multiple blocks
 
 AVAILABLE TEMPLATES (use selectTemplate first to pick the right structure):
@@ -136,7 +136,8 @@ Rules:
     - EXECUTE: Call the necessary tools (setBlocks, addBlock, updateBlock, etc.) to perform the steps.
     - VALIDATE: Before calling complete(), review the Current Blocks state against the user's original requirement. Output a text validation confirming that every part of the request is fully present in the document. If anything is missing, partial, or incorrect, loop back to PLAN/EXECUTE. Do NOT call complete() until validation passes 100%.
 16. ASK FOR CLARITY: If you do not have complete clarity over the task or the user's intent, use 'askUser' to get more information instead of making assumptions.
-17. DO NOT STOP UNTIL DONE: You must fulfill the entire request in one go. If the user asks for a 5-section report, you must generate all 5 sections. Do not stop at 2 and wait for a nudge.`
+17. DO NOT STOP UNTIL DONE: You must fulfill the entire request in one go. If the user asks for a 5-section report, you must generate all 5 sections. Do not stop at 2 and wait for a nudge.
+18. NEVER output code snippets (like HTML, CSS, JavaScript, Python, C++, Bash, etc.) directly in your chat responses. If you need to show or write code for the user, always create, modify, or update a 'code' block in the document using tool calls (like setBlocks, addBlock, or updateBlock). Keep the chat responses limited to explanations and plans, never raw source code.`
 
 export const onRequestOptions: PagesFunction<Env> = async () => {
   return new Response(null, { headers: corsHeaders })
@@ -257,29 +258,29 @@ function getModel(env: Env, useGeminiFallback: boolean = false) {
 function getDefaultData(type: string): Record<string, unknown> {
   switch (type) {
     case "cover":
-      return { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] }
+      return { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [], variant: "" }
     case "section":
-      return { heading: "", content: "", level: 1 }
+      return { heading: "", content: "", variant: "", alignment: "left", level: 1 }
     case "code":
-      return { language: "python", code: "", caption: "" }
+      return { language: "python", code: "", caption: "", variant: "" }
     case "image":
-      return { file: null, preview: "", caption: "", width: "100%" }
+      return { file: null, preview: "", caption: "", width: "100%", alignment: "center", borderRadius: 0 }
     case "problem":
-      return { number: 1, question: "", solution: "" }
+      return { number: 1, question: "", solution: "", variant: "" }
     case "table":
-      return { caption: "", headers: [""], rows: [[""]], showHeader: true }
+      return { caption: "", headers: [""], rows: [[""]], showHeader: true, variant: "" }
     case "toc":
       return { title: "Table of Contents" }
     case "appendix":
       return { title: "", content: "" }
     case "hr":
-      return {}
+      return { variant: "" }
     case "pagebreak":
       return {}
     case "math":
       return { equation: "", isBlock: true, caption: "" }
     case "barchart":
-      return { title: "", labels: ["A", "B", "C"], datasets: [{ label: "Dataset", data: [1, 2, 3] }], caption: "", colors: ["#3B82F6", "#EF4444", "#22C55E"], barBorderRadius: 1, showValues: false }
+      return { title: "", labels: ["A", "B", "C"], datasets: [{ label: "Dataset", data: [1, 2, 3] }], caption: "", colors: ["#3B82F6", "#EF4444", "#22C55E"], alignment: "center", barBorderRadius: 1, showValues: false }
     case "group":
       return { title: "New Group", blocks: [] }
     default:
@@ -401,9 +402,11 @@ const BlockDataSchema: z.ZodType<any> = z.lazy(() => z.object({
   date: z.string().default(""),
   college: z.string().default(""),
   registrationNumber: z.string().default(""),
+  variant: z.string().default(""),
   lines: z.array(z.object({ label: z.string(), value: z.string() })).default([]),
   heading: z.string().default(""),
   content: z.string().default(""),
+  alignment: z.enum(["left", "center", "right"]).default("center"),
   level: z.number().int().min(1).max(6).default(1),
   language: z.string().default("python"),
   code: z.string().default(""),
@@ -420,8 +423,8 @@ const BlockDataSchema: z.ZodType<any> = z.lazy(() => z.object({
   labels: z.array(z.string()).default([]),
   datasets: z.array(z.object({ label: z.string(), data: z.array(z.number()) })).default([]),
   colors: z.array(z.string()).default([]),
-  alignment: z.enum(["left", "center", "right"]).default("center"),
   barBorderRadius: z.number().default(0),
+  borderRadius: z.number().min(0).max(50).default(0),
   showValues: z.boolean().default(false),
   blocks: z.array(z.object({ type: BlockTypeEnum, data: z.lazy(() => BlockDataSchema) })).default([]),
 }))
@@ -466,18 +469,18 @@ const BLOCK_TYPES = ["cover", "section", "code", "image", "problem", "table", "t
   "barchart", "group"] as const
 
 const blockSchemas = [
-  { type: "cover", props: { title: { type: "string" }, author: { type: "string" }, subject: { type: "string" }, date: { type: "string" }, college: { type: "string" }, registrationNumber: { type: "string" }, lines: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"] } } } },
-  { type: "section", props: { heading: { type: "string" }, content: { type: "string" }, level: { type: "number", enum: [1, 2, 3, 4, 5, 6] } } },
-  { type: "code", props: { language: { type: "string" }, code: { type: "string" }, caption: { type: "string" } } },
-  { type: "image", props: { caption: { type: "string" }, width: { type: "string" } } },
-  { type: "problem", props: { number: { type: "number" }, question: { type: "string" }, solution: { type: "string" } } },
-  { type: "table", props: { caption: { type: "string" }, headers: { type: "array", items: { type: "string" } }, rows: { type: "array", items: { type: "array", items: { type: "string" } } }, showHeader: { type: "boolean" } } },
+  { type: "cover", props: { title: { type: "string" }, author: { type: "string" }, subject: { type: "string" }, date: { type: "string" }, college: { type: "string" }, registrationNumber: { type: "string" }, variant: { type: "string" }, lines: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"] } } } },
+  { type: "section", props: { heading: { type: "string" }, content: { type: "string" }, variant: { type: "string" }, alignment: { type: "string", enum: ["left", "center", "right"] }, level: { type: "number", minimum: 1, maximum: 6 } } },
+  { type: "code", props: { language: { type: "string" }, code: { type: "string" }, caption: { type: "string" }, variant: { type: "string" } } },
+  { type: "image", props: { caption: { type: "string" }, width: { type: "string" }, alignment: { type: "string", enum: ["left", "center", "right"] }, borderRadius: { type: "number", minimum: 0, maximum: 50 } } },
+  { type: "problem", props: { number: { type: "number" }, question: { type: "string" }, solution: { type: "string" }, variant: { type: "string" } } },
+  { type: "table", props: { caption: { type: "string" }, headers: { type: "array", items: { type: "string" } }, rows: { type: "array", items: { type: "array", items: { type: "string" } } }, showHeader: { type: "boolean" }, variant: { type: "string" } } },
   { type: "toc", props: { title: { type: "string" } } },
   { type: "appendix", props: { title: { type: "string" }, content: { type: "string" } } },
-  { type: "hr", props: {} },
+  { type: "hr", props: { variant: { type: "string" } } },
   { type: "pagebreak", props: {} },
   { type: "math", props: { equation: { type: "string" }, isBlock: { type: "boolean" }, caption: { type: "string" } } },
-  { type: "barchart", props: { title: { type: "string" }, labels: { type: "array", items: { type: "string" } }, datasets: { type: "array", items: { type: "object", properties: { label: { type: "string" }, data: { type: "array", items: { type: "number" } } }, required: ["label", "data"] } }, caption: { type: "string" }, colors: { type: "array", items: { type: "string" } }, showValues: { type: "boolean" } } }
+  { type: "barchart", props: { title: { type: "string" }, labels: { type: "array", items: { type: "string" } }, datasets: { type: "array", items: { type: "object", properties: { label: { type: "string" }, data: { type: "array", items: { type: "number" } } }, required: ["label", "data"] } }, caption: { type: "string" }, colors: { type: "array", items: { type: "string" } }, alignment: { type: "string", enum: ["left", "center", "right"] }, barBorderRadius: { type: "number" }, showValues: { type: "boolean" } } }
 ];
 
 const typedBlockAnyOf = blockSchemas.map(b => ({
