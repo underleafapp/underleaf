@@ -268,7 +268,7 @@ function getDefaultData(type: string): Record<string, unknown> {
     case "problem":
       return { number: 1, question: "", solution: "", variant: "" }
     case "table":
-      return { caption: "", headers: [""], rows: [[""]], showHeader: true, variant: "" }
+      return { caption: "", headers: ["", "", ""], rows: [["", "", ""], ["", "", ""], ["", "", ""]], showHeader: true, variant: "" }
     case "toc":
       return { title: "Table of Contents" }
     case "appendix":

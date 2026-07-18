@@ -113,7 +113,7 @@ function getDefaultData(type: BlockType): Block["data"] {
     case "problem":
       return { number: 1, question: "", solution: "" }
     case "table":
-      return { caption: "", headers: [""], rows: [[""]], showHeader: true }
+      return { caption: "", headers: ["", "", ""], rows: [["", "", ""], ["", "", ""], ["", "", ""]], showHeader: true }
     case "toc":
       return { title: "Table of Contents" }
     case "appendix":
