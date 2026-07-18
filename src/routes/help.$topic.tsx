@@ -72,7 +72,7 @@ const guideContent: Record<string, { title: string; sections: { heading: string;
         heading: "What is talex?",
         content: [
           { type: "p", text: "talex is a document editor that turns assignments and reports into beautiful PDFs. You compose documents as blocks (cover page, sections, code, images, math, charts, and more), arrange them with drag-and-drop, and compile to PDF using the Typst typesetting engine — entirely in your browser." },
-          { type: "badges", items: ["No account needed", "100% offline", "No server uploads", "Free"] },
+          { type: "badges", items: ["No account needed", "No server uploads", "Free", "Offline editing"] },
         ],
       },
       {
@@ -182,9 +182,9 @@ const guideContent: Record<string, { title: string; sections: { heading: string;
       {
         heading: "Privacy & Offline Use",
         content: [
-          { type: "p", text: "Your documents are stored in your browser's IndexedDB — no cloud sync, no automatic uploads. PDF compilation runs entirely in-browser via WebAssembly. You can work completely offline for all editing and PDF generation." },
+          { type: "p", text: "Your documents are stored in your browser's IndexedDB — no cloud sync, no automatic uploads. PDF compilation runs entirely in-browser via WebAssembly. After the initial page load, you can edit documents offline. PDF compilation requires the Typst compiler to have been loaded at least once while online, and a stable internet connection on first load in a new session." },
           { type: "p", text: "The optional AI Assistant (Sparkles icon) sends your current document blocks and chat message to a Cloudflare function, which forwards it to Groq (Llama) or Google Gemini to generate a response. Chat sessions are stored in Cloudflare KV so you can resume conversations. This feature is entirely optional — you can use every other part of talex without ever opening it." },
-          { type: "badges", items: ["Local document storage", "No tracking", "Optional AI (opt-in)", "Offline capable"] },
+          { type: "badges", items: ["Local document storage", "No tracking", "Optional AI (opt-in)", "Offline editing"] },
         ],
       },
     ],
