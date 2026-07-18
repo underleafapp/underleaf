@@ -19,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, PanelRight, PanelLeft, Trash2, X, Ellipsis, History, Play, Download, Loader2, Sparkles } from "lucide-react"
+import { Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, PanelRight, PanelLeft, Trash2, X, Ellipsis, History, Play, Download, Loader2, Sparkles, Plus, Book } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -852,14 +852,15 @@ function NewAssignment() {
                 <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
                   <ChevronDown className="size-4 text-muted-foreground" />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-auto max-w-[360px]">
+                 <DropdownMenuContent align="start" className="w-auto max-w-[360px]">
                   {recentDrafts.map((d) => (
                     <DropdownMenuItem key={d.id} onClick={() => switchDraft(d.id)}>
-                      <span className="truncate">{d.title}</span>
+                      <span className="truncate max-w-[240px]">{d.title}</span>
                     </DropdownMenuItem>
                   ))}
                   {recentDrafts.length > 0 && <DropdownMenuSeparator />}
                   <DropdownMenuItem onClick={() => createNewDraft()}>
+                    <Plus className="size-4" />
                     New draft
                   </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -917,24 +918,43 @@ function NewAssignment() {
           </div>
 
           <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
-              <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
-                {renderBlockList(blocks)}
-              </SortableContext>
-              <DragOverlay>
-                {activeId ? (
-                  <DragOverlayContent blockId={activeId} blocks={blocks} />
-                ) : null}
-              </DragOverlay>
-            </DndContext>
+            {blocks.length === 0 ? (
+              <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
+                <Book className="size-10 opacity-40" />
+                <p className="text-sm">No blocks yet</p>
+                <p className="text-xs max-w-48">Add a cover page, section, or any block to get started</p>
+                <div className="grid grid-cols-3 gap-2 mt-1">
+                  {(["cover", "section", "code", "image", "problem", "table"] as const).map((type) => {
+                    const Icon = icons[type]
+                    return (
+                      <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
+                        <Icon className="size-3.5" />
+                        {type === "cover" ? "Cover" : type.charAt(0).toUpperCase() + type.slice(1)}
+                      </Button>
+                    )
+                  })}
+                </div>
+              </div>
+            ) : (
+              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
+                <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
+                  {renderBlockList(blocks)}
+                </SortableContext>
+                <DragOverlay>
+                  {activeId ? (
+                    <DragOverlayContent blockId={activeId} blocks={blocks} />
+                  ) : null}
+                </DragOverlay>
+              </DndContext>
+            )}
           </div>
 
           {showBlockToolbar && (
-            <div className="p-3 border-t flex gap-2 flex-wrap">
-              {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "group"] as const).map((type) => {
+            <div className="p-3 border-t grid grid-cols-3 gap-2">
+              {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "group"] as const).map((type, i, arr) => {
                 const Icon = icons[type]
                 return (
-                  <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
+                  <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)} className={i === arr.length - 1 ? "col-span-full" : ""}>
                     <Icon className="size-3.5" />
                     {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "group" ? "Group" : type.charAt(0).toUpperCase() + type.slice(1)}
                   </Button>
@@ -1351,7 +1371,7 @@ function NewAssignment() {
         {/* Mobile toolbar */}
         <div className="flex md:hidden items-center gap-2 px-3 py-2 border-b shrink-0">
           <Sheet>
-            <SheetTrigger render={<Button variant="outline" size="icon-sm" />}>
+            <SheetTrigger render={<Button variant="outline" size="icon-sm" data-cuelume-press />}>
               <List className="size-4" />
             </SheetTrigger>
             <SheetContent side="left" className="p-0 flex flex-col" showCloseButton={false}>
@@ -1364,11 +1384,12 @@ function NewAssignment() {
                     <DropdownMenuContent align="start" className="w-auto max-w-[360px]">
                       {recentDrafts.map((d) => (
                         <DropdownMenuItem key={d.id} onClick={() => switchDraft(d.id)}>
-                      <span className="truncate">{d.title}</span>
+                      <span className="truncate max-w-[240px]">{d.title}</span>
                         </DropdownMenuItem>
                       ))}
                       {recentDrafts.length > 0 && <DropdownMenuSeparator />}
                       <DropdownMenuItem onClick={() => createNewDraft()}>
+                        <Plus className="size-4" />
                         New draft
                       </DropdownMenuItem>
                     </DropdownMenuContent>
@@ -1430,11 +1451,11 @@ function NewAssignment() {
                 </DndContext>
               </div>
               {showBlockToolbar && (
-                <div className="p-3 border-t flex gap-2 flex-wrap shrink-0">
-                  {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "group"] as const).map((type) => {
+                <div className="p-3 border-t grid grid-cols-3 gap-2 shrink-0">
+                  {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "group"] as const).map((type, i, arr) => {
                     const Icon = icons[type]
                     return (
-                      <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
+                      <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)} className={i === arr.length - 1 ? "col-span-full" : ""}>
                         <Icon className="size-3.5" />
                         {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "group" ? "Group" : type.charAt(0).toUpperCase() + type.slice(1)}
                       </Button>
@@ -1445,11 +1466,11 @@ function NewAssignment() {
             </SheetContent>
           </Sheet>
           <span className="flex-1 truncate text-sm font-medium text-center">{title || "Untitled"}</span>
-          <Button variant="outline" size="icon-sm" onClick={() => setSettingsOpen(true)}>
+          <Button variant="outline" size="icon-sm" onClick={() => setSettingsOpen(true)} data-cuelume-press>
             <Settings2 className="size-4" />
           </Button>
           <Sheet>
-            <SheetTrigger render={<Button variant="outline" size="icon-sm" />}>
+            <SheetTrigger render={<Button variant="outline" size="icon-sm" data-cuelume-press />}>
               <FileText className="size-4" />
             </SheetTrigger>
             <SheetContent side="right" className="p-0 flex flex-col" showCloseButton={false}>
@@ -1485,15 +1506,18 @@ function NewAssignment() {
         {/* Mobile quick actions */}
         <div className="md:hidden flex items-center justify-end gap-1 px-3 py-1.5 border-b overflow-x-auto">
           <ModeToggle />
-          <Button variant="ghost" size="icon-sm" onClick={handleOpenVersionHistory}>
+          <Button variant="ghost" size="icon-sm" onClick={handleOpenVersionHistory} data-cuelume-press>
             <History className="size-4" />
           </Button>
+          <Button variant="ghost" size="icon-sm" onClick={() => setAgentChatOpen((o) => !o)} data-cuelume-press="sparkle">
+            <Sparkles className="size-4" />
+          </Button>
           <div className="w-px h-5 bg-border" />
-          <Button variant="outline" size="sm" onClick={handleCompile} disabled={compile.isPending}>
+          <Button variant="outline" size="sm" onClick={handleCompile} disabled={compile.isPending} data-cuelume-press>
             {compile.isPending ? <Loader2 className="size-4 animate-spin" data-icon="inline-start" /> : <Play className="size-4" data-icon="inline-start" />}
             Compile
           </Button>
-          <Button variant="outline" size="sm" onClick={handleCompileAndDownload} disabled={compile.isPending}>
+          <Button variant="outline" size="sm" onClick={handleCompileAndDownload} disabled={compile.isPending} data-cuelume-press>
             <Download className="size-4" data-icon="inline-start" />
             Download
           </Button>
@@ -1519,8 +1543,21 @@ function NewAssignment() {
               <BlockEditor block={selected} onUpdate={updateBlock} onNameChange={renameBlock} enforceMandatory={pdfOptions.enforceMandatory} syntaxHighlighting={pdfOptions.syntaxHighlighting} />
             </div>
           ) : (
-            <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
-              Select a block to edit
+            <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
+              <Book className="size-10 opacity-40" />
+              <p className="text-sm">Select a block to edit</p>
+              <p className="text-xs max-w-48">Choose a block from the sidebar or add one to get started</p>
+              <div className="grid grid-cols-3 gap-2 mt-1">
+                {(["cover", "section", "code", "image", "problem", "table"] as const).map((type) => {
+                  const Icon = icons[type]
+                  return (
+                    <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
+                      <Icon className="size-3.5" />
+                      {type === "cover" ? "Cover" : type.charAt(0).toUpperCase() + type.slice(1)}
+                    </Button>
+                  )
+                })}
+              </div>
             </div>
           )}
         </div>

@@ -46,6 +46,7 @@
     "chart.js": "^4.5.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "cuelume": "^0.1.2",
     "date-fns": "^4.4.0",
     "geist": "1.7.2",
     "lowlight": "^3.3.0",
