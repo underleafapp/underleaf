@@ -716,17 +716,19 @@ export function AgentChat({
       </div>
 
       {status === "waiting" && currentQuestion ? (
-        <div className="p-3 border-t shrink-0">
+        <div className="p-3 border-t shrink-0 max-md:pb-[env(safe-area-inset-bottom)]">
           <ChatQuestion
             question={currentQuestion}
             onAnswer={sendMessage}
           />
         </div>
       ) : (
-        <ChatInput
-          onSend={sendMessage}
-          placeholder="Paste assignment or ask for edits..."
-        />
+        <div className="max-md:pb-[env(safe-area-inset-bottom)]">
+          <ChatInput
+            onSend={sendMessage}
+            placeholder="Paste assignment or ask for edits..."
+          />
+        </div>
       )}
     </>
   )
@@ -766,6 +768,7 @@ export function AgentChat({
             "border-t md:border md:rounded-xl bg-background shadow-2xl flex flex-col",
             "animate-in slide-in-from-bottom-2 fade-in md:slide-in-from-right-2 md:slide-in-from-bottom-0",
             "duration-200 ease-out",
+            "max-md:pb-[env(safe-area-inset-bottom)]",
           )}
         >
           {chatContent}
