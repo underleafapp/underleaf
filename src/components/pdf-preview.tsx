@@ -37,7 +37,7 @@ export function PdfPreview({ pdfUrl, isCompiling, compileKey, error, onCompile }
     }
   }, [showOverlay, isCompiling])
 
-  if (error) {
+  if (error && !isCompiling) {
     return (
       <div className="flex-1 flex items-center justify-center bg-muted/20 p-6">
         <div className="flex flex-col items-center gap-3 text-destructive text-center">
