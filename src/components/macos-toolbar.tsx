@@ -37,7 +37,7 @@ export function MacosToolbar({
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button variant="ghost" size="icon-sm" onClick={onUndo} disabled={!canUndo}>
+              <Button variant="ghost" size="icon-sm" onClick={onUndo} disabled={!canUndo} data-cuelume-press>
                 <Undo2 className="size-4" />
               </Button>
             }
@@ -47,7 +47,7 @@ export function MacosToolbar({
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button variant="ghost" size="icon-sm" onClick={onRedo} disabled={!canRedo}>
+              <Button variant="ghost" size="icon-sm" onClick={onRedo} disabled={!canRedo} data-cuelume-press>
                 <Redo2 className="size-4" />
               </Button>
             }
@@ -62,7 +62,7 @@ export function MacosToolbar({
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button variant="ghost" size="icon-sm" onClick={onOpenVersionHistory}>
+              <Button variant="ghost" size="icon-sm" onClick={onOpenVersionHistory} data-cuelume-press>
                 <History className="size-4" />
               </Button>
             }
@@ -72,7 +72,7 @@ export function MacosToolbar({
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button variant="ghost" size="icon-sm" onClick={onCompile} disabled={compilePending}>
+              <Button variant="ghost" size="icon-sm" onClick={onCompile} disabled={compilePending} data-cuelume-press>
                 {compilePending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
               </Button>
             }
@@ -82,7 +82,7 @@ export function MacosToolbar({
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button variant="ghost" size="icon-sm" onClick={onDownload} disabled={compilePending}>
+              <Button variant="ghost" size="icon-sm" onClick={onDownload} disabled={compilePending} data-cuelume-press>
                 <Download className="size-4" />
               </Button>
             }

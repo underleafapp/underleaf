@@ -26,28 +26,7 @@ function deepCloneBlocks(blocks: Block[]): Block[] {
 }
 
 function createDefaultBlocks(_templateId: string): Block[] {
-  return [
-    {
-      id: crypto.randomUUID(),
-      type: "cover",
-      data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] },
-    },
-    {
-      id: crypto.randomUUID(),
-      type: "toc",
-      data: { title: "Table of Contents" },
-    },
-    {
-      id: crypto.randomUUID(),
-      type: "pagebreak",
-      data: {},
-    },
-    {
-      id: crypto.randomUUID(),
-      type: "section",
-      data: { heading: "", content: "" },
-    },
-  ]
+  return []
 }
 
 export function useDraft(requestedDraftId?: string) {
@@ -312,7 +291,9 @@ export function useDraft(requestedDraftId?: string) {
     redoStack.current = []
     updateUndoButtons()
     const newDraftId = crypto.randomUUID()
-    const newTitle = "Untitled Assignment"
+    const storage = getStorage()
+    const existing = await storage.list()
+    const newTitle = `Assignment ${existing.length + 1}`
     const defaultBlocks = createDefaultBlocks(tid)
     const newSelectedId = defaultBlocks[0]?.id ?? null
 
@@ -324,7 +305,6 @@ export function useDraft(requestedDraftId?: string) {
     setPdfOptions(defaultPdfOptions)
     setAgentSessionId(null)
     
-    const storage = getStorage()
     await storage.save(newDraftId, newTitle, defaultPdfOptions, defaultBlocks, newSelectedId, tid, undefined)
 
     if (!isTauriEnv()) {

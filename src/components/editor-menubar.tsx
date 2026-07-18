@@ -202,7 +202,7 @@ function ToolbarButton({
       ) : (
         <Tooltip>
           <TooltipTrigger>
-            <Button variant="ghost" size="icon-sm" onClick={onClick} disabled={disabled} className={isActive ? "bg-accent" : undefined}>
+            <Button variant="ghost" size="icon-sm" onClick={onClick} disabled={disabled} className={isActive ? "bg-accent" : undefined} data-cuelume-press>
               {icon}
             </Button>
           </TooltipTrigger>
@@ -343,7 +343,7 @@ export function EditorMenubar({
   return (
     <Menubar className="rounded-none border-x-0 border-t-0 px-2 hidden md:flex">
       <MenubarMenu>
-        <MenubarTrigger>File</MenubarTrigger>
+        <MenubarTrigger data-cuelume-hover="tick">File</MenubarTrigger>
         <MenubarContent>
           <MenubarItem onClick={onNewDraft}>
             <Plus className="size-4" />
@@ -384,7 +384,7 @@ export function EditorMenubar({
       </MenubarMenu>
 
       <MenubarMenu>
-        <MenubarTrigger>Edit</MenubarTrigger>
+        <MenubarTrigger data-cuelume-hover="tick">Edit</MenubarTrigger>
         <MenubarContent>
           <MenubarItem onClick={onUndo} disabled={!canUndo}>
             <Undo2 className="size-4" />
@@ -405,7 +405,7 @@ export function EditorMenubar({
       </MenubarMenu>
 
       <MenubarMenu>
-        <MenubarTrigger>View</MenubarTrigger>
+        <MenubarTrigger data-cuelume-hover="tick">View</MenubarTrigger>
         <MenubarContent>
           <MenubarGroup>
             <MenubarRadioGroup value={theme} onValueChange={(v) => setTheme(v as "light" | "dark" | "system")}>
@@ -487,7 +487,7 @@ export function EditorMenubar({
       </MenubarMenu>
 
       <MenubarMenu>
-        <MenubarTrigger>Document</MenubarTrigger>
+        <MenubarTrigger data-cuelume-hover="tick">Document</MenubarTrigger>
         <MenubarContent>
           <MenubarCheckboxItem checked={pageNumbers} onCheckedChange={onPageNumbersChange}>
             Page Numbers
@@ -505,7 +505,7 @@ export function EditorMenubar({
       </MenubarMenu>
 
       <MenubarMenu>
-        <MenubarTrigger>Insert</MenubarTrigger>
+        <MenubarTrigger data-cuelume-hover="tick">Insert</MenubarTrigger>
         <MenubarContent>
           <MenubarGroup>
             {structureBlocks.map((b) => {
@@ -539,7 +539,7 @@ export function EditorMenubar({
       </MenubarMenu>
 
       <MenubarMenu>
-        <MenubarTrigger>Help</MenubarTrigger>
+        <MenubarTrigger data-cuelume-hover="tick">Help</MenubarTrigger>
         <MenubarContent>
           <MenubarItem onClick={() => window.open("/help", "_self")}>
             <ExternalLink className="size-4" />

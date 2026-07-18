@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { useState, useEffect, useCallback } from "react"
 import { loadDraftMetas, deleteDraft, type DraftMeta } from "@/lib/draft-storage"
 import { toast } from "sonner"
-import { ArrowRight, ArrowUpRight, GripVertical } from "lucide-react"
+import { ArrowRight, ArrowUpRight, GripVertical, Plus } from "lucide-react"
 import { isTauri } from "@/lib/is-tauri"
 import { Button } from "@/components/ui/button"
 import {
@@ -351,16 +351,16 @@ function Home() {
             </div>
           </div>
         </div>
-        {drafts.length > 0 && (
-          <div className="w-full max-w-lg mx-auto mt-12 md:mt-20">
-            <div className="relative mb-6">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t" />
-              </div>
-              <div className="relative flex justify-center">
-                <span className="bg-background px-4 text-xs text-foreground/60 tracking-widest uppercase font-pixel">Recent drafts</span>
-              </div>
+        <div className="w-full max-w-lg mx-auto mt-12 md:mt-20">
+          <div className="relative mb-6">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t" />
             </div>
+            <div className="relative flex justify-center">
+              <span className="bg-background px-4 text-xs text-foreground/60 tracking-widest uppercase font-pixel">Recent drafts</span>
+            </div>
+          </div>
+          {drafts.length > 0 ? (
             <div className="space-y-2">
               {drafts.slice(0, 5).map((d) => (
                 <Link
@@ -384,8 +384,19 @@ function Home() {
                 </Link>
               ))}
             </div>
-          </div>
-        )}
+          ) : (
+            <div className="flex flex-col items-center gap-3 py-8 text-center">
+              <p className="text-sm text-muted-foreground">No drafts yet</p>
+              <p className="text-xs text-muted-foreground/60 max-w-56">Create your first document and start building with blocks</p>
+              <Link to="/new" search={{ draft: undefined }}>
+                <Button variant="outline" size="sm">
+                  <Plus className="size-4" data-icon="inline-start" />
+                  New draft
+                </Button>
+              </Link>
+            </div>
+          )}
+        </div>
       </main>
 
       <footer className="relative z-10 w-full max-w-5xl px-6 py-8 mx-auto border-t">
