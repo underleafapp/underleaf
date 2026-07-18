@@ -852,10 +852,10 @@ function NewAssignment() {
                 <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
                   <ChevronDown className="size-4 text-muted-foreground" />
                 </DropdownMenuTrigger>
-                 <DropdownMenuContent align="start" className="w-auto max-w-[360px]">
+                 <DropdownMenuContent align="start" className="w-56">
                   {recentDrafts.map((d) => (
-                    <DropdownMenuItem key={d.id} onClick={() => switchDraft(d.id)}>
-                      <span className="truncate max-w-[240px]">{d.title}</span>
+                    <DropdownMenuItem key={d.id} onClick={() => switchDraft(d.id)} className="min-w-0">
+                      <span className="truncate">{d.title}</span>
                     </DropdownMenuItem>
                   ))}
                   {recentDrafts.length > 0 && <DropdownMenuSeparator />}
@@ -1381,10 +1381,10 @@ function NewAssignment() {
                     <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
                       <ChevronDown className="size-4 text-muted-foreground" />
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" className="w-auto max-w-[360px]">
+                    <DropdownMenuContent align="start" className="w-56">
                       {recentDrafts.map((d) => (
-                        <DropdownMenuItem key={d.id} onClick={() => switchDraft(d.id)}>
-                      <span className="truncate max-w-[240px]">{d.title}</span>
+                        <DropdownMenuItem key={d.id} onClick={() => switchDraft(d.id)} className="min-w-0">
+                      <span className="truncate">{d.title}</span>
                         </DropdownMenuItem>
                       ))}
                       {recentDrafts.length > 0 && <DropdownMenuSeparator />}
@@ -1439,16 +1439,35 @@ function NewAssignment() {
                 )}
               </div>
               <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
-                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
-                  <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
-                    {renderBlockList(blocks)}
-                  </SortableContext>
-                  <DragOverlay>
-                    {activeId ? (
-                      <DragOverlayContent blockId={activeId} blocks={blocks} />
-                    ) : null}
-                  </DragOverlay>
-                </DndContext>
+                {blocks.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4 py-8">
+                    <Book className="size-10 opacity-40" />
+                    <p className="text-sm">No blocks yet</p>
+                    <p className="text-xs max-w-48">Add a cover page, section, or any block to get started</p>
+                    <div className="grid grid-cols-3 gap-2 mt-1">
+                      {(["cover", "section", "code", "image", "problem", "table"] as const).map((type) => {
+                        const Icon = icons[type]
+                        return (
+                          <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
+                            <Icon className="size-3.5" />
+                            {type === "cover" ? "Cover" : type.charAt(0).toUpperCase() + type.slice(1)}
+                          </Button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
+                    <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
+                      {renderBlockList(blocks)}
+                    </SortableContext>
+                    <DragOverlay>
+                      {activeId ? (
+                        <DragOverlayContent blockId={activeId} blocks={blocks} />
+                      ) : null}
+                    </DragOverlay>
+                  </DndContext>
+                )}
               </div>
               {showBlockToolbar && (
                 <div className="p-3 border-t grid grid-cols-3 gap-2 shrink-0">
