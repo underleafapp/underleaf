@@ -61,21 +61,18 @@ const TESTIMONIALS = [
     authorAvatar: "https://api.dicebear.com/10.x/dylan/svg?seed=Tanmay%20Aaglave",
     authorName: "Tanmay Aaglave",
     authorTagline: "My Friend",
-    url: "https://github.com/tanmay-aaglave",
     quote: "No more formatting hell. Doing college assignments actually feels clean now.",
   },
   {
     authorAvatar: "https://api.dicebear.com/10.x/dylan/svg?seed=Dhruv%20Jain",
     authorName: "Dhruv Jain",
     authorTagline: "My Roommate",
-    url: "https://github.com/dhruv-jain",
     quote: "Fuck MS Word. talex is just so much better and more intuitive.",
   },
   {
     authorAvatar: "https://api.dicebear.com/10.x/dylan/svg?seed=Piyush%20Aggarwal",
     authorName: "Piyush Aggarwal",
     authorTagline: "My Friend",
-    url: "https://github.com/piyush-aggarwal",
     quote: "How the hell is this so smooth? The PDF compiles literally instantly.",
   },
 ]
@@ -114,15 +111,17 @@ function DraggableBlock({ id, label }: { id: string; label: string }) {
 
 function SvgDoc() {
   return (
-    <svg viewBox="0 0 96 96" fill="none" className="w-24 h-24 sm:w-32 sm:h-32 text-foreground/80">
-      <rect x="8" y="6" width="72" height="68" rx="5" stroke="currentColor" strokeWidth="1" className="text-border" fill="url(#d1)" />
-      <rect x="4" y="2" width="72" height="68" rx="5" stroke="currentColor" strokeWidth="1" className="text-border" fill="url(#d2)" />
-      <rect y="0" width="72" height="68" rx="5" stroke="currentColor" strokeWidth="1" className="text-border fill-foreground/8" />
-      <rect x="14" y="14" width="44" height="4" rx="2" className="fill-foreground/60" />
-      <rect x="14" y="24" width="32" height="3" rx="1.5" className="fill-foreground/35" />
-      <rect x="14" y="32" width="44" height="3" rx="1.5" className="fill-foreground/35" />
-      <rect x="14" y="40" width="22" height="16" rx="2" className="fill-foreground/15" />
-      <rect x="14" y="60" width="28" height="3" rx="1.5" className="fill-foreground/35" />
+    <svg viewBox="0 0 96 96" fill="none" className="w-48 h-48 sm:w-32 sm:h-32 text-foreground/80">
+      <rect x="8" y="6" width="72" height="68" rx="6" stroke="currentColor" strokeWidth="1.5" className="text-border" fill="url(#d1)" />
+      <rect x="4" y="2" width="72" height="68" rx="6" stroke="currentColor" strokeWidth="1.5" className="text-border" fill="url(#d2)" />
+      <rect y="0" width="72" height="68" rx="6" stroke="currentColor" strokeWidth="1.5" className="text-border fill-foreground/8" />
+      <rect x="14" y="14" width="44" height="5" rx="2" className="fill-foreground/60" />
+      <rect x="14" y="25" width="32" height="3" rx="1.5" className="fill-foreground/35" />
+      <rect x="14" y="33" width="44" height="3" rx="1.5" className="fill-foreground/35" />
+      <rect x="14" y="41" width="22" height="18" rx="3" className="fill-foreground/12 stroke-foreground/20" stroke="currentColor" strokeWidth="0.5" />
+      <rect x="14" y="63" width="28" height="3" rx="1.5" className="fill-foreground/35" />
+      <circle cx="74" cy="10" r="4" className="fill-primary/20 stroke-primary/40" strokeWidth="1.5" />
+      <path d="M72 10h4M74 8v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="text-primary/60" />
       <defs>
         <linearGradient id="d2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity="0.08" /><stop offset="100%" stopColor="currentColor" stopOpacity="0.15" /></linearGradient>
         <linearGradient id="d1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity="0.15" /><stop offset="100%" stopColor="currentColor" stopOpacity="0.25" /></linearGradient>
@@ -133,31 +132,31 @@ function SvgDoc() {
 
 function SvgArrange() {
   return (
-    <svg viewBox="0 0 96 96" fill="none" className="w-24 h-24 sm:w-32 sm:h-32 text-foreground/80">
-      <rect x="8" y="6" width="40" height="5" rx="2.5" className="fill-foreground/55" />
-      <rect x="8" y="18" width="28" height="3" rx="1.5" className="fill-foreground/35" />
-      <rect x="8" y="28" width="40" height="18" rx="3" className="fill-foreground/20" />
-      <rect x="8" y="52" width="18" height="3" rx="1.5" className="fill-foreground/35" />
-      <path d="M60 36l5-5 5 5M62 36V24" stroke="currentColor" strokeWidth="1" className="text-foreground/45" strokeLinecap="round" />
-      <circle cx="60" cy="24" r="2" className="fill-foreground/45" />
-      <path d="M44 64l-6-6-6 6M38 64V76" stroke="currentColor" strokeWidth="1" className="text-foreground/45" strokeLinecap="round" />
-      <circle cx="38" cy="76" r="2" className="fill-foreground/45" />
-      <circle cx="62" cy="24" r="2" className="fill-foreground/45" />
+    <svg viewBox="0 0 96 96" fill="none" className="w-48 h-48 sm:w-32 sm:h-32 text-foreground/80">
+      <rect x="8" y="6" width="44" height="6" rx="3" className="fill-foreground/55" />
+      <rect x="8" y="18" width="30" height="4" rx="2" className="fill-foreground/35" />
+      <rect x="8" y="28" width="44" height="20" rx="4" className="fill-foreground/15 stroke-foreground/20" stroke="currentColor" strokeWidth="0.5" />
+      <rect x="8" y="54" width="20" height="4" rx="2" className="fill-foreground/35" />
+      <path d="M64 18l6-6 6 6M70 18V46" stroke="currentColor" strokeWidth="1.5" className="text-foreground/40" strokeLinecap="round" />
+      <circle cx="70" cy="48" r="3" className="fill-foreground/40" />
+      <path d="M46 76l-6 6-6-6M40 76V52" stroke="currentColor" strokeWidth="1.5" className="text-foreground/40" strokeLinecap="round" />
+      <circle cx="40" cy="50" r="3" className="fill-foreground/40" />
+
     </svg>
   )
 }
 
 function SvgPdf() {
   return (
-    <svg viewBox="0 0 96 96" fill="none" className="w-24 h-24 sm:w-32 sm:h-32 text-foreground/80">
-      <rect x="6" y="4" width="64" height="52" rx="5" stroke="currentColor" strokeWidth="1" className="text-border" fill="url(#pdf)" />
-      <rect x="16" y="16" width="18" height="3" rx="1.5" className="fill-foreground/55" />
-      <rect x="16" y="24" width="36" height="3" rx="1.5" className="fill-foreground/30" />
-      <rect x="16" y="32" width="28" height="3" rx="1.5" className="fill-foreground/30" />
-      <rect x="16" y="40" width="12" height="3" rx="1.5" className="fill-foreground/30" />
-      <rect x="26" y="64" width="28" height="5" rx="2.5" className="fill-foreground" />
-      <path d="M40 69v4a3 3 0 01-3 3h-8a3 3 0 01-3-3v-4" strokeWidth="1" stroke="currentColor" className="text-background" fill="none" />
-      <path d="M40 69l-7-7-7 7" strokeWidth="1" stroke="currentColor" className="text-background" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 96 96" fill="none" className="w-48 h-48 sm:w-32 sm:h-32 text-foreground/80">
+      <rect x="8" y="4" width="64" height="54" rx="6" stroke="currentColor" strokeWidth="1.5" className="text-border" fill="url(#pdf)" />
+      <rect x="18" y="16" width="20" height="4" rx="2" className="fill-foreground/55" />
+      <rect x="18" y="25" width="40" height="3" rx="1.5" className="fill-foreground/30" />
+      <rect x="18" y="33" width="30" height="3" rx="1.5" className="fill-foreground/30" />
+      <rect x="18" y="41" width="14" height="3" rx="1.5" className="fill-foreground/30" />
+
+      <rect x="66" y="4" width="20" height="12" rx="3" className="fill-primary/15 stroke-primary/40" strokeWidth="1.5" />
+      <text x="70" y="13" fontSize="7" fontWeight="700" fill="currentColor" className="text-primary/60" fontFamily="system-ui">PDF</text>
       <defs>
         <linearGradient id="pdf" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity="0.04" /><stop offset="100%" stopColor="currentColor" stopOpacity="0.1" /></linearGradient>
       </defs>
@@ -495,15 +494,10 @@ function Home() {
               <MarqueeContent>
                 {TESTIMONIALS.map((item) => (
                   <MarqueeItem
-                    key={item.url}
+                    key={item.authorName}
                     className="mx-0 h-full w-xs border-r border-border/40"
                   >
-                    <a
-                      className="block h-full transition-[background-color] ease-out hover:bg-accent/25"
-                      href={item.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
+                    <div className="flex h-full flex-col">
                       <Testimonial>
                         <TestimonialQuote className="font-sans">
                           <p className="text-sm leading-relaxed">{item.quote}</p>
@@ -524,7 +518,7 @@ function Home() {
                           </TestimonialAuthorTagline>
                         </TestimonialAuthor>
                       </Testimonial>
-                    </a>
+                    </div>
                   </MarqueeItem>
                 ))}
               </MarqueeContent>

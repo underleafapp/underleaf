@@ -204,6 +204,19 @@ function NewAssignment() {
     }
   }, [pdfOptions.showAgentTab, centerTab])
 
+  useEffect(() => {
+    if (!isLoaded) return
+    const stored = localStorage.getItem(`talex:centerTab:${draftId}`) as "editor" | "agent" | null
+    if (stored) {
+      setCenterTab(stored)
+    }
+  }, [isLoaded, draftId])
+
+  useEffect(() => {
+    if (!isLoaded) return
+    localStorage.setItem(`talex:centerTab:${draftId}`, centerTab)
+  }, [centerTab, draftId, isLoaded])
+
   const currentSourceCode = getTypstSource(title, blocks, pdfOptions)
 
   const compile = useCompile()
@@ -849,16 +862,29 @@ function NewAssignment() {
     })
   }
 
+  useEffect(() => {
+    document.body.style.overflow = "hidden"
+    document.body.style.position = "fixed"
+    document.body.style.width = "100%"
+    document.body.style.height = "100%"
+    return () => {
+      document.body.style.overflow = ""
+      document.body.style.position = ""
+      document.body.style.width = ""
+      document.body.style.height = ""
+    }
+  }, [])
+
   if (!isLoaded) {
     return (
-      <div className="flex h-screen items-center justify-center">
+      <div className="flex h-dvh items-center justify-center">
         <p className="text-sm text-muted-foreground">Loading...</p>
       </div>
     )
   }
 
   return (
-    <div className={cn("flex flex-col h-screen overflow-hidden", isTauriEnv() && "pt-0")}>
+    <div className={cn("flex flex-col h-dvh overflow-hidden overscroll-none", isTauriEnv() && "pt-0")}>
       {!isTauriEnv() && (
         <EditorMenubar
           recentDrafts={recentDrafts}
@@ -1576,7 +1602,7 @@ function NewAssignment() {
                 )}
               </div>
               {showBlockToolbar && (
-                <div className="p-3 border-t grid grid-cols-3 gap-2 shrink-0">
+                <div className="px-3 pt-3 pb-4 border-t grid grid-cols-3 gap-2 shrink-0">
                   {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "group"] as const).map((type, i, arr) => {
                     const Icon = icons[type]
                     return (
@@ -1653,8 +1679,8 @@ function NewAssignment() {
             Compile
           </Button>
           <Button variant="outline" size="sm" onClick={handleCompileAndDownload} disabled={compile.isPending} data-cuelume-press>
-            <Download className="size-4" data-icon="inline-start" />
-            Download
+            <Download className="size-4" />
+            <span className="hidden md:inline">Download</span>
           </Button>
           </div>
         </div>
@@ -1722,7 +1748,7 @@ function NewAssignment() {
               </Button>
             </div>
           )}
-          <TabsContent value="editor" className="flex-1 flex flex-col min-h-0 outline-none overflow-y-auto p-4 md:p-6">
+          <TabsContent value="editor" className="flex-1 flex flex-col min-h-0 outline-none overflow-y-auto p-4 md:p-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom)+48px)]">
             {selected ? (
               <div>
                 {selected.type === "group" && (
