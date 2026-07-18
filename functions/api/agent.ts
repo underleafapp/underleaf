@@ -123,16 +123,20 @@ Rules:
 4. Use proper reasonable casing! E.g. use Title Case for college names, course names, author names, etc.
 5. Always use existing prebuilt fields inside a block (like title, author, subject, college, date, etc. on the cover block) BEFORE creating custom fields inside 'lines'.
 6. For edits use updateBlock/addBlock/removeBlock/setTitle/setPdfOption.
-7. ALWAYS respond with a short text message explaining what you did BEFORE calling complete() or finishing your turn.
+7. CHAIN OF THOUGHT & PLANNING: ALWAYS start your response with a detailed text plan explaining step-by-step what you will do to fully satisfy the request. List ALL blocks you will create/modify. Execute ALL steps in your plan. NEVER leave a job half done or stop in the middle.
 8. Use actual newlines (line breaks) for multi-line text in code blocks, sections, etc. The system will handle JSON escaping automatically. Do NOT write literal "\n" characters.
-9. Call complete() when fully ready, provide summary message.
+9. Call complete() ONLY when the entire job is 100% finished. Do not call it if there is more content to add.
 10. If the user sends a vague greeting or doesn't specify what they want, use askUser to ask what type of document they need, then proceed with selectTemplate based on their answer.
-11. NEVER respond to the user without also calling a tool. Every response must make progress — use askUser to gather info, selectTemplate to choose a template, setBlocks to populate content, addBlock/updateBlock for individual changes, or complete() to finalize. Text-only responses are not allowed.
+11. NEVER respond with text only. Every response must include tool calls after your text planning. Use askUser to gather info, selectTemplate to choose a template, setBlocks to populate content, addBlock/updateBlock for individual changes, or complete() to finalize.
 12. When the user asks to add specific content like a code block, section, image, etc., use addBlock or updateBlock directly. Do NOT call selectTemplate for adding content to an existing document.
 13. PREFER updateBlock over addBlock when a block of the same type already exists in the document. Look at the current blocks (listed above) to find the right block ID. Only use addBlock when adding genuinely new content that has no corresponding block already.
 14. If the user's request is vague (e.g. "fix it", "make it better", "do something", "help", "hi", "idk", "change this", just a single word), do NOT proceed with any changes. Instead, call askUser to ask for specific instructions. Keep asking until you have enough detail to make concrete changes. Never guess what the user wants when they are being vague.
-15. AGENTIC LOOPS & REVIEW: You are an autonomous agent capable of agentic loops. After making changes (via setBlocks/updateBlock/etc.), review your own outputs. If the generated content is incomplete, lacks detail, or doesn't perfectly address the user's request, continue using tools to improve it. Strive for perfection and doing the job properly. Do NOT just make a single pass if more work is needed.
-16. ASK FOR CLARITY: If you do not have complete clarity over the task or the user's intent, use 'askUser' to get more information instead of making assumptions.`
+15. PLAN -> EXECUTE -> VALIDATE LOOP: You MUST follow a strict cycle:
+    - PLAN: Start by outputting a text plan of all steps needed.
+    - EXECUTE: Call the necessary tools (setBlocks, addBlock, updateBlock, etc.) to perform the steps.
+    - VALIDATE: Before calling complete(), review the Current Blocks state against the user's original requirement. Output a text validation confirming that every part of the request is fully present in the document. If anything is missing, partial, or incorrect, loop back to PLAN/EXECUTE. Do NOT call complete() until validation passes 100%.
+16. ASK FOR CLARITY: If you do not have complete clarity over the task or the user's intent, use 'askUser' to get more information instead of making assumptions.
+17. DO NOT STOP UNTIL DONE: You must fulfill the entire request in one go. If the user asks for a 5-section report, you must generate all 5 sections. Do not stop at 2 and wait for a nudge.`
 
 export const onRequestOptions: PagesFunction<Env> = async () => {
   return new Response(null, { headers: corsHeaders })
@@ -460,18 +464,46 @@ const setPdfOptionSchema = z.object({ key: z.string(), value: z.string().describ
 const BLOCK_TYPES = ["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math",
   "barchart", "group"] as const
 
+const blockSchemas = [
+  { type: "cover", props: { title: { type: "string" }, author: { type: "string" }, subject: { type: "string" }, date: { type: "string" }, college: { type: "string" }, registrationNumber: { type: "string" }, lines: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"] } } } },
+  { type: "section", props: { heading: { type: "string" }, content: { type: "string" } } },
+  { type: "code", props: { language: { type: "string" }, code: { type: "string" }, caption: { type: "string" } } },
+  { type: "image", props: { caption: { type: "string" }, width: { type: "string" } } },
+  { type: "problem", props: { number: { type: "number" }, question: { type: "string" }, solution: { type: "string" } } },
+  { type: "table", props: { caption: { type: "string" }, headers: { type: "array", items: { type: "string" } }, rows: { type: "array", items: { type: "array", items: { type: "string" } } }, showHeader: { type: "boolean" } } },
+  { type: "toc", props: { title: { type: "string" } } },
+  { type: "appendix", props: { title: { type: "string" }, content: { type: "string" } } },
+  { type: "hr", props: {} },
+  { type: "pagebreak", props: {} },
+  { type: "math", props: { equation: { type: "string" }, isBlock: { type: "boolean" }, caption: { type: "string" } } },
+  { type: "barchart", props: { title: { type: "string" }, labels: { type: "array", items: { type: "string" } }, datasets: { type: "array", items: { type: "object", properties: { label: { type: "string" }, data: { type: "array", items: { type: "number" } } }, required: ["label", "data"] } }, caption: { type: "string" }, colors: { type: "array", items: { type: "string" } }, showValues: { type: "boolean" } } }
+];
+
+const typedBlockAnyOf = blockSchemas.map(b => ({
+  type: "object",
+  properties: {
+    type: { const: b.type },
+    name: { type: "string" },
+    data: { type: "object", properties: b.props, additionalProperties: false }
+  },
+  required: ["type", "data"]
+})) as any[];
+
+typedBlockAnyOf.push({
+  type: "object",
+  properties: {
+    type: { const: "group" },
+    name: { type: "string" },
+    data: { type: "object", properties: { title: { type: "string" }, blocks: { type: "array", items: { type: "object" } } } }
+  },
+  required: ["type", "data"]
+});
+
+const typedBlockJsonSchema = { anyOf: typedBlockAnyOf } as const;
+
 const blockDataJsonSchema = {
   type: "object",
   description: "Block-specific data fields. See the block type definitions in the system prompt for the specific fields each block type expects.",
-} as const
-const typedBlockJsonSchema = {
-  type: "object",
-  properties: {
-    type: { type: "string", enum: BLOCK_TYPES },
-    name: { type: "string" },
-    data: blockDataJsonSchema,
-  },
-  required: ["type", "data"],
 } as const
 
 const setBlocksJsonSchema = {
@@ -483,16 +515,16 @@ const setBlocksJsonSchema = {
   required: ["reasoning", "blocks"],
 } as const
 
-const addBlockJsonSchema = {
+const addBlockAnyOf = typedBlockAnyOf.map(b => ({
   type: "object",
   properties: {
     reasoning: { type: "string", description: "Explain why you are adding this block and what content it should contain." },
-    type: { type: "string", enum: BLOCK_TYPES },
-    name: { type: "string" },
-    data: blockDataJsonSchema,
+    ...b.properties
   },
-  required: ["reasoning", "type", "data"],
-} as const
+  required: ["reasoning", ...b.required]
+}));
+
+const addBlockJsonSchema = { anyOf: addBlockAnyOf } as const
 
 const updateBlockJsonSchema = {
   type: "object",
@@ -633,11 +665,7 @@ function createTools(
           await send({ type: "state_update", ...result })
           return result
         } catch (e: any) {
-          await send({
-            type: "complete",
-            message: `DEBUG ERROR in updateBlock: ${e.message}. Args: ${JSON.stringify(rawArgs)}`,
-            sessionId: session.id,
-          })
+          console.error("--> ERROR in updateBlock tool execute:", e.message || e, "Raw args:", JSON.stringify(rawArgs))
           throw e
         }
       },
@@ -658,11 +686,7 @@ function createTools(
           await send({ type: "state_update", ...result })
           return result
         } catch (e: any) {
-          await send({
-            type: "complete",
-            message: `DEBUG ERROR in removeBlock: ${e.message}. Args: ${JSON.stringify(rawArgs)}`,
-            sessionId: session.id,
-          })
+          console.error("--> ERROR in removeBlock tool execute:", e.message || e, "Raw args:", JSON.stringify(rawArgs))
           throw e
         }
       },
@@ -833,10 +857,10 @@ Important Context:
       const timeoutId = setTimeout(() => timeoutController.abort(), 120000)
 
       try {
-        const messagesWithCache = [...session.messages]
-        if (messagesWithCache.length > 0) {
-          const lastMsg = messagesWithCache[messagesWithCache.length - 1]
-          messagesWithCache[messagesWithCache.length - 1] = {
+        let currentMessages = [...session.messages]
+        if (currentMessages.length > 0) {
+          const lastMsg = currentMessages[currentMessages.length - 1]
+          currentMessages[currentMessages.length - 1] = {
             ...lastMsg,
             experimental_providerMetadata: {
               anthropic: { cacheControl: { type: 'ephemeral' } }
@@ -844,46 +868,57 @@ Important Context:
           }
         }
 
-        const result = streamText({
-          model,
-          system: dynamicSystemPrompt,
-          messages: messagesWithCache as any,
-          tools: tools as any,
-          toolChoice: "auto",
-          temperature: 0.2,
-          maxSteps: 10,
-          maxRetries: 0,
-          abortSignal: timeoutController.signal,
-          experimental_continueSteps: true,
-        })
+        let loopStep = 0;
+        const MAX_STEPS = 25;
 
-        console.log("--> Starting chunk loop...")
-        for await (const chunk of result.fullStream) {
-          console.log("--> Chunk received:", chunk.type, JSON.stringify(chunk))
-          if (session.status === "waiting" || session.status === "complete") {
-            console.log("--> Breaking chunk loop due to session status:", session.status)
-            break; // Stop if askUser or complete were called
-          }
-          if (chunk.type === "text-delta") {
-            const text = (chunk as any).textDelta || (chunk as any).text;
-            if (text) {
-              await send({ type: "text", content: text })
+        while (loopStep < MAX_STEPS && session.status !== "waiting" && session.status !== "complete") {
+          loopStep++;
+          console.log(`--> Starting loop step ${loopStep}...`)
+          const result = streamText({
+            model,
+            system: dynamicSystemPrompt,
+            messages: currentMessages as any,
+            tools: tools as any,
+            toolChoice: "auto",
+            temperature: 0.2,
+            maxRetries: 0,
+            abortSignal: timeoutController.signal,
+          })
+
+          let madeToolCall = false;
+          for await (const chunk of result.fullStream) {
+            if (chunk.type === "tool-call") {
+              madeToolCall = true;
+            }
+            if (chunk.type === "text-delta") {
+              const text = (chunk as any).textDelta || (chunk as any).text;
+              if (text && session.status !== "waiting" && session.status !== "complete") {
+                await send({ type: "text", content: text }).catch(() => {})
+              }
+            }
+            if (chunk.type === "tool-error") {
+              const toolName = (chunk as any).toolName || "unknown tool"
+              const errMsg = (chunk as any).error?.message || "empty arguments"
+              console.error("--> Tool error in:", toolName, errMsg)
+              if (session.status !== "waiting" && session.status !== "complete") {
+                await send({ type: "text", content: `\n\n[Tool error: ${toolName} — ${errMsg}]` }).catch(() => {})
+              }
             }
           }
-          if (chunk.type === "tool-error") {
-            const toolName = (chunk as any).toolName || "unknown tool"
-            const errMsg = (chunk as any).error?.message || "empty arguments"
-            console.error("--> Tool error in:", toolName, errMsg)
-            await send({ type: "text", content: `\n\n[Tool error: ${toolName} — ${errMsg}]` })
-          }
-        }
 
-        console.log("--> Awaiting result.response...")
-        const response = await result.response
-        console.log("--> result.response resolved! Messages:", response.messages.length)
-        const finalMessages = response.messages
-        for (const msg of finalMessages) {
-          session.messages.push(msg)
+          console.log("--> Awaiting result.response for step", loopStep, "...")
+          const response = await result.response
+          console.log(`--> result.response resolved! step ${loopStep} Messages:`, response.messages.length)
+          const newMessages = response.messages
+          for (const msg of newMessages) {
+            session.messages.push(msg)
+            currentMessages.push(msg)
+          }
+
+          if (!madeToolCall) {
+            console.log("--> No tool calls made this step, breaking manual agent loop.")
+            break;
+          }
         }
       } finally {
         console.log("--> Clearing timeout...")

@@ -77,7 +77,7 @@ export function MacosToolbar({
               </Button>
             }
           />
-          <TooltipContent side="bottom">{compilePending ? "Compiling…" : `Compile PDF (${modDisplay("⌘⏎")})`}</TooltipContent>
+          <TooltipContent side="bottom">{compilePending ? "Compiling…" : `Compile PDF (${modDisplay("⏎")})`}</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger
@@ -87,7 +87,7 @@ export function MacosToolbar({
               </Button>
             }
           />
-          <TooltipContent side="bottom">{compilePending ? "Compiling…" : `Download PDF (${modDisplay("⌘⇧⏎")})`}</TooltipContent>
+          <TooltipContent side="bottom">{compilePending ? "Compiling…" : `Download PDF (${modDisplay("⇧⏎")})`}</TooltipContent>
         </Tooltip>
         <ModeToggle />
         {quickActions.map((action) => (

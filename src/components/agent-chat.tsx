@@ -167,7 +167,13 @@ export function AgentChat({
                      lastQuestion = part.args?.question as string || "Please provide more information."
                      continue
                    }
-                   if (part.toolName === "complete") continue
+                   if (part.toolName === "complete") {
+                     const msg = part.args?.message as string
+                     if (msg && msg !== "Assignment ready!") {
+                       newEntries.push({ id: `e-${entryIdCounter.current++}`, type: "message", role: "assistant", content: msg })
+                     }
+                     continue
+                   }
                    newEntries.push({ 
                      id: `e-${entryIdCounter.current++}`, 
                      type: "tool_call", 
@@ -189,11 +195,16 @@ export function AgentChat({
   }, [setSessionId])
 
   const loadedSessionIdRef = useRef<string | null>(null)
+  const isCreatingNewSessionRef = useRef(false)
 
   useEffect(() => {
     if (sessionId && sessionId !== loadedSessionIdRef.current) {
       loadedSessionIdRef.current = sessionId
-      loadSession(sessionId)
+      if (isCreatingNewSessionRef.current) {
+        isCreatingNewSessionRef.current = false
+      } else {
+        loadSession(sessionId)
+      }
     } else if (!sessionId && loadedSessionIdRef.current) {
       loadedSessionIdRef.current = null
       setEntries([])
@@ -205,6 +216,7 @@ export function AgentChat({
   const abortRef = useRef<AbortController | null>(null)
   const generationRef = useRef(0)
   const entryIdCounter = useRef(0)
+  const queueRef = useRef<Promise<void>>(Promise.resolve())
   const newChat = useCallback(() => {
     if (abortRef.current) {
       abortRef.current.abort()
@@ -217,21 +229,22 @@ export function AgentChat({
   }, [])
 
   const sendMessage = useCallback(
-    async (text: string) => {
+    (text: string) => {
       if (!text.trim()) return
 
-      const gen = ++generationRef.current
-
-      if (abortRef.current) {
-        abortRef.current.abort()
+      if (!sessionId) {
+        isCreatingNewSessionRef.current = true
       }
 
-      const userEntry: ChatEntry = {
-        id: `e-${entryIdCounter.current++}`,
-        type: "message",
-        role: "user",
-        content: text,
-      }
+      queueRef.current = queueRef.current.then(async () => {
+        const gen = ++generationRef.current
+
+        const userEntry: ChatEntry = {
+          id: `e-${entryIdCounter.current++}`,
+          type: "message",
+          role: "user",
+          content: text,
+        }
       setEntries((prev) => {
         const updated = [...prev]
         if (currentQuestion) {
@@ -466,6 +479,7 @@ export function AgentChat({
           })
         }
       }
+      }).catch(console.error)
     },
     [
       sessionId,
