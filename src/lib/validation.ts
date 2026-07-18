@@ -133,6 +133,7 @@ export const PdfOptionsSchema = z.object({
   mathLabelPrefix: z.string().min(1, "Prefix cannot be empty").default("Equation"),
   enforceMandatory: z.boolean().default(false),
   showSourceTab: z.boolean().default(false),
+  showAgentTab: z.boolean().default(true),
   accentColor: hexColor.default(""),
   margin: z.enum(["compact", "normal", "wide"]).optional(),
   paperSize: z.enum(["a4", "us-letter"]).optional(),

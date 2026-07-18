@@ -28,6 +28,7 @@ export interface PdfOptions {
   mathLabelPrefix: string
   enforceMandatory: boolean
   showSourceTab: boolean
+  showAgentTab: boolean
   accentColor?: string
   margin?: "compact" | "normal" | "wide"
   paperSize?: "a4" | "us-letter"
@@ -50,6 +51,7 @@ const defaultOptions: PdfOptions = {
   mathLabelPrefix: "Equation",
   enforceMandatory: false,
   showSourceTab: false,
+  showAgentTab: true,
   accentColor: "",
   margin: "normal",
   paperSize: "a4",

@@ -115,6 +115,7 @@ interface EditorMenubarProps {
   canRedo: boolean
   showBlockToolbar: boolean
   showSourceTab: boolean
+  showAgentTab: boolean
   pageNumbers: boolean
   header: boolean
   footer: boolean
@@ -131,6 +132,7 @@ interface EditorMenubarProps {
   onOpenVersionHistory: () => void
   onShowBlockToolbarChange: (show: boolean) => void
   onShowSourceTabChange: (show: boolean) => void
+  onShowAgentTabChange: (show: boolean) => void
   onPageNumbersChange: (show: boolean) => void
   onHeaderChange: (show: boolean) => void
   onFooterChange: (show: boolean) => void
@@ -222,6 +224,7 @@ export function EditorMenubar({
   canRedo,
   showBlockToolbar,
   showSourceTab,
+  showAgentTab,
   pageNumbers,
   header,
   footer,
@@ -238,6 +241,7 @@ export function EditorMenubar({
   onOpenVersionHistory,
   onShowBlockToolbarChange,
   onShowSourceTabChange,
+  onShowAgentTabChange,
   onPageNumbersChange,
   onHeaderChange,
   onFooterChange,
@@ -444,6 +448,9 @@ export function EditorMenubar({
           </MenubarCheckboxItem>
           <MenubarCheckboxItem checked={showSourceTab} onCheckedChange={onShowSourceTabChange}>
             Show Source Tab
+          </MenubarCheckboxItem>
+          <MenubarCheckboxItem checked={showAgentTab} onCheckedChange={onShowAgentTabChange}>
+            Show AI Agent Tab
           </MenubarCheckboxItem>
           {quickActions.length > 0 && (
             <>

@@ -155,6 +155,7 @@
     }
   html {
     @apply font-sans;
+    interactive-widget: resizes-content;
     }
   
   /* Custom scrollbar styling for premium UI look */

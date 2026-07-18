@@ -22,6 +22,7 @@ export const defaultPdfOptions: PdfOptions = {
   mathLabelPrefix: "Equation",
   enforceMandatory: false,
   showSourceTab: false,
+  showAgentTab: true,
   accentColor: "",
   margin: "normal",
   paperSize: "a4",
