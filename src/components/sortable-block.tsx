@@ -188,6 +188,7 @@ export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemov
             size="icon-xs"
             onClick={(e) => { e.stopPropagation(); onRemove() }}
             className="opacity-0 group-hover/card:opacity-100 transition-opacity shrink-0"
+            data-cuelume-press
           >
             <X />
           </Button>

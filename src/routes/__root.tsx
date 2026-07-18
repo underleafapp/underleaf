@@ -4,10 +4,12 @@ import { Toaster } from "@/components/ui/sonner"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { OfflineBanner } from "@/components/offline-banner"
 import { isTauri } from "@/lib/is-tauri"
+import { bind } from "cuelume"
 
 export const Route = createRootRoute({
   component: () => {
     useEffect(() => {
+      bind()
       if (isTauri()) {
         document.documentElement.dataset.tauri = ""
       }
