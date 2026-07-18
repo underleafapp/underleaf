@@ -28,22 +28,7 @@ export function MarkdownEditor({ value, onChange, placeholder }: MarkdownEditorP
 
   return (
     <div>
-      <div className="text-[10px] text-muted-foreground mb-3 leading-relaxed flex flex-wrap gap-x-2 gap-y-0.5 items-center">
-        <span className="font-semibold text-foreground shrink-0">Supported:</span>
-        <span>Headings</span>
-        <span className="text-border/60">•</span>
-        <span>Bold / Italic</span>
-        <span className="text-border/60">•</span>
-        <span>Lists</span>
-        <span className="text-border/60">•</span>
-        <span>Blockquotes</span>
-        <span className="text-border/60">•</span>
-        <span>Code Blocks</span>
-        <span className="text-border/60">•</span>
-        <span>Math</span>
-        <span className="text-border/60">•</span>
-        <span>Links</span>
-      </div>
+
       <div className="flex items-center gap-1 mb-2">
         <button
           type="button"
