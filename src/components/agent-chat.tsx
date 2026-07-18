@@ -448,18 +448,37 @@ export function AgentChat({
                 }
                 break
               }
-              case "error":
+              case "error": {
+                const errMsg = data.message as string
+                const isBothRateLimited = errMsg === "BOTH_MODELS_RATE_LIMITED";
+                const isSingleRateLimited = errMsg === "MODEL_RATE_LIMITED" || 
+                                            errMsg === "RATE_LIMIT_EXCEEDED" ||
+                                            errMsg.toLowerCase().includes("rate limit") || 
+                                            errMsg.toLowerCase().includes("rate_limit") || 
+                                            errMsg.toLowerCase().includes("ratelimit") || 
+                                            errMsg.includes("429");
+                
+                let friendlyContent = `Error: ${errMsg}`;
+                if (isBothRateLimited) {
+                  friendlyContent = "I'm sorry, but both of my AI models (Groq and Gemini) are currently experiencing high traffic and have been rate limited. Please wait a moment before sending another message.";
+                  toast.error("Both AI models are rate limited. Please wait a moment.")
+                } else if (isSingleRateLimited) {
+                  friendlyContent = "I'm sorry, but the AI model is currently experiencing high traffic and has been rate limited. Please wait a moment before sending another message.";
+                  toast.error("AI model is rate limited. Please wait a moment.")
+                }
+
                 setEntries((prev) => [
                   ...prev,
                   {
                     id: `e-${entryIdCounter.current++}`,
                     type: "message",
                     role: "assistant",
-                    content: `Error: ${data.message as string}`,
+                    content: friendlyContent,
                   },
                 ])
                 setStatus("idle")
                 break
+              }
             }
           }
         }
@@ -480,7 +499,7 @@ export function AgentChat({
                 content: "You appear to be offline. Please check your internet connection and try again.",
               },
             ])
-          } else if (err.message.includes("429") || err.message.includes("Rate limit")) {
+          } else if (err.message === "BOTH_MODELS_RATE_LIMITED") {
             toast.error("Too many requests. Please wait a moment before sending another message.")
             setEntries((prev) => [
               ...prev,
@@ -488,7 +507,18 @@ export function AgentChat({
                 id: `e-${entryIdCounter.current++}`,
                 type: "message",
                 role: "assistant",
-                content: "I'm receiving too many requests right now. Please wait a moment and try again.",
+                content: "I'm sorry, but both of my AI models (Groq and Gemini) are currently experiencing high traffic and have been rate limited. Please wait a moment before sending another message.",
+              },
+            ])
+          } else if (err.message === "MODEL_RATE_LIMITED" || err.message === "RATE_LIMIT_EXCEEDED" || err.message.includes("429") || err.message.includes("Rate limit")) {
+            toast.error("Too many requests. Please wait a moment before sending another message.")
+            setEntries((prev) => [
+              ...prev,
+              {
+                id: `e-${entryIdCounter.current++}`,
+                type: "message",
+                role: "assistant",
+                content: "I'm sorry, but the AI model is currently experiencing high traffic and has been rate limited. Please wait a moment before sending another message.",
               },
             ])
           } else {
