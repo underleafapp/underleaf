@@ -171,6 +171,9 @@ export function AgentChat({
         let lastQuestion: string | null = null
         for (const msg of data.messages || []) {
           if (msg.role === "user") {
+            if (typeof msg.content === "string" && msg.content.startsWith("SYSTEM:")) {
+              continue
+            }
             newEntries.push({ id: `e-${entryIdCounter.current++}`, type: "message", role: "user", content: msg.content })
           } else if (msg.role === "assistant") {
             if (typeof msg.content === "string" && msg.content) {
@@ -246,7 +249,7 @@ export function AgentChat({
   }, [])
 
   const sendMessage = useCallback(
-    (text: string) => {
+    (text: string, isSystemSilent = false) => {
       if (!text.trim()) return
 
       if (!sessionId) {
@@ -262,19 +265,21 @@ export function AgentChat({
           role: "user",
           content: text,
         }
-      setEntries((prev) => {
-        const updated = [...prev]
-        if (currentQuestion) {
-          updated.push({
-            id: `e-${entryIdCounter.current++}`,
-            type: "message",
-            role: "assistant",
-            content: currentQuestion,
-          })
-        }
-        updated.push(userEntry)
-        return updated
-      })
+      if (!isSystemSilent) {
+        setEntries((prev) => {
+          const updated = [...prev]
+          if (currentQuestion) {
+            updated.push({
+              id: `e-${entryIdCounter.current++}`,
+              type: "message",
+              role: "assistant",
+              content: currentQuestion,
+            })
+          }
+          updated.push(userEntry)
+          return updated
+        })
+      }
       setStatus("thinking")
       setCurrentQuestion(null)
 
@@ -413,7 +418,7 @@ export function AgentChat({
                   setStatus("thinking")
                   const res = await onComplete(finalBlocks, finalTitle, finalPdfOptions)
                   if (!res.success) {
-                    sendMessage(`SYSTEM: The document compiled with the following error. Please fix the Typst syntax, blocks, or equations to resolve this error:\n\n${res.error}`)
+                    sendMessage(`SYSTEM: The document compiled with the following error. Please fix the Typst syntax, blocks, or equations to resolve this error:\n\n${res.error}`, true)
                     break
                   }
                 }
