@@ -47,7 +47,7 @@ function MarkerIcon({ className, ...props }: React.ComponentProps<"span">) {
       data-slot="marker-icon"
       aria-hidden="true"
       className={cn(
-        "size-4 shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "size-4 shrink-0 flex items-center justify-center [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}

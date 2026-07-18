@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react"
-import { Bot, Loader2, Sparkles, Plus, CheckSquare, SquarePen, Trash2, ArrowUpDown, FileText, ChevronDown, Key, Minimize2 } from "lucide-react"
+import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, Key, Minimize2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { Block } from "@/types/block"
@@ -24,7 +24,7 @@ import {
   MessageScrollerButton,
 } from "@/components/ui/message-scroller"
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker"
-import { ShimmeringText } from "@/components/shimmering-text"
+
 import { useApiKeys } from "@/lib/api-key-storage"
 import { ApiKeySettings } from "@/components/api-key-settings"
 
@@ -42,13 +42,13 @@ interface ChatEntry {
 
 const toolIcons: Record<ToolCallName, typeof CheckSquare> = {
   setBlocks: CheckSquare,
-  addBlock: SquarePen,
+  addBlock: Plus,
   updateBlock: SquarePen,
   removeBlock: Trash2,
   reorderBlocks: ArrowUpDown,
   setTitle: FileText,
-  setPdfOption: FileText,
-  selectTemplate: FileText,
+  setPdfOption: SlidersHorizontal,
+  selectTemplate: Layout,
 }
 
 const toolLabels: Record<ToolCallName, string> = {
@@ -64,11 +64,12 @@ const toolLabels: Record<ToolCallName, string> = {
 
 function ThinkingIndicator() {
   return (
-    <div className="flex justify-start my-2">
-      <div className="flex py-2 text-xs font-medium relative overflow-hidden max-w-fit">
-        <ShimmeringText text="Thinking..." className="[--color:var(--muted-foreground)] [--shimmering-color:var(--primary)]" />
-      </div>
-    </div>
+    <Marker role="status">
+      <MarkerIcon>
+        <LoaderCircle className="size-3 animate-spin" />
+      </MarkerIcon>
+      <MarkerContent className="shimmer">Thinking...</MarkerContent>
+    </Marker>
   )
 }
 
@@ -84,6 +85,7 @@ interface AgentChatProps {
   open?: boolean
   onOpenChange?: (open: boolean) => void
   hideTrigger?: boolean
+  embedded?: boolean
   sessionId?: string | null
   onSessionIdChange?: (id: string | null) => void
   onStatusChange?: (status: "idle" | "thinking" | "waiting") => void
@@ -102,6 +104,7 @@ export function AgentChat({
   open: openProp,
   onOpenChange,
   hideTrigger = false,
+  embedded = false,
   sessionId: propsSessionId,
   onSessionIdChange,
   onStatusChange,
@@ -121,6 +124,7 @@ export function AgentChat({
   const sessionId = propsSessionId !== undefined ? propsSessionId : internalSessionId
   const setSessionId = onSessionIdChange ?? setInternalSessionId
   const [currentQuestion, setCurrentQuestion] = useState<string | null>(null)
+  const [sessionName, setSessionName] = useState("AI Agent")
   const [historySessions, setHistorySessions] = useState<{id: string, title: string}[]>([])
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
   const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false)
@@ -147,10 +151,10 @@ export function AgentChat({
   }, [])
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen || embedded) {
       loadHistory()
     }
-  }, [isOpen, loadHistory])
+  }, [isOpen, embedded, loadHistory])
 
   const loadSession = useCallback(async (id: string) => {
     if (abortRef.current) {
@@ -206,6 +210,10 @@ export function AgentChat({
           }
         }
         setEntries(newEntries)
+        if (data.title) {
+          const truncated = data.title.length > 42 ? data.title.slice(0, 42) + "…" : data.title
+          setSessionName(truncated)
+        }
         if (data.status === "waiting") {
           setStatus("waiting")
           setCurrentQuestion(lastQuestion || "Please provide more information.")
@@ -245,6 +253,7 @@ export function AgentChat({
     setSessionId(null)
     setStatus("idle")
     setCurrentQuestion(null)
+    setSessionName("AI Agent")
     entryIdCounter.current = 0
   }, [])
 
@@ -254,6 +263,8 @@ export function AgentChat({
 
       if (!sessionId) {
         isCreatingNewSessionRef.current = true
+        const truncated = text.length > 42 ? text.slice(0, 42) + "…" : text
+        setSessionName(truncated)
       }
 
       queueRef.current = queueRef.current.then(async () => {
@@ -559,9 +570,155 @@ export function AgentChat({
     ],
   )
 
+  const chatContent = (
+    <>
+      <div className="flex items-center justify-between p-3 border-b shrink-0">
+        <div className="flex items-center gap-1">
+          <DropdownMenu>
+            <DropdownMenuTrigger className="inline-flex items-center gap-1 hover:bg-muted p-1 rounded-md transition-colors font-medium text-sm max-w-[200px]">
+              <span className="truncate">{sessionName}</span>
+              <ChevronDown className="size-3 text-muted-foreground shrink-0" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-56 max-h-[300px] overflow-y-auto">
+              {isLoadingHistory ? (
+                <div className="p-2 text-xs text-muted-foreground text-center">Loading...</div>
+              ) : historySessions.length === 0 ? (
+                <div className="p-2 text-xs text-muted-foreground text-center">No history found</div>
+              ) : (
+                historySessions.map(s => (
+                  <DropdownMenuItem key={s.id} onClick={() => loadSession(s.id)}>
+                    <span className="truncate">{s.title}</span>
+                  </DropdownMenuItem>
+                ))
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+
+        </div>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => setApiKeyDialogOpen(true)}
+            className={cn(
+              "text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted",
+              (groqApiKey || geminiApiKey) && "text-primary"
+            )}
+            title="API Keys"
+          >
+            <Key className="size-4" />
+          </button>
+          <button
+            onClick={newChat}
+            className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
+            title="New chat"
+          >
+            <Plus className="size-4" />
+          </button>
+          {!embedded && (
+            <button
+              onClick={() => setIsOpen(false)}
+              className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
+              title="Minimize"
+            >
+              <Minimize2 className="size-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="flex-1 min-h-0 flex flex-col">
+      <MessageScrollerProvider autoScroll>
+        <MessageScroller className="flex-1 min-h-0">
+          <MessageScrollerViewport>
+            <MessageScrollerContent
+              aria-busy={status === "thinking" || undefined}
+              className="p-4"
+            >
+              {entries.length === 0 && (
+                <div className="flex flex-col items-center justify-center text-center text-muted-foreground text-sm py-8 px-3">
+                  <Sparkles className="size-8 mb-2 opacity-50" />
+                  <p>Paste your assignment prompt below</p>
+                  <p className="text-xs mt-1">
+                    I&apos;ll help you fill out the PDF
+                  </p>
+                </div>
+              )}
+
+              {entries.map((entry, index) => {
+                if (entry.type === "tool_call") {
+                  const Icon = (entry.toolName && toolIcons[entry.toolName]) || CheckSquare
+                  const nextEntry = entries[index + 1]
+                  const hasBorder = nextEntry?.type !== "tool_call"
+                  return (
+                    <MessageScrollerItem
+                      key={entry.id}
+                      messageId={entry.id}
+                    >
+                      <Marker variant={hasBorder ? "border" : "default"} role="status">
+                        <MarkerIcon>
+                          <Icon className="size-3" />
+                        </MarkerIcon>
+                        <MarkerContent>
+                          {entry.toolLabel}
+                        </MarkerContent>
+                      </Marker>
+                    </MessageScrollerItem>
+                  )
+                }
+
+                if (entry.type === "message" && entry.role) {
+                  const isUser = entry.role === "user"
+                  return (
+                    <MessageScrollerItem
+                      key={entry.id}
+                      messageId={entry.id}
+                      scrollAnchor={isUser}
+                    >
+                      <ChatMessage
+                        role={entry.role}
+                        content={entry.content || ""}
+                        isStreaming={entry.isStreaming}
+                      />
+                    </MessageScrollerItem>
+                  )
+                }
+
+                return null
+              })}
+
+              {status === "thinking" && (
+                <MessageScrollerItem messageId="thinking-indicator">
+                  <ThinkingIndicator />
+                </MessageScrollerItem>
+              )}
+
+
+            </MessageScrollerContent>
+          </MessageScrollerViewport>
+          <MessageScrollerButton />
+        </MessageScroller>
+      </MessageScrollerProvider>
+      </div>
+
+      {status === "waiting" && currentQuestion ? (
+        <div className="p-3 border-t shrink-0">
+          <ChatQuestion
+            question={currentQuestion}
+            onAnswer={sendMessage}
+          />
+        </div>
+      ) : (
+        <ChatInput
+          onSend={sendMessage}
+          placeholder="Paste assignment or ask for edits..."
+        />
+      )}
+    </>
+  )
+
   return (
     <>
-      {!hideTrigger && (
+      {!hideTrigger && !embedded && (
         <Button
           variant="outline"
           size="icon-sm"
@@ -577,7 +734,11 @@ export function AgentChat({
         </Button>
       )}
 
-      {isOpen && (
+      {embedded ? (
+        <div className="flex flex-col flex-1 min-h-0">
+          {chatContent}
+        </div>
+      ) : isOpen ? (
         <>
           <div
             onClick={() => setIsOpen(false)}
@@ -592,153 +753,10 @@ export function AgentChat({
             "duration-200 ease-out",
           )}
         >
-          <div className="flex items-center justify-between p-3 border-b shrink-0">
-            <div className="flex items-center gap-1">
-              <Bot className="size-4 text-primary ml-1" />
-              <DropdownMenu>
-                <DropdownMenuTrigger className="inline-flex items-center gap-1 hover:bg-muted p-1 rounded-md transition-colors font-medium text-sm">
-                  AI Agent
-                  <ChevronDown className="size-3 text-muted-foreground" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-56 max-h-[300px] overflow-y-auto">
-                  {isLoadingHistory ? (
-                    <div className="p-2 text-xs text-muted-foreground text-center">Loading...</div>
-                  ) : historySessions.length === 0 ? (
-                    <div className="p-2 text-xs text-muted-foreground text-center">No history found</div>
-                  ) : (
-                    historySessions.map(s => (
-                      <DropdownMenuItem key={s.id} onClick={() => loadSession(s.id)}>
-                        <span className="truncate">{s.title}</span>
-                      </DropdownMenuItem>
-                    ))
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-              {status === "thinking" && (
-                <div className="flex px-2 py-0.5 text-xs relative overflow-hidden rounded-md max-w-fit">
-                  <ShimmeringText text="Thinking..." className="[--color:var(--muted-foreground)] [--shimmering-color:var(--primary)]" />
-                </div>
-              )}
-              {status === "waiting" && (
-                <span className="text-xs text-amber-500">
-                  Awaiting answer...
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setApiKeyDialogOpen(true)}
-                className={cn(
-                  "text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted",
-                  (groqApiKey || geminiApiKey) && "text-primary"
-                )}
-                title="API Keys"
-              >
-                <Key className="size-4" />
-              </button>
-              <button
-                onClick={newChat}
-                className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
-                title="New chat"
-              >
-                <Plus className="size-4" />
-              </button>
-              <button
-                onClick={() => setIsOpen(false)}
-                className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
-                title="Minimize"
-              >
-                <Minimize2 className="size-4" />
-              </button>
-            </div>
-          </div>
-
-          <MessageScrollerProvider autoScroll>
-            <MessageScroller>
-              <MessageScrollerViewport>
-                <MessageScrollerContent
-                  aria-busy={status === "thinking" || undefined}
-                  className="p-4"
-                >
-                  {entries.length === 0 && (
-                    <div className="flex flex-col items-center justify-center text-center text-muted-foreground text-sm py-8 px-3">
-                      <Sparkles className="size-8 mb-2 opacity-50" />
-                      <p>Paste your assignment prompt below</p>
-                      <p className="text-xs mt-1">
-                        I&apos;ll help you fill out the PDF
-                      </p>
-                    </div>
-                  )}
-
-                  {entries.map((entry) => {
-                    if (entry.type === "tool_call") {
-                      const Icon = (entry.toolName && toolIcons[entry.toolName]) || CheckSquare
-                      return (
-                        <MessageScrollerItem
-                          key={entry.id}
-                          messageId={entry.id}
-                        >
-                          <Marker variant="default" className="px-3">
-                            <MarkerIcon>
-                              <Icon className="size-3 text-muted-foreground" />
-                            </MarkerIcon>
-                            <MarkerContent className="text-xs text-muted-foreground">
-                              {entry.toolLabel}
-                            </MarkerContent>
-                          </Marker>
-                        </MessageScrollerItem>
-                      )
-                    }
-
-                    if (entry.type === "message" && entry.role) {
-                      const isUser = entry.role === "user"
-                      return (
-                        <MessageScrollerItem
-                          key={entry.id}
-                          messageId={entry.id}
-                          scrollAnchor={isUser}
-                        >
-                          <ChatMessage
-                            role={entry.role}
-                            content={entry.content || ""}
-                            isStreaming={entry.isStreaming}
-                          />
-                        </MessageScrollerItem>
-                      )
-                    }
-
-                    return null
-                  })}
-
-                  {status === "thinking" && (
-                    <MessageScrollerItem messageId="thinking-indicator">
-                      <ThinkingIndicator />
-                    </MessageScrollerItem>
-                  )}
-
-
-                </MessageScrollerContent>
-              </MessageScrollerViewport>
-              <MessageScrollerButton />
-            </MessageScroller>
-          </MessageScrollerProvider>
-
-          {status === "waiting" && currentQuestion ? (
-            <div className="p-3 border-t shrink-0">
-              <ChatQuestion
-                question={currentQuestion}
-                onAnswer={sendMessage}
-              />
-            </div>
-          ) : (
-            <ChatInput
-              onSend={sendMessage}
-              placeholder="Paste assignment or ask for edits..."
-            />
-          )}
+          {chatContent}
         </div>
         </>
-      )}
+      ) : null}
       <ApiKeySettings open={apiKeyDialogOpen} onOpenChange={setApiKeyDialogOpen} />
     </>
   )

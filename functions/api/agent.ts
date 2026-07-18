@@ -17,6 +17,7 @@ interface Session {
   title: string
   pdfOptions: Record<string, unknown>
   status: "active" | "waiting" | "complete"
+  updatedAt: number
 }
 
 const TEMPLATES: Record<string, {
@@ -206,6 +207,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         title: body.title ?? "Untitled Assignment",
         pdfOptions: body.pdfOptions ?? {},
         status: "active",
+        updatedAt: Date.now(),
       }
     }
 
@@ -974,7 +976,9 @@ Important Context:
         }
       }
 
+      session.updatedAt = Date.now()
       await env.AGENT_SESSIONS.put(`${userId}:${session.id}`, JSON.stringify(session))
+      await pruneSessions(env.AGENT_SESSIONS, userId)
 
       if (!writer.locked) {
         await writer.close().catch(() => {});
@@ -1008,7 +1012,9 @@ Important Context:
       if (attempt > (useGeminiFallback ? maxGeminiRetries : maxRetries)) {
         if (err.message === "NO_CHANGES_MADE" || err.message === "DID_NOT_CALL_COMPLETE") {
           session.status = "waiting"
+          session.updatedAt = Date.now()
           await env.AGENT_SESSIONS.put(`${userId}:${session.id}`, JSON.stringify(session))
+          await pruneSessions(env.AGENT_SESSIONS, userId)
           if (!writer.locked) {
             await writer.close().catch(() => {});
           }
@@ -1025,5 +1031,24 @@ Important Context:
         console.log("--> Retrying attempt", attempt, "Reason:", err.message)
       }
     }
+  }
+}
+
+async function pruneSessions(kv: KVNamespace, userId: string): Promise<void> {
+  const listResult = await kv.list({ prefix: `${userId}:`, limit: 100 })
+  if (listResult.keys.length <= 10) return
+
+  const fetches = listResult.keys.map(k => kv.get(k.name, "json"))
+  const results = await Promise.all(fetches)
+
+  const withTime = listResult.keys.map((k, i) => ({
+    key: k.name,
+    updatedAt: (results[i] as any)?.updatedAt ?? 0,
+  }))
+
+  withTime.sort((a, b) => b.updatedAt - a.updatedAt)
+
+  for (const entry of withTime.slice(10)) {
+    await kv.delete(entry.key).catch(() => {})
   }
 }

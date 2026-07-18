@@ -19,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, Trash2, X, Ellipsis, History, Play, Download, Loader2, Sparkles, Plus, Book } from "lucide-react"
+import { Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, Trash2, X, Ellipsis, History, Play, Download, Loader2, Plus, Book } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -158,7 +158,7 @@ function NewAssignment() {
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [compileKey, setCompileKey] = useState(0)
-  const [agentChatOpen, setAgentChatOpen] = useState(false)
+  const [centerTab, setCenterTab] = useState<"editor" | "agent">("editor")
   const [previewOpen, setPreviewOpen] = useState(false)
   const [hasUnviewedCompile, setHasUnviewedCompile] = useState(false)
   const [previewTab, setPreviewTab] = useState("pdf")
@@ -850,7 +850,7 @@ function NewAssignment() {
   }
 
   return (
-    <div className={cn("flex flex-col md:h-screen", isTauriEnv() && "pt-0")}>
+    <div className={cn("flex flex-col h-screen overflow-hidden", isTauriEnv() && "pt-0")}>
       {!isTauriEnv() && (
         <EditorMenubar
           recentDrafts={recentDrafts}
@@ -886,7 +886,6 @@ function NewAssignment() {
           onPaperSizeChange={(paperSize) => setPdfOptions((p) => ({ ...p, paperSize: paperSize as any }))}
           onAddBlock={addBlock}
         quickActions={[
-          { id: "agent", icon: <Sparkles className="size-4" />, label: "AI Agent", onClick: () => setAgentChatOpen((o) => !o) },
           { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
         ]}
         />
@@ -902,7 +901,6 @@ function NewAssignment() {
           onDownload={handleCompileAndDownload}
           onOpenVersionHistory={handleOpenVersionHistory}
           quickActions={[
-            { id: "agent", icon: <Sparkles className="size-4" />, label: "AI Agent", onClick: () => setAgentChatOpen((o) => !o) },
             { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
           ]}
         />
@@ -1441,7 +1439,7 @@ function NewAssignment() {
         </SheetContent>
       </Sheet>
 
-      <main className="flex-1 flex flex-col min-w-0 relative">
+      <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative">
 
         {/* Mobile toolbar */}
         <div className="flex md:hidden items-center gap-2 px-3 py-2 border-b shrink-0">
@@ -1598,16 +1596,27 @@ function NewAssignment() {
         </div>
 
         {/* Mobile quick actions */}
-        <div className="md:hidden flex items-center justify-end gap-1 px-3 py-1.5 border-b overflow-x-auto">
-          <ModeToggle />
-          <Button variant="ghost" size="icon-sm" onClick={handleOpenVersionHistory} data-cuelume-press>
-            <History className="size-4" />
-          </Button>
-          <Button variant="ghost" size="icon-sm" onClick={() => setAgentChatOpen((o) => !o)} data-cuelume-press="sparkle">
-            <Sparkles className="size-4" />
-          </Button>
-          <div className="w-px h-5 bg-border" />
-          <Button variant="outline" size="sm" onClick={handleCompile} disabled={compile.isPending} data-cuelume-press>
+        <div className="md:hidden flex items-center gap-1 px-3 py-1.5 border-b overflow-x-auto">
+          <Tabs value={centerTab} onValueChange={(v) => { setCenterTab(v as "editor" | "agent"); if (v === "agent") setHasUnviewedAgentUpdate(false) }} className="flex-row items-center gap-0">
+            <TabsList variant="line" className="h-7">
+              <TabsTrigger value="editor" className="text-xs px-1.5">
+                Editor
+              </TabsTrigger>
+              <TabsTrigger value="agent" className="text-xs px-1.5 relative">
+                Agent
+                {hasUnviewedAgentUpdate && agentStatus !== "thinking" && centerTab !== "agent" && (
+                  <span className="absolute -top-px -right-px size-1.5 rounded-full bg-yellow-400 ring-1 ring-background" />
+                )}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <div className="ml-auto flex items-center gap-1">
+            <ModeToggle />
+            <Button variant="ghost" size="icon-sm" onClick={handleOpenVersionHistory} data-cuelume-press>
+              <History className="size-4" />
+            </Button>
+            <div className="w-px h-5 bg-border" />
+            <Button variant="outline" size="sm" onClick={handleCompile} disabled={compile.isPending} data-cuelume-press>
             {compile.isPending ? <Loader2 className="size-4 animate-spin" data-icon="inline-start" /> : <Play className="size-4" data-icon="inline-start" />}
             Compile
           </Button>
@@ -1615,80 +1624,110 @@ function NewAssignment() {
             <Download className="size-4" data-icon="inline-start" />
             Download
           </Button>
+          </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 md:p-6">
-          {selected ? (
-            <div>
-              {selected.type === "group" && (
-                <div className="flex items-center gap-2 mb-4 pb-3 border-b">
-                  <span className="text-xs text-muted-foreground">Group of {(selected.data as GroupBlockData).blocks?.length || 0} blocks</span>
-                  <Button variant="outline" size="xs" onClick={() => ungroupBlock(selected.id)}>
-                    Ungroup
-                  </Button>
-
-                </div>
-              )}
-              <BlockEditor block={selected} onUpdate={updateBlock} onNameChange={renameBlock} enforceMandatory={pdfOptions.enforceMandatory} syntaxHighlighting={pdfOptions.syntaxHighlighting} />
-            </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
-              <Book className="size-10 opacity-40" />
-              <p className="text-sm">Select a block to edit</p>
-              <p className="text-xs max-w-48">Choose a block from the sidebar or add one to get started</p>
-              <div className="grid grid-cols-3 gap-2 mt-1">
-                {(["cover", "section", "code", "image", "problem", "table"] as const).map((type) => {
-                  const Icon = icons[type]
-                  return (
-                    <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
-                      <Icon className="size-3.5" />
-                      {type === "cover" ? "Cover" : type.charAt(0).toUpperCase() + type.slice(1)}
-                    </Button>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Tablet PDF preview FAB */}
-        <div className="hidden md:flex xl:hidden absolute top-2 right-2 z-10">
-          <Sheet open={previewOpen} onOpenChange={(open) => { setPreviewOpen(open); if (open) setHasUnviewedCompile(false) }}>
-            <SheetTrigger render={<Button variant="outline" size="icon-sm" className="relative" data-cuelume-press />}>
-              <FileText className="size-4" />
-              {hasUnviewedCompile && (
-                <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
-              )}
-            </SheetTrigger>
-            <SheetContent side="right" className="p-0 flex flex-col" showCloseButton={false}>
-              <Tabs value={previewTab} onValueChange={setPreviewTab} className="flex flex-col h-full gap-0">
-                <SheetHeader className="p-4 border-b shrink-0 flex flex-row items-center justify-between gap-4">
-                  <TabsList variant="line" className="h-8">
-                    <TabsTrigger value="pdf">PDF Preview</TabsTrigger>
-                    {pdfOptions.showSourceTab && <TabsTrigger value="source">Typst Source</TabsTrigger>}
-                  </TabsList>
-                  <Button variant="outline" size="icon-sm" onClick={handleCompile} disabled={compile.isPending}>
-                    {compile.isPending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
-                  </Button>
-                </SheetHeader>
-                <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none">
-                  <PdfPreview
-                    pdfUrl={pdfUrl}
-                    isCompiling={compile.isPending || agentStatus === "thinking"}
-                    compileKey={compileKey}
-                    error={error}
-                    onCompile={handleCompile}
-                  />
-                </TabsContent>
-                {pdfOptions.showSourceTab && (
-                  <TabsContent value="source" className="flex-1 flex flex-col min-h-0 outline-none overflow-hidden">
-                    <SourceView source={currentSourceCode} title={title} />
-                  </TabsContent>
+        <Tabs value={centerTab} onValueChange={(v) => { setCenterTab(v as "editor" | "agent"); if (v === "agent") setHasUnviewedAgentUpdate(false) }} className="flex flex-col flex-1 min-h-0 gap-0">
+          <div className="hidden md:flex items-center gap-2 px-4 border-b border-border/50 shrink-0 min-h-[36px]">
+            <TabsList variant="line" className="h-7">
+              <TabsTrigger value="editor" className="text-xs px-2">
+                Editor
+              </TabsTrigger>
+              <TabsTrigger value="agent" className="text-xs px-2 relative">
+                Agent
+                {hasUnviewedAgentUpdate && agentStatus !== "thinking" && centerTab !== "agent" && (
+                  <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
                 )}
-              </Tabs>
-            </SheetContent>
-          </Sheet>
-        </div>
+              </TabsTrigger>
+            </TabsList>
+            <div className="xl:hidden ml-auto -mr-2">
+              <Sheet open={previewOpen} onOpenChange={(open) => { setPreviewOpen(open); if (open) setHasUnviewedCompile(false) }}>
+<SheetTrigger render={<Button variant="ghost" size="icon-sm" className="relative" data-cuelume-press />}>
+                  <FileText className="size-4" />
+                  {hasUnviewedCompile && (
+                    <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
+                  )}
+                </SheetTrigger>
+                <SheetContent side="right" className="p-0 flex flex-col" showCloseButton={false}>
+                  <Tabs value={previewTab} onValueChange={setPreviewTab} className="flex flex-col h-full gap-0">
+                    <SheetHeader className="p-4 border-b shrink-0 flex flex-row items-center justify-between gap-4">
+                      <TabsList variant="line" className="h-8">
+                        <TabsTrigger value="pdf">PDF Preview</TabsTrigger>
+                        {pdfOptions.showSourceTab && <TabsTrigger value="source">Typst Source</TabsTrigger>}
+                      </TabsList>
+                      <Button variant="outline" size="icon-sm" onClick={handleCompile} disabled={compile.isPending}>
+                        {compile.isPending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
+                      </Button>
+                    </SheetHeader>
+                    <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none">
+                      <PdfPreview
+                        pdfUrl={pdfUrl}
+                        isCompiling={compile.isPending || agentStatus === "thinking"}
+                        compileKey={compileKey}
+                        error={error}
+                        onCompile={handleCompile}
+                      />
+                    </TabsContent>
+                    {pdfOptions.showSourceTab && (
+                      <TabsContent value="source" className="flex-1 flex flex-col min-h-0 outline-none overflow-hidden">
+                        <SourceView source={currentSourceCode} title={title} />
+                      </TabsContent>
+                    )}
+                  </Tabs>
+                </SheetContent>
+              </Sheet>
+            </div>
+          </div>
+          <TabsContent value="editor" className="flex-1 flex flex-col min-h-0 outline-none overflow-y-auto p-4 md:p-6">
+            {selected ? (
+              <div>
+                {selected.type === "group" && (
+                  <div className="flex items-center gap-2 mb-4 pb-3 border-b">
+                    <span className="text-xs text-muted-foreground">Group of {(selected.data as GroupBlockData).blocks?.length || 0} blocks</span>
+                    <Button variant="outline" size="xs" onClick={() => ungroupBlock(selected.id)}>
+                      Ungroup
+                    </Button>
+                  </div>
+                )}
+                <BlockEditor block={selected} onUpdate={updateBlock} onNameChange={renameBlock} enforceMandatory={pdfOptions.enforceMandatory} syntaxHighlighting={pdfOptions.syntaxHighlighting} />
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
+                <Book className="size-10 opacity-40" />
+                <p className="text-sm">Select a block to edit</p>
+                <p className="text-xs max-w-48">Choose a block from the sidebar or add one to get started</p>
+                <div className="grid grid-cols-3 gap-2 mt-1">
+                  {(["cover", "section", "code", "image", "problem", "table"] as const).map((type) => {
+                    const Icon = icons[type]
+                    return (
+                      <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
+                        <Icon className="size-3.5" />
+                        {type === "cover" ? "Cover" : type.charAt(0).toUpperCase() + type.slice(1)}
+                      </Button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+          </TabsContent>
+          <TabsContent value="agent" className="flex-1 flex flex-col min-h-0 outline-none">
+            <AgentChat
+              sessionId={agentSessionId}
+              onSessionIdChange={setAgentSessionId}
+              blocks={blocks}
+              title={title}
+              pdfOptions={pdfOptions}
+              onBlocksChange={setBlocks}
+              onTitleChange={setTitle}
+              onPdfOptionsChange={setPdfOptions}
+              embedded
+              hideTrigger
+              onStatusChange={setAgentStatus}
+              onComplete={handleAgentComplete}
+            />
+          </TabsContent>
+        </Tabs>
+
       </main>
 
         <div className="hidden xl:flex flex-col shrink-0 w-[520px]">
@@ -1723,21 +1762,6 @@ function NewAssignment() {
 
       </div>
 
-      <AgentChat
-        sessionId={agentSessionId}
-        onSessionIdChange={setAgentSessionId}
-        blocks={blocks}
-        title={title}
-        pdfOptions={pdfOptions}
-        onBlocksChange={setBlocks}
-        onTitleChange={setTitle}
-        onPdfOptionsChange={setPdfOptions}
-        open={agentChatOpen}
-        onOpenChange={setAgentChatOpen}
-        hideTrigger={true}
-        onStatusChange={setAgentStatus}
-        onComplete={handleAgentComplete}
-      />
     </div>
   )
 }

@@ -56,9 +56,9 @@ export function ChatInput({
           }}
           placeholder={placeholder}
           disabled={disabled}
-          rows={1}
+          rows={3}
           className={cn(
-            "min-h-[40px] max-h-[120px] resize-none pr-10",
+            "min-h-[80px] max-h-[160px] resize-none pr-10 pb-8",
             isNearLimit && "border-amber-500/50"
           )}
         />

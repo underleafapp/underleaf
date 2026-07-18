@@ -64,7 +64,7 @@ export interface VersionSnapshot {
 
 export const MAX_VERSIONS_PER_DRAFT = 50
 
-export const MAX_DRAFT_HISTORY = 20
+export const MAX_DRAFT_HISTORY = 10
 
 export interface DraftMeta {
   id: string
