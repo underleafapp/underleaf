@@ -1,0 +1,896 @@
+import {
+  Document,
+  Packer,
+  Paragraph,
+  TextRun,
+  Table,
+  TableRow,
+  TableCell,
+  ImageRun,
+  Header,
+  Footer,
+  PageBreak,
+  TableOfContents,
+  AlignmentType,
+  BorderStyle,
+  ShadingType,
+  WidthType,
+  HeadingLevel,
+  ExternalHyperlink,
+  PageNumber,
+  convertInchesToTwip,
+} from "docx"
+import type { BlockType } from "@/types/block"
+import { marked, type Token, type Tokens } from "marked"
+import { type PdfOptions } from "./templates/render"
+
+function twipInches(inches: number): number {
+  return convertInchesToTwip(inches)
+}
+
+function ptToHalfPt(pt: number): number {
+  return Math.round(pt * 2)
+}
+
+const BODY_FONT = "Calibri"
+const CODE_FONT = "Consolas"
+const BODY_SIZE = ptToHalfPt(11)
+const HEADING_SIZES: Record<number, number> = {
+  1: ptToHalfPt(20),
+  2: ptToHalfPt(16),
+  3: ptToHalfPt(14),
+  4: ptToHalfPt(12),
+}
+
+const PAGE_CONTENT_WIDTH_TWIPS = twipInches(6.27)
+
+function getMarginTwips(margin?: string) {
+  switch (margin) {
+    case "compact": return { top: twipInches(0.6), bottom: twipInches(0.6), left: twipInches(0.7), right: twipInches(0.7) }
+    case "wide": return { top: twipInches(1), bottom: twipInches(1), left: twipInches(1.25), right: twipInches(1.25) }
+    default: return { top: twipInches(0.8), bottom: twipInches(0.8), left: twipInches(0.9), right: twipInches(0.9) }
+  }
+}
+
+function getPageSize(paperSize?: string) {
+  if (paperSize === "us-letter") {
+    return { width: twipInches(8.5), height: twipInches(11) }
+  }
+  return { width: twipInches(8.27), height: twipInches(11.69) }
+}
+
+let labelCounters = { figure: 0, table: 0, code: 0, math: 0 }
+
+function resetLabelCounters() {
+  labelCounters = { figure: 0, table: 0, code: 0, math: 0 }
+}
+
+function labelParagraph(
+  prefix: string,
+  counter: number,
+  caption: string,
+): Paragraph {
+  return new Paragraph({
+    children: [new TextRun({ text: `${prefix} ${counter}: ${caption}`, font: BODY_FONT, size: ptToHalfPt(9.5), italics: true, color: "666666" })],
+    spacing: { after: 120 },
+    alignment: AlignmentType.CENTER,
+  })
+}
+
+function renderInlineTokens(tokens: Token[], mathPlaceholders?: string[]): (TextRun | ExternalHyperlink)[] {
+  const result: (TextRun | ExternalHyperlink)[] = []
+  let mi = 0
+  for (const token of tokens) {
+    const items = renderInlineToken(token, mathPlaceholders, mi)
+    result.push(...items.items)
+    mi = items.mathIndex
+  }
+  return result
+}
+
+function renderInlineToken(
+  token: Token,
+  mathPlaceholders?: string[],
+  mathIndex = 0,
+): { items: (TextRun | ExternalHyperlink)[]; mathIndex: number } {
+  switch (token.type) {
+    case "text": {
+      const t = token as Tokens.Text
+      if (t.tokens && t.tokens.length > 0) return renderInlineTokensWithIndex(t.tokens, mathPlaceholders, mathIndex)
+      return { items: [new TextRun({ text: t.text, font: BODY_FONT, size: BODY_SIZE })], mathIndex }
+    }
+    case "strong": {
+      const result = renderInlineTokensWithIndex((token as Tokens.Strong).tokens, mathPlaceholders, mathIndex)
+      return {
+        items: result.items.map((item) => {
+          if (item instanceof TextRun) return new TextRun({ ...item, bold: true })
+          return item
+        }),
+        mathIndex: result.mathIndex,
+      }
+    }
+    case "em": {
+      const result = renderInlineTokensWithIndex((token as Tokens.Em).tokens, mathPlaceholders, mathIndex)
+      return {
+        items: result.items.map((item) => {
+          if (item instanceof TextRun) return new TextRun({ ...item, italics: true })
+          return item
+        }),
+        mathIndex: result.mathIndex,
+      }
+    }
+    case "codespan": {
+      const text = (token as Tokens.Codespan).text
+      return { items: [new TextRun({ text, font: CODE_FONT, size: ptToHalfPt(9.5), shading: { type: ShadingType.CLEAR, color: "F0F0F0", fill: "F0F0F0" } })], mathIndex }
+    }
+    case "link": {
+      const link = token as Tokens.Link
+      const result = renderInlineTokensWithIndex(link.tokens, mathPlaceholders, mathIndex)
+      const runs = result.items.filter((c): c is TextRun => c instanceof TextRun)
+      if (runs.length === 0) return { items: [], mathIndex: result.mathIndex }
+      return { items: [new ExternalHyperlink({ children: runs, link: link.href })], mathIndex: result.mathIndex }
+    }
+    case "del": {
+      const result = renderInlineTokensWithIndex((token as Tokens.Del).tokens, mathPlaceholders, mathIndex)
+      return {
+        items: result.items.map((item) => {
+          if (item instanceof TextRun) return new TextRun({ ...item, strike: true })
+          return item
+        }),
+        mathIndex: result.mathIndex,
+      }
+    }
+    case "image": {
+      return { items: [], mathIndex }
+    }
+    default: {
+      const raw = (token as any).text || (token as any).raw || ""
+      return { items: [new TextRun({ text: raw, font: BODY_FONT, size: BODY_SIZE })], mathIndex }
+    }
+  }
+}
+
+function renderInlineTokensWithIndex(
+  tokens: Token[],
+  mathPlaceholders?: string[],
+  mathIndex = 0,
+): { items: (TextRun | ExternalHyperlink)[]; mathIndex: number } {
+  const items: (TextRun | ExternalHyperlink)[] = []
+  let mi = mathIndex
+  for (const token of tokens) {
+    const result = renderInlineToken(token, mathPlaceholders, mi)
+    items.push(...result.items)
+    mi = result.mathIndex
+  }
+  return { items, mathIndex: mi }
+}
+
+function renderBlockTokens(tokens: Token[], mathPlaceholders?: string[]): Paragraph[] {
+  const paragraphs: Paragraph[] = []
+  for (const token of tokens) {
+    const items = renderBlockToken(token, mathPlaceholders)
+    paragraphs.push(...items)
+  }
+  return paragraphs
+}
+
+function renderBlockToken(token: Token, mathPlaceholders?: string[]): Paragraph[] {
+  switch (token.type) {
+    case "paragraph": {
+      const result = renderInlineTokensWithIndex((token as Tokens.Paragraph).tokens, mathPlaceholders)
+      if (result.items.length === 0) return []
+      return [new Paragraph({ children: result.items, spacing: { after: 120 } })]
+    }
+    case "heading": {
+      const heading = token as Tokens.Heading
+      const result = renderInlineTokensWithIndex(heading.tokens, mathPlaceholders)
+      const depth = Math.min(heading.depth, 4)
+      const headingLevels = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3, HeadingLevel.HEADING_4]
+      return [new Paragraph({
+        children: result.items,
+        heading: headingLevels[depth - 1],
+        spacing: { before: 240, after: 120 },
+      })]
+    }
+    case "code": {
+      const code = token as Tokens.Code
+      return [new Paragraph({
+        children: [new TextRun({ text: code.text, font: CODE_FONT, size: ptToHalfPt(9.5) })],
+        spacing: { before: 80, after: 80 },
+        indent: { left: twipInches(0.25) },
+        shading: { type: ShadingType.CLEAR, color: "F5F5F5", fill: "F5F5F5" },
+        border: {
+          top: { style: BorderStyle.SINGLE, size: 1, color: "DDDDDD" },
+          bottom: { style: BorderStyle.SINGLE, size: 1, color: "DDDDDD" },
+          left: { style: BorderStyle.SINGLE, size: 1, color: "DDDDDD" },
+          right: { style: BorderStyle.SINGLE, size: 1, color: "DDDDDD" },
+        },
+      })]
+    }
+    case "list": {
+      const list = token as Tokens.List
+      const result: Paragraph[] = []
+      for (let i = 0; i < list.items.length; i++) {
+        const item = list.items[i]
+        const textResult = item.tokens ? renderInlineTokensWithIndex(item.tokens, mathPlaceholders) : { items: [new TextRun({ text: item.text, font: BODY_FONT, size: BODY_SIZE })], mathIndex: 0 }
+        if (list.ordered) {
+          result.push(new Paragraph({
+            children: textResult.items,
+            numbering: { reference: "ordered-list", level: 0 },
+            spacing: { after: 60 },
+          }))
+        } else {
+          result.push(new Paragraph({
+            children: textResult.items,
+            bullet: { level: 0 },
+            spacing: { after: 60 },
+          }))
+        }
+      }
+      return result
+    }
+    case "blockquote": {
+      const bq = token as Tokens.Blockquote
+      const content = bq.tokens.flatMap((t) => renderBlockToken(t, mathPlaceholders))
+      return content.map(p => new Paragraph({
+        ...p,
+        indent: { left: twipInches(0.3) },
+        spacing: { before: 80, after: 80 },
+      }))
+    }
+    case "hr": {
+      return [new Paragraph({
+        thematicBreak: true,
+        spacing: { before: 120, after: 120 },
+      })]
+    }
+    case "space": {
+      return []
+    }
+    default:
+      return []
+  }
+}
+
+function parseMarkdownToParagraphs(md: string): Paragraph[] {
+  if (!md || !md.trim()) return []
+  const tokens = marked.lexer(md)
+  return renderBlockTokens(tokens)
+}
+
+function processInlineMarkdown(md: string): (TextRun | ExternalHyperlink)[] {
+  if (!md || !md.trim()) return [new TextRun({ text: md || "", font: BODY_FONT, size: BODY_SIZE })]
+  const tokens = marked.lexer(md)
+  const allTokens: Token[] = []
+  for (const t of tokens) {
+    if (t.type === "paragraph") {
+      allTokens.push(...(t as Tokens.Paragraph).tokens)
+    } else if (t.type === "space") {
+      // skip
+    } else {
+      allTokens.push(t)
+    }
+  }
+  return renderInlineTokens(allTokens)
+}
+
+function renderCoverCentered(data: any): Paragraph[] {
+  const paragraphs: Paragraph[] = []
+  const title = data.title || "Untitled"
+  paragraphs.push(new Paragraph({ children: [new TextRun({ text: title, font: BODY_FONT, size: ptToHalfPt(26), bold: true })], alignment: AlignmentType.CENTER, spacing: { after: 200 } }))
+  if (data.author) paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.author, font: BODY_FONT, size: ptToHalfPt(14) })], alignment: AlignmentType.CENTER, spacing: { after: 80 } }))
+  if (data.subject) paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.subject, font: BODY_FONT, size: ptToHalfPt(12) })], alignment: AlignmentType.CENTER, spacing: { after: 80 } }))
+  if (data.college) paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.college, font: BODY_FONT, size: ptToHalfPt(12) })], alignment: AlignmentType.CENTER, spacing: { after: 80 } }))
+  paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.date || new Date().toLocaleDateString(), font: BODY_FONT, size: ptToHalfPt(11) })], alignment: AlignmentType.CENTER, spacing: { after: 80 } }))
+  if (data.registrationNumber) paragraphs.push(new Paragraph({ children: [new TextRun({ text: `Reg. No: ${data.registrationNumber}`, font: BODY_FONT, size: ptToHalfPt(11) })], alignment: AlignmentType.CENTER, spacing: { after: 80 } }))
+  if (data.lines && Array.isArray(data.lines)) {
+    for (const line of data.lines) {
+      if (line.label && line.value) {
+        paragraphs.push(new Paragraph({ children: [new TextRun({ text: `${line.label}: ${line.value}`, font: BODY_FONT, size: ptToHalfPt(11) })], alignment: AlignmentType.CENTER, spacing: { after: 40 } }))
+      }
+    }
+  }
+  return paragraphs
+}
+
+function renderCoverMinimal(data: any): Paragraph[] {
+  const paragraphs: Paragraph[] = []
+  const title = data.title || "Untitled"
+  paragraphs.push(new Paragraph({ children: [new TextRun({ text: title, font: BODY_FONT, size: ptToHalfPt(36), bold: true })], spacing: { before: twipInches(2), after: 120 } }))
+  if (data.subject) paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.subject, font: BODY_FONT, size: ptToHalfPt(14), color: "888888" })], spacing: { after: 200 } }))
+  paragraphs.push(new Paragraph({ thematicBreak: true, spacing: { after: 120 } }))
+  const authorParts = [data.author, data.college, data.registrationNumber].filter(Boolean)
+  if (authorParts.length > 0) paragraphs.push(new Paragraph({ children: [new TextRun({ text: authorParts.join(" — "), font: BODY_FONT, size: ptToHalfPt(11) })], spacing: { after: 40 } }))
+  paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.date || new Date().toLocaleDateString(), font: BODY_FONT, size: ptToHalfPt(10), color: "888888" })], spacing: { after: 120 } }))
+  return paragraphs
+}
+
+function renderCoverAcademic(data: any): Paragraph[] {
+  const paragraphs: Paragraph[] = []
+  const title = data.title || "Untitled"
+  if (data.college) paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.college, font: BODY_FONT, size: ptToHalfPt(14), bold: true })], alignment: AlignmentType.CENTER, spacing: { after: 200 } }))
+  paragraphs.push(new Paragraph({ children: [new TextRun({ text: title, font: BODY_FONT, size: ptToHalfPt(28), bold: true })], alignment: AlignmentType.CENTER, spacing: { after: 80 } }))
+  if (data.subject) paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.subject, font: BODY_FONT, size: ptToHalfPt(13) })], alignment: AlignmentType.CENTER, spacing: { after: 200 } }))
+  if (data.author) paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.author, font: BODY_FONT, size: ptToHalfPt(12) })], alignment: AlignmentType.CENTER, spacing: { after: 40 } }))
+  if (data.registrationNumber) paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.registrationNumber, font: BODY_FONT, size: ptToHalfPt(11), color: "888888" })], alignment: AlignmentType.CENTER, spacing: { after: 40 } }))
+  if (data.lines && Array.isArray(data.lines)) {
+    for (const line of data.lines) {
+      if (line.label && line.value) {
+        paragraphs.push(new Paragraph({ children: [new TextRun({ text: `${line.label}: ${line.value}`, font: BODY_FONT, size: ptToHalfPt(11) })], alignment: AlignmentType.CENTER, spacing: { after: 40 } }))
+      }
+    }
+  }
+  paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.date || new Date().toLocaleDateString(), font: BODY_FONT, size: ptToHalfPt(10), color: "888888" })], alignment: AlignmentType.CENTER, spacing: { after: 120 } }))
+  return paragraphs
+}
+
+function renderCoverBlock(data: any, _options?: Partial<PdfOptions>): Paragraph[] {
+  const variant = (data.variant || "centered") as string
+  switch (variant) {
+    case "minimal":
+      return renderCoverMinimal(data)
+    case "academic":
+      return renderCoverAcademic(data)
+    default:
+      return renderCoverCentered(data)
+  }
+}
+
+function renderSectionBlock(data: any, options?: Partial<PdfOptions>): Paragraph[] {
+  const paragraphs: Paragraph[] = []
+  const variant = (data.variant || "plain") as string
+  const heading = data.heading || ""
+  const content = data.content || ""
+
+  if (heading) {
+    if (variant === "decorative") {
+      paragraphs.push(new Paragraph({
+        children: [
+          new TextRun({ text: "▎", font: BODY_FONT, size: ptToHalfPt(14), color: options?.accentColor || "4f46e5" }),
+          new TextRun({ text: ` ${heading}`, font: BODY_FONT, size: ptToHalfPt(14), bold: true }),
+        ],
+        spacing: { before: 240, after: 120 },
+      }))
+    } else {
+      paragraphs.push(new Paragraph({
+        children: [new TextRun({ text: heading, font: BODY_FONT, size: HEADING_SIZES[1], bold: true })],
+        heading: HeadingLevel.HEADING_1,
+        spacing: { before: 240, after: 120 },
+      }))
+    }
+  }
+  if (content) {
+    paragraphs.push(...parseMarkdownToParagraphs(content))
+  }
+  return paragraphs
+}
+
+function renderCodeBlock(data: any, labels?: Partial<PdfOptions>): Paragraph[] {
+  const paragraphs: Paragraph[] = []
+  const code = data.code || ""
+  const caption = data.caption || ""
+  const variant = (data.variant || "default") as string
+  const lang = data.language || "text"
+
+  if (variant === "terminal") {
+    paragraphs.push(new Paragraph({
+      children: [new TextRun({ text: `$ ${lang}`, font: CODE_FONT, size: ptToHalfPt(9), color: "00AA00" })],
+      shading: { type: ShadingType.CLEAR, color: "1E1E1E", fill: "1E1E1E" },
+      spacing: { before: 80, after: 0 },
+      indent: { left: twipInches(0.25) },
+      border: {
+        top: { style: BorderStyle.SINGLE, size: 1, color: "333333" },
+        left: { style: BorderStyle.SINGLE, size: 1, color: "333333" },
+        right: { style: BorderStyle.SINGLE, size: 1, color: "333333" },
+      },
+    }))
+    paragraphs.push(new Paragraph({
+      children: [new TextRun({ text: code, font: CODE_FONT, size: ptToHalfPt(9.5), color: "D4D4D4" })],
+      spacing: { before: 0, after: 80 },
+      indent: { left: twipInches(0.25) },
+      shading: { type: ShadingType.CLEAR, color: "1E1E1E", fill: "1E1E1E" },
+      border: {
+        bottom: { style: BorderStyle.SINGLE, size: 1, color: "333333" },
+        left: { style: BorderStyle.SINGLE, size: 1, color: "333333" },
+        right: { style: BorderStyle.SINGLE, size: 1, color: "333333" },
+      },
+    }))
+  } else if (variant === "minimal") {
+    paragraphs.push(new Paragraph({
+      children: [new TextRun({ text: code, font: CODE_FONT, size: ptToHalfPt(9.5) })],
+      spacing: { before: 40, after: 40 },
+      indent: { left: twipInches(0.25) },
+      shading: { type: ShadingType.CLEAR, color: "F9F9F9", fill: "F9F9F9" },
+    }))
+  } else {
+    paragraphs.push(new Paragraph({
+      children: [new TextRun({ text: code, font: CODE_FONT, size: ptToHalfPt(9.5) })],
+      spacing: { before: 80, after: 80 },
+      indent: { left: twipInches(0.25) },
+      shading: { type: ShadingType.CLEAR, color: "F5F5F5", fill: "F5F5F5" },
+      border: {
+        top: { style: BorderStyle.SINGLE, size: 1, color: "DDDDDD" },
+        bottom: { style: BorderStyle.SINGLE, size: 1, color: "DDDDDD" },
+        left: { style: BorderStyle.SINGLE, size: 1, color: "DDDDDD" },
+        right: { style: BorderStyle.SINGLE, size: 1, color: "DDDDDD" },
+      },
+    }))
+  }
+
+  if (caption) {
+    const codeEnabled = labels?.codeLabels ?? true
+    if (codeEnabled) {
+      labelCounters.code++
+      paragraphs.push(labelParagraph(labels?.codeLabelPrefix || "Listing", labelCounters.code, caption))
+    } else {
+      paragraphs.push(new Paragraph({
+        children: [new TextRun({ text: caption, font: BODY_FONT, size: ptToHalfPt(9.5), italics: true, color: "666666" })],
+        spacing: { after: 120 },
+        alignment: AlignmentType.CENTER,
+      }))
+    }
+  }
+  return paragraphs
+}
+
+function renderImageBlock(data: any, imageMap: Map<string, ArrayBuffer>, labels?: Partial<PdfOptions>): Paragraph[] {
+  const paragraphs: Paragraph[] = []
+  const caption = data.caption || ""
+  const widthStr = data.width || "100%"
+  const alignment = (data.alignment || "center") as string
+
+  if (data._imageId && imageMap.has(data._imageId)) {
+    const buf = imageMap.get(data._imageId)!
+
+    let imgWidth = PAGE_CONTENT_WIDTH_TWIPS
+    if (typeof widthStr === "string" && widthStr.endsWith("%")) {
+      const pct = parseFloat(widthStr) / 100
+      imgWidth = Math.round(PAGE_CONTENT_WIDTH_TWIPS * pct)
+    } else if (typeof widthStr === "string" && widthStr.endsWith("pt")) {
+      imgWidth = Math.round(parseFloat(widthStr) * 20)
+    } else if (typeof widthStr === "number") {
+      imgWidth = Math.round(widthStr * 20)
+    }
+
+    const imgHeight = Math.round(imgWidth * 0.75)
+
+    const imgType = data._ext === "png" ? "png" as const : "jpg" as const
+    paragraphs.push(new Paragraph({
+      children: [new ImageRun({
+        data: buf,
+        transformation: { width: imgWidth, height: imgHeight },
+        type: imgType,
+      })],
+      alignment: alignment === "left" ? AlignmentType.LEFT as any : alignment === "right" ? AlignmentType.RIGHT as any : AlignmentType.CENTER as any,
+      spacing: { before: 120, after: 60 },
+    }))
+  }
+
+  if (caption) {
+    const figEnabled = labels?.figureLabels ?? true
+    if (figEnabled) {
+      labelCounters.figure++
+      paragraphs.push(labelParagraph(labels?.figureLabelPrefix || "Figure", labelCounters.figure, caption))
+    } else {
+      paragraphs.push(new Paragraph({
+        children: [new TextRun({ text: caption, font: BODY_FONT, size: ptToHalfPt(9.5), italics: true, color: "666666" })],
+        spacing: { after: 120 },
+        alignment: AlignmentType.CENTER,
+      }))
+    }
+  }
+  return paragraphs
+}
+
+function renderTableBlock(data: any, _labels?: Partial<PdfOptions>): Table {
+  const headers: string[] = data.headers || []
+  const rows: string[][] = data.rows || []
+  const variant = (data.variant || "default") as string
+  const showHeader = data.showHeader !== false
+
+  const tableRows: TableRow[] = []
+  const isMinimal = variant === "minimal"
+
+  if (headers.length > 0 && showHeader) {
+    tableRows.push(new TableRow({
+      tableHeader: true,
+      children: headers.map((h) => new TableCell({
+        children: [new Paragraph({ children: [new TextRun({ text: h, font: BODY_FONT, size: BODY_SIZE, bold: true })], alignment: AlignmentType.CENTER })],
+        shading: isMinimal ? undefined : { type: ShadingType.CLEAR, color: "E8E8E8", fill: "E8E8E8" },
+        width: { size: Math.floor(100 / headers.length), type: WidthType.PERCENTAGE },
+      })),
+    }))
+  }
+
+  for (const row of rows) {
+    tableRows.push(new TableRow({
+      children: row.map((cell) => new TableCell({
+        children: [new Paragraph({ children: processInlineMarkdown(cell), spacing: { after: 40 } })],
+      })),
+    }))
+  }
+
+  const table = new Table({
+    rows: tableRows,
+    width: { size: 100, type: WidthType.PERCENTAGE },
+  })
+
+  return table
+}
+
+function renderTableCaption(data: any, labels?: Partial<PdfOptions>): Paragraph[] {
+  const caption = data.caption || ""
+  if (!caption) return []
+
+  const tblEnabled = labels?.tableLabels ?? true
+  if (tblEnabled) {
+    labelCounters.table++
+    return [labelParagraph(labels?.tableLabelPrefix || "Table", labelCounters.table, caption)]
+  }
+  return [new Paragraph({
+    children: [new TextRun({ text: caption, font: BODY_FONT, size: ptToHalfPt(9.5), italics: true, color: "666666" })],
+    spacing: { after: 120, before: 60 },
+    alignment: AlignmentType.CENTER,
+  })]
+}
+
+function renderProblemBlock(data: any): Paragraph[] {
+  const paragraphs: Paragraph[] = []
+  const num = data.number || 1
+  const question = data.question || ""
+  const solution = data.solution || ""
+  const variant = (data.variant || "standard") as string
+
+  if (variant === "compact") {
+    paragraphs.push(new Paragraph({
+      children: [new TextRun({ text: `Problem ${num}`, font: BODY_FONT, size: ptToHalfPt(11), bold: true })],
+      spacing: { before: 120, after: 40 },
+    }))
+    paragraphs.push(new Paragraph({
+      children: processInlineMarkdown(question),
+      spacing: { after: 60 },
+    }))
+    if (solution) {
+      paragraphs.push(new Paragraph({
+        children: [new TextRun({ text: solution, font: BODY_FONT, size: BODY_SIZE, italics: true })],
+        spacing: { after: 120 },
+      }))
+    }
+  } else if (variant === "boxed") {
+    const boxChildren: Paragraph[] = []
+    boxChildren.push(new Paragraph({
+      children: [new TextRun({ text: `Problem ${num}`, font: BODY_FONT, size: ptToHalfPt(12), bold: true })],
+      spacing: { after: 80 },
+    }))
+    boxChildren.push(new Paragraph({
+      children: [new TextRun({ text: "Question: ", bold: true, font: BODY_FONT, size: BODY_SIZE }), ...processInlineMarkdown(question)],
+      spacing: { after: 60 },
+    }))
+    if (solution) {
+      boxChildren.push(new Paragraph({
+        children: [new TextRun({ text: "Solution: ", bold: true, font: BODY_FONT, size: BODY_SIZE }), ...processInlineMarkdown(solution)],
+        spacing: { after: 40 },
+      }))
+    }
+    paragraphs.push(...boxChildren)
+  } else {
+    paragraphs.push(new Paragraph({
+      children: [new TextRun({ text: `${num}. `, font: BODY_FONT, size: BODY_SIZE, bold: true }), ...processInlineMarkdown(question)],
+      spacing: { before: 120, after: 60 },
+    }))
+    if (solution) {
+      paragraphs.push(new Paragraph({
+        children: [new TextRun({ text: "Solution: ", bold: true, font: BODY_FONT, size: BODY_SIZE }), ...processInlineMarkdown(solution)],
+        indent: { left: twipInches(0.3) },
+        spacing: { after: 120 },
+      }))
+    }
+  }
+  return paragraphs
+}
+
+function renderTocBlock(data: any): Paragraph[] {
+  return [
+    new Paragraph({
+      children: [new TextRun({ text: data.title || "Table of Contents", font: BODY_FONT, size: HEADING_SIZES[1], bold: true })],
+      heading: HeadingLevel.HEADING_1,
+      spacing: { before: 240, after: 200 },
+    }),
+    new Paragraph({ children: [new TableOfContents("Table of Contents", { hyperlink: true })], spacing: { after: 200 } }),
+  ]
+}
+
+function renderAppendixBlock(data: any): Paragraph[] {
+  const paragraphs: Paragraph[] = []
+  if (data.title) {
+    paragraphs.push(new Paragraph({
+      children: [new TextRun({ text: data.title, font: BODY_FONT, size: HEADING_SIZES[1], bold: true })],
+      heading: HeadingLevel.HEADING_1,
+      spacing: { before: 240, after: 120 },
+    }))
+  }
+  if (data.content) {
+    paragraphs.push(...parseMarkdownToParagraphs(data.content))
+  }
+  return paragraphs
+}
+
+function renderMathBlock(data: any, labels?: Partial<PdfOptions>): Paragraph[] {
+  const equation = data.equation || ""
+  const caption = data.caption || ""
+  const isBlock = data.isBlock !== false
+
+  if (!equation.trim()) return []
+
+  const paragraphs: Paragraph[] = []
+  if (isBlock) {
+    paragraphs.push(new Paragraph({
+      children: [new TextRun({ text: equation, font: CODE_FONT, size: ptToHalfPt(10), italics: true })],
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 120, after: 60 },
+    }))
+  } else {
+    paragraphs.push(new Paragraph({
+      children: [new TextRun({ text: equation, font: CODE_FONT, size: ptToHalfPt(10), italics: true })],
+      spacing: { before: 60, after: 60 },
+    }))
+  }
+
+  if (caption) {
+    const mathEnabled = labels?.mathLabels ?? true
+    if (mathEnabled) {
+      labelCounters.math++
+      paragraphs.push(labelParagraph(labels?.mathLabelPrefix || "Equation", labelCounters.math, caption))
+    } else {
+      paragraphs.push(new Paragraph({
+        children: [new TextRun({ text: caption, font: BODY_FONT, size: ptToHalfPt(9.5), italics: true, color: "666666" })],
+        spacing: { after: 120 },
+        alignment: AlignmentType.CENTER,
+      }))
+    }
+  }
+  return paragraphs
+}
+
+function renderBarChartBlock(data: any): Paragraph[] {
+  const paragraphs: Paragraph[] = []
+  if (data.title) {
+    paragraphs.push(new Paragraph({
+      children: [new TextRun({ text: `[Chart: ${data.title}]`, font: BODY_FONT, size: BODY_SIZE, italics: true, color: "666666" })],
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 120, after: 60 },
+    }))
+  }
+  if (data.caption) {
+    paragraphs.push(new Paragraph({
+      children: [new TextRun({ text: data.caption, font: BODY_FONT, size: ptToHalfPt(9.5), italics: true, color: "666666" })],
+      spacing: { after: 120 },
+      alignment: AlignmentType.CENTER,
+    }))
+  }
+  return paragraphs
+}
+
+function renderGroupBlock(data: any, imageMap: Map<string, ArrayBuffer>, labels?: Partial<PdfOptions>): (Paragraph | Table)[] {
+  const items: (Paragraph | Table)[] = []
+  if (data.title) {
+    items.push(new Paragraph({
+      children: [new TextRun({ text: data.title, font: BODY_FONT, size: HEADING_SIZES[2], bold: true })],
+      heading: HeadingLevel.HEADING_2,
+      spacing: { before: 200, after: 100 },
+    }))
+  }
+  if (data.blocks && Array.isArray(data.blocks)) {
+    for (const block of data.blocks) {
+      items.push(...renderBlock(block, imageMap, labels))
+    }
+  }
+  return items
+}
+
+function renderBlock(block: any, imageMap: Map<string, ArrayBuffer>, labels?: Partial<PdfOptions>): (Paragraph | Table)[] {
+  const items: (Paragraph | Table)[] = []
+
+  switch (block.type as BlockType) {
+    case "cover":
+      items.push(...renderCoverBlock(block.data, labels))
+      break
+    case "section":
+      items.push(...renderSectionBlock(block.data, labels))
+      break
+    case "code":
+      items.push(...renderCodeBlock(block.data, labels))
+      break
+    case "image": {
+      items.push(...renderImageBlock(block.data, imageMap, labels))
+      break
+    }
+    case "table": {
+      items.push(renderTableBlock(block.data, labels))
+      items.push(...renderTableCaption(block.data, labels))
+      break
+    }
+    case "problem":
+      items.push(...renderProblemBlock(block.data))
+      break
+    case "toc":
+      items.push(...renderTocBlock(block.data))
+      break
+    case "appendix":
+      items.push(...renderAppendixBlock(block.data))
+      break
+    case "hr": {
+      const hrVariant = ((block.data as any).variant || "line") as string
+      switch (hrVariant) {
+        case "dashed":
+          items.push(new Paragraph({
+            border: { bottom: { style: BorderStyle.DASHED, size: 2, color: "888888", space: 1 } },
+            spacing: { before: 120, after: 120 },
+          }))
+          break
+        case "dotted":
+          items.push(new Paragraph({
+            border: { bottom: { style: BorderStyle.DOTTED, size: 1, color: "666666", space: 1 } },
+            spacing: { before: 120, after: 120 },
+          }))
+          break
+        case "thick":
+          items.push(new Paragraph({
+            border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: "CCCCCC", space: 1 } },
+            spacing: { before: 120, after: 120 },
+          }))
+          break
+        case "spacer":
+          items.push(new Paragraph({ spacing: { before: 240, after: 240 } }))
+          break
+        default:
+          items.push(new Paragraph({ thematicBreak: true, spacing: { before: 120, after: 120 } }))
+      }
+      break
+    }
+    case "pagebreak":
+      items.push(new Paragraph({ children: [new PageBreak()] }))
+      break
+    case "math":
+      items.push(...renderMathBlock(block.data, labels))
+      break
+    case "barchart":
+      items.push(...renderBarChartBlock(block.data))
+      break
+    case "group":
+      items.push(...renderGroupBlock(block.data, imageMap, labels))
+      break
+  }
+
+  return items
+}
+
+export async function blocksToDocxBlob(
+  title: string,
+  blocks: any[],
+  images: Array<{ id: string; file: File }>,
+  options?: Partial<PdfOptions>,
+): Promise<Blob> {
+  const size = getPageSize(options?.paperSize || "a4")
+  const margin = getMarginTwips(options?.margin || "normal")
+  resetLabelCounters()
+
+  const imageMap = new Map<string, ArrayBuffer>()
+  for (const img of images) {
+    const buf = await img.file.arrayBuffer()
+    imageMap.set(img.id, buf)
+  }
+
+  const children: (Paragraph | Table)[] = []
+  for (const block of blocks) {
+    children.push(...renderBlock(block, imageMap, options))
+  }
+
+  const accentColor = options?.accentColor || undefined
+
+  const headerChildren: Paragraph[] = []
+  if (options?.header !== false) {
+    headerChildren.push(new Paragraph({
+      children: [new TextRun({ text: title, font: BODY_FONT, size: ptToHalfPt(9), color: "888888" })],
+      alignment: AlignmentType.RIGHT,
+    }))
+  }
+
+  const footerChildren: Paragraph[] = []
+  if (options?.pageNumbers !== false) {
+    footerChildren.push(new Paragraph({
+      children: [new TextRun({ text: "Page ", font: BODY_FONT, size: ptToHalfPt(9), color: "888888" }), new TextRun({ children: [PageNumber.CURRENT], font: BODY_FONT, size: ptToHalfPt(9), color: "888888" })],
+      alignment: AlignmentType.CENTER,
+    }))
+  } else if (options?.footer !== false) {
+    footerChildren.push(new Paragraph({
+      children: [new TextRun({ text: title, font: BODY_FONT, size: ptToHalfPt(9), color: "888888" })],
+      alignment: AlignmentType.CENTER,
+    }))
+  }
+
+  const doc = new Document({
+    title,
+    description: `Generated by talex`,
+    styles: {
+      paragraphStyles: [
+        {
+          id: "Heading1",
+          name: "Heading 1",
+          basedOn: "Normal",
+          next: "Normal",
+          quickFormat: true,
+          run: { size: HEADING_SIZES[1], bold: true, font: BODY_FONT, color: accentColor },
+          paragraph: { spacing: { before: 240, after: 120 } },
+        },
+        {
+          id: "Heading2",
+          name: "Heading 2",
+          basedOn: "Normal",
+          next: "Normal",
+          quickFormat: true,
+          run: { size: HEADING_SIZES[2], bold: true, font: BODY_FONT, color: accentColor },
+          paragraph: { spacing: { before: 200, after: 100 } },
+        },
+        {
+          id: "Heading3",
+          name: "Heading 3",
+          basedOn: "Normal",
+          next: "Normal",
+          quickFormat: true,
+          run: { size: HEADING_SIZES[3], bold: true, font: BODY_FONT, color: accentColor },
+          paragraph: { spacing: { before: 160, after: 80 } },
+        },
+        {
+          id: "Heading4",
+          name: "Heading 4",
+          basedOn: "Normal",
+          next: "Normal",
+          quickFormat: true,
+          run: { size: HEADING_SIZES[4], bold: true, font: BODY_FONT, color: accentColor },
+          paragraph: { spacing: { before: 120, after: 60 } },
+        },
+      ],
+    },
+    numbering: {
+      config: [
+        {
+          reference: "ordered-list",
+          levels: [
+            {
+              level: 0,
+              format: "decimal",
+              text: "%1.",
+              alignment: AlignmentType.LEFT,
+              style: {
+                paragraph: { indent: { left: twipInches(0.5), hanging: twipInches(0.25) } },
+              },
+            },
+          ],
+        },
+      ],
+    },
+    features: {
+      updateFields: true,
+    },
+    sections: [
+      {
+        properties: {
+          page: {
+            size,
+            margin,
+          },
+        },
+        headers: headerChildren.length > 0 ? {
+          default: new Header({ children: headerChildren }),
+        } : undefined,
+        footers: footerChildren.length > 0 ? {
+          default: new Footer({ children: footerChildren }),
+        } : undefined,
+        children: children.length > 0 ? children : [new Paragraph({ children: [new TextRun({ text: title })], heading: HeadingLevel.HEADING_1 }), new Paragraph({ children: [new TextRun("No content")] })],
+      },
+    ],
+  })
+
+  return await Packer.toBlob(doc)
+}
