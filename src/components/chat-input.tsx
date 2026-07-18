@@ -39,7 +39,7 @@ export function ChatInput({
         e.preventDefault()
         handleSubmit()
       }}
-      className="flex p-3 border-t shrink-0 relative items-end pb-[calc(0.75rem+env(safe-area-inset-bottom)+20px)]"
+      className="flex p-3 border-t shrink-0 relative items-end pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+20px)]"
     >
       <div className="relative w-full">
         <Textarea
