@@ -14,7 +14,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, PanelRight, PanelLeft, ExternalLink, Keyboard, Shield, Lightbulb } from "lucide-react"
+import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb } from "lucide-react"
 import {
   Menubar,
   MenubarContent,
@@ -120,8 +120,6 @@ interface EditorMenubarProps {
   footer: boolean
   syntaxHighlighting: boolean
   compilePending: boolean
-  leftSidebarOpen: boolean
-  rightSidebarOpen: boolean
   onNewDraft: () => void
   onOpenDraft: (id: string) => void
   onSave: () => void
@@ -138,8 +136,6 @@ interface EditorMenubarProps {
   onFooterChange: (show: boolean) => void
   onSyntaxHighlightingChange: (show: boolean) => void
   onAddBlock: (type: BlockType) => void
-  onToggleLeftSidebar: () => void
-  onToggleRightSidebar: () => void
   quickActions?: QuickAction[]
   enforceMandatory?: boolean
   margin?: string
@@ -209,7 +205,7 @@ function ToolbarButton({
       ) : (
         <Tooltip>
           <TooltipTrigger>
-            <Button variant="ghost" size="icon-sm" onClick={onClick} disabled={disabled} className={isActive ? "bg-accent" : undefined} data-cuelume-press>
+            <Button variant="ghost" size="icon-sm" onClick={onClick} disabled={disabled} className={isActive ? "bg-accent" : undefined} data-cuelume-press={id === "agent" ? "sparkle" : ""}>
               {icon}
             </Button>
           </TooltipTrigger>
@@ -231,8 +227,6 @@ export function EditorMenubar({
   footer,
   syntaxHighlighting,
   compilePending,
-  leftSidebarOpen,
-  rightSidebarOpen,
   onNewDraft,
   onOpenDraft,
   onSave,
@@ -249,8 +243,6 @@ export function EditorMenubar({
   onFooterChange,
   onSyntaxHighlightingChange,
   onAddBlock,
-  onToggleLeftSidebar,
-  onToggleRightSidebar,
   quickActions = [],
   enforceMandatory,
   margin = "normal",
@@ -453,15 +445,6 @@ export function EditorMenubar({
           <MenubarCheckboxItem checked={showSourceTab} onCheckedChange={onShowSourceTabChange}>
             Show Source Tab
           </MenubarCheckboxItem>
-          <MenubarSeparator />
-          <MenubarItem onClick={onToggleLeftSidebar}>
-            <PanelRight className="size-4" />
-            {leftSidebarOpen ? "Hide Blocks Panel" : "Show Blocks Panel"}
-          </MenubarItem>
-          <MenubarItem onClick={onToggleRightSidebar}>
-            <PanelLeft className="size-4" />
-            {rightSidebarOpen ? "Hide Preview Panel" : "Show Preview Panel"}
-          </MenubarItem>
           {quickActions.length > 0 && (
             <>
               <MenubarSeparator />

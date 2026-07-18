@@ -176,6 +176,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       blocks?: unknown[]
       title?: string
       pdfOptions?: Record<string, unknown>
+      groqApiKey?: string
+      geminiApiKey?: string
     }
 
     if (!body.message?.trim()) {
@@ -216,8 +218,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const send = (data: unknown) =>
       writer.write(encoder.encode(`data: ${JSON.stringify(data)}\n\n`))
 
+    const userKeys = { groqApiKey: body.groqApiKey, geminiApiKey: body.geminiApiKey }
+
     context.waitUntil(
-      runAgentLoop(env, session, userId, send, writer).catch(async (err: Error) => {
+      runAgentLoop(env, session, userId, send, writer, userKeys).catch(async (err: Error) => {
         console.error("API RUNAGENTLOOP OUTER ERROR:", err.stack || err.message || err)
         try {
           await send({ type: "error", message: err.message })
@@ -243,15 +247,18 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 }
 
-function getModel(env: Env, useGeminiFallback: boolean = false) {
-  if (env.GROQ_API_KEY && !useGeminiFallback) {
+function getModel(env: Env, useGeminiFallback: boolean = false, userKeys?: { groqApiKey?: string; geminiApiKey?: string }) {
+  const groqKey = userKeys?.groqApiKey || env.GROQ_API_KEY
+  const geminiKey = userKeys?.geminiApiKey || env.GEMINI_API_KEY
+
+  if (groqKey && !useGeminiFallback) {
     const groq = createOpenAI({
       baseURL: "https://api.groq.com/openai/v1",
-      apiKey: env.GROQ_API_KEY,
+      apiKey: groqKey,
     })
     return groq.chat("llama-3.3-70b-versatile")
   }
-  const google = createGoogleGenerativeAI({ apiKey: env.GEMINI_API_KEY })
+  const google = createGoogleGenerativeAI({ apiKey: geminiKey })
   return google("gemini-3.1-flash-lite")
 }
 
@@ -803,6 +810,7 @@ async function runAgentLoop(
   userId: string,
   send: (data: unknown) => Promise<void>,
   writer: WritableStreamDefaultWriter,
+  userKeys?: { groqApiKey?: string; geminiApiKey?: string },
 ): Promise<void> {
   console.log("--> ENTERED runAgentLoop. Session ID:", session.id)
   const initialBlocks = JSON.stringify(session.blocks)
@@ -813,8 +821,11 @@ async function runAgentLoop(
   const maxRetries = 2
   const maxGeminiRetries = 2
 
+  const effectiveGroqKey = userKeys?.groqApiKey || env.GROQ_API_KEY
+  const effectiveGeminiKey = userKeys?.geminiApiKey || env.GEMINI_API_KEY
+
   let attempt = 0
-  let useGeminiFallback = !env.GROQ_API_KEY
+  let useGeminiFallback = !effectiveGroqKey
   let success = false
   let lastErrorMsg = ""
 
@@ -840,7 +851,7 @@ async function runAgentLoop(
       }
 
       console.log("--> Calling getModel with useGeminiFallback =", useGeminiFallback)
-      const model = getModel(env, useGeminiFallback)
+      const model = getModel(env, useGeminiFallback, userKeys)
 
       const dynamicSystemPrompt = `${SYSTEM_PROMPT}
 
@@ -957,7 +968,7 @@ Important Context:
         return; // If stream was intentionally closed, just exit
       }
 
-      if (err.message !== "NO_CHANGES_MADE" && err.message !== "DID_NOT_CALL_COMPLETE" && !useGeminiFallback && env.GEMINI_API_KEY) {
+      if (err.message !== "NO_CHANGES_MADE" && err.message !== "DID_NOT_CALL_COMPLETE" && !useGeminiFallback && effectiveGeminiKey) {
         console.log("--> GROQ FAILED. RETRYING WITH GEMINI FALLBACK...")
         useGeminiFallback = true
         attempt = 0 // Reset attempt counter for Gemini

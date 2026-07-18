@@ -65,11 +65,6 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "The Editor Interface",
         content: [
           { type: "p", text: "Desktop layout has three columns: left sidebar (block list), center (block editor), right panel (PDF preview). On mobile, the sidebars become slide-in sheets." },
-          { type: "kbd-list", items: [
-            { key: "B", desc: "Toggle blocks panel (left sidebar)" },
-            { key: "J", desc: "Toggle preview panel (right sidebar)" },
-          ]},
-          { type: "p", text: "Sidebar state is remembered across sessions. When hidden, floating buttons appear to reopen each panel." },
         ],
       },
       {
@@ -292,8 +287,6 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             { key: "S", desc: "Save now" },
             { key: "Z", desc: "Undo" },
             { key: "⇧Z", desc: "Redo (or Y)" },
-            { key: "B", desc: "Toggle blocks panel (left sidebar)" },
-            { key: "J", desc: "Toggle preview panel (right sidebar)" },
             { key: "H", desc: "Open version history" },
             { key: "⏎", desc: "Compile PDF (show preview)" },
             { key: "⇧⏎", desc: "Compile & download PDF" },

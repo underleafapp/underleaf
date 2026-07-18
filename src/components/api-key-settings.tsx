@@ -1,0 +1,134 @@
+import { useState, useEffect } from "react"
+import { Key, Eye, EyeOff, Trash2, CheckCircle2, Info } from "lucide-react"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { useApiKeys } from "@/lib/api-key-storage"
+import { cn } from "@/lib/utils"
+
+interface ApiKeySettingsProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
+
+function KeyField({
+  label,
+  placeholder,
+  storedKey,
+  onSave,
+  onClear,
+}: {
+  label: string
+  placeholder: string
+  storedKey: string | null
+  onSave: (key: string) => void
+  onClear: () => void
+}) {
+  const [input, setInput] = useState("")
+  const [show, setShow] = useState(false)
+
+  useEffect(() => {
+    setInput(storedKey || "")
+  }, [storedKey])
+
+  const hasStored = !!storedKey
+  const hasInput = input.length > 0
+  const isModified = input !== (storedKey || "")
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <Label>{label}</Label>
+        {hasStored && (
+          <span className="flex items-center gap-1 text-xs text-emerald-500">
+            <CheckCircle2 className="size-3" />
+            Configured
+          </span>
+        )}
+      </div>
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <Input
+            type={show ? "text" : "password"}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder={placeholder}
+          />
+          <button
+            type="button"
+            onClick={() => setShow(!show)}
+            className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+            tabIndex={-1}
+          >
+            {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+          </button>
+        </div>
+        {hasInput && isModified && (
+          <Button variant="outline" size="sm" onClick={() => onSave(input)}>
+            Save
+          </Button>
+        )}
+        {hasStored && (
+          <Button variant="ghost" size="icon-sm" onClick={onClear} title="Remove key">
+            <Trash2 className="size-4" />
+          </Button>
+        )}
+      </div>
+      {!hasStored && (
+        <p className="flex items-center gap-1 text-xs text-muted-foreground">
+          <Info className="size-3" />
+          Not configured — will use server key
+        </p>
+      )}
+    </div>
+  )
+}
+
+export function ApiKeySettings({ open, onOpenChange }: ApiKeySettingsProps) {
+  const { groqApiKey, geminiApiKey, isLoaded, setKey, clearKey } = useApiKeys()
+
+  if (!isLoaded) return null
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Key className="size-4" />
+            API Keys
+          </DialogTitle>
+          <DialogDescription>
+            Use your own API keys to avoid global rate limits. Keys are
+            encrypted and stored locally. Falls back to the built-in
+            server key if not configured.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className={cn("space-y-5", !open && "hidden")}>
+          <KeyField
+            label="Groq API Key"
+            placeholder="gsk_..."
+            storedKey={groqApiKey}
+            onSave={(key) => setKey("groq", key)}
+            onClear={() => clearKey("groq")}
+          />
+
+          <KeyField
+            label="Gemini API Key"
+            placeholder="AIza..."
+            storedKey={geminiApiKey}
+            onSave={(key) => setKey("gemini", key)}
+            onClear={() => clearKey("gemini")}
+          />
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}

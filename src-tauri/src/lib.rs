@@ -141,13 +141,6 @@ fn setup_menu(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .item(&history_item)
         .build()?;
 
-    let toggle_blocks_item = MenuItemBuilder::with_id("toggle-blocks", "Toggle Blocks Panel")
-        .accelerator("CmdOrCtrl+B")
-        .build(app)?;
-    let toggle_preview_item = MenuItemBuilder::with_id("toggle-preview", "Toggle Preview Panel")
-        .accelerator("CmdOrCtrl+J")
-        .build(app)?;
-
     let light_theme = MenuItemBuilder::with_id("theme-light", "Light").build(app)?;
     let dark_theme = MenuItemBuilder::with_id("theme-dark", "Dark").build(app)?;
     let system_theme = MenuItemBuilder::with_id("theme-system", "System").build(app)?;
@@ -165,9 +158,6 @@ fn setup_menu(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .separator()
         .item(&toolbar_item)
         .item(&source_item)
-        .separator()
-        .item(&toggle_blocks_item)
-        .item(&toggle_preview_item)
         .build()?;
 
     let page_numbers = MenuItemBuilder::with_id("page-numbers", "Page Numbers").build(app)?;
@@ -258,7 +248,6 @@ fn handle_menu_events(app: &tauri::App) {
             "new-draft" | "open-file" | "save" | "save-as"
             | "export-pdf" | "download-pdf"
             | "undo" | "redo" | "version-history"
-            | "toggle-blocks" | "toggle-preview"
             | "show-blocks-toolbar" | "show-source-tab"
             | "theme-light" | "theme-dark" | "theme-system"
             | "page-numbers" | "header" | "footer" | "syntax-highlighting"

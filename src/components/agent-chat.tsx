@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react"
-import { Bot, Loader2, X, Sparkles, Plus, CheckSquare, SquarePen, Trash2, ArrowUpDown, FileText, ChevronDown } from "lucide-react"
+import { Bot, Loader2, Sparkles, Plus, CheckSquare, SquarePen, Trash2, ArrowUpDown, FileText, ChevronDown, Key, Minimize2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { Block } from "@/types/block"
@@ -25,6 +25,8 @@ import {
 } from "@/components/ui/message-scroller"
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker"
 import { ShimmeringText } from "@/components/shimmering-text"
+import { useApiKeys } from "@/lib/api-key-storage"
+import { ApiKeySettings } from "@/components/api-key-settings"
 
 type ToolCallName = "setBlocks" | "addBlock" | "updateBlock" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate"
 
@@ -121,6 +123,13 @@ export function AgentChat({
   const [currentQuestion, setCurrentQuestion] = useState<string | null>(null)
   const [historySessions, setHistorySessions] = useState<{id: string, title: string}[]>([])
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
+  const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false)
+  const { groqApiKey, geminiApiKey } = useApiKeys()
+  const apiKeysRef = useRef({ groqApiKey: null as string | null, geminiApiKey: null as string | null })
+
+  useEffect(() => {
+    apiKeysRef.current = { groqApiKey, geminiApiKey }
+  }, [groqApiKey, geminiApiKey])
 
   const loadHistory = useCallback(async () => {
     setIsLoadingHistory(true)
@@ -285,6 +294,8 @@ export function AgentChat({
             blocks,
             title,
             pdfOptions,
+            groqApiKey: apiKeysRef.current.groqApiKey || undefined,
+            geminiApiKey: apiKeysRef.current.geminiApiKey || undefined,
           }),
           signal: controller.signal,
         })
@@ -581,6 +592,16 @@ export function AgentChat({
             </div>
             <div className="flex items-center gap-1">
               <button
+                onClick={() => setApiKeyDialogOpen(true)}
+                className={cn(
+                  "text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted",
+                  (groqApiKey || geminiApiKey) && "text-primary"
+                )}
+                title="API Keys"
+              >
+                <Key className="size-4" />
+              </button>
+              <button
                 onClick={newChat}
                 className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
                 title="New chat"
@@ -590,8 +611,9 @@ export function AgentChat({
               <button
                 onClick={() => setIsOpen(false)}
                 className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
+                title="Minimize"
               >
-                <X className="size-4" />
+                <Minimize2 className="size-4" />
               </button>
             </div>
           </div>
@@ -682,6 +704,7 @@ export function AgentChat({
         </div>
         </>
       )}
+      <ApiKeySettings open={apiKeyDialogOpen} onOpenChange={setApiKeyDialogOpen} />
     </>
   )
 }
