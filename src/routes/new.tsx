@@ -204,6 +204,19 @@ function NewAssignment() {
     }
   }, [pdfOptions.showAgentTab, centerTab])
 
+  useEffect(() => {
+    if (!isLoaded) return
+    const stored = localStorage.getItem(`talex:centerTab:${draftId}`) as "editor" | "agent" | null
+    if (stored) {
+      setCenterTab(stored)
+    }
+  }, [isLoaded, draftId])
+
+  useEffect(() => {
+    if (!isLoaded) return
+    localStorage.setItem(`talex:centerTab:${draftId}`, centerTab)
+  }, [centerTab, draftId, isLoaded])
+
   const currentSourceCode = getTypstSource(title, blocks, pdfOptions)
 
   const compile = useCompile()
