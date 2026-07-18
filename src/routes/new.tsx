@@ -871,7 +871,7 @@ function NewAssignment() {
   }
 
   return (
-    <div className={cn("flex flex-col h-screen overflow-hidden", isTauriEnv() && "pt-0")}>
+    <div className={cn("flex flex-col h-[100dvh] overflow-hidden", isTauriEnv() && "pt-0")}>
       {!isTauriEnv() && (
         <EditorMenubar
           recentDrafts={recentDrafts}
