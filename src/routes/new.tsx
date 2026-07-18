@@ -1414,7 +1414,7 @@ function NewAssignment() {
         </SheetContent>
       </Sheet>
 
-      <main className="flex-1 flex flex-col min-w-0 relative">
+      <main className={cn("flex-1 flex flex-col min-w-0 relative transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]", !leftSidebarOpen && "md:-ml-40", !rightSidebarOpen && "xl:-mr-[260px]")}>
 
         {/* Mobile toolbar */}
         <div className="flex md:hidden items-center gap-2 px-3 py-2 border-b shrink-0">
