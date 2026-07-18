@@ -871,7 +871,7 @@ function NewAssignment() {
   }
 
   return (
-    <div className={cn("flex flex-col h-screen overflow-hidden", isTauriEnv() && "pt-0")}>
+    <div className={cn("flex flex-col h-screen overflow-hidden overscroll-contain", isTauriEnv() && "pt-0")}>
       {!isTauriEnv() && (
         <EditorMenubar
           recentDrafts={recentDrafts}
@@ -1735,7 +1735,7 @@ function NewAssignment() {
               </Button>
             </div>
           )}
-          <TabsContent value="editor" className="flex-1 flex flex-col min-h-0 outline-none overflow-y-auto p-4 md:p-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom)+30px)]">
+          <TabsContent value="editor" className="flex-1 flex flex-col min-h-0 outline-none overflow-y-auto p-4 md:p-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom)+48px)]">
             {selected ? (
               <div>
                 {selected.type === "group" && (
