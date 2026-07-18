@@ -862,16 +862,29 @@ function NewAssignment() {
     })
   }
 
+  useEffect(() => {
+    document.body.style.overflow = "hidden"
+    document.body.style.position = "fixed"
+    document.body.style.width = "100%"
+    document.body.style.height = "100%"
+    return () => {
+      document.body.style.overflow = ""
+      document.body.style.position = ""
+      document.body.style.width = ""
+      document.body.style.height = ""
+    }
+  }, [])
+
   if (!isLoaded) {
     return (
-      <div className="flex h-screen items-center justify-center">
+      <div className="flex h-dvh items-center justify-center">
         <p className="text-sm text-muted-foreground">Loading...</p>
       </div>
     )
   }
 
   return (
-    <div className={cn("flex flex-col h-screen overflow-hidden overscroll-contain", isTauriEnv() && "pt-0")}>
+    <div className={cn("flex flex-col h-dvh overflow-hidden overscroll-none", isTauriEnv() && "pt-0")}>
       {!isTauriEnv() && (
         <EditorMenubar
           recentDrafts={recentDrafts}
@@ -1589,7 +1602,7 @@ function NewAssignment() {
                 )}
               </div>
               {showBlockToolbar && (
-                <div className="p-3 border-t grid grid-cols-3 gap-2 shrink-0">
+                <div className="px-3 pt-3 pb-4 border-t grid grid-cols-3 gap-2 shrink-0">
                   {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "group"] as const).map((type, i, arr) => {
                     const Icon = icons[type]
                     return (
