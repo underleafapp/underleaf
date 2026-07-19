@@ -667,7 +667,7 @@ function Home() {
                   </CardTitle>
                   <CardDescription className="mt-1 flex flex-col gap-1">
                     <div className="flex items-center gap-2">
-                      <span className="font-pixel text-3xl tracking-tight text-foreground">49 INR</span>
+                      <span className="font-pixel text-3xl tracking-tight text-foreground">99 INR</span>
                       <span className="text-xs text-muted-foreground font-medium">/month</span>
                     </div>
                     <div className="flex items-center gap-2">
@@ -691,11 +691,11 @@ function Home() {
                     </div>
                   ))}
                 </CardContent>
-                <CardFooter>
-                  <Button variant="default" className="w-full text-xs">
-                    Subscribe
-                  </Button>
-                </CardFooter>
+                  <CardFooter>
+                    <Button variant="default" className="w-full text-xs" onClick={() => window.location.href = "/new"}>
+                      Subscribe
+                    </Button>
+                  </CardFooter>
               </Card>
             </motion.div>
           </div>
@@ -757,7 +757,7 @@ function Home() {
               <AccordionTrigger>Is Underleaf free?</AccordionTrigger>
               <AccordionContent>
                 Underleaf has a free plan that includes up to 20 blocks per document and 10 saved drafts.
-                A Premium plan with unlimited blocks, all templates, and AI Agent access is coming soon.
+                A Premium plan with unlimited blocks, all templates, and AI Agent access is now available.
               </AccordionContent>
             </AccordionItem>
           </Accordion>

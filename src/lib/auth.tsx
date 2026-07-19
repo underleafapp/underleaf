@@ -14,6 +14,7 @@ interface AuthContext {
   loading: boolean
   effectiveUserId: string
   signOut: () => Promise<void>
+  refreshUser: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContext | null>(null)
@@ -43,6 +44,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const effectiveUserId = user ? user.id : getUserId()
   const anonymousId = getUserId()
 
+  const fetchUser = useCallback(async (): Promise<User | null> => {
+    try {
+      const res = await fetch("/api/auth/me", { credentials: "same-origin" })
+      const data = await res.json()
+      return data.user ?? null
+    } catch {
+      return null
+    }
+  }, [])
+
+  const refreshUser = useCallback(async () => {
+    setLoading(true)
+    const u = await fetchUser()
+    setUser(u)
+    setLoading(false)
+  }, [fetchUser])
+
   useEffect(() => {
     (async () => {
       // Handle session claim from OAuth callback redirect
@@ -56,21 +74,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         window.history.replaceState({}, "", url.toString())
       }
 
-      try {
-        const res = await fetch("/api/auth/me", { credentials: "same-origin" })
-        const data = await res.json()
-        const authedUser = data.user ?? null
-        setUser(authedUser)
+      const authedUser = await fetchUser()
+      setUser(authedUser)
 
-        // Migrate anonymous sessions to authenticated user
-        if (authedUser && anonymousId !== authedUser.id) {
-          migrateSessions(anonymousId).catch(() => {})
-        }
-      } catch {
-        setUser(null)
-      } finally {
-        setLoading(false)
+      // Migrate anonymous sessions to authenticated user
+      if (authedUser && anonymousId !== authedUser.id) {
+        migrateSessions(anonymousId).catch(() => {})
       }
+
+      setLoading(false)
     })()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -80,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <AuthContext value={{ user, loading, effectiveUserId, signOut }}>
+    <AuthContext value={{ user, loading, effectiveUserId, signOut, refreshUser }}>
       {children}
     </AuthContext>
   )
