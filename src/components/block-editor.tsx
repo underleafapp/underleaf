@@ -17,7 +17,7 @@ import "prismjs/components/prism-sql"
 import "prismjs/components/prism-json"
 import "prismjs/components/prism-yaml"
 import "prismjs/components/prism-markdown"
-import { Plus, X, AlertCircle, AlignLeft, AlignCenter, AlignRight } from "lucide-react"
+import { Plus, X, AlertCircle, AlignLeft, AlignCenter, AlignRight, Sparkles, Loader2 } from "lucide-react"
 import { icons, labels } from "@/components/sortable-block"
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
@@ -28,6 +28,7 @@ import { Slider } from "@/components/ui/slider"
 import { Card, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
+import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
 import type { Block, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, GroupBlockData, BlockType, Alignment, HeadingLevel } from "@/types/block"
 import { getDefaultBlockName } from "@/types/block"
@@ -273,6 +274,10 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
       <Field>
         <FieldLabel>Content (Markdown)</FieldLabel>
         <FieldContent>
+          <InlineAiActions
+            text={d.content}
+            onResult={(newText) => onUpdate(block.id, { content: newText })}
+          />
           <MarkdownEditor
             value={d.content}
             onChange={(v) => onUpdate(block.id, { content: v })}
@@ -370,6 +375,66 @@ function AlignmentPicker({ value, onChange, disabled }: { value?: Alignment; onC
         >
           <opt.icon className="size-4" />
         </button>
+      ))}
+    </div>
+  )
+}
+
+const INLINE_AI_ACTIONS = [
+  { id: "rewrite", label: "Rewrite" },
+  { id: "grammar", label: "Fix Grammar" },
+  { id: "summarize", label: "Summarize" },
+  { id: "formal", label: "Make Formal" },
+] as const
+
+function InlineAiActions({ text, onResult }: { text: string; onResult: (newText: string) => void }) {
+  const [loading, setLoading] = useState<string | null>(null)
+
+  const handleAction = useCallback(async (action: string) => {
+    if (!text.trim()) return
+    setLoading(action)
+    try {
+      const res = await fetch("/api/inline-ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, action }),
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: "AI request failed" }))
+        throw new Error(err.error || "AI request failed")
+      }
+      const data = await res.json()
+      if (data.result) {
+        onResult(data.result)
+      }
+    } catch (err: any) {
+      const msg = err?.message || "AI request failed"
+      toast.error(msg)
+    } finally {
+      setLoading(null)
+    }
+  }, [text, onResult])
+
+  if (!text.trim()) return null
+
+  return (
+    <div className="flex items-center gap-1.5 mb-2 flex-wrap">
+      {INLINE_AI_ACTIONS.map((action) => (
+        <Button
+          key={action.id}
+          variant="outline"
+          size="xs"
+          onClick={() => handleAction(action.id)}
+          disabled={loading !== null}
+          className="text-xs"
+        >
+          {loading === action.id ? (
+            <Loader2 className="size-3 animate-spin" data-icon="inline-start" />
+          ) : (
+            <Sparkles className="size-3" data-icon="inline-start" />
+          )}
+          {action.label}
+        </Button>
       ))}
     </div>
   )
@@ -564,6 +629,10 @@ function AppendixEditor({ block, onUpdate }: BlockEditorProps) {
       <Field>
         <FieldLabel>Content (Markdown)</FieldLabel>
         <FieldContent>
+          <InlineAiActions
+            text={d.content}
+            onResult={(newText) => onUpdate(block.id, { content: newText })}
+          />
           <MarkdownEditor
             value={d.content}
             onChange={(v) => onUpdate(block.id, { content: v })}
