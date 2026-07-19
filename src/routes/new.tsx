@@ -1077,7 +1077,7 @@ function NewAssignment() {
       )}
       <div className="flex flex-1 min-h-0 relative">
         <div className="hidden md:flex flex-col shrink-0 w-80">
-          <div className="flex flex-col flex-1 min-h-0 border-r bg-background/70 backdrop-blur-xl overflow-x-clip relative">
+          <div className={cn("flex flex-col flex-1 min-h-0 border-r bg-background/70 backdrop-blur-xl overflow-x-clip relative transition-opacity duration-200", isDraggingFile && "opacity-50")}>
             <AnimatePresence>
               {showBlocksOverlay && (
                 <motion.div
@@ -1943,7 +1943,6 @@ function NewAssignment() {
             </div>
           )}
           <TabsContent value="editor" className="flex-1 flex flex-col min-h-0 outline-none overflow-y-auto p-4 md:p-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom)+48px)]">
-            <div className={cn("transition-opacity duration-200", isDraggingFile && "opacity-50")}>
             {selected ? (
               <div>
                 {selected.type === "group" && (
@@ -1974,7 +1973,6 @@ function NewAssignment() {
                 </div>
               </div>
             )}
-            </div>
           </TabsContent>
           {pdfOptions.showAgentTab && (
             <TabsContent value="agent" className="flex-1 flex flex-col min-h-0 outline-none">
