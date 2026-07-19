@@ -928,6 +928,18 @@ Important Context:
 
       try {
         let currentMessages = [...session.messages]
+
+        for (const msg of currentMessages) {
+          if (msg.role === "assistant" && Array.isArray(msg.content)) {
+            msg.content = msg.content.filter((part: any) =>
+              part.type !== "tool-call" && part.type !== "functionCall"
+            )
+          }
+        }
+        currentMessages = currentMessages.filter((msg: any) =>
+          msg.role !== "tool"
+        )
+
         let loopStep = 0;
         const MAX_STEPS = 25;
 

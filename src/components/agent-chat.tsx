@@ -146,11 +146,12 @@ export function AgentChat({
     }
   }, [])
 
-  const loadHistory = useCallback(async () => {
+  const loadHistory = useCallback(async (userId?: string) => {
+    const uid = userId ?? effectiveUserId
     setIsLoadingHistory(true)
     try {
       const res = await fetch("/api/sessions", {
-        headers: { "x-user-id": effectiveUserId },
+        headers: { "x-user-id": uid },
       })
       if (res.ok) {
         setHistorySessions(await res.json())
@@ -159,13 +160,13 @@ export function AgentChat({
       toast.error("Failed to load chat history")
     }
     setIsLoadingHistory(false)
-  }, [])
+  }, [effectiveUserId])
 
   useEffect(() => {
     if (isOpen || embedded) {
-      loadHistory()
+      loadHistory(effectiveUserId)
     }
-  }, [isOpen, embedded, loadHistory])
+  }, [isOpen, embedded, loadHistory, effectiveUserId])
 
   useEffect(() => {
     const maxUntitledNum = historySessions.reduce((max, s) => {
@@ -243,7 +244,7 @@ export function AgentChat({
         }
       }
     } catch {}
-  }, [setSessionId])
+  }, [setSessionId, effectiveUserId])
 
   const loadedSessionIdRef = useRef<string | null>(null)
   const isCreatingNewSessionRef = useRef(false)
