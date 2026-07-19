@@ -178,7 +178,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         headers: { "Content-Type": "application/json", ...corsHeaders },
       })
     }
-    userPlan = request.headers.get("x-user-plan") ?? "free"
+    userPlan = request.headers.get("x-user-plan") ?? "anonymous"
   }
 
   try {
@@ -863,7 +863,7 @@ async function runAgentLoop(
   send: (data: unknown) => Promise<void>,
   writer: WritableStreamDefaultWriter,
   userKeys?: { groqApiKey?: string; geminiApiKey?: string },
-  userPlan: string = "free",
+  userPlan: string = "anonymous",
 ): Promise<void> {
   console.log("--> ENTERED runAgentLoop. Session ID:", session.id)
   const initialBlocks = JSON.stringify(session.blocks)
@@ -1075,8 +1075,8 @@ Important Context:
   }
 }
 
-async function pruneSessions(kv: KVNamespace, userId: string, userPlan: string = "free"): Promise<void> {
-  const maxSessions = userPlan === "premium" ? Infinity : userPlan === "registered" ? 30 : 10
+async function pruneSessions(kv: KVNamespace, userId: string, userPlan: string = "anonymous"): Promise<void> {
+  const maxSessions = userPlan === "premium" ? Infinity : userPlan === "free" ? 30 : 10
   if (maxSessions === Infinity) return
 
   const listResult = await kv.list({ prefix: `${userId}:`, limit: 100 })

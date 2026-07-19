@@ -350,6 +350,29 @@ export function useDraft(requestedDraftId?: string) {
     }
   }, [updateUndoButtons])
 
+  const deleteDraft = useCallback(async (id: string) => {
+    const storage = getStorage()
+    await storage.delete(id)
+
+    if (id === currentRef.current.draftId) {
+      undoStack.current = []
+      redoStack.current = []
+      updateUndoButtons()
+
+      const metas = await storage.list()
+      setRecentDrafts(metas)
+
+      if (metas.length > 0) {
+        await switchDraft(metas[0].id)
+      } else {
+        await createNewDraft()
+      }
+    } else {
+      const metas = await storage.list()
+      setRecentDrafts(metas)
+    }
+  }, [updateUndoButtons, switchDraft, createNewDraft])
+
   return {
     isLoaded,
     draftId,
@@ -368,6 +391,7 @@ export function useDraft(requestedDraftId?: string) {
     recentDrafts,
     switchDraft,
     createNewDraft,
+    deleteDraft,
     undo,
     redo,
     canUndo,

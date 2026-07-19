@@ -269,7 +269,7 @@ function SubscribeButton({ user }: { user: ReturnType<typeof useAuth>["user"] })
 
 function Home() {
   const navigate = useNavigate()
-  const { user } = useAuth()
+  const { user, loading } = useAuth()
   const [items, setItems] = useState(defaultItems.map((i) => i.id))
   const [dragPreviewIds, setDragPreviewIds] = useState<string[] | null>(null)
   const agentRef = useRef<HTMLDivElement>(null)
@@ -283,10 +283,11 @@ function Home() {
     }
   }, [agentInView, agentLoading])
   useEffect(() => {
-    if (isTauri()) {
+    if (loading) return
+    if (isTauri() || user) {
       navigate({ to: "/new", search: { draft: undefined } })
     }
-  }, [navigate])
+  }, [navigate, user, loading])
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
@@ -349,7 +350,7 @@ function Home() {
             <Link
               to="/new"
               search={{ draft: undefined }}
-              className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
+              className="inline-flex items-center text-sm text-foreground/50 hover:text-foreground transition-colors"
             >
               <Avatar size="sm">
                 {user.avatar_url ? (
@@ -358,7 +359,6 @@ function Home() {
                   <AvatarFallback><User className="size-3" /></AvatarFallback>
                 )}
               </Avatar>
-              {user.name ?? user.email}
             </Link>
           ) : (
             <button

@@ -14,7 +14,7 @@ interface AuthContext {
   loading: boolean
   effectiveUserId: string
   signOut: () => Promise<void>
-  refreshUser: () => Promise<void>
+  refreshUser: () => Promise<User | null>
 }
 
 const AuthContext = createContext<AuthContext | null>(null)
