@@ -20,8 +20,9 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Play, Download, Loader2, Plus, Book, LogIn, Check, Folder, Trash2 } from "lucide-react"
+import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Play, Download, Loader2, Plus, Book, LogIn, Check, Folder, Trash2, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { ColorPicker } from "@/components/ui/color-picker"
@@ -168,9 +169,10 @@ function MobileAuthButton({ showUpgrade }: { showUpgrade?: boolean }) {
 function NewAssignment() {
   const { draft: requestedDraftId, upgrade } = Route.useSearch()
   const showUpgrade = upgrade === "1"
-  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId)
   const navigate = useNavigate()
   const { user } = useAuth()
+  const userPlan = user?.plan ?? "anonymous"
+  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
 
   function countBlocks(bs: Block[]): number {
     let count = 0
@@ -184,8 +186,7 @@ function NewAssignment() {
   }
 
   function getBlockLimit(): number {
-    if (!user) return 50
-    if (user.plan === "premium") return Infinity
+    if (userPlan === "premium") return Infinity
     return 50
   }
 
@@ -194,7 +195,7 @@ function NewAssignment() {
     if (limit === Infinity) return true
     const total = countBlocks(current) + adding
     if (total > limit) {
-      toast.error(`Block limit reached (${limit}). Upgrade to Premium for unlimited blocks.`)
+      setShowUpgradeDialog("blocks")
       return false
     }
     return true
@@ -217,6 +218,7 @@ function NewAssignment() {
   const [dragOverGroupId, setDragOverGroupId] = useState<string | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [isDraggingFile, setIsDraggingFile] = useState(false)
+  const [showUpgradeDialog, setShowUpgradeDialog] = useState<string | null>(null)
   const [blockSearch, setBlockSearch] = useState("")
   const [showBlockToolbar, setShowBlockToolbar] = useState(true)
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
@@ -296,6 +298,9 @@ function NewAssignment() {
   const [previewTab, setPreviewTab] = useState("pdf")
 
   const [agentStatus, setAgentStatus] = useState<"idle" | "thinking" | "waiting">("idle")
+  const setAgentStatusWrapped = useCallback((status: "idle" | "thinking" | "waiting" | "compiling") => {
+    setAgentStatus(status === "compiling" ? "thinking" : status)
+  }, [])
   const [showBlocksOverlay, setShowBlocksOverlay] = useState(false)
   const [mobileBlocksOpen, setMobileBlocksOpen] = useState(false)
   const [hasUnviewedAgentUpdate, setHasUnviewedAgentUpdate] = useState(false)
@@ -360,7 +365,8 @@ function NewAssignment() {
     localStorage.setItem(`underleaf:centerTab:${draftId}`, centerTab)
   }, [centerTab, draftId, isLoaded])
 
-  const currentSourceCode = getTypstSource(title, blocks, pdfOptions)
+  const activeBlocks = blocks.filter(b => !b.disabled)
+  const currentSourceCode = getTypstSource(title, activeBlocks, pdfOptions)
 
   const compile = useCompile()
   const exportDocx = useExportDocx()
@@ -720,6 +726,11 @@ function NewAssignment() {
       return next
     })
   }, [])
+
+  const toggleBlockDisabled = useCallback((id: string) => {
+    pushUndo()
+    setBlocks((prev) => prev.map((b) => b.id === id ? { ...b, disabled: !b.disabled } : b))
+  }, [pushUndo])
 
   const toggleCheck = useCallback((id: string) => {
     setCheckedBlocks((prev) => {
@@ -1125,6 +1136,7 @@ function NewAssignment() {
             onRemove={() => removeBlock(block.id)}
             onDuplicate={() => duplicateBlock(block.id)}
             onRename={renameBlock}
+            onToggleDisabled={() => toggleBlockDisabled(block.id)}
             isDragOver={block.id === dragOverGroupId}
             isExpanded={isExpanded}
             onToggleExpand={isGroup ? () => toggleExpand(block.id) : undefined}
@@ -2182,7 +2194,7 @@ function NewAssignment() {
                 onPdfOptionsChange={setPdfOptions}
                 embedded
                 hideTrigger
-                onStatusChange={setAgentStatus}
+                onStatusChange={setAgentStatusWrapped}
                 onComplete={handleAgentComplete}
               />
             </TabsContent>
@@ -2222,6 +2234,40 @@ function NewAssignment() {
       </div>
 
       </div>
+
+      <Dialog open={showUpgradeDialog !== null} onOpenChange={(open: boolean) => { if (!open) setShowUpgradeDialog(null) }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Upgrade to Premium</DialogTitle>
+            <DialogDescription>
+              {showUpgradeDialog === "blocks"
+                ? "You've reached the block limit for your current plan. Upgrade to Premium for unlimited blocks."
+                : showUpgradeDialog === "drafts"
+                  ? "You've reached the draft limit for your current plan. Upgrade to Premium for unlimited drafts."
+                  : "Upgrade to Premium for access to higher limits and better features."}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3 py-4">
+            <Button
+              variant="default"
+              size="lg"
+              className="justify-center gap-2"
+              onClick={() => window.location.href = "/new?upgrade=1"}
+            >
+              <Sparkles className="size-4" />
+              Upgrade to Premium — ₹99/month
+            </Button>
+          </div>
+          {!user && (
+            <p className="text-xs text-muted-foreground text-center">
+              <a href="/api/auth/google" className="underline underline-offset-3 hover:text-foreground transition-colors">
+                Sign in first
+              </a>
+              {" "}to upgrade your plan.
+            </p>
+          )}
+        </DialogContent>
+      </Dialog>
 
     </div>
   )

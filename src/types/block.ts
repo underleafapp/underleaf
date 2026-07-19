@@ -125,6 +125,7 @@ export interface Block {
   id: string
   type: BlockType
   name?: string
+  disabled?: boolean
   data: BlockData
 }
 

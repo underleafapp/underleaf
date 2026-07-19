@@ -44,7 +44,7 @@ export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfO
       return {
         id: b.id,
         type: b.type,
-        data: { ...sanitizeData(b), blocks: (g.blocks || []).map(process) }
+        data: { ...sanitizeData(b), blocks: (g.blocks || []).filter((cb: any) => !cb.disabled).map(process) }
       }
     }
     if (b.type === "image") {
@@ -60,7 +60,7 @@ export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfO
     }
     return { id: b.id, type: b.type, data: sanitizeData(b) }
   }
-  const sanitized = blocks.map(process)
+  const sanitized = blocks.filter(b => !b.disabled).map(process)
   return renderTemplate(title, sanitized, pdfOptions)
 }
 
@@ -85,13 +85,13 @@ export async function submitCompile(title: string, blocks: Block[], pdfOptions?:
       return {
         id: b.id,
         type: b.type,
-        data: { ...sanitizeData(b), blocks: await Promise.all((g.blocks || []).map(process)) }
+        data: { ...sanitizeData(b), blocks: await Promise.all((g.blocks || []).filter((cb: any) => !cb.disabled).map(process)) }
       }
     }
     return { id: b.id, type: b.type, data: sanitizeData(b) }
   }
 
-  const sanitized = await Promise.all(blocks.map(process))
+  const sanitized = await Promise.all(blocks.filter(b => !b.disabled).map(process))
 
   const typstSource = renderTemplate(title, sanitized, pdfOptions)
   const pdfBytes = await compileToPdf(typstSource, images)
@@ -121,13 +121,13 @@ export async function submitDocxExport(
       return {
         id: b.id,
         type: b.type,
-        data: { ...sanitizeData(b), blocks: await Promise.all((g.blocks || []).map(sanitize)) },
+        data: { ...sanitizeData(b), blocks: await Promise.all((g.blocks || []).filter((cb: any) => !cb.disabled).map(sanitize)) },
       }
     }
     return { id: b.id, type: b.type, data: sanitizeData(b) }
   }
 
-  const sanitized = await Promise.all(blocks.map(sanitize))
+  const sanitized = await Promise.all(blocks.filter(b => !b.disabled).map(sanitize))
 
   return blocksToDocxBlob(title, sanitized, images, pdfOptions)
 }

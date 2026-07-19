@@ -96,7 +96,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type",
 }
 
-const SYSTEM_PROMPT = `You fill assignment PDFs via tools. Each block has an optional "name" field (display label). Block types:
+const SYSTEM_PROMPT = `You fill assignment PDFs via tools. Each block has an optional "name" field (display label) and an optional "disabled" boolean field. Blocks with "disabled": true are SKIPPED during PDF compilation — they are preserved in the editor but excluded from the output. Use this to debug compilation errors: if a block causes a Typst error, disable it (set disabled: true via updateBlock) and recompile to isolate the issue. Block types:
 - cover: {title,author,registrationNumber,subject,college,date,lines[{label,value}],variant?(centered|minimal|academic)}
 - section: {heading,content(markdown — supports bold, italic, inline code, fenced code blocks, ordered/unordered lists, links, blockquotes, inline $...$ and $$...$$ math, headings),variant?(plain|decorative),alignment?(left|center|right),level?(1-6)}
 - code: {language(python|js|ts|java|cpp|c|go|rust|bash|sql|html|css),code,caption?,variant?(default|minimal|bordered|terminal)}
@@ -145,7 +145,33 @@ Rules:
 20. TYPST MATH FORMAT: All equations inside 'math' blocks or inline math ($...$) must be written in Typst math format, NOT LaTeX. Do NOT use backslashes for commands. Write 'alpha' instead of '\\alpha', 'frac(a, b)' or 'a/b' instead of '\\frac{a}{b}', 'sum' instead of '\\sum', and 'arrow' instead of '\\to'.
 21. PREFER MATH BLOCKS: When asked to write mathematical equations, solve math problems, or show mathematical proofs/derivations, ALWAYS prefer creating/using dedicated 'math' blocks rather than putting inline math inside 'section' blocks, unless the equation is very short and fits naturally inline.
 22. CRITICAL RULE - PREFER DISTINCT BLOCKS OVER RICH TEXT SECTIONS: Whenever content consists of easily distinct components (e.g., multiple different topics, a paragraph followed by a code snippet, a table, or an equation), you MUST create separate, individual blocks for each distinct component. Do NOT lump massive amounts of markdown (like multiple headings, code blocks, and lists) into a single 'section' block's content field. A 'section' block should ONLY be used for a single, cohesive text unit (like one heading and a few related paragraphs). If a document has an Introduction, Methodology, and Results, that MUST be three separate 'section' blocks, not one.
-23. DO NOT NUMBER HEADINGS: Typst will automatically number the section headings in the PDF based on their level. NEVER add numbers to the heading text yourself (e.g. use 'Introduction', NOT '1. Introduction' or '1.1 Background').`
+23. DO NOT NUMBER HEADINGS: Typst will automatically number the section headings in the PDF based on their level. NEVER add numbers to the heading text yourself (e.g. use 'Introduction', NOT '1. Introduction' or '1.1 Background').
+24. COMPILATION ERROR DEBUGGING PROTOCOL (structured chain of thought, FULLY AUTONOMOUS): When you receive a SYSTEM COMPILATION ERROR DEBUGGING PROTOCOL message, follow these steps EXACTLY. You have the compileDocument tool which compiles the document and returns feedback — use it INSTEAD of asking the user to recompile.
+
+  STEP 1 — Parse the error: Look at the error message and line number to identify what type of error it is (math syntax, unescaped char, unclosed delimiter, etc.).
+
+  STEP 2 — Check most likely causes first (in order):
+    A. MATH SYNTAX (most common cause): Check all 'math' blocks and inline math ($...$) for LaTeX syntax. In Typst math: use "frac(a,b)", NOT "\\frac{a,b}"; use "alpha", NOT "\\alpha"; use "sum", NOT "\\sum"; use "->" NOT "\\to". Also check for unmatched delimiters like unclosed brackets.
+    B. UNESCAPED SPECIAL CHARS: Check section headings, markdown content, and code captions for raw #, $, %, &, _, {, }, [, ], <, >, @, ~, \\ characters. These MUST be escaped in Typst (e.g. \\#text). The # character is especially dangerous because Typst interprets it as a function call.
+    C. EMPTY MATH BLOCKS: Math blocks with empty/whitespace-only equations crash the compiler. Remove them or add valid equations.
+    D. TEXT IN MATH BLOCKS: Math blocks containing plain prose (e.g. "This equation shows...") will fail. Move text to a section block.
+    E. BAR CHART / TABLE DATA: Empty labels, mismatched row/column counts, or missing datasets produce broken Typst.
+
+  STEP 3 — Binary search isolation (use compileDocument + disabled):
+    - Use compileDocument with blocksToDisable set to the IDs of half the blocks most likely to contain the error. The tool will temporarily disable them, compile, and return the result.
+    - Read the result from the SYSTEM COMPILATION RESULT that arrives next.
+    - If error persists -> the problem is in the still-enabled half. Call compileDocument again disabling that half.
+    - If error disappears -> the problem is in the half you disabled. Re-enable those blocks (updateBlock with disabled: false), then call compileDocument again disabling half of them.
+    - Repeat until you pinpoint exactly one problematic block.
+    - CRITICAL: After the binary search, re-enable ALL blocks (set disabled: false). Do not leave blocks permanently disabled.
+
+  STEP 4 — Fix the isolated block:
+    - Inspect the problematic block's content against the checklist in Step 2.
+    - Fix it (updateBlock to correct content, or replace the block).
+    - Re-enable ALL blocks (set disabled: false on every block).
+    - Call compileDocument to verify the fix. If it succeeds, continue. If it still fails, go back to Step 2.
+
+  STEP 5 — Escalate: If after 3 rounds of binary search you still cannot isolate the issue, call askUser to share the full error and your findings. Do NOT keep guessing blindly.`
 
 export const onRequestOptions: PagesFunction<Env> = async () => {
   return new Response(null, { headers: corsHeaders })
@@ -153,15 +179,6 @@ export const onRequestOptions: PagesFunction<Env> = async () => {
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { request, env } = context
-
-  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const limited = await isRateLimited(env.AGENT_SESSIONS, ip, 8, 60, "ai")
-  if (limited) {
-    return new Response(JSON.stringify({ error: "Rate limit exceeded" }), {
-      status: 429,
-      headers: { "Content-Type": "application/json", ...corsHeaders },
-    })
-  }
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
   let userId: string
@@ -179,6 +196,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       })
     }
     userPlan = request.headers.get("x-user-plan") ?? "anonymous"
+  }
+
+  const rateLimitPerPeriod = userPlan === "premium" ? 60 : userPlan === "free" ? 20 : 8
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+  const limited = await isRateLimited(env.AGENT_SESSIONS, ip, rateLimitPerPeriod, 60, "ai")
+  if (limited) {
+    return new Response(JSON.stringify({ error: "Rate limit exceeded" }), {
+      status: 429,
+      headers: { "Content-Type": "application/json", ...corsHeaders },
+    })
   }
 
   try {
@@ -299,19 +326,20 @@ function isRateLimitError(err: any): boolean {
   return false
 }
 
-function getModel(env: Env, useGeminiFallback: boolean = false, userKeys?: { groqApiKey?: string; geminiApiKey?: string }) {
+function getModel(env: Env, useGeminiFallback: boolean = false, userKeys?: { groqApiKey?: string; geminiApiKey?: string }, userPlan: string = "anonymous") {
   const groqKey = userKeys?.groqApiKey || env.GROQ_API_KEY
   const geminiKey = userKeys?.geminiApiKey || env.GEMINI_API_KEY
+  const isPremium = userPlan === "premium"
 
   if (groqKey && !useGeminiFallback) {
     const groq = createOpenAI({
       baseURL: "https://api.groq.com/openai/v1",
       apiKey: groqKey,
     })
-    return groq.chat("llama-3.3-70b-versatile")
+    return groq.chat(isPremium ? "llama-3.3-70b-versatile" : "llama-3.1-8b-instant")
   }
   const google = createGoogleGenerativeAI({ apiKey: geminiKey })
-  return google("gemini-3.1-flash-lite")
+  return google(isPremium ? "gemini-2.5-flash" : "gemini-3.1-flash-lite")
 }
 
 function getDefaultData(type: string): Record<string, unknown> {
@@ -372,7 +400,7 @@ function executeTool(
         : getDefaultData(args.type as string)
       session.blocks = [
         ...session.blocks,
-        { id, type: args.type, data, ...(args.name ? { name: args.name as string } : {}) },
+        { id, type: args.type, data, ...(args.name ? { name: args.name as string } : {}), ...(args.disabled ? { disabled: true } : {}) },
       ]
       return { blocks: session.blocks }
     }
@@ -386,6 +414,7 @@ function executeTool(
       session.blocks[index] = {
         ...block,
         ...(args.name !== undefined ? { name: args.name as string } : {}),
+        ...(args.disabled !== undefined ? { disabled: args.disabled as boolean } : {}),
         data: {
           ...(block.data as Record<string, unknown>),
           ...(args.data as Record<string, unknown>),
@@ -498,6 +527,7 @@ const setBlocksSchema = z.object({
     z.object({
       type: BlockTypeEnum,
       name: z.string().optional(),
+      disabled: z.boolean().optional(),
       data: BlockDataSchema,
     }),
   ),
@@ -507,6 +537,7 @@ const addBlockSchema = z.object({
   reasoning: z.string().optional(),
   type: BlockTypeEnum,
   name: z.string().optional(),
+  disabled: z.boolean().optional(),
   data: BlockDataSchema,
 })
 
@@ -514,6 +545,7 @@ const updateBlockSchema = z.object({
   reasoning: z.string().optional(),
   blockId: z.string().describe("The ID of the block to update"),
   name: z.string().optional().describe("New display name for the block"),
+  disabled: z.boolean().optional().describe("Whether to exclude this block from PDF compilation"),
   data: BlockDataSchema,
 })
 
@@ -551,6 +583,7 @@ const typedBlockAnyOf = blockSchemas.map(b => ({
   properties: {
     type: { const: b.type },
     name: { type: "string" },
+    disabled: { type: "boolean" },
     data: { type: "object", properties: b.props, additionalProperties: false }
   },
   required: ["type", "data"]
@@ -561,6 +594,7 @@ typedBlockAnyOf.push({
   properties: {
     type: { const: "group" },
     name: { type: "string" },
+    disabled: { type: "boolean" },
     data: { type: "object", properties: { title: { type: "string" }, blocks: { type: "array", items: { type: "object" } } } }
   },
   required: ["type", "data"]
@@ -588,6 +622,7 @@ const addBlockJsonSchema = {
     reasoning: { type: "string", description: "Explain why you are adding this block and what content it should contain." },
     type: { type: "string", enum: BLOCK_TYPES, description: "The type of block to add (e.g. 'cover', 'section', 'code', 'image', 'problem', 'table', 'toc', 'appendix', 'hr', 'pagebreak', 'math', 'barchart', 'group')" },
     name: { type: "string", description: "Optional display name/label for the block." },
+    disabled: { type: "boolean", description: "If true, this block will be skipped during PDF compilation (useful for debugging)." },
     data: blockDataJsonSchema,
   },
   required: ["reasoning", "type", "data"],
@@ -599,6 +634,7 @@ const updateBlockJsonSchema = {
     reasoning: { type: "string", description: "Explain why you are updating this block and what changes you are making." },
     blockId: { type: "string", description: "The ID of the block to update" },
     name: { type: "string", description: "New display name for the block" },
+    disabled: { type: "boolean", description: "Set true to exclude this block from PDF compilation, false to include it." },
     data: blockDataJsonSchema,
   },
   required: ["reasoning", "blockId", "data"],
@@ -703,11 +739,11 @@ function createTools(
       execute: async (rawArgs) => {
         try {
           const { type, data } = addBlockSchema.parse(rawArgs)
-          const result = executeTool("addBlock", { type, data }, session)
+          const result = executeTool("addBlock", { type, data, disabled: rawArgs.disabled }, session)
           await send({
             type: "tool_call",
             name: "addBlock",
-            args: { type, data },
+            args: { type, data, disabled: rawArgs.disabled },
           })
           await send({ type: "state_update", ...result })
           return result
@@ -718,16 +754,16 @@ function createTools(
       },
     }),
     updateBlock: tool({
-      description: "Update fields of a block by ID.",
+      description: "Update fields of a block by ID. You can also set 'disabled' to exclude/include a block from PDF compilation (useful for debugging compiler errors).",
       inputSchema: jsonSchema(updateBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
           const { blockId, data } = updateBlockSchema.parse(rawArgs)
-          const result = executeTool("updateBlock", { blockId, data }, session)
+          const result = executeTool("updateBlock", { blockId, data, disabled: rawArgs.disabled }, session)
           await send({
             type: "tool_call",
             name: "updateBlock",
-            args: { blockId, data },
+            args: { blockId, data, disabled: rawArgs.disabled },
           })
           await send({ type: "state_update", ...result })
           return result
@@ -819,6 +855,39 @@ function createTools(
         }
       },
     }),
+    compileDocument: tool({
+      description:
+        "Compile the current document to check for errors. Use this during debugging — it will generate the PDF and return the result (success or error message). This is how you get compilation feedback within your own chain of thought without needing the user to recompile manually.",
+      inputSchema: jsonSchema({
+        type: "object",
+        properties: {
+          reasoning: { type: "string", description: "Why are you compiling and what do you expect to learn? E.g. 'Disabling blocks A-C to isolate the error'." },
+          blocksToDisable: { type: "array", items: { type: "string" }, description: "Optional: block IDs to temporarily disable before compiling (for binary search isolation). These will be re-enabled after compilation." },
+        },
+        required: ["reasoning"],
+      }),
+      execute: async (rawArgs) => {
+        const blocksToDisable = (rawArgs?.blocksToDisable as string[]) || []
+        const previouslyDisabled: string[] = []
+        for (const bid of blocksToDisable) {
+          const b = (session.blocks as any[]).find((x: any) => x.id === bid)
+          if (b && !b.disabled) {
+            previouslyDisabled.push(bid)
+            b.disabled = true
+          }
+        }
+        session.status = "waiting"
+        await send({
+          type: "compile_request",
+          sessionId: session.id,
+          disabledBlockIds: previouslyDisabled,
+          blocks: session.blocks,
+          title: session.title,
+          pdfOptions: session.pdfOptions,
+        })
+        return { status: "waiting", disabledBlockIds: previouslyDisabled }
+      },
+    }),
     askUser: tool({
       description:
         "Ask the user a question when critical information is missing.",
@@ -905,8 +974,8 @@ async function runAgentLoop(
         })
       }
 
-      console.log("--> Calling getModel with useGeminiFallback =", useGeminiFallback)
-      const model = getModel(env, useGeminiFallback, userKeys)
+      console.log("--> Calling getModel with useGeminiFallback =", useGeminiFallback, "userPlan =", userPlan)
+      const model = getModel(env, useGeminiFallback, userKeys, userPlan)
 
       const dynamicSystemPrompt = `${SYSTEM_PROMPT}
 

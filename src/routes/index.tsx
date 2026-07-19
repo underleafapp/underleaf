@@ -328,6 +328,8 @@ function Home() {
     })
   }, [])
 
+  if (loading || Boolean(user)) return null
+
   return (
     <div className="relative flex flex-col items-center min-h-screen bg-background overflow-hidden">
 
@@ -619,7 +621,7 @@ function Home() {
                     "Up to 50 blocks per document",
                     "5 saved drafts",
                     "AI Agent (limited)",
-                    "3 saved agent chats",
+                    "10 saved agent chats",
                     "No login required",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
@@ -657,7 +659,7 @@ function Home() {
                 <CardContent className="space-y-3 flex-1">
                   {[
                     "Everything in Anonymous",
-                    "Unlimited drafts & cloud syncing",
+                    "10 saved drafts",
                     "Higher AI Agent limits",
                     "10 saved agent chats",
                   ].map((feature) => (
@@ -692,10 +694,7 @@ function Home() {
                       <span className="font-pixel text-3xl tracking-tight text-foreground">99 INR</span>
                       <span className="text-xs text-muted-foreground font-medium">/month</span>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <span className="text-[0.65rem] text-muted-foreground font-medium">Quarterly billing</span>
-                      <span className="text-[0.65rem] text-muted-foreground/50 italic">coming soon</span>
-                    </div>
+
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3 flex-1">
@@ -775,7 +774,7 @@ function Home() {
             <AccordionItem value="cost">
               <AccordionTrigger>Is Underleaf free?</AccordionTrigger>
               <AccordionContent>
-                Underleaf has a free plan that includes up to 20 blocks per document and 10 saved drafts.
+                Underleaf has a free plan that includes up to 50 blocks per document and 10 saved drafts.
                 A Premium plan with unlimited blocks, all templates, and AI Agent access is now available.
               </AccordionContent>
             </AccordionItem>
