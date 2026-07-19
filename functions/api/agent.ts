@@ -167,6 +167,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     })
   }
 
+  const userPlan = request.headers.get("x-user-plan") ?? "free"
+
   try {
     console.log("--> REQUEST POST. Key lengths:", {
       GEMINI: env.GEMINI_API_KEY?.length,
@@ -224,7 +226,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const userKeys = { groqApiKey: body.groqApiKey, geminiApiKey: body.geminiApiKey }
 
     context.waitUntil(
-      runAgentLoop(env, session, userId, send, writer, userKeys).catch(async (err: Error) => {
+      runAgentLoop(env, session, userId, send, writer, userKeys, userPlan).catch(async (err: Error) => {
         console.error("API RUNAGENTLOOP OUTER ERROR:", err.stack || err.message || err)
         try {
           let errMsg = err.message
@@ -830,6 +832,7 @@ async function runAgentLoop(
   send: (data: unknown) => Promise<void>,
   writer: WritableStreamDefaultWriter,
   userKeys?: { groqApiKey?: string; geminiApiKey?: string },
+  userPlan: string = "free",
 ): Promise<void> {
   console.log("--> ENTERED runAgentLoop. Session ID:", session.id)
   const initialBlocks = JSON.stringify(session.blocks)
@@ -978,7 +981,7 @@ Important Context:
 
       session.updatedAt = Date.now()
       await env.AGENT_SESSIONS.put(`${userId}:${session.id}`, JSON.stringify(session))
-      await pruneSessions(env.AGENT_SESSIONS, userId)
+      await pruneSessions(env.AGENT_SESSIONS, userId, userPlan)
 
       if (!writer.locked) {
         await writer.close().catch(() => {});
@@ -1014,7 +1017,7 @@ Important Context:
           session.status = "waiting"
           session.updatedAt = Date.now()
           await env.AGENT_SESSIONS.put(`${userId}:${session.id}`, JSON.stringify(session))
-          await pruneSessions(env.AGENT_SESSIONS, userId)
+          await pruneSessions(env.AGENT_SESSIONS, userId, userPlan)
           if (!writer.locked) {
             await writer.close().catch(() => {});
           }
@@ -1034,9 +1037,12 @@ Important Context:
   }
 }
 
-async function pruneSessions(kv: KVNamespace, userId: string): Promise<void> {
+async function pruneSessions(kv: KVNamespace, userId: string, userPlan: string = "free"): Promise<void> {
+  const maxSessions = userPlan === "premium" ? Infinity : userPlan === "registered" ? 30 : 10
+  if (maxSessions === Infinity) return
+
   const listResult = await kv.list({ prefix: `${userId}:`, limit: 100 })
-  if (listResult.keys.length <= 10) return
+  if (listResult.keys.length <= maxSessions) return
 
   const fetches = listResult.keys.map(k => kv.get(k.name, "json"))
   const results = await Promise.all(fetches)
@@ -1048,7 +1054,7 @@ async function pruneSessions(kv: KVNamespace, userId: string): Promise<void> {
 
   withTime.sort((a, b) => b.updatedAt - a.updatedAt)
 
-  for (const entry of withTime.slice(10)) {
+  for (const entry of withTime.slice(maxSessions)) {
     await kv.delete(entry.key).catch(() => {})
   }
 }
