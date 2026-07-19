@@ -168,6 +168,8 @@ export function AgentChat({
     }
   }, [isOpen, embedded, loadHistory, effectiveUserId])
 
+
+
   useEffect(() => {
     const maxUntitledNum = historySessions.reduce((max, s) => {
       const match = s.title?.match(/^Untitled Chat (\d+)$/)
@@ -583,12 +585,15 @@ export function AgentChat({
             }
             return updated
           })
+          loadHistory(effectiveUserId)
         }
       }
       }).catch(console.error)
     },
     [
       sessionId,
+      effectiveUserId,
+      loadHistory,
       blocks,
       title,
       pdfOptions,
