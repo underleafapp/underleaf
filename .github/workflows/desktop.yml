@@ -53,14 +53,14 @@ jobs:
       - name: Upload DMG
         uses: actions/upload-artifact@v4
         with:
-          name: talex-macos-dmg
+          name: underleaf-macos-dmg
           path: src-tauri/target/release/bundle/dmg/*.dmg
           if-no-files-found: error
 
       - name: Upload .app
         uses: actions/upload-artifact@v4
         with:
-          name: talex-macos-app
+          name: underleaf-macos-app
           path: src-tauri/target/release/bundle/macos/*.app
           if-no-files-found: warn
 
@@ -73,14 +73,14 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: talex-macos-dmg
+          name: underleaf-macos-dmg
           path: release
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
-          name: "Talex v${{ github.run_number }}"
+          name: "Underleaf v${{ github.run_number }}"
           body: "Automated desktop build from commit ${{ github.sha }}"
           files: release/*.dmg
           draft: false

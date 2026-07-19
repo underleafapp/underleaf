@@ -14,7 +14,7 @@ export const guides = [
   {
     slug: "getting-started",
     title: "Getting Started",
-    description: "Learn how to create your first document with talex",
+    description: "Learn how to create your first document with Underleaf",
   },
   {
     slug: "block-types",
@@ -33,7 +33,7 @@ export const guides = [
   },
   {
     slug: "about",
-    title: "About talex",
+    title: "About Underleaf",
     description: "Technology, data privacy, and version information",
   },
 ]
@@ -43,9 +43,9 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
     title: "Getting Started",
     sections: [
       {
-        heading: "What is talex?",
+        heading: "What is Underleaf?",
         content: [
-          { type: "p", text: "talex is a document editor that turns assignments and reports into beautiful PDFs. You compose documents as blocks (cover page, sections, code, images, math, charts, and more), arrange them with drag-and-drop, and compile to PDF using the Typst typesetting engine — entirely in your browser." },
+          { type: "p", text: "Underleaf is a document editor that turns assignments and reports into beautiful PDFs. You compose documents as blocks (cover page, sections, code, images, math, charts, and more), arrange them with drag-and-drop, and compile to PDF using the Typst typesetting engine — entirely in your browser." },
           { type: "badges", items: ["No account needed", "100% offline", "No server uploads", "Free"] },
         ],
       },
@@ -152,7 +152,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Privacy & Offline Use",
         content: [
           { type: "p", text: "Your documents are stored in your browser's IndexedDB — no cloud sync, no automatic uploads. PDF compilation runs entirely in-browser via WebAssembly. You can work completely offline for all editing and PDF generation." },
-          { type: "p", text: "The optional AI Agent (Sparkles icon) sends your current document blocks and chat message to a Cloudflare function, which forwards it to Groq (Llama) or Google Gemini to generate a response. Chat sessions are stored in Cloudflare KV so you can resume conversations. This feature is entirely optional — you can use every other part of talex without ever opening it." },
+          { type: "p", text: "The optional AI Agent (Sparkles icon) sends your current document blocks and chat message to a Cloudflare function, which forwards it to Groq (Llama) or Google Gemini to generate a response. Chat sessions are stored in Cloudflare KV so you can resume conversations. This feature is entirely optional — you can use every other part of Underleaf without ever opening it." },
           { type: "badges", items: ["Local document storage", "No tracking", "Optional AI (opt-in)", "Offline capable"] },
         ],
       },
@@ -413,12 +413,12 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
     ],
   },
   about: {
-    title: "About talex",
+    title: "About Underleaf",
     sections: [
       {
-        heading: "What is talex?",
+        heading: "What is Underleaf?",
         content: [
-          { type: "p", text: "talex (stylized in lowercase) is a document editor for students and professionals that transforms assignments into beautiful PDFs. It runs entirely in the browser — no installation, no account, no server uploads." },
+          { type: "p", text: "Underleaf (stylized in lowercase) is a document editor for students and professionals that transforms assignments into beautiful PDFs. It runs entirely in the browser — no installation, no account, no server uploads." },
         ],
       },
       {

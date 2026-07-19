@@ -2,11 +2,11 @@
 
 ## Project Overview
 
-**talex** is an AI-powered document editor that turns assignments into beautiful PDFs. Users compose documents as a sequence of **blocks** (cover page, sections, code blocks, images, math, charts, etc.), arrange them with drag-and-drop on a visual canvas, and compile to PDF in-browser via Typst (WASM).
+**Underleaf** is an AI-powered document editor that turns assignments into beautiful PDFs. Users compose documents as a sequence of **blocks** (cover page, sections, code blocks, images, math, charts, etc.), arrange them with drag-and-drop on a visual canvas, and compile to PDF in-browser via Typst (WASM).
 
 | Property | Value |
 |---|---|
-| URL | https://talex.pages.dev |
+| URL | https://underleaf.xyz |
 | Package manager | bun (v1.2.2) |
 | Language | TypeScript (strict mode) |
 | Build tool | Vite 6 |

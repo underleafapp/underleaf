@@ -6,7 +6,7 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function getUserId() {
-  const key = "talex_user_id"
+  const key = "underleaf_user_id"
   if (typeof window === "undefined") return "server"
   let id = localStorage.getItem(key)
   if (!id) {

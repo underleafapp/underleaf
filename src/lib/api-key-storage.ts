@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from "react"
 
-const DB_NAME = "talex-keys"
+const DB_NAME = "underleaf-keys"
 const DB_VERSION = 1
 
 function openKeyDB(): Promise<IDBDatabase> {
@@ -18,16 +18,16 @@ function openKeyDB(): Promise<IDBDatabase> {
 }
 
 async function getEncryptionKey(): Promise<CryptoKey> {
-  let salt = localStorage.getItem("talex_key_salt")
+  let salt = localStorage.getItem("underleaf_key_salt")
   if (!salt) {
     const bytes = crypto.getRandomValues(new Uint8Array(16))
     salt = btoa(String.fromCharCode(...bytes))
-    localStorage.setItem("talex_key_salt", salt)
+    localStorage.setItem("underleaf_key_salt", salt)
   }
   const saltBytes = Uint8Array.from(atob(salt), (c) => c.charCodeAt(0))
   const keyMaterial = await crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode("talex-api-key-encryption"),
+    new TextEncoder().encode("underleaf-api-key-encryption"),
     "PBKDF2",
     false,
     ["deriveKey"],

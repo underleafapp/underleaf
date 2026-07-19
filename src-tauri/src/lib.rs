@@ -16,7 +16,7 @@ fn open_file_dialog(app: tauri::AppHandle) -> Result<Option<String>, String> {
     let file = app
         .dialog()
         .file()
-        .add_filter("Talex Documents", &["talex"])
+        .add_filter("Underleaf Documents", &["underleaf"])
         .add_filter("All Files", &["*"])
         .blocking_pick_file();
     Ok(file.and_then(|f| f.as_path().map(|p| p.to_string_lossy().to_string())))
@@ -28,19 +28,19 @@ fn save_file_dialog(app: tauri::AppHandle, default_name: String) -> Result<Optio
     let file = app
         .dialog()
         .file()
-        .add_filter("Talex Documents", &["talex"])
+        .add_filter("Underleaf Documents", &["underleaf"])
         .set_file_name(&default_name)
         .blocking_save_file();
     Ok(file.and_then(|f| f.as_path().map(|p| p.to_string_lossy().to_string())))
 }
 
 #[tauri::command]
-fn read_talex_file(path: String) -> Result<String, String> {
+fn read_underleaf_file(path: String) -> Result<String, String> {
     fs::read_to_string(&path).map_err(|e| format!("Failed to read file: {}", e))
 }
 
 #[tauri::command]
-fn write_talex_file(path: String, data: String) -> Result<(), String> {
+fn write_underleaf_file(path: String, data: String) -> Result<(), String> {
     fs::write(&path, &data).map_err(|e| format!("Failed to write file: {}", e))
 }
 
@@ -66,9 +66,9 @@ fn get_documents_dir(app: tauri::AppHandle) -> Result<String, String> {
         .path()
         .document_dir()
         .map_err(|e| format!("Failed to get documents dir: {}", e))?;
-    let talex_dir = path.join("Talex");
-    fs::create_dir_all(&talex_dir).ok();
-    Ok(talex_dir.to_string_lossy().to_string())
+    let underleaf_dir = path.join("Underleaf");
+    fs::create_dir_all(&underleaf_dir).ok();
+    Ok(underleaf_dir.to_string_lossy().to_string())
 }
 
 #[tauri::command]
@@ -78,7 +78,7 @@ fn list_directory(path: String) -> Result<Vec<String>, String> {
     let mut files = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|e| format!("Failed to read entry: {}", e))?;
-        if entry.path().extension().map(|e| e == "talex").unwrap_or(false) {
+        if entry.path().extension().map(|e| e == "underleaf").unwrap_or(false) {
             files.push(entry.path().to_string_lossy().to_string());
         }
     }
@@ -210,7 +210,7 @@ fn setup_menu(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let getting_started = MenuItemBuilder::with_id("getting-started", "Getting Started").build(app)?;
     let block_types = MenuItemBuilder::with_id("block-types", "Block Types Guide").build(app)?;
     let shortcuts = MenuItemBuilder::with_id("keyboard-shortcuts", "Keyboard Shortcuts").build(app)?;
-    let about_item = MenuItemBuilder::with_id("about", "About Talex").build(app)?;
+    let about_item = MenuItemBuilder::with_id("about", "About Underleaf").build(app)?;
 
     let help_menu = SubmenuBuilder::new(app, "Help")
         .item(&help_center)
@@ -274,8 +274,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_file_dialog,
             save_file_dialog,
-            read_talex_file,
-            write_talex_file,
+            read_underleaf_file,
+            write_underleaf_file,
             read_image_file_base64,
             get_app_data_dir,
             get_documents_dir,

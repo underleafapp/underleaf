@@ -63,7 +63,7 @@ function HelpPage() {
         {!hasQuery ? (
           <>
             <div className="mb-8">
-              <h2 className="text-xl font-bold mb-1">Welcome to talex</h2>
+              <h2 className="text-xl font-bold mb-1">Welcome to Underleaf</h2>
               <p className="text-sm text-muted-foreground">
                 Transform assignments into beautiful PDFs. Choose a guide below.
               </p>
@@ -193,7 +193,7 @@ function HelpPage() {
               </div>
             </div>
             <div className="mt-10 flex items-center justify-center gap-4 text-xs text-muted-foreground border-t pt-6">
-              <span>© {new Date().getFullYear()} talex</span>
+              <span>© {new Date().getFullYear()} Underleaf</span>
               <span className="text-muted-foreground/30">·</span>
               <button onClick={() => window.open("/privacy", "_self")} className="hover:text-foreground transition-colors">
                 Privacy Policy

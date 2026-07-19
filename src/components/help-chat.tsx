@@ -20,7 +20,7 @@ export function HelpChat({ topic }: HelpChatProps) {
     {
       id: "welcome",
       role: "assistant",
-      content: `Hi! I can help answer questions about talex, especially about ${topic.replace(/-/g, " ")}. What would you like to know?`,
+      content: `Hi! I can help answer questions about Underleaf, especially about ${topic.replace(/-/g, " ")}. What would you like to know?`,
     },
   ])
   const [isLoading, setIsLoading] = useState(false)
@@ -153,7 +153,7 @@ export function HelpChat({ topic }: HelpChatProps) {
       </div>
 
       <div className="border-t p-3 shrink-0">
-        <ChatInput onSend={handleSend} disabled={isLoading} placeholder="Ask about talex..." />
+        <ChatInput onSend={handleSend} disabled={isLoading} placeholder="Ask about Underleaf..." />
       </div>
     </div>
   )

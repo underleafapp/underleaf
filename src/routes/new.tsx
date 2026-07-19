@@ -206,7 +206,7 @@ function NewAssignment() {
 
   useEffect(() => {
     if (!isLoaded) return
-    const stored = localStorage.getItem(`talex:centerTab:${draftId}`) as "editor" | "agent" | null
+    const stored = localStorage.getItem(`underleaf:centerTab:${draftId}`) as "editor" | "agent" | null
     if (stored) {
       setCenterTab(stored)
     }
@@ -214,7 +214,7 @@ function NewAssignment() {
 
   useEffect(() => {
     if (!isLoaded) return
-    localStorage.setItem(`talex:centerTab:${draftId}`, centerTab)
+    localStorage.setItem(`underleaf:centerTab:${draftId}`, centerTab)
   }, [centerTab, draftId, isLoaded])
 
   const currentSourceCode = getTypstSource(title, blocks, pdfOptions)
