@@ -111,7 +111,7 @@ export function AgentChat({
   onComplete,
 }: AgentChatProps) {
   const { effectiveUserId, user } = useAuth()
-  const userPlan = user?.plan ?? "free"
+  const userPlan = user?.plan ?? "anonymous"
   const [isOpenInternal, setIsOpenInternal] = useState(false)
   const isOpen = openProp ?? isOpenInternal
   const setIsOpen = onOpenChange ?? setIsOpenInternal
