@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react"
+import { getUserId } from "@/lib/utils"
 
 interface User {
   id: string
@@ -11,6 +12,7 @@ interface User {
 interface AuthContext {
   user: User | null
   loading: boolean
+  effectiveUserId: string
   signOut: () => Promise<void>
 }
 
@@ -25,9 +27,20 @@ async function claimSession(sessionId: string): Promise<void> {
   })
 }
 
+async function migrateSessions(anonymousId: string): Promise<void> {
+  await fetch("/api/sessions/migrate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ anonymousId }),
+  })
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
+
+  const effectiveUserId = user ? user.id : getUserId()
+  const anonymousId = getUserId()
 
   useEffect(() => {
     (async () => {
@@ -45,14 +58,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const res = await fetch("/api/auth/me", { credentials: "same-origin" })
         const data = await res.json()
-        setUser(data.user ?? null)
+        const authedUser = data.user ?? null
+        setUser(authedUser)
+
+        // Migrate anonymous sessions to authenticated user
+        if (authedUser && anonymousId !== authedUser.id) {
+          migrateSessions(anonymousId).catch(() => {})
+        }
       } catch {
         setUser(null)
       } finally {
         setLoading(false)
       }
     })()
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const signOut = useCallback(async () => {
     await fetch("/api/auth/signout", { method: "POST", credentials: "same-origin" })
@@ -60,7 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <AuthContext value={{ user, loading, signOut }}>
+    <AuthContext value={{ user, loading, effectiveUserId, signOut }}>
       {children}
     </AuthContext>
   )
