@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { GripVertical, X, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, Folder, BarChart3, ChevronRight, ChevronDown, Square, CheckSquare } from "lucide-react"
+import { GripVertical, X, Copy, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, Folder, BarChart3, ChevronRight, ChevronDown, Square, CheckSquare } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -64,6 +64,7 @@ interface SortableBlockProps {
   isDragOver?: boolean
   onSelect: () => void
   onRemove: () => void
+  onDuplicate?: () => void
   onRename?: (id: string, name: string) => void
   depth?: number
   isExpanded?: boolean
@@ -73,7 +74,7 @@ interface SortableBlockProps {
   onToggleCheck?: () => void
 }
 
-export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemove, onRename, depth = 0, isExpanded, onToggleExpand, showCheckbox, isChecked, onToggleCheck }: SortableBlockProps) {
+export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemove, onDuplicate, onRename, depth = 0, isExpanded, onToggleExpand, showCheckbox, isChecked, onToggleCheck }: SortableBlockProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useSortable({
     id: block.id,
   })
@@ -183,6 +184,17 @@ export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemov
             )}
           />
 
+          {onDuplicate && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              onClick={(e) => { e.stopPropagation(); onDuplicate() }}
+              className="opacity-0 group-hover/card:opacity-100 transition-opacity shrink-0"
+              title="Duplicate block"
+            >
+              <Copy />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon-xs"
