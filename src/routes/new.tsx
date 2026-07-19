@@ -750,6 +750,45 @@ function NewAssignment() {
     return () => window.removeEventListener("keydown", handler)
   }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, handleOpenVersionHistory, createNewDraft])
 
+  useEffect(() => {
+    const handlePaste = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable) return
+
+      const items = e.clipboardData?.items
+      if (!items) return
+
+      const imageItems = Array.from(items).filter((item) => item.type.startsWith("image/"))
+      if (imageItems.length === 0) return
+
+      e.preventDefault()
+
+      const newBlocks: Block[] = []
+      for (const item of imageItems) {
+        const file = item.getAsFile()
+        if (!file) continue
+        const error = validateImageFile(file)
+        if (error) {
+          toast.error(`Pasted image: ${error}`)
+          continue
+        }
+        const id = crypto.randomUUID()
+        const preview = URL.createObjectURL(file)
+        newBlocks.push({ id, type: "image" as const, data: { file, preview, caption: "", width: "100%" }, name: "Pasted image" })
+      }
+
+      if (newBlocks.length === 0) return
+
+      pushUndo()
+      setBlocks((prev) => [...prev, ...newBlocks])
+      setSelectedId(newBlocks[0].id)
+      toast.success(`${newBlocks.length} image(s) pasted`)
+    }
+
+    document.addEventListener("paste", handlePaste)
+    return () => document.removeEventListener("paste", handlePaste)
+  }, [pushUndo])
+
   const handleOpenFile = useCallback(async () => {
     const path = await desktopOpenFile()
     if (!path) return
