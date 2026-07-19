@@ -155,6 +155,26 @@ async function deactivateSubscription(env: Env, event: WebhookPayload, subStatus
   }
 }
 
+async function handlePaymentFailed(env: Env, event: WebhookPayload): Promise<void> {
+  const dodoSubId = event.data.subscription_id
+  const now = Date.now()
+
+  const sub = await env.DB.prepare(
+    "SELECT user_id FROM subscriptions WHERE dodo_subscription_id = ?"
+  ).bind(dodoSubId).first<{ user_id: string }>()
+
+  if (sub) {
+    // Mark subscription as past_due but DO NOT downgrade plan — Dodo retries
+    await env.DB.prepare(
+      "UPDATE subscriptions SET status = 'past_due', updated_at = ? WHERE dodo_subscription_id = ?"
+    ).bind(now, dodoSubId).run()
+
+    console.log("Subscription payment failed (grace period):", sub.user_id, dodoSubId)
+  } else {
+    console.error("Cannot resolve subscription for payment_failed:", dodoSubId)
+  }
+}
+
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { env, request } = context
 
@@ -193,27 +213,26 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     ).bind(whId, Date.now()).run().catch(() => {})
   }
 
-  context.waitUntil((async () => {
-    try {
-      switch (event.type) {
-        case "subscription.active":
-        case "subscription.renewed":
-          await activateSubscription(env, event)
-          break
-        case "subscription.cancelled":
-        case "subscription.expired":
-          await deactivateSubscription(env, event, "cancelled")
-          break
-        case "subscription.payment_failed":
-          await deactivateSubscription(env, event, "past_due")
-          break
-        default:
-          console.log("Unhandled event:", event.type)
-      }
-    } catch (err) {
-      console.error("Webhook processing error:", err)
+  try {
+    switch (event.type) {
+      case "subscription.active":
+      case "subscription.renewed":
+        await activateSubscription(env, event)
+        break
+      case "subscription.cancelled":
+      case "subscription.expired":
+        await deactivateSubscription(env, event, "cancelled")
+        break
+      case "subscription.payment_failed":
+        await handlePaymentFailed(env, event)
+        break
+      default:
+        console.log("Unhandled event:", event.type)
     }
-  })())
+  } catch (err) {
+    console.error("Webhook processing error:", err)
+    return new Response("Internal server error", { status: 500 })
+  }
 
   return new Response(JSON.stringify({ received: true }), {
     headers: { "Content-Type": "application/json" },
