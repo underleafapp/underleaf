@@ -478,9 +478,16 @@ export function AgentChat({
                 if (data.pdfOptions) onPdfOptionsChange(finalPdfOptions)
 
                 if (onComplete) {
-                  setStatus("thinking")
+                  setStatus("compiling")
+                  setEntries((prev) => [...prev, {
+                    id: nextEntryId(),
+                    type: "tool_call",
+                    toolName: "compileDocument" as ToolCallName,
+                    toolLabel: "Compiled document",
+                  }])
                   const res = await onComplete(finalBlocks, finalTitle, finalPdfOptions)
                   if (!res.success) {
+                    setStatus("thinking")
                     sendMessage(`SYSTEM COMPILATION ERROR DEBUGGING PROTOCOL
 The document compiled with the following error:
 ${res.error}

@@ -1,0 +1,56 @@
+import "@testing-library/jest-dom/vitest"
+import { vi } from "vitest"
+
+Object.defineProperty(globalThis, "crypto", {
+  value: {
+    randomUUID: () => "00000000-0000-4000-8000-000000000000",
+    subtle: {} as SubtleCrypto,
+    getRandomValues: (arr: Uint8Array) => arr,
+  },
+})
+
+URL.createObjectURL = vi.fn(() => "blob:mock")
+
+const store: Record<string, string> = {}
+const localStorageMock: Storage = {
+  getItem: (key: string) => store[key] ?? null,
+  setItem: (key: string, value: string) => { store[key] = value },
+  removeItem: (key: string) => { delete store[key] },
+  clear: () => { for (const key in store) delete store[key] },
+  get length() { return Object.keys(store).length },
+  key: (index: number) => Object.keys(store)[index] ?? null,
+}
+Object.defineProperty(globalThis, "localStorage", { value: localStorageMock })
+
+Object.defineProperty(window, "matchMedia", {
+  value: vi.fn().mockImplementation((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  })),
+})
+
+class ResizeObserverMock {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+Object.defineProperty(window, "ResizeObserver", { value: ResizeObserverMock })
+
+class IntersectionObserverMock {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+Object.defineProperty(window, "IntersectionObserver", { value: IntersectionObserverMock })
+
+// Clipboard mock for user-event compatibility
+if (!("clipboard" in navigator)) {
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    configurable: true,
+  })
+}
