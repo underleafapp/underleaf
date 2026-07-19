@@ -17,13 +17,16 @@
 ## Commands
 
 | Command | Description |
-|---|---|
+|---|---|---|
 | `bun run dev` | Full dev: concurrently runs Vite frontend + Wrangler Pages Functions |
 | `bun run dev:frontend` | Vite dev server only |
 | `bun run dev:api` | Wrangler Pages dev server only (Cloudflare Functions) |
 | `bun run build` | `tsc -b && vite build` |
 | `bun run preview` | `vite preview` |
 | `bun run typecheck` | `tsc --noEmit` |
+| `bun run test` | Run Vitest in watch mode (interactive) |
+| `bun run test:run` | Run Vitest once (CI-friendly) |
+| `bun run test:coverage` | Run Vitest with V8 coverage report |
 
 > Note: `dev` deletes the `dist/` directory first.
 

@@ -1,0 +1,320 @@
+import { describe, it, expect } from "vitest"
+import {
+  CoverBlockSchema,
+  SectionBlockSchema,
+  CodeBlockSchema,
+  ImageBlockSchema,
+  ProblemBlockSchema,
+  TableBlockSchema,
+  TocBlockSchema,
+  AppendixBlockSchema,
+  HrBlockSchema,
+  PageBreakBlockSchema,
+  MathBlockSchema,
+  BarChartBlockSchema,
+  GroupBlockSchema,
+  BlockSchema,
+  BlockTypeEnum,
+  PdfOptionsSchema,
+  validateBlocks,
+  validatePdfOptions,
+  validateImageFile,
+  validateChartData,
+} from "./validation"
+
+describe("BlockTypeEnum", () => {
+  it("accepts all valid block types", () => {
+    const types = ["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "group"]
+    for (const t of types) {
+      expect(BlockTypeEnum.parse(t)).toBe(t)
+    }
+  })
+
+  it("rejects invalid block type", () => {
+    expect(() => BlockTypeEnum.parse("invalid")).toThrow()
+  })
+})
+
+describe("CoverBlockSchema", () => {
+  const valid = { title: "T", author: "A", subject: "S", date: "2024", college: "C", registrationNumber: "R", lines: [{ label: "L", value: "V" }] }
+
+  it("accepts valid cover data", () => {
+    expect(CoverBlockSchema.parse(valid)).toEqual(valid)
+  })
+
+  it("accepts empty strings", () => {
+    expect(CoverBlockSchema.parse({ title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] })).toBeDefined()
+  })
+
+  it("accepts optional variant", () => {
+    expect(CoverBlockSchema.parse({ ...valid, variant: "academic" }).variant).toBe("academic")
+  })
+})
+
+describe("SectionBlockSchema", () => {
+  it("accepts valid data", () => {
+    expect(SectionBlockSchema.parse({ heading: "H", content: "C" })).toBeDefined()
+  })
+
+  it("accepts optional fields", () => {
+    const result = SectionBlockSchema.parse({ heading: "H", content: "C", variant: "decorative", level: 2, alignment: "center" })
+    expect(result.variant).toBe("decorative")
+    expect(result.level).toBe(2)
+    expect(result.alignment).toBe("center")
+  })
+
+  it("rejects invalid level (0)", () => {
+    expect(() => SectionBlockSchema.parse({ heading: "H", content: "C", level: 0 })).toThrow()
+  })
+
+  it("rejects invalid level (7)", () => {
+    expect(() => SectionBlockSchema.parse({ heading: "H", content: "C", level: 7 })).toThrow()
+  })
+
+  it("rejects invalid alignment", () => {
+    expect(() => SectionBlockSchema.parse({ heading: "H", content: "C", alignment: "top" })).toThrow()
+  })
+})
+
+describe("CodeBlockSchema", () => {
+  it("accepts valid code block", () => {
+    expect(CodeBlockSchema.parse({ language: "ts", code: "const x = 1", caption: "C" })).toBeDefined()
+  })
+
+  it("accepts optional variant", () => {
+    expect(CodeBlockSchema.parse({ language: "ts", code: "", caption: "", variant: "terminal" }).variant).toBe("terminal")
+  })
+})
+
+describe("ImageBlockSchema", () => {
+  it("accepts valid image block", () => {
+    expect(ImageBlockSchema.parse({ preview: "", caption: "C", width: "50%" })).toBeDefined()
+  })
+
+  it("accepts optional alignment and borderRadius", () => {
+    const result = ImageBlockSchema.parse({ preview: "", caption: "", width: "100%", alignment: "center", borderRadius: 10 })
+    expect(result.alignment).toBe("center")
+    expect(result.borderRadius).toBe(10)
+  })
+
+  it("rejects borderRadius < 0", () => {
+    expect(() => ImageBlockSchema.parse({ preview: "", caption: "", width: "100%", borderRadius: -1 })).toThrow()
+  })
+
+  it("rejects borderRadius > 50", () => {
+    expect(() => ImageBlockSchema.parse({ preview: "", caption: "", width: "100%", borderRadius: 51 })).toThrow()
+  })
+})
+
+describe("ProblemBlockSchema", () => {
+  it("accepts valid problem", () => {
+    expect(ProblemBlockSchema.parse({ number: 1, question: "Q?", solution: "A." })).toBeDefined()
+  })
+})
+
+describe("TableBlockSchema", () => {
+  it("accepts valid table", () => {
+    expect(TableBlockSchema.parse({ caption: "C", headers: ["A", "B"], rows: [["1", "2"]], showHeader: true })).toBeDefined()
+  })
+
+  it("defaults showHeader to undefined", () => {
+    const r = TableBlockSchema.parse({ caption: "", headers: [], rows: [] })
+    expect(r.showHeader).toBeUndefined()
+  })
+})
+
+describe("TocBlockSchema", () => {
+  it("accepts valid TOC", () => {
+    expect(TocBlockSchema.parse({ title: "Contents" })).toBeDefined()
+  })
+})
+
+describe("AppendixBlockSchema", () => {
+  it("accepts valid appendix", () => {
+    expect(AppendixBlockSchema.parse({ title: "A", content: "C" })).toBeDefined()
+  })
+})
+
+describe("HrBlockSchema", () => {
+  it("accepts empty HR data", () => {
+    expect(HrBlockSchema.parse({})).toBeDefined()
+  })
+})
+
+describe("PageBreakBlockSchema", () => {
+  it("accepts empty pagebreak data", () => {
+    expect(PageBreakBlockSchema.parse({})).toBeDefined()
+  })
+})
+
+describe("MathBlockSchema", () => {
+  it("accepts valid math", () => {
+    expect(MathBlockSchema.parse({ equation: "x^2", isBlock: true, caption: "C" })).toBeDefined()
+  })
+
+  it("accepts inline math", () => {
+    expect(MathBlockSchema.parse({ equation: "x", isBlock: false, caption: "" })).toBeDefined()
+  })
+})
+
+describe("BarChartBlockSchema", () => {
+  const valid = { title: "T", labels: ["A"], datasets: [{ label: "S", data: [1] }], caption: "C" }
+
+  it("accepts valid chart", () => {
+    expect(BarChartBlockSchema.parse(valid)).toBeDefined()
+  })
+
+  it("defaults colors to []", () => {
+    const r = BarChartBlockSchema.parse(valid)
+    expect(r.colors).toEqual([])
+  })
+})
+
+describe("GroupBlockSchema", () => {
+  it("accepts group with empty blocks", () => {
+    expect(GroupBlockSchema.parse({ title: "G", blocks: [] })).toBeDefined()
+  })
+
+  it("accepts group with nested blocks", () => {
+    const data = { title: "G", blocks: [{ id: "1", type: "section", data: { heading: "H", content: "C" } }] }
+    expect(GroupBlockSchema.parse(data)).toBeDefined()
+  })
+})
+
+describe("BlockSchema", () => {
+  it("accepts all block types via discriminated union", () => {
+    expect(BlockSchema.parse({ id: "1", type: "cover", data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "2", type: "section", data: { heading: "", content: "" } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "3", type: "code", data: { language: "", code: "", caption: "" } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "4", type: "image", data: { preview: "", caption: "", width: "" } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "5", type: "problem", data: { number: 0, question: "", solution: "" } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "6", type: "table", data: { caption: "", headers: [], rows: [] } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "7", type: "toc", data: { title: "" } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "8", type: "appendix", data: { title: "", content: "" } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "9", type: "hr", data: {} })).toBeDefined()
+    expect(BlockSchema.parse({ id: "10", type: "pagebreak", data: {} })).toBeDefined()
+    expect(BlockSchema.parse({ id: "11", type: "math", data: { equation: "", isBlock: false, caption: "" } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "12", type: "barchart", data: { title: "", labels: [], datasets: [], caption: "" } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "13", type: "group", data: { title: "", blocks: [] } })).toBeDefined()
+  })
+
+  it("rejects unknown block type", () => {
+    expect(() => BlockSchema.parse({ id: "1", type: "unknown", data: {} })).toThrow()
+  })
+})
+
+describe("PdfOptionsSchema", () => {
+  it("applies defaults for missing fields", () => {
+    const r = PdfOptionsSchema.parse({})
+    expect(r.pageNumbers).toBe(true)
+    expect(r.pageNumberStart).toBe(1)
+    expect(r.margin).toBeUndefined()
+  })
+
+  it("rejects invalid hex color", () => {
+    expect(() => PdfOptionsSchema.parse({ accentColor: "not-a-color" })).toThrow()
+  })
+
+  it("accepts valid hex color", () => {
+    expect(PdfOptionsSchema.parse({ accentColor: "#ff0000" }).accentColor).toBe("#ff0000")
+  })
+
+  it("rejects pageNumberStart < 1", () => {
+    expect(() => PdfOptionsSchema.parse({ pageNumberStart: 0 })).toThrow()
+  })
+
+  it("rejects pageNumberOffset < 0", () => {
+    expect(() => PdfOptionsSchema.parse({ pageNumberOffset: -1 })).toThrow()
+  })
+
+  it("rejects empty prefix strings", () => {
+    expect(() => PdfOptionsSchema.parse({ figureLabelPrefix: "" })).toThrow()
+    expect(() => PdfOptionsSchema.parse({ tableLabelPrefix: "" })).toThrow()
+    expect(() => PdfOptionsSchema.parse({ codeLabelPrefix: "" })).toThrow()
+    expect(() => PdfOptionsSchema.parse({ mathLabelPrefix: "" })).toThrow()
+  })
+})
+
+describe("validateBlocks", () => {
+  it("returns valid for empty blocks", () => {
+    expect(validateBlocks([], false)).toEqual({ valid: true, errors: {} })
+  })
+
+  it("skips disabled blocks", () => {
+    const blocks = [{ id: "1", type: "cover", disabled: true, data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } }] as any
+    expect(validateBlocks(blocks, false)).toEqual({ valid: true, errors: {} })
+  })
+
+  it("detects invalid block data", () => {
+    const blocks = [{ id: "1", type: "section", data: { heading: 123 } }] as any
+    const result = validateBlocks(blocks, false)
+    expect(result.valid).toBe(false)
+    expect(result.errors["1"]).toBeDefined()
+  })
+
+  it("enforces mandatory fields for cover when enforceMandatory is true", () => {
+    const blocks = [{ id: "1", type: "cover", data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } }] as any
+    const result = validateBlocks(blocks, true)
+    expect(result.valid).toBe(false)
+    expect(result.errors["1"]).toContain("Title")
+    expect(result.errors["1"]).toContain("Author")
+  })
+
+  it("returns valid for cover with title and author when enforced", () => {
+    const blocks = [{ id: "1", type: "cover", data: { title: "T", author: "A", subject: "", date: "", college: "", registrationNumber: "", lines: [] } }] as any
+    expect(validateBlocks(blocks, true)).toEqual({ valid: true, errors: {} })
+  })
+})
+
+describe("validatePdfOptions", () => {
+  it("returns empty errors for valid options", () => {
+    expect(validatePdfOptions({} as any)).toEqual({})
+  })
+
+  it("returns error for invalid options", () => {
+    const errs = validatePdfOptions({ pageNumberStart: 0 } as any)
+    expect(Object.keys(errs).length).toBeGreaterThan(0)
+  })
+})
+
+describe("validateImageFile", () => {
+  it("returns null for valid file", () => {
+    const file = new File([""], "test.png", { type: "image/png" })
+    Object.defineProperty(file, "size", { value: 1000 })
+    expect(validateImageFile(file)).toBeNull()
+  })
+
+  it("returns error for oversized file", () => {
+    const file = new File([""], "test.png", { type: "image/png" })
+    Object.defineProperty(file, "size", { value: 11 * 1024 * 1024 })
+    expect(validateImageFile(file)).toContain("10MB")
+  })
+
+  it("returns error for unsupported type", () => {
+    const file = new File([""], "test.bmp", { type: "image/bmp" })
+    Object.defineProperty(file, "size", { value: 1000 })
+    expect(validateImageFile(file)).toContain("Unsupported")
+  })
+})
+
+describe("validateChartData", () => {
+  it("returns null for valid chart data", () => {
+    expect(validateChartData(["A"], [{ label: "S", data: [1] }])).toBeNull()
+  })
+
+  it("returns error for empty labels", () => {
+    expect(validateChartData([], [{ label: "S", data: [] }])).toContain("label")
+  })
+
+  it("returns error for empty datasets", () => {
+    expect(validateChartData(["A"], [])).toContain("dataset")
+  })
+
+  it("returns error for dataset without label", () => {
+    expect(validateChartData(["A"], [{ label: " ", data: [1] }])).toContain("label")
+  })
+
+  it("returns error for mismatched data length", () => {
+    expect(validateChartData(["A", "B"], [{ label: "S", data: [1] }])).toContain("2 data points")
+  })
+})
