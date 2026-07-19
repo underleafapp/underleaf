@@ -98,7 +98,7 @@ const corsHeaders = {
 
 const SYSTEM_PROMPT = `You fill assignment PDFs via tools. Each block has an optional "name" field (display label). Block types:
 - cover: {title,author,registrationNumber,subject,college,date,lines[{label,value}],variant?(centered|minimal|academic)}
-- section: {heading,content(markdown — supports bold, italic, inline code, fenced code blocks, ordered/unordered lists, links, blockquotes, inline $...$ and $$...$$ math, headings),variant?(plain|decorative|numbered),alignment?(left|center|right),level?(1-6)}
+- section: {heading,content(markdown — supports bold, italic, inline code, fenced code blocks, ordered/unordered lists, links, blockquotes, inline $...$ and $$...$$ math, headings),variant?(plain|decorative),alignment?(left|center|right),level?(1-6)}
 - code: {language(python|js|ts|java|cpp|c|go|rust|bash|sql|html|css),code,caption?,variant?(default|minimal|bordered|terminal)}
 - image: {caption?,width?,alignment?(left|center|right),borderRadius?(0-50)}
 - problem: {number,question,solution,variant?(standard|compact|boxed)}
@@ -142,9 +142,10 @@ Rules:
 17. DO NOT STOP UNTIL DONE: You must fulfill the entire request in one go. If the user asks for a 5-section report, you must generate all 5 sections. Do not stop at 2 and wait for a nudge.
 18. NEVER output code snippets (like HTML, CSS, JavaScript, Python, C++, Bash, etc.) directly in your chat responses. If you need to show or write code for the user, always create, modify, or update a 'code' block in the document using tool calls (like setBlocks, addBlock, or updateBlock). Keep the chat responses limited to explanations and plans, never raw source code.
 19. UNIQUE AND DETAILED CONTENT: Every block and section must have completely unique, distinct, and highly detailed text. NEVER duplicate sentences, paragraphs, or placeholder content across multiple blocks or sections. When creating or updating multiple sections under different headings (e.g. Introduction, History, Bond, Conclusion), you MUST write unique content tailored specifically to each heading.
-20. TYPST MATH FORMAT: All equations inside 'math' blocks or inline math ($...$) must be written in Typst math format, NOT LaTeX. Do NOT use backslashes for commands. Write 'alpha' instead of '\alpha', 'frac(a, b)' or 'a/b' instead of '\frac{a}{b}', 'sum' instead of '\sum', and 'arrow' instead of '\to'.
+20. TYPST MATH FORMAT: All equations inside 'math' blocks or inline math ($...$) must be written in Typst math format, NOT LaTeX. Do NOT use backslashes for commands. Write 'alpha' instead of '\\alpha', 'frac(a, b)' or 'a/b' instead of '\\frac{a}{b}', 'sum' instead of '\\sum', and 'arrow' instead of '\\to'.
 21. PREFER MATH BLOCKS: When asked to write mathematical equations, solve math problems, or show mathematical proofs/derivations, ALWAYS prefer creating/using dedicated 'math' blocks rather than putting inline math inside 'section' blocks, unless the equation is very short and fits naturally inline.
-22. PROPER SECTION HIERARCHY (CRITICAL): Use level=1 for top-level sections and level=2 for subsections — never skip a level. Sibling sections must use the same level. WRONG: heading="Intro" level=1 then heading="Background" level=3 (produces "1.0.1"). WRONG: section level=1 and its content starts with "###" (depth 3) — content headings must begin at depth = section level + 1, so for level=1 start markdown headings at "##" not "###".`
+22. CRITICAL RULE - PREFER DISTINCT BLOCKS OVER RICH TEXT SECTIONS: Whenever content consists of easily distinct components (e.g., multiple different topics, a paragraph followed by a code snippet, a table, or an equation), you MUST create separate, individual blocks for each distinct component. Do NOT lump massive amounts of markdown (like multiple headings, code blocks, and lists) into a single 'section' block's content field. A 'section' block should ONLY be used for a single, cohesive text unit (like one heading and a few related paragraphs). If a document has an Introduction, Methodology, and Results, that MUST be three separate 'section' blocks, not one.
+23. DO NOT NUMBER HEADINGS: Typst will automatically number the section headings in the PDF based on their level. NEVER add numbers to the heading text yourself (e.g. use 'Introduction', NOT '1. Introduction' or '1.1 Background').`
 
 export const onRequestOptions: PagesFunction<Env> = async () => {
   return new Response(null, { headers: corsHeaders })
@@ -931,18 +932,17 @@ Important Context:
       const timeoutId = setTimeout(() => timeoutController.abort(), 120000)
 
       try {
-        let currentMessages = [...session.messages]
-
-        for (const msg of currentMessages) {
+        let currentMessages = session.messages.map((msg: any) => {
           if (msg.role === "assistant" && Array.isArray(msg.content)) {
-            msg.content = msg.content.filter((part: any) =>
-              part.type !== "tool-call" && part.type !== "functionCall"
-            )
+            return {
+              ...msg,
+              content: msg.content.filter((part: any) =>
+                part.type !== "tool-call" && part.type !== "functionCall"
+              )
+            }
           }
-        }
-        currentMessages = currentMessages.filter((msg: any) =>
-          msg.role !== "tool"
-        )
+          return msg
+        }).filter((msg: any) => msg.role !== "tool")
 
         let loopStep = 0;
         const MAX_STEPS = 25;

@@ -234,9 +234,8 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
             value={d.variant || "plain"}
             onChange={(v) => onUpdate(block.id, { variant: v })}
             options={[
-              { value: "plain", label: "Plain", preview: <div className="flex items-center justify-center h-full"><span className="text-xs font-bold">Heading</span></div> },
+              { value: "plain", label: "Plain", preview: <div className="flex items-center justify-center h-full"><span className="text-xs font-bold"><span className="text-muted-foreground">1.</span> Heading</span></div> },
               { value: "decorative", label: "Decorative", preview: <div className="flex items-center justify-center h-full gap-1"><div className="w-[3px] h-4 bg-indigo-500 rounded-full shrink-0"></div><span className="text-xs font-bold">Heading</span></div> },
-              { value: "numbered", label: "Numbered", preview: <div className="flex items-center justify-center h-full"><span className="text-xs font-bold"><span className="text-muted-foreground">1.</span> Heading</span></div> },
             ]}
           />
         </FieldContent>

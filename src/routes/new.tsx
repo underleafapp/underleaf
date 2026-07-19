@@ -13,6 +13,7 @@ import {
   type DragEndEvent,
   type DragOverEvent,
   type DragStartEvent,
+  type DragMoveEvent,
 } from "@dnd-kit/core"
 import {
   SortableContext,
@@ -189,6 +190,73 @@ function NewAssignment() {
   const [restoredVersionId, setRestoredVersionId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [compileKey, setCompileKey] = useState(0)
+  const lastPointerXRef = useRef(0)
+  const lastPointerYRef = useRef(0)
+
+  useEffect(() => {
+    const handler = (e: PointerEvent) => {
+      lastPointerXRef.current = e.clientX
+      lastPointerYRef.current = e.clientY
+    }
+    window.addEventListener("pointermove", handler, { passive: true })
+    return () => {
+      window.removeEventListener("pointermove", handler)
+    }
+  }, [])
+
+  function getDropPosition(overId: string): "before" | "inside" | "after" {
+    const el = document.querySelector(`[data-block-id="${overId}"]`) as HTMLElement
+    if (!el) return "inside"
+    const rect = el.getBoundingClientRect()
+    
+    let translateY = 0
+    let translateX = 0
+    const transformStr = el.style.transform
+    if (transformStr) {
+      const match = transformStr.match(/translate3d\(([-0-9.]+)px,\s*([-0-9.]+)px/)
+      if (match) {
+        translateX = parseFloat(match[1]) || 0
+        translateY = parseFloat(match[2]) || 0
+      }
+    }
+    
+    const originalLeft = rect.left - translateX
+    const originalTop = rect.top - translateY
+    
+    const relativeX = (lastPointerXRef.current - originalLeft) / rect.width
+    const relativeY = (lastPointerYRef.current - originalTop) / rect.height
+    
+    if (relativeX > 0.15) {
+      if (relativeY < 0.25) return "before"
+      if (relativeY > 0.75) return "after"
+      return "inside"
+    }
+    if (relativeY < 0.5) return "before"
+    return "after"
+  }
+
+  function insertAtInTree(blocks: Block[], targetId: string, blockToInsert: Block, position: "before" | "after"): Block[] {
+    for (let i = 0; i < blocks.length; i++) {
+      if (blocks[i].id === targetId) {
+        const result = [...blocks]
+        result.splice(position === "before" ? i : i + 1, 0, blockToInsert)
+        return result
+      }
+      if (blocks[i].type === "group") {
+        const g = blocks[i].data as GroupBlockData
+        const children = g.blocks || []
+        const nestedResult = insertAtInTree(children, targetId, blockToInsert, position)
+        if (nestedResult !== children) {
+          return blocks.map((b) =>
+            b.id === blocks[i].id
+              ? { ...b, data: { ...g, blocks: nestedResult } }
+              : b
+          )
+        }
+      }
+    }
+    return blocks
+  }
   const [centerTab, setCenterTab] = useState<"editor" | "agent">("editor")
   const [previewOpen, setPreviewOpen] = useState(false)
   const [hasUnviewedCompile, setHasUnviewedCompile] = useState(false)
@@ -198,8 +266,19 @@ function NewAssignment() {
   const [showBlocksOverlay, setShowBlocksOverlay] = useState(false)
   const [mobileBlocksOpen, setMobileBlocksOpen] = useState(false)
   const [hasUnviewedAgentUpdate, setHasUnviewedAgentUpdate] = useState(false)
+  const [hasUnviewedEditorSelection, setHasUnviewedEditorSelection] = useState(false)
   const lastBlocksRef = useRef(blocks)
   const agentUpdateStartRef = useRef(0)
+  const lastSelectedIdRef = useRef(selectedId)
+
+  useEffect(() => {
+    if (selectedId !== lastSelectedIdRef.current) {
+      lastSelectedIdRef.current = selectedId
+      if (centerTab === "agent") {
+        setHasUnviewedEditorSelection(true)
+      }
+    }
+  }, [selectedId, centerTab])
 
   useEffect(() => {
     if (blocks !== lastBlocksRef.current) {
@@ -319,11 +398,43 @@ function NewAssignment() {
     setDragOverGroupId(null)
   }, [])
 
-  const handleDragOver = useCallback((_event: DragOverEvent) => {
-    const overId = _event.over?.id?.toString() ?? null
-    const overBlock = overId ? findBlockRecursive(blocks, overId) : null
-    setDragOverGroupId(overBlock?.type === "group" ? overId : null)
+  const handleDragMove = useCallback((event: DragMoveEvent) => {
+    const { active, over } = event
+    if (!over || active.id === over.id) {
+      setDragOverGroupId(null)
+      return
+    }
+
+    const overId = over.id.toString()
+    const overBlock = findBlockRecursive(blocks, overId)
+
+    if (overBlock?.type === "group") {
+      const el = document.querySelector(`[data-block-id="${overId}"]`) as HTMLElement
+      if (el) {
+        const rect = el.getBoundingClientRect()
+        let translateX = 0
+        const transformStr = el.style.transform
+        if (transformStr) {
+          const match = transformStr.match(/translate3d\(([-0-9.]+)px/)
+          if (match) {
+            translateX = parseFloat(match[1]) || 0
+          }
+        }
+        const originalLeft = rect.left - translateX
+        const relativeX = (lastPointerXRef.current - originalLeft) / rect.width
+        
+        if (relativeX > 0.15) {
+          setDragOverGroupId(overId)
+          return
+        }
+      }
+    }
+    setDragOverGroupId(null)
   }, [blocks])
+
+  const handleDragOver = useCallback((_event: DragOverEvent) => {
+    // Handled in handleDragMove for continuous intent calculation
+  }, [])
 
   const handleDragEnd = useCallback((event: DragEndEvent) => {
     setActiveId(null)
@@ -346,11 +457,15 @@ function NewAssignment() {
           const cleanResult = removeFromBlocks(prev, activeId)
           if (!cleanResult) return prev
           const g = overBlock.data as GroupBlockData
-          return cleanResult.blocks.map((b) =>
-            b.id === overId
-              ? { ...b, data: { ...g, blocks: [...(g.blocks || []), cleanResult.removed] } }
-              : b
-          )
+          const dropPos = getDropPosition(overId)
+          if (dropPos === "inside") {
+            return cleanResult.blocks.map((b) =>
+              b.id === overId
+                ? { ...b, data: { ...g, blocks: [...(g.blocks || []), cleanResult.removed] } }
+                : b
+            )
+          }
+          return insertAtInTree(cleanResult.blocks, overId, cleanResult.removed, dropPos)
         }
 
         if (activeContainerId === "top-level") {
@@ -391,11 +506,15 @@ function NewAssignment() {
 
       if (overBlock?.type === "group") {
         const g = overBlock.data as GroupBlockData
-        return cleaned.map((b) =>
-          b.id === overId
-            ? { ...b, data: { ...g, blocks: [...(g.blocks || []), removed] } }
-            : b
-        )
+        const dropPos = getDropPosition(overId)
+        if (dropPos === "inside") {
+          return cleaned.map((b) =>
+            b.id === overId
+              ? { ...b, data: { ...g, blocks: [...(g.blocks || []), removed] } }
+              : b
+          )
+        }
+        return insertAtInTree(cleaned, overId, removed, dropPos)
       }
 
       if (overContainerId === "top-level") {
@@ -959,7 +1078,7 @@ function NewAssignment() {
       const isGroup = block.type === "group"
       const isExpanded = isGroup && expandedGroups.has(block.id)
       const items: ReactNode[] = [
-        <div key={block.id}>
+        <div key={block.id} data-block-id={block.id}>
           <SortableBlock
             block={block}
             depth={depth}
@@ -1209,7 +1328,7 @@ function NewAssignment() {
                 </div>
               </div>
             ) : (
-              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
+              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragMove={handleDragMove} onDragOver={handleDragOver} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
                 <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
                   {renderBlockList(blockSearch ? blocks.filter((b) => matchesSearch(b, blockSearch)) : blocks)}
                 </SortableContext>
@@ -1848,10 +1967,17 @@ function NewAssignment() {
         {/* Mobile quick actions */}
         <div className="md:hidden flex items-center gap-1 px-3 py-1.5 border-b overflow-x-auto">
           {pdfOptions.showAgentTab && (
-          <Tabs value={centerTab} onValueChange={(v) => { setCenterTab(v as "editor" | "agent"); if (v === "agent") setHasUnviewedAgentUpdate(false) }} className="flex-row items-center gap-0">
+          <Tabs value={centerTab} onValueChange={(v) => { 
+            setCenterTab(v as "editor" | "agent"); 
+            if (v === "agent") setHasUnviewedAgentUpdate(false);
+            if (v === "editor") setHasUnviewedEditorSelection(false);
+          }} className="flex-row items-center gap-0">
             <TabsList variant="line" className="h-7">
-              <TabsTrigger value="editor" className="text-xs px-1.5">
+              <TabsTrigger value="editor" className="text-xs px-1.5 relative">
                 Editor
+                {hasUnviewedEditorSelection && centerTab !== "editor" && (
+                  <span className="absolute -top-px -right-px size-1.5 rounded-full bg-yellow-400 ring-1 ring-background" />
+                )}
               </TabsTrigger>
               <TabsTrigger value="agent" className="text-xs px-1.5 relative">
                 Agent
@@ -1879,11 +2005,18 @@ function NewAssignment() {
           </div>
         </div>
 
-        <Tabs value={centerTab} onValueChange={(v) => { setCenterTab(v as "editor" | "agent"); if (v === "agent") setHasUnviewedAgentUpdate(false) }} className="flex flex-col flex-1 min-h-0 gap-0">
+        <Tabs value={centerTab} onValueChange={(v) => { 
+          setCenterTab(v as "editor" | "agent"); 
+          if (v === "agent") setHasUnviewedAgentUpdate(false);
+          if (v === "editor") setHasUnviewedEditorSelection(false);
+        }} className="flex flex-col flex-1 min-h-0 gap-0">
           <div className={cn("hidden md:flex items-center gap-2 px-4 border-b border-border/50 shrink-0 min-h-[36px]", !pdfOptions.showAgentTab && "md:hidden")}>
             <TabsList variant="line" className="h-7">
-              <TabsTrigger value="editor" className="text-xs px-2">
+              <TabsTrigger value="editor" className="text-xs px-2 relative">
                 Editor
+                {hasUnviewedEditorSelection && centerTab !== "editor" && (
+                  <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
+                )}
               </TabsTrigger>
               {pdfOptions.showAgentTab && (
                 <TabsTrigger value="agent" className="text-xs px-2 relative">
