@@ -59,16 +59,9 @@ interface RichTextEditorProps {
   onChange: (value: string) => void
   placeholder?: string
   minHeight?: string
-  parentLevel?: number
 }
 
-const HEADING_META = [
-  { level: 1, icon: Heading1, label: "Heading 1" },
-  { level: 2, icon: Heading2, label: "Heading 2" },
-  { level: 3, icon: Heading3, label: "Heading 3" },
-] as const
-
-function MenuBar({ editor, parentLevel = 0 }: { editor: Editor | null; parentLevel: number }) {
+function MenuBar({ editor }: { editor: Editor | null }) {
   if (!editor) return null
 
   const addLink = () => {
@@ -84,18 +77,16 @@ function MenuBar({ editor, parentLevel = 0 }: { editor: Editor | null; parentLev
       active && "bg-muted text-foreground"
     )
 
-  const availableHeadings = HEADING_META.filter((h) => h.level > parentLevel)
-
   return (
     <div className="flex flex-wrap items-center gap-0.5 px-1 py-1.5 border-b bg-muted/20 rounded-t-md">
       <button type="button" onClick={() => editor.chain().focus().toggleBold().run()} className={buttonClass(editor.isActive("bold"))} title="Bold"><Bold className="size-3.5" /></button>
       <button type="button" onClick={() => editor.chain().focus().toggleItalic().run()} className={buttonClass(editor.isActive("italic"))} title="Italic"><Italic className="size-3.5" /></button>
       <button type="button" onClick={() => editor.chain().focus().toggleUnderline().run()} className={buttonClass(editor.isActive("underline"))} title="Underline"><UnderlineIcon className="size-3.5" /></button>
       <button type="button" onClick={() => editor.chain().focus().toggleCode().run()} className={buttonClass(editor.isActive("code"))} title="Inline Code"><Code className="size-3.5" /></button>
-      {availableHeadings.length > 0 && <span className="w-px h-5 bg-border mx-0.5" />}
-      {availableHeadings.map(({ level, icon: Icon, label }) => (
-        <button key={level} type="button" onClick={() => editor.chain().focus().toggleHeading({ level }).run()} className={buttonClass(editor.isActive("heading", { level }))} title={label}><Icon className="size-3.5" /></button>
-      ))}
+      <span className="w-px h-5 bg-border mx-0.5" />
+      <button type="button" onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} className={buttonClass(editor.isActive("heading", { level: 1 }))} title="Heading 1"><Heading1 className="size-3.5" /></button>
+      <button type="button" onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} className={buttonClass(editor.isActive("heading", { level: 2 }))} title="Heading 2"><Heading2 className="size-3.5" /></button>
+      <button type="button" onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()} className={buttonClass(editor.isActive("heading", { level: 3 }))} title="Heading 3"><Heading3 className="size-3.5" /></button>
       <span className="w-px h-5 bg-border mx-0.5" />
       <button type="button" onClick={() => editor.chain().focus().toggleBulletList().run()} className={buttonClass(editor.isActive("bulletList"))} title="Bullet List"><List className="size-3.5" /></button>
       <button type="button" onClick={() => editor.chain().focus().toggleOrderedList().run()} className={buttonClass(editor.isActive("orderedList"))} title="Ordered List"><ListOrdered className="size-3.5" /></button>
@@ -116,13 +107,12 @@ function Quote1(props: { className?: string }) {
   )
 }
 
-export function RichTextEditor({ value, onChange, placeholder, minHeight = "200px", parentLevel = 0 }: RichTextEditorProps) {
-  const availableLevels = HEADING_META.filter((h) => h.level > parentLevel).map((h) => h.level)
+export function RichTextEditor({ value, onChange, placeholder, minHeight = "200px" }: RichTextEditorProps) {
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
         codeBlock: false,
-        heading: { levels: availableLevels },
+        heading: { levels: [1, 2, 3] },
       }),
       Underline,
       LinkExtension.configure({
@@ -181,7 +171,7 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
 
   return (
     <div className="border border-input rounded-md overflow-hidden dark:bg-muted/20" style={{ minHeight }}>
-      <MenuBar editor={editor} parentLevel={parentLevel} />
+      <MenuBar editor={editor} />
       <EditorContent editor={editor} className="[&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[200px]" />
     </div>
   )
