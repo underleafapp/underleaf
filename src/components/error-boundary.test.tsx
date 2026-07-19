@@ -1,0 +1,28 @@
+import { describe, it, expect, vi } from "vitest"
+import { render, screen } from "@testing-library/react"
+import { ErrorBoundary } from "./error-boundary"
+
+const GoodChild = () => <div>All good</div>
+const BadChild = () => { throw new Error("Boom!") }
+
+describe("ErrorBoundary", () => {
+  it("renders children when no error", () => {
+    render(
+      <ErrorBoundary>
+        <GoodChild />
+      </ErrorBoundary>,
+    )
+    expect(screen.getByText("All good")).toBeInTheDocument()
+  })
+
+  it("renders error fallback when child throws", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    render(
+      <ErrorBoundary>
+        <BadChild />
+      </ErrorBoundary>,
+    )
+    expect(screen.getByText(/something went wrong/i)).toBeInTheDocument()
+    vi.restoreAllMocks()
+  })
+})
