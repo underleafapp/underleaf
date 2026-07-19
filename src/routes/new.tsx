@@ -168,6 +168,35 @@ function NewAssignment() {
   const [showUpgrade, setShowUpgrade] = useState(upgrade === "1")
   const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId)
   const navigate = useNavigate()
+  const { user } = useAuth()
+
+  function countBlocks(bs: Block[]): number {
+    let count = 0
+    for (const b of bs) {
+      count++
+      if (b.type === "group") {
+        count += countBlocks((b.data as GroupBlockData).blocks ?? [])
+      }
+    }
+    return count
+  }
+
+  function getBlockLimit(): number {
+    if (!user) return 50
+    if (user.plan === "premium") return Infinity
+    return 50
+  }
+
+  function canAddBlocks(current: Block[], adding: number): boolean {
+    const limit = getBlockLimit()
+    if (limit === Infinity) return true
+    const total = countBlocks(current) + adding
+    if (total > limit) {
+      toast.error(`Block limit reached (${limit}). Upgrade to Premium for unlimited blocks.`)
+      return false
+    }
+    return true
+  }
 
   useEffect(() => {
     if (isLoaded && draftId) {
@@ -383,8 +412,11 @@ function NewAssignment() {
       toast.error(errors[0])
       return
     }
-    pushUndo()
-    setBlocks((prev) => [...prev, ...newBlocks])
+    setBlocks((prev) => {
+      if (!canAddBlocks(prev, newBlocks.length)) return prev
+      pushUndo()
+      return [...prev, ...newBlocks]
+    })
     setSelectedId(newBlocks[0].id)
     if (errors.length > 0) {
       toast.error(`${errors.length} file(s) skipped: ${errors[0]}`)
@@ -651,6 +683,7 @@ function NewAssignment() {
   const duplicateBlock = useCallback((id: string) => {
     const block = findBlockRecursive(blocks, id)
     if (!block) return
+    if (!canAddBlocks(blocks, 1)) return
     pushUndo()
     const newId = crypto.randomUUID() as string
     const duplicated: Block = {
@@ -670,11 +703,12 @@ function NewAssignment() {
   }, [blocks, pushUndo])
 
   const addBlock = useCallback((type: BlockType) => {
+    if (!canAddBlocks(blocks, 1)) return
     pushUndo()
     const id = crypto.randomUUID()
     setBlocks((prev) => [...prev, { id, type, data: getDefaultData(type), name: getDefaultBlockName(type) }])
     setSelectedId(id)
-  }, [pushUndo])
+  }, [blocks, pushUndo])
 
   const toggleExpand = useCallback((id: string) => {
     setExpandedGroups((prev) => {
@@ -2117,7 +2151,12 @@ function NewAssignment() {
                 blocks={blocks}
                 title={title}
                 pdfOptions={pdfOptions}
-                onBlocksChange={setBlocks}
+                onBlocksChange={(newBlocks) => {
+                  setBlocks((prev) => {
+                    if (!canAddBlocks(prev, Math.max(0, countBlocks(newBlocks) - countBlocks(prev)))) return prev
+                    return newBlocks
+                  })
+                }}
                 onTitleChange={setTitle}
                 onPdfOptionsChange={setPdfOptions}
                 embedded
