@@ -19,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, Trash2, X, Ellipsis, History, Play, Download, Loader2, Plus, Book, LogIn, Undo2, Redo2 } from "lucide-react"
+import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, Trash2, X, Ellipsis, History, Play, Download, Loader2, Plus, Book, LogIn } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -1188,26 +1188,6 @@ function NewAssignment() {
               {versions.length} saved version{versions.length !== 1 ? "s" : ""}
             </SheetDescription>
           </SheetHeader>
-          <div className="flex items-center gap-1.5 px-3 py-2 border-b">
-            <Button
-              variant="outline"
-              size="xs"
-              disabled={!canUndo}
-              onClick={() => { undo(); setRestoredVersionId(null) }}
-            >
-              <Undo2 className="size-3.5" data-icon="inline-start" />
-              Undo
-            </Button>
-            <Button
-              variant="outline"
-              size="xs"
-              disabled={!canRedo}
-              onClick={() => { redo(); setRestoredVersionId(null) }}
-            >
-              <Redo2 className="size-3.5" data-icon="inline-start" />
-              Redo
-            </Button>
-          </div>
           <div className="flex-1 overflow-y-auto p-3 space-y-2">
             {versions.length === 0 ? (
               <p className="text-xs text-muted-foreground text-center py-8">No versions saved yet. Versions are created automatically when you save.</p>
@@ -1225,12 +1205,7 @@ function NewAssignment() {
                     restoredVersionId === v.id && "border-primary ring-1 ring-primary bg-primary/5"
                   )}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-medium truncate">{v.title}</p>
-                    {restoredVersionId === v.id && (
-                      <span className="shrink-0 text-[10px] font-medium text-primary bg-primary/10 px-1.5 py-0.5 rounded-full">Restored</span>
-                    )}
-                  </div>
+                  <p className="text-sm font-medium truncate">{v.title}</p>
                   <div className="flex items-center gap-2 mt-1">
                     <Clock className="size-3 text-muted-foreground" />
                     <span className="text-xs text-muted-foreground">{new Date(v.timestamp).toLocaleString()}</span>
