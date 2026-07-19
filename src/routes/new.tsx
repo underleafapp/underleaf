@@ -19,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, Trash2, X, Ellipsis, History, Play, Download, Loader2, Plus, Book, LogIn, Check, CheckSquare, Square, Folder } from "lucide-react"
+import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, Trash2, X, Ellipsis, History, Play, Download, Loader2, Plus, Book, LogIn, Check, Folder } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -1090,14 +1090,14 @@ function NewAssignment() {
                 <Button variant="default" size="icon-xs" onClick={() => { setSelectionMode(false); setCheckedBlocks(new Set()) }} title="Done">
                   <Check className="size-3.5" />
                 </Button>
-                <Button variant="outline" size="icon-xs" onClick={() => {
+                <Button variant="outline" size="xs" onClick={() => {
                   if (checkedBlocks.size === blocks.length) {
                     setCheckedBlocks(new Set())
                   } else {
                     setCheckedBlocks(new Set(blocks.map((b) => b.id)))
                   }
-                }} title={checkedBlocks.size === blocks.length ? "Deselect All" : "Select All"}>
-                  {checkedBlocks.size === blocks.length ? <CheckSquare className="size-3.5" /> : <Square className="size-3.5" />}
+                }}>
+                  {checkedBlocks.size === blocks.length ? "Deselect All" : "Select All"}
                 </Button>
                 {checkedBlocks.size >= 2 && (
                   <Button variant="outline" size="icon-xs" onClick={groupSelected} title="Group">
@@ -1666,14 +1666,14 @@ function NewAssignment() {
                     <Button variant="default" size="icon-xs" onClick={() => { setSelectionMode(false); setCheckedBlocks(new Set()) }} title="Done">
                       <Check className="size-3.5" />
                     </Button>
-                    <Button variant="outline" size="icon-xs" onClick={() => {
+                    <Button variant="outline" size="xs" onClick={() => {
                       if (checkedBlocks.size === blocks.length) {
                         setCheckedBlocks(new Set())
                       } else {
                         setCheckedBlocks(new Set(blocks.map((b) => b.id)))
                       }
-                    }} title={checkedBlocks.size === blocks.length ? "Deselect All" : "Select All"}>
-                      {checkedBlocks.size === blocks.length ? <CheckSquare className="size-3.5" /> : <Square className="size-3.5" />}
+                    }}>
+                      {checkedBlocks.size === blocks.length ? "Deselect All" : "Select All"}
                     </Button>
                     {checkedBlocks.size >= 2 && (
                       <Button variant="outline" size="icon-xs" onClick={groupSelected} title="Group">
