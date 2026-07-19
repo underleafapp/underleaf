@@ -108,6 +108,10 @@ export function useDraft(requestedDraftId?: string) {
 
   const saveNow = useCallback(async () => {
     const { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId } = currentRef.current
+    if (!hasChanged(blocks, title, selectedId, pdfOptions, template)) {
+      setSaveStatus("saved")
+      return
+    }
     setSaveStatus("saving")
     const storage = getStorage()
     let lastError: unknown
@@ -129,6 +133,20 @@ export function useDraft(requestedDraftId?: string) {
     }
   }, [])
 
+  const lastSaveHashRef = useRef<string | null>(null)
+
+  function computeHash(blocks: Block[], title: string, selectedId: string | null, pdfOptions: PdfOptions, template: string): string {
+    const blocksData = blocks.map((b) => ({ id: b.id, type: b.type, data: { ...b.data, file: undefined, preview: undefined } }))
+    return JSON.stringify({ blocks: blocksData, title, selectedId, pdfOptions: { ...pdfOptions }, template })
+  }
+
+  function hasChanged(blocks: Block[], title: string, selectedId: string | null, pdfOptions: PdfOptions, template: string): boolean {
+    const hash = computeHash(blocks, title, selectedId, pdfOptions, template)
+    if (hash === lastSaveHashRef.current) return false
+    lastSaveHashRef.current = hash
+    return true
+  }
+
   const lastVersionTimeRef = useRef(0)
 
   useEffect(() => {
@@ -136,6 +154,10 @@ export function useDraft(requestedDraftId?: string) {
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
     saveTimeoutRef.current = setTimeout(() => {
       const { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId } = currentRef.current
+      if (!hasChanged(blocks, title, selectedId, pdfOptions, template)) {
+        setSaveStatus("idle")
+        return
+      }
       setSaveStatus("saving")
       ;(async () => {
         const storage = getStorage()
@@ -161,7 +183,7 @@ export function useDraft(requestedDraftId?: string) {
           toast.error(msg)
         }
       })()
-    }, 1000)
+    }, 1500)
     return () => { if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current) }
   }, [blocks, title, selectedId, pdfOptions, template, agentSessionId, isLoaded])
 
