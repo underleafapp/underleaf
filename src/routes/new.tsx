@@ -19,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, Trash2, X, Ellipsis, History, Play, Download, Loader2, Plus, Book, LogIn, ArrowLeftToLine, ArrowRightToLine } from "lucide-react"
+import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, Trash2, X, Ellipsis, History, Play, Download, Loader2, Plus, Book, LogIn, Undo2, Redo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -1182,34 +1182,32 @@ function NewAssignment() {
 
       <Sheet open={versionHistoryOpen} onOpenChange={(open) => { setVersionHistoryOpen(open); if (open) { loadVersions(); setRestoredVersionId(null) } }}>
         <SheetContent side="right" className="w-80 p-0 flex flex-col">
-          <SheetHeader className="p-4 border-b flex flex-row items-center justify-between gap-2">
-            <div className="flex-1 min-w-0">
-              <SheetTitle>Version History</SheetTitle>
-              <SheetDescription>
-                {versions.length} saved version{versions.length !== 1 ? "s" : ""}
-              </SheetDescription>
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                disabled={!canUndo}
-                onClick={() => { undo(); setRestoredVersionId(null) }}
-                title="Undo version restore"
-              >
-                <ArrowLeftToLine className="size-3.5" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                disabled={!canRedo}
-                onClick={() => { redo(); setRestoredVersionId(null) }}
-                title="Redo version restore"
-              >
-                <ArrowRightToLine className="size-3.5" />
-              </Button>
-            </div>
+          <SheetHeader className="p-4 pb-3 border-b">
+            <SheetTitle>Version History</SheetTitle>
+            <SheetDescription>
+              {versions.length} saved version{versions.length !== 1 ? "s" : ""}
+            </SheetDescription>
           </SheetHeader>
+          <div className="flex items-center gap-1.5 px-3 py-2 border-b">
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={!canUndo}
+              onClick={() => { undo(); setRestoredVersionId(null) }}
+            >
+              <Undo2 className="size-3.5" data-icon="inline-start" />
+              Undo
+            </Button>
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={!canRedo}
+              onClick={() => { redo(); setRestoredVersionId(null) }}
+            >
+              <Redo2 className="size-3.5" data-icon="inline-start" />
+              Redo
+            </Button>
+          </div>
           <div className="flex-1 overflow-y-auto p-3 space-y-2">
             {versions.length === 0 ? (
               <p className="text-xs text-muted-foreground text-center py-8">No versions saved yet. Versions are created automatically when you save.</p>
