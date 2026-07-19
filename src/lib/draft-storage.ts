@@ -1,7 +1,7 @@
 import type { Block, BlockType } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 
-const DB_NAME = "talex-drafts"
+const DB_NAME = "underleaf-drafts"
 const DB_VERSION = 2
 
 export class StorageError extends Error {

@@ -55,14 +55,14 @@ function saveActionState(_state: Record<string, ActionState>) {
 
 function loadActionOrder(): string[] {
   try {
-    const raw = localStorage.getItem("talex-quick-actions-order")
+    const raw = localStorage.getItem("underleaf-quick-actions-order")
     if (raw) return JSON.parse(raw)
   } catch {}
   return []
 }
 
 function saveActionOrder(order: string[]) {
-  localStorage.setItem("talex-quick-actions-order", JSON.stringify(order))
+  localStorage.setItem("underleaf-quick-actions-order", JSON.stringify(order))
 }
 
 const blockIcon: Record<BlockType, typeof FileText> = {
@@ -612,7 +612,7 @@ export function EditorMenubar({
           <MenubarSeparator />
           <MenubarItem onClick={() => window.open("/help/about", "_self")}>
             <HelpCircle className="size-4" />
-            About talex
+            About Underleaf
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={() => window.open("/privacy", "_self")}>

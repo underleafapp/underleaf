@@ -25,7 +25,7 @@ function PrivacyPage() {
         <div className="space-y-10">
           <div>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              talex is designed to respect your privacy. This policy explains what data we collect, how it's used, and your rights.
+              Underleaf is designed to respect your privacy. This policy explains what data we collect, how it's used, and your rights.
             </p>
           </div>
 
@@ -49,7 +49,7 @@ function PrivacyPage() {
               AI Agent
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              talex includes an optional AI Agent feature (Sparkles icon). When you send a message to the AI Agent, the following is transmitted to our server:
+              Underleaf includes an optional AI Agent feature (Sparkles icon). When you send a message to the AI Agent, the following is transmitted to our server:
             </p>
             <div className="space-y-2 text-sm text-muted-foreground mt-3">
               <div className="flex items-start gap-2">
@@ -65,7 +65,7 @@ function PrivacyPage() {
               This data is received by a Cloudflare Pages Function, which forwards it to a third-party AI provider (Groq with Llama 3.3 70B, or Google Gemini as fallback). The AI provider processes your content solely to generate a response. Your document data is never used for training or retained by the AI provider beyond the duration of the request.
             </p>
             <p className="text-sm text-muted-foreground leading-relaxed mt-3">
-              The AI Agent is entirely optional. You can use all core features of talex (creating documents, compiling PDFs, exporting Word files) without ever opening the AI Agent. No document content is sent anywhere unless you explicitly use this feature.
+              The AI Agent is entirely optional. You can use all core features of Underleaf (creating documents, compiling PDFs, exporting Word files) without ever opening the AI Agent. No document content is sent anywhere unless you explicitly use this feature.
             </p>
           </section>
 
@@ -92,7 +92,7 @@ function PrivacyPage() {
               Network & App Loading
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              talex requires an internet connection to load the application and compile PDFs. When you visit the app, the browser fetches JavaScript, WASM binaries, fonts, and Typst compiler assets from Cloudflare Pages and a CDN. Your documents and edits are stored locally in IndexedDB, but a network connection is needed to load the app and initialize the Typst compiler. PDF compilation runs entirely in-browser via WebAssembly — no server-side processing.
+              Underleaf requires an internet connection to load the application and compile PDFs. When you visit the app, the browser fetches JavaScript, WASM binaries, fonts, and Typst compiler assets from Cloudflare Pages and a CDN. Your documents and edits are stored locally in IndexedDB, but a network connection is needed to load the app and initialize the Typst compiler. PDF compilation runs entirely in-browser via WebAssembly — no server-side processing.
             </p>
           </section>
 
@@ -104,7 +104,7 @@ function PrivacyPage() {
               Tracking & Analytics
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              talex does not include any tracking scripts, analytics, telemetry, cookies, or third-party monitoring. There is no user profiling, session recording, or behavior analysis. The application has no backend that logs your activity beyond standard Cloudflare request metadata (IP address, user agent, request timing) which is used solely to serve the application files and is not used for profiling.
+              Underleaf does not include any tracking scripts, analytics, telemetry, cookies, or third-party monitoring. There is no user profiling, session recording, or behavior analysis. The application has no backend that logs your activity beyond standard Cloudflare request metadata (IP address, user agent, request timing) which is used solely to serve the application files and is not used for profiling.
             </p>
           </section>
 
@@ -129,7 +129,7 @@ function PrivacyPage() {
                 <strong className="text-foreground font-medium">Complete control.</strong> Your documents are stored in your browser — you own them. Delete drafts individually from the landing page, or clear browser storage to remove everything.
               </p>
               <p>
-                <strong className="text-foreground font-medium">No account required.</strong> talex has no user accounts or sign-up. The anonymous user ID used for AI sessions is a random UUID generated on first use and stored in localStorage — it cannot be linked to your identity.
+                <strong className="text-foreground font-medium">No account required.</strong> Underleaf has no user accounts or sign-up. The anonymous user ID used for AI sessions is a random UUID generated on first use and stored in localStorage — it cannot be linked to your identity.
               </p>
               <p>
                 <strong className="text-foreground font-medium">Export anytime.</strong> Export documents as PDF or Word (.docx) files. These are your documents.
@@ -145,7 +145,7 @@ function PrivacyPage() {
           <section>
             <h2 className="text-lg font-semibold mb-3">Contact</h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              If you have questions about this privacy policy, please open an issue on the talex GitHub repository.
+              If you have questions about this privacy policy, please open an issue on the Underleaf GitHub repository.
             </p>
             <p className="text-xs text-muted-foreground mt-6">
               Last updated: July 2026

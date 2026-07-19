@@ -1,6 +1,6 @@
 {
   "identifier": "default",
-  "description": "Default capabilities for Talex",
+  "description": "Default capabilities for Underleaf",
   "windows": ["main"],
   "permissions": [
     "core:default",

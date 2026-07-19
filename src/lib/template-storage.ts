@@ -7,7 +7,7 @@ interface Template {
   blockPresets: { type: string; data: Record<string, unknown> }[]
 }
 
-const DB_NAME = "talex-templates"
+const DB_NAME = "underleaf-templates"
 const DB_VERSION = 1
 
 class TemplateStorageError extends Error {

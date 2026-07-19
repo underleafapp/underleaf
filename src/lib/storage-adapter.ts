@@ -32,7 +32,7 @@ interface BlockData {
   data: Record<string, unknown>
 }
 
-interface TalexFile {
+interface UnderleafFile {
   id: string
   title: string
   pdfOptions: PdfOptions
@@ -125,20 +125,20 @@ const desktopStorage = {
 
     const currentPath = currentFilePath
     if (currentPath) {
-      await invoke("write_talex_file", { path: currentPath, data: JSON.stringify(data, null, 2) })
+      await invoke("write_underleaf_file", { path: currentPath, data: JSON.stringify(data, null, 2) })
     } else {
       const dir = await invoke<string>("get_documents_dir")
       const sanitized = title.replace(/[^a-zA-Z0-9_-]/g, "_")
-      const path = `${dir}/${sanitized}.talex`
-      await invoke("write_talex_file", { path, data: JSON.stringify(data, null, 2) })
+      const path = `${dir}/${sanitized}.underleaf`
+      await invoke("write_underleaf_file", { path, data: JSON.stringify(data, null, 2) })
       currentFilePath = path
     }
   },
 
-  async load(_id: string): Promise<TalexFile | null> {
+  async load(_id: string): Promise<UnderleafFile | null> {
     try {
       const path = _id
-      const raw = await invoke<string>("read_talex_file", { path })
+      const raw = await invoke<string>("read_underleaf_file", { path })
       const data: DraftData = JSON.parse(raw)
 
       const blocks: Block[] = data.blocks.map((b) => {
@@ -181,7 +181,7 @@ const desktopStorage = {
       const metas: DraftMeta[] = []
       for (const file of files) {
         try {
-          const raw = await invoke<string>("read_talex_file", { path: file })
+          const raw = await invoke<string>("read_underleaf_file", { path: file })
           const data = JSON.parse(raw) as DraftData
           metas.push({
             id: file,
@@ -239,7 +239,7 @@ export async function desktopOpenFile(): Promise<string | null> {
 
 export async function desktopSaveAs(title: string): Promise<string | null> {
   try {
-    const defaultName = `${title.replace(/[^a-zA-Z0-9_-]/g, "_")}.talex`
+    const defaultName = `${title.replace(/[^a-zA-Z0-9_-]/g, "_")}.underleaf`
     const path = await invoke<string | null>("save_file_dialog", { defaultName })
     if (path) {
       currentFilePath = path
