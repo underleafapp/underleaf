@@ -1929,7 +1929,7 @@ function NewAssignment() {
               </Button>
             </div>
           )}
-          <TabsContent value="editor" className="flex-1 flex flex-col min-h-0 outline-none overflow-y-auto p-4 md:p-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom)+48px)]">
+          <TabsContent value="editor" className={cn("flex-1 flex flex-col min-h-0 outline-none overflow-y-auto p-4 md:p-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom)+48px)] transition-opacity duration-200", activeId && "opacity-50")}>
             {selected ? (
               <div>
                 {selected.type === "group" && (

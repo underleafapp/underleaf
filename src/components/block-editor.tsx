@@ -282,6 +282,7 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
             value={d.content}
             onChange={(v) => onUpdate(block.id, { content: v })}
             placeholder="Write in Markdown..."
+            parentLevel={level}
           />
         </FieldContent>
       </Field>

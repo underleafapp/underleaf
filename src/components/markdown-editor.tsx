@@ -7,6 +7,7 @@ interface MarkdownEditorProps {
   value: string
   onChange: (value: string) => void
   placeholder?: string
+  parentLevel?: number
 }
 
 function handleTabKey(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -23,7 +24,7 @@ function handleTabKey(e: React.KeyboardEvent<HTMLTextAreaElement>) {
   }
 }
 
-export function MarkdownEditor({ value, onChange, placeholder }: MarkdownEditorProps) {
+export function MarkdownEditor({ value, onChange, placeholder, parentLevel }: MarkdownEditorProps) {
   const [mode, setMode] = useState<"rich" | "source">("rich")
 
   return (
@@ -60,6 +61,7 @@ export function MarkdownEditor({ value, onChange, placeholder }: MarkdownEditorP
           value={value}
           onChange={onChange}
           placeholder={placeholder}
+          parentLevel={parentLevel}
         />
       ) : (
         <Textarea
