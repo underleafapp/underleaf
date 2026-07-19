@@ -14,7 +14,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb } from "lucide-react"
+import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn } from "lucide-react"
 import {
   Menubar,
   MenubarContent,
@@ -34,7 +34,10 @@ import {
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ModeToggle } from "@/components/mode-toggle"
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { useTheme } from "@/lib/theme-provider"
+import { useAuth } from "@/lib/auth"
+import { AccountSettings } from "@/components/account-settings"
 import type { DraftMeta } from "@/lib/draft-storage"
 import type { BlockType } from "@/types/block"
 
@@ -215,6 +218,44 @@ function ToolbarButton({
         </Tooltip>
       )}
     </div>
+  )
+}
+
+function AuthToolbarButton() {
+  const { user, loading } = useAuth()
+
+  if (loading) return null
+
+  if (!user) {
+    return (
+      <Tooltip>
+        <TooltipTrigger>
+          <Button variant="ghost" size="icon-sm" onClick={() => window.location.href = "/api/auth/google"}>
+            <LogIn className="size-4" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">Sign in</TooltipContent>
+      </Tooltip>
+    )
+  }
+
+  return (
+    <AccountSettings>
+      <Tooltip>
+        <TooltipTrigger>
+          <Button variant="ghost" size="icon-sm" className="rounded-full">
+            <Avatar className="size-5">
+              {user.avatar_url ? (
+                <AvatarImage src={user.avatar_url} alt={user.name ?? user.email} />
+              ) : (
+                <AvatarFallback className="text-[10px]">{user.email.charAt(0).toUpperCase()}</AvatarFallback>
+              )}
+            </Avatar>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">Account</TooltipContent>
+      </Tooltip>
+    </AccountSettings>
   )
 }
 
@@ -622,9 +663,9 @@ export function EditorMenubar({
         </MenubarContent>
       </MenubarMenu>
 
-      <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragEnd={handleDragEnd}>
-        <SortableContext items={orderedIds} strategy={horizontalListSortingStrategy}>
-          <div className="ml-auto flex items-center gap-0">
+      <div className="ml-auto flex items-center gap-0">
+        <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragEnd={handleDragEnd}>
+          <SortableContext items={orderedIds} strategy={horizontalListSortingStrategy}>
             {orderedIds.map((id) => {
               const state = getAction(id)
               if (!state.visible) return null
@@ -675,9 +716,11 @@ export function EditorMenubar({
                 <ToolbarButton key={id} id={id} icon={icon} label={label} onClick={onClick} disabled={disabled} isActive={isActive} />
               )
             })}
-          </div>
-        </SortableContext>
-      </DndContext>
+          </SortableContext>
+        </DndContext>
+
+        <AuthToolbarButton />
+      </div>
     </Menubar>
   )
 }

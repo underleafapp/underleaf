@@ -1,4 +1,4 @@
-name = "underleaf"
+name = "talex"
 compatibility_date = "2025-04-01"
 
 pages_build_output_dir = "dist"
@@ -7,3 +7,9 @@ pages_build_output_dir = "dist"
 binding = "AGENT_SESSIONS"
 id = "d071be3b287642ad800565c527b1ed71"
 preview_id = "83441dfcca284fa8b6e97de9baf763c3"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "underleaf"
+database_id = "3284dfd7-df9b-41a0-be86-575e869be69c"
+preview_database_id = "3a31143f-7fa5-4d53-9b2b-1dfe30a67608"

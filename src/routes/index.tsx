@@ -1,8 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { useState, useEffect, useCallback, useRef } from "react"
-import { ArrowRight, ArrowUpRight, Check, GripVertical } from "lucide-react"
+import { ArrowRight, ArrowUpRight, Check, GripVertical, LogIn, User } from "lucide-react"
 import { motion, useInView } from "motion/react"
 import { isTauri } from "@/lib/is-tauri"
+import { useAuth } from "@/lib/auth"
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -245,6 +247,7 @@ function PdfPreview({ items }: { items: string[] }) {
 
 function Home() {
   const navigate = useNavigate()
+  const { user } = useAuth()
   const [items, setItems] = useState(defaultItems.map((i) => i.id))
   const [dragPreviewIds, setDragPreviewIds] = useState<string[] | null>(null)
   const agentRef = useRef<HTMLDivElement>(null)
@@ -310,14 +313,41 @@ function Home() {
           <img src="/underleaf-icon.png" alt="Underleaf" className="h-5" />
           <span className="text-sm font-medium tracking-tight">Underleaf</span>
         </div>
-        <Link
-          to="/new"
-          search={{ draft: undefined }}
-          className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
-        >
-          New assignment
-          <ArrowUpRight className="size-3.5" />
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link
+            to="/new"
+            search={{ draft: undefined }}
+            className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
+          >
+            New assignment
+            <ArrowUpRight className="size-3.5" />
+          </Link>
+          <span className="text-foreground/20">|</span>
+          {user ? (
+            <Link
+              to="/new"
+              search={{ draft: undefined }}
+              className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
+            >
+              <Avatar size="sm">
+                {user.avatar_url ? (
+                  <AvatarImage src={user.avatar_url} alt={user.name ?? user.email} />
+                ) : (
+                  <AvatarFallback><User className="size-3" /></AvatarFallback>
+                )}
+              </Avatar>
+              {user.name ?? user.email}
+            </Link>
+          ) : (
+            <button
+              onClick={() => window.location.href = "/api/auth/google"}
+              className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
+            >
+              <LogIn className="size-3.5" />
+              Sign in
+            </button>
+          )}
+        </div>
       </nav>
 
       <main className="relative z-10 flex flex-col items-center w-full max-w-5xl px-6 pb-20 mx-auto">
