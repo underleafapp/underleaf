@@ -19,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, Trash2, X, Ellipsis, History, Play, Download, Loader2, Plus, Book } from "lucide-react"
+import { Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, Trash2, X, Ellipsis, History, Play, Download, Loader2, Plus, Book, LogIn } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -38,6 +38,9 @@ import {
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
+import { useAuth } from "@/lib/auth"
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
+import { AccountSettings } from "@/components/account-settings"
 import { useTheme } from "@/lib/theme-provider"
 import { ModeToggle } from "@/components/mode-toggle"
 import {
@@ -131,6 +134,31 @@ function getDefaultData(type: BlockType): Block["data"] {
     case "group":
       return { title: "", blocks: [] }
   }
+}
+
+function MobileAuthButton() {
+  const { user, loading } = useAuth()
+  if (loading) return null
+  if (!user) {
+    return (
+      <Button variant="outline" size="icon-sm" onClick={() => window.location.href = "/api/auth/google"}>
+        <LogIn className="size-4" />
+      </Button>
+    )
+  }
+  return (
+    <AccountSettings>
+      <Button variant="outline" size="icon-sm" className="rounded-full">
+        <Avatar className="size-4">
+          {user.avatar_url ? (
+            <AvatarImage src={user.avatar_url} alt={user.name ?? user.email} />
+          ) : (
+            <AvatarFallback className="text-[8px]">{user.email.charAt(0).toUpperCase()}</AvatarFallback>
+          )}
+        </Avatar>
+      </Button>
+    </AccountSettings>
+  )
 }
 
 function NewAssignment() {
@@ -1499,6 +1527,9 @@ function NewAssignment() {
 
         {/* Mobile toolbar */}
         <div className="flex md:hidden items-center gap-2 px-3 py-2 border-b shrink-0">
+          <div className="flex items-center gap-1">
+            <MobileAuthButton />
+          </div>
           <Sheet open={mobileBlocksOpen} onOpenChange={(open) => { setMobileBlocksOpen(open); if (open) setHasUnviewedAgentUpdate(false) }}>
             <SheetTrigger render={<Button variant="outline" size="icon-sm" className="relative" data-cuelume-press />}>
               <List className="size-4" />
