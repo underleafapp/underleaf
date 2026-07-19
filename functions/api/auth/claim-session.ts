@@ -1,0 +1,46 @@
+interface Env {
+  DB: D1Database
+}
+
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  const { env, request } = context
+  const body = await request.json() as { sessionId?: string }
+
+  if (!body.sessionId) {
+    return new Response(JSON.stringify({ error: "Missing sessionId" }), {
+      status: 400,
+      headers: { "Content-Type": "application/json" },
+    })
+  }
+
+  const session = await env.DB.prepare(
+    "SELECT id, expires_at FROM sessions WHERE id = ? AND expires_at > ?"
+  ).bind(body.sessionId, Date.now()).first<{ id: string; expires_at: number }>()
+
+  if (!session) {
+    return new Response(JSON.stringify({ error: "Invalid or expired session" }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    })
+  }
+
+  const cookie = `__session=${session.id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 24 * 60 * 60}`
+
+  return new Response(JSON.stringify({ ok: true }), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json",
+      "Set-Cookie": cookie,
+    },
+  })
+}
+
+export const onRequestOptions: PagesFunction<Env> = async () => {
+  return new Response(null, {
+    headers: {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+    },
+  })
+}
