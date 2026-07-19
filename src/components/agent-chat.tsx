@@ -461,7 +461,7 @@ export function AgentChat({
                   setStatus("thinking")
                   const res = await onComplete(finalBlocks, finalTitle, finalPdfOptions)
                   if (!res.success) {
-                    sendMessage(`SYSTEM: The document compiled with the following error. Please fix the Typst syntax, blocks, or equations to resolve this error:\n\n${res.error}`, true)
+                    sendMessage(`SYSTEM: The document compiled with the following error. Please fix the Typst syntax, blocks, or equations to resolve this error. Pay special attention to unescaped special characters (like #, $, *, _, [, ], <, >, @) in plain text blocks or headings, as these frequently break the Typst compiler if not properly formatted or escaped:\n\n${res.error}`, true)
                     break
                   }
                 }
