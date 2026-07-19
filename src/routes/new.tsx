@@ -1090,6 +1090,15 @@ function NewAssignment() {
                 <Button variant="default" size="xs" onClick={() => { setSelectionMode(false); setCheckedBlocks(new Set()) }}>
                   Done
                 </Button>
+                <Button variant="outline" size="xs" onClick={() => {
+                  if (checkedBlocks.size === blocks.length) {
+                    setCheckedBlocks(new Set())
+                  } else {
+                    setCheckedBlocks(new Set(blocks.map((b) => b.id)))
+                  }
+                }}>
+                  {checkedBlocks.size === blocks.length ? "Deselect All" : "Select All"}
+                </Button>
                 {checkedBlocks.size >= 2 && (
                   <Button variant="outline" size="xs" onClick={groupSelected}>
                     Group {checkedBlocks.size}
@@ -1658,6 +1667,15 @@ function NewAssignment() {
                   <div className="flex items-center gap-2">
                     <Button variant="default" size="xs" onClick={() => { setSelectionMode(false); setCheckedBlocks(new Set()) }}>
                       Done
+                    </Button>
+                    <Button variant="outline" size="xs" onClick={() => {
+                      if (checkedBlocks.size === blocks.length) {
+                        setCheckedBlocks(new Set())
+                      } else {
+                        setCheckedBlocks(new Set(blocks.map((b) => b.id)))
+                      }
+                    }}>
+                      {checkedBlocks.size === blocks.length ? "Deselect All" : "Select All"}
                     </Button>
                     {checkedBlocks.size >= 2 && (
                       <Button variant="outline" size="xs" onClick={groupSelected}>
