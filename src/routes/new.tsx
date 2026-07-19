@@ -53,7 +53,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
 } from "@/components/ui/dropdown-menu"
-import type { Block, BlockType, GroupBlockData } from "@/types/block"
+import type { Block, BlockType, GroupBlockData, ImageBlockData, BarChartBlockData } from "@/types/block"
 import { getDefaultBlockName } from "@/types/block"
 import { SortableBlock, BlockCardContent, icons } from "@/components/sortable-block"
 import { BlockEditor } from "@/components/block-editor"
@@ -497,6 +497,42 @@ function NewAssignment() {
     }, [])
   }, [])
 
+  function cloneBlockData(data: Block["data"], type: BlockType): Block["data"] {
+    if (type === "image") {
+      return { ...data as ImageBlockData, preview: "" } as Block["data"]
+    }
+    if (type === "group") {
+      const g = data as GroupBlockData
+      return { ...g, blocks: g.blocks?.map((b) => ({ ...b, id: crypto.randomUUID(), data: cloneBlockData(b.data, b.type) })) ?? [] } as Block["data"]
+    }
+    if (type === "barchart") {
+      const bc = data as BarChartBlockData
+      return { ...bc, datasets: bc.datasets.map((d) => ({ ...d, data: [...d.data] })) } as Block["data"]
+    }
+    return { ...data } as Block["data"]
+  }
+
+  const duplicateBlock = useCallback((id: string) => {
+    const block = findBlockRecursive(blocks, id)
+    if (!block) return
+    pushUndo()
+    const newId = crypto.randomUUID() as string
+    const duplicated: Block = {
+      id: newId,
+      type: block.type,
+      name: block.name ? `${block.name} (copy)` : undefined,
+      data: cloneBlockData(block.data, block.type),
+    }
+    setBlocks((prev) => {
+      const idx = prev.findIndex((b) => b.id === id)
+      if (idx === -1) return [...prev, duplicated]
+      const result = [...prev]
+      result.splice(idx + 1, 0, duplicated)
+      return result
+    })
+    setSelectedId(newId)
+  }, [blocks, pushUndo])
+
   const addBlock = useCallback((type: BlockType) => {
     pushUndo()
     const id = crypto.randomUUID()
@@ -861,6 +897,7 @@ function NewAssignment() {
             isSelected={block.id === selectedId}
             onSelect={() => setSelectedId(block.id)}
             onRemove={() => removeBlock(block.id)}
+            onDuplicate={() => duplicateBlock(block.id)}
             onRename={renameBlock}
             isDragOver={block.id === dragOverGroupId}
             isExpanded={isExpanded}
