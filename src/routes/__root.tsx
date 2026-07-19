@@ -9,7 +9,7 @@ import { bind } from "cuelume"
 import { toast } from "sonner"
 
 function CheckoutHandler() {
-  const { refreshUser, user } = useAuth()
+  const { refreshUser } = useAuth()
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
