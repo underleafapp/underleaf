@@ -1,11 +1,16 @@
-import { useState, useRef, useEffect, type ReactNode } from "react"
+import { useState, useRef, useEffect, useCallback, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { GripVertical, X, Copy, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, Folder, BarChart3, ChevronRight, ChevronDown, Square, CheckSquare } from "lucide-react"
+import { GripVertical, Copy, Trash2, Ellipsis, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, Folder, BarChart3, ChevronRight, ChevronDown, Square, CheckSquare } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu"
 import type { Block, BlockType, GroupBlockData } from "@/types/block"
 
 export const icons: Record<BlockType, typeof FileText> = {
@@ -82,6 +87,8 @@ export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemov
   const [editingName, setEditingName] = useState(false)
   const [draftName, setDraftName] = useState(block.name || labels[block.type])
   const inputRef = useRef<HTMLInputElement>(null)
+  const [contextMenuOpen, setContextMenuOpen] = useState(false)
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     if (editingName && inputRef.current) {
@@ -104,6 +111,32 @@ export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemov
     }
   }
 
+  const clearLongPress = useCallback(() => {
+    if (longPressTimer.current) {
+      clearTimeout(longPressTimer.current)
+      longPressTimer.current = null
+    }
+  }, [])
+
+  const handleTouchStart = useCallback(() => {
+    clearLongPress()
+    longPressTimer.current = setTimeout(() => {
+      setContextMenuOpen(true)
+    }, 500)
+  }, [clearLongPress])
+
+  const handleTouchEnd = useCallback(() => {
+    clearLongPress()
+  }, [clearLongPress])
+
+  const handleTouchMove = useCallback(() => {
+    clearLongPress()
+  }, [clearLongPress])
+
+  useEffect(() => {
+    return () => clearLongPress()
+  }, [clearLongPress])
+
   const style = {
     transform: CSS.Transform.toString(transform),
   }
@@ -113,99 +146,115 @@ export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemov
 
   return (
     <div ref={setNodeRef} style={style}>
-      <Card
-        size="sm"
-        data-dragging={isDragging || undefined}
-        className={cn(
-          "cursor-pointer transition-shadow duration-200",
-          isSelected && "ring-2 ring-primary",
-          isDragOver && "ring-2 ring-primary/50 bg-primary/5",
-          isDragging && "invisible",
-          depth > 0 && "ml-5"
-        )}
-        onClick={onSelect}
-      >
-        <CardContent className="flex items-center gap-2">
-          {showCheckbox && (
-            <button
-              onClick={(e) => { e.stopPropagation(); onToggleCheck?.() }}
-              className="shrink-0 text-muted-foreground hover:text-foreground"
-            >
-              {isChecked ? <CheckSquare className="size-4" /> : <Square className="size-4" />}
-            </button>
-          )}
-
-          <button
-            {...attributes}
-            {...listeners}
-            className="cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground transition-colors shrink-0"
-          >
-            <GripVertical className="size-4" />
-          </button>
-
-          {isGroup && onToggleExpand && (
-            <button
-              onClick={(e) => { e.stopPropagation(); onToggleExpand() }}
-              className="shrink-0 text-muted-foreground hover:text-foreground"
-            >
-              {isExpanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-            </button>
-          )}
-
-          <BlockCardContent
-            block={block}
-            nameSlot={editingName ? (
-              <Input
-                ref={inputRef}
-                value={draftName}
-                onChange={(e) => setDraftName(e.target.value)}
-                onBlur={commitRename}
-                onKeyDown={(e) => {
-                  e.stopPropagation()
-                  if (e.key === "Enter") commitRename()
-                  if (e.key === "Escape") {
-                    setDraftName(block.name || labels[block.type])
-                    setEditingName(false)
-                  }
-                }}
-                className="h-6 text-sm font-medium px-1 py-0"
-                onClick={(e) => e.stopPropagation()}
-              />
-            ) : (
-              <button
-                className="block w-full text-left"
-                onDoubleClick={(e) => {
-                  e.stopPropagation()
-                  setEditingName(true)
-                }}
-              >
-                <span className="text-sm font-medium truncate block">{displayName}</span>
-              </button>
+      <DropdownMenu open={contextMenuOpen} onOpenChange={setContextMenuOpen}>
+        <div
+          onContextMenu={(e) => {
+            e.preventDefault()
+            setContextMenuOpen(true)
+          }}
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+          onTouchMove={handleTouchMove}
+        >
+          <Card
+            size="sm"
+            data-dragging={isDragging || undefined}
+            className={cn(
+              "cursor-pointer transition-shadow duration-200 group/card",
+              isSelected && "ring-2 ring-primary",
+              isDragOver && "ring-2 ring-primary/50 bg-primary/5",
+              isDragging && "invisible",
+              depth > 0 && "ml-5"
             )}
-          />
-
-          {onDuplicate && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              onClick={(e) => { e.stopPropagation(); onDuplicate() }}
-              className="opacity-0 group-hover/card:opacity-100 transition-opacity shrink-0"
-              title="Duplicate block"
-            >
-              <Copy />
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            onClick={(e) => { e.stopPropagation(); onRemove() }}
-            className="opacity-0 group-hover/card:opacity-100 transition-opacity shrink-0"
-            data-cuelume-press
+            onClick={onSelect}
           >
-            <X />
-          </Button>
-        </CardContent>
-      </Card>
+            <CardContent className="flex items-center gap-2">
+              {showCheckbox && (
+                <button
+                  onClick={(e) => { e.stopPropagation(); onToggleCheck?.() }}
+                  className="shrink-0 text-muted-foreground hover:text-foreground"
+                >
+                  {isChecked ? <CheckSquare className="size-4" /> : <Square className="size-4" />}
+                </button>
+              )}
+
+              <button
+                {...attributes}
+                {...listeners}
+                className="cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground transition-colors shrink-0"
+              >
+                <GripVertical className="size-4" />
+              </button>
+
+              {isGroup && onToggleExpand && (
+                <button
+                  onClick={(e) => { e.stopPropagation(); onToggleExpand() }}
+                  className="shrink-0 text-muted-foreground hover:text-foreground"
+                >
+                  {isExpanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                </button>
+              )}
+
+              <BlockCardContent
+                block={block}
+                nameSlot={editingName ? (
+                  <Input
+                    ref={inputRef}
+                    value={draftName}
+                    onChange={(e) => setDraftName(e.target.value)}
+                    onBlur={commitRename}
+                    onKeyDown={(e) => {
+                      e.stopPropagation()
+                      if (e.key === "Enter") commitRename()
+                      if (e.key === "Escape") {
+                        setDraftName(block.name || labels[block.type])
+                        setEditingName(false)
+                      }
+                    }}
+                    className="h-6 text-sm font-medium px-1 py-0"
+                    onClick={(e) => e.stopPropagation()}
+                  />
+                ) : (
+                  <button
+                    className="block w-full text-left"
+                    onDoubleClick={(e) => {
+                      e.stopPropagation()
+                      setEditingName(true)
+                    }}
+                  >
+                    <span className="text-sm font-medium truncate block">{displayName}</span>
+                  </button>
+                )}
+              />
+
+              <DropdownMenuTrigger
+                onClick={(e) => e.stopPropagation()}
+                className={cn(
+                  "shrink-0 opacity-0 group-hover/card:opacity-100 transition-opacity inline-flex items-center justify-center size-6 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <Ellipsis className="size-4" />
+              </DropdownMenuTrigger>
+            </CardContent>
+          </Card>
+        </div>
+
+        <DropdownMenuContent align="end" className="min-w-36">
+          {onDuplicate && (
+            <DropdownMenuItem onClick={() => { onDuplicate(); setContextMenuOpen(false) }}>
+              <Copy className="size-4" />
+              Duplicate
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => { onRemove(); setContextMenuOpen(false) }}
+          >
+            <Trash2 className="size-4" />
+            Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }
