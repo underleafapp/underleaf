@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 
-const MAX_CHARS = 4000
+const MAX_CHARS = 100000
 
 interface ChatInputProps {
   onSend: (text: string) => void
@@ -58,7 +58,7 @@ export function ChatInput({
           disabled={disabled}
           rows={3}
           className={cn(
-            "min-h-[80px] max-h-[160px] resize-none pr-10 pb-8",
+            "min-h-[80px] max-h-[300px] resize-none pr-10 pb-8",
             isNearLimit && "border-amber-500/50"
           )}
         />
