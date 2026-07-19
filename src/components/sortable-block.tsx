@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, type ReactNode } from "react"
+import { useState, useRef, useEffect, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { GripVertical, Copy, Trash2, Ellipsis, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, Folder, BarChart3, ChevronRight, ChevronDown, Square, CheckSquare } from "lucide-react"
@@ -88,7 +88,6 @@ export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemov
   const [draftName, setDraftName] = useState(block.name || labels[block.type])
   const inputRef = useRef<HTMLInputElement>(null)
   const [contextMenuOpen, setContextMenuOpen] = useState(false)
-  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     if (editingName && inputRef.current) {
@@ -111,32 +110,6 @@ export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemov
     }
   }
 
-  const clearLongPress = useCallback(() => {
-    if (longPressTimer.current) {
-      clearTimeout(longPressTimer.current)
-      longPressTimer.current = null
-    }
-  }, [])
-
-  const handleTouchStart = useCallback(() => {
-    clearLongPress()
-    longPressTimer.current = setTimeout(() => {
-      setContextMenuOpen(true)
-    }, 500)
-  }, [clearLongPress])
-
-  const handleTouchEnd = useCallback(() => {
-    clearLongPress()
-  }, [clearLongPress])
-
-  const handleTouchMove = useCallback(() => {
-    clearLongPress()
-  }, [clearLongPress])
-
-  useEffect(() => {
-    return () => clearLongPress()
-  }, [clearLongPress])
-
   const style = {
     transform: CSS.Transform.toString(transform),
   }
@@ -152,9 +125,6 @@ export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemov
             e.preventDefault()
             setContextMenuOpen(true)
           }}
-          onTouchStart={handleTouchStart}
-          onTouchEnd={handleTouchEnd}
-          onTouchMove={handleTouchMove}
         >
           <Card
             size="sm"
@@ -230,7 +200,8 @@ export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemov
               <DropdownMenuTrigger
                 onClick={(e) => e.stopPropagation()}
                 className={cn(
-                  "shrink-0 opacity-0 group-hover/card:opacity-100 transition-opacity inline-flex items-center justify-center size-6 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground"
+                  "shrink-0 transition-opacity inline-flex items-center justify-center size-6 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground",
+                  "md:opacity-0 md:group-hover/card:opacity-100"
                 )}
               >
                 <Ellipsis className="size-4" />
