@@ -26,6 +26,8 @@ function escapeTypst(text: string): string {
     .replace(/\]/g, "\\]")
     .replace(/#/g, "\\#")
     .replace(/\$/g, "\\$")
+    .replace(/</g, "\\<")
+    .replace(/>/g, "\\>")
 }
 
 function escapeTypstString(text: string): string {

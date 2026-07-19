@@ -9,6 +9,8 @@ function escapeTypst(text: string): string {
     .replace(/\]/g, "\\]")
     .replace(/#/g, "\\#")
     .replace(/\$/g, "\\$")
+    .replace(/</g, "\\<")
+    .replace(/>/g, "\\>")
 }
 
 export interface PdfOptions {
@@ -116,7 +118,7 @@ function renderMath(data: any, opts?: PdfOptions): string {
 }
 
 function esc(val: string): string {
-  return val.replace(/\\/g, "\\\\").replace(/\[/g, "\\[").replace(/\]/g, "\\]").replace(/#/g, "\\#").replace(/"/g, '\\"').replace(/\$/g, "\\$")
+  return val.replace(/\\/g, "\\\\").replace(/\[/g, "\\[").replace(/\]/g, "\\]").replace(/#/g, "\\#").replace(/"/g, '\\"').replace(/\$/g, "\\$").replace(/</g, "\\<").replace(/>/g, "\\>")
 }
 
 function typstStr(s: string): string {
