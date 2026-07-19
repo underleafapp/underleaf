@@ -1,11 +1,13 @@
 import { generateText, tool, streamText, jsonSchema } from "ai"
 import { isRateLimited } from "./utils/rate-limit"
+import { getSessionUser } from "./utils/auth"
 import { createOpenAI } from "@ai-sdk/openai"
 import { createGoogleGenerativeAI } from "@ai-sdk/google"
 import { z } from "zod"
 
 interface Env {
   AGENT_SESSIONS: KVNamespace
+  DB: D1Database
   GROQ_API_KEY: string
   GEMINI_API_KEY?: string
 }
@@ -159,15 +161,23 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     })
   }
 
-  const userId = request.headers.get("x-user-id")
-  if (!userId) {
-    return new Response(JSON.stringify({ error: "Missing x-user-id header" }), {
-      status: 400,
-      headers: { "Content-Type": "application/json", ...corsHeaders },
-    })
-  }
+  const sessionUser = await getSessionUser(request, env).catch(() => null)
+  let userId: string
+  let userPlan: string
 
-  const userPlan = request.headers.get("x-user-plan") ?? "free"
+  if (sessionUser) {
+    userId = sessionUser.user.id
+    userPlan = sessionUser.user.plan
+  } else {
+    userId = request.headers.get("x-user-id")
+    if (!userId) {
+      return new Response(JSON.stringify({ error: "Missing x-user-id header" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+    userPlan = request.headers.get("x-user-plan") ?? "free"
+  }
 
   try {
     console.log("--> REQUEST POST. Key lengths:", {
@@ -202,11 +212,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
       session = stored as Session
     } else {
+      const title = body.message
+        ? (body.message.length > 60 ? body.message.slice(0, 57) + "…" : body.message)
+        : body.title ?? "Untitled Assignment"
       session = {
         id: crypto.randomUUID(),
         messages: [],
         blocks: body.blocks ?? [],
-        title: body.title ?? "Untitled Assignment",
+        title,
         pdfOptions: body.pdfOptions ?? {},
         status: "active",
         updatedAt: Date.now(),
@@ -215,6 +228,22 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     session.messages.push({ role: "user", content: body.message })
     session.status = "active"
+
+    if (session.messages.length > 100) {
+      session.messages = session.messages.slice(-100)
+    }
+
+    if (body.sessionId) {
+      const lastMsg = session.messages[session.messages.length - 2]
+      if (lastMsg?.role === "assistant") {
+        const parts = Array.isArray(lastMsg.content) ? lastMsg.content : []
+        for (const part of parts) {
+          if (part.type === "tool-call" && part.toolName === "askUser") {
+            part.result = { answer: body.message, status: "answered" }
+          }
+        }
+      }
+    }
 
     const { readable, writable } = new TransformStream()
     const writer = writable.getWriter()
@@ -902,15 +931,17 @@ Important Context:
 
       try {
         let currentMessages = [...session.messages]
-        if (currentMessages.length > 0) {
-          const lastMsg = currentMessages[currentMessages.length - 1]
-          currentMessages[currentMessages.length - 1] = {
-            ...lastMsg,
-            experimental_providerMetadata: {
-              anthropic: { cacheControl: { type: 'ephemeral' } }
-            }
+
+        for (const msg of currentMessages) {
+          if (msg.role === "assistant" && Array.isArray(msg.content)) {
+            msg.content = msg.content.filter((part: any) =>
+              part.type !== "tool-call" && part.type !== "functionCall"
+            )
           }
         }
+        currentMessages = currentMessages.filter((msg: any) =>
+          msg.role !== "tool"
+        )
 
         let loopStep = 0;
         const MAX_STEPS = 25;
@@ -980,6 +1011,9 @@ Important Context:
       }
 
       session.updatedAt = Date.now()
+      if (session.messages.length > 100) {
+        session.messages = session.messages.slice(-100)
+      }
       await env.AGENT_SESSIONS.put(`${userId}:${session.id}`, JSON.stringify(session))
       await pruneSessions(env.AGENT_SESSIONS, userId, userPlan)
 
@@ -1016,6 +1050,9 @@ Important Context:
         if (err.message === "NO_CHANGES_MADE" || err.message === "DID_NOT_CALL_COMPLETE") {
           session.status = "waiting"
           session.updatedAt = Date.now()
+          if (session.messages.length > 100) {
+            session.messages = session.messages.slice(-100)
+          }
           await env.AGENT_SESSIONS.put(`${userId}:${session.id}`, JSON.stringify(session))
           await pruneSessions(env.AGENT_SESSIONS, userId, userPlan)
           if (!writer.locked) {

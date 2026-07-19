@@ -32,6 +32,7 @@ async function migrateSessions(anonymousId: string): Promise<void> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ anonymousId }),
+    credentials: "same-origin",
   })
 }
 

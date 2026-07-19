@@ -1,11 +1,20 @@
+import { isRateLimited } from "../utils/rate-limit"
+
 interface Env {
   DB: D1Database
+  AGENT_SESSIONS: KVNamespace
   GOOGLE_CLIENT_ID: string
   GOOGLE_REDIRECT_URI: string
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const { env } = context
+  const { env, request } = context
+
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+  const limited = await isRateLimited(env.AGENT_SESSIONS, ip, 10, 60, "auth")
+  if (limited) {
+    return new Response("Too many attempts", { status: 429 })
+  }
 
   const state = crypto.randomUUID()
   const params = new URLSearchParams({
