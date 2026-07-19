@@ -211,7 +211,9 @@ export function AgentChat({
             } else if (Array.isArray(msg.content)) {
               for (const part of msg.content) {
                 if (part.type === "text") {
-                  newEntries.push({ id: nextEntryId(), type: "message", role: "assistant", content: part.text })
+                  if (part.text) {
+                    newEntries.push({ id: nextEntryId(), type: "message", role: "assistant", content: part.text })
+                  }
                 } else if (part.type === "tool-call") {
                    if (part.toolName === "askUser") {
                      lastQuestion = part.args?.question as string || "Please provide more information."

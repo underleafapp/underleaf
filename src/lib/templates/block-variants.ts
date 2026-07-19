@@ -1,4 +1,4 @@
-export type SectionVariant = "plain" | "decorative" | "numbered"
+export type SectionVariant = "plain" | "decorative"
 
 function alignContent(content: string, alignment?: string): string {
   if (!alignment || alignment === "left") return content
@@ -16,8 +16,6 @@ export function renderSection(
   switch (variant) {
     case "decorative":
       return `#block({\n  align(left)[\n    #box(rect(width: 3pt, height: 1em, fill: rgb("#4f46e5")))\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${escapeTypst(heading || "Section")}]\n  ]\n})\n\n${alignedContent}`
-    case "numbered":
-      return `${headingPrefix} ${escapeTypst(heading || "Section")}\n\n${alignedContent}`
     default:
       return `${headingPrefix} ${escapeTypst(heading || "Section")}\n\n${alignedContent}`
   }
