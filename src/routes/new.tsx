@@ -19,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, Trash2, X, Ellipsis, History, Play, Download, Loader2, Plus, Book, LogIn } from "lucide-react"
+import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, Trash2, X, Ellipsis, History, Play, Download, Loader2, Plus, Book, LogIn } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -55,7 +55,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { Block, BlockType, GroupBlockData, ImageBlockData, BarChartBlockData } from "@/types/block"
 import { getDefaultBlockName } from "@/types/block"
-import { SortableBlock, BlockCardContent, icons } from "@/components/sortable-block"
+import { SortableBlock, BlockCardContent, icons, labels as blockLabels, getPreview } from "@/components/sortable-block"
 import { BlockEditor } from "@/components/block-editor"
 import { PdfPreview } from "@/components/pdf-preview"
 import { DotGridSpotlight } from "@/components/dot-grid-spotlight"
@@ -182,6 +182,7 @@ function NewAssignment() {
   const [selectionMode, setSelectionMode] = useState(false)
   const [dragOverGroupId, setDragOverGroupId] = useState<string | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
+  const [blockSearch, setBlockSearch] = useState("")
   const [showBlockToolbar, setShowBlockToolbar] = useState(true)
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -885,6 +886,21 @@ function NewAssignment() {
 
   const selected = isLoaded ? findBlockRecursive(blocks, selectedId ?? "") : null
 
+  function matchesSearch(block: Block, query: string): boolean {
+    if (!query.trim()) return true
+    const q = query.toLowerCase()
+    const name = (block.name || blockLabels[block.type]).toLowerCase()
+    if (name.includes(q)) return true
+    if (blockLabels[block.type].toLowerCase().includes(q)) return true
+    const preview = getPreview(block).toLowerCase()
+    if (preview.includes(q)) return true
+    if (block.type === "group") {
+      const g = block.data as GroupBlockData
+      return g.blocks?.some((child) => matchesSearch(child, q)) ?? false
+    }
+    return false
+  }
+
   function renderBlockList(blockList: Block[], depth: number = 0) {
     return blockList.flatMap((block) => {
       const isGroup = block.type === "group"
@@ -1094,6 +1110,26 @@ function NewAssignment() {
             )}
           </div>
 
+          <div className="px-3 pt-1 pb-0.5">
+            <div className="relative">
+              <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+              <Input
+                value={blockSearch}
+                onChange={(e) => setBlockSearch(e.target.value)}
+                placeholder="Search blocks..."
+                className="h-7 pl-7 text-xs rounded-md bg-input/30"
+              />
+              {blockSearch && (
+                <button
+                  onClick={() => setBlockSearch("")}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                >
+                  <X className="size-3" />
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
             {blocks.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
@@ -1115,7 +1151,7 @@ function NewAssignment() {
             ) : (
               <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
                 <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
-                  {renderBlockList(blocks)}
+                  {renderBlockList(blockSearch ? blocks.filter((b) => matchesSearch(b, blockSearch)) : blocks)}
                 </SortableContext>
                 <DragOverlay>
                   {activeId ? (
@@ -1638,6 +1674,25 @@ function NewAssignment() {
                   </div>
                 )}
               </div>
+              <div className="px-3 pt-1 pb-0.5">
+                <div className="relative">
+                  <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+                  <Input
+                    value={blockSearch}
+                    onChange={(e) => setBlockSearch(e.target.value)}
+                    placeholder="Search blocks..."
+                    className="h-7 pl-7 text-xs rounded-md bg-input/30"
+                  />
+                  {blockSearch && (
+                    <button
+                      onClick={() => setBlockSearch("")}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  )}
+                </div>
+              </div>
               <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
                 {blocks.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4 py-8">
@@ -1659,7 +1714,7 @@ function NewAssignment() {
                 ) : (
                   <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
                     <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
-                      {renderBlockList(blocks)}
+                      {renderBlockList(blockSearch ? blocks.filter((b) => matchesSearch(b, blockSearch)) : blocks)}
                     </SortableContext>
                     <DragOverlay>
                       {activeId ? (
