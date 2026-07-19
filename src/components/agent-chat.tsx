@@ -8,7 +8,7 @@ import { ChatMessage } from "@/components/chat-message"
 import { ChatInput } from "@/components/chat-input"
 import { ChatQuestion } from "@/components/chat-question"
 import { toast } from "sonner"
-import { getUserId } from "@/lib/utils"
+import { useAuth } from "@/lib/auth"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -110,6 +110,8 @@ export function AgentChat({
   onStatusChange,
   onComplete,
 }: AgentChatProps) {
+  const { effectiveUserId, user } = useAuth()
+  const userPlan = user?.plan ?? "free"
   const [isOpenInternal, setIsOpenInternal] = useState(false)
   const isOpen = openProp ?? isOpenInternal
   const setIsOpen = onOpenChange ?? setIsOpenInternal
@@ -140,7 +142,7 @@ export function AgentChat({
     setIsLoadingHistory(true)
     try {
       const res = await fetch("/api/sessions", {
-        headers: { "x-user-id": getUserId() },
+        headers: { "x-user-id": effectiveUserId },
       })
       if (res.ok) {
         setHistorySessions(await res.json())
@@ -181,7 +183,7 @@ export function AgentChat({
     entryIdCounter.current = 0
     try {
       const res = await fetch(`/api/sessions/${id}`, {
-        headers: { "x-user-id": getUserId() },
+        headers: { "x-user-id": effectiveUserId },
       })
       if (res.ok) {
         const data = await res.json()
@@ -317,7 +319,8 @@ export function AgentChat({
           method: "POST",
           headers: { 
             "Content-Type": "application/json",
-            "x-user-id": getUserId(),
+            "x-user-id": effectiveUserId,
+            "x-user-plan": userPlan,
           },
           body: JSON.stringify({
             sessionId,
