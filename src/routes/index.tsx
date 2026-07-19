@@ -1,9 +1,17 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { useState, useEffect, useCallback, useRef } from "react"
-import { ArrowRight, ArrowUpRight, GripVertical } from "lucide-react"
+import { ArrowRight, ArrowUpRight, Check, GripVertical } from "lucide-react"
 import { motion, useInView } from "motion/react"
 import { isTauri } from "@/lib/is-tauri"
 import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from "@/components/ui/card"
 import {
   Accordion,
   AccordionItem,
@@ -526,6 +534,82 @@ function Home() {
           </div>
         </div>
 
+        <div className="w-full max-w-5xl mx-auto mt-12 md:mt-20">
+          <div className="relative mb-10 max-w-lg mx-auto">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t" />
+            </div>
+            <div className="relative flex justify-center">
+              <span className="bg-background px-4 text-xs text-foreground/60 tracking-widest uppercase font-pixel">Pricing</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-2xl mx-auto">
+            <Card size="sm">
+              <CardHeader>
+                <CardTitle>
+                  Free
+                </CardTitle>
+                <CardDescription className="mt-1">
+                  <span className="text-2xl font-medium text-foreground">$0</span>
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {[
+                  "Up to 20 blocks per document",
+                  "10 saved drafts",
+                  "Basic templates",
+                  "PDF export",
+                  "Community support",
+                ].map((feature) => (
+                  <div key={feature} className="flex items-start gap-2.5">
+                    <Check className="mt-0.5 size-3.5 text-primary shrink-0" />
+                    <span className="text-xs text-muted-foreground">{feature}</span>
+                  </div>
+                ))}
+              </CardContent>
+              <CardFooter>
+                <Link to="/new" search={{ draft: undefined }} className="w-full">
+                  <Button variant="outline" className="w-full text-xs">
+                    Get started
+                  </Button>
+                </Link>
+              </CardFooter>
+            </Card>
+
+            <Card size="sm" className="ring-primary/30">
+              <CardHeader>
+                <CardTitle>
+                  Premium
+                </CardTitle>
+                <CardDescription className="mt-1">
+                  <span className="text-2xl font-medium text-foreground">$5</span>
+                  <span className="text-xs text-muted-foreground ml-1">/month</span>
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {[
+                  "Everything in Free",
+                  "Unlimited blocks & drafts",
+                  "All templates & custom templates",
+                  "AI Agent access",
+                  "Priority support",
+                ].map((feature) => (
+                  <div key={feature} className="flex items-start gap-2.5">
+                    <Check className="mt-0.5 size-3.5 text-primary shrink-0" />
+                    <span className="text-xs text-muted-foreground">{feature}</span>
+                  </div>
+                ))}
+              </CardContent>
+              <CardFooter>
+                <Button variant="default" className="w-full text-xs">
+                  Get Premium
+                </Button>
+              </CardFooter>
+            </Card>
+          </div>
+        </div>
+
         <div className="w-full max-w-lg mx-auto mt-12 md:mt-20">
           <div className="relative mb-10">
             <div className="absolute inset-0 flex items-center">
@@ -581,8 +665,8 @@ function Home() {
             <AccordionItem value="cost">
               <AccordionTrigger>Is talex free?</AccordionTrigger>
               <AccordionContent>
-                Yes, talex is completely free. There are no paid plans, subscriptions, or
-                hidden fees. All features are available to everyone.
+                talex has a free plan that includes up to 20 blocks per document and 10 saved drafts.
+                A Premium plan with unlimited blocks, all templates, and AI Agent access is coming soon.
               </AccordionContent>
             </AccordionItem>
           </Accordion>
