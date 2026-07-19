@@ -9,7 +9,7 @@ import { bind } from "cuelume"
 import { toast } from "sonner"
 
 function CheckoutHandler() {
-  const { refreshUser } = useAuth()
+  const { refreshUser, user } = useAuth()
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -17,11 +17,29 @@ function CheckoutHandler() {
 
     if (status === "success") {
       toast.success("Welcome to Premium!")
-      refreshUser().then(() => {
-        const url = new URL(window.location.href)
-        url.searchParams.delete("checkout")
-        window.history.replaceState({}, "", url.toString())
-      })
+
+      // Poll for up to 30s until the webhook has updated the user's plan
+      let attempts = 0
+      const maxAttempts = 15
+      const poll = () => {
+        attempts++
+        refreshUser().then((u) => {
+          if (u?.plan === "premium") {
+            const url = new URL(window.location.href)
+            url.searchParams.delete("checkout")
+            window.history.replaceState({}, "", url.toString())
+          } else if (attempts < maxAttempts) {
+            setTimeout(poll, 2000)
+          } else {
+            // Webhook may not have fired yet; clean up URL anyway
+            const url = new URL(window.location.href)
+            url.searchParams.delete("checkout")
+            window.history.replaceState({}, "", url.toString())
+            toast.info("Plan update is processing — your account will be upgraded shortly.")
+          }
+        })
+      }
+      poll()
     } else if (status === "cancelled") {
       toast.info("Upgrade cancelled. You can try again anytime.")
       const url = new URL(window.location.href)

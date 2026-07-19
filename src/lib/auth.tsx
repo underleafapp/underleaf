@@ -54,11 +54,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const refreshUser = useCallback(async () => {
+  const refreshUser = useCallback(async (): Promise<User | null> => {
     setLoading(true)
     const u = await fetchUser()
     setUser(u)
     setLoading(false)
+    return u
   }, [fetchUser])
 
   useEffect(() => {

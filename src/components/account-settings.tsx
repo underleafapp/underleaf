@@ -13,9 +13,9 @@ import { useAuth } from "@/lib/auth"
 import { LogOut, Sparkles, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
-export function AccountSettings({ children }: { children: React.ReactNode }) {
+export function AccountSettings({ children, defaultOpen }: { children: React.ReactNode; defaultOpen?: boolean }) {
   const { user } = useAuth()
-  const [showUpgrade, setShowUpgrade] = useState(false)
+  const [showUpgrade, setShowUpgrade] = useState(defaultOpen ?? false)
   const [loading, setLoading] = useState<string | null>(null)
 
   if (!user) return null

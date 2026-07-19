@@ -245,6 +245,28 @@ function PdfPreview({ items }: { items: string[] }) {
   )
 }
 
+function SubscribeButton({ user }: { user: ReturnType<typeof useAuth>["user"] }) {
+  const navigate = useNavigate()
+
+  if (user?.plan === "premium") {
+    return (
+      <Link to="/new" search={{ draft: undefined }} className="w-full">
+        <Button variant="default" className="w-full text-xs">Go to Editor</Button>
+      </Link>
+    )
+  }
+
+  return (
+    <Button variant="default" className="w-full text-xs" onClick={() => {
+      const params = new URLSearchParams()
+      if (user) params.set("upgrade", "1")
+      navigate({ to: "/new", search: { draft: undefined, upgrade: user ? "1" : undefined } })
+    }}>
+      {user ? "Subscribe" : "Sign in to Subscribe"}
+    </Button>
+  )
+}
+
 function Home() {
   const navigate = useNavigate()
   const { user } = useAuth()
@@ -670,10 +692,9 @@ function Home() {
                       <span className="font-pixel text-3xl tracking-tight text-foreground">99 INR</span>
                       <span className="text-xs text-muted-foreground font-medium">/month</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-pixel text-lg tracking-tight text-muted-foreground/40 line-through">147 INR</span>
-                      <span className="font-pixel text-lg tracking-tight text-foreground">119 INR</span>
-                      <span className="text-[0.65rem] text-muted-foreground font-medium">billed quarterly</span>
+                    <div className="flex items-center gap-1">
+                      <span className="text-[0.65rem] text-muted-foreground font-medium">Quarterly billing</span>
+                      <span className="text-[0.65rem] text-muted-foreground/50 italic">coming soon</span>
                     </div>
                   </CardDescription>
                 </CardHeader>
@@ -692,9 +713,7 @@ function Home() {
                   ))}
                 </CardContent>
                   <CardFooter>
-                    <Button variant="default" className="w-full text-xs" onClick={() => window.location.href = "/new"}>
-                      Subscribe
-                    </Button>
+                    <SubscribeButton user={user} />
                   </CardFooter>
               </Card>
             </motion.div>
