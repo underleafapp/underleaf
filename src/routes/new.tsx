@@ -20,7 +20,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, Trash2, X, Ellipsis, History, Play, Download, Loader2, Plus, Book, LogIn, Check, Folder } from "lucide-react"
+import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Play, Download, Loader2, Plus, Book, LogIn, Check, Folder, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -76,10 +76,12 @@ import { validateBlocks, validatePdfOptions, validateImageFile } from "@/lib/val
 import { CompileError } from "@/lib/typst"
 
 export const Route = createFileRoute("/new")({
-  validateSearch: (search: Record<string, unknown>) => ({
-    draft: typeof search.draft === "string" ? search.draft : (undefined as string | undefined),
-    upgrade: typeof search.upgrade === "string" ? search.upgrade : (undefined as string | undefined),
-  }),
+  validateSearch: (search: Record<string, unknown>) => {
+    const result: { draft?: string; upgrade?: string } = {}
+    if (typeof search.draft === "string") result.draft = search.draft
+    if (typeof search.upgrade === "string") result.upgrade = search.upgrade
+    return result
+  },
   component: NewAssignment,
 })
 
@@ -165,9 +167,38 @@ function MobileAuthButton({ showUpgrade }: { showUpgrade?: boolean }) {
 
 function NewAssignment() {
   const { draft: requestedDraftId, upgrade } = Route.useSearch()
-  const [showUpgrade, setShowUpgrade] = useState(upgrade === "1")
-  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId)
+  const showUpgrade = upgrade === "1"
+  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId)
   const navigate = useNavigate()
+  const { user } = useAuth()
+
+  function countBlocks(bs: Block[]): number {
+    let count = 0
+    for (const b of bs) {
+      count++
+      if (b.type === "group") {
+        count += countBlocks((b.data as GroupBlockData).blocks ?? [])
+      }
+    }
+    return count
+  }
+
+  function getBlockLimit(): number {
+    if (!user) return 50
+    if (user.plan === "premium") return Infinity
+    return 50
+  }
+
+  function canAddBlocks(current: Block[], adding: number): boolean {
+    const limit = getBlockLimit()
+    if (limit === Infinity) return true
+    const total = countBlocks(current) + adding
+    if (total > limit) {
+      toast.error(`Block limit reached (${limit}). Upgrade to Premium for unlimited blocks.`)
+      return false
+    }
+    return true
+  }
 
   useEffect(() => {
     if (isLoaded && draftId) {
@@ -383,8 +414,11 @@ function NewAssignment() {
       toast.error(errors[0])
       return
     }
-    pushUndo()
-    setBlocks((prev) => [...prev, ...newBlocks])
+    setBlocks((prev) => {
+      if (!canAddBlocks(prev, newBlocks.length)) return prev
+      pushUndo()
+      return [...prev, ...newBlocks]
+    })
     setSelectedId(newBlocks[0].id)
     if (errors.length > 0) {
       toast.error(`${errors.length} file(s) skipped: ${errors[0]}`)
@@ -651,6 +685,7 @@ function NewAssignment() {
   const duplicateBlock = useCallback((id: string) => {
     const block = findBlockRecursive(blocks, id)
     if (!block) return
+    if (!canAddBlocks(blocks, 1)) return
     pushUndo()
     const newId = crypto.randomUUID() as string
     const duplicated: Block = {
@@ -670,11 +705,12 @@ function NewAssignment() {
   }, [blocks, pushUndo])
 
   const addBlock = useCallback((type: BlockType) => {
+    if (!canAddBlocks(blocks, 1)) return
     pushUndo()
     const id = crypto.randomUUID()
     setBlocks((prev) => [...prev, { id, type, data: getDefaultData(type), name: getDefaultBlockName(type) }])
     setSelectedId(id)
-  }, [pushUndo])
+  }, [blocks, pushUndo])
 
   const toggleExpand = useCallback((id: string) => {
     setExpandedGroups((prev) => {
@@ -1155,6 +1191,7 @@ function NewAssignment() {
           compilePending={compile.isPending}
           onNewDraft={createNewDraft}
           onOpenDraft={switchDraft}
+          onDeleteDraft={deleteDraft}
           onSave={saveNow}
           onUndo={undo}
           onRedo={redo}
@@ -1228,9 +1265,18 @@ function NewAssignment() {
                 </DropdownMenuTrigger>
                  <DropdownMenuContent align="start" className="w-56">
                   {recentDrafts.map((d) => (
-                    <DropdownMenuItem key={d.id} onClick={() => switchDraft(d.id)} className="min-w-0">
-                      <span className="truncate">{d.title}</span>
-                    </DropdownMenuItem>
+                    <div key={d.id} className="group flex items-center">
+                      <DropdownMenuItem onClick={() => switchDraft(d.id)} className="flex-1 min-w-0">
+                        <span className="truncate">{d.title}</span>
+                      </DropdownMenuItem>
+                      <button
+                        className="flex items-center justify-center size-6 rounded-sm opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all shrink-0 mr-1"
+                        onClick={(e) => { e.stopPropagation(); deleteDraft(d.id) }}
+                        title="Delete draft"
+                      >
+                        <Trash2 className="size-3" />
+                      </button>
+                    </div>
                   ))}
                   {recentDrafts.length > 0 && <DropdownMenuSeparator />}
                   <DropdownMenuItem onClick={() => createNewDraft()}>
@@ -1804,9 +1850,18 @@ function NewAssignment() {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" className="w-56">
                       {recentDrafts.map((d) => (
-                        <DropdownMenuItem key={d.id} onClick={() => switchDraft(d.id)} className="min-w-0">
-                      <span className="truncate">{d.title}</span>
-                        </DropdownMenuItem>
+                        <div key={d.id} className="group flex items-center">
+                          <DropdownMenuItem onClick={() => switchDraft(d.id)} className="flex-1 min-w-0">
+                        <span className="truncate">{d.title}</span>
+                          </DropdownMenuItem>
+                          <button
+                            className="flex items-center justify-center size-6 rounded-sm opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all shrink-0 mr-1"
+                            onClick={(e) => { e.stopPropagation(); deleteDraft(d.id) }}
+                            title="Delete draft"
+                          >
+                            <Trash2 className="size-3" />
+                          </button>
+                        </div>
                       ))}
                       {recentDrafts.length > 0 && <DropdownMenuSeparator />}
                       <DropdownMenuItem onClick={() => createNewDraft()}>
@@ -2117,7 +2172,12 @@ function NewAssignment() {
                 blocks={blocks}
                 title={title}
                 pdfOptions={pdfOptions}
-                onBlocksChange={setBlocks}
+                onBlocksChange={(newBlocks) => {
+                  setBlocks((prev) => {
+                    if (!canAddBlocks(prev, Math.max(0, countBlocks(newBlocks) - countBlocks(prev)))) return prev
+                    return newBlocks
+                  })
+                }}
                 onTitleChange={setTitle}
                 onPdfOptionsChange={setPdfOptions}
                 embedded

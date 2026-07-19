@@ -14,7 +14,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn } from "lucide-react"
+import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2 } from "lucide-react"
 import {
   Menubar,
   MenubarContent,
@@ -126,6 +126,7 @@ interface EditorMenubarProps {
   compilePending: boolean
   onNewDraft: () => void
   onOpenDraft: (id: string) => void
+  onDeleteDraft: (id: string) => void
   onSave: () => void
   onUndo: () => void
   onRedo: () => void
@@ -273,6 +274,7 @@ export function EditorMenubar({
   compilePending,
   onNewDraft,
   onOpenDraft,
+  onDeleteDraft,
   onSave,
   onUndo,
   onRedo,
@@ -408,9 +410,18 @@ export function EditorMenubar({
                 <MenubarItem disabled>No recent drafts</MenubarItem>
               ) : (
                 recentDrafts.slice(0, 10).map((d) => (
-                  <MenubarItem key={d.id} onClick={() => onOpenDraft(d.id)}>
-                    <span className="truncate max-w-48">{d.title}</span>
-                  </MenubarItem>
+                  <div key={d.id} className="group flex items-center rounded-md focus:bg-accent focus:text-accent-foreground has-[>.delete-btn]:focus:bg-transparent">
+                    <MenubarItem onClick={() => onOpenDraft(d.id)} className="flex-1 min-w-0">
+                      <span className="truncate">{d.title}</span>
+                    </MenubarItem>
+                    <button
+                      className="delete-btn flex items-center justify-center size-7 rounded-md opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all shrink-0 mr-0.5"
+                      onClick={(e) => { e.stopPropagation(); onDeleteDraft(d.id) }}
+                      title="Delete draft"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
                 ))
               )}
             </MenubarSubContent>
