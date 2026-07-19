@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { GripVertical, Copy, Trash2, Ellipsis, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, Folder, BarChart3, ChevronRight, ChevronDown, Square, CheckSquare } from "lucide-react"
+import { GripVertical, Copy, Trash2, Ellipsis, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, Folder, BarChart3, ChevronRight, ChevronDown, Square, CheckSquare, EyeOff, Eye } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
@@ -71,6 +71,7 @@ interface SortableBlockProps {
   onRemove: () => void
   onDuplicate?: () => void
   onRename?: (id: string, name: string) => void
+  onToggleDisabled?: () => void
   depth?: number
   isExpanded?: boolean
   onToggleExpand?: () => void
@@ -79,7 +80,7 @@ interface SortableBlockProps {
   onToggleCheck?: () => void
 }
 
-export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemove, onDuplicate, onRename, depth = 0, isExpanded, onToggleExpand, showCheckbox, isChecked, onToggleCheck }: SortableBlockProps) {
+export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, depth = 0, isExpanded, onToggleExpand, showCheckbox, isChecked, onToggleCheck }: SortableBlockProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useSortable({
     id: block.id,
   })
@@ -134,6 +135,7 @@ export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemov
               isSelected && "ring-2 ring-primary",
               isDragOver && "ring-2 ring-primary/50 bg-primary/5",
               isDragging && "invisible",
+              block.disabled && "opacity-50",
               depth > 0 && "ml-5"
             )}
             onClick={onSelect}
@@ -215,6 +217,13 @@ export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemov
             <DropdownMenuItem onClick={() => { onDuplicate(); setContextMenuOpen(false) }}>
               <Copy className="size-4" />
               Duplicate
+            </DropdownMenuItem>
+          )}
+          {onToggleDisabled && (
+            <DropdownMenuItem onClick={() => { onToggleDisabled(); setContextMenuOpen(false) }}>
+              {block.disabled
+                ? <><Eye className="size-4" /> Enable</>
+                : <><EyeOff className="size-4" /> Disable</>}
             </DropdownMenuItem>
           )}
           <DropdownMenuItem

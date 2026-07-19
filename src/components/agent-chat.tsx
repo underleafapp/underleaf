@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react"
-import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, Key, Minimize2 } from "lucide-react"
+import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, Key, Minimize2, Play } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { Block } from "@/types/block"
@@ -28,7 +28,7 @@ import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker"
 import { useApiKeys } from "@/lib/api-key-storage"
 import { ApiKeySettings } from "@/components/api-key-settings"
 
-type ToolCallName = "setBlocks" | "addBlock" | "updateBlock" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate"
+type ToolCallName = "setBlocks" | "addBlock" | "updateBlock" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument"
 
 interface ChatEntry {
   id: string
@@ -49,6 +49,7 @@ const toolIcons: Record<ToolCallName, typeof CheckSquare> = {
   setTitle: FileText,
   setPdfOption: SlidersHorizontal,
   selectTemplate: Layout,
+  compileDocument: Play,
 }
 
 const toolLabels: Record<ToolCallName, string> = {
@@ -60,6 +61,7 @@ const toolLabels: Record<ToolCallName, string> = {
   setTitle: "Set title",
   setPdfOption: "Set PDF option",
   selectTemplate: "Selected template",
+  compileDocument: "Compiled document",
 }
 
 function ThinkingIndicator() {
@@ -88,7 +90,7 @@ interface AgentChatProps {
   embedded?: boolean
   sessionId?: string | null
   onSessionIdChange?: (id: string | null) => void
-  onStatusChange?: (status: "idle" | "thinking" | "waiting") => void
+  onStatusChange?: (status: "idle" | "thinking" | "waiting" | "compiling") => void
   onComplete?: (blocks: Block[], title: string, pdfOptions: PdfOptions) => Promise<{ success: boolean; error?: string }>
 }
 
@@ -116,10 +118,10 @@ export function AgentChat({
   const isOpen = openProp ?? isOpenInternal
   const setIsOpen = onOpenChange ?? setIsOpenInternal
   const [entries, setEntries] = useState<ChatEntry[]>([])
-  const [status, setStatus] = useState<"idle" | "thinking" | "waiting">("idle")
+  const [status, setStatus] = useState<"idle" | "thinking" | "waiting" | "compiling">("idle")
 
   useEffect(() => {
-    onStatusChange?.(status)
+    onStatusChange?.(status === "compiling" ? "thinking" : status)
   }, [status, onStatusChange])
   
   const [internalSessionId, setInternalSessionId] = useState<string | null>(null)
@@ -137,6 +139,18 @@ export function AgentChat({
   useEffect(() => {
     apiKeysRef.current = { groqApiKey, geminiApiKey }
   }, [groqApiKey, geminiApiKey])
+
+  useEffect(() => {
+    latestBlocksRef.current = blocks
+  }, [blocks])
+
+  useEffect(() => {
+    latestTitleRef.current = title
+  }, [title])
+
+  useEffect(() => {
+    latestPdfOptionsRef.current = pdfOptions
+  }, [pdfOptions])
 
   useEffect(() => {
     return () => {
@@ -272,6 +286,12 @@ export function AgentChat({
   const abortRef = useRef<AbortController | null>(null)
   const generationRef = useRef(0)
   const queueRef = useRef<Promise<void>>(Promise.resolve())
+  const latestBlocksRef = useRef(blocks)
+  const latestTitleRef = useRef(title)
+  const latestPdfOptionsRef = useRef(pdfOptions)
+  const pendingCompileRef = useRef(false)
+  const compileRequestSessionIdRef = useRef<string | null>(null)
+  const compileDisabledBlockIdsRef = useRef<string[]>([])
   const newChat = useCallback(() => {
     if (abortRef.current) {
       abortRef.current.abort()
@@ -461,7 +481,11 @@ export function AgentChat({
                   setStatus("thinking")
                   const res = await onComplete(finalBlocks, finalTitle, finalPdfOptions)
                   if (!res.success) {
-                    sendMessage(`SYSTEM: The document compiled with the following error. Please fix the Typst syntax, blocks, or equations to resolve this error. Pay special attention to unescaped special characters (like #, $, *, _, [, ], <, >, @) in plain text blocks or headings, as these frequently break the Typst compiler if not properly formatted or escaped:\n\n${res.error}`, true)
+                    sendMessage(`SYSTEM COMPILATION ERROR DEBUGGING PROTOCOL
+The document compiled with the following error:
+${res.error}
+
+You have the compileDocument tool — use it to iteratively debug. See system prompt rule 24 for the full protocol.`, true)
                     break
                   }
                 }
@@ -489,6 +513,31 @@ export function AgentChat({
                     ])
                   }
                 }
+                break
+              }
+              case "compile_request": {
+                setSessionId(data.sessionId as string)
+                const disabledIds = (data.disabledBlockIds as string[]) || []
+                if (data.blocks) onBlocksChange(data.blocks as Block[])
+                if (data.title) onTitleChange(data.title as string)
+                if (data.pdfOptions) onPdfOptionsChange(data.pdfOptions as PdfOptions)
+                pendingCompileRef.current = true
+                compileRequestSessionIdRef.current = data.sessionId as string
+                compileDisabledBlockIdsRef.current = disabledIds
+                setStatus("compiling")
+                setEntries((prev) => {
+                  const updated = [...prev]
+                  const last = updated[updated.length - 1]
+                  if (last?.type === "message" && last.isStreaming) {
+                    updated[updated.length - 1] = { ...last, isStreaming: false }
+                  }
+                  return [...updated, {
+                    id: nextEntryId(),
+                    type: "tool_call",
+                    toolName: "compileDocument" as ToolCallName,
+                    toolLabel: "Compiled document",
+                  }]
+                })
                 break
               }
               case "error": {
@@ -578,7 +627,11 @@ export function AgentChat({
         }
       } finally {
         if (gen === generationRef.current) {
-          setStatus((s) => (s === "thinking" ? "idle" : s))
+          if (pendingCompileRef.current) {
+            setStatus("compiling")
+          } else {
+            setStatus((s) => (s === "thinking" ? "idle" : s))
+          }
           setEntries((prev) => {
             const updated = [...prev]
             const last = updated[updated.length - 1]
@@ -588,6 +641,37 @@ export function AgentChat({
             return updated
           })
           loadHistory(effectiveUserId)
+        }
+      }
+
+      // Handle pending compilation request autonomously
+      if (gen === generationRef.current && pendingCompileRef.current) {
+        pendingCompileRef.current = false
+        try {
+          const { submitCompile } = await import("@/lib/api")
+          await submitCompile(
+            latestTitleRef.current,
+            latestBlocksRef.current,
+            latestPdfOptionsRef.current,
+          )
+          // Compilation succeeded — send success result to agent
+          sendMessage(`SYSTEM COMPILATION RESULT: SUCCESS\nThe document compiled successfully with no errors.`, true)
+        } catch (err: unknown) {
+          const errorMessage = err instanceof Error ? err.message : "Unknown compilation error"
+          // Check for CompileError with details
+          let fullError = errorMessage
+          try {
+            const { CompileError } = await import("@/lib/typst")
+            if (err instanceof CompileError) {
+              fullError = (err as any).details || errorMessage
+            }
+          } catch {}
+          // Re-enable any blocks that were disabled for the compile test
+          if (compileDisabledBlockIdsRef.current.length > 0) {
+            sendMessage(`SYSTEM COMPILATION RESULT: ERROR\n${fullError}\n\nThe following blocks were temporarily disabled for this compile test and need to be re-enabled: ${compileDisabledBlockIdsRef.current.join(", ")}. Use updateBlock to set disabled: false on them.`, true)
+          } else {
+            sendMessage(`SYSTEM COMPILATION RESULT: ERROR\n${fullError}`, true)
+          }
         }
       }
       }).catch(console.error)
@@ -726,6 +810,11 @@ export function AgentChat({
                   <ThinkingIndicator />
                 </MessageScrollerItem>
               )}
+              {status === "compiling" && (
+                <MessageScrollerItem messageId="compiling-indicator">
+                  <ThinkingIndicator />
+                </MessageScrollerItem>
+              )}
 
 
             </MessageScrollerContent>
@@ -746,6 +835,7 @@ export function AgentChat({
         <div>
           <ChatInput
             onSend={sendMessage}
+            disabled={status !== "idle"}
             placeholder="Paste assignment or ask for edits..."
           />
         </div>

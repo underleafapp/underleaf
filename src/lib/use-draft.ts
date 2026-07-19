@@ -5,7 +5,7 @@ import type { PdfOptions } from "@/lib/api"
 import { defaultPdfOptions } from "@/lib/api"
 import { getStorage, isTauriEnv } from "./storage-adapter"
 import type { DraftMeta, VersionSnapshot } from "./draft-storage"
-import { isDataCloneError } from "./draft-storage"
+import { isDataCloneError, getMaxDrafts } from "./draft-storage"
 
 const MAX_UNDO = 50
 
@@ -29,7 +29,8 @@ function createDefaultBlocks(_templateId: string): Block[] {
   return []
 }
 
-export function useDraft(requestedDraftId?: string) {
+export function useDraft(requestedDraftId?: string, plan: string = "anonymous") {
+  const maxDrafts = getMaxDrafts(plan)
   const [isLoaded, setIsLoaded] = useState(false)
   const [draftId, setDraftId] = useState("")
   const [template, setTemplate] = useState<string>("blank")
@@ -117,7 +118,7 @@ export function useDraft(requestedDraftId?: string) {
     let lastError: unknown
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        await storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined)
+        await storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined, maxDrafts)
         await storage.saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
         setSaveStatus("saved")
         return
@@ -164,7 +165,7 @@ export function useDraft(requestedDraftId?: string) {
         let lastError: unknown
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
-            await storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined)
+            await storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined, maxDrafts)
             const now = Date.now()
             if (now - lastVersionTimeRef.current > 30000) {
               lastVersionTimeRef.current = now
@@ -199,7 +200,7 @@ export function useDraft(requestedDraftId?: string) {
       if (document.hidden) {
         const { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId } = currentRef.current
         const storage = getStorage()
-        storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined).catch((err) => {
+        storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined, maxDrafts).catch((err) => {
           if (isDataCloneError(err)) return
           const msg = err instanceof Error ? err.message : "Failed to save on close"
           toast.error(msg)
@@ -342,7 +343,7 @@ export function useDraft(requestedDraftId?: string) {
     setPdfOptions(defaultPdfOptions)
     setAgentSessionId(null)
     
-    await storage.save(newDraftId, newTitle, defaultPdfOptions, defaultBlocks, newSelectedId, tid, undefined)
+    await storage.save(newDraftId, newTitle, defaultPdfOptions, defaultBlocks, newSelectedId, tid, undefined, maxDrafts)
 
     if (!isTauriEnv()) {
       const metas = await storage.list()
