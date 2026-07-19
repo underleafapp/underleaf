@@ -71,7 +71,7 @@ describe("getTypstSource", () => {
   })
 
   it("passes pdfOptions to renderTemplate", () => {
-    const result = getTypstSource("T", [], { margin: "compact" })
+    const result = getTypstSource("T", [], { margin: "compact" } as any)
     expect(result).toContain("1.5cm")
   })
 })

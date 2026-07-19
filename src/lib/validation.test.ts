@@ -241,7 +241,7 @@ describe("validateBlocks", () => {
   })
 
   it("skips disabled blocks", () => {
-    const blocks = [{ id: "1", type: "cover", disabled: true, data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } }]
+    const blocks = [{ id: "1", type: "cover", disabled: true, data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } }] as any
     expect(validateBlocks(blocks, false)).toEqual({ valid: true, errors: {} })
   })
 
@@ -253,7 +253,7 @@ describe("validateBlocks", () => {
   })
 
   it("enforces mandatory fields for cover when enforceMandatory is true", () => {
-    const blocks = [{ id: "1", type: "cover", data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } }]
+    const blocks = [{ id: "1", type: "cover", data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } }] as any
     const result = validateBlocks(blocks, true)
     expect(result.valid).toBe(false)
     expect(result.errors["1"]).toContain("Title")
@@ -261,18 +261,18 @@ describe("validateBlocks", () => {
   })
 
   it("returns valid for cover with title and author when enforced", () => {
-    const blocks = [{ id: "1", type: "cover", data: { title: "T", author: "A", subject: "", date: "", college: "", registrationNumber: "", lines: [] } }]
+    const blocks = [{ id: "1", type: "cover", data: { title: "T", author: "A", subject: "", date: "", college: "", registrationNumber: "", lines: [] } }] as any
     expect(validateBlocks(blocks, true)).toEqual({ valid: true, errors: {} })
   })
 })
 
 describe("validatePdfOptions", () => {
   it("returns empty errors for valid options", () => {
-    expect(validatePdfOptions({})).toEqual({})
+    expect(validatePdfOptions({} as any)).toEqual({})
   })
 
   it("returns error for invalid options", () => {
-    const errs = validatePdfOptions({ pageNumberStart: 0 })
+    const errs = validatePdfOptions({ pageNumberStart: 0 } as any)
     expect(Object.keys(errs).length).toBeGreaterThan(0)
   })
 })

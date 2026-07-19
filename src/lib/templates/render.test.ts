@@ -1,28 +1,6 @@
 import { describe, it, expect } from "vitest"
-import { renderTemplate, type PdfOptions } from "./render"
+import { renderTemplate } from "./render"
 
-const defaultOpts: PdfOptions = {
-  pageNumbers: true,
-  pageNumberStart: 1,
-  pageNumberOffset: 0,
-  header: true,
-  footer: true,
-  syntaxHighlighting: true,
-  figureLabels: true,
-  figureLabelPrefix: "Figure",
-  tableLabels: true,
-  tableLabelPrefix: "Table",
-  codeLabels: true,
-  codeLabelPrefix: "Listing",
-  mathLabels: true,
-  mathLabelPrefix: "Equation",
-  enforceMandatory: false,
-  showSourceTab: false,
-  showAgentTab: true,
-  accentColor: "",
-  margin: "normal",
-  paperSize: "a4",
-}
 
 describe("renderTemplate", () => {
   it("renders empty template with page setup", () => {

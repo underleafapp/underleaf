@@ -17,6 +17,7 @@ describe("TextFlip", () => {
     render(
       <TextFlip play={false}>
         <span>Static</span>
+        <span>Static</span>
       </TextFlip>,
     )
     expect(screen.getByText("Static")).toBeInTheDocument()
@@ -25,6 +26,7 @@ describe("TextFlip", () => {
   it("uses custom className", () => {
     const { container } = render(
       <TextFlip className="custom-class">
+        <span>Styled</span>
         <span>Styled</span>
       </TextFlip>,
     )
