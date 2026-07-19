@@ -1,12 +1,12 @@
 [package]
-name = "talex"
+name = "underleaf"
 version = "0.1.0"
 description = "Turn your work into beautiful PDFs"
-authors = ["talex"]
+authors = ["underleaf"]
 edition = "2021"
 
 [lib]
-name = "talex_lib"
+name = "underleaf_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

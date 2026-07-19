@@ -75,7 +75,7 @@ const TESTIMONIALS = [
     authorAvatar: "https://api.dicebear.com/10.x/dylan/svg?seed=Dhruv%20Jain",
     authorName: "Dhruv Jain",
     authorTagline: "My Roommate",
-    quote: "Fuck MS Word. talex is just so much better and more intuitive.",
+    quote: "Fuck MS Word. Underleaf is just so much better and more intuitive.",
   },
   {
     authorAvatar: "https://api.dicebear.com/10.x/dylan/svg?seed=Piyush%20Aggarwal",
@@ -250,6 +250,7 @@ function Home() {
   const agentRef = useRef<HTMLDivElement>(null)
   const agentInView = useInView(agentRef, { once: true })
   const [agentLoading, setAgentLoading] = useState(false)
+
   useEffect(() => {
     if (agentInView && !agentLoading) {
       const timer = setTimeout(() => setAgentLoading(true), 300)
@@ -306,8 +307,8 @@ function Home() {
 
       <nav className="relative z-10 flex items-center justify-between w-full max-w-5xl px-6 py-5 mx-auto">
         <div className="flex items-center gap-2">
-          <img src="/talex-icon.png" alt="talex" className="h-5" />
-          <span className="text-sm font-medium tracking-tight">talex</span>
+          <img src="/underleaf-icon.png" alt="Underleaf" className="h-5" />
+          <span className="text-sm font-medium tracking-tight">Underleaf</span>
         </div>
         <Link
           to="/new"
@@ -326,7 +327,7 @@ function Home() {
           transition={{ duration: 0.3, ease: "easeOut" }}
           className="flex flex-col items-center max-w-2xl mx-auto text-center space-y-6 mt-12 sm:mt-16 md:mt-24"
         >
-          <img src="/talex-icon.png" alt="talex" className="h-12 sm:h-14" />
+          <img src="/underleaf-icon.png" alt="Underleaf" className="h-12 sm:h-14" />
           <motion.h1
             initial={{ opacity: 0, y: 20, filter: "blur(4px)" }}
             animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
@@ -534,7 +535,8 @@ function Home() {
           </div>
         </div>
 
-        <div className="w-full max-w-5xl mx-auto mt-12 md:mt-20">
+        <div className="relative w-full max-w-5xl mx-auto mt-12 md:mt-20">
+          <div className="absolute -inset-12 bg-gradient-to-b from-primary/[0.03] via-transparent to-transparent rounded-3xl blur-3xl pointer-events-none" />
           <div className="relative mb-10 max-w-lg mx-auto">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
@@ -544,69 +546,128 @@ function Home() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-2xl mx-auto">
-            <Card size="sm">
-              <CardHeader>
-                <CardTitle>
-                  Free
-                </CardTitle>
-                <CardDescription className="mt-1">
-                  <span className="text-2xl font-medium text-foreground">$0</span>
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {[
-                  "Up to 20 blocks per document",
-                  "10 saved drafts",
-                  "Basic templates",
-                  "PDF export",
-                  "Community support",
-                ].map((feature) => (
-                  <div key={feature} className="flex items-start gap-2.5">
-                    <Check className="mt-0.5 size-3.5 text-primary shrink-0" />
-                    <span className="text-xs text-muted-foreground">{feature}</span>
-                  </div>
-                ))}
-              </CardContent>
-              <CardFooter>
-                <Link to="/new" search={{ draft: undefined }} className="w-full">
-                  <Button variant="outline" className="w-full text-xs">
-                    Get started
-                  </Button>
-                </Link>
-              </CardFooter>
-            </Card>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-4xl mx-auto">
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.35, ease: "easeOut" }}
+            >
+              <Card size="sm" className="relative h-full flex flex-col">
+                <CardHeader>
+                  <CardTitle className="font-pixel text-xs tracking-wider uppercase text-muted-foreground/80">
+                    Anonymous
+                  </CardTitle>
+                  <CardDescription className="mt-1">
+                    <span className="font-pixel text-3xl tracking-tight text-foreground">0 INR</span>
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3 flex-1">
+                  {[
+                    "Up to 50 blocks per document",
+                    "5 saved drafts",
+                    "AI Agent (limited)",
+                    "3 saved agent chats",
+                    "No login required",
+                  ].map((feature) => (
+                    <div key={feature} className="flex items-start gap-2.5">
+                      <Check className="mt-0.5 size-3.5 text-muted-foreground/50 shrink-0" />
+                      <span className="text-xs text-muted-foreground/80">{feature}</span>
+                    </div>
+                  ))}
+                </CardContent>
+                <CardFooter>
+                  <Link to="/new" search={{ draft: undefined }} className="w-full">
+                    <Button variant="outline" className="w-full text-xs">
+                      Try it out
+                    </Button>
+                  </Link>
+                </CardFooter>
+              </Card>
+            </motion.div>
 
-            <Card size="sm" className="ring-primary/30">
-              <CardHeader>
-                <CardTitle>
-                  Premium
-                </CardTitle>
-                <CardDescription className="mt-1">
-                  <span className="text-2xl font-medium text-foreground">$5</span>
-                  <span className="text-xs text-muted-foreground ml-1">/month</span>
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {[
-                  "Everything in Free",
-                  "Unlimited blocks & drafts",
-                  "All templates & custom templates",
-                  "AI Agent access",
-                  "Priority support",
-                ].map((feature) => (
-                  <div key={feature} className="flex items-start gap-2.5">
-                    <Check className="mt-0.5 size-3.5 text-primary shrink-0" />
-                    <span className="text-xs text-muted-foreground">{feature}</span>
-                  </div>
-                ))}
-              </CardContent>
-              <CardFooter>
-                <Button variant="default" className="w-full text-xs">
-                  Get Premium
-                </Button>
-              </CardFooter>
-            </Card>
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.35, delay: 0.1, ease: "easeOut" }}
+            >
+              <Card size="sm" className="relative h-full flex flex-col ring-primary/20">
+                <CardHeader>
+                  <CardTitle className="font-pixel text-xs tracking-wider uppercase text-muted-foreground/80">
+                    Free
+                  </CardTitle>
+                  <CardDescription className="mt-1">
+                    <span className="font-pixel text-3xl tracking-tight text-foreground">0 INR</span>
+                    <span className="text-xs text-muted-foreground ml-1 font-medium">with account</span>
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3 flex-1">
+                  {[
+                    "Everything in Anonymous",
+                    "Unlimited drafts & cloud syncing",
+                    "Higher AI Agent limits",
+                    "10 saved agent chats",
+                  ].map((feature) => (
+                    <div key={feature} className="flex items-start gap-2.5">
+                      <Check className="mt-0.5 size-3.5 text-primary/70 shrink-0" />
+                      <span className="text-xs text-foreground/80">{feature}</span>
+                    </div>
+                  ))}
+                </CardContent>
+                <CardFooter>
+                  <Button variant="outline" className="w-full text-xs">
+                    Sign up free
+                  </Button>
+                </CardFooter>
+              </Card>
+            </motion.div>
+
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.35, delay: 0.15, ease: "easeOut" }}
+            >
+              <Card size="sm" className="ring-primary/30 relative h-full flex flex-col overflow-hidden">
+                <div className="absolute inset-0 bg-[radial-gradient(var(--primary)_1px,transparent_1px)] [background-size:20px_20px] opacity-[0.12] dark:opacity-[0.15] pointer-events-none" />
+                <CardHeader>
+                  <CardTitle className="font-pixel text-xs tracking-wider uppercase text-primary">
+                    Premium
+                  </CardTitle>
+                  <CardDescription className="mt-1 flex flex-col gap-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-pixel text-3xl tracking-tight text-foreground">49 INR</span>
+                      <span className="text-xs text-muted-foreground font-medium">/month</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-pixel text-lg tracking-tight text-muted-foreground/40 line-through">147 INR</span>
+                      <span className="font-pixel text-lg tracking-tight text-foreground">119 INR</span>
+                      <span className="text-[0.65rem] text-muted-foreground font-medium">billed quarterly</span>
+                    </div>
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3 flex-1">
+                  {[
+                    "Everything in Free",
+                    "Unlimited blocks",
+                    "Higher AI Agent limits & better model",
+                    "Unlimited agent chat history",
+                    "Priority support",
+                  ].map((feature) => (
+                    <div key={feature} className="flex items-start gap-2.5">
+                      <Check className="mt-0.5 size-3.5 text-primary shrink-0" />
+                      <span className="text-xs text-foreground/80">{feature}</span>
+                    </div>
+                  ))}
+                </CardContent>
+                <CardFooter>
+                  <Button variant="default" className="w-full text-xs">
+                    Subscribe
+                  </Button>
+                </CardFooter>
+              </Card>
+            </motion.div>
           </div>
         </div>
 
@@ -622,9 +683,9 @@ function Home() {
 
           <Accordion className="w-full">
             <AccordionItem value="what-is">
-              <AccordionTrigger>What is talex?</AccordionTrigger>
+              <AccordionTrigger>What is Underleaf?</AccordionTrigger>
               <AccordionContent>
-                talex is an in-browser document editor that turns assignments into polished PDFs.
+                Underleaf is an in-browser document editor that turns assignments into polished PDFs.
                 You compose documents using blocks — cover pages, sections, code blocks, images,
                 math, charts, and more — arrange them on a visual canvas, and compile to PDF
                 directly in your browser using Typst.
@@ -647,9 +708,9 @@ function Home() {
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="offline">
-              <AccordionTrigger>Can I use talex offline?</AccordionTrigger>
+              <AccordionTrigger>Can I use Underleaf offline?</AccordionTrigger>
               <AccordionContent>
-                talex requires an internet connection to load the app and compile PDFs.
+                Underleaf requires an internet connection to load the app and compile PDFs.
                 The Typst compiler and font assets are fetched from a CDN each session.
                 Your drafts are saved locally in your browser between visits.
               </AccordionContent>
@@ -657,15 +718,15 @@ function Home() {
             <AccordionItem value="export">
               <AccordionTrigger>What can I export?</AccordionTrigger>
               <AccordionContent>
-                talex compiles your document into a PDF. You can preview it directly in the
+                Underleaf compiles your document into a PDF. You can preview it directly in the
                 browser before downloading. The generated PDFs are professional-grade, with
                 support for custom templates, cover pages, tables of contents, and more.
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="cost">
-              <AccordionTrigger>Is talex free?</AccordionTrigger>
+              <AccordionTrigger>Is Underleaf free?</AccordionTrigger>
               <AccordionContent>
-                talex has a free plan that includes up to 20 blocks per document and 10 saved drafts.
+                Underleaf has a free plan that includes up to 20 blocks per document and 10 saved drafts.
                 A Premium plan with unlimited blocks, all templates, and AI Agent access is coming soon.
               </AccordionContent>
             </AccordionItem>
@@ -677,12 +738,12 @@ function Home() {
       <footer className="relative z-10 w-full max-w-5xl px-6 py-12 mx-auto">
         <div className="relative w-full text-foreground mb-8">
           <div className="w-full h-32 md:h-48 flex items-end select-none">
-            <FluidGradientText text="talex" />
+            <FluidGradientText text="Underleaf" />
           </div>
         </div>
 
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-foreground/50 font-pixel">
-          <span>talex</span>
+          <span>Underleaf</span>
           <span>Built with Typst</span>
         </div>
       </footer>
