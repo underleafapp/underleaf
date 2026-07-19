@@ -151,6 +151,7 @@ export function validateBlocks(blocks: Block[], enforceMandatory: boolean): Vali
   const errors: Record<string, string> = {}
 
   for (const block of blocks) {
+    if (block.disabled) continue
     if (!KNOWN_TYPES.has(block.type)) continue
     const result = BlockSchema.safeParse(block)
     if (!result.success) {

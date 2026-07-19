@@ -64,7 +64,11 @@ export interface VersionSnapshot {
 
 export const MAX_VERSIONS_PER_DRAFT = 50
 
-export const MAX_DRAFT_HISTORY = 10
+export function getMaxDrafts(plan: string = "anonymous"): number {
+  if (plan === "premium") return 50
+  if (plan === "free") return 10
+  return 5
+}
 
 export interface DraftMeta {
   id: string
@@ -205,7 +209,8 @@ export async function saveDraft(
   blocks: Block[],
   selectedId: string | null = null,
   template?: string,
-  agentSessionId?: string
+  agentSessionId?: string,
+  maxDrafts?: number
 ): Promise<void> {
   const db = await openDB()
 
@@ -255,7 +260,7 @@ export async function saveDraft(
 
   db.close()
 
-  await pruneHistory()
+  await pruneHistory(maxDrafts)
 }
 
 export async function loadDraft(id: string): Promise<DraftOutput | null> {
@@ -373,17 +378,18 @@ export async function getGlobalVersionMetas(): Promise<{ id: string; draftId: st
     .map(v => ({ id: v.id, draftId: v.draftId, timestamp: v.timestamp, title: v.title, blockCount: v.blockCount }))
 }
 
-async function pruneHistory(): Promise<void> {
+async function pruneHistory(maxDrafts?: number): Promise<void> {
+  const limit = maxDrafts ?? 5
   const db = await openDB()
   const tx = db.transaction("drafts", "readonly")
   const store = tx.objectStore("drafts")
   const all = await wrapRequest<StoredDraft[]>(store.getAll(), "pruneHistory").catch(() => [] as StoredDraft[])
   db.close()
 
-  if (all.length <= MAX_DRAFT_HISTORY) return
+  if (all.length <= limit) return
 
   const sorted = all.sort((a, b) => b.updatedAt - a.updatedAt)
-  const toRemove = sorted.slice(MAX_DRAFT_HISTORY)
+  const toRemove = sorted.slice(limit)
 
   for (const d of toRemove) {
     await deleteDraft(d.id).catch(() => {})
