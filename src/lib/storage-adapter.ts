@@ -18,6 +18,7 @@ export interface DraftData {
   blocks: BlockData[]
   pdfOptions: PdfOptions
   images: Record<string, string>
+  agentSessionId?: string
   metadata: {
     createdAt: number
     updatedAt: number
@@ -40,6 +41,7 @@ interface UnderleafFile {
   selectedId: string | null
   updatedAt: number
   template?: string
+  agentSessionId?: string
 }
 
 function serializeBlocksForFile(blocks: Block[]): { blocks: BlockData[]; images: Record<string, string> } {
@@ -116,6 +118,7 @@ const desktopStorage = {
       blocks: serializedBlocks,
       pdfOptions,
       images,
+      agentSessionId: _agentSessionId,
       metadata: {
         createdAt: Date.now(),
         updatedAt: Date.now(),
@@ -168,6 +171,7 @@ const desktopStorage = {
         selectedId: blocks[0]?.id ?? null,
         updatedAt: data.metadata.updatedAt,
         template: data.metadata.template,
+        agentSessionId: data.agentSessionId,
       }
     } catch {
       return null

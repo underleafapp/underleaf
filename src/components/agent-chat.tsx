@@ -138,6 +138,14 @@ export function AgentChat({
     apiKeysRef.current = { groqApiKey, geminiApiKey }
   }, [groqApiKey, geminiApiKey])
 
+  useEffect(() => {
+    return () => {
+      if (abortRef.current) {
+        abortRef.current.abort()
+      }
+    }
+  }, [])
+
   const loadHistory = useCallback(async () => {
     setIsLoadingHistory(true)
     try {
@@ -180,7 +188,6 @@ export function AgentChat({
     setSessionId(id)
     setStatus("idle")
     setCurrentQuestion(null)
-    entryIdCounter.current = 0
     try {
       const res = await fetch(`/api/sessions/${id}`, {
         headers: { "x-user-id": effectiveUserId },
@@ -194,28 +201,28 @@ export function AgentChat({
             if (typeof msg.content === "string" && msg.content.startsWith("SYSTEM:")) {
               continue
             }
-            newEntries.push({ id: `e-${entryIdCounter.current++}`, type: "message", role: "user", content: msg.content })
+            newEntries.push({ id: nextEntryId(), type: "message", role: "user", content: msg.content })
           } else if (msg.role === "assistant") {
             if (typeof msg.content === "string" && msg.content) {
-              newEntries.push({ id: `e-${entryIdCounter.current++}`, type: "message", role: "assistant", content: msg.content })
+              newEntries.push({ id: nextEntryId(), type: "message", role: "assistant", content: msg.content })
             } else if (Array.isArray(msg.content)) {
               for (const part of msg.content) {
                 if (part.type === "text") {
-                  newEntries.push({ id: `e-${entryIdCounter.current++}`, type: "message", role: "assistant", content: part.text })
+                  newEntries.push({ id: nextEntryId(), type: "message", role: "assistant", content: part.text })
                 } else if (part.type === "tool-call") {
                    if (part.toolName === "askUser") {
                      lastQuestion = part.args?.question as string || "Please provide more information."
                      continue
                    }
-                   if (part.toolName === "complete") {
-                     const msg = part.args?.message as string
-                     if (msg && msg !== "Assignment ready!") {
-                       newEntries.push({ id: `e-${entryIdCounter.current++}`, type: "message", role: "assistant", content: msg })
-                     }
-                     continue
-                   }
-                   newEntries.push({ 
-                     id: `e-${entryIdCounter.current++}`, 
+                    if (part.toolName === "complete") {
+                      const msg = part.args?.message as string
+                      if (msg && msg !== "Assignment ready!") {
+                        newEntries.push({ id: nextEntryId(), type: "message", role: "assistant", content: msg })
+                      }
+                      continue
+                    }
+                    newEntries.push({ 
+                      id: nextEntryId(), 
                      type: "tool_call", 
                      toolName: part.toolName as ToolCallName, 
                      toolLabel: toolLabels[part.toolName as ToolCallName] || part.toolName 
@@ -259,7 +266,6 @@ export function AgentChat({
 
   const abortRef = useRef<AbortController | null>(null)
   const generationRef = useRef(0)
-  const entryIdCounter = useRef(0)
   const queueRef = useRef<Promise<void>>(Promise.resolve())
   const newChat = useCallback(() => {
     if (abortRef.current) {
@@ -271,8 +277,11 @@ export function AgentChat({
     setCurrentQuestion(null)
     untitledChatCounter.current += 1
     setSessionName(`Untitled Chat ${untitledChatCounter.current + 1}`)
-    entryIdCounter.current = 0
   }, [])
+
+  function nextEntryId(): string {
+    return crypto.randomUUID()
+  }
 
   const sendMessage = useCallback(
     (text: string, isSystemSilent = false) => {
@@ -288,7 +297,7 @@ export function AgentChat({
         const gen = ++generationRef.current
 
         const userEntry: ChatEntry = {
-          id: `e-${entryIdCounter.current++}`,
+          id: nextEntryId(),
           type: "message",
           role: "user",
           content: text,
@@ -298,7 +307,7 @@ export function AgentChat({
           const updated = [...prev]
           if (currentQuestion) {
             updated.push({
-              id: `e-${entryIdCounter.current++}`,
+              id: nextEntryId(),
               type: "message",
               role: "assistant",
               content: currentQuestion,
@@ -380,7 +389,7 @@ export function AgentChat({
                   return [
                     ...prev,
                     {
-                      id: `e-${entryIdCounter.current++}`,
+                      id: nextEntryId(),
                       type: "message",
                       role: "assistant",
                       content,
@@ -402,7 +411,7 @@ export function AgentChat({
                   return [
                     ...updated,
                     {
-                      id: `e-${entryIdCounter.current++}`,
+                      id: nextEntryId(),
                       type: "tool_call",
                       toolName: name as ToolCallName,
                       toolLabel: toolLabels[name as ToolCallName] || name,
@@ -467,7 +476,7 @@ export function AgentChat({
                     setEntries((prev) => [
                       ...prev,
                       {
-                        id: `e-${entryIdCounter.current++}`,
+                        id: nextEntryId(),
                         type: "message",
                         role: "assistant",
                         content: msg,
@@ -499,7 +508,7 @@ export function AgentChat({
                 setEntries((prev) => [
                   ...prev,
                   {
-                    id: `e-${entryIdCounter.current++}`,
+                    id: nextEntryId(),
                     type: "message",
                     role: "assistant",
                     content: friendlyContent,
@@ -522,7 +531,7 @@ export function AgentChat({
             setEntries((prev) => [
               ...prev,
               {
-                id: `e-${entryIdCounter.current++}`,
+                id: nextEntryId(),
                 type: "message",
                 role: "assistant",
                 content: "You appear to be offline. Please check your internet connection and try again.",
@@ -533,7 +542,7 @@ export function AgentChat({
             setEntries((prev) => [
               ...prev,
               {
-                id: `e-${entryIdCounter.current++}`,
+                id: nextEntryId(),
                 type: "message",
                 role: "assistant",
                 content: "I'm sorry, but both of my AI models (Groq and Gemini) are currently experiencing high traffic and have been rate limited. Please wait a moment before sending another message.",
@@ -544,7 +553,7 @@ export function AgentChat({
             setEntries((prev) => [
               ...prev,
               {
-                id: `e-${entryIdCounter.current++}`,
+                id: nextEntryId(),
                 type: "message",
                 role: "assistant",
                 content: "I'm sorry, but the AI model is currently experiencing high traffic and has been rate limited. Please wait a moment before sending another message.",
@@ -554,7 +563,7 @@ export function AgentChat({
             setEntries((prev) => [
               ...prev,
               {
-                id: `e-${entryIdCounter.current++}`,
+                id: nextEntryId(),
                 type: "message",
                 role: "assistant",
                 content: `Connection error: ${err.message}`,

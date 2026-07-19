@@ -1,9 +1,22 @@
+import { isRateLimited } from "../utils/rate-limit"
+
 interface Env {
   DB: D1Database
+  AGENT_SESSIONS: KVNamespace
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { env, request } = context
+
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+  const limited = await isRateLimited(env.AGENT_SESSIONS, ip, 10, 60, "auth")
+  if (limited) {
+    return new Response(JSON.stringify({ error: "Too many attempts" }), {
+      status: 429,
+      headers: { "Content-Type": "application/json" },
+    })
+  }
+
   const body = await request.json() as { sessionId?: string }
 
   if (!body.sessionId) {

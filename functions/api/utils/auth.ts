@@ -1,7 +1,10 @@
 const SESSION_TTL_DAYS = 30
+const SESSION_TTL_MS = SESSION_TTL_DAYS * 24 * 60 * 60 * 1000
 const SESSION_COOKIE = "__session"
+const SESSION_REFRESH_THRESHOLD_MS = 24 * 60 * 60 * 1000
+const MAX_ACTIVE_SESSIONS_PER_USER = 20
 
-interface User {
+export interface User {
   id: string
   email: string
   name: string | null
@@ -11,14 +14,14 @@ interface User {
   updated_at: number
 }
 
-interface Session {
+interface SessionRow {
   id: string
   user_id: string
   created_at: number
   expires_at: number
 }
 
-function parseCookies(header: string | null): Record<string, string> {
+export function parseCookies(header: string | null): Record<string, string> {
   if (!header) return {}
   const cookies: Record<string, string> = {}
   for (const part of header.split(";")) {
@@ -47,13 +50,21 @@ export async function getSessionUser(
 
   const session = await env.DB.prepare(
     "SELECT id, user_id, created_at, expires_at FROM sessions WHERE id = ? AND expires_at > ?"
-  ).bind(sessionId, Date.now()).first<Session>()
+  ).bind(sessionId, Date.now()).first<SessionRow>()
   if (!session) return null
 
   const user = await env.DB.prepare(
     "SELECT id, email, name, avatar_url, plan, created_at, updated_at FROM users WHERE id = ?"
   ).bind(session.user_id).first<User>()
   if (!user) return null
+
+  const now = Date.now()
+  if (session.expires_at - now < SESSION_REFRESH_THRESHOLD_MS) {
+    const newExpiresAt = now + SESSION_TTL_MS
+    await env.DB.prepare(
+      "UPDATE sessions SET expires_at = ? WHERE id = ?"
+    ).bind(newExpiresAt, sessionId).run()
+  }
 
   return { user }
 }
@@ -64,11 +75,26 @@ export async function createSession(
 ): Promise<{ sessionId: string; cookie: string }> {
   const sessionId = crypto.randomUUID()
   const now = Date.now()
-  const expiresAt = now + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000
+  const expiresAt = now + SESSION_TTL_MS
+
+  await cleanupExpiredSessions(db)
 
   await db.prepare(
     "INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)"
   ).bind(sessionId, userId, now, expiresAt).run()
+
+  const activeCount = await db.prepare(
+    "SELECT COUNT(*) as count FROM sessions WHERE user_id = ? AND expires_at > ?"
+  ).bind(userId, now).first<{ count: number }>()
+
+  if (activeCount && activeCount.count > MAX_ACTIVE_SESSIONS_PER_USER) {
+    await db.prepare(
+      `DELETE FROM sessions WHERE id IN (
+        SELECT id FROM sessions WHERE user_id = ? AND expires_at > ?
+        ORDER BY expires_at ASC LIMIT ?
+      )`
+    ).bind(userId, now, activeCount.count - MAX_ACTIVE_SESSIONS_PER_USER).run()
+  }
 
   const cookie = serializeCookie(SESSION_COOKIE, sessionId, SESSION_TTL_DAYS * 24 * 60 * 60)
   return { sessionId, cookie }
@@ -79,6 +105,13 @@ export async function deleteSession(
   sessionId: string
 ): Promise<void> {
   await db.prepare("DELETE FROM sessions WHERE id = ?").bind(sessionId).run()
+}
+
+export async function cleanupExpiredSessions(db: D1Database): Promise<number> {
+  const result = await db.prepare(
+    "DELETE FROM sessions WHERE expires_at <= ?"
+  ).bind(Date.now()).run()
+  return result.meta.changes ?? 0
 }
 
 export const expiredCookie = `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`

@@ -1,7 +1,9 @@
-import { createSession } from "../utils/auth"
+import { createSession, parseCookies } from "../utils/auth"
+import { isRateLimited } from "../utils/rate-limit"
 
 interface Env {
   DB: D1Database
+  AGENT_SESSIONS: KVNamespace
   GOOGLE_CLIENT_ID: string
   GOOGLE_CLIENT_SECRET: string
   GOOGLE_REDIRECT_URI: string
@@ -10,6 +12,12 @@ interface Env {
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { env, request } = context
+
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+  const limited = await isRateLimited(env.AGENT_SESSIONS, ip, 10, 60, "auth")
+  if (limited) {
+    return new Response("Too many attempts", { status: 429 })
+  }
 
   const url = new URL(request.url)
   const code = url.searchParams.get("code")
@@ -98,15 +106,3 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   return new Response(null, { status: 302, headers })
 }
 
-function parseCookies(header: string | null): Record<string, string> {
-  if (!header) return {}
-  const cookies: Record<string, string> = {}
-  for (const part of header.split(";")) {
-    const eq = part.indexOf("=")
-    if (eq === -1) continue
-    const name = part.slice(0, eq).trim()
-    const value = part.slice(eq + 1).trim()
-    cookies[name] = value
-  }
-  return cookies
-}
