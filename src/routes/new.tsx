@@ -182,6 +182,7 @@ function NewAssignment() {
   const [selectionMode, setSelectionMode] = useState(false)
   const [dragOverGroupId, setDragOverGroupId] = useState<string | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
+  const [isDraggingFile, setIsDraggingFile] = useState(false)
   const [blockSearch, setBlockSearch] = useState("")
   const [showBlockToolbar, setShowBlockToolbar] = useState(true)
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
@@ -258,6 +259,17 @@ function NewAssignment() {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
 
+  const handleDragEnterBlocks = useCallback((e: React.DragEvent) => {
+    if (e.dataTransfer.types.includes("Files")) {
+      setIsDraggingFile(true)
+    }
+  }, [])
+
+  const handleDragLeaveBlocks = useCallback((e: React.DragEvent) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node)) return
+    setIsDraggingFile(false)
+  }, [])
+
   const handleDragOverBlocks = useCallback((e: React.DragEvent) => {
     if (e.dataTransfer.types.includes("Files")) {
       e.preventDefault()
@@ -267,6 +279,7 @@ function NewAssignment() {
 
   const handleDropOnBlocks = useCallback((e: React.DragEvent) => {
     e.preventDefault()
+    setIsDraggingFile(false)
     const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith("image/"))
     if (files.length === 0) {
       toast.error("Drop image files only")
@@ -1177,7 +1190,7 @@ function NewAssignment() {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
+          <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
             {blocks.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
                 <Book className="size-10 opacity-40" />
@@ -1751,7 +1764,7 @@ function NewAssignment() {
                   )}
                 </div>
               </div>
-              <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
+          <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
                 {blocks.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4 py-8">
                     <Book className="size-10 opacity-40" />
@@ -1930,6 +1943,7 @@ function NewAssignment() {
             </div>
           )}
           <TabsContent value="editor" className="flex-1 flex flex-col min-h-0 outline-none overflow-y-auto p-4 md:p-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom)+48px)]">
+            <div className={cn("transition-opacity duration-200", isDraggingFile && "opacity-50")}>
             {selected ? (
               <div>
                 {selected.type === "group" && (
@@ -1960,6 +1974,7 @@ function NewAssignment() {
                 </div>
               </div>
             )}
+            </div>
           </TabsContent>
           {pdfOptions.showAgentTab && (
             <TabsContent value="agent" className="flex-1 flex flex-col min-h-0 outline-none">
