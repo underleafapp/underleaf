@@ -78,6 +78,7 @@ import { CompileError } from "@/lib/typst"
 export const Route = createFileRoute("/new")({
   validateSearch: (search: Record<string, unknown>) => ({
     draft: typeof search.draft === "string" ? search.draft : (undefined as string | undefined),
+    upgrade: typeof search.upgrade === "string" ? search.upgrade : (undefined as string | undefined),
   }),
   component: NewAssignment,
 })
@@ -137,7 +138,7 @@ function getDefaultData(type: BlockType): Block["data"] {
   }
 }
 
-function MobileAuthButton() {
+function MobileAuthButton({ showUpgrade }: { showUpgrade?: boolean }) {
   const { user, loading } = useAuth()
   if (loading) return null
   if (!user) {
@@ -148,7 +149,7 @@ function MobileAuthButton() {
     )
   }
   return (
-    <AccountSettings>
+    <AccountSettings defaultOpen={showUpgrade}>
       <Button variant="outline" size="icon-sm" className="rounded-full">
         <Avatar className="size-4">
           {user.avatar_url ? (
@@ -163,7 +164,8 @@ function MobileAuthButton() {
 }
 
 function NewAssignment() {
-  const { draft: requestedDraftId } = Route.useSearch()
+  const { draft: requestedDraftId, upgrade } = Route.useSearch()
+  const [showUpgrade, setShowUpgrade] = useState(upgrade === "1")
   const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId)
   const navigate = useNavigate()
 
@@ -1784,7 +1786,7 @@ function NewAssignment() {
         {/* Mobile toolbar */}
         <div className="flex md:hidden items-center gap-2 px-3 py-2 border-b shrink-0">
           <div className="flex items-center gap-1">
-            <MobileAuthButton />
+            <MobileAuthButton showUpgrade={showUpgrade} />
           </div>
           <Sheet open={mobileBlocksOpen} onOpenChange={(open) => { setMobileBlocksOpen(open); if (open) setHasUnviewedAgentUpdate(false) }}>
             <SheetTrigger render={<Button variant="outline" size="icon-sm" className="relative" data-cuelume-press />}>

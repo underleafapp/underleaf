@@ -10,6 +10,7 @@ export interface User {
   name: string | null
   avatar_url: string | null
   plan: string
+  dodo_customer_id: string | null
   created_at: number
   updated_at: number
 }
@@ -54,7 +55,7 @@ export async function getSessionUser(
   if (!session) return null
 
   const user = await env.DB.prepare(
-    "SELECT id, email, name, avatar_url, plan, created_at, updated_at FROM users WHERE id = ?"
+    "SELECT id, email, name, avatar_url, plan, dodo_customer_id, created_at, updated_at FROM users WHERE id = ?"
   ).bind(session.user_id).first<User>()
   if (!user) return null
 

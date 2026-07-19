@@ -1,0 +1,95 @@
+import { getSessionUser } from "../utils/auth"
+
+interface Env {
+  DB: D1Database
+  DODO_API_KEY: string
+  DODO_MONTHLY_PRODUCT_ID: string
+  DODO_QUARTERLY_PRODUCT_ID: string
+  DODO_ENVIRONMENT?: string
+  FRONTEND_URL?: string
+}
+
+const DODO_LIVE_API = "https://live.dodopayments.com"
+const DODO_TEST_API = "https://test.dodopayments.com"
+
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  const { env, request } = context
+
+  const result = await getSessionUser(request, env)
+  if (!result) {
+    return new Response(JSON.stringify({ error: "Not authenticated" }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    })
+  }
+
+  const user = result.user
+
+  const body = await request.json() as { plan?: string }
+  const plan = body.plan
+
+  if (plan !== "monthly" && plan !== "quarterly") {
+    return new Response(JSON.stringify({ error: "Invalid plan. Must be 'monthly' or 'quarterly'" }), {
+      status: 400,
+      headers: { "Content-Type": "application/json" },
+    })
+  }
+
+  const productId = plan === "monthly" ? env.DODO_MONTHLY_PRODUCT_ID : env.DODO_QUARTERLY_PRODUCT_ID
+  if (!productId) {
+    return new Response(JSON.stringify({ error: `Product ID for ${plan} plan not configured` }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    })
+  }
+
+  const isTest = env.DODO_ENVIRONMENT === "test"
+  const baseUrl = isTest ? DODO_TEST_API : DODO_LIVE_API
+  const frontendUrl = env.FRONTEND_URL || `${new URL(request.url).protocol}//${new URL(request.url).host}`
+
+  const customerParam: Record<string, string> = {}
+  if (user.dodo_customer_id) {
+    customerParam.customer_id = user.dodo_customer_id
+  } else {
+    customerParam.email = user.email
+    customerParam.name = user.name ?? user.email
+  }
+
+  const dodoRes = await fetch(`${baseUrl}/checkouts`, {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${env.DODO_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      product_cart: [{ product_id: productId, quantity: 1 }],
+      customer: customerParam,
+      billing_currency: "INR",
+      minimal_address: true,
+      return_url: `${frontendUrl}/new?checkout=success`,
+      cancel_url: `${frontendUrl}/new?checkout=cancelled`,
+      subscription_data: {
+        trial_period_days: 0,
+      },
+      metadata: { user_id: user.id },
+    }),
+  })
+
+  if (!dodoRes.ok) {
+    const errText = await dodoRes.text()
+    console.error("Dodo checkout creation failed:", dodoRes.status, errText)
+    return new Response(JSON.stringify({ error: "Failed to create checkout session" }), {
+      status: 502,
+      headers: { "Content-Type": "application/json" },
+    })
+  }
+
+  const data = await dodoRes.json() as { checkout_url?: string; session_id: string }
+
+  return new Response(JSON.stringify({
+    checkout_url: data.checkout_url,
+    session_id: data.session_id,
+  }), {
+    headers: { "Content-Type": "application/json" },
+  })
+}

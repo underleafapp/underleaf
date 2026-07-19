@@ -3,9 +3,53 @@ import { Outlet, createRootRoute } from "@tanstack/react-router"
 import { Toaster } from "@/components/ui/sonner"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { OfflineBanner } from "@/components/offline-banner"
-import { AuthProvider } from "@/lib/auth"
+import { AuthProvider, useAuth } from "@/lib/auth"
 import { isTauri } from "@/lib/is-tauri"
 import { bind } from "cuelume"
+import { toast } from "sonner"
+
+function CheckoutHandler() {
+  const { refreshUser, user } = useAuth()
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const status = params.get("checkout")
+
+    if (status === "success") {
+      toast.success("Welcome to Premium!")
+
+      // Poll for up to 30s until the webhook has updated the user's plan
+      let attempts = 0
+      const maxAttempts = 15
+      const poll = () => {
+        attempts++
+        refreshUser().then((u) => {
+          if (u?.plan === "premium") {
+            const url = new URL(window.location.href)
+            url.searchParams.delete("checkout")
+            window.history.replaceState({}, "", url.toString())
+          } else if (attempts < maxAttempts) {
+            setTimeout(poll, 2000)
+          } else {
+            // Webhook may not have fired yet; clean up URL anyway
+            const url = new URL(window.location.href)
+            url.searchParams.delete("checkout")
+            window.history.replaceState({}, "", url.toString())
+            toast.info("Plan update is processing — your account will be upgraded shortly.")
+          }
+        })
+      }
+      poll()
+    } else if (status === "cancelled") {
+      toast.info("Upgrade cancelled. You can try again anytime.")
+      const url = new URL(window.location.href)
+      url.searchParams.delete("checkout")
+      window.history.replaceState({}, "", url.toString())
+    }
+  }, [refreshUser])
+
+  return null
+}
 
 export const Route = createRootRoute({
   component: () => {
@@ -22,6 +66,7 @@ export const Route = createRootRoute({
           <div className="min-h-screen bg-background text-foreground antialiased">
             <OfflineBanner />
             <Outlet />
+            <CheckoutHandler />
           </div>
           <Toaster />
         </AuthProvider>

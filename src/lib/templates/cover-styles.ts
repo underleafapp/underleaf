@@ -5,6 +5,8 @@ function escapeTypst(text: string): string {
     .replace(/\]/g, "\\]")
     .replace(/#/g, "\\#")
     .replace(/\$/g, "\\$")
+    .replace(/</g, "\\<")
+    .replace(/>/g, "\\>")
 }
 
 export type CoverStyle = "centered" | "minimal" | "academic"
