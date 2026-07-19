@@ -19,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, Trash2, X, Ellipsis, History, Play, Download, Loader2, Plus, Book, LogIn, ArrowLeftToLine, ArrowRightToLine } from "lucide-react"
+import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, Trash2, X, Ellipsis, History, Play, Download, Loader2, Plus, Book, LogIn } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -1182,33 +1182,11 @@ function NewAssignment() {
 
       <Sheet open={versionHistoryOpen} onOpenChange={(open) => { setVersionHistoryOpen(open); if (open) { loadVersions(); setRestoredVersionId(null) } }}>
         <SheetContent side="right" className="w-80 p-0 flex flex-col">
-          <SheetHeader className="p-4 border-b flex flex-row items-center justify-between gap-2">
-            <div className="flex-1 min-w-0">
-              <SheetTitle>Version History</SheetTitle>
-              <SheetDescription>
-                {versions.length} saved version{versions.length !== 1 ? "s" : ""}
-              </SheetDescription>
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                disabled={!canUndo}
-                onClick={() => { undo(); setRestoredVersionId(null) }}
-                title="Undo version restore"
-              >
-                <ArrowLeftToLine className="size-3.5" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                disabled={!canRedo}
-                onClick={() => { redo(); setRestoredVersionId(null) }}
-                title="Redo version restore"
-              >
-                <ArrowRightToLine className="size-3.5" />
-              </Button>
-            </div>
+          <SheetHeader className="p-4 pb-3 border-b">
+            <SheetTitle>Version History</SheetTitle>
+            <SheetDescription>
+              {versions.length} saved version{versions.length !== 1 ? "s" : ""}
+            </SheetDescription>
           </SheetHeader>
           <div className="flex-1 overflow-y-auto p-3 space-y-2">
             {versions.length === 0 ? (
@@ -1227,12 +1205,7 @@ function NewAssignment() {
                     restoredVersionId === v.id && "border-primary ring-1 ring-primary bg-primary/5"
                   )}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-medium truncate">{v.title}</p>
-                    {restoredVersionId === v.id && (
-                      <span className="shrink-0 text-[10px] font-medium text-primary bg-primary/10 px-1.5 py-0.5 rounded-full">Restored</span>
-                    )}
-                  </div>
+                  <p className="text-sm font-medium truncate">{v.title}</p>
                   <div className="flex items-center gap-2 mt-1">
                     <Clock className="size-3 text-muted-foreground" />
                     <span className="text-xs text-muted-foreground">{new Date(v.timestamp).toLocaleString()}</span>
