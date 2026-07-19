@@ -1,7 +1,9 @@
 import { isRateLimited } from "../utils/rate-limit"
+import { getSessionUser } from "../utils/auth"
 
 interface Env {
   AGENT_SESSIONS: KVNamespace
+  DB: D1Database
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
@@ -17,10 +19,16 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   const id = params.id as string
-  
-  const userId = request.headers.get("x-user-id")
-  if (!userId) {
-    return new Response(JSON.stringify({ error: "Missing x-user-id header" }), { status: 400 })
+
+  const sessionUser = await getSessionUser(request, env).catch(() => null)
+  let userId: string
+  if (sessionUser) {
+    userId = sessionUser.user.id
+  } else {
+    userId = request.headers.get("x-user-id") ?? ""
+    if (!userId) {
+      return new Response(JSON.stringify({ error: "Missing x-user-id header" }), { status: 400 })
+    }
   }
   
   try {
