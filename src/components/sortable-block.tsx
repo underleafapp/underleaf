@@ -111,7 +111,7 @@ export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemov
   }
 
   const style = {
-    transform: CSS.Transform.toString(transform),
+    transform: isDragOver ? undefined : CSS.Transform.toString(transform),
   }
 
   const isGroup = block.type === "group"

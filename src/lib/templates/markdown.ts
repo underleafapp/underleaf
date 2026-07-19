@@ -5,8 +5,22 @@ const DISPLAY_MATH_PLACEHOLDER = "\x00DMATH\x00"
 const UL_START = "\x00UL\x00"
 const UL_END = "\x00/UL\x00"
 
+function decodeHtmlEntities(text: string): string {
+  const entities: Record<string, string> = {
+    "&amp;": "&",
+    "&lt;": "<",
+    "&gt;": ">",
+    "&quot;": '"',
+    "&#39;": "'",
+    "&#x27;": "'",
+    "&apos;": "'",
+    "&nbsp;": " ",
+  }
+  return text.replace(/&(?:amp|lt|gt|quot|#39|#x27|apos|nbsp);/gi, (match) => entities[match.toLowerCase()] || match)
+}
+
 function escapeTypst(text: string): string {
-  return text
+  return decodeHtmlEntities(text)
     .replace(/\\/g, "\\\\")
     .replace(/\[/g, "\\[")
     .replace(/\]/g, "\\]")
@@ -15,7 +29,7 @@ function escapeTypst(text: string): string {
 }
 
 function escapeTypstString(text: string): string {
-  return text
+  return decodeHtmlEntities(text)
     .replace(/\\/g, "\\\\")
     .replace(/"/g, '\\"')
 }

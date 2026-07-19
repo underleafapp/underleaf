@@ -204,3 +204,11 @@
 .style .token.string {
   background: none !important;
 }
+
+/* Fix code text color in dark mode */
+.dark .prose code,
+.dark .prose pre code,
+.dark .typeset code,
+.dark .typeset pre code {
+  color: var(--foreground) !important;
+}
