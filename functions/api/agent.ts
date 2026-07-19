@@ -212,11 +212,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
       session = stored as Session
     } else {
+      const title = body.message
+        ? (body.message.length > 60 ? body.message.slice(0, 57) + "…" : body.message)
+        : body.title ?? "Untitled Assignment"
       session = {
         id: crypto.randomUUID(),
         messages: [],
         blocks: body.blocks ?? [],
-        title: body.title ?? "Untitled Assignment",
+        title,
         pdfOptions: body.pdfOptions ?? {},
         status: "active",
         updatedAt: Date.now(),
