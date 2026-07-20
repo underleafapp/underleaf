@@ -1,4 +1,3 @@
-import React from "react"
 import { ErrorBoundary } from "@/components/error-boundary"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
