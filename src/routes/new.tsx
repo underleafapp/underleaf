@@ -1303,19 +1303,19 @@ function NewAssignment() {
                          <span className="truncate">{d.title}</span>
                        </DropdownMenuItem>
                        <DropdownMenuSub>
-                         <DropdownMenuSubTrigger className="flex items-center justify-center size-6 rounded-sm shrink-0 mr-1 data-popup-open:bg-muted">
-                           <Ellipsis className="size-3.5" />
-                         </DropdownMenuSubTrigger>
-                         <DropdownMenuSubContent>
-                           <DropdownMenuItem variant="destructive" onClick={() => deleteDraft(d.id)}>
-                             <Trash2 className="size-4" />
-                             Delete
-                           </DropdownMenuItem>
-                         </DropdownMenuSubContent>
-                       </DropdownMenuSub>
-                     </div>
-                   ))}
-                  {recentDrafts.length > 0 && <DropdownMenuSeparator />}
+                          <DropdownMenuSubTrigger className="flex items-center justify-center size-6 rounded-sm shrink-0 mr-1 data-popup-open:bg-muted [&>svg:last-child]:hidden">
+                            <Ellipsis className="size-3.5" />
+                          </DropdownMenuSubTrigger>
+                          <DropdownMenuSubContent>
+                            <DropdownMenuItem variant="destructive" onClick={() => deleteDraft(d.id)}>
+                              <Trash2 className="size-4" />
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuSubContent>
+                        </DropdownMenuSub>
+                      </div>
+                    ))}
+                   {recentDrafts.length > 0 && <DropdownMenuSeparator />}
                   <DropdownMenuItem onClick={() => createNewDraft()}>
                     <Plus className="size-4" />
                     New draft
@@ -1892,7 +1892,7 @@ function NewAssignment() {
                         <span className="truncate">{d.title}</span>
                           </DropdownMenuItem>
                           <DropdownMenuSub>
-                            <DropdownMenuSubTrigger className="flex items-center justify-center size-6 rounded-sm shrink-0 mr-1 data-popup-open:bg-muted">
+                            <DropdownMenuSubTrigger className="flex items-center justify-center size-6 rounded-sm shrink-0 mr-1 data-popup-open:bg-muted [&>svg:last-child]:hidden">
                               <Ellipsis className="size-3.5" />
                             </DropdownMenuSubTrigger>
                             <DropdownMenuSubContent>

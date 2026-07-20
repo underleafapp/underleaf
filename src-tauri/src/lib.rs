@@ -35,17 +35,18 @@ pub struct AppState {
 // ── Language runner helpers ─────────────────────────────────
 
 /// Returns (extension, run_command_template, optional_compile_command_template).
-/// Templates use {file} (full path), {name} (stem), {args} (user arguments).
+/// Templates use {file} (full path to source), {name} (full path to binary, no ext),
+/// {args} (user arguments).
 fn get_runner_info(language: &str) -> Option<(&'static str, &'static str, Option<&'static str>)> {
     match language {
         "python" => Some((".py", "python3 {file} {args}", None)),
         "javascript" => Some((".js", "node {file} {args}", None)),
         "typescript" => Some((".ts", "npx tsx {file} {args}", None)),
-        "java" => Some((".java", "./{name} {args}", Some("javac {file}"))),
-        "cpp" => Some((".cpp", "./{name} {args}", Some("g++ -o {name} {file}"))),
-        "c" => Some((".c", "./{name} {args}", Some("gcc -o {name} {file}"))),
+        "java" => Some((".java", "java {name} {args}", Some("javac {file}"))),
+        "cpp" => Some((".cpp", "{name} {args}", Some("g++ -o {name} {file}"))),
+        "c" => Some((".c", "{name} {args}", Some("gcc -o {name} {file}"))),
         "go" => Some((".go", "go run {file} {args}", None)),
-        "rust" => Some((".rs", "./{name} {args}", Some("rustc -o {name} {file}"))),
+        "rust" => Some((".rs", "{name} {args}", Some("rustc -o {name} {file}"))),
         "bash" => Some((".sh", "bash {file} {args}", None)),
         "csharp" => Some((".csx", "dotnet script {file} {args}", None)),
         "sql" => Some((".sql", "sqlite3 {file} {args}", None)),
@@ -234,17 +235,17 @@ fn run_code_block(
     let (ext, run_tmpl, compile_tmpl) = get_runner_info(&language)
         .ok_or_else(|| format!("Unsupported language: {}", language))?;
 
-    // Write temp file
+    // Write temp file in a per-block directory for clean teardown
     let dir = code_blocks_dir(&app);
-    let file_path = dir.join(format!("{}{}", block_id, ext));
+    let block_dir = dir.join(&block_id);
+    fs::create_dir_all(&block_dir)
+        .map_err(|e| format!("Failed to create block directory: {}", e))?;
+    let file_path = block_dir.join(format!("source{}", ext));
     fs::write(&file_path, &code)
         .map_err(|e| format!("Failed to write code file: {}", e))?;
 
     let file_str = file_path.to_string_lossy().to_string();
-    let name_str = file_path
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_default();
+    let name_str = block_dir.join("source").to_string_lossy().to_string();
 
     // Build command
     let args_trimmed = args.trim();
@@ -292,16 +293,13 @@ fn run_code_block(
 #[tauri::command]
 fn cleanup_code_block(app: AppHandle, block_id: String) -> Result<(), String> {
     let dir = code_blocks_dir(&app);
-    // Try common extensions
-    let extensions = [
-        ".py", ".js", ".ts", ".java", ".cpp", ".c", ".go", ".rs", ".sh", ".csx", ".sql",
-        ".html",
-    ];
-    for ext in &extensions {
-        let path = dir.join(format!("{}{}", block_id, ext));
-        let _ = fs::remove_file(&path);
+    let block_dir = dir.join(&block_id);
+    if block_dir.exists() {
+        fs::remove_dir_all(&block_dir)
+            .map_err(|e| format!("Failed to clean up code block: {}", e))
+    } else {
+        Ok(())
     }
-    Ok(())
 }
 
 // ── Existing commands ───────────────────────────────────────
