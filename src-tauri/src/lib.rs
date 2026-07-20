@@ -64,10 +64,32 @@ fn code_blocks_dir(app: &AppHandle) -> PathBuf {
     dir
 }
 
+/// Single-quote escape a shell argument.
+/// POSIX shells (sh, bash, zsh) treat single-quoted strings literally;
+/// the only character that needs escaping inside is the single quote itself.
+fn shell_escape(arg: &str) -> String {
+    let mut out = String::with_capacity(arg.len() + 2);
+    out.push('\'');
+    for ch in arg.chars() {
+        if ch == '\'' {
+            out.push_str("'\\''");
+        } else {
+            out.push(ch);
+        }
+    }
+    out.push('\'');
+    out
+}
+
 fn format_template(tmpl: &str, file: &str, name: &str, args: &str) -> String {
-    tmpl.replace("{file}", file)
-        .replace("{name}", name)
-        .replace("{args}", args.trim())
+    let escaped_args = if args.trim().is_empty() {
+        String::new()
+    } else {
+        shell_escape(args.trim())
+    };
+    tmpl.replace("{file}", &shell_escape(file))
+        .replace("{name}", &shell_escape(name))
+        .replace("{args}", &escaped_args)
 }
 
 // ── Internal PTY helpers (work on raw Mutex, not State) ─────

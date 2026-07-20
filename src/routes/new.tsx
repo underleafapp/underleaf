@@ -1297,20 +1297,24 @@ function NewAssignment() {
                   <ChevronDown className="size-4 text-muted-foreground" />
                 </DropdownMenuTrigger>
                  <DropdownMenuContent align="start" className="w-56">
-                  {recentDrafts.map((d) => (
-                    <div key={d.id} className="group flex items-center">
-                      <DropdownMenuItem onClick={() => switchDraft(d.id)} className="flex-1 min-w-0">
-                        <span className="truncate">{d.title}</span>
-                      </DropdownMenuItem>
-                      <button
-                        className="flex items-center justify-center size-6 rounded-sm opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all shrink-0 mr-1"
-                        onClick={(e) => { e.stopPropagation(); deleteDraft(d.id) }}
-                        title="Delete draft"
-                      >
-                        <Trash2 className="size-3" />
-                      </button>
-                    </div>
-                  ))}
+                   {recentDrafts.map((d) => (
+                     <div key={d.id} className="group flex items-center">
+                       <DropdownMenuItem onClick={() => switchDraft(d.id)} className="flex-1 min-w-0">
+                         <span className="truncate">{d.title}</span>
+                       </DropdownMenuItem>
+                       <DropdownMenuSub>
+                         <DropdownMenuSubTrigger className="flex items-center justify-center size-6 rounded-sm shrink-0 mr-1 data-popup-open:bg-muted">
+                           <Ellipsis className="size-3.5" />
+                         </DropdownMenuSubTrigger>
+                         <DropdownMenuSubContent>
+                           <DropdownMenuItem variant="destructive" onClick={() => deleteDraft(d.id)}>
+                             <Trash2 className="size-4" />
+                             Delete
+                           </DropdownMenuItem>
+                         </DropdownMenuSubContent>
+                       </DropdownMenuSub>
+                     </div>
+                   ))}
                   {recentDrafts.length > 0 && <DropdownMenuSeparator />}
                   <DropdownMenuItem onClick={() => createNewDraft()}>
                     <Plus className="size-4" />
@@ -1887,13 +1891,17 @@ function NewAssignment() {
                           <DropdownMenuItem onClick={() => switchDraft(d.id)} className="flex-1 min-w-0">
                         <span className="truncate">{d.title}</span>
                           </DropdownMenuItem>
-                          <button
-                            className="flex items-center justify-center size-6 rounded-sm opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all shrink-0 mr-1"
-                            onClick={(e) => { e.stopPropagation(); deleteDraft(d.id) }}
-                            title="Delete draft"
-                          >
-                            <Trash2 className="size-3" />
-                          </button>
+                          <DropdownMenuSub>
+                            <DropdownMenuSubTrigger className="flex items-center justify-center size-6 rounded-sm shrink-0 mr-1 data-popup-open:bg-muted">
+                              <Ellipsis className="size-3.5" />
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent>
+                              <DropdownMenuItem variant="destructive" onClick={() => deleteDraft(d.id)}>
+                                <Trash2 className="size-4" />
+                                Delete
+                              </DropdownMenuItem>
+                            </DropdownMenuSubContent>
+                          </DropdownMenuSub>
                         </div>
                       ))}
                       {recentDrafts.length > 0 && <DropdownMenuSeparator />}
