@@ -198,13 +198,18 @@ function renderBarChart(data: any): string {
   return lines.join("\n")
 }
 
-function renderBarChartBlock(data: any): string {
+function renderBarChartBlock(data: any, opts?: PdfOptions): string {
   const { caption, alignment } = data
   if (!data.labels?.length || !data.datasets?.length) return ""
 
   let result: string
   if (caption) {
-    result = `#figure(\n  ${renderBarChart(data).replace(/\n/g, "\n  ")},\n  caption: [${escapeTypst(caption)}],\n  supplement: [Figure],\n)`
+    if (opts?.figureLabels !== false) {
+      const prefix = opts?.figureLabelPrefix || "Figure"
+      result = `#figure(\n  ${renderBarChart(data).replace(/\n/g, "\n  ")},\n  caption: [${escapeTypst(caption)}],\n  supplement: [${escapeTypst(prefix)}],\n)`
+    } else {
+      result = `#figure(\n  ${renderBarChart(data).replace(/\n/g, "\n  ")},\n  caption: [${escapeTypst(caption)}],\n  supplement: none,\n  numbering: none,\n)`
+    }
   } else {
     result = `#figure(\n  ${renderBarChart(data).replace(/\n/g, "\n  ")},\n  caption: none,\n  numbering: none,\n)`
   }
@@ -223,16 +228,16 @@ function renderGroup(data: any, opts?: PdfOptions): string {
 const renderers: TypstRendererMap = {
   cover: (data, _opts) => renderCover(data, data.variant),
   section: (data, _opts) => renderSection({ ...data, content: renderMarkdown(data.content || "") }, data.variant),
-  code: (data, _opts) => renderCode(data, data.variant),
+  code: (data, opts) => renderCode(data, data.variant, opts),
   image: (data, opts) => renderImage(data, opts),
   problem: (data, _opts) => renderProblem(data, data.variant),
-  table: (data, _opts) => renderTable(data, data.variant),
+  table: (data, opts) => renderTable(data, data.variant, opts),
   toc: (data) => renderToc(data),
   appendix: (data) => renderAppendix(data),
   hr: (data, _opts) => renderHr(data.variant),
   pagebreak: () => renderPageBreak(),
   math: (data, opts) => renderMath(data, opts),
-  barchart: (data) => renderBarChartBlock(data),
+  barchart: (data, opts) => renderBarChartBlock(data, opts),
   callout: (data) => renderCallout(data),
   blockquote: (data) => renderBlockquote(data),
   group: (data, opts) => renderGroup(data, opts),
