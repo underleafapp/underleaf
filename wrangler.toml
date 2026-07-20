@@ -13,3 +13,7 @@ binding = "DB"
 database_name = "underleaf"
 database_id = "3284dfd7-df9b-41a0-be86-575e869be69c"
 preview_database_id = "3a31143f-7fa5-4d53-9b2b-1dfe30a67608"
+
+[[r2_buckets]]
+binding = "RELEASES_BUCKET"
+bucket_name = "underleaf-releases"
