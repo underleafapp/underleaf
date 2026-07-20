@@ -130,7 +130,7 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
     },
     editorProps: {
       attributes: {
-        class: "prose prose-sm dark:prose-invert max-w-none focus:outline-none min-h-[200px] px-3 py-2",
+        class: "prose prose-sm dark:prose-invert max-w-none focus:outline-none min-h-[200px] px-3 py-2 cursor-text caret-foreground",
       },
       handlePaste: (view, event) => {
         const text = event.clipboardData?.getData("text/plain")
@@ -168,9 +168,21 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
   }, [value, editor])
 
   return (
-    <div className="border border-input rounded-md overflow-hidden dark:bg-muted/20" style={{ minHeight }}>
+    <div
+      className="border border-input rounded-md overflow-hidden dark:bg-muted/20 cursor-text flex flex-col"
+      style={{ minHeight }}
+      onClick={(e) => {
+        // Focus editor when clicking container if target is not already inside ProseMirror or MenuBar
+        if (editor && !editor.isFocused) {
+          const target = e.target as HTMLElement
+          if (!target.closest("button") && !target.closest(".ProseMirror")) {
+            editor.commands.focus("end")
+          }
+        }
+      }}
+    >
       <MenuBar editor={editor} />
-      <EditorContent editor={editor} className="[&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[200px]" />
+      <EditorContent editor={editor} className="flex-1 [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[200px] [&_.ProseMirror]:h-full [&_.ProseMirror]:cursor-text [&_.ProseMirror]:caret-foreground" />
     </div>
   )
 }

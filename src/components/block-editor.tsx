@@ -33,6 +33,7 @@ import { validateImageFile, validateChartData } from "@/lib/validation"
 import type { Block, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, CalloutBlockData, BlockquoteBlockData, GroupBlockData, BlockType, Alignment, HeadingLevel } from "@/types/block"
 import { getRunner } from "@/lib/code-runners"
 import { isTauri as checkIsTauri } from "@/lib/is-tauri"
+import { getApiUrl } from "@/lib/api-url"
 import { getDefaultBlockName, getDefaultData } from "@/types/block"
 import { Document as PdfDocument, Page as PdfPage } from "react-pdf"
 import "react-pdf/dist/Page/AnnotationLayer.css"
@@ -442,7 +443,7 @@ function InlineAiActions({ text, onResult }: { text: string; onResult: (newText:
     if (!text.trim()) return
     setLoading(action)
     try {
-      const res = await fetch("/api/inline-ai", {
+      const res = await fetch(getApiUrl("/api/inline-ai"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text, action }),

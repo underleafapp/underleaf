@@ -585,6 +585,8 @@ fn setup_menu(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let block_types = MenuItemBuilder::with_id("block-types", "Block Types Guide").build(app)?;
     let shortcuts = MenuItemBuilder::with_id("keyboard-shortcuts", "Keyboard Shortcuts")
         .build(app)?;
+    let check_updates =
+        MenuItemBuilder::with_id("check-for-updates", "Check for Updates…").build(app)?;
     let about_item = MenuItemBuilder::with_id("about", "About Underleaf").build(app)?;
 
     let help_menu = SubmenuBuilder::new(app, "Help")
@@ -593,6 +595,8 @@ fn setup_menu(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .item(&getting_started)
         .item(&block_types)
         .item(&shortcuts)
+        .separator()
+        .item(&check_updates)
         .separator()
         .item(&about_item)
         .build()?;
@@ -627,7 +631,7 @@ fn handle_menu_events(app: &tauri::App) {
             | "theme-light" | "theme-dark" | "theme-system"
             | "page-numbers" | "header" | "footer" | "syntax-highlighting"
             | "help-center" | "getting-started" | "block-types"
-            | "keyboard-shortcuts" | "about" => {
+            | "keyboard-shortcuts" | "check-for-updates" | "about" => {
                 let _ = window.emit("menu-action", id);
             }
             id if id.starts_with("insert-") => {

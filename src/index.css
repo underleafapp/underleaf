@@ -212,3 +212,21 @@
 .dark .typeset pre code {
   color: var(--foreground) !important;
 }
+
+/* TipTap / ProseMirror editor caret and cursor visibility fixes for macOS WebKit */
+.ProseMirror {
+  caret-color: var(--color-foreground, currentColor) !important;
+}
+
+.ProseMirror:focus {
+  outline: none !important;
+  caret-color: var(--color-foreground, currentColor) !important;
+}
+
+.ProseMirror p.is-editor-empty:first-child::before {
+  color: var(--color-muted-foreground);
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}

@@ -1,6 +1,7 @@
 import { streamText } from "ai"
 import { createOpenAI } from "@ai-sdk/openai"
 import { isRateLimited } from "./utils/rate-limit"
+import { getCorsHeaders } from "./utils/cors"
 
 interface Env {
   GROQ_API_KEY: string
@@ -38,9 +39,14 @@ Keep responses concise and practical. If you don't know something, say so honest
 
 export const onRequest: PagesFunction<Env> = async (context) => {
   const { request, env } = context
+  const cors = getCorsHeaders(request.headers.get("Origin"))
+
+  if (request.method === "OPTIONS") {
+    return new Response(null, { headers: cors })
+  }
 
   if (request.method !== "POST") {
-    return new Response("Method not allowed", { status: 405 })
+    return new Response("Method not allowed", { status: 405, headers: cors })
   }
 
   const userPlan = "anonymous"
@@ -50,7 +56,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   if (limited) {
     return new Response(JSON.stringify({ error: "Rate limit exceeded", retryAfter }), {
       status: 429,
-      headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60) },
+      headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60), ...cors },
     })
   }
 
@@ -58,7 +64,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     const { messages: rawMessages, topic } = (await request.json()) as { messages: Message[]; topic?: string }
 
     if (!rawMessages || !Array.isArray(rawMessages) || rawMessages.length === 0) {
-      return new Response("Messages are required", { status: 400 })
+      return new Response("Messages are required", { status: 400, headers: cors })
     }
 
     const messages = rawMessages.slice(-10)
@@ -99,12 +105,13 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache",
         Connection: "keep-alive",
+        ...cors,
       },
     })
   } catch (err: any) {
     return new Response(JSON.stringify({ error: err.message || "Internal server error" }), {
       status: 500,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...cors },
     })
   }
 }

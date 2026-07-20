@@ -1073,17 +1073,7 @@ Important Context:
       const timeoutId = setTimeout(() => timeoutController.abort(), 120000)
 
       try {
-        let currentMessages = session.messages.map((msg: any) => {
-          if (msg.role === "assistant" && Array.isArray(msg.content)) {
-            return {
-              ...msg,
-              content: msg.content.filter((part: any) =>
-                part.type !== "tool-call" && part.type !== "functionCall"
-              )
-            }
-          }
-          return msg
-        }).filter((msg: any) => msg.role !== "tool")
+        let currentMessages = [...session.messages]
 
         let loopStep = 0;
         const MAX_STEPS = 25;
