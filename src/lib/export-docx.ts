@@ -684,6 +684,55 @@ function renderBarChartBlock(data: any): Paragraph[] {
   return paragraphs
 }
 
+function renderCalloutBlock(data: any): Paragraph[] {
+  const variant: string = data.variant || "info"
+  const colors: Record<string, string> = {
+    info: "3B82F6",
+    warning: "F59E0B",
+    tip: "10B981",
+    danger: "EF4444",
+    note: "6B7280",
+  }
+  const hexColor = colors[variant] || "3B82F6"
+  const md = data.content || ""
+  const tokens = marked.lexer(md)
+  const items: Paragraph[] = []
+  for (const token of tokens) {
+    if (token.type === "space") continue
+    if (token.type === "paragraph") {
+      const runs = renderInlineTokens((token as any).tokens || [])
+      items.push(new Paragraph({
+        children: runs,
+        spacing: { before: 40, after: 40 },
+        shading: { type: ShadingType.CLEAR, fill: `${hexColor}15`, color: "auto" },
+        indent: { left: convertInchesToTwip(0.25) },
+        border: { left: { style: BorderStyle.SINGLE, size: 12, color: hexColor, space: 4 } },
+      }))
+    } else {
+      const rendered = renderBlockToken(token)
+      for (const p of rendered) {
+        ;(p as any).options = {
+          ...(p as any).options,
+          shading: { type: ShadingType.CLEAR, fill: `${hexColor}15`, color: "auto" },
+          indent: { left: convertInchesToTwip(0.25) },
+          border: { left: { style: BorderStyle.SINGLE, size: 12, color: hexColor, space: 4 } },
+        }
+        items.push(p)
+      }
+    }
+  }
+  if (items.length === 0) {
+    items.push(new Paragraph({
+      children: [new TextRun({ text: md, font: BODY_FONT, size: BODY_SIZE })],
+      spacing: { before: 60, after: 60 },
+      shading: { type: ShadingType.CLEAR, fill: `${hexColor}15`, color: "auto" },
+      indent: { left: convertInchesToTwip(0.25) },
+      border: { left: { style: BorderStyle.SINGLE, size: 12, color: hexColor, space: 4 } },
+    }))
+  }
+  return items
+}
+
 function renderGroupBlock(data: any, imageMap: Map<string, ArrayBuffer>, labels?: Partial<PdfOptions>): (Paragraph | Table)[] {
   const items: (Paragraph | Table)[] = []
   if (data.title) {
@@ -741,6 +790,7 @@ const docxRenderers: DocxRendererMap = {
   pagebreak: () => [new Paragraph({ children: [new PageBreak()] })],
   math: (data, _imageMap, labels) => renderMathBlock(data, labels),
   barchart: (data) => renderBarChartBlock(data),
+  callout: (data) => renderCalloutBlock(data),
   group: (data, _imageMap, labels) => renderGroupBlock(data, _imageMap as Map<string, ArrayBuffer>, labels),
 }
 
