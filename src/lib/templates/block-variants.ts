@@ -104,32 +104,22 @@ export function renderProblem(
   }
 }
 
-function hexToRgb(hex: string): { r: number; g: number; b: number } {
-  const h = hex.replace("#", "")
-  return {
-    r: Number.parseInt(h.substring(0, 2), 16),
-    g: Number.parseInt(h.substring(2, 4), 16),
-    b: Number.parseInt(h.substring(4, 6), 16),
-  }
-}
-
-const CALLOUT_COLORS: Record<CalloutVariant, string> = {
-  info: "3B82F6",
-  warning: "F59E0B",
-  tip: "10B981",
-  danger: "EF4444",
-  note: "6B7280",
+const CALLOUT_COLORS: Record<CalloutVariant, { border: string; fill: string }> = {
+  info: { border: "3B82F6", fill: "DBEAFE" },
+  warning: { border: "F59E0B", fill: "FEF3C7" },
+  tip: { border: "10B981", fill: "D1FAE5" },
+  danger: { border: "EF4444", fill: "FEE2E2" },
+  note: { border: "6B7280", fill: "F3F4F6" },
 }
 
 export function renderCallout(
   data: { content: string; variant?: CalloutVariant },
 ): string {
-  const hex = CALLOUT_COLORS[data.variant ?? "info"]
-  const { r, g, b } = hexToRgb(hex)
+  const c = CALLOUT_COLORS[data.variant ?? "info"]
   const content = renderMarkdown(data.content || "")
   return `#block(
-  fill: rgba(${r}, ${g}, ${b}, 10%),
-  stroke: 0.5pt + rgb("${hex}"),
+  fill: rgb("#${c.fill}"),
+  stroke: 0.5pt + rgb("#${c.border}"),
   inset: 10pt,
   radius: 4pt,
   width: 100%,
