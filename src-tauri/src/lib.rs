@@ -1,7 +1,13 @@
 use base64::Engine;
+use portable_pty::{ChildKiller, CommandBuilder, PtySize};
 use serde::{Deserialize, Serialize};
 use std::fs;
-use tauri::{Emitter, Manager};
+use std::io::{Read, Write};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+// ── Data types ──────────────────────────────────────────────
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct RecentFile {
@@ -9,6 +15,255 @@ pub struct RecentFile {
     pub title: String,
     pub timestamp: u64,
 }
+
+#[derive(Serialize)]
+struct RunCodeBlockResult {
+    file_path: String,
+    command: String,
+}
+
+struct TerminalSession {
+    writer: Box<dyn Write + Send>,
+    killer: Option<Box<dyn ChildKiller + Send>>,
+}
+
+pub struct AppState {
+    terminal: Mutex<Option<TerminalSession>>,
+}
+
+// ── Language runner helpers ─────────────────────────────────
+
+/// Returns (extension, run_command_template, optional_compile_command_template).
+/// Templates use {file} (full path), {name} (stem), {args} (user arguments).
+fn get_runner_info(language: &str) -> Option<(&'static str, &'static str, Option<&'static str>)> {
+    match language {
+        "python" => Some((".py", "python3 {file} {args}", None)),
+        "javascript" => Some((".js", "node {file} {args}", None)),
+        "typescript" => Some((".ts", "npx tsx {file} {args}", None)),
+        "java" => Some((".java", "./{name} {args}", Some("javac {file}"))),
+        "cpp" => Some((".cpp", "./{name} {args}", Some("g++ -o {name} {file}"))),
+        "c" => Some((".c", "./{name} {args}", Some("gcc -o {name} {file}"))),
+        "go" => Some((".go", "go run {file} {args}", None)),
+        "rust" => Some((".rs", "./{name} {args}", Some("rustc -o {name} {file}"))),
+        "bash" => Some((".sh", "bash {file} {args}", None)),
+        "csharp" => Some((".csx", "dotnet script {file} {args}", None)),
+        "sql" => Some((".sql", "sqlite3 {file} {args}", None)),
+        "html" => Some((".html", "open {file}", None)),
+        _ => None,
+    }
+}
+
+fn code_blocks_dir(app: &AppHandle) -> PathBuf {
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| PathBuf::from("."));
+    let dir = data_dir.join("code-blocks");
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+
+fn format_template(tmpl: &str, file: &str, name: &str, args: &str) -> String {
+    tmpl.replace("{file}", file)
+        .replace("{name}", name)
+        .replace("{args}", args.trim())
+}
+
+// ── Internal PTY helpers (work on raw Mutex, not State) ─────
+
+fn pty_start(app: &AppHandle, term: &Mutex<Option<TerminalSession>>) -> Result<(), String> {
+    // Kill existing session
+    pty_stop(term);
+
+    let pty_system = portable_pty::native_pty_system();
+    let size = PtySize {
+        rows: 24,
+        cols: 80,
+        pixel_width: 0,
+        pixel_height: 0,
+    };
+    let pair = pty_system
+        .openpty(size)
+        .map_err(|e| format!("Failed to create PTY: {}", e))?;
+
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
+    let cmd = CommandBuilder::new(&shell);
+    let child = pair
+        .slave
+        .spawn_command(cmd)
+        .map_err(|e| format!("Failed to spawn shell: {}", e))?;
+
+    let killer = child.clone_killer();
+    drop(child);
+
+    let reader = pair
+        .master
+        .try_clone_reader()
+        .map_err(|e| format!("Failed to get PTY reader: {}", e))?;
+    let writer = pair.master.take_writer()
+        .map_err(|e| format!("Failed to get PTY writer: {}", e))?;
+
+    // Reader thread: reads PTY output and emits to frontend
+    let emit_app = app.clone();
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 16384];
+        let mut rdr = reader;
+        loop {
+            match rdr.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => {
+                    let encoded =
+                        base64::engine::general_purpose::STANDARD.encode(&buf[..n]);
+                    let _ = emit_app.emit("pty-output", encoded);
+                }
+                Err(_) => break,
+            }
+        }
+        let _ = emit_app.emit("pty-close", ());
+    });
+
+    let mut guard = term.lock().map_err(|e| e.to_string())?;
+    *guard = Some(TerminalSession {
+        writer,
+        killer: Some(killer),
+    });
+
+    Ok(())
+}
+
+fn pty_stop(term: &Mutex<Option<TerminalSession>>) {
+    if let Ok(mut guard) = term.lock() {
+        if let Some(session) = guard.take() {
+            if let Some(mut killer) = session.killer {
+                let _ = killer.kill();
+            }
+        }
+    }
+}
+
+fn pty_write(term: &Mutex<Option<TerminalSession>>, data: &str) -> Result<(), String> {
+    let mut guard = term.lock().map_err(|e| e.to_string())?;
+    match &mut *guard {
+        Some(session) => session
+            .writer
+            .write_all(data.as_bytes())
+            .map_err(|e| format!("Terminal write error: {}", e)),
+        None => Err("Terminal is not running".into()),
+    }
+}
+
+// ── Terminal commands ───────────────────────────────────────
+
+#[tauri::command]
+fn start_terminal(app: AppHandle, state: State<AppState>) -> Result<(), String> {
+    pty_start(&app, &state.terminal)
+}
+
+#[tauri::command]
+fn write_terminal(state: State<AppState>, data: String) -> Result<(), String> {
+    pty_write(&state.terminal, &data)
+}
+
+#[tauri::command]
+fn resize_terminal(state: State<AppState>, _cols: u16, _rows: u16) -> Result<(), String> {
+    let term = state.terminal.lock().map_err(|e| e.to_string())?;
+    match &*term {
+        Some(_) => Ok(()),
+        None => Err("Terminal is not running".into()),
+    }
+}
+
+#[tauri::command]
+fn stop_terminal(state: State<AppState>) -> Result<(), String> {
+    pty_stop(&state.terminal);
+    Ok(())
+}
+
+// ── Code block execution ────────────────────────────────────
+
+#[tauri::command]
+fn run_code_block(
+    app: AppHandle,
+    state: State<AppState>,
+    block_id: String,
+    code: String,
+    language: String,
+    args: String,
+) -> Result<RunCodeBlockResult, String> {
+    let (ext, run_tmpl, compile_tmpl) = get_runner_info(&language)
+        .ok_or_else(|| format!("Unsupported language: {}", language))?;
+
+    // Write temp file
+    let dir = code_blocks_dir(&app);
+    let file_path = dir.join(format!("{}{}", block_id, ext));
+    fs::write(&file_path, &code)
+        .map_err(|e| format!("Failed to write code file: {}", e))?;
+
+    let file_str = file_path.to_string_lossy().to_string();
+    let name_str = file_path
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+
+    // Build command
+    let args_trimmed = args.trim();
+    let run_cmd = format_template(&run_tmpl, &file_str, &name_str, args_trimmed);
+
+    let full_cmd = match compile_tmpl {
+        Some(compile_tmpl) => {
+            let compile_cmd =
+                format_template(compile_tmpl, &file_str, &name_str, args_trimmed);
+            format!("{} && {}", compile_cmd, run_cmd)
+        }
+        None => run_cmd.clone(),
+    };
+
+    // Ensure terminal is running
+    {
+        let guard = state.terminal.lock().map_err(|e| e.to_string())?;
+        if guard.is_none() {
+            drop(guard);
+            pty_start(&app, &state.terminal)?;
+        }
+    }
+
+    // Send command to terminal followed by newline
+    {
+        let mut guard = state.terminal.lock().map_err(|e| e.to_string())?;
+        match &mut *guard {
+            Some(session) => {
+                let cmd_line = format!("{}\n", full_cmd);
+                session
+                    .writer
+                    .write_all(cmd_line.as_bytes())
+                    .map_err(|e| format!("Failed to write command to terminal: {}", e))?;
+            }
+            None => return Err("Terminal was closed unexpectedly".into()),
+        }
+    }
+
+    Ok(RunCodeBlockResult {
+        file_path: file_str,
+        command: full_cmd,
+    })
+}
+
+#[tauri::command]
+fn cleanup_code_block(app: AppHandle, block_id: String) -> Result<(), String> {
+    let dir = code_blocks_dir(&app);
+    // Try common extensions
+    let extensions = [
+        ".py", ".js", ".ts", ".java", ".cpp", ".c", ".go", ".rs", ".sh", ".csx", ".sql",
+        ".html",
+    ];
+    for ext in &extensions {
+        let path = dir.join(format!("{}{}", block_id, ext));
+        let _ = fs::remove_file(&path);
+    }
+    Ok(())
+}
+
+// ── Existing commands ───────────────────────────────────────
 
 #[tauri::command]
 fn open_file_dialog(app: tauri::AppHandle) -> Result<Option<String>, String> {
@@ -23,7 +278,10 @@ fn open_file_dialog(app: tauri::AppHandle) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
-fn save_file_dialog(app: tauri::AppHandle, default_name: String) -> Result<Option<String>, String> {
+fn save_file_dialog(
+    app: tauri::AppHandle,
+    default_name: String,
+) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
     let file = app
         .dialog()
@@ -73,12 +331,16 @@ fn get_documents_dir(app: tauri::AppHandle) -> Result<String, String> {
 
 #[tauri::command]
 fn list_directory(path: String) -> Result<Vec<String>, String> {
-    let entries = fs::read_dir(&path)
-        .map_err(|e| format!("Failed to read directory: {}", e))?;
+    let entries = fs::read_dir(&path).map_err(|e| format!("Failed to read directory: {}", e))?;
     let mut files = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|e| format!("Failed to read entry: {}", e))?;
-        if entry.path().extension().map(|e| e == "underleaf").unwrap_or(false) {
+        if entry
+            .path()
+            .extension()
+            .map(|e| e == "underleaf")
+            .unwrap_or(false)
+        {
             files.push(entry.path().to_string_lossy().to_string());
         }
     }
@@ -89,6 +351,8 @@ fn list_directory(path: String) -> Result<Vec<String>, String> {
 fn delete_file(path: String) -> Result<(), String> {
     fs::remove_file(&path).map_err(|e| format!("Failed to delete file: {}", e))
 }
+
+// ── Menu setup ──────────────────────────────────────────────
 
 fn setup_menu(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     use tauri::menu::*;
@@ -150,8 +414,10 @@ fn setup_menu(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .item(&system_theme)
         .build()?;
 
-    let toolbar_item = MenuItemBuilder::with_id("show-blocks-toolbar", "Show Blocks Toolbar").build(app)?;
-    let source_item = MenuItemBuilder::with_id("show-source-tab", "Show Source Tab").build(app)?;
+    let toolbar_item = MenuItemBuilder::with_id("show-blocks-toolbar", "Show Blocks Toolbar")
+        .build(app)?;
+    let source_item = MenuItemBuilder::with_id("show-source-tab", "Show Source Tab")
+        .build(app)?;
 
     let view_menu = SubmenuBuilder::new(app, "View")
         .item(&theme_menu)
@@ -163,7 +429,8 @@ fn setup_menu(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let page_numbers = MenuItemBuilder::with_id("page-numbers", "Page Numbers").build(app)?;
     let header_item = MenuItemBuilder::with_id("header", "Header").build(app)?;
     let footer_item = MenuItemBuilder::with_id("footer", "Footer").build(app)?;
-    let syntax_item = MenuItemBuilder::with_id("syntax-highlighting", "Syntax Highlighting").build(app)?;
+    let syntax_item = MenuItemBuilder::with_id("syntax-highlighting", "Syntax Highlighting")
+        .build(app)?;
 
     let doc_menu = SubmenuBuilder::new(app, "Document")
         .item(&page_numbers)
@@ -207,9 +474,11 @@ fn setup_menu(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let help_center = MenuItemBuilder::with_id("help-center", "Help Center")
         .accelerator("CmdOrCtrl+/")
         .build(app)?;
-    let getting_started = MenuItemBuilder::with_id("getting-started", "Getting Started").build(app)?;
+    let getting_started = MenuItemBuilder::with_id("getting-started", "Getting Started")
+        .build(app)?;
     let block_types = MenuItemBuilder::with_id("block-types", "Block Types Guide").build(app)?;
-    let shortcuts = MenuItemBuilder::with_id("keyboard-shortcuts", "Keyboard Shortcuts").build(app)?;
+    let shortcuts = MenuItemBuilder::with_id("keyboard-shortcuts", "Keyboard Shortcuts")
+        .build(app)?;
     let about_item = MenuItemBuilder::with_id("about", "About Underleaf").build(app)?;
 
     let help_menu = SubmenuBuilder::new(app, "Help")
@@ -251,13 +520,19 @@ fn handle_menu_events(app: &tauri::App) {
             | "show-blocks-toolbar" | "show-source-tab"
             | "theme-light" | "theme-dark" | "theme-system"
             | "page-numbers" | "header" | "footer" | "syntax-highlighting"
-            | "help-center" | "getting-started" | "block-types" | "keyboard-shortcuts" | "about"
-            => { let _ = window.emit("menu-action", id); }
-            id if id.starts_with("insert-") => { let _ = window.emit("menu-action", id); }
+            | "help-center" | "getting-started" | "block-types"
+            | "keyboard-shortcuts" | "about" => {
+                let _ = window.emit("menu-action", id);
+            }
+            id if id.starts_with("insert-") => {
+                let _ = window.emit("menu-action", id);
+            }
             _ => {}
         }
     });
 }
+
+// ── App entry ───────────────────────────────────────────────
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -266,6 +541,9 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_shell::init())
+        .manage(AppState {
+            terminal: Mutex::new(None),
+        })
         .setup(|app| {
             setup_menu(app)?;
             handle_menu_events(app);
@@ -281,6 +559,12 @@ pub fn run() {
             get_documents_dir,
             list_directory,
             delete_file,
+            start_terminal,
+            write_terminal,
+            resize_terminal,
+            stop_terminal,
+            run_code_block,
+            cleanup_code_block,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

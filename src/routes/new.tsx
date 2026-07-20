@@ -28,6 +28,7 @@ import { Input } from "@/components/ui/input"
 import { ColorPicker } from "@/components/ui/color-picker"
 import { EditorMenubar } from "@/components/editor-menubar"
 import { MacosToolbar } from "@/components/macos-toolbar"
+import { TerminalPanel, type TerminalPanelHandle } from "@/components/terminal-panel"
 
 import {
   Sheet,
@@ -225,6 +226,8 @@ function NewAssignment() {
   const [restoredVersionId, setRestoredVersionId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [compileKey, setCompileKey] = useState(0)
+  const [showTerminal, setShowTerminal] = useState(false)
+  const terminalRef = useRef<TerminalPanelHandle>(null)
   const lastPointerXRef = useRef(0)
   const lastPointerYRef = useRef(0)
 
@@ -865,7 +868,22 @@ function NewAssignment() {
     }
   }, [compilePdf, title, validateBlocksFn, pdfOptions])
 
+  const handleRunCodeBlock = useCallback(async (blockId: string, code: string, language: string, args: string) => {
+    if (!isTauriEnv()) return
+    try {
+      const { invoke } = await import("@tauri-apps/api/core")
+      await invoke("run_code_block", { blockId, code, language, args })
+      setShowTerminal(true)
+    } catch (err: any) {
+      toast.error(err?.toString() || "Failed to run code block")
+    }
+  }, [])
+
   const handleExportDocx = useCallback(async () => {
+    if (userPlan !== "premium") {
+      setShowUpgradeDialog("export")
+      return
+    }
     const check = validateBlocksFn()
     if (!check.valid) {
       const firstError = Object.values(check.errors)[0]
@@ -1137,6 +1155,7 @@ function NewAssignment() {
             onDuplicate={() => duplicateBlock(block.id)}
             onRename={renameBlock}
             onToggleDisabled={() => toggleBlockDisabled(block.id)}
+            onRunCodeBlock={isTauriEnv() ? (code, lang) => handleRunCodeBlock(block.id, code, lang, "") : undefined}
             isDragOver={block.id === dragOverGroupId}
             isExpanded={isExpanded}
             onToggleExpand={isGroup ? () => toggleExpand(block.id) : undefined}
@@ -1240,6 +1259,8 @@ function NewAssignment() {
           onCompile={handleCompile}
           onDownload={handleCompileAndDownload}
           onOpenVersionHistory={handleOpenVersionHistory}
+          terminalActive={showTerminal}
+          onToggleTerminal={() => setShowTerminal((v) => !v)}
           quickActions={[
             { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
           ]}
@@ -2155,7 +2176,7 @@ function NewAssignment() {
                     </Button>
                   </div>
                 )}
-                <BlockEditor block={selected} onUpdate={updateBlock} onNameChange={renameBlock} enforceMandatory={pdfOptions.enforceMandatory} syntaxHighlighting={pdfOptions.syntaxHighlighting} />
+                <BlockEditor block={selected} onUpdate={updateBlock} onNameChange={renameBlock} enforceMandatory={pdfOptions.enforceMandatory} syntaxHighlighting={pdfOptions.syntaxHighlighting} onRunCodeBlock={isTauriEnv() ? handleRunCodeBlock : undefined} />
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
@@ -2235,6 +2256,10 @@ function NewAssignment() {
 
       </div>
 
+      {isTauriEnv() && (
+        <TerminalPanel ref={terminalRef} visible={showTerminal} onClose={() => setShowTerminal(false)} />
+      )}
+
       <Dialog open={showUpgradeDialog !== null} onOpenChange={(open: boolean) => { if (!open) setShowUpgradeDialog(null) }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -2244,7 +2269,9 @@ function NewAssignment() {
                 ? "You've reached the block limit for your current plan. Upgrade to Premium for unlimited blocks."
                 : showUpgradeDialog === "drafts"
                   ? "You've reached the draft limit for your current plan. Upgrade to Premium for unlimited drafts."
-                  : "Upgrade to Premium for access to higher limits and better features."}
+                  : showUpgradeDialog === "export"
+                    ? "Export to Word is a Premium feature. Upgrade to unlock it."
+                    : "Upgrade to Premium for access to higher limits and better features."}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3 py-4">

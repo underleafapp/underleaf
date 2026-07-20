@@ -17,7 +17,7 @@ import "prismjs/components/prism-sql"
 import "prismjs/components/prism-json"
 import "prismjs/components/prism-yaml"
 import "prismjs/components/prism-markdown"
-import { Plus, X, AlertCircle, AlignLeft, AlignCenter, AlignRight, Sparkles, Loader2 } from "lucide-react"
+import { Plus, X, AlertCircle, AlignLeft, AlignCenter, AlignRight, Sparkles, Loader2, Play } from "lucide-react"
 import { icons, labels } from "@/components/sortable-block"
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
@@ -31,6 +31,8 @@ import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
 import type { Block, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, GroupBlockData, BlockType, Alignment, HeadingLevel } from "@/types/block"
+import { getRunner } from "@/lib/code-runners"
+import { isTauri as checkIsTauri } from "@/lib/is-tauri"
 import { getDefaultBlockName } from "@/types/block"
 import { Document as PdfDocument, Page as PdfPage } from "react-pdf"
 import "react-pdf/dist/Page/AnnotationLayer.css"
@@ -66,11 +68,12 @@ interface BlockEditorProps {
   onNameChange?: (id: string, name: string) => void
   enforceMandatory?: boolean
   syntaxHighlighting?: boolean
+  onRunCodeBlock?: (blockId: string, code: string, language: string, args: string) => void
 }
 
-export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory, syntaxHighlighting }: BlockEditorProps) {
+export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory, syntaxHighlighting, onRunCodeBlock }: BlockEditorProps) {
   return (
-    <BlockEditorInner block={block} onUpdate={onUpdate} onNameChange={onNameChange} enforceMandatory={enforceMandatory} syntaxHighlighting={syntaxHighlighting} />
+    <BlockEditorInner block={block} onUpdate={onUpdate} onNameChange={onNameChange} enforceMandatory={enforceMandatory} syntaxHighlighting={syntaxHighlighting} onRunCodeBlock={onRunCodeBlock} />
   )
 }
 
@@ -288,42 +291,86 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
   )
 }
 
-function CodeEditor({ block, onUpdate, syntaxHighlighting }: BlockEditorProps) {
+function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: BlockEditorProps) {
   const d = block.data as CodeBlockData
+  const [cliArgs, setCliArgs] = useState("")
+  const [running, setRunning] = useState(false)
   const highlight = useCallback((code: string) => {
     if (!syntaxHighlighting) return code
     const lang = Prism.languages[d.language] || Prism.languages.javascript
     return Prism.highlight(code, lang, d.language)
   }, [d.language, syntaxHighlighting])
 
+  const runner = getRunner(d.language || "python")
+  const isTauriEnv = checkIsTauri()
+  const canRun = isTauriEnv && runner !== null && d.code.trim().length > 0
+
+  const handleRun = useCallback(async () => {
+    if (!onRunCodeBlock || !d.code.trim()) return
+    setRunning(true)
+    try {
+      await onRunCodeBlock(block.id, d.code, d.language || "python", cliArgs)
+    } catch {}
+    setRunning(false)
+  }, [onRunCodeBlock, block.id, d.code, d.language, cliArgs])
+
   return (
     <FieldGroup>
       <Field>
         <FieldLabel>Language</FieldLabel>
         <FieldContent>
-          <Select value={d.language || "python"} onValueChange={(value) => onUpdate(block.id, { language: value ?? "python" })}>
-            <SelectTrigger className="w-36 h-8">
-              <SelectValue placeholder="Select language" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="python">Python</SelectItem>
-              <SelectItem value="javascript">JavaScript</SelectItem>
-              <SelectItem value="typescript">TypeScript</SelectItem>
-              <SelectItem value="java">Java</SelectItem>
-              <SelectItem value="cpp">C++</SelectItem>
-              <SelectItem value="c">C</SelectItem>
-              <SelectItem value="csharp">C#</SelectItem>
-              <SelectItem value="go">Go</SelectItem>
-              <SelectItem value="rust">Rust</SelectItem>
-              <SelectItem value="bash">Bash</SelectItem>
-              <SelectItem value="sql">SQL</SelectItem>
-              <SelectItem value="html">HTML</SelectItem>
-              <SelectItem value="css">CSS</SelectItem>
-              <SelectItem value="json">JSON</SelectItem>
-              <SelectItem value="yaml">YAML</SelectItem>
-              <SelectItem value="markdown">Markdown</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="flex items-center gap-2 flex-wrap">
+            <Select value={d.language || "python"} onValueChange={(value) => onUpdate(block.id, { language: value ?? "python" })}>
+              <SelectTrigger className="w-36 h-8">
+                <SelectValue placeholder="Select language" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="python">Python</SelectItem>
+                <SelectItem value="javascript">JavaScript</SelectItem>
+                <SelectItem value="typescript">TypeScript</SelectItem>
+                <SelectItem value="java">Java</SelectItem>
+                <SelectItem value="cpp">C++</SelectItem>
+                <SelectItem value="c">C</SelectItem>
+                <SelectItem value="csharp">C#</SelectItem>
+                <SelectItem value="go">Go</SelectItem>
+                <SelectItem value="rust">Rust</SelectItem>
+                <SelectItem value="bash">Bash</SelectItem>
+                <SelectItem value="sql">SQL</SelectItem>
+                <SelectItem value="html">HTML</SelectItem>
+                <SelectItem value="css">CSS</SelectItem>
+                <SelectItem value="json">JSON</SelectItem>
+                <SelectItem value="yaml">YAML</SelectItem>
+                <SelectItem value="markdown">Markdown</SelectItem>
+              </SelectContent>
+            </Select>
+            {canRun && (
+              <>
+                <Button
+                  variant={running ? "secondary" : "default"}
+                  size="xs"
+                  onClick={handleRun}
+                  disabled={running}
+                  className="gap-1 shrink-0"
+                >
+                  {running ? <Loader2 className="size-3 animate-spin" /> : <Play className="size-3" />}
+                  {running ? "Running" : "Run"}
+                </Button>
+                <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <span className="font-mono text-[11px] text-muted-foreground/60">{runner?.command || ""}</span>
+                  <Input
+                    value={cliArgs}
+                    onChange={(e) => setCliArgs(e.target.value)}
+                    placeholder="args"
+                    className="w-28 h-7 text-xs font-mono"
+                    onKeyDown={(e) => { if (e.key === "Enter") handleRun() }}
+                  />
+                </div>
+              </>
+            )}
+            {isTauriEnv && !runner && (
+              <span className="text-[11px] text-muted-foreground/60">Not executable</span>
+            )}
+          </div>
         </FieldContent>
       </Field>
       <Field>
