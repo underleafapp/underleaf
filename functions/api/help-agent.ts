@@ -2,6 +2,7 @@ import { streamText } from "ai"
 import { createOpenAI } from "@ai-sdk/openai"
 import { isRateLimited } from "./utils/rate-limit"
 import { getCorsHeaders } from "./utils/cors"
+import type { Logger } from "./utils/logger"
 
 interface Env {
   GROQ_API_KEY: string
@@ -38,6 +39,7 @@ Your role is to answer questions about how to use the app. Be concise and helpfu
 Keep responses concise and practical. If you don't know something, say so honestly.`
 
 export const onRequest: PagesFunction<Env> = async (context) => {
+  const logger = context.data.logger as Logger
   const { request, env } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 

@@ -5,6 +5,7 @@ import { getSessionUser } from "./utils/auth"
 import { createOpenAI } from "@ai-sdk/openai"
 import { createGoogleGenerativeAI } from "@ai-sdk/google"
 import { z } from "zod"
+import type { Logger } from "./utils/logger"
 
 interface Env {
   AGENT_SESSIONS: KVNamespace
@@ -175,6 +176,7 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
+  const logger = context.data.logger as Logger
   const { request, env } = context
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
@@ -215,9 +217,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    console.log("--> REQUEST POST. Key lengths:", {
-      GEMINI: env.GEMINI_API_KEY?.length,
-      GROQ: env.GROQ_API_KEY?.length
+    logger.info("Agent request", {
+      geminiKeyLength: env.GEMINI_API_KEY?.length,
+      groqKeyLength: env.GROQ_API_KEY?.length,
     })
     const body = (await request.json()) as {
       sessionId?: string
@@ -323,8 +325,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const userKeys = { groqApiKey: body.groqApiKey, geminiApiKey: body.geminiApiKey }
 
     context.waitUntil(
-      runAgentLoop(env, session, userId, send, writer, userKeys, userPlan).catch(async (err: Error) => {
-        console.error("API RUNAGENTLOOP OUTER ERROR:", err.stack || err.message || err)
+      runAgentLoop(env, session, userId, send, writer, userKeys, userPlan, logger).catch(async (err: Error) => {
+        logger.error("runAgentLoop outer error", { error: err.stack || err.message || String(err) })
         try {
           let errMsg = err.message
           let retryAfter: number | null = 30
@@ -351,7 +353,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       },
     })
   } catch (err: unknown) {
-    console.error("Agent API error:", err)
+    logger.error("Agent API error", { error: err instanceof Error ? err.message : String(err) })
     return new Response(JSON.stringify({ error: "Invalid request" }), {
       status: 400,
       headers: { "Content-Type": "application/json", ...corsHeaders },
@@ -796,6 +798,7 @@ function createTools(
   session: Session,
   send: (data: unknown) => Promise<void>,
   writer: WritableStreamDefaultWriter,
+  logger: Logger,
 ) {
   return {
     setBlocks: tool({
@@ -810,7 +813,7 @@ function createTools(
           await send({ type: "state_update", ...result })
           return result
         } catch (e: any) {
-          console.error("--> ERROR in setBlocks tool execute:", e.message || e, "Raw args:", JSON.stringify(rawArgs))
+          logger.error("setBlocks tool error", { error: e.message || String(e), rawArgs: JSON.stringify(rawArgs) })
           throw e
         }
       },
@@ -830,7 +833,7 @@ function createTools(
           await send({ type: "state_update", ...result })
           return result
         } catch (e: any) {
-          console.error("--> ERROR in addBlock tool execute:", e.message || e, "Raw args:", JSON.stringify(rawArgs))
+          logger.error("addBlock tool error", { error: e.message || String(e), rawArgs: JSON.stringify(rawArgs) })
           throw e
         }
       },
@@ -850,7 +853,7 @@ function createTools(
           await send({ type: "state_update", ...result })
           return result
         } catch (e: any) {
-          console.error("--> ERROR in updateBlock tool execute:", e.message || e, "Raw args:", JSON.stringify(rawArgs))
+          logger.error("updateBlock tool error", { error: e.message || String(e), rawArgs: JSON.stringify(rawArgs) })
           throw e
         }
       },
@@ -871,7 +874,7 @@ function createTools(
           await send({ type: "state_update", ...result })
           return result
         } catch (e: any) {
-          console.error("--> ERROR in removeBlock tool execute:", e.message || e, "Raw args:", JSON.stringify(rawArgs))
+          logger.error("removeBlock tool error", { error: e.message || String(e), rawArgs: JSON.stringify(rawArgs) })
           throw e
         }
       },
@@ -981,7 +984,7 @@ function createTools(
       inputSchema: jsonSchema(completeJsonSchema),
       execute: async (rawArgs) => {
         const message = rawArgs?.message ?? "Assignment completed!"
-        console.log("--> Agent self-validation:", rawArgs?.validation)
+        logger.info("Agent self-validation", { validation: rawArgs?.validation })
         session.status = "complete"
         await send({
           type: "complete",
@@ -1003,10 +1006,11 @@ async function runAgentLoop(
   userId: string,
   send: (data: unknown) => Promise<void>,
   writer: WritableStreamDefaultWriter,
-  userKeys?: { groqApiKey?: string; geminiApiKey?: string },
-  userPlan: string = "anonymous",
+  userKeys: { groqApiKey?: string; geminiApiKey?: string } | undefined,
+  userPlan: string,
+  logger: Logger,
 ): Promise<void> {
-  console.log("--> ENTERED runAgentLoop. Session ID:", session.id)
+  logger.info("runAgentLoop started", { sessionId: session.id })
   const initialBlocks = JSON.stringify(session.blocks)
   const initialTitle = session.title
   const initialPdfOptions = JSON.stringify(session.pdfOptions)
@@ -1046,7 +1050,7 @@ async function runAgentLoop(
         })
       }
 
-      console.log("--> Calling getModel with useGeminiFallback =", useGeminiFallback, "userPlan =", userPlan)
+      logger.info("Calling getModel", { useGeminiFallback, userPlan })
       const model = getModel(env, useGeminiFallback, userKeys, userPlan)
 
       const dynamicSystemPrompt = `${SYSTEM_PROMPT}
@@ -1067,7 +1071,7 @@ Important Context:
 - UNIQUE CONTENT: Every single block you create or edit must contain unique and distinct content. Do NOT reuse, repeat, or copy-paste the same paragraphs or sentences across different blocks or sections. Each section must be written specifically and uniquely for its heading.
 `
 
-      const tools = createTools(session, send, writer)
+      const tools = createTools(session, send, writer, logger)
 
       const timeoutController = new AbortController()
       const timeoutId = setTimeout(() => timeoutController.abort(), 120000)
@@ -1080,7 +1084,7 @@ Important Context:
 
         while (loopStep < MAX_STEPS && session.status !== "waiting" && session.status !== "complete") {
           loopStep++;
-          console.log(`--> Starting loop step ${loopStep}...`)
+          logger.info(`Agent loop step ${loopStep}`)
           const result = streamText({
             model,
             system: dynamicSystemPrompt,
@@ -1106,13 +1110,12 @@ Important Context:
             if (chunk.type === "tool-error") {
               const toolName = (chunk as any).toolName || "unknown tool"
               const errMsg = (chunk as any).error?.message || "empty arguments"
-              console.error("--> Tool error in:", toolName, errMsg)
+              logger.error("Agent tool error", { toolName, error: errMsg })
             }
           }
 
-          console.log("--> Awaiting result.response for step", loopStep, "...")
           const response = await result.response
-          console.log(`--> result.response resolved! step ${loopStep} Messages:`, response.messages.length)
+          logger.info("Agent step response", { step: loopStep, messageCount: response.messages.length })
           const newMessages = response.messages
           for (const msg of newMessages) {
             session.messages.push(msg)
@@ -1120,18 +1123,17 @@ Important Context:
           }
 
           if (!madeToolCall) {
-            console.log("--> No tool calls made this step, breaking manual agent loop.")
+            logger.info("No tool calls this step, breaking agent loop")
             break;
           }
 
           // Periodic save after each successful step to avoid losing progress
           if (loopStep % 3 === 0) {
             session.updatedAt = Date.now()
-            await saveSession(env.AGENT_SESSIONS, `${userId}::${session.id}`, session).catch(() => {})
+            await saveSession(env.AGENT_SESSIONS, `${userId}::${session.id}`, session, logger).catch(() => {})
           }
         }
       } finally {
-        console.log("--> Clearing timeout...")
         clearTimeout(timeoutId)
       }
 
@@ -1149,7 +1151,7 @@ Important Context:
       }
 
       session.updatedAt = Date.now()
-      await saveSession(env.AGENT_SESSIONS, `${userId}::${session.id}`, session)
+      await saveSession(env.AGENT_SESSIONS, `${userId}::${session.id}`, session, logger)
       await pruneSessions(env.AGENT_SESSIONS, userId, userPlan)
 
       if (!writer.locked) {
@@ -1158,7 +1160,7 @@ Important Context:
 
       success = true
     } catch (err: any) {
-      console.error("API RUNAGENTLOOP INNER ERROR ATTEMPT:", attempt, err.stack || err.message || err)
+      logger.error("runAgentLoop inner error", { attempt, error: err.stack || err.message || String(err) })
       if (err.message === "Stream closed") {
         return; // If stream was intentionally closed, just exit
       }
@@ -1172,7 +1174,7 @@ Important Context:
       }
 
       if (err.message !== "NO_CHANGES_MADE" && err.message !== "DID_NOT_CALL_COMPLETE" && !useGeminiFallback && effectiveGeminiKey) {
-        console.log("--> GROQ FAILED. RETRYING WITH GEMINI FALLBACK...")
+        logger.info("Groq failed, retrying with Gemini fallback")
         useGeminiFallback = true
         attempt = 0 // Reset attempt counter for Gemini
         continue // Retry immediately inside the loop
@@ -1185,7 +1187,7 @@ Important Context:
         if (err.message === "NO_CHANGES_MADE" || err.message === "DID_NOT_CALL_COMPLETE") {
           session.status = "waiting"
           session.updatedAt = Date.now()
-          await saveSession(env.AGENT_SESSIONS, `${userId}::${session.id}`, session)
+          await saveSession(env.AGENT_SESSIONS, `${userId}::${session.id}`, session, logger)
           await pruneSessions(env.AGENT_SESSIONS, userId, userPlan)
           if (!writer.locked) {
             await writer.close().catch(() => {});
@@ -1200,7 +1202,7 @@ Important Context:
         }
         throw err // Ultimately fail
       } else {
-        console.log("--> Retrying attempt", attempt, "Reason:", err.message)
+        logger.info("Retrying agent loop", { attempt, reason: err.message })
       }
     }
   }
@@ -1216,12 +1218,13 @@ async function saveSession(
   kv: KVNamespace,
   key: string,
   session: Session,
+  logger: Logger,
 ): Promise<void> {
   const json = JSON.stringify(session)
   const size = new TextEncoder().encode(json).length
 
   if (size > KV_SIZE_WARN_THRESHOLD) {
-    console.warn(`--> Session ${session.id} size ${size} bytes approaching KV limit`)
+    logger.warn("Session size approaching KV limit", { sessionId: session.id, sizeBytes: size })
   }
 
   if (size > 900 * 1024) {
@@ -1231,13 +1234,13 @@ async function saveSession(
       role: "user",
       content: `SYSTEM: The oldest ${toRemove} messages were trimmed because the conversation exceeded storage limits. Earlier context may be lost.`
     })
-    console.warn(`--> Trimmed ${toRemove} oldest messages from session ${session.id} to reduce KV size`)
+    logger.warn("Trimmed old messages to reduce KV size", { sessionId: session.id, removed: toRemove })
   }
 
   try {
     await kv.put(key, json, { metadata: { updatedAt: session.updatedAt } })
   } catch (err) {
-    console.error(`--> Failed to save session ${session.id} to KV:`, err)
+    logger.error("Failed to save session to KV", { sessionId: session.id, error: err instanceof Error ? err.message : String(err) })
   }
 }
 

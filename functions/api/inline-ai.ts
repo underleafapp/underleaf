@@ -2,6 +2,7 @@ import { generateText } from "ai"
 import { createOpenAI } from "@ai-sdk/openai"
 import { isRateLimited } from "./utils/rate-limit"
 import { getCorsHeaders } from "./utils/cors"
+import type { Logger } from "./utils/logger"
 
 interface Env {
   AGENT_SESSIONS: KVNamespace
@@ -17,6 +18,7 @@ const SYSTEM_PROMPTS: Record<string, string> = {
 }
 
 export const onRequest: PagesFunction<Env> = async (context) => {
+  const logger = context.data.logger as Logger
   const cors = getCorsHeaders(context.request.headers.get("Origin"))
 
   if (context.request.method === "OPTIONS") {
@@ -75,7 +77,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       headers: { "Content-Type": "application/json", ...cors },
     })
   } catch (err: any) {
-    console.error("Inline AI error:", err)
+    logger.error("Inline AI request failed", { error: err instanceof Error ? err.message : String(err) })
     return new Response(JSON.stringify({ error: "AI request failed" }), {
       status: 500,
       headers: { "Content-Type": "application/json", ...cors },
