@@ -19,7 +19,7 @@ export const guides = [
   {
     slug: "block-types",
     title: "Block Types Guide",
-    description: "Comprehensive reference for all 14 block types",
+    description: "Comprehensive reference for all 15 block types",
   },
   {
     slug: "keyboard-shortcuts",
@@ -76,7 +76,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             "Quick-add: buttons shown in empty states when no blocks exist",
             "Image drag-drop: drag image files from your computer onto the block list",
           ]},
-          { type: "badges", items: ["14 block types", "Cover, Section, Code, Image, Math, Table, Chart, Problem, TOC, Appendix, Divider, Page Break, Group"] },
+          { type: "badges", items: ["15 block types", "Cover, Section, Code, Image, Math, Table, Chart, Problem, TOC, Appendix, Divider, Page Break, Callout, Block Quote, Group"] },
         ],
       },
       {
@@ -177,9 +177,9 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Section",
         content: [
-          { type: "badges", items: ["Plain", "Decorative", "Numbered"] },
+          { type: "badges", items: ["Plain", "Decorative"] },
           { type: "ul", items: [
-            "Variants: Plain (standard Typst heading), Decorative (indigo vertical bar accent), Numbered (auto-numbered)",
+            "Variants: Plain (standard Typst heading), Decorative (indigo vertical bar accent)",
             "Heading level: H1 through H6",
             "Alignment: left, center, or right",
           ]},
@@ -272,6 +272,32 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             "Drag blocks into an expanded group to add them",
             "Groups can be nested for deeper organization",
           ]},
+        ],
+      },
+      {
+        heading: "Callout",
+        content: [
+          { type: "badges", items: ["Info", "Warning", "Tip", "Danger", "Note"] },
+          { type: "p", text: "A highlighted callout box for important information, warnings, tips, or notes. Content is written in Markdown." },
+          { type: "ul", items: [
+            "Info: blue accent (default) — general information",
+            "Warning: amber accent — cautions and warnings",
+            "Tip: green accent — helpful tips and suggestions",
+            "Danger: red accent — critical warnings",
+            "Note: gray accent — neutral notes",
+          ]},
+        ],
+      },
+      {
+        heading: "Block Quote",
+        content: [
+          { type: "badges", items: ["Bordered", "Minimal"] },
+          { type: "p", text: "A styled block quotation with optional citation. Fields: quote (Markdown), citation (optional plain text)." },
+          { type: "ul", items: [
+            "Bordered: left stroke border with muted background — default style",
+            "Minimal: soft background without border",
+          ]},
+          { type: "p", text: "The citation appears as an right-aligned attribution below the quote when provided." },
         ],
       },
     ],
