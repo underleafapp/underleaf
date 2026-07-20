@@ -3,6 +3,22 @@ const SESSION_TTL_MS = SESSION_TTL_DAYS * 24 * 60 * 60 * 1000
 const SESSION_COOKIE = "__session"
 const SESSION_REFRESH_THRESHOLD_MS = 24 * 60 * 60 * 1000
 const MAX_ACTIVE_SESSIONS_PER_USER = 20
+const D1_QUERY_TIMEOUT_MS = 5000
+
+async function d1Query<T>(promise: Promise<T>, timeoutMs: number = D1_QUERY_TIMEOUT_MS): Promise<T> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(new Error("D1 query timed out")), timeoutMs)
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        controller.signal.addEventListener("abort", () => reject(controller.signal.reason))
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 export interface User {
   id: string
@@ -49,22 +65,27 @@ export async function getSessionUser(
   const sessionId = cookie[SESSION_COOKIE]
   if (!sessionId) return null
 
-  const session = await env.DB.prepare(
-    "SELECT id, user_id, created_at, expires_at FROM sessions WHERE id = ? AND expires_at > ?"
-  ).bind(sessionId, Date.now()).first<SessionRow>()
+  const session = await d1Query(
+    env.DB.prepare(
+      "SELECT id, user_id, created_at, expires_at FROM sessions WHERE id = ? AND expires_at > ?"
+    ).bind(sessionId, Date.now()).first<SessionRow>()
+  ).catch(() => null)
   if (!session) return null
 
-  const user = await env.DB.prepare(
-    "SELECT id, email, name, avatar_url, plan, dodo_customer_id, created_at, updated_at FROM users WHERE id = ?"
-  ).bind(session.user_id).first<User>()
+  const user = await d1Query(
+    env.DB.prepare(
+      "SELECT id, email, name, avatar_url, plan, dodo_customer_id, created_at, updated_at FROM users WHERE id = ?"
+    ).bind(session.user_id).first<User>()
+  ).catch(() => null)
   if (!user) return null
 
   const now = Date.now()
   if (session.expires_at - now < SESSION_REFRESH_THRESHOLD_MS) {
     const newExpiresAt = now + SESSION_TTL_MS
-    await env.DB.prepare(
-      "UPDATE sessions SET expires_at = ? WHERE id = ?"
-    ).bind(newExpiresAt, sessionId).run()
+    await d1Query(
+      env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE id = ?")
+        .bind(newExpiresAt, sessionId).run()
+    ).catch(() => {})
   }
 
   return { user }
@@ -80,13 +101,17 @@ export async function createSession(
 
   await cleanupExpiredSessions(db)
 
-  await db.prepare(
-    "INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)"
-  ).bind(sessionId, userId, now, expiresAt).run()
+  await d1Query(
+    db.prepare(
+      "INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)"
+    ).bind(sessionId, userId, now, expiresAt).run()
+  ).catch(() => {})
 
-  const activeCount = await db.prepare(
-    "SELECT COUNT(*) as count FROM sessions WHERE user_id = ? AND expires_at > ?"
-  ).bind(userId, now).first<{ count: number }>()
+  const activeCount = await d1Query(
+    db.prepare(
+      "SELECT COUNT(*) as count FROM sessions WHERE user_id = ? AND expires_at > ?"
+    ).bind(userId, now).first<{ count: number }>()
+  ).catch(() => null)
 
   if (activeCount && activeCount.count > MAX_ACTIVE_SESSIONS_PER_USER) {
     await db.prepare(

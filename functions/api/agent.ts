@@ -447,12 +447,6 @@ function validateNoEscapedNewlines(blocks: any[]) {
       }
     }
     
-    if ((block.type === "section" || block.type === "appendix") && typeof block.data.content === "string") {
-      const content = block.data.content
-      if (!content.includes('\n') && content.split('\\n').length > 3 && content.length > 50) {
-        throw new Error(`SYSTEM COMPILATION DIAGNOSIS: You output literal '\\n' sequences instead of actual line breaks in the '${block.type}' block content. You MUST use actual multi-line strings (actual newlines) in your JSON output. Fix this and try again.`)
-      }
-    }
   }
 }
 
@@ -464,7 +458,7 @@ function executeTool(
   // Validate any incoming block data to catch LLM JSON newline encoding errors
   if (name === "setBlocks") validateNoEscapedNewlines(args.blocks as any[] ?? [])
   if (name === "addBlock") validateNoEscapedNewlines([args])
-  if (name === "updateBlock") validateNoEscapedNewlines([{ type: "code", data: args.data }, { type: "section", data: args.data }, { type: "appendix", data: args.data }])
+  if (name === "updateBlock") validateNoEscapedNewlines([{ type: "code", data: args.data }])
 
   switch (name) {
     case "setBlocks": {
