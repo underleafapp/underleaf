@@ -30,16 +30,17 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return new Response(JSON.stringify({ error: "Missing x-user-id header" }), { status: 400 })
     }
   }
-  
+
   try {
     const data = await env.AGENT_SESSIONS.get(`${userId}:${id}`, "json")
     if (!data) {
-      return new Response("Not found", { status: 404 })
+      return new Response(JSON.stringify({ error: "Session not found" }), { status: 404 })
     }
     return new Response(JSON.stringify(data), {
       headers: { "Content-Type": "application/json" },
     })
-  } catch (err: any) {
-    return new Response(JSON.stringify({ error: err.message }), { status: 500 })
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Unknown error"
+    return new Response(JSON.stringify({ error: message }), { status: 500 })
   }
 }

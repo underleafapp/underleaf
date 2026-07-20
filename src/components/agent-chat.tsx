@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { Block } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
+import type { SessionListItem } from "@/types/session"
 import { ChatMessage } from "@/components/chat-message"
 import { ChatInput } from "@/components/chat-input"
 import { ChatQuestion } from "@/components/chat-question"
@@ -130,7 +131,7 @@ export function AgentChat({
   const [currentQuestion, setCurrentQuestion] = useState<string | null>(null)
   const untitledChatCounter = useRef(0)
   const [sessionName, setSessionName] = useState("Untitled Chat 1")
-  const [historySessions, setHistorySessions] = useState<{id: string, title: string}[]>([])
+  const [historySessions, setHistorySessions] = useState<SessionListItem[]>([])
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
   const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false)
   const { groqApiKey, geminiApiKey } = useApiKeys()
@@ -712,8 +713,11 @@ You have the compileDocument tool — use it to iteratively debug. See system pr
                 <div className="p-2 text-xs text-muted-foreground text-center">No history found</div>
               ) : (
                 historySessions.map(s => (
-                  <DropdownMenuItem key={s.id} onClick={() => loadSession(s.id)}>
-                    <span className="truncate">{s.title}</span>
+                  <DropdownMenuItem key={s.id} onClick={() => loadSession(s.id)} className="flex flex-col items-start gap-0.5 py-2">
+                    <span className="truncate text-sm">{s.title}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {s.updatedAt ? new Date(s.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Unknown date"}
+                    </span>
                   </DropdownMenuItem>
                 ))
               )}
