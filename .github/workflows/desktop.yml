@@ -51,12 +51,14 @@ jobs:
       - name: Generate update manifest
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_UPDATER_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
           R2_PUBLIC_URL: https://pub-369bea0433754cdda9c1b675571acf22.r2.dev
         run: |
           VERSION="$(jq -r .version src-tauri/tauri.conf.json)"
           DMG="$(find src-tauri/target/release/bundle/dmg -name '*.dmg' | head -1)"
           DMG_NAME="$(basename "$DMG")"
-          SIGNATURE=$(bun x tauri signer sign "$DMG" 2>/dev/null)
+          bun x tauri signer sign --password "" "$DMG"
+          SIGNATURE="$(cat "${DMG}.sig")"
           cat > latest.json << EOF
           {
             "version": "${VERSION}",
