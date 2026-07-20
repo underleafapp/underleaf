@@ -1,5 +1,5 @@
 import { escapeTypst } from "./escape-typst"
-import type { SectionVariant, CodeVariant, TableVariant, HrVariant, ProblemVariant, CalloutVariant } from "@/types/block"
+import type { SectionVariant, CodeVariant, TableVariant, HrVariant, ProblemVariant, CalloutVariant, BlockquoteVariant } from "@/types/block"
 import { renderMarkdown } from "./markdown"
 
 function alignContent(content: string, alignment?: string): string {
@@ -126,6 +126,25 @@ export function renderCallout(
 )[
   ${content.replace(/\n/g, "\n  ")}
 ]`
+}
+
+export function renderBlockquote(
+  data: { quote: string; citation?: string; variant?: BlockquoteVariant },
+): string {
+  const quoteContent = renderMarkdown(data.quote || "")
+  let result = `#block(fill: luma(245), inset: 10pt, radius: 4pt, width: 100%)[\n`
+  if (data.variant === "bordered") {
+    result += `  #block(stroke: 0.3pt + luma(180), inset: 6pt, radius: 2pt)[\n`
+    result += `    ${quoteContent.replace(/\n/g, "\n    ")}\n`
+    result += `  ]\n`
+  } else {
+    result += `  ${quoteContent.replace(/\n/g, "\n  ")}\n`
+  }
+  if (data.citation) {
+    result += `  #v(4pt)\n  #align(right)[--- ${escapeTypst(data.citation)}]\n`
+  }
+  result += `]`
+  return result
 }
 
 

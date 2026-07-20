@@ -94,6 +94,14 @@ export const CalloutBlockSchema = z.object({
   variant: CalloutVariantEnum.default("info"),
 })
 
+export const BlockquoteVariantEnum = z.enum(["bordered", "minimal"])
+
+export const BlockquoteBlockSchema = z.object({
+  quote: z.string(),
+  citation: z.string().optional(),
+  variant: BlockquoteVariantEnum.default("bordered"),
+})
+
 export const GroupBlockSchema: z.ZodType<any> = z.lazy(() =>
   z.object({
     title: z.string(),
@@ -104,7 +112,7 @@ export const GroupBlockSchema: z.ZodType<any> = z.lazy(() =>
 export const BlockTypeEnum = z.enum([
   "cover", "section", "code", "image", "problem", "table",
   "toc", "appendix", "hr", "pagebreak", "math",
-  "barchart", "callout", "group",
+  "barchart", "callout", "blockquote", "group",
 ])
 
 export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
@@ -121,6 +129,7 @@ export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ id: z.string(), type: z.literal("math"), data: MathBlockSchema }),
   z.object({ id: z.string(), type: z.literal("barchart"), data: BarChartBlockSchema }),
   z.object({ id: z.string(), type: z.literal("callout"), data: CalloutBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("blockquote"), data: BlockquoteBlockSchema }),
   z.object({ id: z.string(), type: z.literal("group"), data: GroupBlockSchema }),
 ])
 
@@ -153,7 +162,7 @@ type ValidationResult = {
   titleError?: string
 }
 
-const KNOWN_TYPES = new Set(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "callout", "group"])
+const KNOWN_TYPES = new Set(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "callout", "blockquote", "group"])
 
 export function validateBlocks(blocks: Block[], enforceMandatory: boolean): ValidationResult {
   const errors: Record<string, string> = {}

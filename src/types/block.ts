@@ -13,6 +13,7 @@ export type BlockType =
   | "barchart"
   | "group"
   | "callout"
+  | "blockquote"
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6
 
@@ -116,6 +117,14 @@ export interface CalloutBlockData {
   variant?: CalloutVariant
 }
 
+export type BlockquoteVariant = "bordered" | "minimal"
+
+export interface BlockquoteBlockData {
+  quote: string
+  citation?: string
+  variant?: BlockquoteVariant
+}
+
 export interface GroupBlockData {
   title: string
   blocks: Block[]
@@ -135,6 +144,7 @@ export type BlockData =
   | MathBlockData
   | BarChartBlockData
   | CalloutBlockData
+  | BlockquoteBlockData
   | GroupBlockData
 
 export interface Block {
@@ -160,6 +170,7 @@ export function getDefaultBlockName(type: BlockType): string {
     math: "Math Equation",
     barchart: "Bar Chart",
     callout: "Callout",
+    blockquote: "Block Quote",
     group: "Group",
   }
   return names[type]
@@ -193,6 +204,8 @@ export function getDefaultData(type: BlockType): Block["data"] {
       return { title: "", labels: ["A", "B", "C"], datasets: [{ label: "Dataset", data: [1, 2, 3] }], caption: "", colors: ["#3B82F6", "#EF4444", "#22C55E", "#EAB308", "#A855F7", "#F97316", "#EC4899", "#14B8A6"], barBorderRadius: 1, showValues: false }
     case "callout":
       return { content: "", variant: "info" }
+    case "blockquote":
+      return { quote: "", citation: "", variant: "bordered" }
     case "group":
       return { title: "", blocks: [] }
   }
