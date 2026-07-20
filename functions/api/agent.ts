@@ -1073,6 +1073,12 @@ Important Context:
             console.log("--> No tool calls made this step, breaking manual agent loop.")
             break;
           }
+
+          // Periodic save after each successful step to avoid losing progress
+          if (loopStep % 3 === 0) {
+            session.updatedAt = Date.now()
+            await saveSession(env.AGENT_SESSIONS, `${userId}:${session.id}`, session).catch(() => {})
+          }
         }
       } finally {
         console.log("--> Clearing timeout...")
@@ -1093,10 +1099,7 @@ Important Context:
       }
 
       session.updatedAt = Date.now()
-      if (session.messages.length > 100) {
-        session.messages = session.messages.slice(-100)
-      }
-      await env.AGENT_SESSIONS.put(`${userId}:${session.id}`, JSON.stringify(session))
+      await saveSession(env.AGENT_SESSIONS, `${userId}:${session.id}`, session)
       await pruneSessions(env.AGENT_SESSIONS, userId, userPlan)
 
       if (!writer.locked) {
@@ -1132,10 +1135,7 @@ Important Context:
         if (err.message === "NO_CHANGES_MADE" || err.message === "DID_NOT_CALL_COMPLETE") {
           session.status = "waiting"
           session.updatedAt = Date.now()
-          if (session.messages.length > 100) {
-            session.messages = session.messages.slice(-100)
-          }
-          await env.AGENT_SESSIONS.put(`${userId}:${session.id}`, JSON.stringify(session))
+          await saveSession(env.AGENT_SESSIONS, `${userId}:${session.id}`, session)
           await pruneSessions(env.AGENT_SESSIONS, userId, userPlan)
           if (!writer.locked) {
             await writer.close().catch(() => {});
@@ -1153,6 +1153,34 @@ Important Context:
         console.log("--> Retrying attempt", attempt, "Reason:", err.message)
       }
     }
+  }
+}
+
+const KV_SIZE_WARN_THRESHOLD = 800 * 1024 // 800KB — warn before hitting 1MB KV read limit
+
+async function saveSession(
+  kv: KVNamespace,
+  key: string,
+  session: Session,
+): Promise<void> {
+  const json = JSON.stringify(session)
+  const size = new TextEncoder().encode(json).length
+
+  if (size > KV_SIZE_WARN_THRESHOLD) {
+    console.warn(`--> Session ${session.id} size ${size} bytes approaching KV limit`)
+  }
+
+  if (size > 900 * 1024) {
+    // Trim older messages to reduce size
+    const toRemove = Math.ceil(session.messages.length / 4)
+    session.messages = session.messages.slice(toRemove)
+    console.warn(`--> Trimmed ${toRemove} oldest messages from session ${session.id} to reduce KV size`)
+  }
+
+  try {
+    await kv.put(key, json)
+  } catch (err) {
+    console.error(`--> Failed to save session ${session.id} to KV:`, err)
   }
 }
 
