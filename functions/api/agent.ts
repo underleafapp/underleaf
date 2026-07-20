@@ -212,11 +212,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   const rateLimitPerPeriod = userPlan === "premium" ? 60 : userPlan === "free" ? 20 : 8
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const limited = await isRateLimited(env.AGENT_SESSIONS, ip, rateLimitPerPeriod, 60, "ai")
+  const { limited, retryAfter } = await isRateLimited(env.AGENT_SESSIONS, ip, rateLimitPerPeriod, 60, "ai")
   if (limited) {
-    return new Response(JSON.stringify({ error: "Rate limit exceeded" }), {
+    return new Response(JSON.stringify({
+      error: "Rate limit exceeded",
+      retryAfter,
+      plan: userPlan,
+      limit: rateLimitPerPeriod,
+    }), {
       status: 429,
-      headers: { "Content-Type": "application/json", ...corsHeaders },
+      headers: {
+        "Content-Type": "application/json",
+        "Retry-After": String(retryAfter ?? 60),
+        ...corsHeaders,
+      },
     })
   }
 
@@ -305,12 +314,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         console.error("API RUNAGENTLOOP OUTER ERROR:", err.stack || err.message || err)
         try {
           let errMsg = err.message
+          let retryAfter: number | null = 30
           if (err.message !== "BOTH_MODELS_RATE_LIMITED" && err.message !== "MODEL_RATE_LIMITED") {
             if (isRateLimitError(err)) {
               errMsg = "MODEL_RATE_LIMITED"
+              retryAfter = err.status === 429 ? extractRetryAfter(err) : 30
+            } else {
+              retryAfter = null
             }
           }
-          await send({ type: "error", message: errMsg })
+          await send({ type: "error", message: errMsg, retryAfter, plan: userPlan, limit: rateLimitPerPeriod })
           await writer.close()
         } catch {}
       })
@@ -341,6 +354,15 @@ function isRateLimitError(err: any): boolean {
     return lower.includes("rate limit") || lower.includes("rate_limit") || lower.includes("ratelimit") || lower.includes("429")
   }
   return false
+}
+
+function extractRetryAfter(err: any): number | null {
+  if (err.headers?.get?.("Retry-After")) {
+    const val = parseInt(err.headers.get("Retry-After"), 10)
+    if (!isNaN(val)) return val
+  }
+  if (err.retryAfter) return err.retryAfter
+  return null
 }
 
 function getModel(env: Env, useGeminiFallback: boolean = false, userKeys?: { groqApiKey?: string; geminiApiKey?: string }, userPlan: string = "anonymous") {

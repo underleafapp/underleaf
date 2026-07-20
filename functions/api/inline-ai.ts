@@ -29,10 +29,11 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   }
 
   const ip = context.request.headers.get("CF-Connecting-IP") || "unknown"
-  if (await isRateLimited(context.env.AGENT_SESSIONS, ip, 30, 60, "inline-ai")) {
-    return new Response(JSON.stringify({ error: "Too many requests" }), {
+  const { limited, retryAfter } = await isRateLimited(context.env.AGENT_SESSIONS, ip, 30, 60, "inline-ai")
+  if (limited) {
+    return new Response(JSON.stringify({ error: "Too many requests", retryAfter }), {
       status: 429,
-      headers: { "Content-Type": "application/json", ...corsHeaders },
+      headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60), ...corsHeaders },
     })
   }
 

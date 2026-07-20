@@ -1,10 +1,15 @@
+export interface RateLimitResult {
+  limited: boolean
+  retryAfter: number | null
+}
+
 export async function isRateLimited(
   kv: KVNamespace,
   ip: string,
   limit: number,
   periodSeconds: number,
   type: string
-): Promise<boolean> {
+): Promise<RateLimitResult> {
   const key = `ratelimit:${type}:${ip}`
   const now = Date.now()
   const windowStart = now - (periodSeconds * 1000)
@@ -14,16 +19,23 @@ export async function isRateLimited(
     const timestamps = raw ? raw.filter((t) => t > windowStart) : []
 
     if (timestamps.length >= limit) {
-      return true // Rate limited
+      // Oldest timestamp leaves the window in retryAfter seconds
+      const oldest = timestamps[0]
+      const retryAfter = Math.max(1, Math.ceil((oldest + periodSeconds * 1000 - now) / 1000))
+      return { limited: true, retryAfter }
     }
 
     timestamps.push(now)
-    // Cloudflare KV expirationTtl must be at least 60 seconds
+    // Cloudflare KV expirationTtl must be at least 60 seconds.
+    // This ensures keys auto-expire shortly after the sliding window passes —
+    // no stale rate-limit keys accumulate in KV (Q10).
     const ttl = Math.max(60, periodSeconds)
     await kv.put(key, JSON.stringify(timestamps), { expirationTtl: ttl })
-    return false // Not rate limited
+    return { limited: false, retryAfter: null }
   } catch (err) {
+    // Fail-open on KV errors — the race condition between read and write
+    // is an accepted limitation (may allow 1-2 extra requests under concurrent load).
     console.error("Rate limiter error:", err)
-    return false // Fail-open on error
+    return { limited: false, retryAfter: null }
   }
 }
