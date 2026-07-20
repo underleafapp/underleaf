@@ -378,11 +378,11 @@ function Home() {
         <div className="flex items-center gap-3">
           <button
             onClick={() => setDownloadOpen(true)}
-            className="inline-flex items-center text-sm text-foreground/50 hover:text-foreground transition-colors cursor-pointer"
+            className="hidden sm:inline-flex items-center text-sm text-foreground/50 hover:text-foreground transition-colors cursor-pointer"
           >
             Download
           </button>
-          <span className="text-foreground/20">|</span>
+          <span className="hidden sm:inline text-foreground/20">|</span>
           <Link
             to="/new"
             search={{ draft: undefined }}
