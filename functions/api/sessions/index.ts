@@ -6,6 +6,12 @@ interface Env {
   DB: D1Database
 }
 
+interface SessionListItem {
+  id: string
+  title: string
+  updatedAt: number
+}
+
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { env, request } = context
 
@@ -31,27 +37,30 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   try {
     const listResult = await env.AGENT_SESSIONS.list({ prefix: `${userId}:`, limit: 50 })
-    const sessions = []
-    
-    // Fetch values to get the title
-    const keys = listResult.keys.slice(0, 10)
+    const sessions: SessionListItem[] = []
+
+    const keys = listResult.keys.slice(0, 20)
     const fetches = keys.map(k => env.AGENT_SESSIONS.get(k.name, "json"))
     const results = await Promise.all(fetches)
-    
+
     for (let i = 0; i < keys.length; i++) {
-      const data = results[i] as any
+      const data = results[i] as Record<string, unknown> | null
       if (data) {
         sessions.push({
-          id: data.id || keys[i].name.replace(`${userId}:`, ""),
-          title: data.title || "Untitled Session",
+          id: (data.id as string) || keys[i].name.replace(`${userId}:`, ""),
+          title: (data.title as string) || "Untitled Session",
+          updatedAt: (data.updatedAt as number) || 0,
         })
       }
     }
-    
+
+    sessions.sort((a, b) => b.updatedAt - a.updatedAt)
+
     return new Response(JSON.stringify(sessions), {
       headers: { "Content-Type": "application/json" },
     })
-  } catch (err: any) {
-    return new Response(JSON.stringify({ error: err.message }), { status: 500 })
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Unknown error"
+    return new Response(JSON.stringify({ error: message }), { status: 500 })
   }
 }
