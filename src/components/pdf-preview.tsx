@@ -5,6 +5,7 @@ import { PdfFallbackViewer } from "./pdf-fallback-viewer"
 import { DotGridSpotlight } from "./dot-grid-spotlight"
 import { useTheme } from "@/lib/theme-provider"
 import { motion, AnimatePresence } from "motion/react"
+import type { BlockCulprit } from "@/lib/compile-diagnostics"
 
 const MIN_COMPILE_MS = 500
 
@@ -13,10 +14,11 @@ interface PdfPreviewProps {
   isCompiling: boolean
   compileKey: number
   error: string | null | undefined
+  culprits?: BlockCulprit[] | null
   onCompile?: () => void
 }
 
-export function PdfPreview({ pdfUrl, isCompiling, compileKey, error, onCompile }: PdfPreviewProps) {
+export function PdfPreview({ pdfUrl, isCompiling, compileKey, error, culprits, onCompile }: PdfPreviewProps) {
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme === "dark"
 
@@ -40,10 +42,23 @@ export function PdfPreview({ pdfUrl, isCompiling, compileKey, error, onCompile }
   if (error && !isCompiling) {
     return (
       <div className="flex-1 flex items-center justify-center bg-muted/20 p-6">
-        <div className="flex flex-col items-center gap-3 text-destructive text-center">
+        <div className="flex flex-col items-center gap-3 text-destructive text-center max-w-sm">
           <AlertCircle className="size-8" />
           <p className="text-sm font-medium">Compilation failed</p>
-          <p className="text-xs text-muted-foreground max-w-sm font-mono whitespace-pre-wrap">{error}</p>
+          <p className="text-xs text-muted-foreground font-mono whitespace-pre-wrap">{error}</p>
+          {culprits && culprits.length > 0 && (
+            <div className="w-full text-left space-y-1.5">
+              <p className="text-xs font-medium text-destructive">
+                {culprits.length} block{culprits.length > 1 ? "s" : ""} with errors:
+              </p>
+              {culprits.map((c) => (
+                <div key={c.blockId} className="text-xs font-mono bg-destructive/5 rounded-md p-2 border border-destructive/10">
+                  <span className="font-semibold">{c.blockName || c.blockType}</span>
+                  <span className="text-muted-foreground">: {c.error}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     )

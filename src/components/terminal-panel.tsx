@@ -3,9 +3,10 @@ import { Terminal } from "@xterm/xterm"
 import { FitAddon } from "@xterm/addon-fit"
 import "@xterm/xterm/css/xterm.css"
 import { Button } from "@/components/ui/button"
-import { Terminal as TerminalIcon, X } from "lucide-react"
+import { X } from "lucide-react"
 import { isTauri } from "@/lib/is-tauri"
 import { cn } from "@/lib/utils"
+import { useTheme } from "@/lib/theme-provider"
 
 // biome-ignore lint/suspicious/noEmptyInterface: empty handle is intentional
 export interface TerminalPanelHandle {}
@@ -20,6 +21,8 @@ let fitAddonInstance: FitAddon | null = null
 
 export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>(
   function TerminalPanel({ visible, onClose }, ref) {
+    const { resolvedTheme } = useTheme()
+    const isDark = resolvedTheme === "dark"
     const containerRef = useRef<HTMLDivElement>(null)
     const terminalRef = useRef<Terminal | null>(null)
     const fitAddonRef = useRef<FitAddon | null>(null)
@@ -52,6 +55,52 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
       setConnected(false)
     }, [])
 
+    const darkTheme = {
+      background: "#0d0d0d",
+      foreground: "#e0e0e0",
+      cursor: "#e0e0e0",
+      selectionBackground: "#264f78",
+      black: "#1e1e1e",
+      red: "#f44747",
+      green: "#4ec9b0",
+      yellow: "#dcdcaa",
+      blue: "#569cd6",
+      magenta: "#c586c0",
+      cyan: "#9cdcfe",
+      white: "#d4d4d4",
+      brightBlack: "#808080",
+      brightRed: "#f44747",
+      brightGreen: "#4ec9b0",
+      brightYellow: "#dcdcaa",
+      brightBlue: "#569cd6",
+      brightMagenta: "#c586c0",
+      brightCyan: "#9cdcfe",
+      brightWhite: "#ffffff",
+    }
+
+    const lightTheme = {
+      background: "#ffffff",
+      foreground: "#1e1e1e",
+      cursor: "#1e1e1e",
+      selectionBackground: "#add6ff",
+      black: "#1e1e1e",
+      red: "#cd3131",
+      green: "#0dbc79",
+      yellow: "#949800",
+      blue: "#0451a5",
+      magenta: "#bc05bc",
+      cyan: "#0598bc",
+      white: "#555555",
+      brightBlack: "#666666",
+      brightRed: "#cd3131",
+      brightGreen: "#14ce14",
+      brightYellow: "#e5e510",
+      brightBlue: "#0451a5",
+      brightMagenta: "#bc05bc",
+      brightCyan: "#0598bc",
+      brightWhite: "#a5a5a5",
+    }
+
     // Create xterm.js terminal
     useEffect(() => {
       if (!visible || !containerRef.current || !isTauri()) return
@@ -62,28 +111,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
         cursorBlink: true,
         cursorStyle: "block",
         allowTransparency: true,
-        theme: {
-          background: "#0d0d0d",
-          foreground: "#e0e0e0",
-          cursor: "#e0e0e0",
-          selectionBackground: "#264f78",
-          black: "#1e1e1e",
-          red: "#f44747",
-          green: "#4ec9b0",
-          yellow: "#dcdcaa",
-          blue: "#569cd6",
-          magenta: "#c586c0",
-          cyan: "#9cdcfe",
-          white: "#d4d4d4",
-          brightBlack: "#808080",
-          brightRed: "#f44747",
-          brightGreen: "#4ec9b0",
-          brightYellow: "#dcdcaa",
-          brightBlue: "#569cd6",
-          brightMagenta: "#c586c0",
-          brightCyan: "#9cdcfe",
-          brightWhite: "#ffffff",
-        },
+        theme: isDark ? darkTheme : lightTheme,
       })
 
       const fitAddon = new FitAddon()
@@ -135,8 +163,12 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
         const { listen } = await import("@tauri-apps/api/event")
         unlistenOutput = await listen<string>("pty-output", (event) => {
           try {
-            const decoded = atob(event.payload)
-            term.write(decoded)
+            const binaryStr = atob(event.payload)
+            const bytes = new Uint8Array(binaryStr.length)
+            for (let i = 0; i < binaryStr.length; i++) {
+              bytes[i] = binaryStr.charCodeAt(i)
+            }
+            term.write(bytes)
           } catch {}
         })
         unlistenClose = await listen("pty-close", () => {
@@ -170,7 +202,15 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
         if (termInstance === term) termInstance = null
         if (fitAddonInstance === fitAddon) fitAddonInstance = null
       }
-    }, [visible, startTerminal, stopTerminal])
+    }, [visible, startTerminal, stopTerminal, isDark])
+
+    // Sync xterm theme on theme switch
+    useEffect(() => {
+      const term = terminalRef.current
+      if (term) {
+        term.options.theme = isDark ? darkTheme : lightTheme
+      }
+    }, [isDark])
 
     // Refit on visibility change
     useEffect(() => {
@@ -200,31 +240,31 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
     return (
       <div
         className={cn(
-          "flex flex-col border-t border-border bg-[#0d0d0d] transition-all duration-200 overflow-hidden",
+          "flex flex-col border-t border-border transition-all duration-200 overflow-hidden",
+          isDark ? "bg-[#0d0d0d]" : "bg-white",
           visible ? "h-64 min-h-[120px]" : "h-0 min-h-0"
         )}
       >
         {/* Header */}
-        <div className="flex items-center gap-2 px-3 h-8 shrink-0 bg-[#1a1a1a] border-b border-[#333]">
-          <TerminalIcon className="size-3.5 text-green-400" />
+        <div
+          className={cn(
+            "flex items-center gap-2 px-3 h-8 shrink-0 border-b",
+            isDark ? "bg-[#1a1a1a] border-[#333]" : "bg-muted/30 border-border"
+          )}
+        >
+          <span className="font-mono text-xs font-bold text-muted-foreground">{">_"}</span>
           <span className="text-xs font-medium text-muted-foreground">Terminal</span>
           <div className="flex-1" />
           {!connected && isRunning.current === false && (
             <button
               onClick={startTerminal}
-              className="text-[10px] px-2 py-0.5 rounded bg-green-700/50 text-green-300 hover:bg-green-700 transition-colors"
+              className="text-[10px] px-2 py-0.5 rounded bg-secondary text-muted-foreground hover:text-foreground transition-colors"
             >
               Restart
             </button>
           )}
-          {connected && (
-            <span className="text-[10px] text-green-500 flex items-center gap-1">
-              <span className="size-1.5 rounded-full bg-green-500 inline-block" />
-              Connected
-            </span>
-          )}
           {onClose && (
-            <Button variant="ghost" size="icon-xs" onClick={onClose} className="text-muted-foreground hover:text-white">
+            <Button variant="ghost" size="icon-xs" onClick={onClose} className="text-muted-foreground hover:text-foreground">
               <X className="size-3.5" />
             </Button>
           )}

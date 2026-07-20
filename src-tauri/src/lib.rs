@@ -24,7 +24,7 @@ struct RunCodeBlockResult {
 }
 
 struct TerminalSession {
-    master: Box<dyn MasterPty>,
+    master: Box<dyn MasterPty + Send>,
     writer: Box<dyn Write + Send>,
     killer: Option<Box<dyn ChildKiller + Send>>,
     reader_alive: Arc<AtomicBool>,
@@ -196,7 +196,8 @@ fn pty_start_inner(
         .map_err(|e| format!("Failed to create PTY: {}", e))?;
 
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
-    let cmd = CommandBuilder::new(&shell);
+    let mut cmd = CommandBuilder::new(&shell);
+    cmd.env("TERM", "xterm-256color");
     let child = pair
         .slave
         .spawn_command(cmd)
@@ -653,7 +654,7 @@ pub fn run() {
             setup_menu(app)?;
             handle_menu_events(app);
             // Wipe leftover temp files from previous sessions
-            cleanup_stale_code_blocks(app);
+            cleanup_stale_code_blocks(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
