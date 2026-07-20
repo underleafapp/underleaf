@@ -55,9 +55,7 @@ jobs:
           VERSION="$(jq -r .version src-tauri/tauri.conf.json)"
           DMG="$(find src-tauri/target/release/bundle/dmg -name '*.dmg' | head -1)"
           DMG_NAME="$(basename "$DMG")"
-          SIGNATURE=$(bun x tauri signer sign \
-            -k "$TAURI_SIGNING_PRIVATE_KEY" \
-            -f "$DMG" 2>/dev/null)
+          SIGNATURE=$(bun x tauri signer sign "$DMG" 2>/dev/null)
           cat > latest.json << EOF
           {
             "version": "${VERSION}",
