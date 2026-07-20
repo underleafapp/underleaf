@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { GripVertical, Copy, Trash2, Ellipsis, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, Folder, BarChart3, ChevronRight, ChevronDown, Square, CheckSquare, EyeOff, Eye } from "lucide-react"
+import { GripVertical, Copy, Trash2, Ellipsis, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, Folder, BarChart3, ChevronRight, ChevronDown, Square, CheckSquare, EyeOff, Eye, Terminal } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
@@ -72,6 +72,7 @@ interface SortableBlockProps {
   onDuplicate?: () => void
   onRename?: (id: string, name: string) => void
   onToggleDisabled?: () => void
+  onRunCodeBlock?: (code: string, language: string) => void
   depth?: number
   isExpanded?: boolean
   onToggleExpand?: () => void
@@ -80,7 +81,7 @@ interface SortableBlockProps {
   onToggleCheck?: () => void
 }
 
-export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, depth = 0, isExpanded, onToggleExpand, showCheckbox, isChecked, onToggleCheck }: SortableBlockProps) {
+export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, depth = 0, isExpanded, onToggleExpand, showCheckbox, isChecked, onToggleCheck }: SortableBlockProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useSortable({
     id: block.id,
   })
@@ -213,6 +214,12 @@ export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemov
         </div>
 
         <DropdownMenuContent align="end" className="min-w-36">
+          {block.type === "code" && onRunCodeBlock && (
+            <DropdownMenuItem onClick={() => { const d = block.data as any; onRunCodeBlock(d.code || "", d.language || "python"); setContextMenuOpen(false) }}>
+              <Terminal className="size-4" />
+              Run in Terminal
+            </DropdownMenuItem>
+          )}
           {onDuplicate && (
             <DropdownMenuItem onClick={() => { onDuplicate(); setContextMenuOpen(false) }}>
               <Copy className="size-4" />

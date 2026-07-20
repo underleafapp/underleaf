@@ -2,7 +2,7 @@ import { type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ModeToggle } from "@/components/mode-toggle"
-import { History, Loader2, Play, Download, Undo2, Redo2 } from "lucide-react"
+import { History, Loader2, Play, Download, Undo2, Redo2, Terminal } from "lucide-react"
 import { modDisplay } from "@/lib/platform"
 
 interface MacosToolbarProps {
@@ -14,6 +14,8 @@ interface MacosToolbarProps {
   onCompile: () => void
   onDownload: () => void
   onOpenVersionHistory: () => void
+  terminalActive?: boolean
+  onToggleTerminal?: () => void
   quickActions?: { id: string; icon: ReactNode; activeIcon?: ReactNode; label: string; onClick: () => void; disabled?: boolean; isActive?: boolean }[]
 }
 
@@ -26,6 +28,8 @@ export function MacosToolbar({
   onCompile,
   onDownload,
   onOpenVersionHistory,
+  terminalActive,
+  onToggleTerminal,
   quickActions = [],
 }: MacosToolbarProps) {
   return (
@@ -90,6 +94,18 @@ export function MacosToolbar({
           <TooltipContent side="bottom">{compilePending ? "Compiling…" : `Download PDF (${modDisplay("⇧⏎")})`}</TooltipContent>
         </Tooltip>
         <ModeToggle />
+        {onToggleTerminal && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button variant="ghost" size="icon-sm" onClick={onToggleTerminal} aria-label="Toggle Terminal" className={terminalActive ? "bg-accent" : undefined} data-cuelume-press>
+                  <Terminal className="size-4" />
+                </Button>
+              }
+            />
+            <TooltipContent side="bottom">{terminalActive ? "Hide Terminal" : "Terminal"}</TooltipContent>
+          </Tooltip>
+        )}
         {quickActions.map((action) => (
           <Tooltip key={action.id}>
             <TooltipTrigger
