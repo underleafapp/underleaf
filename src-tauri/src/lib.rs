@@ -105,6 +105,22 @@ fn code_blocks_dir(app: &AppHandle) -> PathBuf {
     dir
 }
 
+/// Remove stale temp files from prior sessions that may not have been
+/// cleaned up (e.g. after a crash). Called once at startup.
+fn cleanup_stale_code_blocks(app: &AppHandle) {
+    let dir = code_blocks_dir(app);
+    if let Ok(entries) = fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                let _ = fs::remove_dir_all(&path);
+            } else {
+                let _ = fs::remove_file(&path);
+            }
+        }
+    }
+}
+
 /// Single-quote escape a shell argument.
 /// POSIX shells (sh, bash, zsh) treat single-quoted strings literally;
 /// the only character that needs escaping inside is the single quote itself.
@@ -636,6 +652,8 @@ pub fn run() {
         .setup(|app| {
             setup_menu(app)?;
             handle_menu_events(app);
+            // Wipe leftover temp files from previous sessions
+            cleanup_stale_code_blocks(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
