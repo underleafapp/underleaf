@@ -88,17 +88,17 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const now = Date.now()
   const userId = crypto.randomUUID()
 
-  // Upsert user
+  // Upsert user by google_sub or email
   const existing = await env.DB.prepare(
-    "SELECT id FROM users WHERE google_sub = ?"
-  ).bind(googleUser.id).first<{ id: string }>()
+    "SELECT id FROM users WHERE google_sub = ? OR email = ?"
+  ).bind(googleUser.id, googleUser.email).first<{ id: string }>()
 
   let dbUserId: string
   if (existing) {
     dbUserId = existing.id
     await env.DB.prepare(
-      "UPDATE users SET email = ?, name = ?, avatar_url = ?, updated_at = ? WHERE id = ?"
-    ).bind(googleUser.email, googleUser.name, googleUser.picture, now, dbUserId).run()
+      "UPDATE users SET email = ?, name = ?, avatar_url = ?, google_sub = ?, updated_at = ? WHERE id = ?"
+    ).bind(googleUser.email, googleUser.name, googleUser.picture, googleUser.id, now, dbUserId).run()
   } else {
     dbUserId = userId
     await env.DB.prepare(
