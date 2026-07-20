@@ -1,4 +1,5 @@
 import { isRateLimited } from "../utils/rate-limit"
+import { getCorsHeaders } from "../utils/cors"
 
 interface Env {
   DB: D1Database
@@ -48,12 +49,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   })
 }
 
-export const onRequestOptions: PagesFunction<Env> = async () => {
+export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, {
-    headers: {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
-    },
+    headers: getCorsHeaders(context.request.headers.get("Origin")),
   })
 }

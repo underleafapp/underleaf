@@ -1,7 +1,7 @@
 import { generateText } from "ai"
 import { createOpenAI } from "@ai-sdk/openai"
 import { isRateLimited } from "./utils/rate-limit"
-import { corsHeaders } from "./utils/cors"
+import { getCorsHeaders } from "./utils/cors"
 
 interface Env {
   AGENT_SESSIONS: KVNamespace
@@ -17,14 +17,16 @@ const SYSTEM_PROMPTS: Record<string, string> = {
 }
 
 export const onRequest: PagesFunction<Env> = async (context) => {
+  const cors = getCorsHeaders(context.request.headers.get("Origin"))
+
   if (context.request.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders })
+    return new Response(null, { headers: cors })
   }
 
   if (context.request.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), {
       status: 405,
-      headers: { "Content-Type": "application/json", ...corsHeaders },
+      headers: { "Content-Type": "application/json", ...cors },
     })
   }
 
@@ -33,7 +35,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   if (limited) {
     return new Response(JSON.stringify({ error: "Too many requests", retryAfter }), {
       status: 429,
-      headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60), ...corsHeaders },
+      headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60), ...cors },
     })
   }
 
@@ -43,14 +45,14 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     if (!text || !text.trim()) {
       return new Response(JSON.stringify({ error: "Text is required" }), {
         status: 400,
-        headers: { "Content-Type": "application/json", ...corsHeaders },
+        headers: { "Content-Type": "application/json", ...cors },
       })
     }
 
     if (!action || !SYSTEM_PROMPTS[action]) {
       return new Response(JSON.stringify({ error: "Invalid action. Must be one of: rewrite, grammar, summarize, formal" }), {
         status: 400,
-        headers: { "Content-Type": "application/json", ...corsHeaders },
+        headers: { "Content-Type": "application/json", ...cors },
       })
     }
 
@@ -70,13 +72,13 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     })
 
     return new Response(JSON.stringify({ result: result.text.trim() }), {
-      headers: { "Content-Type": "application/json", ...corsHeaders },
+      headers: { "Content-Type": "application/json", ...cors },
     })
   } catch (err: any) {
     console.error("Inline AI error:", err)
-    return new Response(JSON.stringify({ error: err?.message || "AI request failed" }), {
+    return new Response(JSON.stringify({ error: "AI request failed" }), {
       status: 500,
-      headers: { "Content-Type": "application/json", ...corsHeaders },
+      headers: { "Content-Type": "application/json", ...cors },
     })
   }
 }

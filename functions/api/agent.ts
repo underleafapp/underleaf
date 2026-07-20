@@ -1,5 +1,6 @@
 import { generateText, tool, streamText, jsonSchema } from "ai"
 import { isRateLimited } from "./utils/rate-limit"
+import { getCorsHeaders } from "./utils/cors"
 import { getSessionUser } from "./utils/auth"
 import { createOpenAI } from "@ai-sdk/openai"
 import { createGoogleGenerativeAI } from "@ai-sdk/google"
@@ -103,7 +104,7 @@ const TEMPLATES: Record<string, {
 }
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": "https://underleaf.xyz",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
 }
