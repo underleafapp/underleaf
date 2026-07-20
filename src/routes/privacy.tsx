@@ -101,10 +101,16 @@ function PrivacyPage() {
           <section>
             <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
               <Lock className="size-4 text-primary" />
-              Tracking & Analytics
+              Error Monitoring & Performance
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              Underleaf does not include any tracking scripts, analytics, telemetry, cookies, or third-party monitoring. There is no user profiling, session recording, or behavior analysis. The application has no backend that logs your activity beyond standard Cloudflare request metadata (IP address, user agent, request timing) which is used solely to serve the application files and is not used for profiling.
+              Underleaf uses <strong className="text-foreground font-medium">Axiom</strong> (axiom.co), a privacy-respecting observability platform, for error monitoring and performance analytics. When an error occurs in the application, a report containing the error message, stack trace, page URL, and browser version is sent to Axiom. This data is used solely to diagnose and fix issues. It contains no personal identifiers, is never used for profiling, and is stored in accordance with Axiom's security practices.
+            </p>
+            <p className="text-sm text-muted-foreground leading-relaxed mt-3">
+              Core Web Vitals (page load performance metrics such as Largest Contentful Paint and Cumulative Layout Shift) are collected anonymously to monitor application performance. This data is aggregated and cannot be linked to individual users.
+            </p>
+            <p className="text-sm text-muted-foreground leading-relaxed mt-3">
+              The application does not include advertising trackers, social media pixels, session recording, or behavioral analytics. No data is sold or shared for marketing purposes.
             </p>
           </section>
 

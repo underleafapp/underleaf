@@ -1,5 +1,6 @@
 import { createSession, parseCookies } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
+import type { Logger } from "../utils/logger"
 
 interface Env {
   DB: D1Database
@@ -11,6 +12,7 @@ interface Env {
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
+  const logger = context.data.logger as Logger
   const { env, request } = context
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
@@ -48,7 +50,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   if (!tokenResponse.ok) {
     const err = await tokenResponse.text()
-    console.error("Token exchange failed:", err)
+    logger.error("Token exchange failed", { error: err })
     return new Response("Authentication failed", { status: 401 })
   }
 

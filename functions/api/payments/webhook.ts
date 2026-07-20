@@ -1,3 +1,5 @@
+import type { Logger } from "../utils/logger"
+
 interface Env {
   DB: D1Database
   DODO_WEBHOOK_SECRET: string
@@ -83,11 +85,11 @@ async function resolveUserId(env: Env, event: WebhookPayload): Promise<string | 
   return null
 }
 
-async function activateSubscription(env: Env, event: WebhookPayload): Promise<void> {
+async function activateSubscription(env: Env, event: WebhookPayload, logger: Logger): Promise<void> {
   const { data } = event
   const userId = await resolveUserId(env, event)
   if (!userId) {
-    console.error("Could not resolve user ID for subscription:", data.subscription_id)
+    logger.error("Could not resolve user ID for subscription", { subscriptionId: data.subscription_id })
     return
   }
 
@@ -120,10 +122,10 @@ async function activateSubscription(env: Env, event: WebhookPayload): Promise<vo
     "UPDATE users SET plan = 'premium', dodo_customer_id = COALESCE(?, dodo_customer_id), updated_at = ? WHERE id = ?"
   ).bind(dodoCustomerIdOrNull, now, userId).run()
 
-  console.log("Subscription activated:", userId, dodoSubId)
+  logger.info("Subscription activated", { userId, subscriptionId: dodoSubId })
 }
 
-async function deactivateSubscription(env: Env, event: WebhookPayload, subStatus: string): Promise<void> {
+async function deactivateSubscription(env: Env, event: WebhookPayload, subStatus: string, logger: Logger): Promise<void> {
   const dodoSubId = event.data.subscription_id
   const now = Date.now()
 
@@ -140,7 +142,7 @@ async function deactivateSubscription(env: Env, event: WebhookPayload, subStatus
       "UPDATE users SET plan = 'free', updated_at = ? WHERE id = ?"
     ).bind(now, sub.user_id).run()
 
-    console.log("Subscription deactivated:", sub.user_id, dodoSubId, subStatus)
+    logger.info("Subscription deactivated", { userId: sub.user_id, subscriptionId: dodoSubId, status: subStatus })
   } else {
     const userId = await resolveUserId(env, event)
     if (userId) {
@@ -148,14 +150,14 @@ async function deactivateSubscription(env: Env, event: WebhookPayload, subStatus
         "UPDATE users SET plan = 'free', updated_at = ? WHERE id = ?"
       ).bind(now, userId).run()
 
-      console.log("Subscription deactivated via email:", userId, dodoSubId)
+      logger.info("Subscription deactivated via email", { userId, subscriptionId: dodoSubId })
     } else {
-      console.error("Cannot resolve user for deactivation:", dodoSubId)
+      logger.error("Cannot resolve user for deactivation", { subscriptionId: dodoSubId })
     }
   }
 }
 
-async function handlePaymentFailed(env: Env, event: WebhookPayload): Promise<void> {
+async function handlePaymentFailed(env: Env, event: WebhookPayload, logger: Logger): Promise<void> {
   const dodoSubId = event.data.subscription_id
   const now = Date.now()
 
@@ -169,13 +171,14 @@ async function handlePaymentFailed(env: Env, event: WebhookPayload): Promise<voi
       "UPDATE subscriptions SET status = 'past_due', updated_at = ? WHERE dodo_subscription_id = ?"
     ).bind(now, dodoSubId).run()
 
-    console.log("Subscription payment failed (grace period):", sub.user_id, dodoSubId)
+    logger.info("Subscription payment failed (grace period)", { userId: sub.user_id, subscriptionId: dodoSubId })
   } else {
-    console.error("Cannot resolve subscription for payment_failed:", dodoSubId)
+    logger.error("Cannot resolve subscription for payment_failed", { subscriptionId: dodoSubId })
   }
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
+  const logger = context.data.logger as Logger
   const { env, request } = context
 
   const rawBody = await request.text()
@@ -186,7 +189,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   const isValid = await verifyWebhook(rawBody, whId, whTimestamp, whSignature, env.DODO_WEBHOOK_SECRET)
   if (!isValid) {
-    console.error("Webhook verification failed")
+    logger.error("Webhook verification failed")
     return new Response("Invalid signature", { status: 401 })
   }
 
@@ -197,7 +200,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return new Response("Invalid JSON", { status: 400 })
   }
 
-  console.log("Webhook event:", event.type, event.data?.subscription_id)
+  logger.info("Webhook event received", { type: event.type, subscriptionId: event.data?.subscription_id })
 
   if (whId) {
     const existing = await env.DB.prepare(
@@ -217,20 +220,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     switch (event.type) {
       case "subscription.active":
       case "subscription.renewed":
-        await activateSubscription(env, event)
+        await activateSubscription(env, event, logger)
         break
       case "subscription.cancelled":
       case "subscription.expired":
-        await deactivateSubscription(env, event, "cancelled")
+        await deactivateSubscription(env, event, "cancelled", logger)
         break
       case "subscription.payment_failed":
-        await handlePaymentFailed(env, event)
+        await handlePaymentFailed(env, event, logger)
         break
       default:
-        console.log("Unhandled event:", event.type)
+        logger.info("Unhandled webhook event", { type: event.type })
     }
   } catch (err) {
-    console.error("Webhook processing error:", err)
+    logger.error("Webhook processing error", { error: err instanceof Error ? err.message : String(err) })
     return new Response("Internal server error", { status: 500 })
   }
 

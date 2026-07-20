@@ -1,4 +1,5 @@
 import { getSessionUser } from "../utils/auth"
+import type { Logger } from "../utils/logger"
 
 interface Env {
   DB: D1Database
@@ -13,6 +14,7 @@ const DODO_LIVE_API = "https://live.dodopayments.com"
 const DODO_TEST_API = "https://test.dodopayments.com"
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
+  const logger = context.data.logger as Logger
   const { env, request } = context
 
   const result = await getSessionUser(request, env)
@@ -77,7 +79,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   if (!dodoRes.ok) {
     const errText = await dodoRes.text()
-    console.error("Dodo checkout creation failed:", dodoRes.status, errText)
+    logger.error("Dodo checkout creation failed", { status: dodoRes.status, error: errText })
     return new Response(JSON.stringify({ error: "Failed to create checkout session" }), {
       status: 502,
       headers: { "Content-Type": "application/json" },

@@ -1,10 +1,12 @@
 import { isRateLimited } from "./utils/rate-limit"
+import type { Logger } from "./utils/logger"
 
 interface Env {
   AGENT_SESSIONS: KVNamespace
 }
 
 export const onRequest: PagesFunction<Env> = async (context) => {
+  const logger = context.data.logger as Logger
   const { request, env } = context
   
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
@@ -16,19 +18,18 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     })
   }
 
-  console.log("--> ENTERED test_fetch endpoint");
   const startTime = Date.now();
   try {
-    console.log("--> Fetching Google AI API...");
+    logger.info("Fetching Google AI API...");
     const googleRes = await fetch("https://generativelanguage.googleapis.com/");
     const googleStatus = googleRes.status;
     
-    console.log("--> Fetching Groq API...");
+    logger.info("Fetching Groq API...");
     const groqRes = await fetch("https://api.groq.com/");
     const groqStatus = groqRes.status;
 
     const duration = Date.now() - startTime;
-    console.log("--> Fetch successful!", { googleStatus, groqStatus, duration });
+    logger.info("Fetch successful", { googleStatus, groqStatus, duration });
 
     return new Response(JSON.stringify({
       googleStatus,
@@ -39,7 +40,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       headers: { "Content-Type": "application/json" }
     });
   } catch (err: any) {
-    console.error("--> Fetch failed:", err.stack || err.message || err);
+    logger.error("Fetch failed", { error: err instanceof Error ? err.stack || err.message : String(err) });
     return new Response(JSON.stringify({
       error: "Fetch test failed"
     }), {

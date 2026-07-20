@@ -35,7 +35,7 @@ export async function isRateLimited(
   } catch (err) {
     // Fail-open on KV errors — the race condition between read and write
     // is an accepted limitation (may allow 1-2 extra requests under concurrent load).
-    console.error("Rate limiter error:", err)
+    console.error("[rate-limit] error:", err)
     return { limited: false, retryAfter: null }
   }
 }

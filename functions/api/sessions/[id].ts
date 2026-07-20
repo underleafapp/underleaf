@@ -1,6 +1,7 @@
 import { isRateLimited } from "../utils/rate-limit"
 import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders } from "../utils/cors"
+import type { Logger } from "../utils/logger"
 
 interface Env {
   AGENT_SESSIONS: KVNamespace
@@ -12,6 +13,7 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
+  const logger = context.data.logger as Logger
   const { env, params, request } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
@@ -52,7 +54,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       headers: { "Content-Type": "application/json", ...cors },
     })
   } catch (err: unknown) {
-    console.error("Failed to load session:", err)
+    logger.error("Failed to load session", { error: err instanceof Error ? err.message : String(err) })
     return new Response(JSON.stringify({ error: "Internal server error" }), {
       status: 500,
       headers: { "Content-Type": "application/json", ...cors },
