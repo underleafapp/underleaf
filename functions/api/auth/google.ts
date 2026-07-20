@@ -19,24 +19,33 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     })
   }
 
+  if (!env.GOOGLE_CLIENT_ID) {
+    console.error("GOOGLE_CLIENT_ID environment variable is missing")
+    return new Response("Google OAuth client ID is not configured on the server", { status: 500 })
+  }
+
+  const requestUrl = new URL(request.url)
+  const redirectUri = env.GOOGLE_REDIRECT_URI || `${requestUrl.origin}/api/auth/callback`
+
   const state = crypto.randomUUID()
   const params = new URLSearchParams({
     client_id: env.GOOGLE_CLIENT_ID,
-    redirect_uri: env.GOOGLE_REDIRECT_URI,
+    redirect_uri: redirectUri,
     response_type: "code",
     scope: "openid email profile",
     state,
-    access_type: "offline",
-    prompt: "consent",
+    prompt: "select_account",
   })
 
   const url = `https://accounts.google.com/o/oauth2/v2/auth?${params}`
+  const isSecure = requestUrl.protocol === "https:"
+  const cookieFlags = `Path=/; HttpOnly; SameSite=Lax; Max-Age=600${isSecure ? "; Secure" : ""}`
 
   return new Response(null, {
     status: 302,
     headers: {
       Location: url,
-      "Set-Cookie": `auth_state=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`,
+      "Set-Cookie": `auth_state=${state}; ${cookieFlags}`,
     },
   })
 }
