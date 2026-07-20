@@ -13,6 +13,25 @@ export type BlockType =
   | "barchart"
   | "group"
 
+export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6
+
+export type Alignment = "left" | "center" | "right"
+
+export interface WithCaption {
+  caption: string
+}
+
+export interface WithAlignment {
+  alignment?: Alignment
+}
+
+export type CoverVariant = "centered" | "minimal" | "academic"
+export type SectionVariant = "plain" | "decorative"
+export type CodeVariant = "default" | "minimal" | "bordered" | "terminal"
+export type TableVariant = "default" | "minimal"
+export type ProblemVariant = "standard" | "compact" | "boxed"
+export type HrVariant = "line" | "dashed" | "dotted" | "thick" | "spacer"
+
 export interface CoverBlockData {
   title: string
   author: string
@@ -21,34 +40,26 @@ export interface CoverBlockData {
   college: string
   registrationNumber: string
   lines: { label: string; value: string }[]
-  variant?: string
+  variant?: CoverVariant
 }
 
-export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6
-
-export interface SectionBlockData {
+export interface SectionBlockData extends WithAlignment {
   heading: string
   content: string
-  variant?: string
-  alignment?: Alignment
   level?: HeadingLevel
+  variant?: SectionVariant
 }
 
-export interface CodeBlockData {
+export interface CodeBlockData extends WithCaption {
   language: string
   code: string
-  caption: string
-  variant?: string
+  variant?: CodeVariant
 }
 
-export type Alignment = "left" | "center" | "right"
-
-export interface ImageBlockData {
+export interface ImageBlockData extends WithCaption, WithAlignment {
   file: File | null
   preview: string
-  caption: string
   width: string
-  alignment?: Alignment
   borderRadius?: number
 }
 
@@ -56,15 +67,14 @@ export interface ProblemBlockData {
   number: number
   question: string
   solution: string
-  variant?: string
+  variant?: ProblemVariant
 }
 
-export interface TableBlockData {
-  caption: string
+export interface TableBlockData extends WithCaption {
   headers: string[]
   rows: string[][]
   showHeader?: boolean
-  variant?: string
+  variant?: TableVariant
 }
 
 export interface TocBlockData {
@@ -77,26 +87,23 @@ export interface AppendixBlockData {
 }
 
 export interface HrBlockData {
-  variant?: string
+  variant?: HrVariant
 }
 
 export interface PageBreakBlockData {
   _placeholder?: never
 }
 
-export interface MathBlockData {
+export interface MathBlockData extends WithCaption {
   equation: string
   isBlock: boolean
-  caption: string
 }
 
-export interface BarChartBlockData {
+export interface BarChartBlockData extends WithCaption, WithAlignment {
   title: string
   labels: string[]
   datasets: { label: string; data: number[] }[]
-  caption: string
   colors?: string[]
-  alignment?: Alignment
   barBorderRadius?: number
   showValues?: boolean
 }
@@ -146,6 +153,37 @@ export function getDefaultBlockName(type: BlockType): string {
     group: "Group",
   }
   return names[type]
+}
+
+export function getDefaultData(type: BlockType): Block["data"] {
+  switch (type) {
+    case "cover":
+      return { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] }
+    case "section":
+      return { heading: "", content: "" }
+    case "code":
+      return { language: "python", code: "", caption: "" }
+    case "image":
+      return { file: null, preview: "", caption: "", width: "100%" }
+    case "problem":
+      return { number: 1, question: "", solution: "" }
+    case "table":
+      return { caption: "", headers: ["", "", ""], rows: [["", "", ""], ["", "", ""], ["", "", ""]], showHeader: true }
+    case "toc":
+      return { title: "Table of Contents" }
+    case "appendix":
+      return { title: "", content: "" }
+    case "hr":
+      return {}
+    case "pagebreak":
+      return {}
+    case "math":
+      return { equation: "", isBlock: true, caption: "" }
+    case "barchart":
+      return { title: "", labels: ["A", "B", "C"], datasets: [{ label: "Dataset", data: [1, 2, 3] }], caption: "", colors: ["#3B82F6", "#EF4444", "#22C55E", "#EAB308", "#A855F7", "#F97316", "#EC4899", "#14B8A6"], barBorderRadius: 1, showValues: false }
+    case "group":
+      return { title: "", blocks: [] }
+  }
 }
 
 export interface Assignment {
