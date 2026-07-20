@@ -540,6 +540,8 @@ const BlockTypeEnum = z.enum([
   "pagebreak",
   "math",
   "barchart",
+  "callout",
+  "blockquote",
   "group",
 ])
 
@@ -575,6 +577,8 @@ const BlockDataSchema: z.ZodType<any> = z.lazy(() => z.object({
   barBorderRadius: z.number().default(0),
   borderRadius: z.number().min(0).max(50).default(0),
   showValues: z.boolean().default(false),
+  quote: z.string().default(""),
+  citation: z.string().default(""),
   blocks: z.array(z.object({ type: BlockTypeEnum, data: z.lazy(() => BlockDataSchema) })).default([]),
 }))
 
