@@ -1255,7 +1255,7 @@ async function saveSession(
   }
 
   try {
-    await kv.put(key, json)
+    await kv.put(key, json, { metadata: { updatedAt: session.updatedAt } })
   } catch (err) {
     console.error(`--> Failed to save session ${session.id} to KV:`, err)
   }
@@ -1268,12 +1268,9 @@ async function pruneSessions(kv: KVNamespace, userId: string, userPlan: string =
   const listResult = await kv.list({ prefix: `${userId}::`, limit: 100 })
   if (listResult.keys.length <= maxSessions) return
 
-  const fetches = listResult.keys.map(k => kv.get(k.name, "json"))
-  const results = await Promise.all(fetches)
-
-  const withTime = listResult.keys.map((k, i) => ({
+  const withTime = listResult.keys.map((k) => ({
     key: k.name,
-    updatedAt: (results[i] as any)?.updatedAt ?? 0,
+    updatedAt: (k.metadata as { updatedAt?: number } | null)?.updatedAt ?? 0,
   }))
 
   withTime.sort((a, b) => b.updatedAt - a.updatedAt)
