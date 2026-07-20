@@ -195,7 +195,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         headers: { "Content-Type": "application/json", ...corsHeaders },
       })
     }
-    userPlan = request.headers.get("x-user-plan") ?? "anonymous"
+    userPlan = "anonymous"
   }
 
   const rateLimitPerPeriod = userPlan === "premium" ? 60 : userPlan === "free" ? 20 : 8
