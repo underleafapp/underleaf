@@ -41,18 +41,32 @@ jobs:
       - name: Build frontend
         run: bun run build
 
-      - name: Install Tauri CLI
-        run: bun x tauri --version
-
       - name: Build macOS app
         run: bun x tauri build --bundles dmg --ci
+
+      - name: Generate update manifest
         env:
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_UPDATER_PRIVATE_KEY }}
+        run: |
+          VERSION="$(jq -r .version src-tauri/tauri.conf.json)"
+          DMG="$(find src-tauri/target/release/bundle/dmg -name '*.dmg' | head -1)"
+          DMG_NAME="$(basename "$DMG")"
+          SIGNATURE=$(bun x tauri signer sign \
+            -k "$TAURI_SIGNING_PRIVATE_KEY" \
+            -f "$DMG" 2>/dev/null)
+          cat > latest.json << EOF
+          {
+            "version": "${VERSION}",
+            "notes": "See https://github.com/${{ github.repository }}/releases/tag/v${{ github.run_number }}",
+            "pub_date": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "platforms": {
+              "darwin-aarch64": {
+                "url": "https://github.com/${{ github.repository }}/releases/download/v${{ github.run_number }}/${DMG_NAME}",
+                "signature": "${SIGNATURE}"
+              }
+            }
+          }
+          EOF
 
       - name: Upload DMG
         uses: actions/upload-artifact@v4
@@ -61,12 +75,12 @@ jobs:
           path: src-tauri/target/release/bundle/dmg/*.dmg
           if-no-files-found: error
 
-      - name: Upload .app
+      - name: Upload manifest
         uses: actions/upload-artifact@v4
         with:
-          name: underleaf-macos-app
-          path: src-tauri/target/release/bundle/macos/*.app
-          if-no-files-found: warn
+          name: underleaf-update-manifest
+          path: latest.json
+          if-no-files-found: error
 
   release:
     if: github.ref == 'refs/heads/main'
@@ -80,13 +94,18 @@ jobs:
           name: underleaf-macos-dmg
           path: release
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: underleaf-update-manifest
+          path: release
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
           name: "Underleaf v${{ github.run_number }}"
           body: "Automated desktop build from commit ${{ github.sha }}"
-          files: release/*.dmg
+          files: release/*
           draft: false
           prerelease: false
           append_body: true
