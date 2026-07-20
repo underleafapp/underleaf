@@ -1,0 +1,56 @@
+import { Logger } from "./utils/logger"
+import { generateTraceId } from "./utils/trace"
+
+export async function onRequest(context: {
+  request: Request
+  env: Record<string, unknown>
+  data: Record<string, unknown>
+  waitUntil: (promise: Promise<unknown>) => void
+  next: () => Promise<Response>
+}) {
+  const start = Date.now()
+  const traceId = generateTraceId()
+  const url = new URL(context.request.url)
+
+  const logger = new Logger({
+    dataset: context.env.AXIOM_DATASET as string | undefined,
+    token: context.env.AXIOM_API_TOKEN as string | undefined,
+    waitUntil: context.waitUntil,
+    request: { method: context.request.method, path: url.pathname },
+  })
+  logger.traceId(traceId)
+
+  context.data.logger = logger
+  context.data.traceId = traceId
+
+  logger.info("request started", {
+    path: url.pathname,
+    method: context.request.method,
+  })
+
+  let response: Response
+  try {
+    response = await context.next()
+  } catch (err) {
+    logger.error("request error", {
+      error: err instanceof Error ? err.message : String(err),
+      durationMs: Date.now() - start,
+    })
+    throw err
+  }
+
+  const durationMs = Date.now() - start
+  logger.info("request completed", {
+    statusCode: response.status,
+    durationMs,
+  })
+
+  const newHeaders = new Headers(response.headers)
+  newHeaders.set("x-trace-id", traceId)
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: newHeaders,
+  })
+}
