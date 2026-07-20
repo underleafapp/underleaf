@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { GripVertical, Copy, Trash2, Ellipsis, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, Folder, BarChart3, ChevronRight, ChevronDown, Square, CheckSquare, EyeOff, Eye, Terminal, TriangleAlert } from "lucide-react"
+import { GripVertical, Copy, Trash2, Ellipsis, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, Folder, BarChart3, ChevronRight, ChevronDown, Square, CheckSquare, EyeOff, Eye, Terminal, TriangleAlert, Quote } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
@@ -27,6 +27,7 @@ export const icons: Record<BlockType, typeof FileText> = {
   math: Sigma,
   barchart: BarChart3,
   callout: TriangleAlert,
+  blockquote: Quote,
   group: Folder,
 }
 
@@ -44,6 +45,7 @@ export const labels: Record<BlockType, string> = {
   math: "Math Equation",
   barchart: "Bar Chart",
   callout: "Callout",
+  blockquote: "Block Quote",
   group: "Group",
 }
 
@@ -269,6 +271,10 @@ export function getPreview(block: Block): string {
     case "callout": {
       const c = block.data as any
       return c.variant ? `${c.variant} — ${c.content?.slice(0, 40) || ""}` : c.content?.slice(0, 40) || "Empty callout"
+    }
+    case "blockquote": {
+      const d = block.data as any
+      return (d.quote?.slice(0, 50) || "Empty quote") + (d.citation ? ` — ${d.citation}` : "")
     }
     case "group": {
       const g = block.data as GroupBlockData

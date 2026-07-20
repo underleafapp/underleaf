@@ -733,6 +733,44 @@ function renderCalloutBlock(data: any): Paragraph[] {
   return items
 }
 
+function renderBlockquoteBlock(data: any): Paragraph[] {
+  const md = data.quote || ""
+  const tokens = marked.lexer(md)
+  const items: Paragraph[] = []
+  for (const token of tokens) {
+    if (token.type === "space") continue
+    if (token.type === "paragraph") {
+      const runs = renderInlineTokens((token as any).tokens || [])
+      items.push(new Paragraph({
+        children: runs,
+        spacing: { before: 60, after: 60 },
+        indent: { left: convertInchesToTwip(0.5), right: convertInchesToTwip(0.25) },
+        shading: { type: ShadingType.CLEAR, fill: "F5F5F5", color: "auto" },
+        border: { left: { style: BorderStyle.SINGLE, size: 8, color: "999999", space: 4 } },
+      }))
+    } else {
+      items.push(...renderBlockToken(token))
+    }
+  }
+  if (items.length === 0) {
+    items.push(new Paragraph({
+      children: [new TextRun({ text: md, font: BODY_FONT, size: BODY_SIZE, italics: true })],
+      spacing: { before: 60, after: 60 },
+      indent: { left: convertInchesToTwip(0.5) },
+      shading: { type: ShadingType.CLEAR, fill: "F5F5F5", color: "auto" },
+      border: { left: { style: BorderStyle.SINGLE, size: 8, color: "999999", space: 4 } },
+    }))
+  }
+  if (data.citation) {
+    items.push(new Paragraph({
+      children: [new TextRun({ text: `— ${data.citation}`, font: BODY_FONT, size: ptToHalfPt(9), color: "666666", italics: true })],
+      alignment: AlignmentType.RIGHT,
+      spacing: { before: 40, after: 80 },
+    }))
+  }
+  return items
+}
+
 function renderGroupBlock(data: any, imageMap: Map<string, ArrayBuffer>, labels?: Partial<PdfOptions>): (Paragraph | Table)[] {
   const items: (Paragraph | Table)[] = []
   if (data.title) {
@@ -791,6 +829,7 @@ const docxRenderers: DocxRendererMap = {
   math: (data, _imageMap, labels) => renderMathBlock(data, labels),
   barchart: (data) => renderBarChartBlock(data),
   callout: (data) => renderCalloutBlock(data),
+  blockquote: (data) => renderBlockquoteBlock(data),
   group: (data, _imageMap, labels) => renderGroupBlock(data, _imageMap as Map<string, ArrayBuffer>, labels),
 }
 

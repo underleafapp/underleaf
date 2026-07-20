@@ -1394,12 +1394,12 @@ function NewAssignment() {
 
           {showBlockToolbar && (
             <div className="p-3 border-t grid grid-cols-3 gap-2">
-              {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "group"] as const).map((type, i, arr) => {
+              {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "blockquote", "group"] as const).map((type, i, arr) => {
                 const Icon = icons[type]
                 return (
                   <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)} className={i === arr.length - 1 ? "col-span-full" : ""}>
                     <Icon className="size-3.5" />
-                    {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "callout" ? "Callout" : type === "group" ? "Group" : type.charAt(0).toUpperCase() + type.slice(1)}
+                    {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "callout" ? "Callout" : type === "blockquote" ? "Block Quote" : type === "group" ? "Group" : type.charAt(0).toUpperCase() + type.slice(1)}
                   </Button>
                 )
               })}
@@ -1976,12 +1976,12 @@ function NewAssignment() {
               </div>
               {showBlockToolbar && (
                 <div className="px-3 pt-3 pb-4 border-t grid grid-cols-3 gap-2 shrink-0">
-                  {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "group"] as const).map((type, i, arr) => {
+                  {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "blockquote", "group"] as const).map((type, i, arr) => {
                     const Icon = icons[type]
                     return (
                       <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)} className={i === arr.length - 1 ? "col-span-full" : ""}>
                         <Icon className="size-3.5" />
-                        {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "callout" ? "Callout" : type === "group" ? "Group" : type.charAt(0).toUpperCase() + type.slice(1)}
+                        {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "callout" ? "Callout" : type === "blockquote" ? "Block Quote" : type === "group" ? "Group" : type.charAt(0).toUpperCase() + type.slice(1)}
                       </Button>
                     )
                   })}
