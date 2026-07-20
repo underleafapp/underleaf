@@ -23,8 +23,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (sessionId) {
     await deleteSession(env.DB, sessionId)
   }
+  const isSecure = new URL(request.url).protocol === "https:"
   return json({ ok: true }, 200, {
-    "Set-Cookie": "__session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+    "Set-Cookie": `__session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isSecure ? "; Secure" : ""}`,
   })
 }
 

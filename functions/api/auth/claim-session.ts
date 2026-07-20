@@ -38,7 +38,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     })
   }
 
-  const cookie = `__session=${session.id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 24 * 60 * 60}`
+  const isSecure = new URL(request.url).protocol === "https:"
+  const cookie = `__session=${session.id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 24 * 60 * 60}${isSecure ? "; Secure" : ""}`
 
   return new Response(JSON.stringify({ ok: true }), {
     status: 200,
