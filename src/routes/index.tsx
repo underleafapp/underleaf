@@ -1,8 +1,9 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
-import { useState, useEffect, useCallback, useRef } from "react"
-import { ArrowRight, ArrowUpRight, Check, GripVertical, LogIn, User } from "lucide-react"
-import { motion, useInView } from "motion/react"
+import { createFileRoute, Link, useNavigate, redirect } from "@tanstack/react-router"
 import { isTauri } from "@/lib/is-tauri"
+import { useState, useEffect, useCallback } from "react"
+import { ArrowRight, ArrowUpRight, Check, GripVertical, LogIn, User } from "lucide-react"
+import { motion } from "motion/react"
+
 import { useAuth } from "@/lib/auth"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -63,6 +64,25 @@ import { MultiStepLoader } from "@/components/ui/multi-step-loader"
 import { TextFlip } from "@/components/text-flip"
 
 export const Route = createFileRoute("/")({
+  beforeLoad: async () => {
+    // Redirect Tauri users immediately — they always go to the editor
+    if (isTauri()) {
+      throw redirect({ to: "/new", search: { draft: undefined } })
+    }
+
+    // Check auth before mounting: avoids flash of landing page for logged-in users
+    try {
+      const res = await fetch("/api/auth/me", { credentials: "same-origin" })
+      const data = await res.json()
+      if (data.user) {
+        throw redirect({ to: "/new", search: { draft: undefined } })
+      }
+    } catch (e) {
+      // If it's a redirect, re-throw it
+      if (e instanceof Response || (e && typeof e === "object" && "to" in e)) throw e
+      // Otherwise swallow fetch errors — let the landing page render
+    }
+  },
   component: Home,
 })
 
@@ -268,13 +288,24 @@ function SubscribeButton({ user }: { user: ReturnType<typeof useAuth>["user"] })
 }
 
 function Home() {
-  const navigate = useNavigate()
-  const { user, loading } = useAuth()
+  const { user } = useAuth()
   const [items, setItems] = useState(defaultItems.map((i) => i.id))
   const [dragPreviewIds, setDragPreviewIds] = useState<string[] | null>(null)
-  const agentRef = useRef<HTMLDivElement>(null)
-  const agentInView = useInView(agentRef, { once: true })
+  const [agentInView, setAgentInView] = useState(false)
   const [agentLoading, setAgentLoading] = useState(false)
+  const agentRef = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setAgentInView(true)
+          observer.disconnect()
+        }
+      },
+      { threshold: 0 }
+    )
+    observer.observe(node)
+  }, [])
 
   useEffect(() => {
     if (agentInView && !agentLoading) {
@@ -282,12 +313,7 @@ function Home() {
       return () => clearTimeout(timer)
     }
   }, [agentInView, agentLoading])
-  useEffect(() => {
-    if (loading) return
-    if (isTauri() || user) {
-      navigate({ to: "/new", search: { draft: undefined } })
-    }
-  }, [navigate, user, loading])
+  // Auth redirect is now handled by beforeLoad — no useEffect needed
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
@@ -327,8 +353,6 @@ function Home() {
       return result
     })
   }, [])
-
-  if (loading || Boolean(user)) return null
 
   return (
     <div className="relative flex flex-col items-center min-h-screen bg-background overflow-hidden">
