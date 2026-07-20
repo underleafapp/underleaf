@@ -103,11 +103,7 @@ const TEMPLATES: Record<string, {
   },
 }
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://underleaf.xyz",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
-}
+const corsHeaders = getCorsHeaders()
 
 const SYSTEM_PROMPT = `You fill assignment PDFs via tools. Each block has an optional "name" field (display label) and an optional "disabled" boolean field. Blocks with "disabled": true are SKIPPED during PDF compilation — they are preserved in the editor but excluded from the output. Block types:
 - cover: {title,author,registrationNumber,subject,college,date,lines[{label,value}],variant?(centered|minimal|academic)}
@@ -174,8 +170,8 @@ Rules:
 
   STEP 3 — After fixing all culprit blocks, call complete(). Do NOT call compileDocument for debugging — the system handles isolation automatically.`
 
-export const onRequestOptions: PagesFunction<Env> = async () => {
-  return new Response(null, { headers: corsHeaders })
+export const onRequestOptions: PagesFunction<Env> = async (context) => {
+  return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {

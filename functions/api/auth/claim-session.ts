@@ -8,13 +8,14 @@ interface Env {
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { env, request } = context
+  const cors = getCorsHeaders(request.headers.get("Origin"))
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
   const { limited, retryAfter } = await isRateLimited(env.AGENT_SESSIONS, ip, 10, 60, "auth")
   if (limited) {
     return new Response(JSON.stringify({ error: "Too many attempts", retryAfter }), {
       status: 429,
-      headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60) },
+      headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60), ...cors },
     })
   }
 
@@ -23,7 +24,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (!body.sessionId) {
     return new Response(JSON.stringify({ error: "Missing sessionId" }), {
       status: 400,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...cors },
     })
   }
 
@@ -34,7 +35,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (!session) {
     return new Response(JSON.stringify({ error: "Invalid or expired session" }), {
       status: 401,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...cors },
     })
   }
 
@@ -46,6 +47,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     headers: {
       "Content-Type": "application/json",
       "Set-Cookie": cookie,
+      ...cors,
     },
   })
 }
