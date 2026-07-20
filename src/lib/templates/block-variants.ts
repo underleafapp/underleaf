@@ -1,6 +1,7 @@
 import { escapeTypst } from "./escape-typst"
 import type { SectionVariant, CodeVariant, TableVariant, HrVariant, ProblemVariant, CalloutVariant, BlockquoteVariant } from "@/types/block"
 import { renderMarkdown } from "./markdown"
+import type { PdfOptions } from "./render"
 
 function alignContent(content: string, alignment?: string): string {
   if (!alignment || alignment === "left") return content
@@ -26,19 +27,25 @@ export function renderSection(
 export function renderCode(
   data: { language: string; code: string; caption: string },
   _variant?: CodeVariant,
+  opts?: PdfOptions,
 ): string {
   const { language, code, caption } = data
   const lang = language || "text"
-  let result = `\`\`\`${lang}\n${code}\n\`\`\``
+  const codeBlock = `\`\`\`${lang}\n${code}\n\`\`\``
   if (caption) {
-    result += `\n#align(center)[#text(size: 9pt, fill: luma(80))[${escapeTypst(caption)}]]`
+    if (opts?.codeLabels !== false) {
+      const prefix = opts?.codeLabelPrefix || "Listing"
+      return `#figure(\n  ${codeBlock},\n  caption: [${escapeTypst(caption)}],\n  supplement: [${escapeTypst(prefix)}],\n)`
+    }
+    return `#figure(\n  ${codeBlock},\n  caption: [${escapeTypst(caption)}],\n  supplement: none,\n  numbering: none,\n)`
   }
-  return result
+  return codeBlock
 }
 
 export function renderTable(
   data: { caption: string; headers: string[]; rows: string[][]; showHeader?: boolean },
   variant?: TableVariant,
+  opts?: PdfOptions,
 ): string {
   const { caption, headers, rows, showHeader } = data
   const cols = Math.max(headers?.length || 1, 1)
@@ -69,7 +76,11 @@ export function renderTable(
   }
 
   if (caption) {
-    return `#figure(\n  ${tableContent.replace(/^#table/, "table")},\n  caption: [${escapeTypst(caption)}],\n)`
+    if (opts?.tableLabels !== false) {
+      const prefix = opts?.tableLabelPrefix || "Table"
+      return `#figure(\n  ${tableContent.replace(/^#table/, "table")},\n  caption: [${escapeTypst(caption)}],\n  supplement: [${escapeTypst(prefix)}],\n)`
+    }
+    return `#figure(\n  ${tableContent.replace(/^#table/, "table")},\n  caption: [${escapeTypst(caption)}],\n  supplement: none,\n  numbering: none,\n)`
   }
   return tableContent
 }
