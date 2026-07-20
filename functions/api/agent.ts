@@ -12,9 +12,21 @@ interface Env {
   GEMINI_API_KEY?: string
 }
 
+// Shared type — mirrors src/types/session.ts
+interface SessionMessagePart {
+  type: string
+  text?: string
+  toolName?: string
+  args?: Record<string, unknown>
+  result?: unknown
+}
+
 interface Session {
   id: string
-  messages: any[] // Store CoreMessage[] directly
+  messages: Array<{
+    role: "user" | "assistant" | "tool"
+    content: string | SessionMessagePart[]
+  }>
   blocks: unknown[]
   title: string
   pdfOptions: Record<string, unknown>
