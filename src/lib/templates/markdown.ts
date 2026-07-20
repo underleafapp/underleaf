@@ -1,4 +1,5 @@
 import { marked, type Token, type Tokens } from "marked"
+import { escapeTypst as escapeTypstBase, esc as escBase } from "./escape-typst"
 
 const MATH_PLACEHOLDER = "\x00MATH\x00"
 const DISPLAY_MATH_PLACEHOLDER = "\x00DMATH\x00"
@@ -20,14 +21,7 @@ function decodeHtmlEntities(text: string): string {
 }
 
 function escapeTypst(text: string): string {
-  return decodeHtmlEntities(text)
-    .replace(/\\/g, "\\\\")
-    .replace(/\[/g, "\\[")
-    .replace(/\]/g, "\\]")
-    .replace(/#/g, "\\#")
-    .replace(/\$/g, "\\$")
-    .replace(/</g, "\\<")
-    .replace(/>/g, "\\>")
+  return escapeTypstBase(decodeHtmlEntities(text))
 }
 
 function escapeTypstString(text: string): string {

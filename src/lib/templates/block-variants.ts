@@ -1,3 +1,5 @@
+import { escapeTypst } from "./escape-typst"
+
 export type SectionVariant = "plain" | "decorative"
 
 function alignContent(content: string, alignment?: string): string {
@@ -110,13 +112,4 @@ export function renderProblem(
   }
 }
 
-function escapeTypst(text: string): string {
-  return text
-    .replace(/\\/g, "\\\\")
-    .replace(/\[/g, "\\[")
-    .replace(/\]/g, "\\]")
-    .replace(/#/g, "\\#")
-    .replace(/\$/g, "\\$")
-    .replace(/</g, "\\<")
-    .replace(/>/g, "\\>")
-}
+

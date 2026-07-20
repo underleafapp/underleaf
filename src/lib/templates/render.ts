@@ -1,17 +1,7 @@
 import { renderMarkdown, convertLatexToTypstMath } from "./markdown"
 import { renderCover } from "./cover-styles"
 import { renderSection, renderCode, renderTable, renderProblem, renderHr } from "./block-variants"
-
-function escapeTypst(text: string): string {
-  return text
-    .replace(/\\/g, "\\\\")
-    .replace(/\[/g, "\\[")
-    .replace(/\]/g, "\\]")
-    .replace(/#/g, "\\#")
-    .replace(/\$/g, "\\$")
-    .replace(/</g, "\\<")
-    .replace(/>/g, "\\>")
-}
+import { escapeTypst, esc, typstStr } from "./escape-typst"
 
 export interface PdfOptions {
   pageNumbers: boolean
@@ -115,14 +105,6 @@ function renderMath(data: any, opts?: PdfOptions): string {
     }
   }
   return result
-}
-
-function esc(val: string): string {
-  return val.replace(/\\/g, "\\\\").replace(/\[/g, "\\[").replace(/\]/g, "\\]").replace(/#/g, "\\#").replace(/"/g, '\\"').replace(/\$/g, "\\$").replace(/</g, "\\<").replace(/>/g, "\\>")
-}
-
-function typstStr(s: string): string {
-  return `[${esc(s)}]`
 }
 
 const chartDefaultColors = [
