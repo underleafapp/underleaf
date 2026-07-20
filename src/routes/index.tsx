@@ -1,12 +1,14 @@
 import { createFileRoute, Link, useNavigate, redirect } from "@tanstack/react-router"
 import { isTauri } from "@/lib/is-tauri"
 import { useState, useEffect, useCallback } from "react"
-import { ArrowRight, ArrowUpRight, Check, GripVertical, LogIn, User } from "lucide-react"
+import { ArrowRight, ArrowUpRight, Check, GripVertical, LogIn, User, Terminal, Zap } from "lucide-react"
 import { motion } from "motion/react"
 
 import { useAuth } from "@/lib/auth"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import {
   Card,
   CardHeader,
@@ -176,6 +178,14 @@ function SvgArrange() {
   )
 }
 
+function AppleLogo({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 384 512" fill="currentColor" className={cn("size-4 shrink-0", className)}>
+      <path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 52.3-12 69.5-34.3z" />
+    </svg>
+  )
+}
+
 function SvgPdf() {
   return (
     <svg viewBox="0 0 96 96" fill="none" className="w-48 h-48 sm:w-32 sm:h-32 text-foreground/80">
@@ -289,6 +299,7 @@ function SubscribeButton({ user }: { user: ReturnType<typeof useAuth>["user"] })
 
 function Home() {
   const { user } = useAuth()
+  const [downloadOpen, setDownloadOpen] = useState(false)
   const [items, setItems] = useState(defaultItems.map((i) => i.id))
   const [dragPreviewIds, setDragPreviewIds] = useState<string[] | null>(null)
   const [agentInView, setAgentInView] = useState(false)
@@ -363,12 +374,19 @@ function Home() {
           <span className="text-sm font-medium tracking-tight">Underleaf</span>
         </div>
         <div className="flex items-center gap-3">
+          <button
+            onClick={() => setDownloadOpen(true)}
+            className="inline-flex items-center text-sm text-foreground/50 hover:text-foreground transition-colors cursor-pointer"
+          >
+            Download
+          </button>
+          <span className="text-foreground/20">|</span>
           <Link
             to="/new"
             search={{ draft: undefined }}
             className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
           >
-            New assignment
+            New document
             <ArrowUpRight className="size-3.5" />
           </Link>
           <span className="text-foreground/20">|</span>
@@ -563,53 +581,33 @@ function Home() {
         </div>
       </div>
 
-        <div className="w-full max-w-5xl mx-auto mt-12 md:mt-20">
+        {/* Download Section */}
+        <div id="download" className="w-full max-w-lg mx-auto mt-12 md:mt-20">
           <div className="relative mb-10 max-w-lg mx-auto">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
             </div>
             <div className="relative flex justify-center">
-              <span className="bg-background px-4 text-xs text-foreground/60 tracking-widest uppercase font-pixel">Testimonials</span>
+              <span className="bg-background px-4 text-xs text-foreground/60 tracking-widest uppercase font-pixel">
+                Desktop App
+              </span>
             </div>
           </div>
 
-          <div className="w-full bg-background [&_.rfm-initial-child-container]:items-stretch! [&_.rfm-marquee]:items-stretch!">
-            <Marquee className="border-y border-border/40">
-              <MarqueeFade side="left" />
-              <MarqueeFade side="right" />
-
-              <MarqueeContent>
-                {TESTIMONIALS.map((item) => (
-                  <MarqueeItem
-                    key={item.authorName}
-                    className="mx-0 h-full w-xs border-r border-border/40"
-                  >
-                    <div className="flex h-full flex-col">
-                      <Testimonial>
-                        <TestimonialQuote className="font-sans">
-                          <p className="text-sm leading-relaxed">{item.quote}</p>
-                        </TestimonialQuote>
-
-                        <TestimonialAuthor>
-                          <TestimonialAvatar>
-                            <TestimonialAvatarImg src={item.authorAvatar} />
-                            <TestimonialAvatarRing />
-                          </TestimonialAvatar>
-
-                          <TestimonialAuthorName>
-                            {item.authorName}
-                          </TestimonialAuthorName>
-
-                          <TestimonialAuthorTagline>
-                            {item.authorTagline}
-                          </TestimonialAuthorTagline>
-                        </TestimonialAuthor>
-                      </Testimonial>
-                    </div>
-                  </MarqueeItem>
-                ))}
-              </MarqueeContent>
-            </Marquee>
+          <div className="rounded-2xl border bg-card p-6 md:p-8 shadow-sm">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="text-[0.65rem] border-primary/30 text-primary font-pixel uppercase tracking-wider">
+                  Coming Soon
+                </Badge>
+              </div>
+              <h3 className="font-pixel text-lg md:text-xl text-foreground">
+                Underleaf for macOS
+              </h3>
+              <p className="text-xs md:text-sm text-foreground/60 max-w-lg leading-relaxed">
+                A native macOS app built for Apple Silicon featuring an embedded terminal, native menu bar integration, and better performance.
+              </p>
+            </div>
           </div>
         </div>
 
@@ -743,6 +741,56 @@ function Home() {
           </div>
         </div>
 
+        <div className="w-full max-w-5xl mx-auto mt-12 md:mt-20">
+          <div className="relative mb-10 max-w-lg mx-auto">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t" />
+            </div>
+            <div className="relative flex justify-center">
+              <span className="bg-background px-4 text-xs text-foreground/60 tracking-widest uppercase font-pixel">Testimonials</span>
+            </div>
+          </div>
+
+          <div className="w-full bg-background [&_.rfm-initial-child-container]:items-stretch! [&_.rfm-marquee]:items-stretch!">
+            <Marquee className="border-y border-border/40">
+              <MarqueeFade side="left" />
+              <MarqueeFade side="right" />
+
+              <MarqueeContent>
+                {TESTIMONIALS.map((item) => (
+                  <MarqueeItem
+                    key={item.authorName}
+                    className="mx-0 h-full w-xs border-r border-border/40"
+                  >
+                    <div className="flex h-full flex-col">
+                      <Testimonial>
+                        <TestimonialQuote className="font-sans">
+                          <p className="text-sm leading-relaxed">{item.quote}</p>
+                        </TestimonialQuote>
+
+                        <TestimonialAuthor>
+                          <TestimonialAvatar>
+                            <TestimonialAvatarImg src={item.authorAvatar} />
+                            <TestimonialAvatarRing />
+                          </TestimonialAvatar>
+
+                          <TestimonialAuthorName>
+                            {item.authorName}
+                          </TestimonialAuthorName>
+
+                          <TestimonialAuthorTagline>
+                            {item.authorTagline}
+                          </TestimonialAuthorTagline>
+                        </TestimonialAuthor>
+                      </Testimonial>
+                    </div>
+                  </MarqueeItem>
+                ))}
+              </MarqueeContent>
+            </Marquee>
+          </div>
+        </div>
+
         <div className="w-full max-w-lg mx-auto mt-12 md:mt-20">
           <div className="relative mb-10">
             <div className="absolute inset-0 flex items-center">
@@ -819,6 +867,53 @@ function Home() {
           <span>Built with Typst</span>
         </div>
       </footer>
+
+      <Dialog open={downloadOpen} onOpenChange={setDownloadOpen}>
+        <DialogContent className="sm:max-w-md p-6">
+          <DialogHeader>
+            <div className="flex items-center justify-between">
+              <Badge variant="outline" className="text-[0.65rem] border-primary/40 text-primary font-pixel uppercase tracking-wider">
+                Coming Soon
+              </Badge>
+            </div>
+            <DialogTitle className="font-pixel text-base flex items-center gap-2 mt-1">
+              <AppleLogo className="size-4 text-primary" />
+              Underleaf for macOS
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              A native macOS app featuring an embedded terminal, native menu bar, and better performance.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 pt-2">
+            <div className="p-4 rounded-xl border bg-muted/40">
+              <div className="grid grid-cols-2 gap-2 text-[0.7rem] text-muted-foreground">
+                <div className="flex items-center gap-1.5">
+                  <Terminal className="size-3 text-primary shrink-0" />
+                  Embedded Terminal
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Check className="size-3 text-primary shrink-0" />
+                  Native Menu Bar
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Zap className="size-3 text-primary shrink-0" />
+                  Better Performance
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <AppleLogo className="size-3 text-primary shrink-0" />
+                  Apple Silicon Native
+                </div>
+              </div>
+            </div>
+
+            <Button disabled className="w-full gap-2 text-xs opacity-90 cursor-not-allowed" size="sm">
+              <AppleLogo className="size-3.5" />
+              Coming Soon to macOS
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
