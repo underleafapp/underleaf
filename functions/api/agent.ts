@@ -240,6 +240,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       })
     }
 
+    if (body.message.length > MAX_MESSAGE_LENGTH) {
+      return new Response(JSON.stringify({ error: `Message exceeds ${MAX_MESSAGE_LENGTH.toLocaleString()} character limit` }), {
+        status: 400,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+
+    if (body.blocks && body.blocks.length > MAX_BLOCKS) {
+      return new Response(JSON.stringify({ error: `Blocks array exceeds ${MAX_BLOCKS} item limit` }), {
+        status: 400,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+
     let session: Session
     if (body.sessionId) {
       const stored = await env.AGENT_SESSIONS.get(`${userId}::${body.sessionId}`, "json")
@@ -1198,6 +1212,8 @@ Important Context:
   }
 }
 
+const MAX_MESSAGE_LENGTH = 50000
+const MAX_BLOCKS = 500
 const MAX_MESSAGES = 150
 
 const KV_SIZE_WARN_THRESHOLD = 800 * 1024 // 800KB — warn before hitting 1MB KV read limit
