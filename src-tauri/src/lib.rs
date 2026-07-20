@@ -1,10 +1,11 @@
 use base64::Engine;
-use portable_pty::{ChildKiller, CommandBuilder, PtySize};
+use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 // ── Data types ──────────────────────────────────────────────
@@ -23,8 +24,47 @@ struct RunCodeBlockResult {
 }
 
 struct TerminalSession {
+    master: Box<dyn MasterPty>,
     writer: Box<dyn Write + Send>,
     killer: Option<Box<dyn ChildKiller + Send>>,
+    reader_alive: Arc<AtomicBool>,
+}
+
+impl TerminalSession {
+    /// Start a background thread that reads PTY output and emits
+    /// `pty-output` / `pty-close` events to the frontend.
+    fn spawn_reader(&self, app: &AppHandle) {
+        self.reader_alive.store(true, Ordering::SeqCst);
+        let alive = self.reader_alive.clone();
+        let emit_app = app.clone();
+        let reader = self
+            .master
+            .try_clone_reader()
+            .expect("try_clone_reader should succeed on an active PTY");
+        std::thread::spawn(move || {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let mut buf = [0u8; 16384];
+                let mut rdr = reader;
+                loop {
+                    match rdr.read(&mut buf) {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            let encoded =
+                                base64::engine::general_purpose::STANDARD.encode(&buf[..n]);
+                            let _ = emit_app.emit("pty-output", encoded);
+                        }
+                        Err(_) => break,
+                    }
+                }
+                alive.store(false, Ordering::SeqCst);
+            }));
+            // Always signal close on exit
+            let _ = emit_app.emit("pty-close", ());
+            if result.is_err() {
+                eprintln!("PTY reader thread panicked");
+            }
+        });
+    }
 }
 
 pub struct AppState {
@@ -34,17 +74,19 @@ pub struct AppState {
 // ── Language runner helpers ─────────────────────────────────
 
 /// Returns (extension, run_command_template, optional_compile_command_template).
-/// Templates use {file} (full path), {name} (stem), {args} (user arguments).
+/// Templates use {file} (full path to source), {name} (full path to binary, no ext),
+/// {dir} (block directory), {args} (user arguments).
 fn get_runner_info(language: &str) -> Option<(&'static str, &'static str, Option<&'static str>)> {
     match language {
         "python" => Some((".py", "python3 {file} {args}", None)),
         "javascript" => Some((".js", "node {file} {args}", None)),
         "typescript" => Some((".ts", "npx tsx {file} {args}", None)),
-        "java" => Some((".java", "./{name} {args}", Some("javac {file}"))),
-        "cpp" => Some((".cpp", "./{name} {args}", Some("g++ -o {name} {file}"))),
-        "c" => Some((".c", "./{name} {args}", Some("gcc -o {name} {file}"))),
+        // Java 11+: java {file} compiles+ runs a single source file
+        "java" => Some((".java", "java {file} {args}", None)),
+        "cpp" => Some((".cpp", "{name} {args}", Some("g++ -o {name} {file}"))),
+        "c" => Some((".c", "{name} {args}", Some("gcc -o {name} {file}"))),
         "go" => Some((".go", "go run {file} {args}", None)),
-        "rust" => Some((".rs", "./{name} {args}", Some("rustc -o {name} {file}"))),
+        "rust" => Some((".rs", "{name} {args}", Some("rustc -o {name} {file}"))),
         "bash" => Some((".sh", "bash {file} {args}", None)),
         "csharp" => Some((".csx", "dotnet script {file} {args}", None)),
         "sql" => Some((".sql", "sqlite3 {file} {args}", None)),
@@ -63,17 +105,84 @@ fn code_blocks_dir(app: &AppHandle) -> PathBuf {
     dir
 }
 
-fn format_template(tmpl: &str, file: &str, name: &str, args: &str) -> String {
-    tmpl.replace("{file}", file)
-        .replace("{name}", name)
-        .replace("{args}", args.trim())
+/// Remove stale temp files from prior sessions that may not have been
+/// cleaned up (e.g. after a crash). Called once at startup.
+fn cleanup_stale_code_blocks(app: &AppHandle) {
+    let dir = code_blocks_dir(app);
+    if let Ok(entries) = fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                let _ = fs::remove_dir_all(&path);
+            } else {
+                let _ = fs::remove_file(&path);
+            }
+        }
+    }
 }
 
-// ── Internal PTY helpers (work on raw Mutex, not State) ─────
+/// Single-quote escape a shell argument.
+/// POSIX shells (sh, bash, zsh) treat single-quoted strings literally;
+/// the only character that needs escaping inside is the single quote itself.
+fn shell_escape(arg: &str) -> String {
+    let mut out = String::with_capacity(arg.len() + 2);
+    out.push('\'');
+    for ch in arg.chars() {
+        if ch == '\'' {
+            out.push_str("'\\''");
+        } else {
+            out.push(ch);
+        }
+    }
+    out.push('\'');
+    out
+}
 
-fn pty_start(app: &AppHandle, term: &Mutex<Option<TerminalSession>>) -> Result<(), String> {
+/// Wrap a command in `sh -c "..."` so it is executed by POSIX sh regardless
+/// of what $SHELL the PTY spawned (zsh, fish, elvish, etc.).
+/// Characters special inside double quotes are escaped.
+fn sh_wrap(cmd: &str) -> String {
+    let mut out = String::with_capacity(cmd.len() + 16);
+    out.push_str("sh -c \"");
+    for ch in cmd.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '$' => out.push_str("\\$"),
+            '\\' => out.push_str("\\\\"),
+            '`' => out.push_str("\\`"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn format_template(tmpl: &str, file: &str, name: &str, dir: &str, args: &str) -> String {
+    let escaped_args = if args.trim().is_empty() {
+        String::new()
+    } else {
+        shell_escape(args.trim())
+    };
+    tmpl.replace("{file}", &shell_escape(file))
+        .replace("{name}", &shell_escape(name))
+        .replace("{dir}", &shell_escape(dir))
+        .replace("{args}", &escaped_args)
+}
+
+// ── Internal PTY helpers ────────────────────────────────────
+
+/// Create a new PTY session. Takes `&mut Option<TerminalSession>` so
+/// callers can hold their lock across the operation (avoids TOCTOU).
+fn pty_start_inner(
+    app: &AppHandle,
+    session: &mut Option<TerminalSession>,
+) -> Result<(), String> {
     // Kill existing session
-    pty_stop(term);
+    if let Some(s) = session.take() {
+        if let Some(mut killer) = s.killer {
+            let _ = killer.kill();
+        }
+    }
 
     let pty_system = portable_pty::native_pty_system();
     let size = PtySize {
@@ -96,39 +205,26 @@ fn pty_start(app: &AppHandle, term: &Mutex<Option<TerminalSession>>) -> Result<(
     let killer = child.clone_killer();
     drop(child);
 
-    let reader = pair
+    let writer = pair
         .master
-        .try_clone_reader()
-        .map_err(|e| format!("Failed to get PTY reader: {}", e))?;
-    let writer = pair.master.take_writer()
+        .take_writer()
         .map_err(|e| format!("Failed to get PTY writer: {}", e))?;
 
-    // Reader thread: reads PTY output and emits to frontend
-    let emit_app = app.clone();
-    std::thread::spawn(move || {
-        let mut buf = [0u8; 16384];
-        let mut rdr = reader;
-        loop {
-            match rdr.read(&mut buf) {
-                Ok(0) => break,
-                Ok(n) => {
-                    let encoded =
-                        base64::engine::general_purpose::STANDARD.encode(&buf[..n]);
-                    let _ = emit_app.emit("pty-output", encoded);
-                }
-                Err(_) => break,
-            }
-        }
-        let _ = emit_app.emit("pty-close", ());
-    });
-
-    let mut guard = term.lock().map_err(|e| e.to_string())?;
-    *guard = Some(TerminalSession {
+    let ts = TerminalSession {
+        master: pair.master,
         writer,
         killer: Some(killer),
-    });
+        reader_alive: Arc::new(AtomicBool::new(false)),
+    };
+    ts.spawn_reader(app);
+    *session = Some(ts);
 
     Ok(())
+}
+
+fn pty_start_term(app: &AppHandle, term: &Mutex<Option<TerminalSession>>) -> Result<(), String> {
+    let mut guard = term.lock().map_err(|e| e.to_string())?;
+    pty_start_inner(app, &mut *guard)
 }
 
 fn pty_stop(term: &Mutex<Option<TerminalSession>>) {
@@ -141,13 +237,19 @@ fn pty_stop(term: &Mutex<Option<TerminalSession>>) {
     }
 }
 
-fn pty_write(term: &Mutex<Option<TerminalSession>>, data: &str) -> Result<(), String> {
+fn pty_write(app: &AppHandle, term: &Mutex<Option<TerminalSession>>, data: &str) -> Result<(), String> {
     let mut guard = term.lock().map_err(|e| e.to_string())?;
     match &mut *guard {
-        Some(session) => session
-            .writer
-            .write_all(data.as_bytes())
-            .map_err(|e| format!("Terminal write error: {}", e)),
+        Some(session) => {
+            // Respawn reader thread if it died (e.g. panic in the reader)
+            if !session.reader_alive.load(Ordering::SeqCst) {
+                session.spawn_reader(app);
+            }
+            session
+                .writer
+                .write_all(data.as_bytes())
+                .map_err(|e| format!("Terminal write error: {}", e))
+        }
         None => Err("Terminal is not running".into()),
     }
 }
@@ -156,19 +258,30 @@ fn pty_write(term: &Mutex<Option<TerminalSession>>, data: &str) -> Result<(), St
 
 #[tauri::command]
 fn start_terminal(app: AppHandle, state: State<AppState>) -> Result<(), String> {
-    pty_start(&app, &state.terminal)
+    pty_start_term(&app, &state.terminal)
 }
 
 #[tauri::command]
-fn write_terminal(state: State<AppState>, data: String) -> Result<(), String> {
-    pty_write(&state.terminal, &data)
+fn write_terminal(app: AppHandle, state: State<AppState>, data: String) -> Result<(), String> {
+    pty_write(&app, &state.terminal, &data)
 }
 
 #[tauri::command]
-fn resize_terminal(state: State<AppState>, _cols: u16, _rows: u16) -> Result<(), String> {
-    let term = state.terminal.lock().map_err(|e| e.to_string())?;
-    match &*term {
-        Some(_) => Ok(()),
+fn resize_terminal(state: State<AppState>, cols: u16, rows: u16) -> Result<(), String> {
+    let mut guard = state.terminal.lock().map_err(|e| e.to_string())?;
+    match &mut *guard {
+        Some(session) => {
+            let size = PtySize {
+                rows,
+                cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            };
+            session
+                .master
+                .resize(size)
+                .map_err(|e| format!("Failed to resize PTY: {}", e))
+        }
         None => Err("Terminal is not running".into()),
     }
 }
@@ -193,53 +306,48 @@ fn run_code_block(
     let (ext, run_tmpl, compile_tmpl) = get_runner_info(&language)
         .ok_or_else(|| format!("Unsupported language: {}", language))?;
 
-    // Write temp file
+    // Write temp file in a per-block directory for clean teardown
     let dir = code_blocks_dir(&app);
-    let file_path = dir.join(format!("{}{}", block_id, ext));
+    let block_dir = dir.join(&block_id);
+    fs::create_dir_all(&block_dir)
+        .map_err(|e| format!("Failed to create block directory: {}", e))?;
+    let file_path = block_dir.join(format!("source{}", ext));
     fs::write(&file_path, &code)
         .map_err(|e| format!("Failed to write code file: {}", e))?;
 
     let file_str = file_path.to_string_lossy().to_string();
-    let name_str = file_path
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_default();
+    let name_str = block_dir.join("source").to_string_lossy().to_string();
+    let dir_str = block_dir.to_string_lossy().to_string();
 
     // Build command
     let args_trimmed = args.trim();
-    let run_cmd = format_template(&run_tmpl, &file_str, &name_str, args_trimmed);
+    let run_cmd = format_template(&run_tmpl, &file_str, &name_str, &dir_str, args_trimmed);
 
     let full_cmd = match compile_tmpl {
         Some(compile_tmpl) => {
             let compile_cmd =
-                format_template(compile_tmpl, &file_str, &name_str, args_trimmed);
+                format_template(compile_tmpl, &file_str, &name_str, &dir_str, args_trimmed);
             format!("{} && {}", compile_cmd, run_cmd)
         }
         None => run_cmd.clone(),
     };
+    // Wrap in sh -c so it works regardless of $SHELL (zsh, fish, elvish, …)
+    let wrapped = sh_wrap(&full_cmd);
 
-    // Ensure terminal is running
-    {
-        let guard = state.terminal.lock().map_err(|e| e.to_string())?;
-        if guard.is_none() {
-            drop(guard);
-            pty_start(&app, &state.terminal)?;
-        }
+    // Ensure terminal is running (lock held across check + start to avoid TOCTOU)
+    let mut guard = state.terminal.lock().map_err(|e| e.to_string())?;
+    if guard.is_none() {
+        pty_start_inner(&app, &mut *guard)?;
     }
 
-    // Send command to terminal followed by newline
-    {
-        let mut guard = state.terminal.lock().map_err(|e| e.to_string())?;
-        match &mut *guard {
-            Some(session) => {
-                let cmd_line = format!("{}\n", full_cmd);
-                session
-                    .writer
-                    .write_all(cmd_line.as_bytes())
-                    .map_err(|e| format!("Failed to write command to terminal: {}", e))?;
-            }
-            None => return Err("Terminal was closed unexpectedly".into()),
-        }
+    // Send command to terminal followed by newline (same lock)
+    let cmd_line = format!("{}\n", wrapped);
+    match &mut *guard {
+        Some(session) => session
+            .writer
+            .write_all(cmd_line.as_bytes())
+            .map_err(|e| format!("Failed to write command to terminal: {}", e))?,
+        None => return Err("Terminal was closed unexpectedly".into()),
     }
 
     Ok(RunCodeBlockResult {
@@ -251,16 +359,13 @@ fn run_code_block(
 #[tauri::command]
 fn cleanup_code_block(app: AppHandle, block_id: String) -> Result<(), String> {
     let dir = code_blocks_dir(&app);
-    // Try common extensions
-    let extensions = [
-        ".py", ".js", ".ts", ".java", ".cpp", ".c", ".go", ".rs", ".sh", ".csx", ".sql",
-        ".html",
-    ];
-    for ext in &extensions {
-        let path = dir.join(format!("{}{}", block_id, ext));
-        let _ = fs::remove_file(&path);
+    let block_dir = dir.join(&block_id);
+    if block_dir.exists() {
+        fs::remove_dir_all(&block_dir)
+            .map_err(|e| format!("Failed to clean up code block: {}", e))
+    } else {
+        Ok(())
     }
-    Ok(())
 }
 
 // ── Existing commands ───────────────────────────────────────
@@ -547,6 +652,8 @@ pub fn run() {
         .setup(|app| {
             setup_menu(app)?;
             handle_menu_events(app);
+            // Wipe leftover temp files from previous sessions
+            cleanup_stale_code_blocks(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

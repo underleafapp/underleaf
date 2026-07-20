@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react"
+import { genDraftId } from "@/lib/utils"
 import { toast } from "sonner"
 import type { Block, GroupBlockData } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
@@ -86,14 +87,14 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
           setPdfOptions(draft.pdfOptions)
           setAgentSessionId(draft.agentSessionId ?? null)
         } else {
-          const newId = crypto.randomUUID()
+          const newId = genDraftId()
           lastLoadedIdRef.current = newId
           setDraftId(newId)
         }
       } catch (err: any) {
         const msg = err?.message || "Failed to load drafts"
         toast.error(msg)
-        const newId = crypto.randomUUID()
+        const newId = genDraftId()
         lastLoadedIdRef.current = newId
         setDraftId(newId)
       }
@@ -323,7 +324,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     undoStack.current = []
     redoStack.current = []
     updateUndoButtons()
-    const newDraftId = crypto.randomUUID()
+    const newDraftId = genDraftId()
     const storage = getStorage()
     const existing = await storage.list()
     const maxNumber = existing.reduce((max, meta) => {

@@ -1,13 +1,4 @@
-function escapeTypst(text: string): string {
-  return text
-    .replace(/\\/g, "\\\\")
-    .replace(/\[/g, "\\[")
-    .replace(/\]/g, "\\]")
-    .replace(/#/g, "\\#")
-    .replace(/\$/g, "\\$")
-    .replace(/</g, "\\<")
-    .replace(/>/g, "\\>")
-}
+import { escapeTypst } from "./escape-typst"
 
 export type CoverStyle = "centered" | "minimal" | "academic"
 

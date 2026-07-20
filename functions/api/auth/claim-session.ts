@@ -9,11 +9,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { env, request } = context
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const limited = await isRateLimited(env.AGENT_SESSIONS, ip, 10, 60, "auth")
+  const { limited, retryAfter } = await isRateLimited(env.AGENT_SESSIONS, ip, 10, 60, "auth")
   if (limited) {
-    return new Response(JSON.stringify({ error: "Too many attempts" }), {
+    return new Response(JSON.stringify({ error: "Too many attempts", retryAfter }), {
       status: 429,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60) },
     })
   }
 

@@ -7,9 +7,8 @@ import { Terminal as TerminalIcon, X } from "lucide-react"
 import { isTauri } from "@/lib/is-tauri"
 import { cn } from "@/lib/utils"
 
-export interface TerminalPanelHandle {
-  sendCode: (code: string, language?: string) => void
-}
+// biome-ignore lint/suspicious/noEmptyInterface: empty handle is intentional
+export interface TerminalPanelHandle {}
 
 interface TerminalPanelProps {
   visible: boolean
@@ -92,15 +91,37 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
       term.open(containerRef.current)
       fitAddon.fit()
 
+      // Sync initial PTY size to kernel
+      ;(async () => {
+        try {
+          const { invoke } = await import("@tauri-apps/api/core")
+          await invoke("resize_terminal", { cols: term.cols, rows: term.rows })
+        } catch {}
+      })()
+
       terminalRef.current = term
       fitAddonRef.current = fitAddon
       termInstance = term
       fitAddonInstance = fitAddon
 
-      // Resize observer
-      const ro = new ResizeObserver(() => {
-        try { fitAddon.fit() } catch {}
-      })
+      // Resize observer — syncs xterm layout + kernel PTY size
+      const sendResize = () => {
+        try {
+          fitAddon.fit()
+          const dims = term
+          if (isTauri()) {
+            ;(async () => {
+              try {
+                const { invoke } = await import("@tauri-apps/api/core")
+                const cols = dims.cols
+                const rows = dims.rows
+                await invoke("resize_terminal", { cols, rows })
+              } catch {}
+            })()
+          }
+        } catch {}
+      }
+      const ro = new ResizeObserver(() => sendResize())
       ro.observe(containerRef.current)
 
       // Start backend terminal
@@ -155,31 +176,24 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
     useEffect(() => {
       if (visible && fitAddonRef.current) {
         setTimeout(() => {
-          try { fitAddonRef.current?.fit() } catch {}
+          try {
+            fitAddonRef.current?.fit()
+            const term = terminalRef.current
+            if (term && isTauri()) {
+              ;(async () => {
+                try {
+                  const { invoke } = await import("@tauri-apps/api/core")
+                  await invoke("resize_terminal", { cols: term.cols, rows: term.rows })
+                } catch {}
+              })()
+            }
+          } catch {}
         }, 50)
       }
     }, [visible])
 
-    // Expose sendCode to parent
-    useImperativeHandle(ref, () => ({
-      sendCode(code: string) {
-        const term = terminalRef.current
-        if (!term) return
-        term.write(code.replace(/\n/g, "\r\n"))
-        // Auto-execute by sending Enter
-        setTimeout(() => {
-          term.write("\r")
-          if (isTauri() && isRunning.current) {
-            ;(async () => {
-              try {
-                const { invoke } = await import("@tauri-apps/api/core")
-                await invoke("write_terminal", { data: code + "\n" })
-              } catch {}
-            })()
-          }
-        }, 50)
-      },
-    }), [])
+    // Expose nothing — all code execution goes through run_code_block
+    useImperativeHandle(ref, () => ({}), [])
 
     if (!isTauri()) return null
 

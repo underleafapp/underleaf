@@ -29,6 +29,7 @@ import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker"
 import { useApiKeys } from "@/lib/api-key-storage"
 import { ApiKeySettings } from "@/components/api-key-settings"
 import { cacheChatSession, getCachedChatSession } from "@/lib/draft-storage"
+import { RateLimitDialog } from "@/components/rate-limit-dialog"
 
 type ToolCallName = "setBlocks" | "addBlock" | "updateBlock" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument"
 
@@ -52,6 +53,7 @@ interface RawMessagePart {
   text?: string
   toolName?: string
   args?: Record<string, unknown>
+  input?: Record<string, unknown>
 }
 
 function isSystemMessage(msg: RawMessage): boolean {
@@ -62,7 +64,7 @@ function isTextPart(part: RawMessagePart): part is RawMessagePart & { type: "tex
   return part.type === "text" && typeof part.text === "string"
 }
 
-function isToolCallPart(part: RawMessagePart): part is RawMessagePart & { type: "tool-call"; toolName: string; args?: Record<string, unknown> } {
+function isToolCallPart(part: RawMessagePart): part is RawMessagePart & { type: "tool-call"; toolName: string } {
   return part.type === "tool-call" && typeof part.toolName === "string"
 }
 
@@ -86,6 +88,12 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
   for (const msg of messages) {
     if (msg.role === "user") {
       if (isSystemMessage(msg)) continue
+      
+      if (lastQuestion) {
+        entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: lastQuestion })
+        lastQuestion = null
+      }
+
       const content = typeof msg.content === "string" ? msg.content : ""
       if (!firstUserMessage) firstUserMessage = content
       entries.push({ id: nextEntryId(), type: "message", role: "user", content })
@@ -100,12 +108,13 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
               entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: part.text })
             }
           } else if (isToolCallPart(part)) {
+            const args = part.args || part.input || {}
             if (isAsUserToolCall(part)) {
-              lastQuestion = part.args?.question as string | undefined || "Please provide more information."
+              lastQuestion = args.question as string | undefined || "Please provide more information."
               continue
             }
             if (isCompleteToolCall(part)) {
-              const msgText = part.args?.message as string | undefined
+              const msgText = args.message as string | undefined
               if (msgText && msgText !== "Assignment ready!") {
                 entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: msgText })
               }
@@ -219,6 +228,11 @@ export function AgentChat({
   const [historySessions, setHistorySessions] = useState<SessionListItem[]>([])
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
   const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false)
+  const [rateLimitDialog, setRateLimitDialog] = useState<{
+    open: boolean
+    type: "kv" | "model" | "both_models"
+    retryAfter: number | null
+  }>({ open: false, type: "kv", retryAfter: null })
   const { groqApiKey, geminiApiKey } = useApiKeys()
   const apiKeysRef = useRef({ groqApiKey: null as string | null, geminiApiKey: null as string | null })
 
@@ -370,8 +384,6 @@ export function AgentChat({
   const latestTitleRef = useRef(title)
   const latestPdfOptionsRef = useRef(pdfOptions)
   const pendingCompileRef = useRef(false)
-  const compileRequestSessionIdRef = useRef<string | null>(null)
-  const compileDisabledBlockIdsRef = useRef<string[]>([])
   const newChat = useCallback(() => {
     if (abortRef.current) {
       abortRef.current.abort()
@@ -449,6 +461,16 @@ export function AgentChat({
         })
 
         if (!response.ok) {
+          if (response.status === 429) {
+            setStatus("idle")
+            const errBody = await response.json().catch(() => ({})) as Record<string, unknown>
+            setRateLimitDialog({
+              open: true,
+              type: "kv",
+              retryAfter: (errBody.retryAfter as number) ?? 60,
+            })
+            return
+          }
           const errBody = await response.json().catch(() => ({}))
           throw new Error(
             (errBody as Record<string, unknown>).error as string ||
@@ -568,11 +590,24 @@ export function AgentChat({
                   const res = await onComplete(finalBlocks, finalTitle, finalPdfOptions)
                   if (!res.success) {
                     setStatus("thinking")
-                    sendMessage(`SYSTEM COMPILATION ERROR DEBUGGING PROTOCOL
-The document compiled with the following error:
-${res.error}
+                    const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
+                    const diagnosis = await diagnoseCompilationErrors(
+                      finalBlocks, finalTitle, finalPdfOptions,
+                    )
+                    if (diagnosis.nonBlockError) {
+                      sendMessage(`SYSTEM COMPILATION ERROR: The document still fails to compile even with all blocks disabled. This may be a template or PDF options problem.
 
-You have the compileDocument tool — use it to iteratively debug. See system prompt rule 24 for the full protocol.`, true)
+Error: ${diagnosis.nonBlockError}`, true)
+                      break
+                    }
+                    if (diagnosis.culpritCount > 0) {
+                      let msg = `SYSTEM COMPILATION DIAGNOSIS: Found ${diagnosis.culpritCount} culprit block${diagnosis.culpritCount > 1 ? "s" : ""} causing compilation errors.`
+                      for (const c of diagnosis.culprits) {
+                        msg += `\n\n- Block "${c.blockName || c.blockType}" (id: ${c.blockId}, type: ${c.blockType}): ${c.error}`
+                      }
+                      msg += `\n\nFix these blocks with updateBlock, then call complete().`
+                      sendMessage(msg, true)
+                    }
                     break
                   }
                 }
@@ -604,13 +639,10 @@ You have the compileDocument tool — use it to iteratively debug. See system pr
               }
               case "compile_request": {
                 setSessionId(data.sessionId as string)
-                const disabledIds = (data.disabledBlockIds as string[]) || []
                 if (data.blocks) onBlocksChange(data.blocks as Block[])
                 if (data.title) onTitleChange(data.title as string)
                 if (data.pdfOptions) onPdfOptionsChange(data.pdfOptions as PdfOptions)
                 pendingCompileRef.current = true
-                compileRequestSessionIdRef.current = data.sessionId as string
-                compileDisabledBlockIdsRef.current = disabledIds
                 setStatus("compiling")
                 setEntries((prev) => {
                   const updated = [...prev]
@@ -629,21 +661,22 @@ You have the compileDocument tool — use it to iteratively debug. See system pr
               }
               case "error": {
                 const errMsg = data.message as string
-                const isBothRateLimited = errMsg === "BOTH_MODELS_RATE_LIMITED";
-                const isSingleRateLimited = errMsg === "MODEL_RATE_LIMITED" || 
-                                            errMsg === "RATE_LIMIT_EXCEEDED" ||
-                                            errMsg.toLowerCase().includes("rate limit") || 
-                                            errMsg.toLowerCase().includes("rate_limit") || 
-                                            errMsg.toLowerCase().includes("ratelimit") || 
-                                            errMsg.includes("429");
-                
-                let friendlyContent = `Error: ${errMsg}`;
-                if (isBothRateLimited) {
-                  friendlyContent = "I'm sorry, but both of my AI models (Groq and Gemini) are currently experiencing high traffic and have been rate limited. Please wait a moment before sending another message.";
-                  toast.error("Both AI models are rate limited. Please wait a moment.")
-                } else if (isSingleRateLimited) {
-                  friendlyContent = "I'm sorry, but the AI model is currently experiencing high traffic and has been rate limited. Please wait a moment before sending another message.";
-                  toast.error("AI model is rate limited. Please wait a moment.")
+                const isBothRateLimited = errMsg === "BOTH_MODELS_RATE_LIMITED"
+                const isRateLimited = errMsg === "MODEL_RATE_LIMITED" ||
+                                      errMsg === "RATE_LIMIT_EXCEEDED" ||
+                                      errMsg.toLowerCase().includes("rate limit") ||
+                                      errMsg.toLowerCase().includes("rate_limit") ||
+                                      errMsg.toLowerCase().includes("ratelimit") ||
+                                      errMsg.includes("429")
+
+                if (isBothRateLimited || isRateLimited) {
+                  setStatus("idle")
+                  setRateLimitDialog({
+                    open: true,
+                    type: isBothRateLimited ? "both_models" : "model",
+                    retryAfter: (data.retryAfter as number) ?? 30,
+                  })
+                  break
                 }
 
                 setEntries((prev) => [
@@ -652,7 +685,7 @@ You have the compileDocument tool — use it to iteratively debug. See system pr
                     id: nextEntryId(),
                     type: "message",
                     role: "assistant",
-                    content: friendlyContent,
+                    content: `Error: ${errMsg}`,
                   },
                 ])
                 setStatus("idle")
@@ -661,7 +694,7 @@ You have the compileDocument tool — use it to iteratively debug. See system pr
             }
           }
         }
-      } catch (err: unknown) {
+        } catch (err: unknown) {
         if (
           err instanceof Error &&
           err.name !== "AbortError" &&
@@ -679,27 +712,11 @@ You have the compileDocument tool — use it to iteratively debug. See system pr
               },
             ])
           } else if (err.message === "BOTH_MODELS_RATE_LIMITED") {
-            toast.error("Too many requests. Please wait a moment before sending another message.")
-            setEntries((prev) => [
-              ...prev,
-              {
-                id: nextEntryId(),
-                type: "message",
-                role: "assistant",
-                content: "I'm sorry, but both of my AI models (Groq and Gemini) are currently experiencing high traffic and have been rate limited. Please wait a moment before sending another message.",
-              },
-            ])
+            setRateLimitDialog({ open: true, type: "both_models", retryAfter: 30 })
+            setStatus("idle")
           } else if (err.message === "MODEL_RATE_LIMITED" || err.message === "RATE_LIMIT_EXCEEDED" || err.message.includes("429") || err.message.includes("Rate limit")) {
-            toast.error("Too many requests. Please wait a moment before sending another message.")
-            setEntries((prev) => [
-              ...prev,
-              {
-                id: nextEntryId(),
-                type: "message",
-                role: "assistant",
-                content: "I'm sorry, but the AI model is currently experiencing high traffic and has been rate limited. Please wait a moment before sending another message.",
-              },
-            ])
+            setRateLimitDialog({ open: true, type: "model", retryAfter: 30 })
+            setStatus("idle")
           } else {
             setEntries((prev) => [
               ...prev,
@@ -754,7 +771,6 @@ You have the compileDocument tool — use it to iteratively debug. See system pr
           sendMessage(`SYSTEM COMPILATION RESULT: SUCCESS\nThe document compiled successfully with no errors.`, true)
         } catch (err: unknown) {
           const errorMessage = err instanceof Error ? err.message : "Unknown compilation error"
-          // Check for CompileError with details
           let fullError = errorMessage
           try {
             const { CompileError } = await import("@/lib/typst")
@@ -762,12 +778,7 @@ You have the compileDocument tool — use it to iteratively debug. See system pr
               fullError = (err as any).details || errorMessage
             }
           } catch {}
-          // Re-enable any blocks that were disabled for the compile test
-          if (compileDisabledBlockIdsRef.current.length > 0) {
-            sendMessage(`SYSTEM COMPILATION RESULT: ERROR\n${fullError}\n\nThe following blocks were temporarily disabled for this compile test and need to be re-enabled: ${compileDisabledBlockIdsRef.current.join(", ")}. Use updateBlock to set disabled: false on them.`, true)
-          } else {
-            sendMessage(`SYSTEM COMPILATION RESULT: ERROR\n${fullError}`, true)
-          }
+          sendMessage(`SYSTEM COMPILATION RESULT: ERROR\n${fullError}`, true)
         }
       }
       }).catch(console.error)
@@ -984,6 +995,13 @@ You have the compileDocument tool — use it to iteratively debug. See system pr
         </>
       ) : null}
       <ApiKeySettings open={apiKeyDialogOpen} onOpenChange={setApiKeyDialogOpen} />
+      <RateLimitDialog
+        open={rateLimitDialog.open}
+        onOpenChange={(open) => setRateLimitDialog((prev) => ({ ...prev, open }))}
+        plan={userPlan}
+        retryAfter={rateLimitDialog.retryAfter}
+        type={rateLimitDialog.type}
+      />
     </>
   )
 }

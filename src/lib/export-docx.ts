@@ -21,6 +21,7 @@ import {
   convertInchesToTwip,
 } from "docx"
 import type { BlockType } from "@/types/block"
+import type { DocxRendererMap } from "./templates/renderer"
 import { marked, type Token, type Tokens } from "marked"
 import { type PdfOptions } from "./templates/render"
 
@@ -700,81 +701,54 @@ function renderGroupBlock(data: any, imageMap: Map<string, ArrayBuffer>, labels?
   return items
 }
 
+const docxRenderers: DocxRendererMap = {
+  cover: (data, _imageMap, labels) => renderCoverBlock(data, labels),
+  section: (data, _imageMap, labels) => renderSectionBlock(data, labels),
+  code: (data, _imageMap, labels) => renderCodeBlock(data, labels),
+  image: (data, _imageMap, labels) => renderImageBlock(data, _imageMap as Map<string, ArrayBuffer>, labels),
+  table: (data, _imageMap, labels) => {
+    const items: (Paragraph | Table)[] = [renderTableBlock(data, labels)]
+    items.push(...renderTableCaption(data, labels))
+    return items
+  },
+  problem: (data) => renderProblemBlock(data),
+  toc: (data) => renderTocBlock(data),
+  appendix: (data) => renderAppendixBlock(data),
+  hr: (data) => {
+    const hrVariant = ((data as any).variant || "line") as string
+    switch (hrVariant) {
+      case "dashed":
+        return [new Paragraph({
+          border: { bottom: { style: BorderStyle.DASHED, size: 2, color: "888888", space: 1 } },
+          spacing: { before: 120, after: 120 },
+        })]
+      case "dotted":
+        return [new Paragraph({
+          border: { bottom: { style: BorderStyle.DOTTED, size: 1, color: "666666", space: 1 } },
+          spacing: { before: 120, after: 120 },
+        })]
+      case "thick":
+        return [new Paragraph({
+          border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: "CCCCCC", space: 1 } },
+          spacing: { before: 120, after: 120 },
+        })]
+      case "spacer":
+        return [new Paragraph({ spacing: { before: 240, after: 240 } })]
+      default:
+        return [new Paragraph({ thematicBreak: true, spacing: { before: 120, after: 120 } })]
+    }
+  },
+  pagebreak: () => [new Paragraph({ children: [new PageBreak()] })],
+  math: (data, _imageMap, labels) => renderMathBlock(data, labels),
+  barchart: (data) => renderBarChartBlock(data),
+  group: (data, _imageMap, labels) => renderGroupBlock(data, _imageMap as Map<string, ArrayBuffer>, labels),
+}
+
 function renderBlock(block: any, imageMap: Map<string, ArrayBuffer>, labels?: Partial<PdfOptions>): (Paragraph | Table)[] {
-  const items: (Paragraph | Table)[] = []
-
-  switch (block.type as BlockType) {
-    case "cover":
-      items.push(...renderCoverBlock(block.data, labels))
-      break
-    case "section":
-      items.push(...renderSectionBlock(block.data, labels))
-      break
-    case "code":
-      items.push(...renderCodeBlock(block.data, labels))
-      break
-    case "image": {
-      items.push(...renderImageBlock(block.data, imageMap, labels))
-      break
-    }
-    case "table": {
-      items.push(renderTableBlock(block.data, labels))
-      items.push(...renderTableCaption(block.data, labels))
-      break
-    }
-    case "problem":
-      items.push(...renderProblemBlock(block.data))
-      break
-    case "toc":
-      items.push(...renderTocBlock(block.data))
-      break
-    case "appendix":
-      items.push(...renderAppendixBlock(block.data))
-      break
-    case "hr": {
-      const hrVariant = ((block.data as any).variant || "line") as string
-      switch (hrVariant) {
-        case "dashed":
-          items.push(new Paragraph({
-            border: { bottom: { style: BorderStyle.DASHED, size: 2, color: "888888", space: 1 } },
-            spacing: { before: 120, after: 120 },
-          }))
-          break
-        case "dotted":
-          items.push(new Paragraph({
-            border: { bottom: { style: BorderStyle.DOTTED, size: 1, color: "666666", space: 1 } },
-            spacing: { before: 120, after: 120 },
-          }))
-          break
-        case "thick":
-          items.push(new Paragraph({
-            border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: "CCCCCC", space: 1 } },
-            spacing: { before: 120, after: 120 },
-          }))
-          break
-        case "spacer":
-          items.push(new Paragraph({ spacing: { before: 240, after: 240 } }))
-          break
-        default:
-          items.push(new Paragraph({ thematicBreak: true, spacing: { before: 120, after: 120 } }))
-      }
-      break
-    }
-    case "pagebreak":
-      items.push(new Paragraph({ children: [new PageBreak()] }))
-      break
-    case "math":
-      items.push(...renderMathBlock(block.data, labels))
-      break
-    case "barchart":
-      items.push(...renderBarChartBlock(block.data))
-      break
-    case "group":
-      items.push(...renderGroupBlock(block.data, imageMap, labels))
-      break
-  }
-
-  return items
+  const renderer = docxRenderers[block.type as BlockType]
+  if (!renderer) return []
+  const result = renderer(block.data, imageMap, labels)
+  return Array.isArray(result) ? result : [result]
 }
 
 export async function blocksToDocxBlob(

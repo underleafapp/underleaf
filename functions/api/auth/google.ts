@@ -11,9 +11,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { env, request } = context
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const limited = await isRateLimited(env.AGENT_SESSIONS, ip, 10, 60, "auth")
+  const { limited, retryAfter } = await isRateLimited(env.AGENT_SESSIONS, ip, 10, 60, "auth")
   if (limited) {
-    return new Response("Too many attempts", { status: 429 })
+    return new Response("Too many attempts", {
+      status: 429,
+      headers: { "Retry-After": String(retryAfter ?? 60) },
+    })
   }
 
   const state = crypto.randomUUID()

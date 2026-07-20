@@ -181,7 +181,7 @@ src/
 │   ├── validation.ts               # Zod schemas + validation functions
 │   ├── template-storage.ts         # IndexedDB for custom templates
 │   └── templates/
-│       ├── registry.ts             # Built-in template definitions
+│       ├── escape-typst.ts         # Shared Typst escaping utilities
 │       ├── render.ts               # Blocks -> Typst source generator
 │       ├── markdown.ts             # Markdown -> Typst conversion
 │       ├── cover-styles.ts         # Cover page Typst rendering
