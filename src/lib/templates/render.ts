@@ -1,6 +1,6 @@
 import { renderMarkdown, convertLatexToTypstMath } from "./markdown"
 import { renderCover } from "./cover-styles"
-import { renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout } from "./block-variants"
+import { renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote } from "./block-variants"
 import { escapeTypst, typstStr } from "./escape-typst"
 import type { TypstRendererMap } from "./renderer"
 
@@ -234,6 +234,7 @@ const renderers: TypstRendererMap = {
   math: (data, opts) => renderMath(data, opts),
   barchart: (data) => renderBarChartBlock(data),
   callout: (data) => renderCallout(data),
+  blockquote: (data) => renderBlockquote(data),
   group: (data, opts) => renderGroup(data, opts),
 }
 

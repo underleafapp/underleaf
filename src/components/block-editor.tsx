@@ -30,7 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
-import type { Block, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, CalloutBlockData, GroupBlockData, BlockType, Alignment, HeadingLevel } from "@/types/block"
+import type { Block, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, CalloutBlockData, BlockquoteBlockData, GroupBlockData, BlockType, Alignment, HeadingLevel } from "@/types/block"
 import { getRunner } from "@/lib/code-runners"
 import { isTauri as checkIsTauri } from "@/lib/is-tauri"
 import { getDefaultBlockName, getDefaultData } from "@/types/block"
@@ -89,6 +89,7 @@ function BlockEditorInner(props: BlockEditorProps) {
     case "appendix": return <AppendixEditor {...props} />
     case "hr": return <HrEditor {...props} />
     case "callout": return <CalloutEditor {...props} />
+    case "blockquote": return <BlockquoteEditor {...props} />
     case "pagebreak": return <PageBreakEditor />
     case "math": return <MathEditor {...props} />
     case "barchart": return <BarChartEditor {...props} />
@@ -880,7 +881,7 @@ function GroupEditor({ block, onUpdate }: BlockEditorProps) {
         )
       })}
       <div className="flex gap-2 flex-wrap">
-        {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "group"] as const).map((type) => {
+        {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "blockquote", "group"] as const).map((type) => {
           const Icon = icons[type]
           return (
             <Button key={type} variant="outline" size="xs" onClick={() => addChild(type)}>
@@ -950,6 +951,47 @@ function CalloutEditor({ block, onUpdate }: BlockEditorProps) {
             onChange={(v) => onUpdate(block.id, { content: v })}
             placeholder="Write callout content in Markdown..."
           />
+        </FieldContent>
+      </Field>
+    </FieldGroup>
+  )
+}
+
+function BlockquoteEditor({ block, onUpdate }: BlockEditorProps) {
+  const d = block.data as BlockquoteBlockData
+  return (
+    <FieldGroup>
+      <Field>
+        <FieldLabel>Style</FieldLabel>
+        <FieldContent>
+          <VariantPicker
+            value={d.variant || "bordered"}
+            onChange={(v) => onUpdate(block.id, { variant: v })}
+            options={[
+              { value: "bordered", label: "Bordered", preview: <div className="flex items-center justify-center h-full"><div className="w-4/5 h-3/5 rounded border-l-2 border-foreground/40 bg-muted/20"></div></div> },
+              { value: "minimal", label: "Minimal", preview: <div className="flex items-center justify-center h-full"><div className="w-4/5 h-3/5 rounded border border-muted-foreground/20 bg-muted/10"></div></div> },
+            ]}
+          />
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Quote</FieldLabel>
+        <FieldContent>
+          <InlineAiActions
+            text={d.quote}
+            onResult={(newText) => onUpdate(block.id, { quote: newText })}
+          />
+          <MarkdownEditor
+            value={d.quote}
+            onChange={(v) => onUpdate(block.id, { quote: v })}
+            placeholder="Write the quoted text in Markdown..."
+          />
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Citation (optional)</FieldLabel>
+        <FieldContent>
+          <Input value={d.citation || ""} onChange={(e) => onUpdate(block.id, { citation: e.target.value })} placeholder="— Author, Source" />
         </FieldContent>
       </Field>
     </FieldGroup>
