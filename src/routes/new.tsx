@@ -1105,6 +1105,25 @@ function NewAssignment() {
             window.open("/help/keyboard-shortcuts", "_self"); break
           case "about":
             window.open("/help/about", "_self"); break
+          case "check-for-updates":
+            import("@tauri-apps/plugin-updater").then(({ check }) => {
+              check().then((update) => {
+                if (update?.available) {
+                  if (window.confirm(`Underleaf ${update.version} is available. Download and install now?`)) {
+                    update.downloadAndInstall().then(() => {
+                      alert("Update installed. Please restart the app.");
+                    }).catch((e) => {
+                      alert(`Failed to install update: ${e}`);
+                    });
+                  }
+                } else {
+                  alert("You're up to date!");
+                }
+              }).catch((e) => {
+                alert(`Update check failed: ${e}`);
+              });
+            });
+            break
         }
       })
       if (!active && unlisten) {
