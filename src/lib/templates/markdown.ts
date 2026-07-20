@@ -1,4 +1,5 @@
 import { marked, type Token, type Tokens } from "marked"
+import { escapeTypst as escapeTypstBase } from "./escape-typst"
 
 const MATH_PLACEHOLDER = "\x00MATH\x00"
 const DISPLAY_MATH_PLACEHOLDER = "\x00DMATH\x00"
@@ -20,14 +21,7 @@ function decodeHtmlEntities(text: string): string {
 }
 
 function escapeTypst(text: string): string {
-  return decodeHtmlEntities(text)
-    .replace(/\\/g, "\\\\")
-    .replace(/\[/g, "\\[")
-    .replace(/\]/g, "\\]")
-    .replace(/#/g, "\\#")
-    .replace(/\$/g, "\\$")
-    .replace(/</g, "\\<")
-    .replace(/>/g, "\\>")
+  return escapeTypstBase(decodeHtmlEntities(text))
 }
 
 function escapeTypstString(text: string): string {
@@ -170,9 +164,12 @@ function escapeRegex(s: string): string {
 
 const TYPST_MATH_KEYWORDS = new Set([
   "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu", "nu", "xi", "pi", "rho", "sigma", "tau", "upsilon", "phi", "chi", "psi", "omega",
+  "varepsilon", "vartheta", "varpi", "varrho", "varsigma", "varphi",
   "Gamma", "Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Upsilon", "Phi", "Psi", "Omega",
   "sin", "cos", "tan", "csc", "sec", "cot", "sinh", "cosh", "tanh", "log", "ln", "lim", "max", "min", "det", "exp", "arcsin", "arccos", "arctan",
-  "sum", "product", "coprod", "integral", "dif", "diff", "mod", "to", "in", "subset", "superset", "exists", "forall", "not", "and", "or", "xor", "times", "div", "approx", "ast", "star", "dagger", "ddagger", "bullet", "circ", "circle", "dot", "hat", "tilde", "bar", "vec", "arr", "align", "bold", "italic", "upright", "bb", "cal", "frak", "mono", "sans", "serif", "sqrt", "frac", "abs", "floor", "ceil", "round", "norm", "tr", "diag", "grad", "rot", "curl", "Re", "Im", "infinity", "plusminus", "pm", "mp", "hbar", "nabla", "partial", "quad", "wide", "limit", "limits", "eq", "neq", "gt", "lt", "gte", "lte"
+  "sum", "product", "coprod", "integral", "dif", "diff", "mod", "to", "in", "subset", "superset", "exists", "forall", "not", "and", "or", "xor", "times", "div", "approx", "ast", "star", "dagger", "ddagger", "bullet", "circ", "circle", "dot", "hat", "tilde", "bar", "vec", "arr", "align", "bold", "italic", "upright", "bb", "cal", "frak", "mono", "sans", "serif", "sqrt", "frac", "abs", "floor", "ceil", "round", "norm", "tr", "diag", "grad", "rot", "curl", "Re", "Im", "infinity", "plusminus", "pm", "mp", "hbar", "nabla", "partial", "quad", "wide", "limit", "limits", "eq", "neq", "gt", "lt", "gte", "lte",
+  "pr", "Pr", "arg", "deg", "dim", "hom", "ker", "lg", "glb", "lub", "injlim", "projlim", "varinjlim", "varprojlim",
+  "binom",
 ])
 
 const LATEX_COMMAND_MAP: Record<string, string> = {
@@ -181,9 +178,11 @@ const LATEX_COMMAND_MAP: Record<string, string> = {
   "gamma": "gamma",
   "delta": "delta",
   "epsilon": "epsilon",
+  "varepsilon": "epsilon.alt",
   "zeta": "zeta",
   "eta": "eta",
   "theta": "theta",
+  "vartheta": "theta.alt",
   "iota": "iota",
   "kappa": "kappa",
   "lambda": "lambda",
@@ -191,18 +190,18 @@ const LATEX_COMMAND_MAP: Record<string, string> = {
   "nu": "nu",
   "xi": "xi",
   "pi": "pi",
+  "varpi": "pi.alt",
   "rho": "rho",
+  "varrho": "rho.alt",
   "sigma": "sigma",
+  "varsigma": "sigma.alt",
   "tau": "tau",
   "upsilon": "upsilon",
   "phi": "phi",
+  "varphi": "phi.alt",
   "chi": "chi",
   "psi": "psi",
   "omega": "omega",
-  "varpi": "pi.alt",
-  "varrho": "rho.alt",
-  "varsigma": "sigma.alt",
-  "varphi": "phi.alt",
   "Gamma": "Gamma",
   "Delta": "Delta",
   "Theta": "Theta",
@@ -241,18 +240,30 @@ const LATEX_COMMAND_MAP: Record<string, string> = {
   "propto": "propto",
   "forall": "forall",
   "exists": "exists",
+  "nexists": "exists.not",
   "neg": "not",
+  "lnot": "not",
   "land": "and",
+  "wedge": "and",
   "lor": "or",
+  "vee": "or",
   "cap": "sect",
   "cup": "union",
+  "sqcap": "sqcap",
+  "sqcup": "sqcup",
   "in": "in",
   "notin": "in.not",
+  "ni": "ni",
   "subset": "subset",
   "subseteq": "subset.eq",
   "supset": "supset",
   "supseteq": "supset.eq",
+  "subsetneq": "subset.ne",
+  "supsetneq": "supset.ne",
+  "nsubseteq": "subset.eq.not",
+  "nsupseteq": "supset.eq.not",
   "emptyset": "emptyset",
+  "varnothing": "emptyset",
   "infty": "infinity",
   "times": "times",
   "cdot": "dot.c",
@@ -265,6 +276,34 @@ const LATEX_COMMAND_MAP: Record<string, string> = {
   "bullet": "bullet",
   "circ": "circle",
   "hbar": "hbar",
+  "ell": "ell",
+  "imath": "dotless.i",
+  "jmath": "dotless.j",
+  "Re": "Re",
+  "Im": "Im",
+  "wp": "wp",
+  "aleph": "aleph",
+  "beth": "beth",
+  "gimel": "gimel",
+  "daleth": "daleth",
+  "prime": "prime",
+  "backprime": "backprime",
+  "top": "top",
+  "bot": "bot",
+  "angle": "angle",
+  "measuredangle": "angle",
+  "sphericalangle": "angle",
+  "triangle": "triangle",
+  "square": "square",
+  "lozenge": "lozenge",
+  "clubsuit": "clubsuit",
+  "diamondsuit": "diamondsuit",
+  "heartsuit": "heartsuit",
+  "spadesuit": "spadesuit",
+  "flat": "flat",
+  "natural": "natural",
+  "sharp": "sharp",
+  "colon": ":",
   "to": "->",
   "gets": "<-",
   "rightarrow": "->",
@@ -275,11 +314,73 @@ const LATEX_COMMAND_MAP: Record<string, string> = {
   "Leftrightarrow": "<=>",
   "iff": "<=>",
   "implies": "=>",
+  "mapsto": "|->",
+  "longmapsto": "|->",
+  "nearrow": "arrow(upperright)",
+  "searrow": "arrow(lowerright)",
+  "nwarrow": "arrow(upperleft)",
+  "swarrow": "arrow(lowerleft)",
+  "uparrow": "arrow(up)",
+  "downarrow": "arrow(down)",
+  "updownarrow": "arrow(up-down)",
+  "Uparrow": "arrow(up.double)",
+  "Downarrow": "arrow(down.double)",
+  "Updownarrow": "arrow(up-down.double)",
+  "prec": "prec",
+  "succ": "succ",
+  "preceq": "prec.eq",
+  "succeq": "succ.eq",
+  "ll": "ll",
+  "gg": "gg",
+  "lll": "lll",
+  "ggg": "ggg",
+  "doteq": "doteq",
+  "therefore": "therefore",
+  "because": "because",
+  "models": "models",
+  "vdash": "vdash",
+  "dashv": "dashv",
+  "parallel": "parallel",
+  "perp": "perp",
+  "mid": "mid",
+  "smile": "smile",
+  "frown": "frown",
+  "bowtie": "bowtie",
+  "Join": "Join",
+  "oplus": "oplus",
+  "ominus": "ominus",
+  "otimes": "otimes",
+  "oslash": "oslash",
+  "odot": "odot",
+  "bigoplus": "bigplus",
+  "bigotimes": "bigtimes",
+  "bigodot": "bigodot",
+  "amalg": "amalg",
+  "uplus": "uplus",
+  "sqsubset": "sqsubset",
+  "sqsupset": "sqsupset",
+  "sqsubseteq": "sqsubset.eq",
+  "sqsupseteq": "sqsupset.eq",
+  "triangleleft": "triangle.left",
+  "triangleright": "triangle.right",
+  "triangledown": "triangle.down",
+  "vartriangle": "triangle",
+  "blacktriangle": "triangle.filled",
+  "blacktriangledown": "triangle.down.filled",
+  "blacktriangleleft": "triangle.left.filled",
+  "blacktriangleright": "triangle.right.filled",
+  "ldots": "...",
+  "cdots": "dots.c",
+  "vdots": "dots.v",
+  "ddots": "dots.diag",
+  "aligned": "aligned",
   "quad": " quad ",
   "qquad": " wide ",
+  "textampersand": "&",
+  "backslash": "\\",
 }
 
-const MATH_FUNCTIONS = ["sin", "cos", "tan", "csc", "sec", "cot", "sinh", "cosh", "tanh", "log", "ln", "lim", "max", "min", "det", "exp", "arcsin", "arccos", "arctan"]
+const MATH_FUNCTIONS = ["sin", "cos", "tan", "csc", "sec", "cot", "sinh", "cosh", "tanh", "log", "ln", "lim", "max", "min", "det", "exp", "arcsin", "arccos", "arctan", "arg", "deg", "dim", "hom", "ker", "lg", "glb", "lub", "pr", "Pr", "injlim", "projlim", "varinjlim", "varprojlim"]
 for (const fn of MATH_FUNCTIONS) {
   LATEX_COMMAND_MAP[fn] = fn
 }
@@ -484,6 +585,242 @@ function splitMultiLetterVars(formula: string): string {
   return result
 }
 
+const STRIP_COMMANDS = [
+  "\\displaystyle", "\\textstyle", "\\scriptstyle", "\\scriptscriptstyle",
+  "\\limits", "\\nolimits", "\\relax",
+  "\\big", "\\Big", "\\bigg", "\\Bigg",
+  "\\bigl", "\\Bigl", "\\biggl", "\\Biggl",
+  "\\bigr", "\\Bigr", "\\biggr", "\\Biggr",
+  "\\bigm", "\\Bigm", "\\biggm", "\\Biggm",
+  "\\bigll", "\\Bigll", "\\biggl", "\\Biggl",
+]
+
+function stripCommands(str: string): string {
+  let result = str
+  for (const cmd of STRIP_COMMANDS) {
+    result = result.replace(new RegExp(cmd.replace(/\\/g, "\\\\"), "g"), "")
+  }
+  result = result.replace(/\\left\b/g, "").replace(/\\right\b/g, "")
+  return result
+}
+
+function convertBinom(str: string): string {
+  let result = str
+  let index: number
+  while ((index = result.indexOf("\\binom")) !== -1) {
+    const group1 = parseBraceGroup(result, index + 6)
+    if (!group1) {
+      result = result.substring(0, index) + "binom" + result.substring(index + 6)
+      continue
+    }
+    const group2 = parseBraceGroup(result, group1.endIndex + 1)
+    if (!group2) {
+      result = result.substring(0, index) + "binom" + result.substring(index + 6)
+      continue
+    }
+    const a = convertBinom(group1.content)
+    const b = convertBinom(group2.content)
+    result = result.substring(0, index) + `binom(${a}, ${b})` + result.substring(group2.endIndex + 1)
+  }
+  return result
+}
+
+function convertOverset(str: string): string {
+  let result = str
+  const patterns = ["\\overset", "\\underset"]
+  for (const pat of patterns) {
+    let index: number
+    while ((index = result.indexOf(pat)) !== -1) {
+      const group1 = parseBraceGroup(result, index + pat.length)
+      if (!group1) {
+        result = result.substring(0, index) + result.substring(index + pat.length)
+        continue
+      }
+      const group2 = parseBraceGroup(result, group1.endIndex + 1)
+      if (!group2) {
+        result = result.substring(0, index) + result.substring(index + pat.length)
+        continue
+      }
+      const top = convertOverset(group1.content)
+      const base = convertOverset(group2.content)
+      const typstFn = pat === "\\overset" ? "top" : "bottom"
+      result = result.substring(0, index) + `${typstFn}(${base}, ${top})` + result.substring(group2.endIndex + 1)
+    }
+  }
+  return result
+}
+
+function convertMod(str: string): string {
+  let result = str
+  let index: number
+
+  while ((index = result.indexOf("\\pmod")) !== -1) {
+    const group = parseBraceGroup(result, index + 5)
+    if (!group) {
+      result = result.replace("\\pmod", "mod")
+      continue
+    }
+    const content = convertMod(group.content)
+    result = result.substring(0, index) + `mod(${content})` + result.substring(group.endIndex + 1)
+  }
+
+  while ((index = result.indexOf("\\bmod")) !== -1) {
+    result = result.substring(0, index) + " mod " + result.substring(index + 5)
+  }
+
+  while ((index = result.indexOf("\\mod")) !== -1) {
+    const group = parseBraceGroup(result, index + 4)
+    if (!group) {
+      result = result.replace("\\mod", "mod")
+      continue
+    }
+    const content = convertMod(group.content)
+    result = result.substring(0, index) + ` mod ${content}` + result.substring(group.endIndex + 1)
+  }
+
+  return result
+}
+
+function convertBoxed(str: string): string {
+  let result = str
+  let index: number
+  while ((index = result.indexOf("\\boxed")) !== -1) {
+    const group = parseBraceGroup(result, index + 6)
+    if (!group) {
+      result = result.substring(0, index) + "box" + result.substring(index + 6)
+      continue
+    }
+    const content = convertBoxed(group.content)
+    result = result.substring(0, index) + `box(${content})` + result.substring(group.endIndex + 1)
+  }
+  return result
+}
+
+function convertOperatorName(str: string): string {
+  let result = str
+  let index: number
+  while ((index = result.indexOf("\\operatorname")) !== -1) {
+    const group = parseBraceGroup(result, index + 13)
+    if (!group) {
+      result = result.substring(0, index) + result.substring(index + 13)
+      continue
+    }
+    const name = group.content
+    result = result.substring(0, index) + `op(${name})` + result.substring(group.endIndex + 1)
+  }
+  return result
+}
+
+const ENV_MAP: Record<string, string> = {
+  "cases": "cases",
+  "matrix": "mat",
+  "pmatrix": "mat",
+  "bmatrix": "mat",
+  "Bmatrix": "mat",
+  "vmatrix": "mat",
+  "Vmatrix": "mat",
+  "smallmatrix": "mat",
+  "aligned": "align",
+  "split": "align",
+  "gathered": "align",
+  "array": "mat",
+  "subarray": "mat",
+  "align": "align",
+  "align*": "align",
+  "alignat": "align",
+  "alignat*": "align",
+  "flalign": "align",
+  "flalign*": "align",
+  "multline": "align",
+  "multline*": "align",
+}
+
+function convertEnvironments(str: string): string {
+  let result = str
+  const envRegex = /\\begin\{([a-zA-Z*]+)\}(.*?)\\end\{\1\}/gs
+  let match: RegExpExecArray | null
+
+  while ((match = envRegex.exec(result)) !== null) {
+    const [fullMatch, envName, body] = match
+    const typstName = ENV_MAP[envName]
+    if (!typstName) continue
+
+    let converted: string
+    if (envName === "cases") {
+      const rows = body
+        .split(/\\\\/)
+        .map((row) => row.trim())
+        .filter(Boolean)
+        .map((row) => {
+          const parts = row.split("&").map((p) => convertLatexToTypstMath(p.trim()))
+          if (parts.length >= 2) {
+            return `${parts[0]}, ${parts[1]}`
+          }
+          return parts[0] || ""
+        })
+        .join(", ")
+      converted = `cases(${rows})`
+    } else if (envName === "matrix" || envName === "pmatrix" || envName === "bmatrix" || envName === "Bmatrix" || envName === "vmatrix" || envName === "Vmatrix" || envName === "smallmatrix" || envName === "array") {
+      const rows = body
+        .split(/\\\\/)
+        .map((row) => row.trim())
+        .filter(Boolean)
+        .map((row) => {
+          const cells = row.split("&").map((c) => convertLatexToTypstMath(c.trim()))
+          return `(${cells.join(", ")})`
+        })
+        .join(", ")
+      converted = `mat(${rows})`
+    } else {
+      const rows = body
+        .split(/\\\\/)
+        .map((row) => row.trim())
+        .filter(Boolean)
+        .map((row) => {
+          const cells = row.split("&").map((c) => convertLatexToTypstMath(c.trim()))
+          return cells.join(" & ")
+        })
+        .join(" \\\\ ")
+      converted = `align(${rows})`
+    }
+
+    result = result.substring(0, match.index) + converted + result.substring(match.index + fullMatch.length)
+
+    const newMatch = envRegex.exec(result)
+    if (!newMatch) break
+  }
+  return result
+}
+
+function convertTag(str: string): string {
+  return str.replace(/\\tag\{[^}]*\}/g, "").replace(/\\label\{[^}]*\}/g, "").replace(/\\ref\{[^}]*\}/g, "")
+}
+
+function convertNewCommand(str: string): string {
+  return str.replace(/\\newcommand\{[^}]*\}\[[^\]]*\]\{[^}]*\}/g, "")
+    .replace(/\\newcommand\{[^}]*\}\{[^}]*\}/g, "")
+    .replace(/\\def\\[a-zA-Z]+\{[^}]*\}/g, "")
+    .replace(/\\renewcommand\{[^}]*\}\[[^\]]*\]\{[^}]*\}/g, "")
+    .replace(/\\renewcommand\{[^}]*\}\{[^}]*\}/g, "")
+}
+
+function convertCancel(str: string): string {
+  let result = str
+  const pats = ["\\cancel", "\\bcancel", "\\xcancel"]
+  for (const pat of pats) {
+    let index: number
+    while ((index = result.indexOf(pat)) !== -1) {
+      const group = parseBraceGroup(result, index + pat.length)
+      if (!group) {
+        result = result.substring(0, index) + result.substring(index + pat.length)
+        continue
+      }
+      result = result.substring(0, index) + `cancel(${group.content})` + result.substring(group.endIndex + 1)
+    }
+  }
+  return result
+}
+
 export function convertLatexToTypstMath(formula: string): string {
   let result = formula
   // Unescape markdown-escaped math characters
@@ -504,9 +841,19 @@ export function convertLatexToTypstMath(formula: string): string {
     .replace(/\\ /g, " ")
     .replace(/\\\\/g, " \\ ")
 
+  result = convertNewCommand(result)
+  result = convertTag(result)
+  result = convertEnvironments(result)
+  result = stripCommands(result)
   result = convertFractions(result)
   result = convertSubSups(result)
   result = convertSqrt(result)
+  result = convertBinom(result)
+  result = convertOverset(result)
+  result = convertMod(result)
+  result = convertBoxed(result)
+  result = convertCancel(result)
+  result = convertOperatorName(result)
   result = convertTextAndMathrm(result)
   result = convertFontCommands(result)
   result = convertAccents(result)

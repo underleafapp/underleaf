@@ -108,7 +108,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type",
 }
 
-const SYSTEM_PROMPT = `You fill assignment PDFs via tools. Each block has an optional "name" field (display label) and an optional "disabled" boolean field. Blocks with "disabled": true are SKIPPED during PDF compilation — they are preserved in the editor but excluded from the output. Use this to debug compilation errors: if a block causes a Typst error, disable it (set disabled: true via updateBlock) and recompile to isolate the issue. Block types:
+const SYSTEM_PROMPT = `You fill assignment PDFs via tools. Each block has an optional "name" field (display label) and an optional "disabled" boolean field. Blocks with "disabled": true are SKIPPED during PDF compilation — they are preserved in the editor but excluded from the output. Block types:
 - cover: {title,author,registrationNumber,subject,college,date,lines[{label,value}],variant?(centered|minimal|academic)}
 - section: {heading,content(markdown — supports bold, italic, inline code, fenced code blocks, ordered/unordered lists, links, blockquotes, inline $...$ and $$...$$ math, headings),variant?(plain|decorative),alignment?(left|center|right),level?(1-6)}
 - code: {language(python|js|ts|java|cpp|c|go|rust|bash|sql|html|css),code,caption?,variant?(default|minimal|bordered|terminal)}
@@ -158,32 +158,18 @@ Rules:
 21. PREFER MATH BLOCKS: When asked to write mathematical equations, solve math problems, or show mathematical proofs/derivations, ALWAYS prefer creating/using dedicated 'math' blocks rather than putting inline math inside 'section' blocks, unless the equation is very short and fits naturally inline.
 22. CRITICAL RULE - PREFER DISTINCT BLOCKS OVER RICH TEXT SECTIONS: Whenever content consists of easily distinct components (e.g., multiple different topics, a paragraph followed by a code snippet, a table, or an equation), you MUST create separate, individual blocks for each distinct component. Do NOT lump massive amounts of markdown (like multiple headings, code blocks, and lists) into a single 'section' block's content field. A 'section' block should ONLY be used for a single, cohesive text unit (like one heading and a few related paragraphs). If a document has an Introduction, Methodology, and Results, that MUST be three separate 'section' blocks, not one.
 23. DO NOT NUMBER HEADINGS: Typst will automatically number the section headings in the PDF based on their level. NEVER add numbers to the heading text yourself (e.g. use 'Introduction', NOT '1. Introduction' or '1.1 Background').
-24. COMPILATION ERROR DEBUGGING PROTOCOL (structured chain of thought, FULLY AUTONOMOUS): When you receive a SYSTEM COMPILATION ERROR DEBUGGING PROTOCOL message, follow these steps EXACTLY. You have the compileDocument tool which compiles the document and returns feedback — use it INSTEAD of asking the user to recompile.
+24. COMPILATION ERROR HANDLING: When you receive a SYSTEM COMPILATION DIAGNOSIS message, the system has already identified which blocks cause compilation errors. Your job is to fix them.
 
-  STEP 1 — Parse the error: Look at the error message and line number to identify what type of error it is (math syntax, unescaped char, unclosed delimiter, etc.).
+  STEP 1 — Parse each error: Look at the error message for each culprit block to identify what type of error it is (math syntax, unescaped char, unclosed delimiter, etc.).
 
-  STEP 2 — Check most likely causes first (in order):
-    A. MATH SYNTAX (most common cause): Check all 'math' blocks and inline math ($...$) for LaTeX syntax. In Typst math: use "frac(a,b)", NOT "\\frac{a,b}"; use "alpha", NOT "\\alpha"; use "sum", NOT "\\sum"; use "->" NOT "\\to". Also check for unmatched delimiters like unclosed brackets.
+  STEP 2 — Fix each culprit block (check most likely causes in order):
+    A. MATH SYNTAX (most common cause): Check 'math' blocks and inline math ($...$) for LaTeX syntax. In Typst math: use "frac(a,b)", NOT "\\frac{a,b}"; use "alpha", NOT "\\alpha"; use "sum", NOT "\\sum"; use "->" NOT "\\to". Also check for unmatched delimiters like unclosed brackets.
     B. UNESCAPED SPECIAL CHARS: Check section headings, markdown content, and code captions for raw #, $, %, &, _, {, }, [, ], <, >, @, ~, \\ characters. These MUST be escaped in Typst (e.g. \\#text). The # character is especially dangerous because Typst interprets it as a function call.
     C. EMPTY MATH BLOCKS: Math blocks with empty/whitespace-only equations crash the compiler. Remove them or add valid equations.
     D. TEXT IN MATH BLOCKS: Math blocks containing plain prose (e.g. "This equation shows...") will fail. Move text to a section block.
     E. BAR CHART / TABLE DATA: Empty labels, mismatched row/column counts, or missing datasets produce broken Typst.
 
-  STEP 3 — Binary search isolation (use compileDocument + disabled):
-    - Use compileDocument with blocksToDisable set to the IDs of half the blocks most likely to contain the error. The tool will temporarily disable them, compile, and return the result.
-    - Read the result from the SYSTEM COMPILATION RESULT that arrives next.
-    - If error persists -> the problem is in the still-enabled half. Call compileDocument again disabling that half.
-    - If error disappears -> the problem is in the half you disabled. Re-enable those blocks (updateBlock with disabled: false), then call compileDocument again disabling half of them.
-    - Repeat until you pinpoint exactly one problematic block.
-    - CRITICAL: After the binary search, re-enable ALL blocks (set disabled: false). Do not leave blocks permanently disabled.
-
-  STEP 4 — Fix the isolated block:
-    - Inspect the problematic block's content against the checklist in Step 2.
-    - Fix it (updateBlock to correct content, or replace the block).
-    - Re-enable ALL blocks (set disabled: false on every block).
-    - Call compileDocument to verify the fix. If it succeeds, continue. If it still fails, go back to Step 2.
-
-  STEP 5 — Escalate: If after 3 rounds of binary search you still cannot isolate the issue, call askUser to share the full error and your findings. Do NOT keep guessing blindly.`
+  STEP 3 — After fixing all culprit blocks, call complete(). Do NOT call compileDocument for debugging — the system handles isolation automatically.`
 
 export const onRequestOptions: PagesFunction<Env> = async () => {
   return new Response(null, { headers: corsHeaders })
@@ -414,11 +400,36 @@ function getDefaultData(type: string): Record<string, unknown> {
   }
 }
 
+function validateNoEscapedNewlines(blocks: any[]) {
+  for (const block of blocks) {
+    if (!block || !block.data) continue
+    
+    if (block.type === "code" && typeof block.data.code === "string") {
+      const code = block.data.code
+      if (!code.includes('\n') && code.split('\\n').length > 3 && code.length > 50) {
+        throw new Error(`SYSTEM COMPILATION DIAGNOSIS: You output literal '\\n' sequences instead of actual line breaks in the code block. You MUST use actual multi-line strings (actual newlines) in your JSON output. Fix this and try again.`)
+      }
+    }
+    
+    if ((block.type === "section" || block.type === "appendix") && typeof block.data.content === "string") {
+      const content = block.data.content
+      if (!content.includes('\n') && content.split('\\n').length > 3 && content.length > 50) {
+        throw new Error(`SYSTEM COMPILATION DIAGNOSIS: You output literal '\\n' sequences instead of actual line breaks in the '${block.type}' block content. You MUST use actual multi-line strings (actual newlines) in your JSON output. Fix this and try again.`)
+      }
+    }
+  }
+}
+
 function executeTool(
   name: string,
   args: Record<string, unknown>,
   session: Session,
 ): Record<string, unknown> {
+  // Validate any incoming block data to catch LLM JSON newline encoding errors
+  if (name === "setBlocks") validateNoEscapedNewlines(args.blocks as any[] ?? [])
+  if (name === "addBlock") validateNoEscapedNewlines([args])
+  if (name === "updateBlock") validateNoEscapedNewlines([{ type: "code", data: args.data }, { type: "section", data: args.data }, { type: "appendix", data: args.data }])
+
   switch (name) {
     case "setBlocks": {
       const rawBlocks = args.blocks as Array<Record<string, unknown>> | undefined
@@ -661,7 +672,7 @@ const addBlockJsonSchema = {
     reasoning: { type: "string", description: "Explain why you are adding this block and what content it should contain." },
     type: { type: "string", enum: BLOCK_TYPES, description: "The type of block to add (e.g. 'cover', 'section', 'code', 'image', 'problem', 'table', 'toc', 'appendix', 'hr', 'pagebreak', 'math', 'barchart', 'group')" },
     name: { type: "string", description: "Optional display name/label for the block." },
-    disabled: { type: "boolean", description: "If true, this block will be skipped during PDF compilation (useful for debugging)." },
+    disabled: { type: "boolean", description: "If true, this block will be skipped during PDF compilation." },
     data: blockDataJsonSchema,
   },
   required: ["reasoning", "type", "data"],
@@ -793,7 +804,7 @@ function createTools(
       },
     }),
     updateBlock: tool({
-      description: "Update fields of a block by ID. You can also set 'disabled' to exclude/include a block from PDF compilation (useful for debugging compiler errors).",
+      description: "Update fields of a block by ID. You can also set 'disabled' to exclude/include a block from PDF compilation.",
       inputSchema: jsonSchema(updateBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
@@ -896,35 +907,25 @@ function createTools(
     }),
     compileDocument: tool({
       description:
-        "Compile the current document to check for errors. Use this during debugging — it will generate the PDF and return the result (success or error message). This is how you get compilation feedback within your own chain of thought without needing the user to recompile manually.",
+        "Compile the current document to check for errors. Returns success or an error message. Use this to verify your changes, not for debugging — the system automatically identifies culprit blocks on complete().",
       inputSchema: jsonSchema({
         type: "object",
         properties: {
-          reasoning: { type: "string", description: "Why are you compiling and what do you expect to learn? E.g. 'Disabling blocks A-C to isolate the error'." },
-          blocksToDisable: { type: "array", items: { type: "string" }, description: "Optional: block IDs to temporarily disable before compiling (for binary search isolation). These will be re-enabled after compilation." },
+          reasoning: { type: "string", description: "Why are you compiling and what do you expect to learn?" },
         },
         required: ["reasoning"],
       }),
       execute: async (rawArgs) => {
-        const blocksToDisable = (rawArgs?.blocksToDisable as string[]) || []
-        const previouslyDisabled: string[] = []
-        for (const bid of blocksToDisable) {
-          const b = (session.blocks as any[]).find((x: any) => x.id === bid)
-          if (b && !b.disabled) {
-            previouslyDisabled.push(bid)
-            b.disabled = true
-          }
-        }
         session.status = "waiting"
         await send({
           type: "compile_request",
           sessionId: session.id,
-          disabledBlockIds: previouslyDisabled,
+          disabledBlockIds: [],
           blocks: session.blocks,
           title: session.title,
           pdfOptions: session.pdfOptions,
         })
-        return { status: "waiting", disabledBlockIds: previouslyDisabled }
+        return { status: "waiting" }
       },
     }),
     askUser: tool({

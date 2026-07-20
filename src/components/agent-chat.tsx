@@ -53,6 +53,7 @@ interface RawMessagePart {
   text?: string
   toolName?: string
   args?: Record<string, unknown>
+  input?: Record<string, unknown>
 }
 
 function isSystemMessage(msg: RawMessage): boolean {
@@ -63,7 +64,7 @@ function isTextPart(part: RawMessagePart): part is RawMessagePart & { type: "tex
   return part.type === "text" && typeof part.text === "string"
 }
 
-function isToolCallPart(part: RawMessagePart): part is RawMessagePart & { type: "tool-call"; toolName: string; args?: Record<string, unknown> } {
+function isToolCallPart(part: RawMessagePart): part is RawMessagePart & { type: "tool-call"; toolName: string } {
   return part.type === "tool-call" && typeof part.toolName === "string"
 }
 
@@ -87,6 +88,12 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
   for (const msg of messages) {
     if (msg.role === "user") {
       if (isSystemMessage(msg)) continue
+      
+      if (lastQuestion) {
+        entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: lastQuestion })
+        lastQuestion = null
+      }
+
       const content = typeof msg.content === "string" ? msg.content : ""
       if (!firstUserMessage) firstUserMessage = content
       entries.push({ id: nextEntryId(), type: "message", role: "user", content })
@@ -101,12 +108,13 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
               entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: part.text })
             }
           } else if (isToolCallPart(part)) {
+            const args = part.args || part.input || {}
             if (isAsUserToolCall(part)) {
-              lastQuestion = part.args?.question as string | undefined || "Please provide more information."
+              lastQuestion = args.question as string | undefined || "Please provide more information."
               continue
             }
             if (isCompleteToolCall(part)) {
-              const msgText = part.args?.message as string | undefined
+              const msgText = args.message as string | undefined
               if (msgText && msgText !== "Assignment ready!") {
                 entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: msgText })
               }
@@ -376,8 +384,6 @@ export function AgentChat({
   const latestTitleRef = useRef(title)
   const latestPdfOptionsRef = useRef(pdfOptions)
   const pendingCompileRef = useRef(false)
-  const compileRequestSessionIdRef = useRef<string | null>(null)
-  const compileDisabledBlockIdsRef = useRef<string[]>([])
   const newChat = useCallback(() => {
     if (abortRef.current) {
       abortRef.current.abort()
@@ -584,11 +590,24 @@ export function AgentChat({
                   const res = await onComplete(finalBlocks, finalTitle, finalPdfOptions)
                   if (!res.success) {
                     setStatus("thinking")
-                    sendMessage(`SYSTEM COMPILATION ERROR DEBUGGING PROTOCOL
-The document compiled with the following error:
-${res.error}
+                    const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
+                    const diagnosis = await diagnoseCompilationErrors(
+                      finalBlocks, finalTitle, finalPdfOptions,
+                    )
+                    if (diagnosis.nonBlockError) {
+                      sendMessage(`SYSTEM COMPILATION ERROR: The document still fails to compile even with all blocks disabled. This may be a template or PDF options problem.
 
-You have the compileDocument tool — use it to iteratively debug. See system prompt rule 24 for the full protocol.`, true)
+Error: ${diagnosis.nonBlockError}`, true)
+                      break
+                    }
+                    if (diagnosis.culpritCount > 0) {
+                      let msg = `SYSTEM COMPILATION DIAGNOSIS: Found ${diagnosis.culpritCount} culprit block${diagnosis.culpritCount > 1 ? "s" : ""} causing compilation errors.`
+                      for (const c of diagnosis.culprits) {
+                        msg += `\n\n- Block "${c.blockName || c.blockType}" (id: ${c.blockId}, type: ${c.blockType}): ${c.error}`
+                      }
+                      msg += `\n\nFix these blocks with updateBlock, then call complete().`
+                      sendMessage(msg, true)
+                    }
                     break
                   }
                 }
@@ -620,13 +639,10 @@ You have the compileDocument tool — use it to iteratively debug. See system pr
               }
               case "compile_request": {
                 setSessionId(data.sessionId as string)
-                const disabledIds = (data.disabledBlockIds as string[]) || []
                 if (data.blocks) onBlocksChange(data.blocks as Block[])
                 if (data.title) onTitleChange(data.title as string)
                 if (data.pdfOptions) onPdfOptionsChange(data.pdfOptions as PdfOptions)
                 pendingCompileRef.current = true
-                compileRequestSessionIdRef.current = data.sessionId as string
-                compileDisabledBlockIdsRef.current = disabledIds
                 setStatus("compiling")
                 setEntries((prev) => {
                   const updated = [...prev]
@@ -755,7 +771,6 @@ You have the compileDocument tool — use it to iteratively debug. See system pr
           sendMessage(`SYSTEM COMPILATION RESULT: SUCCESS\nThe document compiled successfully with no errors.`, true)
         } catch (err: unknown) {
           const errorMessage = err instanceof Error ? err.message : "Unknown compilation error"
-          // Check for CompileError with details
           let fullError = errorMessage
           try {
             const { CompileError } = await import("@/lib/typst")
@@ -763,12 +778,7 @@ You have the compileDocument tool — use it to iteratively debug. See system pr
               fullError = (err as any).details || errorMessage
             }
           } catch {}
-          // Re-enable any blocks that were disabled for the compile test
-          if (compileDisabledBlockIdsRef.current.length > 0) {
-            sendMessage(`SYSTEM COMPILATION RESULT: ERROR\n${fullError}\n\nThe following blocks were temporarily disabled for this compile test and need to be re-enabled: ${compileDisabledBlockIdsRef.current.join(", ")}. Use updateBlock to set disabled: false on them.`, true)
-          } else {
-            sendMessage(`SYSTEM COMPILATION RESULT: ERROR\n${fullError}`, true)
-          }
+          sendMessage(`SYSTEM COMPILATION RESULT: ERROR\n${fullError}`, true)
         }
       }
       }).catch(console.error)
