@@ -24,8 +24,6 @@ const turndownService = new TurndownService({
   bulletListMarker: "-",
 })
 
-turndownService.escape = (text) => text
-
 turndownService.addRule("strikethrough", {
   filter: (node) => ["s", "del", "strike"].includes(node.nodeName.toLowerCase()),
   replacement: (content) => `~~${content}~~`,
