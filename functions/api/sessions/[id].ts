@@ -1,20 +1,26 @@
 import { isRateLimited } from "../utils/rate-limit"
 import { getSessionUser } from "../utils/auth"
+import { getCorsHeaders } from "../utils/cors"
 
 interface Env {
   AGENT_SESSIONS: KVNamespace
   DB: D1Database
 }
 
+export const onRequestOptions: PagesFunction<Env> = async (context) => {
+  return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
+}
+
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { env, params, request } = context
+  const cors = getCorsHeaders(request.headers.get("Origin"))
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
   const { limited, retryAfter } = await isRateLimited(env.AGENT_SESSIONS, ip, 30, 60, "api")
   if (limited) {
     return new Response(JSON.stringify({ error: "Rate limit exceeded", retryAfter }), {
       status: 429,
-      headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60) },
+      headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60), ...cors },
     })
   }
 
@@ -27,20 +33,29 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   } else {
     userId = request.headers.get("x-user-id") ?? ""
     if (!userId) {
-      return new Response(JSON.stringify({ error: "Missing x-user-id header" }), { status: 400 })
+      return new Response(JSON.stringify({ error: "Missing x-user-id header" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
     }
   }
 
   try {
     const data = await env.AGENT_SESSIONS.get(`${userId}::${id}`, "json")
     if (!data) {
-      return new Response(JSON.stringify({ error: "Session not found" }), { status: 404 })
+      return new Response(JSON.stringify({ error: "Session not found" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
     }
     return new Response(JSON.stringify(data), {
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...cors },
     })
   } catch (err: unknown) {
     console.error("Failed to load session:", err)
-    return new Response(JSON.stringify({ error: "Internal server error" }), { status: 500 })
+    return new Response(JSON.stringify({ error: "Internal server error" }), {
+      status: 500,
+      headers: { "Content-Type": "application/json", ...cors },
+    })
   }
 }

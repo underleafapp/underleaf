@@ -19,12 +19,18 @@ interface ChatMessageProps {
   isStreaming?: boolean
 }
 
-function MarkdownContent({ content }: { content: string }) {
-  if (!content) return null
+function MarkdownContent({ content, isStreaming }: { content: string; isStreaming?: boolean }) {
+  if (!content && !isStreaming) return null
+
   return (
-    <ReactMarkdown remarkPlugins={[remarkGfm]}>
-      {content}
-    </ReactMarkdown>
+    <div className="inline">
+      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+        {content}
+      </ReactMarkdown>
+      {isStreaming && (
+        <span className="inline-block w-[2px] h-[1em] bg-foreground/70 ml-0.5 animate-pulse align-text-bottom" />
+      )}
+    </div>
   )
 }
 
@@ -39,13 +45,15 @@ export function ChatMessage({ role, content, timestamp, isStreaming }: ChatMessa
           <BubbleContent className={cn(role === "assistant" && "typeset typeset-chat max-w-none")}>
             {role === "assistant" ? (
               <ErrorBoundary>
-                <MarkdownContent content={content} />
+                <MarkdownContent content={content} isStreaming={isStreaming} />
               </ErrorBoundary>
             ) : (
-              <span className="whitespace-pre-wrap">{content}</span>
-            )}
-            {isStreaming && (
-              <span className="inline-block w-[2px] h-[1em] bg-foreground/70 ml-0.5 animate-pulse align-text-bottom" />
+              <span className="whitespace-pre-wrap">
+                {content}
+                {isStreaming && (
+                  <span className="inline-block w-[2px] h-[1em] bg-foreground/70 ml-0.5 animate-pulse align-text-bottom" />
+                )}
+              </span>
             )}
           </BubbleContent>
         </Bubble>

@@ -28,6 +28,7 @@ import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker"
 
 import { useApiKeys } from "@/lib/api-key-storage"
 import { ApiKeySettings } from "@/components/api-key-settings"
+import { getApiUrl } from "@/lib/api-url"
 import { cacheChatSession, getCachedChatSession } from "@/lib/draft-storage"
 import { RateLimitDialog } from "@/components/rate-limit-dialog"
 
@@ -264,7 +265,7 @@ export function AgentChat({
     const uid = userId ?? effectiveUserId
     setIsLoadingHistory(true)
     try {
-      const res = await fetch("/api/sessions", {
+      const res = await fetch(getApiUrl("/api/sessions"), {
         headers: { "x-user-id": uid },
       })
       if (res.ok) {
@@ -322,7 +323,7 @@ export function AgentChat({
     }
 
     try {
-      const res = await fetch(`/api/sessions/${id}`, {
+      const res = await fetch(getApiUrl(`/api/sessions/${id}`), {
         headers: { "x-user-id": effectiveUserId },
       })
       if (res.ok) {
@@ -441,7 +442,7 @@ export function AgentChat({
       abortRef.current = controller
 
       try {
-        const response = await fetch("/api/agent", {
+        const response = await fetch(getApiUrl("/api/agent"), {
           method: "POST",
           headers: { 
             "Content-Type": "application/json",
