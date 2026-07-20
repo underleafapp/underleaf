@@ -1,0 +1,59 @@
+export interface ErrorReport {
+  message: string
+  stack?: string
+  componentStack?: string
+  url: string
+  userAgent: string
+  timestamp: number
+  traceId?: string
+}
+
+export function generateClientTraceId(): string {
+  return crypto.randomUUID()
+}
+
+function sendError(body: Omit<ErrorReport, "url" | "userAgent" | "timestamp">) {
+  const payload: ErrorReport = {
+    ...body,
+    url: window.location.href,
+    userAgent: navigator.userAgent,
+    timestamp: Date.now(),
+  }
+
+  if (navigator.sendBeacon) {
+    navigator.sendBeacon("/api/log-error", JSON.stringify(payload))
+  } else {
+    fetch("/api/log-error", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      keepalive: true,
+    }).catch(() => {})
+  }
+}
+
+export function reportError(error: Error, componentStack?: string) {
+  sendError({
+    message: error.message || String(error),
+    stack: error.stack,
+    componentStack,
+  })
+}
+
+export function installGlobalErrorHandlers() {
+  if (typeof window === "undefined") return
+
+  window.addEventListener("error", (event) => {
+    sendError({
+      message: event.message || "Script error",
+      stack: event.error?.stack,
+    })
+  })
+
+  window.addEventListener("unhandledrejection", (event) => {
+    const reason = event.reason
+    const message = reason?.message || reason?.toString() || "Unhandled rejection"
+    const stack = reason?.stack
+    sendError({ message, stack })
+  })
+}
