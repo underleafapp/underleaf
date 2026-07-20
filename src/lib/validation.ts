@@ -43,6 +43,7 @@ export const ProblemBlockSchema = z.object({
   number: z.number(),
   question: z.string(),
   solution: z.string(),
+  variant: z.string().optional(),
 })
 
 export const TableBlockSchema = z.object({
@@ -63,12 +64,10 @@ export const AppendixBlockSchema = z.object({
 })
 
 export const HrBlockSchema = z.object({
-  _placeholder: z.never().optional(),
+  variant: z.string().optional(),
 })
 
-export const PageBreakBlockSchema = z.object({
-  _placeholder: z.never().optional(),
-})
+export const PageBreakBlockSchema = z.object({})
 
 export const MathBlockSchema = z.object({
   equation: z.string(),

@@ -102,6 +102,8 @@ const contentBlocks: { type: BlockType; label: string }[] = [
   { type: "math", label: "Math" },
   { type: "barchart", label: "Bar Chart" },
   { type: "problem", label: "Problem" },
+  { type: "callout", label: "Callout" },
+  { type: "blockquote", label: "Block Quote" },
 ]
 
 interface QuickAction {

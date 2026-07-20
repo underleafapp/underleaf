@@ -50,7 +50,8 @@ describe("renderCode", () => {
   it("includes caption when provided", () => {
     const result = renderCode({ language: "py", code: "print(1)", caption: "My code" })
     expect(result).toContain("My code")
-    expect(result).toContain("luma(80)")
+    expect(result).toContain("#figure")
+    expect(result).toContain("[Listing]")
   })
 
   it("renders without caption", () => {

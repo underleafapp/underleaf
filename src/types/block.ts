@@ -92,9 +92,7 @@ export interface HrBlockData {
   variant?: HrVariant
 }
 
-export interface PageBreakBlockData {
-  _placeholder?: never
-}
+export type PageBreakBlockData = Record<string, never>
 
 export interface MathBlockData extends WithCaption {
   equation: string

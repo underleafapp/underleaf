@@ -76,6 +76,7 @@ import {
 } from "@/components/ui/select"
 import { validateBlocks, validatePdfOptions, validateImageFile } from "@/lib/validation"
 import { CompileError } from "@/lib/typst"
+import type { BlockCulprit } from "@/lib/compile-diagnostics"
 
 export const Route = createFileRoute("/new")({
   validateSearch: (search: Record<string, unknown>) => {
@@ -183,6 +184,7 @@ function NewAssignment() {
   }, [draftId, isLoaded, navigate])
   const [pdfUrl, setPdfUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [culprits, setCulprits] = useState<BlockCulprit[] | null>(null)
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
   const [checkedBlocks, setCheckedBlocks] = useState<Set<string>>(new Set())
   const [selectionMode, setSelectionMode] = useState(false)
@@ -751,6 +753,7 @@ function NewAssignment() {
   }, [blocks, pdfOptions.enforceMandatory])
   const compilePdf = useCallback(async () => {
     setError(null)
+    setCulprits(null)
     const pdfBytes = await compile.mutateAsync({ title, blocks, pdfOptions })
     const blob = new Blob([pdfBytes], { type: "application/pdf" })
     const url = URL.createObjectURL(blob)
@@ -803,9 +806,27 @@ function NewAssignment() {
     } catch (err: any) {
       const message = err instanceof CompileError ? err.message : (err?.message || "Compilation failed")
       const details = err instanceof CompileError && err.details ? err.details : undefined
-      setError(details || message)
+
+      try {
+        const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
+        const diagnosis = await diagnoseCompilationErrors(blocks, title, pdfOptions)
+
+        if (diagnosis.nonBlockError) {
+          setError(`Template or PDF options error:\n${diagnosis.nonBlockError}`)
+          setCulprits(null)
+        } else if (diagnosis.culpritCount > 0) {
+          setCulprits(diagnosis.culprits)
+          setError(details || message)
+        } else {
+          setError(details || message)
+          setCulprits(null)
+        }
+      } catch {
+        setError(details || message)
+        setCulprits(null)
+      }
     }
-  }, [compilePdf, validateBlocksFn, pdfOptions, title, previewOpen])
+  }, [compilePdf, validateBlocksFn, pdfOptions, title, previewOpen, blocks])
 
   const handleCompileAndDownload = useCallback(async () => {
     setCompileKey((k) => k + 1)
@@ -834,9 +855,27 @@ function NewAssignment() {
     } catch (err: any) {
       const message = err instanceof CompileError ? err.message : (err?.message || "Compilation failed")
       const details = err instanceof CompileError && err.details ? err.details : undefined
-      setError(details || message)
+
+      try {
+        const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
+        const diagnosis = await diagnoseCompilationErrors(blocks, title, pdfOptions)
+
+        if (diagnosis.nonBlockError) {
+          setError(`Template or PDF options error:\n${diagnosis.nonBlockError}`)
+          setCulprits(null)
+        } else if (diagnosis.culpritCount > 0) {
+          setCulprits(diagnosis.culprits)
+          setError(details || message)
+        } else {
+          setError(details || message)
+          setCulprits(null)
+        }
+      } catch {
+        setError(details || message)
+        setCulprits(null)
+      }
     }
-  }, [compilePdf, title, validateBlocksFn, pdfOptions])
+  }, [compilePdf, title, validateBlocksFn, pdfOptions, blocks])
 
   const handleRunCodeBlock = useCallback(async (blockId: string, code: string, language: string, args: string) => {
     if (!isTauriEnv()) return
@@ -1394,10 +1433,10 @@ function NewAssignment() {
 
           {showBlockToolbar && (
             <div className="p-3 border-t grid grid-cols-3 gap-2">
-              {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "blockquote", "group"] as const).map((type, i, arr) => {
+              {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "blockquote", "group"] as const).map((type) => {
                 const Icon = icons[type]
                 return (
-                  <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)} className={i === arr.length - 1 ? "col-span-full" : ""}>
+                  <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
                     <Icon className="size-3.5" />
                     {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "callout" ? "Callout" : type === "blockquote" ? "Block Quote" : type === "group" ? "Group" : type.charAt(0).toUpperCase() + type.slice(1)}
                   </Button>
@@ -1976,10 +2015,10 @@ function NewAssignment() {
               </div>
               {showBlockToolbar && (
                 <div className="px-3 pt-3 pb-4 border-t grid grid-cols-3 gap-2 shrink-0">
-                  {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "blockquote", "group"] as const).map((type, i, arr) => {
+                  {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "blockquote", "group"] as const).map((type) => {
                     const Icon = icons[type]
                     return (
-                      <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)} className={i === arr.length - 1 ? "col-span-full" : ""}>
+                      <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
                         <Icon className="size-3.5" />
                         {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "callout" ? "Callout" : type === "blockquote" ? "Block Quote" : type === "group" ? "Group" : type.charAt(0).toUpperCase() + type.slice(1)}
                       </Button>
@@ -2112,6 +2151,7 @@ function NewAssignment() {
                         isCompiling={compile.isPending || agentStatus === "thinking"}
                         compileKey={compileKey}
                         error={error}
+                        culprits={culprits}
                         onCompile={handleCompile}
                       />
                     </TabsContent>
@@ -2211,6 +2251,7 @@ function NewAssignment() {
               isCompiling={compile.isPending || agentStatus === "thinking"}
               compileKey={compileKey}
               error={error}
+              culprits={culprits}
               onCompile={handleCompile}
             />
           </TabsContent>

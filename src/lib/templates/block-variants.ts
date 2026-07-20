@@ -1,6 +1,7 @@
 import { escapeTypst } from "./escape-typst"
 import type { SectionVariant, CodeVariant, TableVariant, HrVariant, ProblemVariant, CalloutVariant, BlockquoteVariant } from "@/types/block"
 import { renderMarkdown } from "./markdown"
+import type { PdfOptions } from "./render"
 
 function alignContent(content: string, alignment?: string): string {
   if (!alignment || alignment === "left") return content
@@ -26,19 +27,25 @@ export function renderSection(
 export function renderCode(
   data: { language: string; code: string; caption: string },
   _variant?: CodeVariant,
+  opts?: PdfOptions,
 ): string {
   const { language, code, caption } = data
   const lang = language || "text"
-  let result = `\`\`\`${lang}\n${code}\n\`\`\``
+  const codeBlock = `\`\`\`${lang}\n${code}\n\`\`\``
   if (caption) {
-    result += `\n#align(center)[#text(size: 9pt, fill: luma(80))[${escapeTypst(caption)}]]`
+    if (opts?.codeLabels !== false) {
+      const prefix = opts?.codeLabelPrefix || "Listing"
+      return `#figure(\n  ${codeBlock},\n  caption: [${escapeTypst(caption)}],\n  supplement: [${escapeTypst(prefix)}],\n)`
+    }
+    return `#figure(\n  ${codeBlock},\n  caption: [${escapeTypst(caption)}],\n  supplement: none,\n  numbering: none,\n)`
   }
-  return result
+  return codeBlock
 }
 
 export function renderTable(
   data: { caption: string; headers: string[]; rows: string[][]; showHeader?: boolean },
   variant?: TableVariant,
+  opts?: PdfOptions,
 ): string {
   const { caption, headers, rows, showHeader } = data
   const cols = Math.max(headers?.length || 1, 1)
@@ -69,7 +76,11 @@ export function renderTable(
   }
 
   if (caption) {
-    return `#figure(\n  ${tableContent.replace(/^#table/, "table")},\n  caption: [${escapeTypst(caption)}],\n)`
+    if (opts?.tableLabels !== false) {
+      const prefix = opts?.tableLabelPrefix || "Table"
+      return `#figure(\n  ${tableContent.replace(/^#table/, "table")},\n  caption: [${escapeTypst(caption)}],\n  supplement: [${escapeTypst(prefix)}],\n)`
+    }
+    return `#figure(\n  ${tableContent.replace(/^#table/, "table")},\n  caption: [${escapeTypst(caption)}],\n  supplement: none,\n  numbering: none,\n)`
   }
   return tableContent
 }
@@ -104,22 +115,22 @@ export function renderProblem(
   }
 }
 
-const CALLOUT_COLORS: Record<CalloutVariant, string> = {
-  info: "#3B82F6",
-  warning: "#F59E0B",
-  tip: "#10B981",
-  danger: "#EF4444",
-  note: "#6B7280",
+const CALLOUT_COLORS: Record<CalloutVariant, { border: string; fill: string }> = {
+  info: { border: "3B82F6", fill: "DBEAFE" },
+  warning: { border: "F59E0B", fill: "FEF3C7" },
+  tip: { border: "10B981", fill: "D1FAE5" },
+  danger: { border: "EF4444", fill: "FEE2E2" },
+  note: { border: "6B7280", fill: "F3F4F6" },
 }
 
 export function renderCallout(
   data: { content: string; variant?: CalloutVariant },
 ): string {
-  const color = CALLOUT_COLORS[data.variant ?? "info"]
+  const c = CALLOUT_COLORS[data.variant ?? "info"]
   const content = renderMarkdown(data.content || "")
   return `#block(
-  fill: rgb("${color}") + (transparentize: 90%),
-  stroke: 0.5pt + rgb("${color}"),
+  fill: rgb("#${c.fill}"),
+  stroke: 0.5pt + rgb("#${c.border}"),
   inset: 10pt,
   radius: 4pt,
   width: 100%,
