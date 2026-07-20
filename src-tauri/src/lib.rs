@@ -463,6 +463,16 @@ fn delete_file(path: String) -> Result<(), String> {
 fn setup_menu(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     use tauri::menu::*;
 
+    let app_menu = SubmenuBuilder::new(app, "Underleaf")
+        .about(None)
+        .separator()
+        .hide()
+        .hide_others()
+        .show_all()
+        .separator()
+        .quit()
+        .build()?;
+
     let new_item = MenuItemBuilder::with_id("new-draft", "New Draft")
         .accelerator("CmdOrCtrl+N")
         .build(app)?;
@@ -488,6 +498,8 @@ fn setup_menu(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .separator()
         .item(&export_item)
         .item(&download_item)
+        .separator()
+        .close_window()
         .build()?;
 
     let undo_item = MenuItemBuilder::with_id("undo", "Undo")
@@ -497,7 +509,7 @@ fn setup_menu(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .accelerator("CmdOrCtrl+Shift+Z")
         .build(app)?;
     let history_item = MenuItemBuilder::with_id("version-history", "Version History")
-        .accelerator("CmdOrCtrl+H")
+        .accelerator("CmdOrCtrl+Shift+H")
         .build(app)?;
 
     let edit_menu = SubmenuBuilder::new(app, "Edit")
@@ -507,6 +519,7 @@ fn setup_menu(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .cut()
         .copy()
         .paste()
+        .select_all()
         .separator()
         .item(&history_item)
         .build()?;
@@ -602,6 +615,7 @@ fn setup_menu(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
 
     let menu = MenuBuilder::new(app)
+        .item(&app_menu)
         .item(&file_menu)
         .item(&edit_menu)
         .item(&view_menu)
