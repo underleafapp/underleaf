@@ -10,10 +10,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const cors = getCorsHeaders(request.headers.get("Origin"))
   const result = await getSessionUser(request, env)
   if (!result) {
+    console.log("[Auth Me] Unauthenticated request (no valid session cookie found)")
     return new Response(JSON.stringify({ user: null }), {
       headers: { "Content-Type": "application/json", ...cors },
     })
   }
+  console.log(`[Auth Me] User authenticated: ${result.user.email} (id: ${result.user.id})`)
   return new Response(JSON.stringify({ user: result.user }), {
     headers: { "Content-Type": "application/json", ...cors },
   })
