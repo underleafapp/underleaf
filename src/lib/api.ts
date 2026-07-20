@@ -1,7 +1,8 @@
 import type { Block } from "@/types/block"
 import { renderTemplate, type PdfOptions } from "./templates/render"
-import { compileToPdf, warmTypst } from "./typst"
+import { compileToPdf, warmTypst, CompileError } from "./typst"
 import { blocksToDocxBlob } from "./export-docx"
+import { validateBlocks } from "./validation"
 
 export type { PdfOptions }
 
@@ -37,6 +38,14 @@ function sanitizeData(block: Block): Record<string, unknown> {
 }
 
 export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfOptions): string {
+  const validation = validateBlocks(blocks, pdfOptions?.enforceMandatory ?? false)
+  if (!validation.valid) {
+    const errorMessages = Object.entries(validation.errors)
+      .map(([id, msg]) => `${id}: ${msg}`)
+      .join("; ")
+    throw new CompileError(`Block validation failed: ${errorMessages}`)
+  }
+
   let imgCounter = 1
   function process(b: Block): { id: string; type: string; data: Record<string, unknown> } {
     if (b.type === "group") {
@@ -65,6 +74,14 @@ export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfO
 }
 
 export async function submitCompile(title: string, blocks: Block[], pdfOptions?: PdfOptions): Promise<Uint8Array> {
+  const validation = validateBlocks(blocks, pdfOptions?.enforceMandatory ?? false)
+  if (!validation.valid) {
+    const errorMessages = Object.entries(validation.errors)
+      .map(([id, msg]) => `${id}: ${msg}`)
+      .join("; ")
+    throw new CompileError(`Block validation failed: ${errorMessages}`)
+  }
+
   const images: Array<{ id: string; file: File }> = []
 
   async function process(b: Block): Promise<{ id: string; type: string; data: Record<string, unknown> }> {
