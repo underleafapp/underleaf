@@ -1,5 +1,4 @@
 import { isRateLimited } from "../utils/rate-limit"
-import { getCorsHeaders } from "../utils/cors"
 
 interface Env {
   DB: D1Database
@@ -8,14 +7,13 @@ interface Env {
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { env, request } = context
-  const cors = getCorsHeaders(request.headers.get("Origin"))
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const { limited, retryAfter } = await isRateLimited(env.AGENT_SESSIONS, ip, 10, 60, "auth")
+  const limited = await isRateLimited(env.AGENT_SESSIONS, ip, 10, 60, "auth")
   if (limited) {
-    return new Response(JSON.stringify({ error: "Too many attempts", retryAfter }), {
+    return new Response(JSON.stringify({ error: "Too many attempts" }), {
       status: 429,
-      headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60), ...cors },
+      headers: { "Content-Type": "application/json" },
     })
   }
 
@@ -24,7 +22,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (!body.sessionId) {
     return new Response(JSON.stringify({ error: "Missing sessionId" }), {
       status: 400,
-      headers: { "Content-Type": "application/json", ...cors },
+      headers: { "Content-Type": "application/json" },
     })
   }
 
@@ -35,25 +33,27 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (!session) {
     return new Response(JSON.stringify({ error: "Invalid or expired session" }), {
       status: 401,
-      headers: { "Content-Type": "application/json", ...cors },
+      headers: { "Content-Type": "application/json" },
     })
   }
 
-  const isSecure = new URL(request.url).protocol === "https:"
-  const cookie = `__session=${session.id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 24 * 60 * 60}${isSecure ? "; Secure" : ""}`
+  const cookie = `__session=${session.id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 24 * 60 * 60}`
 
   return new Response(JSON.stringify({ ok: true }), {
     status: 200,
     headers: {
       "Content-Type": "application/json",
       "Set-Cookie": cookie,
-      ...cors,
     },
   })
 }
 
-export const onRequestOptions: PagesFunction<Env> = async (context) => {
+export const onRequestOptions: PagesFunction<Env> = async () => {
   return new Response(null, {
-    headers: getCorsHeaders(context.request.headers.get("Origin")),
+    headers: {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+    },
   })
 }

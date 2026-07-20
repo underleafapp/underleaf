@@ -1,6 +1,6 @@
 import { deleteSession, parseCookies } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
-import { json, getCorsHeaders } from "../utils/cors"
+import { json } from "../utils/cors"
 
 interface Env {
   DB: D1Database
@@ -11,11 +11,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { env, request } = context
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const { limited, retryAfter } = await isRateLimited(env.AGENT_SESSIONS, ip, 10, 60, "auth")
+  const limited = await isRateLimited(env.AGENT_SESSIONS, ip, 10, 60, "auth")
   if (limited) {
-    return json({ error: "Too many attempts", retryAfter }, 429, {
-      "Retry-After": String(retryAfter ?? 60),
-    })
+    return json({ error: "Too many attempts" }, 429)
   }
 
   const cookie = parseCookies(request.headers.get("Cookie"))
@@ -23,14 +21,17 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (sessionId) {
     await deleteSession(env.DB, sessionId)
   }
-  const isSecure = new URL(request.url).protocol === "https:"
   return json({ ok: true }, 200, {
-    "Set-Cookie": `__session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isSecure ? "; Secure" : ""}`,
+    "Set-Cookie": "__session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
   })
 }
 
-export const onRequestOptions: PagesFunction<Env> = async (context) => {
+export const onRequestOptions: PagesFunction<Env> = async () => {
   return new Response(null, {
-    headers: getCorsHeaders(context.request.headers.get("Origin")),
+    headers: {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+    },
   })
 }
