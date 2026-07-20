@@ -75,13 +75,14 @@ pub struct AppState {
 
 /// Returns (extension, run_command_template, optional_compile_command_template).
 /// Templates use {file} (full path to source), {name} (full path to binary, no ext),
-/// {args} (user arguments).
+/// {dir} (block directory), {args} (user arguments).
 fn get_runner_info(language: &str) -> Option<(&'static str, &'static str, Option<&'static str>)> {
     match language {
         "python" => Some((".py", "python3 {file} {args}", None)),
         "javascript" => Some((".js", "node {file} {args}", None)),
         "typescript" => Some((".ts", "npx tsx {file} {args}", None)),
-        "java" => Some((".java", "java {name} {args}", Some("javac {file}"))),
+        // Java 11+: java {file} compiles+ runs a single source file
+        "java" => Some((".java", "java {file} {args}", None)),
         "cpp" => Some((".cpp", "{name} {args}", Some("g++ -o {name} {file}"))),
         "c" => Some((".c", "{name} {args}", Some("gcc -o {name} {file}"))),
         "go" => Some((".go", "go run {file} {args}", None)),
@@ -121,7 +122,7 @@ fn shell_escape(arg: &str) -> String {
     out
 }
 
-fn format_template(tmpl: &str, file: &str, name: &str, args: &str) -> String {
+fn format_template(tmpl: &str, file: &str, name: &str, dir: &str, args: &str) -> String {
     let escaped_args = if args.trim().is_empty() {
         String::new()
     } else {
@@ -129,6 +130,7 @@ fn format_template(tmpl: &str, file: &str, name: &str, args: &str) -> String {
     };
     tmpl.replace("{file}", &shell_escape(file))
         .replace("{name}", &shell_escape(name))
+        .replace("{dir}", &shell_escape(dir))
         .replace("{args}", &escaped_args)
 }
 
@@ -280,15 +282,16 @@ fn run_code_block(
 
     let file_str = file_path.to_string_lossy().to_string();
     let name_str = block_dir.join("source").to_string_lossy().to_string();
+    let dir_str = block_dir.to_string_lossy().to_string();
 
     // Build command
     let args_trimmed = args.trim();
-    let run_cmd = format_template(&run_tmpl, &file_str, &name_str, args_trimmed);
+    let run_cmd = format_template(&run_tmpl, &file_str, &name_str, &dir_str, args_trimmed);
 
     let full_cmd = match compile_tmpl {
         Some(compile_tmpl) => {
             let compile_cmd =
-                format_template(compile_tmpl, &file_str, &name_str, args_trimmed);
+                format_template(compile_tmpl, &file_str, &name_str, &dir_str, args_trimmed);
             format!("{} && {}", compile_cmd, run_cmd)
         }
         None => run_cmd.clone(),
