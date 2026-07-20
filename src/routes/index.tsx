@@ -9,6 +9,8 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
+import { ContainerScroll } from "@/components/ui/container-scroll-animation"
+import { MacbookScroll } from "@/components/ui/macbook-scroll"
 import {
   Card,
   CardHeader,
@@ -417,60 +419,51 @@ function Home() {
       </nav>
 
       <main className="relative z-10 flex flex-col items-center w-full max-w-5xl px-6 pb-20 mx-auto">
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.3, ease: "easeOut" }}
-          className="flex flex-col items-center max-w-2xl mx-auto text-center space-y-6 mt-12 sm:mt-16 md:mt-24"
+        <ContainerScroll
+          titleComponent={
+            <div className="flex flex-col items-center max-w-2xl mx-auto text-center space-y-6">
+              <img src="/underleaf-icon.png" alt="Underleaf" className="h-12 sm:h-14" />
+              <h1 className="font-pixel text-3xl leading-snug tracking-normal sm:text-5xl sm:leading-snug text-foreground">
+                Turn your work into
+                <br />
+                beautiful PDFs
+              </h1>
+
+              <div className="text-xs sm:text-sm text-foreground/60 leading-relaxed">
+                <TextFlip
+                  as={motion.span}
+                  className="text-foreground/60"
+                  interval={2.5}
+                  transition={{ duration: 0.25, ease: "easeInOut" }}
+                >
+                  <span>Drag in screenshots, code, and notes.</span>
+                  <span>Arrange blocks on a visual canvas.</span>
+                  <span>Export a polished PDF instantly.</span>
+                  <span>Or let the AI Agent handle it.</span>
+                </TextFlip>
+              </div>
+
+              <div className="pt-2">
+                <Link to="/new" search={{ draft: undefined }}>
+                  <Button size="lg" className="h-10 px-5 text-sm rounded-xl">
+                    Create your first assignment
+                    <ArrowRight data-icon="inline-end" />
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          }
         >
-          <img src="/underleaf-icon.png" alt="Underleaf" className="h-12 sm:h-14" />
-          <motion.h1
-            initial={{ opacity: 0, y: 20, filter: "blur(4px)" }}
-            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            transition={{ duration: 0.3, ease: "easeOut" }}
-            className="font-pixel text-3xl leading-snug tracking-normal sm:text-5xl sm:leading-snug text-foreground"
-          >
-            Turn your work into
-            <br />
-            beautiful PDFs
-          </motion.h1>
+          <img
+            src="/screenshot.jpeg"
+            alt="Underleaf Editor Preview"
+            className="mx-auto rounded-lg sm:rounded-xl object-contain w-full h-auto object-top"
+            draggable={false}
+          />
+        </ContainerScroll>
 
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, delay: 0.1, ease: "easeOut" }}
-            className="text-xs sm:text-sm text-foreground/60 leading-relaxed"
-          >
-            <TextFlip
-              as={motion.span}
-              className="text-foreground/60"
-              interval={2.5}
-              transition={{ duration: 0.25, ease: "easeInOut" }}
-            >
-              <span>Drag in screenshots, code, and notes.</span>
-              <span>Arrange blocks on a visual canvas.</span>
-              <span>Export a polished PDF instantly.</span>
-              <span>Or let the AI Agent handle it.</span>
-            </TextFlip>
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 10, scale: 0.9 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.25, ease: "easeOut" }}
-            className="pt-2"
-          >
-            <Link to="/new" search={{ draft: undefined }}>
-              <Button size="lg" className="h-10 px-5 text-sm rounded-xl">
-                Create your first assignment
-                <ArrowRight data-icon="inline-end" />
-              </Button>
-            </Link>
-          </motion.div>
-        </motion.div>
-
-        <div className="w-full max-w-xl mx-auto mt-16 md:mt-24 space-y-4">
-          <p className="text-center text-[0.65rem] tracking-widest text-foreground/45 uppercase font-pixel">
+        <div className="w-full max-w-xl mx-auto mt-32 md:mt-48 space-y-4">
+          <p className="text-center text-xs sm:text-sm tracking-widest text-foreground/60 uppercase font-pixel font-medium">
             used by people who also use
           </p>
           <LogosCarousel className="w-full h-10 sm:h-12 text-foreground" columnCount={4}>
@@ -480,7 +473,7 @@ function Home() {
           </LogosCarousel>
         </div>
 
-        <div className="relative w-full max-w-2xl mx-auto mt-12 md:mt-24 mb-8 md:mb-16">
+        <div className="relative w-full max-w-2xl mx-auto mt-32 md:mt-48 mb-8 md:mb-16">
           <div className="absolute -inset-6 bg-gradient-to-b from-primary/5 via-transparent to-transparent rounded-3xl blur-2xl pointer-events-none" />
           <div className="grid grid-cols-[1fr_auto] gap-4 items-stretch relative">
             <div className="rounded-2xl border bg-card text-card-foreground shadow-md p-4 relative overflow-hidden">
@@ -511,13 +504,13 @@ function Home() {
           </div>
         </div>
 
-        <div className="w-full max-w-lg mx-auto mt-12 md:mt-20">
+        <div className="w-full max-w-lg mx-auto mt-32 md:mt-48">
           <div className="relative mb-10">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
             </div>
             <div className="relative flex justify-center">
-              <span className="bg-background px-4 text-xs text-foreground/60 tracking-widest uppercase font-pixel">How it works</span>
+              <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">How it works</span>
             </div>
           </div>
 
@@ -543,13 +536,13 @@ function Home() {
           </div>
         </div>
 
-        <div className="w-full max-w-lg mx-auto mt-12 md:mt-20">
+        <div className="w-full max-w-lg mx-auto mt-32 md:mt-48">
           <div className="relative mb-10">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
             </div>
             <div className="relative flex justify-center">
-              <span className="bg-background px-4 text-xs text-foreground/60 tracking-widest uppercase font-pixel">AI Agent</span>
+              <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">AI Agent</span>
             </div>
           </div>
 
@@ -582,43 +575,49 @@ function Home() {
       </div>
 
         {/* Download Section */}
-        <div id="download" className="w-full max-w-lg mx-auto mt-12 md:mt-20">
-          <div className="relative mb-10 max-w-lg mx-auto">
+        <div id="download" className="relative w-full max-w-6xl mx-auto mt-24 md:mt-32">
+          <div className="relative mb-6 max-w-lg mx-auto">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
             </div>
             <div className="relative flex justify-center">
-              <span className="bg-background px-4 text-xs text-foreground/60 tracking-widest uppercase font-pixel">
+              <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">
                 Desktop App
               </span>
             </div>
           </div>
 
-          <div className="rounded-2xl border bg-card p-6 md:p-8 shadow-sm">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Badge variant="outline" className="text-[0.65rem] border-primary/30 text-primary font-pixel uppercase tracking-wider">
-                  Coming Soon
-                </Badge>
-              </div>
-              <h3 className="font-pixel text-lg md:text-xl text-foreground">
-                Underleaf for macOS
-              </h3>
-              <p className="text-xs md:text-sm text-foreground/60 max-w-lg leading-relaxed">
-                A native macOS app built for Apple Silicon featuring an embedded terminal, native menu bar integration, and better performance.
-              </p>
-            </div>
+          <div className="w-full flex flex-col items-center justify-center">
+            <MacbookScroll
+              src="/macos-screenshot.png"
+              showGradient={false}
+              title={
+                <div className="space-y-3">
+                  <div className="flex items-center justify-center gap-2">
+                    <Badge variant="outline" className="text-xs border-primary/40 text-primary font-pixel uppercase tracking-wider">
+                      Coming Soon
+                    </Badge>
+                  </div>
+                  <h3 className="font-pixel text-2xl sm:text-4xl text-foreground">
+                    Underleaf for macOS
+                  </h3>
+                  <p className="text-sm md:text-base text-foreground/60 max-w-lg mx-auto leading-relaxed">
+                    A native macOS app built for Apple Silicon featuring an embedded terminal, native menu bar integration, and better performance.
+                  </p>
+                </div>
+              }
+            />
           </div>
         </div>
 
-        <div className="relative w-full max-w-5xl mx-auto mt-12 md:mt-20">
+        <div className="relative w-full max-w-5xl mx-auto mt-32 md:mt-48">
           <div className="absolute -inset-12 bg-gradient-to-b from-primary/[0.03] via-transparent to-transparent rounded-3xl blur-3xl pointer-events-none" />
           <div className="relative mb-10 max-w-lg mx-auto">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
             </div>
             <div className="relative flex justify-center">
-              <span className="bg-background px-4 text-xs text-foreground/60 tracking-widest uppercase font-pixel">Pricing</span>
+              <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">Pricing</span>
             </div>
           </div>
 
@@ -741,13 +740,13 @@ function Home() {
           </div>
         </div>
 
-        <div className="w-full max-w-5xl mx-auto mt-12 md:mt-20">
+        <div className="w-full max-w-5xl mx-auto mt-32 md:mt-48">
           <div className="relative mb-10 max-w-lg mx-auto">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
             </div>
             <div className="relative flex justify-center">
-              <span className="bg-background px-4 text-xs text-foreground/60 tracking-widest uppercase font-pixel">Testimonials</span>
+              <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">Testimonials</span>
             </div>
           </div>
 
@@ -791,13 +790,13 @@ function Home() {
           </div>
         </div>
 
-        <div className="w-full max-w-lg mx-auto mt-12 md:mt-20">
+        <div className="w-full max-w-lg mx-auto mt-32 md:mt-48">
           <div className="relative mb-10">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
             </div>
             <div className="relative flex justify-center">
-              <span className="bg-background px-4 text-xs text-foreground/60 tracking-widest uppercase font-pixel">FAQ</span>
+              <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">FAQ</span>
             </div>
           </div>
 
