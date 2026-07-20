@@ -1296,27 +1296,26 @@ function NewAssignment() {
                 <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
                   <ChevronDown className="size-4 text-muted-foreground" />
                 </DropdownMenuTrigger>
-                 <DropdownMenuContent align="start" className="w-56">
+                  <DropdownMenuContent align="start" className="w-56">
                    {recentDrafts.map((d) => (
-                     <div key={d.id} className="group flex items-center">
-                       <DropdownMenuItem onClick={() => switchDraft(d.id)} className="flex-1 min-w-0">
-                         <span className="truncate">{d.title}</span>
-                       </DropdownMenuItem>
-                        <DropdownMenuSub>
-                          <DropdownMenuSubTrigger
-                            onClick={(e) => e.stopPropagation()}
-                            className="shrink-0 transition-opacity inline-flex items-center justify-center size-6 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground md:opacity-0 md:group-hover:opacity-100 [&>svg:last-child]:hidden"
-                          >
-                            <Ellipsis className="size-4" />
-                          </DropdownMenuSubTrigger>
-                          <DropdownMenuSubContent>
-                            <DropdownMenuItem variant="destructive" onClick={() => deleteDraft(d.id)}>
-                              <Trash2 className="size-4" />
-                              Delete
-                            </DropdownMenuItem>
-                          </DropdownMenuSubContent>
-                        </DropdownMenuSub>
-                      </div>
+                     <DropdownMenuSub key={d.id}>
+                       <DropdownMenuSubTrigger
+                         openOnHover={false}
+                         className="flex items-center gap-1.5 w-full rounded-md px-1.5 py-1 text-sm outline-hidden select-none data-popup-open:bg-accent [&>svg:last-child]:hidden"
+                       >
+                         <span className="truncate flex-1">{d.title}</span>
+                         <Ellipsis className="size-4 shrink-0 text-muted-foreground" />
+                       </DropdownMenuSubTrigger>
+                       <DropdownMenuSubContent>
+                         <DropdownMenuItem onClick={() => switchDraft(d.id)}>
+                           Open
+                         </DropdownMenuItem>
+                         <DropdownMenuItem variant="destructive" onClick={() => deleteDraft(d.id)}>
+                           <Trash2 className="size-4" />
+                           Delete
+                         </DropdownMenuItem>
+                       </DropdownMenuSubContent>
+                     </DropdownMenuSub>
                     ))}
                    {recentDrafts.length > 0 && <DropdownMenuSeparator />}
                   <DropdownMenuItem onClick={() => createNewDraft()}>
@@ -1890,25 +1889,24 @@ function NewAssignment() {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" className="w-56">
                       {recentDrafts.map((d) => (
-                        <div key={d.id} className="group flex items-center">
-                          <DropdownMenuItem onClick={() => switchDraft(d.id)} className="flex-1 min-w-0">
-                        <span className="truncate">{d.title}</span>
-                          </DropdownMenuItem>
-                          <DropdownMenuSub>
-                            <DropdownMenuSubTrigger
-                              onClick={(e) => e.stopPropagation()}
-                              className="shrink-0 transition-opacity inline-flex items-center justify-center size-6 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground md:opacity-0 md:group-hover:opacity-100 [&>svg:last-child]:hidden"
-                            >
-                              <Ellipsis className="size-4" />
-                            </DropdownMenuSubTrigger>
-                            <DropdownMenuSubContent>
-                              <DropdownMenuItem variant="destructive" onClick={() => deleteDraft(d.id)}>
-                                <Trash2 className="size-4" />
-                                Delete
-                              </DropdownMenuItem>
-                            </DropdownMenuSubContent>
-                          </DropdownMenuSub>
-                        </div>
+                        <DropdownMenuSub key={d.id}>
+                          <DropdownMenuSubTrigger
+                         openOnHover={false}
+                            className="flex items-center gap-1.5 w-full rounded-md px-1.5 py-1 text-sm outline-hidden select-none data-popup-open:bg-accent [&>svg:last-child]:hidden"
+                          >
+                            <span className="truncate flex-1">{d.title}</span>
+                            <Ellipsis className="size-4 shrink-0 text-muted-foreground" />
+                          </DropdownMenuSubTrigger>
+                          <DropdownMenuSubContent>
+                            <DropdownMenuItem onClick={() => switchDraft(d.id)}>
+                              Open
+                            </DropdownMenuItem>
+                            <DropdownMenuItem variant="destructive" onClick={() => deleteDraft(d.id)}>
+                              <Trash2 className="size-4" />
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuSubContent>
+                        </DropdownMenuSub>
                       ))}
                       {recentDrafts.length > 0 && <DropdownMenuSeparator />}
                       <DropdownMenuItem onClick={() => createNewDraft()}>

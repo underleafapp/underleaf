@@ -122,6 +122,25 @@ fn shell_escape(arg: &str) -> String {
     out
 }
 
+/// Wrap a command in `sh -c "..."` so it is executed by POSIX sh regardless
+/// of what $SHELL the PTY spawned (zsh, fish, elvish, etc.).
+/// Characters special inside double quotes are escaped.
+fn sh_wrap(cmd: &str) -> String {
+    let mut out = String::with_capacity(cmd.len() + 16);
+    out.push_str("sh -c \"");
+    for ch in cmd.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '$' => out.push_str("\\$"),
+            '\\' => out.push_str("\\\\"),
+            '`' => out.push_str("\\`"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
 fn format_template(tmpl: &str, file: &str, name: &str, dir: &str, args: &str) -> String {
     let escaped_args = if args.trim().is_empty() {
         String::new()
@@ -296,6 +315,8 @@ fn run_code_block(
         }
         None => run_cmd.clone(),
     };
+    // Wrap in sh -c so it works regardless of $SHELL (zsh, fish, elvish, …)
+    let wrapped = sh_wrap(&full_cmd);
 
     // Ensure terminal is running (lock held across check + start to avoid TOCTOU)
     let mut guard = state.terminal.lock().map_err(|e| e.to_string())?;
@@ -304,7 +325,7 @@ fn run_code_block(
     }
 
     // Send command to terminal followed by newline (same lock)
-    let cmd_line = format!("{}\n", full_cmd);
+    let cmd_line = format!("{}\n", wrapped);
     match &mut *guard {
         Some(session) => session
             .writer
