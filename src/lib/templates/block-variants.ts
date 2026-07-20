@@ -1,6 +1,5 @@
 import { escapeTypst } from "./escape-typst"
-
-export type SectionVariant = "plain" | "decorative"
+import type { SectionVariant, CodeVariant, TableVariant, HrVariant, ProblemVariant } from "@/types/block"
 
 function alignContent(content: string, alignment?: string): string {
   if (!alignment || alignment === "left") return content
@@ -23,8 +22,6 @@ export function renderSection(
   }
 }
 
-export type CodeVariant = "default" | "minimal" | "bordered" | "terminal"
-
 export function renderCode(
   data: { language: string; code: string; caption: string },
   _variant?: CodeVariant,
@@ -37,8 +34,6 @@ export function renderCode(
   }
   return result
 }
-
-export type TableVariant = "default" | "minimal"
 
 export function renderTable(
   data: { caption: string; headers: string[]; rows: string[][]; showHeader?: boolean },
@@ -78,8 +73,6 @@ export function renderTable(
   return tableContent
 }
 
-export type HrVariant = "line" | "dashed" | "dotted" | "thick" | "spacer"
-
 export function renderHr(variant?: HrVariant): string {
   switch (variant) {
     case "dashed":
@@ -94,8 +87,6 @@ export function renderHr(variant?: HrVariant): string {
       return `#line(length: 100%, stroke: 0.5pt)`
   }
 }
-
-export type ProblemVariant = "standard" | "compact" | "boxed"
 
 export function renderProblem(
   data: { number: number; question: string; solution: string },

@@ -1,6 +1,5 @@
 import { escapeTypst } from "./escape-typst"
-
-export type CoverStyle = "centered" | "minimal" | "academic"
+import type { CoverVariant } from "@/types/block"
 
 function renderDefault(data: {
   title?: string
@@ -131,7 +130,7 @@ export function renderCover(
     date?: string
     lines?: { label: string; value: string }[]
   },
-  variant?: CoverStyle,
+  variant?: CoverVariant,
 ): string {
   switch (variant) {
     case "minimal":
