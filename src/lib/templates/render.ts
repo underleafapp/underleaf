@@ -1,7 +1,8 @@
 import { renderMarkdown, convertLatexToTypstMath } from "./markdown"
 import { renderCover } from "./cover-styles"
 import { renderSection, renderCode, renderTable, renderProblem, renderHr } from "./block-variants"
-import { escapeTypst, esc, typstStr } from "./escape-typst"
+import { escapeTypst, typstStr } from "./escape-typst"
+import type { TypstRendererMap } from "./renderer"
 
 export interface PdfOptions {
   pageNumbers: boolean
@@ -214,12 +215,12 @@ function renderGroup(data: any, opts?: PdfOptions): string {
   const { blocks } = data
   if (!blocks || !Array.isArray(blocks) || blocks.length === 0) return ""
   return blocks.map((b: any) => {
-    const r = renderers[b.type]
+    const r = (renderers as any)[b.type]
     return r ? r(b.data, opts) : ""
   }).join("\n\n")
 }
 
-const renderers: Record<string, (data: any, opts?: PdfOptions) => string> = {
+const renderers: TypstRendererMap = {
   cover: (data, _opts) => renderCover(data, data.variant),
   section: (data, _opts) => renderSection({ ...data, content: renderMarkdown(data.content || "") }, data.variant),
   code: (data, _opts) => renderCode(data, data.variant),
@@ -306,7 +307,7 @@ export function renderTemplate(
   parts.push("")
 
   for (const block of blocks) {
-    const render = renderers[block.type]
+    const render = (renderers as any)[block.type]
     if (!render) continue
     parts.push(render(block.data, opts))
   }

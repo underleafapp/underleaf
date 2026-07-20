@@ -1,5 +1,5 @@
 import { marked, type Token, type Tokens } from "marked"
-import { escapeTypst as escapeTypstBase, esc as escBase } from "./escape-typst"
+import { escapeTypst as escapeTypstBase } from "./escape-typst"
 
 const MATH_PLACEHOLDER = "\x00MATH\x00"
 const DISPLAY_MATH_PLACEHOLDER = "\x00DMATH\x00"
