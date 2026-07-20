@@ -28,6 +28,7 @@ import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker"
 
 import { useApiKeys } from "@/lib/api-key-storage"
 import { ApiKeySettings } from "@/components/api-key-settings"
+import { cacheChatSession, getCachedChatSession } from "@/lib/draft-storage"
 
 type ToolCallName = "setBlocks" | "addBlock" | "updateBlock" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument"
 
@@ -206,6 +207,22 @@ export function AgentChat({
     setSessionId(id)
     setStatus("idle")
     setCurrentQuestion(null)
+
+    // Try local cache first for instant display
+    try {
+      const cached = await getCachedChatSession(id)
+      if (cached && cached.entries.length > 0) {
+        setEntries(cached.entries as ChatEntry[])
+        if (cached.sessionName) setSessionName(cached.sessionName)
+        if (cached.status === "waiting") {
+          setStatus("waiting")
+          if (cached.currentQuestion) setCurrentQuestion(cached.currentQuestion)
+        }
+      }
+    } catch {
+      // Cache miss or error — will fetch from server
+    }
+
     try {
       const res = await fetch(`/api/sessions/${id}`, {
         headers: { "x-user-id": effectiveUserId },
@@ -214,30 +231,32 @@ export function AgentChat({
         const data = await res.json()
         const newEntries: ChatEntry[] = []
         let lastQuestion: string | null = null
-        for (const msg of data.messages || []) {
+        for (const msg of (data.messages || []) as Array<Record<string, unknown>>) {
           if (msg.role === "user") {
-            if (typeof msg.content === "string" && msg.content.startsWith("SYSTEM:")) {
+            const content = msg.content
+            if (typeof content === "string" && (content as string).startsWith("SYSTEM:")) {
               continue
             }
-            newEntries.push({ id: nextEntryId(), type: "message", role: "user", content: msg.content })
+            newEntries.push({ id: nextEntryId(), type: "message", role: "user", content: content as string })
           } else if (msg.role === "assistant") {
-            if (typeof msg.content === "string" && msg.content) {
-              newEntries.push({ id: nextEntryId(), type: "message", role: "assistant", content: msg.content })
-            } else if (Array.isArray(msg.content)) {
-              for (const part of msg.content) {
+            const content = msg.content
+            if (typeof content === "string" && content) {
+              newEntries.push({ id: nextEntryId(), type: "message", role: "assistant", content })
+            } else if (Array.isArray(content)) {
+              for (const part of content as Array<Record<string, unknown>>) {
                 if (part.type === "text") {
                   if (part.text) {
-                    newEntries.push({ id: nextEntryId(), type: "message", role: "assistant", content: part.text })
+                    newEntries.push({ id: nextEntryId(), type: "message", role: "assistant", content: part.text as string })
                   }
                 } else if (part.type === "tool-call") {
                    if (part.toolName === "askUser") {
-                     lastQuestion = part.args?.question as string || "Please provide more information."
+                     lastQuestion = (part.args as Record<string, unknown> | undefined)?.question as string || "Please provide more information."
                      continue
                    }
                     if (part.toolName === "complete") {
-                      const msg = part.args?.message as string
-                      if (msg && msg !== "Assignment ready!") {
-                        newEntries.push({ id: nextEntryId(), type: "message", role: "assistant", content: msg })
+                      const msgText = (part.args as Record<string, unknown> | undefined)?.message as string | undefined
+                      if (msgText && msgText !== "Assignment ready!") {
+                        newEntries.push({ id: nextEntryId(), type: "message", role: "assistant", content: msgText })
                       }
                       continue
                     }
@@ -245,7 +264,7 @@ export function AgentChat({
                       id: nextEntryId(), 
                      type: "tool_call", 
                      toolName: part.toolName as ToolCallName, 
-                     toolLabel: toolLabels[part.toolName as ToolCallName] || part.toolName 
+                     toolLabel: toolLabels[part.toolName as ToolCallName] || (part.toolName as string) 
                    })
                 }
               }
@@ -254,13 +273,20 @@ export function AgentChat({
         }
         setEntries(newEntries)
         if (data.title) {
-          const truncated = data.title.length > 42 ? data.title.slice(0, 42) + "…" : data.title
+          const truncated = (data.title as string).length > 42 ? (data.title as string).slice(0, 42) + "…" : data.title as string
           setSessionName(truncated)
         }
         if (data.status === "waiting") {
           setStatus("waiting")
           setCurrentQuestion(lastQuestion || "Please provide more information.")
         }
+        // Update local cache with fresh server data
+        cacheChatSession(id, {
+          entries: newEntries,
+          sessionName: (data.title as string) || sessionName,
+          status: data.status as string || "idle",
+          currentQuestion: lastQuestion,
+        }).catch(() => {})
       }
     } catch {}
   }, [setSessionId, effectiveUserId])
@@ -645,6 +671,15 @@ You have the compileDocument tool — use it to iteratively debug. See system pr
             const last = updated[updated.length - 1]
             if (last?.type === "message" && last.isStreaming) {
               updated[updated.length - 1] = { ...last, isStreaming: false }
+            }
+            // Cache latest entries after stream completes
+            if (sessionId) {
+              cacheChatSession(sessionId, {
+                entries: updated,
+                sessionName,
+                status: pendingCompileRef.current ? "compiling" : "idle",
+                currentQuestion: null,
+              }).catch(() => {})
             }
             return updated
           })
