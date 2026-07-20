@@ -287,6 +287,16 @@ export function AgentChat({
           status: data.status as string || "idle",
           currentQuestion: lastQuestion,
         }).catch(() => {})
+      } else if (res.status === 404) {
+        // Session was pruned — create a new one
+        setSessionId(null)
+        setStatus("idle")
+        setEntries([{
+          id: nextEntryId(),
+          type: "message",
+          role: "assistant",
+          content: "This chat session is no longer available (it may have been cleaned up). Starting a new session."
+        }])
       }
     } catch {}
   }, [setSessionId, effectiveUserId])
