@@ -270,8 +270,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     session.messages.push({ role: "user", content: body.message })
     session.status = "active"
 
-    if (session.messages.length > 100) {
-      session.messages = session.messages.slice(-100)
+    if (session.messages.length > MAX_MESSAGES) {
+      const removed = session.messages.length - MAX_MESSAGES
+      session.messages.splice(0, removed)
+      session.messages.push({
+        role: "user",
+        content: `SYSTEM: The oldest ${removed} messages in this conversation were trimmed to stay within the ${MAX_MESSAGES}-message limit. Earlier context may be lost.`
+      })
     }
 
     if (body.sessionId) {
@@ -1156,6 +1161,8 @@ Important Context:
   }
 }
 
+const MAX_MESSAGES = 150
+
 const KV_SIZE_WARN_THRESHOLD = 800 * 1024 // 800KB — warn before hitting 1MB KV read limit
 
 async function saveSession(
@@ -1171,9 +1178,12 @@ async function saveSession(
   }
 
   if (size > 900 * 1024) {
-    // Trim older messages to reduce size
     const toRemove = Math.ceil(session.messages.length / 4)
-    session.messages = session.messages.slice(toRemove)
+    session.messages.splice(0, toRemove)
+    session.messages.push({
+      role: "user",
+      content: `SYSTEM: The oldest ${toRemove} messages were trimmed because the conversation exceeded storage limits. Earlier context may be lost.`
+    })
     console.warn(`--> Trimmed ${toRemove} oldest messages from session ${session.id} to reduce KV size`)
   }
 
