@@ -41,8 +41,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   } catch (err: any) {
     console.error("--> Fetch failed:", err.stack || err.message || err);
     return new Response(JSON.stringify({
-      error: err.message,
-      stack: err.stack
+      error: "Fetch test failed"
     }), {
       status: 500,
       headers: { "Content-Type": "application/json" }
