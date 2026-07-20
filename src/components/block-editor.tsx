@@ -30,7 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
-import type { Block, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, GroupBlockData, BlockType, Alignment, HeadingLevel } from "@/types/block"
+import type { Block, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, CalloutBlockData, GroupBlockData, BlockType, Alignment, HeadingLevel } from "@/types/block"
 import { getRunner } from "@/lib/code-runners"
 import { isTauri as checkIsTauri } from "@/lib/is-tauri"
 import { getDefaultBlockName, getDefaultData } from "@/types/block"
@@ -88,6 +88,7 @@ function BlockEditorInner(props: BlockEditorProps) {
     case "toc": return <TocEditor {...props} />
     case "appendix": return <AppendixEditor {...props} />
     case "hr": return <HrEditor {...props} />
+    case "callout": return <CalloutEditor {...props} />
     case "pagebreak": return <PageBreakEditor />
     case "math": return <MathEditor {...props} />
     case "barchart": return <BarChartEditor {...props} />
@@ -879,7 +880,7 @@ function GroupEditor({ block, onUpdate }: BlockEditorProps) {
         )
       })}
       <div className="flex gap-2 flex-wrap">
-        {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "group"] as const).map((type) => {
+        {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "group"] as const).map((type) => {
           const Icon = icons[type]
           return (
             <Button key={type} variant="outline" size="xs" onClick={() => addChild(type)}>
@@ -910,6 +911,44 @@ function HrEditor({ block, onUpdate }: BlockEditorProps) {
               { value: "thick", label: "Thick", preview: <div className="w-full flex items-center justify-center"><div className="w-4/5 border-t-4 border-foreground/30"></div></div> },
               { value: "spacer", label: "Spacer", preview: <div className="flex flex-col items-center justify-center gap-1 w-full"><div className="w-3/5 border-t border-muted-foreground/20"></div><div className="w-3/5 border-t border-muted-foreground/20"></div></div> },
             ]}
+          />
+        </FieldContent>
+      </Field>
+    </FieldGroup>
+  )
+}
+
+function CalloutEditor({ block, onUpdate }: BlockEditorProps) {
+  const d = block.data as CalloutBlockData
+  return (
+    <FieldGroup>
+      <Field>
+        <FieldLabel>Style</FieldLabel>
+        <FieldContent>
+          <VariantPicker
+            value={d.variant || "info"}
+            onChange={(v) => onUpdate(block.id, { variant: v })}
+            options={[
+              { value: "info", label: "Info", preview: <div className="flex items-center justify-center h-full"><div className="size-5 rounded-full border-2 border-sky-500 flex items-center justify-center"><span className="text-sky-500 text-xs font-bold">i</span></div></div> },
+              { value: "warning", label: "Warning", preview: <div className="flex items-center justify-center h-full"><div className="size-0 border-x-4 border-x-transparent border-b-8 border-amber-500"></div></div> },
+              { value: "tip", label: "Tip", preview: <div className="flex items-center justify-center h-full"><div className="size-5 rounded-full bg-emerald-500 flex items-center justify-center"><span className="text-white text-xs font-bold">✓</span></div></div> },
+              { value: "danger", label: "Danger", preview: <div className="flex items-center justify-center h-full"><div className="size-5 bg-red-500 text-white text-xs font-bold rounded flex items-center justify-center">✕</div></div> },
+              { value: "note", label: "Note", preview: <div className="flex items-center justify-center h-full"><div className="w-3 h-3 bg-gray-400 rounded-sm"></div></div> },
+            ]}
+          />
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Content (Markdown)</FieldLabel>
+        <FieldContent>
+          <InlineAiActions
+            text={d.content}
+            onResult={(newText) => onUpdate(block.id, { content: newText })}
+          />
+          <MarkdownEditor
+            value={d.content}
+            onChange={(v) => onUpdate(block.id, { content: v })}
+            placeholder="Write callout content in Markdown..."
           />
         </FieldContent>
       </Field>
