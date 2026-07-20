@@ -327,8 +327,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       },
     })
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Unknown error"
-    return new Response(JSON.stringify({ error: message }), {
+    console.error("Agent API error:", err)
+    return new Response(JSON.stringify({ error: "Invalid request" }), {
       status: 400,
       headers: { "Content-Type": "application/json", ...corsHeaders },
     })
