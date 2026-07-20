@@ -17,7 +17,7 @@ import "prismjs/components/prism-sql"
 import "prismjs/components/prism-json"
 import "prismjs/components/prism-yaml"
 import "prismjs/components/prism-markdown"
-import { Plus, X, AlertCircle, AlignLeft, AlignCenter, AlignRight, Sparkles, Loader2, Play } from "lucide-react"
+import { Plus, X, AlertCircle, AlignLeft, AlignCenter, AlignRight, Sparkles, Loader2, Play, Copy, Check } from "lucide-react"
 import { icons, labels } from "@/components/sortable-block"
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
@@ -298,6 +298,13 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
   const d = block.data as CodeBlockData
   const [cliArgs, setCliArgs] = useState("")
   const [running, setRunning] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  const handleCopy = useCallback(async () => {
+    await navigator.clipboard.writeText(d.code)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }, [d.code])
   const highlight = useCallback((code: string) => {
     if (!syntaxHighlighting) return code
     const lang = Prism.languages[d.language] || Prism.languages.javascript
@@ -379,7 +386,13 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
       <Field>
         <FieldLabel>Code</FieldLabel>
         <FieldContent>
-          <div className="w-full min-h-[120px] rounded-lg border border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30 overflow-hidden">
+          <div className="w-full min-h-[120px] rounded-lg border border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30 overflow-hidden relative group">
+            <button
+              onClick={handleCopy}
+              className="absolute top-2 right-2 z-10 size-7 flex items-center justify-center rounded-md bg-background/80 border opacity-0 group-hover:opacity-100 transition-opacity hover:bg-accent"
+            >
+              {copied ? <Check className="size-3.5 text-green-500" /> : <Copy className="size-3.5 text-muted-foreground" />}
+            </button>
             <Editor
               value={d.code}
               onValueChange={(code) => onUpdate(block.id, { code })}
