@@ -129,20 +129,26 @@ fn pty_start(app: &AppHandle, term: &Mutex<Option<TerminalSession>>) -> Result<(
     // Reader thread: reads PTY output and emits to frontend
     let emit_app = app.clone();
     std::thread::spawn(move || {
-        let mut buf = [0u8; 16384];
-        let mut rdr = reader;
-        loop {
-            match rdr.read(&mut buf) {
-                Ok(0) => break,
-                Ok(n) => {
-                    let encoded =
-                        base64::engine::general_purpose::STANDARD.encode(&buf[..n]);
-                    let _ = emit_app.emit("pty-output", encoded);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut buf = [0u8; 16384];
+            let mut rdr = reader;
+            loop {
+                match rdr.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        let encoded =
+                            base64::engine::general_purpose::STANDARD.encode(&buf[..n]);
+                        let _ = emit_app.emit("pty-output", encoded);
+                    }
+                    Err(_) => break,
                 }
-                Err(_) => break,
             }
-        }
+        }));
+        // Always signal close — even on panic — so the frontend recovers
         let _ = emit_app.emit("pty-close", ());
+        if let Err(e) = result {
+            eprintln!("PTY reader thread panicked: {:?}", e);
+        }
     });
 
     let mut guard = term.lock().map_err(|e| e.to_string())?;
