@@ -96,10 +96,23 @@ export async function compileToPdf(
       compiler.compile({
         mainFilePath: destFile,
         format: CompileFormatEnum.pdf,
-        diagnostics: "none" as any,
+        diagnostics: "full",
       }),
       timeoutPromise,
-    ])
+    ]) as any
+
+    const diagnostics = result?.diagnostics as Array<{ severity: string; message: string; range?: string; package?: string }> | undefined
+    const errors = diagnostics?.filter((d: any) => d.severity === "error") ?? []
+
+    if (errors.length > 0) {
+      const errorDetails = errors.map((d: any) => {
+        const loc = d.range ? ` (${d.range})` : ""
+        const pkg = d.package && d.package !== "none" ? `[${d.package}] ` : ""
+        return `${pkg}${d.message}${loc}`
+      }).join("\n")
+      throw new CompileError("Typst compilation failed", errorDetails)
+    }
+
     if (!result || !result.result || (result.result as Uint8Array).length === 0) {
       throw new CompileError("Compilation produced no output")
     }
