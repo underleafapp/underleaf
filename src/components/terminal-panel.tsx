@@ -7,9 +7,8 @@ import { Terminal as TerminalIcon, X } from "lucide-react"
 import { isTauri } from "@/lib/is-tauri"
 import { cn } from "@/lib/utils"
 
-export interface TerminalPanelHandle {
-  sendCode: (code: string, language?: string) => void
-}
+// biome-ignore lint/suspicious/noEmptyInterface: empty handle is intentional
+export interface TerminalPanelHandle {}
 
 interface TerminalPanelProps {
   visible: boolean
@@ -160,26 +159,8 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
       }
     }, [visible])
 
-    // Expose sendCode to parent
-    useImperativeHandle(ref, () => ({
-      sendCode(code: string) {
-        const term = terminalRef.current
-        if (!term) return
-        term.write(code.replace(/\n/g, "\r\n"))
-        // Auto-execute by sending Enter
-        setTimeout(() => {
-          term.write("\r")
-          if (isTauri() && isRunning.current) {
-            ;(async () => {
-              try {
-                const { invoke } = await import("@tauri-apps/api/core")
-                await invoke("write_terminal", { data: code + "\n" })
-              } catch {}
-            })()
-          }
-        }, 50)
-      },
-    }), [])
+    // Expose nothing — all code execution goes through run_code_block
+    useImperativeHandle(ref, () => ({}), [])
 
     if (!isTauri()) return null
 
