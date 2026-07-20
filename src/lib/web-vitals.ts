@@ -1,0 +1,73 @@
+export type VitalName = "CLS" | "FCP" | "FID" | "INP" | "LCP" | "TTFB"
+
+interface VitalReport {
+  name: VitalName
+  value: number
+  rating: "good" | "needs-improvement" | "poor"
+  delta?: number
+  id?: string
+}
+
+function ratingFor(name: VitalName, value: number): VitalReport["rating"] {
+  switch (name) {
+    case "CLS":
+      return value <= 0.1 ? "good" : value <= 0.25 ? "needs-improvement" : "poor"
+    case "FCP":
+    case "LCP":
+      return value <= 2500 ? "good" : value <= 4000 ? "needs-improvement" : "poor"
+    case "FID":
+      return value <= 100 ? "good" : value <= 300 ? "needs-improvement" : "poor"
+    case "INP":
+      return value <= 200 ? "good" : value <= 500 ? "needs-improvement" : "poor"
+    case "TTFB":
+      return value <= 800 ? "good" : value <= 1800 ? "needs-improvement" : "poor"
+  }
+}
+
+function sendVital(report: VitalReport) {
+  const payload = {
+    name: report.name,
+    value: report.value,
+    rating: report.rating,
+    delta: report.delta,
+    id: report.id,
+    url: window.location.href,
+    userAgent: navigator.userAgent,
+  }
+
+  if (navigator.sendBeacon) {
+    navigator.sendBeacon("/api/log-vitals", JSON.stringify(payload))
+  } else {
+    fetch("/api/log-vitals", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      keepalive: true,
+    }).catch(() => {})
+  }
+}
+
+export async function reportWebVitals() {
+  try {
+    const { onCLS, onFCP, onFID, onINP, onLCP, onTTFB } = await import("web-vitals")
+
+    const report = (name: VitalName) => (metric: { value: number; delta?: number; id?: string }) => {
+      sendVital({
+        name,
+        value: metric.value,
+        rating: ratingFor(name, metric.value),
+        delta: metric.delta,
+        id: metric.id,
+      })
+    }
+
+    onCLS(report("CLS"))
+    onFCP(report("FCP"))
+    onFID(report("FID"))
+    onINP(report("INP"))
+    onLCP(report("LCP"))
+    onTTFB(report("TTFB"))
+  } catch {
+    // web-vitals not available — silently skip
+  }
+}
