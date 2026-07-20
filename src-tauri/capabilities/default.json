@@ -21,6 +21,9 @@
     "updater:allow-check",
     "updater:allow-install",
     "updater:allow-download",
-    "core:window:allow-start-dragging"
+    "core:window:allow-start-dragging",
+    "core:event:default",
+    "core:event:allow-listen",
+    "core:event:allow-emit"
   ]
 }
