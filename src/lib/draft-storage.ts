@@ -2,7 +2,7 @@ import type { Block, BlockType } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 
 const DB_NAME = "underleaf-drafts"
-const DB_VERSION = 2
+const DB_VERSION = 3
 
 export class StorageError extends Error {
   constructor(message: string, public readonly cause?: unknown) {
@@ -126,6 +126,9 @@ export function openDB(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains("versions")) {
         db.createObjectStore("versions", { keyPath: "id" })
+      }
+      if (!db.objectStoreNames.contains("chat-cache")) {
+        db.createObjectStore("chat-cache", { keyPath: "sessionId" })
       }
     }
     req.onsuccess = () => resolve(req.result)
@@ -376,6 +379,56 @@ export async function getGlobalVersionMetas(): Promise<{ id: string; draftId: st
   return all
     .sort((a, b) => b.timestamp - a.timestamp)
     .map(v => ({ id: v.id, draftId: v.draftId, timestamp: v.timestamp, title: v.title, blockCount: v.blockCount }))
+}
+
+const CHAT_CACHE_TTL = 24 * 60 * 60 * 1000 // 24 hours
+
+interface CachedChatData {
+  sessionId: string
+  entries: unknown[]
+  sessionName: string
+  status: string
+  currentQuestion: string | null
+  updatedAt: number
+}
+
+export async function cacheChatSession(
+  sessionId: string,
+  data: { entries: unknown[]; sessionName: string; status: string; currentQuestion: string | null },
+): Promise<void> {
+  const db = await openDB()
+  const tx = db.transaction("chat-cache", "readwrite")
+  tx.objectStore("chat-cache").put({
+    sessionId,
+    ...data,
+    updatedAt: Date.now(),
+  } satisfies CachedChatData)
+  await wrapTransaction(tx, "cacheChatSession")
+  db.close()
+}
+
+export async function getCachedChatSession(sessionId: string): Promise<CachedChatData | null> {
+  const db = await openDB()
+  const tx = db.transaction("chat-cache", "readonly")
+  const cached = await wrapRequest<CachedChatData | undefined>(
+    tx.objectStore("chat-cache").get(sessionId),
+    "getCachedChatSession",
+  )
+  db.close()
+  if (!cached) return null
+  if (Date.now() - cached.updatedAt > CHAT_CACHE_TTL) {
+    deleteCachedChatSession(sessionId).catch(() => {})
+    return null
+  }
+  return cached
+}
+
+export async function deleteCachedChatSession(sessionId: string): Promise<void> {
+  const db = await openDB()
+  const tx = db.transaction("chat-cache", "readwrite")
+  tx.objectStore("chat-cache").delete(sessionId)
+  await wrapTransaction(tx, "deleteCachedChatSession").catch(() => {})
+  db.close()
 }
 
 async function pruneHistory(maxDrafts?: number): Promise<void> {
