@@ -4,7 +4,8 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 // ── Data types ──────────────────────────────────────────────
@@ -26,6 +27,44 @@ struct TerminalSession {
     master: Box<dyn MasterPty>,
     writer: Box<dyn Write + Send>,
     killer: Option<Box<dyn ChildKiller + Send>>,
+    reader_alive: Arc<AtomicBool>,
+}
+
+impl TerminalSession {
+    /// Start a background thread that reads PTY output and emits
+    /// `pty-output` / `pty-close` events to the frontend.
+    fn spawn_reader(&self, app: &AppHandle) {
+        self.reader_alive.store(true, Ordering::SeqCst);
+        let alive = self.reader_alive.clone();
+        let emit_app = app.clone();
+        let reader = self
+            .master
+            .try_clone_reader()
+            .expect("try_clone_reader should succeed on an active PTY");
+        std::thread::spawn(move || {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let mut buf = [0u8; 16384];
+                let mut rdr = reader;
+                loop {
+                    match rdr.read(&mut buf) {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            let encoded =
+                                base64::engine::general_purpose::STANDARD.encode(&buf[..n]);
+                            let _ = emit_app.emit("pty-output", encoded);
+                        }
+                        Err(_) => break,
+                    }
+                }
+                alive.store(false, Ordering::SeqCst);
+            }));
+            // Always signal close on exit
+            let _ = emit_app.emit("pty-close", ());
+            if result.is_err() {
+                eprintln!("PTY reader thread panicked");
+            }
+        });
+    }
 }
 
 pub struct AppState {
@@ -129,44 +168,19 @@ fn pty_start_inner(
     let killer = child.clone_killer();
     drop(child);
 
-    let reader = pair
-        .master
-        .try_clone_reader()
-        .map_err(|e| format!("Failed to get PTY reader: {}", e))?;
     let writer = pair
         .master
         .take_writer()
         .map_err(|e| format!("Failed to get PTY writer: {}", e))?;
 
-    // Reader thread: reads PTY output and emits to frontend
-    let emit_app = app.clone();
-    std::thread::spawn(move || {
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let mut buf = [0u8; 16384];
-            let mut rdr = reader;
-            loop {
-                match rdr.read(&mut buf) {
-                    Ok(0) => break,
-                    Ok(n) => {
-                        let encoded =
-                            base64::engine::general_purpose::STANDARD.encode(&buf[..n]);
-                        let _ = emit_app.emit("pty-output", encoded);
-                    }
-                    Err(_) => break,
-                }
-            }
-        }));
-        let _ = emit_app.emit("pty-close", ());
-        if let Err(e) = result {
-            eprintln!("PTY reader thread panicked: {:?}", e);
-        }
-    });
-
-    *session = Some(TerminalSession {
+    let ts = TerminalSession {
         master: pair.master,
         writer,
         killer: Some(killer),
-    });
+        reader_alive: Arc::new(AtomicBool::new(false)),
+    };
+    ts.spawn_reader(app);
+    *session = Some(ts);
 
     Ok(())
 }
@@ -186,13 +200,19 @@ fn pty_stop(term: &Mutex<Option<TerminalSession>>) {
     }
 }
 
-fn pty_write(term: &Mutex<Option<TerminalSession>>, data: &str) -> Result<(), String> {
+fn pty_write(app: &AppHandle, term: &Mutex<Option<TerminalSession>>, data: &str) -> Result<(), String> {
     let mut guard = term.lock().map_err(|e| e.to_string())?;
     match &mut *guard {
-        Some(session) => session
-            .writer
-            .write_all(data.as_bytes())
-            .map_err(|e| format!("Terminal write error: {}", e)),
+        Some(session) => {
+            // Respawn reader thread if it died (e.g. panic in the reader)
+            if !session.reader_alive.load(Ordering::SeqCst) {
+                session.spawn_reader(app);
+            }
+            session
+                .writer
+                .write_all(data.as_bytes())
+                .map_err(|e| format!("Terminal write error: {}", e))
+        }
         None => Err("Terminal is not running".into()),
     }
 }
@@ -205,8 +225,8 @@ fn start_terminal(app: AppHandle, state: State<AppState>) -> Result<(), String> 
 }
 
 #[tauri::command]
-fn write_terminal(state: State<AppState>, data: String) -> Result<(), String> {
-    pty_write(&state.terminal, &data)
+fn write_terminal(app: AppHandle, state: State<AppState>, data: String) -> Result<(), String> {
+    pty_write(&app, &state.terminal, &data)
 }
 
 #[tauri::command]
