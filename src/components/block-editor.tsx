@@ -33,7 +33,7 @@ import { validateImageFile, validateChartData } from "@/lib/validation"
 import type { Block, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, GroupBlockData, BlockType, Alignment, HeadingLevel } from "@/types/block"
 import { getRunner } from "@/lib/code-runners"
 import { isTauri as checkIsTauri } from "@/lib/is-tauri"
-import { getDefaultBlockName } from "@/types/block"
+import { getDefaultBlockName, getDefaultData } from "@/types/block"
 import { Document as PdfDocument, Page as PdfPage } from "react-pdf"
 import "react-pdf/dist/Page/AnnotationLayer.css"
 import "react-pdf/dist/Page/TextLayer.css"
@@ -1315,20 +1315,4 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
   )
 }
 
-function getDefaultData(type: BlockType): Block["data"] {
-  switch (type) {
-    case "cover": return { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] }
-    case "section": return { heading: "", content: "", level: 1, alignment: "left" }
-    case "code": return { language: "python", code: "", caption: "" }
-    case "image": return { file: null, preview: "", caption: "", width: "100%" }
-    case "problem": return { number: 1, question: "", solution: "" }
-    case "table": return { caption: "", headers: ["", "", ""], rows: [["", "", ""], ["", "", ""], ["", "", ""]], showHeader: true }
-    case "toc": return { title: "Table of Contents" }
-    case "appendix": return { title: "", content: "" }
-    case "hr": return {}
-    case "pagebreak": return {}
-    case "math": return { equation: "", isBlock: true, caption: "" }
-    case "barchart": return { title: "", labels: ["A", "B", "C"], datasets: [{ label: "Dataset", data: [1, 2, 3] }], caption: "", colors: ["#3B82F6", "#EF4444", "#22C55E", "#EAB308", "#A855F7", "#F97316", "#EC4899", "#14B8A6"], barBorderRadius: 1, showValues: false }
-    case "group": return { title: "", blocks: [] }
-  }
-}
+
