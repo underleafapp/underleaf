@@ -64,7 +64,7 @@ function FieldError({ message }: { message?: string | null }) {
 
 interface BlockEditorProps {
   block: Block
-  onUpdate: (id: string, data: Partial<Block["data"]>) => void
+  onUpdate: (id: string, data: Record<string, unknown>) => void
   onNameChange?: (id: string, name: string) => void
   enforceMandatory?: boolean
   syntaxHighlighting?: boolean

@@ -615,11 +615,11 @@ function NewAssignment() {
     return null
   }
 
-  const updateBlock = useCallback((id: string, data: Partial<Block["data"]>) => {
+  const updateBlock = useCallback((id: string, data: Record<string, unknown>) => {
     setBlocks((prev) => updateBlockRecursive(prev, id, data))
   }, [])
 
-  const updateBlockRecursive = useCallback((blocks: Block[], id: string, data: Partial<Block["data"]>): Block[] => {
+  const updateBlockRecursive = useCallback((blocks: Block[], id: string, data: Record<string, unknown>): Block[] => {
     return blocks.map((b) => {
       if (b.id === id) return { ...b, data: { ...b.data, ...data } as Block["data"] }
       if (b.type === "group") {
@@ -1297,27 +1297,21 @@ function NewAssignment() {
                   <ChevronDown className="size-4 text-muted-foreground" />
                 </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="w-56">
-                   {recentDrafts.map((d) => (
-                     <DropdownMenuSub key={d.id}>
-                       <DropdownMenuSubTrigger
-                         openOnHover={false}
-                         className="flex items-center gap-1.5 w-full rounded-md px-1.5 py-1 text-sm outline-hidden select-none data-popup-open:bg-accent [&>svg:last-child]:hidden"
-                       >
-                         <span className="truncate flex-1">{d.title}</span>
-                         <Ellipsis className="size-4 shrink-0 text-muted-foreground" />
-                       </DropdownMenuSubTrigger>
-                       <DropdownMenuSubContent>
-                         <DropdownMenuItem onClick={() => switchDraft(d.id)}>
-                           Open
-                         </DropdownMenuItem>
-                         <DropdownMenuItem variant="destructive" onClick={() => deleteDraft(d.id)}>
-                           <Trash2 className="size-4" />
-                           Delete
-                         </DropdownMenuItem>
-                       </DropdownMenuSubContent>
-                     </DropdownMenuSub>
+                    {recentDrafts.map((d) => (
+                      <div key={d.id} className="group flex items-center">
+                        <DropdownMenuItem onClick={() => switchDraft(d.id)} className="flex-1 min-w-0">
+                          <span className="truncate">{d.title}</span>
+                        </DropdownMenuItem>
+                        <button
+                          className="flex items-center justify-center size-6 rounded-sm opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all shrink-0 mr-1"
+                          onClick={(e) => { e.stopPropagation(); deleteDraft(d.id) }}
+                          title="Delete draft"
+                        >
+                          <Trash2 className="size-3" />
+                        </button>
+                      </div>
                     ))}
-                   {recentDrafts.length > 0 && <DropdownMenuSeparator />}
+                    {recentDrafts.length > 0 && <DropdownMenuSeparator />}
                   <DropdownMenuItem onClick={() => createNewDraft()}>
                     <Plus className="size-4" />
                     New draft
@@ -1889,24 +1883,18 @@ function NewAssignment() {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" className="w-56">
                       {recentDrafts.map((d) => (
-                        <DropdownMenuSub key={d.id}>
-                          <DropdownMenuSubTrigger
-                         openOnHover={false}
-                            className="flex items-center gap-1.5 w-full rounded-md px-1.5 py-1 text-sm outline-hidden select-none data-popup-open:bg-accent [&>svg:last-child]:hidden"
+                        <div key={d.id} className="group flex items-center">
+                          <DropdownMenuItem onClick={() => switchDraft(d.id)} className="flex-1 min-w-0">
+                            <span className="truncate">{d.title}</span>
+                          </DropdownMenuItem>
+                          <button
+                            className="flex items-center justify-center size-6 rounded-sm opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all shrink-0 mr-1"
+                            onClick={(e) => { e.stopPropagation(); deleteDraft(d.id) }}
+                            title="Delete draft"
                           >
-                            <span className="truncate flex-1">{d.title}</span>
-                            <Ellipsis className="size-4 shrink-0 text-muted-foreground" />
-                          </DropdownMenuSubTrigger>
-                          <DropdownMenuSubContent>
-                            <DropdownMenuItem onClick={() => switchDraft(d.id)}>
-                              Open
-                            </DropdownMenuItem>
-                            <DropdownMenuItem variant="destructive" onClick={() => deleteDraft(d.id)}>
-                              <Trash2 className="size-4" />
-                              Delete
-                            </DropdownMenuItem>
-                          </DropdownMenuSubContent>
-                        </DropdownMenuSub>
+                            <Trash2 className="size-3" />
+                          </button>
+                        </div>
                       ))}
                       {recentDrafts.length > 0 && <DropdownMenuSeparator />}
                       <DropdownMenuItem onClick={() => createNewDraft()}>
