@@ -254,6 +254,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       })
     }
 
+    if (body.groqApiKey && !body.groqApiKey.startsWith("gsk_")) {
+      return new Response(JSON.stringify({ error: "Invalid Groq API key format" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+
+    if (body.geminiApiKey && !body.geminiApiKey.startsWith("AIza")) {
+      return new Response(JSON.stringify({ error: "Invalid Gemini API key format" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+
     let session: Session
     if (body.sessionId) {
       const stored = await env.AGENT_SESSIONS.get(`${userId}::${body.sessionId}`, "json")
