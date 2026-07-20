@@ -91,15 +91,37 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
       term.open(containerRef.current)
       fitAddon.fit()
 
+      // Sync initial PTY size to kernel
+      ;(async () => {
+        try {
+          const { invoke } = await import("@tauri-apps/api/core")
+          await invoke("resize_terminal", { cols: term.cols, rows: term.rows })
+        } catch {}
+      })()
+
       terminalRef.current = term
       fitAddonRef.current = fitAddon
       termInstance = term
       fitAddonInstance = fitAddon
 
-      // Resize observer
-      const ro = new ResizeObserver(() => {
-        try { fitAddon.fit() } catch {}
-      })
+      // Resize observer — syncs xterm layout + kernel PTY size
+      const sendResize = () => {
+        try {
+          fitAddon.fit()
+          const dims = term
+          if (isTauri()) {
+            ;(async () => {
+              try {
+                const { invoke } = await import("@tauri-apps/api/core")
+                const cols = dims.cols
+                const rows = dims.rows
+                await invoke("resize_terminal", { cols, rows })
+              } catch {}
+            })()
+          }
+        } catch {}
+      }
+      const ro = new ResizeObserver(() => sendResize())
       ro.observe(containerRef.current)
 
       // Start backend terminal
@@ -154,7 +176,18 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
     useEffect(() => {
       if (visible && fitAddonRef.current) {
         setTimeout(() => {
-          try { fitAddonRef.current?.fit() } catch {}
+          try {
+            fitAddonRef.current?.fit()
+            const term = terminalRef.current
+            if (term && isTauri()) {
+              ;(async () => {
+                try {
+                  const { invoke } = await import("@tauri-apps/api/core")
+                  await invoke("resize_terminal", { cols: term.cols, rows: term.rows })
+                } catch {}
+              })()
+            }
+          } catch {}
         }, 50)
       }
     }, [visible])

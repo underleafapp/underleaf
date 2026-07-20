@@ -1,5 +1,5 @@
 use base64::Engine;
-use portable_pty::{ChildKiller, CommandBuilder, PtySize};
+use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{Read, Write};
@@ -23,6 +23,7 @@ struct RunCodeBlockResult {
 }
 
 struct TerminalSession {
+    master: Box<dyn MasterPty>,
     writer: Box<dyn Write + Send>,
     killer: Option<Box<dyn ChildKiller + Send>>,
 }
@@ -124,6 +125,7 @@ fn pty_start(app: &AppHandle, term: &Mutex<Option<TerminalSession>>) -> Result<(
 
     let mut guard = term.lock().map_err(|e| e.to_string())?;
     *guard = Some(TerminalSession {
+        master: pair.master,
         writer,
         killer: Some(killer),
     });
@@ -165,10 +167,21 @@ fn write_terminal(state: State<AppState>, data: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn resize_terminal(state: State<AppState>, _cols: u16, _rows: u16) -> Result<(), String> {
-    let term = state.terminal.lock().map_err(|e| e.to_string())?;
-    match &*term {
-        Some(_) => Ok(()),
+fn resize_terminal(state: State<AppState>, cols: u16, rows: u16) -> Result<(), String> {
+    let mut guard = state.terminal.lock().map_err(|e| e.to_string())?;
+    match &mut *guard {
+        Some(session) => {
+            let size = PtySize {
+                rows,
+                cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            };
+            session
+                .master
+                .resize(size)
+                .map_err(|e| format!("Failed to resize PTY: {}", e))
+        }
         None => Err("Terminal is not running".into()),
     }
 }
