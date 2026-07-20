@@ -43,7 +43,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     return new Response("Method not allowed", { status: 405 })
   }
 
-  const userPlan = request.headers.get("x-user-plan") ?? "anonymous"
+  const userPlan = "anonymous"
   const helpRateLimit = userPlan === "premium" ? 60 : userPlan === "free" ? 30 : 10
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
   const { limited, retryAfter } = await isRateLimited(env.AGENT_SESSIONS, ip, helpRateLimit, 60, "ai")
