@@ -1,7 +1,16 @@
 export const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS, DELETE, PUT",
+  "Access-Control-Allow-Headers": "Content-Type, x-user-id, x-user-plan, Authorization",
+}
+
+export function getCorsHeaders(requestOrigin?: string | null): Record<string, string> {
+  const origin = requestOrigin || "*"
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS, DELETE, PUT",
+    "Access-Control-Allow-Headers": "Content-Type, x-user-id, x-user-plan, Authorization",
+  }
 }
 
 export const json = (data: unknown, status = 200, headers?: Record<string, string>) => {

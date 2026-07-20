@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils"
 import { ChatInput } from "@/components/chat-input"
 import { ShimmeringText } from "@/components/shimmering-text"
 import { toast } from "sonner"
+import { getApiUrl } from "@/lib/api-url"
 
 interface Message {
   id: string
@@ -45,7 +46,7 @@ export function HelpChat({ topic }: HelpChatProps) {
     abortRef.current = new AbortController()
 
     try {
-      const res = await fetch("/api/help-agent", {
+      const res = await fetch(getApiUrl("/api/help-agent"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
