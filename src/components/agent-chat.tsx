@@ -42,6 +42,90 @@ interface ChatEntry {
   isStreaming?: boolean
 }
 
+interface RawMessage {
+  role?: string
+  content?: string | RawMessagePart[]
+}
+
+interface RawMessagePart {
+  type?: string
+  text?: string
+  toolName?: string
+  args?: Record<string, unknown>
+}
+
+function isSystemMessage(msg: RawMessage): boolean {
+  return typeof msg.content === "string" && msg.content.startsWith("SYSTEM:")
+}
+
+function isTextPart(part: RawMessagePart): part is RawMessagePart & { type: "text"; text: string } {
+  return part.type === "text" && typeof part.text === "string"
+}
+
+function isToolCallPart(part: RawMessagePart): part is RawMessagePart & { type: "tool-call"; toolName: string; args?: Record<string, unknown> } {
+  return part.type === "tool-call" && typeof part.toolName === "string"
+}
+
+function isAsUserToolCall(part: RawMessagePart): boolean {
+  return isToolCallPart(part) && part.toolName === "askUser"
+}
+
+function isCompleteToolCall(part: RawMessagePart): boolean {
+  return isToolCallPart(part) && part.toolName === "complete"
+}
+
+function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): {
+  entries: ChatEntry[]
+  lastQuestion: string | null
+  firstUserMessage?: string
+} {
+  const entries: ChatEntry[] = []
+  let lastQuestion: string | null = null
+  let firstUserMessage: string | undefined
+
+  for (const msg of messages) {
+    if (msg.role === "user") {
+      if (isSystemMessage(msg)) continue
+      const content = typeof msg.content === "string" ? msg.content : ""
+      if (!firstUserMessage) firstUserMessage = content
+      entries.push({ id: nextEntryId(), type: "message", role: "user", content })
+    } else if (msg.role === "assistant") {
+      const content = msg.content
+      if (typeof content === "string" && content) {
+        entries.push({ id: nextEntryId(), type: "message", role: "assistant", content })
+      } else if (Array.isArray(content)) {
+        for (const part of content) {
+          if (isTextPart(part)) {
+            if (part.text) {
+              entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: part.text })
+            }
+          } else if (isToolCallPart(part)) {
+            if (isAsUserToolCall(part)) {
+              lastQuestion = part.args?.question as string | undefined || "Please provide more information."
+              continue
+            }
+            if (isCompleteToolCall(part)) {
+              const msgText = part.args?.message as string | undefined
+              if (msgText && msgText !== "Assignment ready!") {
+                entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: msgText })
+              }
+              continue
+            }
+            entries.push({
+              id: nextEntryId(),
+              type: "tool_call",
+              toolName: part.toolName as ToolCallName,
+              toolLabel: toolLabels[part.toolName as ToolCallName] || part.toolName,
+            })
+          }
+        }
+      }
+    }
+  }
+
+  return { entries, lastQuestion, firstUserMessage }
+}
+
 const toolIcons: Record<ToolCallName, typeof CheckSquare> = {
   setBlocks: CheckSquare,
   addBlock: Plus,
@@ -229,48 +313,7 @@ export function AgentChat({
       })
       if (res.ok) {
         const data = await res.json()
-        const newEntries: ChatEntry[] = []
-        let lastQuestion: string | null = null
-        for (const msg of (data.messages || []) as Array<Record<string, unknown>>) {
-          if (msg.role === "user") {
-            const content = msg.content
-            if (typeof content === "string" && (content as string).startsWith("SYSTEM:")) {
-              continue
-            }
-            newEntries.push({ id: nextEntryId(), type: "message", role: "user", content: content as string })
-          } else if (msg.role === "assistant") {
-            const content = msg.content
-            if (typeof content === "string" && content) {
-              newEntries.push({ id: nextEntryId(), type: "message", role: "assistant", content })
-            } else if (Array.isArray(content)) {
-              for (const part of content as Array<Record<string, unknown>>) {
-                if (part.type === "text") {
-                  if (part.text) {
-                    newEntries.push({ id: nextEntryId(), type: "message", role: "assistant", content: part.text as string })
-                  }
-                } else if (part.type === "tool-call") {
-                   if (part.toolName === "askUser") {
-                     lastQuestion = (part.args as Record<string, unknown> | undefined)?.question as string || "Please provide more information."
-                     continue
-                   }
-                    if (part.toolName === "complete") {
-                      const msgText = (part.args as Record<string, unknown> | undefined)?.message as string | undefined
-                      if (msgText && msgText !== "Assignment ready!") {
-                        newEntries.push({ id: nextEntryId(), type: "message", role: "assistant", content: msgText })
-                      }
-                      continue
-                    }
-                    newEntries.push({ 
-                      id: nextEntryId(), 
-                     type: "tool_call", 
-                     toolName: part.toolName as ToolCallName, 
-                     toolLabel: toolLabels[part.toolName as ToolCallName] || (part.toolName as string) 
-                   })
-                }
-              }
-            }
-          }
-        }
+        const { entries: newEntries, lastQuestion } = reconstructEntries(data.messages || [], nextEntryId)
         setEntries(newEntries)
         if (data.title) {
           const truncated = (data.title as string).length > 42 ? (data.title as string).slice(0, 42) + "…" : data.title as string

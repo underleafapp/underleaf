@@ -36,7 +36,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    const listResult = await env.AGENT_SESSIONS.list({ prefix: `${userId}:`, limit: 50 })
+    const listResult = await env.AGENT_SESSIONS.list({ prefix: `${userId}::`, limit: 50 })
     const sessions: SessionListItem[] = []
 
     const keys = listResult.keys.slice(0, 20)
@@ -47,7 +47,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       const data = results[i] as Record<string, unknown> | null
       if (data) {
         sessions.push({
-          id: (data.id as string) || keys[i].name.replace(`${userId}:`, ""),
+          id: (data.id as string) || keys[i].name.replace(`${userId}::`, ""),
           title: (data.title as string) || "Untitled Session",
           updatedAt: (data.updatedAt as number) || 0,
         })

@@ -12,6 +12,9 @@ import {
   isQuotaError,
   isDataCloneError,
   StorageError,
+  cacheChatSession,
+  getCachedChatSession,
+  deleteCachedChatSession,
 } from "./draft-storage"
 
 function makeBlock(id: string, type: string = "section") {
@@ -29,7 +32,7 @@ function makeImageBlock(id: string): any {
 describe("draft-storage", () => {
   beforeEach(async () => {
     const db = await openDB()
-    for (const store of ["drafts", "images", "versions"]) {
+      for (const store of ["drafts", "images", "versions", "chat-cache"]) {
       const tx = db.transaction(store, "readwrite")
       tx.objectStore(store).clear()
       await new Promise<void>((resolve) => { tx.oncomplete = () => resolve() })
@@ -42,11 +45,12 @@ describe("draft-storage", () => {
   })
 
   describe("openDB", () => {
-    it("creates database with three object stores", async () => {
+    it("creates database with four object stores", async () => {
       const db = await openDB()
       expect(db.objectStoreNames.contains("drafts")).toBe(true)
       expect(db.objectStoreNames.contains("images")).toBe(true)
       expect(db.objectStoreNames.contains("versions")).toBe(true)
+      expect(db.objectStoreNames.contains("chat-cache")).toBe(true)
       db.close()
     })
   })
@@ -167,6 +171,78 @@ describe("draft-storage", () => {
       expect(err.name).toBe("StorageError")
       expect(err.message).toBe("test error")
       expect(err.cause).toBeInstanceOf(Error)
+    })
+  })
+
+  describe("chat cache", () => {
+    it("caches and retrieves a chat session", async () => {
+      const data = {
+        entries: [{ id: "1", type: "message" as const, role: "user" as const, content: "hello" }],
+        sessionName: "Test Chat",
+        status: "idle",
+        currentQuestion: null,
+      }
+      await cacheChatSession("session-1", data)
+      const cached = await getCachedChatSession("session-1")
+      expect(cached).not.toBeNull()
+      expect(cached!.entries).toEqual(data.entries)
+      expect(cached!.sessionName).toBe("Test Chat")
+      expect(cached!.updatedAt).toBeGreaterThan(0)
+    })
+
+    it("returns null for missing session", async () => {
+      const cached = await getCachedChatSession("nonexistent")
+      expect(cached).toBeNull()
+    })
+
+    it("deletes a cached session", async () => {
+      await cacheChatSession("session-2", {
+        entries: [],
+        sessionName: "Test",
+        status: "idle",
+        currentQuestion: null,
+      })
+      await deleteCachedChatSession("session-2")
+      const cached = await getCachedChatSession("session-2")
+      expect(cached).toBeNull()
+    })
+
+    it("overwrites existing cache on re-cache", async () => {
+      await cacheChatSession("session-3", {
+        entries: [{ id: "1", type: "message" as const, role: "user" as const, content: "first" }],
+        sessionName: "First",
+        status: "idle",
+        currentQuestion: null,
+      })
+      await cacheChatSession("session-3", {
+        entries: [{ id: "2", type: "message" as const, role: "assistant" as const, content: "second" }],
+        sessionName: "Second",
+        status: "idle",
+        currentQuestion: null,
+      })
+      const cached = await getCachedChatSession("session-3")
+      expect(cached!.entries).toHaveLength(1)
+      expect((cached!.entries[0] as any).content).toBe("second")
+      expect(cached!.sessionName).toBe("Second")
+    })
+
+    it("caches multiple independent sessions", async () => {
+      await cacheChatSession("multi-a", {
+        entries: [{ id: "a1", type: "message" as const, role: "user" as const, content: "from A" }],
+        sessionName: "Session A",
+        status: "idle",
+        currentQuestion: null,
+      })
+      await cacheChatSession("multi-b", {
+        entries: [{ id: "b1", type: "message" as const, role: "user" as const, content: "from B" }],
+        sessionName: "Session B",
+        status: "idle",
+        currentQuestion: null,
+      })
+      const a = await getCachedChatSession("multi-a")
+      const b = await getCachedChatSession("multi-b")
+      expect((a!.entries[0] as any).content).toBe("from A")
+      expect((b!.entries[0] as any).content).toBe("from B")
     })
   })
 })

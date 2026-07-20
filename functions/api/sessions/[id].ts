@@ -32,7 +32,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    const data = await env.AGENT_SESSIONS.get(`${userId}:${id}`, "json")
+    const data = await env.AGENT_SESSIONS.get(`${userId}::${id}`, "json")
     if (!data) {
       return new Response(JSON.stringify({ error: "Session not found" }), { status: 404 })
     }
