@@ -6,6 +6,24 @@ import { routeTree } from "./routeTree.gen"
 import { ThemeProvider } from "@/lib/theme-provider"
 import "./index.css"
 
+// Auto-reload on stale Vite bundle hashes or dynamic import MIME errors after deployment
+window.addEventListener("vite:preloadError", () => {
+  window.location.reload()
+})
+
+window.addEventListener("error", (event) => {
+  if (
+    event.message?.includes("is not a valid JavaScript MIME type") ||
+    event.message?.includes("dynamically imported module")
+  ) {
+    const key = "underleaf_stale_reload"
+    if (!sessionStorage.getItem(key)) {
+      sessionStorage.setItem(key, "1")
+      window.location.reload()
+    }
+  }
+})
+
 const queryClient = new QueryClient()
 
 const router = createRouter({
