@@ -44,12 +44,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     })
   }
 
-  const listResult = await env.AGENT_SESSIONS.list({ prefix: `${anonymousId}:`, limit: 100 })
+  const listResult = await env.AGENT_SESSIONS.list({ prefix: `${anonymousId}::`, limit: 100 })
   let migrated = 0
 
   for (const key of listResult.keys) {
-    const sessionId = key.name.slice(anonymousId.length + 1)
-    const newKey = `${d1UserId}:${sessionId}`
+    const sessionId = key.name.slice(anonymousId.length + 2)
+    const newKey = `${d1UserId}::${sessionId}`
 
     let retries = 0
     while (retries < MAX_RETRIES) {

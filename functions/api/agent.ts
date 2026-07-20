@@ -244,7 +244,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     let session: Session
     if (body.sessionId) {
-      const stored = await env.AGENT_SESSIONS.get(`${userId}:${body.sessionId}`, "json")
+      const stored = await env.AGENT_SESSIONS.get(`${userId}::${body.sessionId}`, "json")
       if (!stored) {
         return new Response(JSON.stringify({ error: "Session not found" }), {
           status: 404,
@@ -1082,7 +1082,7 @@ Important Context:
           // Periodic save after each successful step to avoid losing progress
           if (loopStep % 3 === 0) {
             session.updatedAt = Date.now()
-            await saveSession(env.AGENT_SESSIONS, `${userId}:${session.id}`, session).catch(() => {})
+            await saveSession(env.AGENT_SESSIONS, `${userId}::${session.id}`, session).catch(() => {})
           }
         }
       } finally {
@@ -1104,7 +1104,7 @@ Important Context:
       }
 
       session.updatedAt = Date.now()
-      await saveSession(env.AGENT_SESSIONS, `${userId}:${session.id}`, session)
+      await saveSession(env.AGENT_SESSIONS, `${userId}::${session.id}`, session)
       await pruneSessions(env.AGENT_SESSIONS, userId, userPlan)
 
       if (!writer.locked) {
@@ -1140,7 +1140,7 @@ Important Context:
         if (err.message === "NO_CHANGES_MADE" || err.message === "DID_NOT_CALL_COMPLETE") {
           session.status = "waiting"
           session.updatedAt = Date.now()
-          await saveSession(env.AGENT_SESSIONS, `${userId}:${session.id}`, session)
+          await saveSession(env.AGENT_SESSIONS, `${userId}::${session.id}`, session)
           await pruneSessions(env.AGENT_SESSIONS, userId, userPlan)
           if (!writer.locked) {
             await writer.close().catch(() => {});
@@ -1198,7 +1198,7 @@ async function pruneSessions(kv: KVNamespace, userId: string, userPlan: string =
   const maxSessions = userPlan === "premium" ? Infinity : userPlan === "free" ? 30 : 10
   if (maxSessions === Infinity) return
 
-  const listResult = await kv.list({ prefix: `${userId}:`, limit: 100 })
+  const listResult = await kv.list({ prefix: `${userId}::`, limit: 100 })
   if (listResult.keys.length <= maxSessions) return
 
   const fetches = listResult.keys.map(k => kv.get(k.name, "json"))
