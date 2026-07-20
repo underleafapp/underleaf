@@ -57,7 +57,7 @@ import {
   DropdownMenuSubContent,
 } from "@/components/ui/dropdown-menu"
 import type { Block, BlockType, GroupBlockData, ImageBlockData, BarChartBlockData } from "@/types/block"
-import { getDefaultBlockName } from "@/types/block"
+import { getDefaultBlockName, getDefaultData } from "@/types/block"
 import { SortableBlock, BlockCardContent, icons, labels as blockLabels, getPreview } from "@/components/sortable-block"
 import { BlockEditor } from "@/components/block-editor"
 import { PdfPreview } from "@/components/pdf-preview"
@@ -111,36 +111,6 @@ function DragOverlayContent({ blockId, blocks }: { blockId: string; blocks: Bloc
   )
 }
 
-function getDefaultData(type: BlockType): Block["data"] {
-  switch (type) {
-    case "cover":
-      return { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] }
-    case "section":
-      return { heading: "", content: "" }
-    case "code":
-      return { language: "python", code: "", caption: "" }
-    case "image":
-      return { file: null, preview: "", caption: "", width: "100%" }
-    case "problem":
-      return { number: 1, question: "", solution: "" }
-    case "table":
-      return { caption: "", headers: ["", "", ""], rows: [["", "", ""], ["", "", ""], ["", "", ""]], showHeader: true }
-    case "toc":
-      return { title: "Table of Contents" }
-    case "appendix":
-      return { title: "", content: "" }
-    case "hr":
-      return {}
-    case "pagebreak":
-      return {}
-    case "math":
-      return { equation: "", isBlock: true, caption: "" }
-    case "barchart":
-      return { title: "", labels: ["A", "B", "C"], datasets: [{ label: "Dataset", data: [1, 2, 3] }], caption: "", colors: ["#3B82F6", "#EF4444", "#22C55E", "#EAB308", "#A855F7", "#F97316", "#EC4899", "#14B8A6"], barBorderRadius: 1, showValues: false }
-    case "group":
-      return { title: "", blocks: [] }
-  }
-}
 
 function MobileAuthButton({ showUpgrade }: { showUpgrade?: boolean }) {
   const { user, loading } = useAuth()
@@ -615,11 +585,11 @@ function NewAssignment() {
     return null
   }
 
-  const updateBlock = useCallback((id: string, data: Partial<Block["data"]>) => {
+  const updateBlock = useCallback((id: string, data: Record<string, unknown>) => {
     setBlocks((prev) => updateBlockRecursive(prev, id, data))
   }, [])
 
-  const updateBlockRecursive = useCallback((blocks: Block[], id: string, data: Partial<Block["data"]>): Block[] => {
+  const updateBlockRecursive = useCallback((blocks: Block[], id: string, data: Record<string, unknown>): Block[] => {
     return blocks.map((b) => {
       if (b.id === id) return { ...b, data: { ...b.data, ...data } as Block["data"] }
       if (b.type === "group") {
@@ -1297,27 +1267,21 @@ function NewAssignment() {
                   <ChevronDown className="size-4 text-muted-foreground" />
                 </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="w-56">
-                   {recentDrafts.map((d) => (
-                     <DropdownMenuSub key={d.id}>
-                       <DropdownMenuSubTrigger
-                         openOnHover={false}
-                         className="flex items-center gap-1.5 w-full rounded-md px-1.5 py-1 text-sm outline-hidden select-none data-popup-open:bg-accent [&>svg:last-child]:hidden"
-                       >
-                         <span className="truncate flex-1">{d.title}</span>
-                         <Ellipsis className="size-4 shrink-0 text-muted-foreground" />
-                       </DropdownMenuSubTrigger>
-                       <DropdownMenuSubContent>
-                         <DropdownMenuItem onClick={() => switchDraft(d.id)}>
-                           Open
-                         </DropdownMenuItem>
-                         <DropdownMenuItem variant="destructive" onClick={() => deleteDraft(d.id)}>
-                           <Trash2 className="size-4" />
-                           Delete
-                         </DropdownMenuItem>
-                       </DropdownMenuSubContent>
-                     </DropdownMenuSub>
+                    {recentDrafts.map((d) => (
+                      <div key={d.id} className="group flex items-center">
+                        <DropdownMenuItem onClick={() => switchDraft(d.id)} className="flex-1 min-w-0">
+                          <span className="truncate">{d.title}</span>
+                        </DropdownMenuItem>
+                        <button
+                          className="flex items-center justify-center size-6 rounded-sm opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all shrink-0 mr-1"
+                          onClick={(e) => { e.stopPropagation(); deleteDraft(d.id) }}
+                          title="Delete draft"
+                        >
+                          <Trash2 className="size-3" />
+                        </button>
+                      </div>
                     ))}
-                   {recentDrafts.length > 0 && <DropdownMenuSeparator />}
+                    {recentDrafts.length > 0 && <DropdownMenuSeparator />}
                   <DropdownMenuItem onClick={() => createNewDraft()}>
                     <Plus className="size-4" />
                     New draft
@@ -1889,24 +1853,18 @@ function NewAssignment() {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" className="w-56">
                       {recentDrafts.map((d) => (
-                        <DropdownMenuSub key={d.id}>
-                          <DropdownMenuSubTrigger
-                         openOnHover={false}
-                            className="flex items-center gap-1.5 w-full rounded-md px-1.5 py-1 text-sm outline-hidden select-none data-popup-open:bg-accent [&>svg:last-child]:hidden"
+                        <div key={d.id} className="group flex items-center">
+                          <DropdownMenuItem onClick={() => switchDraft(d.id)} className="flex-1 min-w-0">
+                            <span className="truncate">{d.title}</span>
+                          </DropdownMenuItem>
+                          <button
+                            className="flex items-center justify-center size-6 rounded-sm opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all shrink-0 mr-1"
+                            onClick={(e) => { e.stopPropagation(); deleteDraft(d.id) }}
+                            title="Delete draft"
                           >
-                            <span className="truncate flex-1">{d.title}</span>
-                            <Ellipsis className="size-4 shrink-0 text-muted-foreground" />
-                          </DropdownMenuSubTrigger>
-                          <DropdownMenuSubContent>
-                            <DropdownMenuItem onClick={() => switchDraft(d.id)}>
-                              Open
-                            </DropdownMenuItem>
-                            <DropdownMenuItem variant="destructive" onClick={() => deleteDraft(d.id)}>
-                              <Trash2 className="size-4" />
-                              Delete
-                            </DropdownMenuItem>
-                          </DropdownMenuSubContent>
-                        </DropdownMenuSub>
+                            <Trash2 className="size-3" />
+                          </button>
+                        </div>
                       ))}
                       {recentDrafts.length > 0 && <DropdownMenuSeparator />}
                       <DropdownMenuItem onClick={() => createNewDraft()}>
