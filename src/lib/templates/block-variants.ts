@@ -1,5 +1,6 @@
 import { escapeTypst } from "./escape-typst"
-import type { SectionVariant, CodeVariant, TableVariant, HrVariant, ProblemVariant } from "@/types/block"
+import type { SectionVariant, CodeVariant, TableVariant, HrVariant, ProblemVariant, CalloutVariant } from "@/types/block"
+import { renderMarkdown } from "./markdown"
 
 function alignContent(content: string, alignment?: string): string {
   if (!alignment || alignment === "left") return content
@@ -101,6 +102,30 @@ export function renderProblem(
     default:
       return `== Problem ${number}\n\n*Question:* ${question}\n\n*Solution:* ${solution}`
   }
+}
+
+const CALLOUT_COLORS: Record<CalloutVariant, string> = {
+  info: "#3B82F6",
+  warning: "#F59E0B",
+  tip: "#10B981",
+  danger: "#EF4444",
+  note: "#6B7280",
+}
+
+export function renderCallout(
+  data: { content: string; variant?: CalloutVariant },
+): string {
+  const color = CALLOUT_COLORS[data.variant ?? "info"]
+  const content = renderMarkdown(data.content || "")
+  return `#block(
+  fill: rgb("${color}") + (transparentize: 90%),
+  stroke: 0.5pt + rgb("${color}"),
+  inset: 10pt,
+  radius: 4pt,
+  width: 100%,
+)[
+  ${content.replace(/\n/g, "\n  ")}
+]`
 }
 
 

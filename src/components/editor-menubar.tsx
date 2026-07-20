@@ -14,7 +14,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2 } from "lucide-react"
+import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, TriangleAlert, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2 } from "lucide-react"
 import {
   Menubar,
   MenubarContent,
@@ -81,6 +81,7 @@ const blockIcon: Record<BlockType, typeof FileText> = {
   pagebreak: ArrowDownToLine,
   math: Sigma,
   barchart: BarChart3,
+  callout: TriangleAlert,
   group: Folder,
 }
 
