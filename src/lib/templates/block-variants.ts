@@ -104,22 +104,32 @@ export function renderProblem(
   }
 }
 
+function hexToRgb(hex: string): { r: number; g: number; b: number } {
+  const h = hex.replace("#", "")
+  return {
+    r: Number.parseInt(h.substring(0, 2), 16),
+    g: Number.parseInt(h.substring(2, 4), 16),
+    b: Number.parseInt(h.substring(4, 6), 16),
+  }
+}
+
 const CALLOUT_COLORS: Record<CalloutVariant, string> = {
-  info: "#3B82F6",
-  warning: "#F59E0B",
-  tip: "#10B981",
-  danger: "#EF4444",
-  note: "#6B7280",
+  info: "3B82F6",
+  warning: "F59E0B",
+  tip: "10B981",
+  danger: "EF4444",
+  note: "6B7280",
 }
 
 export function renderCallout(
   data: { content: string; variant?: CalloutVariant },
 ): string {
-  const color = CALLOUT_COLORS[data.variant ?? "info"]
+  const hex = CALLOUT_COLORS[data.variant ?? "info"]
+  const { r, g, b } = hexToRgb(hex)
   const content = renderMarkdown(data.content || "")
   return `#block(
-  fill: rgb("${color}") + (transparentize: 90%),
-  stroke: 0.5pt + rgb("${color}"),
+  fill: rgba(${r}, ${g}, ${b}, 10%),
+  stroke: 0.5pt + rgb("${hex}"),
   inset: 10pt,
   radius: 4pt,
   width: 100%,
