@@ -93,11 +93,20 @@ fn format_template(tmpl: &str, file: &str, name: &str, args: &str) -> String {
         .replace("{args}", &escaped_args)
 }
 
-// ── Internal PTY helpers (work on raw Mutex, not State) ─────
+// ── Internal PTY helpers ────────────────────────────────────
 
-fn pty_start(app: &AppHandle, term: &Mutex<Option<TerminalSession>>) -> Result<(), String> {
+/// Create a new PTY session. Takes `&mut Option<TerminalSession>` so
+/// callers can hold their lock across the operation (avoids TOCTOU).
+fn pty_start_inner(
+    app: &AppHandle,
+    session: &mut Option<TerminalSession>,
+) -> Result<(), String> {
     // Kill existing session
-    pty_stop(term);
+    if let Some(s) = session.take() {
+        if let Some(mut killer) = s.killer {
+            let _ = killer.kill();
+        }
+    }
 
     let pty_system = portable_pty::native_pty_system();
     let size = PtySize {
@@ -124,7 +133,9 @@ fn pty_start(app: &AppHandle, term: &Mutex<Option<TerminalSession>>) -> Result<(
         .master
         .try_clone_reader()
         .map_err(|e| format!("Failed to get PTY reader: {}", e))?;
-    let writer = pair.master.take_writer()
+    let writer = pair
+        .master
+        .take_writer()
         .map_err(|e| format!("Failed to get PTY writer: {}", e))?;
 
     // Reader thread: reads PTY output and emits to frontend
@@ -145,21 +156,24 @@ fn pty_start(app: &AppHandle, term: &Mutex<Option<TerminalSession>>) -> Result<(
                 }
             }
         }));
-        // Always signal close — even on panic — so the frontend recovers
         let _ = emit_app.emit("pty-close", ());
         if let Err(e) = result {
             eprintln!("PTY reader thread panicked: {:?}", e);
         }
     });
 
-    let mut guard = term.lock().map_err(|e| e.to_string())?;
-    *guard = Some(TerminalSession {
+    *session = Some(TerminalSession {
         master: pair.master,
         writer,
         killer: Some(killer),
     });
 
     Ok(())
+}
+
+fn pty_start_term(app: &AppHandle, term: &Mutex<Option<TerminalSession>>) -> Result<(), String> {
+    let mut guard = term.lock().map_err(|e| e.to_string())?;
+    pty_start_inner(app, &mut *guard)
 }
 
 fn pty_stop(term: &Mutex<Option<TerminalSession>>) {
@@ -187,7 +201,7 @@ fn pty_write(term: &Mutex<Option<TerminalSession>>, data: &str) -> Result<(), St
 
 #[tauri::command]
 fn start_terminal(app: AppHandle, state: State<AppState>) -> Result<(), String> {
-    pty_start(&app, &state.terminal)
+    pty_start_term(&app, &state.terminal)
 }
 
 #[tauri::command]
@@ -260,28 +274,20 @@ fn run_code_block(
         None => run_cmd.clone(),
     };
 
-    // Ensure terminal is running
-    {
-        let guard = state.terminal.lock().map_err(|e| e.to_string())?;
-        if guard.is_none() {
-            drop(guard);
-            pty_start(&app, &state.terminal)?;
-        }
+    // Ensure terminal is running (lock held across check + start to avoid TOCTOU)
+    let mut guard = state.terminal.lock().map_err(|e| e.to_string())?;
+    if guard.is_none() {
+        pty_start_inner(&app, &mut *guard)?;
     }
 
-    // Send command to terminal followed by newline
-    {
-        let mut guard = state.terminal.lock().map_err(|e| e.to_string())?;
-        match &mut *guard {
-            Some(session) => {
-                let cmd_line = format!("{}\n", full_cmd);
-                session
-                    .writer
-                    .write_all(cmd_line.as_bytes())
-                    .map_err(|e| format!("Failed to write command to terminal: {}", e))?;
-            }
-            None => return Err("Terminal was closed unexpectedly".into()),
-        }
+    // Send command to terminal followed by newline (same lock)
+    let cmd_line = format!("{}\n", full_cmd);
+    match &mut *guard {
+        Some(session) => session
+            .writer
+            .write_all(cmd_line.as_bytes())
+            .map_err(|e| format!("Failed to write command to terminal: {}", e))?,
+        None => return Err("Terminal was closed unexpectedly".into()),
     }
 
     Ok(RunCodeBlockResult {

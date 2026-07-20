@@ -1302,9 +1302,12 @@ function NewAssignment() {
                        <DropdownMenuItem onClick={() => switchDraft(d.id)} className="flex-1 min-w-0">
                          <span className="truncate">{d.title}</span>
                        </DropdownMenuItem>
-                       <DropdownMenuSub>
-                          <DropdownMenuSubTrigger className="flex items-center justify-center size-6 rounded-sm shrink-0 mr-1 data-popup-open:bg-muted [&>svg:last-child]:hidden">
-                            <Ellipsis className="size-3.5" />
+                        <DropdownMenuSub>
+                          <DropdownMenuSubTrigger
+                            onClick={(e) => e.stopPropagation()}
+                            className="shrink-0 transition-opacity inline-flex items-center justify-center size-6 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground md:opacity-0 md:group-hover:opacity-100 [&>svg:last-child]:hidden"
+                          >
+                            <Ellipsis className="size-4" />
                           </DropdownMenuSubTrigger>
                           <DropdownMenuSubContent>
                             <DropdownMenuItem variant="destructive" onClick={() => deleteDraft(d.id)}>
@@ -1892,8 +1895,11 @@ function NewAssignment() {
                         <span className="truncate">{d.title}</span>
                           </DropdownMenuItem>
                           <DropdownMenuSub>
-                            <DropdownMenuSubTrigger className="flex items-center justify-center size-6 rounded-sm shrink-0 mr-1 data-popup-open:bg-muted [&>svg:last-child]:hidden">
-                              <Ellipsis className="size-3.5" />
+                            <DropdownMenuSubTrigger
+                              onClick={(e) => e.stopPropagation()}
+                              className="shrink-0 transition-opacity inline-flex items-center justify-center size-6 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground md:opacity-0 md:group-hover:opacity-100 [&>svg:last-child]:hidden"
+                            >
+                              <Ellipsis className="size-4" />
                             </DropdownMenuSubTrigger>
                             <DropdownMenuSubContent>
                               <DropdownMenuItem variant="destructive" onClick={() => deleteDraft(d.id)}>
