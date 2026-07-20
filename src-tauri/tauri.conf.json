@@ -44,17 +44,18 @@
       "icons/icon.ico"
     ],
     "macOS": {
-      "minimumSystemVersion": "12.0"
+      "minimumSystemVersion": "14.0",
+      "signingIdentity": "-"
     }
   },
   "plugins": {
     "updater": {
       "active": true,
       "endpoints": [
-        "https://underleaf.xyz/updates/{{target}}-{{arch}}-{{current_version}}.json"
+        "https://underleaf.xyz/updates/latest"
       ],
       "dialog": true,
-      "pubkey": ""
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDZENEQ3OTNERUIyOEI3MDYKUldRR3R5anJQWGxOYlpsQ2dMbmEyYTVBL0cyakYybmhIa2F0TXhybjMvSFRlZEdyYWhUWXBvUFgK"
     }
   }
 }
