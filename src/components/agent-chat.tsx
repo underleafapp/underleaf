@@ -29,6 +29,7 @@ import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker"
 import { useApiKeys } from "@/lib/api-key-storage"
 import { ApiKeySettings } from "@/components/api-key-settings"
 import { cacheChatSession, getCachedChatSession } from "@/lib/draft-storage"
+import { RateLimitDialog } from "@/components/rate-limit-dialog"
 
 type ToolCallName = "setBlocks" | "addBlock" | "updateBlock" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument"
 
@@ -219,6 +220,11 @@ export function AgentChat({
   const [historySessions, setHistorySessions] = useState<SessionListItem[]>([])
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
   const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false)
+  const [rateLimitDialog, setRateLimitDialog] = useState<{
+    open: boolean
+    type: "kv" | "model" | "both_models"
+    retryAfter: number | null
+  }>({ open: false, type: "kv", retryAfter: null })
   const { groqApiKey, geminiApiKey } = useApiKeys()
   const apiKeysRef = useRef({ groqApiKey: null as string | null, geminiApiKey: null as string | null })
 
@@ -449,6 +455,16 @@ export function AgentChat({
         })
 
         if (!response.ok) {
+          if (response.status === 429) {
+            setStatus("idle")
+            const errBody = await response.json().catch(() => ({})) as Record<string, unknown>
+            setRateLimitDialog({
+              open: true,
+              type: "kv",
+              retryAfter: (errBody.retryAfter as number) ?? 60,
+            })
+            return
+          }
           const errBody = await response.json().catch(() => ({}))
           throw new Error(
             (errBody as Record<string, unknown>).error as string ||
@@ -629,21 +645,22 @@ You have the compileDocument tool — use it to iteratively debug. See system pr
               }
               case "error": {
                 const errMsg = data.message as string
-                const isBothRateLimited = errMsg === "BOTH_MODELS_RATE_LIMITED";
-                const isSingleRateLimited = errMsg === "MODEL_RATE_LIMITED" || 
-                                            errMsg === "RATE_LIMIT_EXCEEDED" ||
-                                            errMsg.toLowerCase().includes("rate limit") || 
-                                            errMsg.toLowerCase().includes("rate_limit") || 
-                                            errMsg.toLowerCase().includes("ratelimit") || 
-                                            errMsg.includes("429");
-                
-                let friendlyContent = `Error: ${errMsg}`;
-                if (isBothRateLimited) {
-                  friendlyContent = "I'm sorry, but both of my AI models (Groq and Gemini) are currently experiencing high traffic and have been rate limited. Please wait a moment before sending another message.";
-                  toast.error("Both AI models are rate limited. Please wait a moment.")
-                } else if (isSingleRateLimited) {
-                  friendlyContent = "I'm sorry, but the AI model is currently experiencing high traffic and has been rate limited. Please wait a moment before sending another message.";
-                  toast.error("AI model is rate limited. Please wait a moment.")
+                const isBothRateLimited = errMsg === "BOTH_MODELS_RATE_LIMITED"
+                const isRateLimited = errMsg === "MODEL_RATE_LIMITED" ||
+                                      errMsg === "RATE_LIMIT_EXCEEDED" ||
+                                      errMsg.toLowerCase().includes("rate limit") ||
+                                      errMsg.toLowerCase().includes("rate_limit") ||
+                                      errMsg.toLowerCase().includes("ratelimit") ||
+                                      errMsg.includes("429")
+
+                if (isBothRateLimited || isRateLimited) {
+                  setStatus("idle")
+                  setRateLimitDialog({
+                    open: true,
+                    type: isBothRateLimited ? "both_models" : "model",
+                    retryAfter: (data.retryAfter as number) ?? 30,
+                  })
+                  break
                 }
 
                 setEntries((prev) => [
@@ -652,7 +669,7 @@ You have the compileDocument tool — use it to iteratively debug. See system pr
                     id: nextEntryId(),
                     type: "message",
                     role: "assistant",
-                    content: friendlyContent,
+                    content: `Error: ${errMsg}`,
                   },
                 ])
                 setStatus("idle")
@@ -661,7 +678,7 @@ You have the compileDocument tool — use it to iteratively debug. See system pr
             }
           }
         }
-      } catch (err: unknown) {
+        } catch (err: unknown) {
         if (
           err instanceof Error &&
           err.name !== "AbortError" &&
@@ -679,27 +696,11 @@ You have the compileDocument tool — use it to iteratively debug. See system pr
               },
             ])
           } else if (err.message === "BOTH_MODELS_RATE_LIMITED") {
-            toast.error("Too many requests. Please wait a moment before sending another message.")
-            setEntries((prev) => [
-              ...prev,
-              {
-                id: nextEntryId(),
-                type: "message",
-                role: "assistant",
-                content: "I'm sorry, but both of my AI models (Groq and Gemini) are currently experiencing high traffic and have been rate limited. Please wait a moment before sending another message.",
-              },
-            ])
+            setRateLimitDialog({ open: true, type: "both_models", retryAfter: 30 })
+            setStatus("idle")
           } else if (err.message === "MODEL_RATE_LIMITED" || err.message === "RATE_LIMIT_EXCEEDED" || err.message.includes("429") || err.message.includes("Rate limit")) {
-            toast.error("Too many requests. Please wait a moment before sending another message.")
-            setEntries((prev) => [
-              ...prev,
-              {
-                id: nextEntryId(),
-                type: "message",
-                role: "assistant",
-                content: "I'm sorry, but the AI model is currently experiencing high traffic and has been rate limited. Please wait a moment before sending another message.",
-              },
-            ])
+            setRateLimitDialog({ open: true, type: "model", retryAfter: 30 })
+            setStatus("idle")
           } else {
             setEntries((prev) => [
               ...prev,
@@ -984,6 +985,13 @@ You have the compileDocument tool — use it to iteratively debug. See system pr
         </>
       ) : null}
       <ApiKeySettings open={apiKeyDialogOpen} onOpenChange={setApiKeyDialogOpen} />
+      <RateLimitDialog
+        open={rateLimitDialog.open}
+        onOpenChange={(open) => setRateLimitDialog((prev) => ({ ...prev, open }))}
+        plan={userPlan}
+        retryAfter={rateLimitDialog.retryAfter}
+        type={rateLimitDialog.type}
+      />
     </>
   )
 }
