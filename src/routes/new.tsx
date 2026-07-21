@@ -20,7 +20,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Play, Download, Plus, Book, LogIn, Check, Folder, Trash2, Sparkles, Square, Loader2 } from "lucide-react"
+import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Download, Plus, Book, LogIn, Check, Folder, Trash2, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -367,17 +367,6 @@ function NewAssignment() {
 
   const compile = useCompile()
   const exportDocx = useExportDocx()
-
-  const [showStopButton, setShowStopButton] = useState(false)
-  useEffect(() => {
-    if (compile.isPending) {
-      setShowStopButton(false)
-      const timer = setTimeout(() => setShowStopButton(true), 10000)
-      return () => clearTimeout(timer)
-    } else {
-      setShowStopButton(false)
-    }
-  }, [compile.isPending])
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
@@ -2322,13 +2311,7 @@ function NewAssignment() {
               <History className="size-4" />
             </Button>
             <div className="w-px h-5 bg-border" />
-            <Button variant="outline" size="sm" onClick={handleCompile} disabled={compile.isPending && !showStopButton} data-cuelume-press>
-            {compile.isPending 
-              ? (showStopButton ? <Square className="size-4 fill-current" data-icon="inline-start" /> : <Loader2 className="size-4 animate-spin" data-icon="inline-start" />) 
-              : <Play className="size-4" data-icon="inline-start" />}
-            {compile.isPending ? (showStopButton ? "Stop" : "Compiling") : "Compile"}
-          </Button>
-          <Button variant="outline" size="sm" onClick={handleCompileAndDownload} disabled={compile.isPending} data-cuelume-press>
+            <Button variant="outline" size="sm" onClick={handleCompileAndDownload} disabled={compile.isPending} data-cuelume-press>
             <Download className="size-4" />
             <span className="hidden md:inline">Download</span>
           </Button>
