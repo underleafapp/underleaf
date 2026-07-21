@@ -32,12 +32,12 @@ export function ChangeDiff({ change }: { change: ChangeRecord }) {
 
   if (change.operation === "reordered") {
     return (
-      <div className="flex items-start gap-2 text-sm py-1.5 px-2 rounded-md bg-blue-500/10">
-        <ArrowUpDown className="size-4 shrink-0 mt-0.5 text-blue-600" />
+      <div className="flex items-start gap-2 text-sm py-1.5 px-2 rounded-md bg-blue-500/10 dark:bg-blue-500/20">
+        <ArrowUpDown className="size-4 shrink-0 mt-0.5 text-blue-600 dark:text-blue-400" />
         <div className="min-w-0">
-          <span className="font-medium text-blue-700">Reordered</span>
-          <span className="text-blue-700"> — </span>
-          <span className="text-blue-700">{label}</span>
+          <span className="font-medium text-blue-700 dark:text-blue-300">Reordered</span>
+          <span className="text-blue-700 dark:text-blue-300"> — </span>
+          <span className="text-blue-700 dark:text-blue-300">{label}</span>
         </div>
       </div>
     )
@@ -45,12 +45,12 @@ export function ChangeDiff({ change }: { change: ChangeRecord }) {
 
   if (change.operation === "added") {
     return (
-      <div className="flex items-start gap-2 text-sm py-1.5 px-2 rounded-md bg-green-500/10">
-        <Plus className="size-4 shrink-0 mt-0.5 text-green-600" />
+      <div className="flex items-start gap-2 text-sm py-1.5 px-2 rounded-md bg-green-500/10 dark:bg-green-500/20">
+        <Plus className="size-4 shrink-0 mt-0.5 text-green-600 dark:text-green-400" />
         <div className="min-w-0">
-          <span className="font-medium text-green-700">{change.blockType}</span>
-          <span className="text-green-700"> — </span>
-          <span className="text-green-700">{label}</span>
+          <span className="font-medium text-green-700 dark:text-green-300">{change.blockType}</span>
+          <span className="text-green-700 dark:text-green-300"> — </span>
+          <span className="text-green-700 dark:text-green-300">{label}</span>
         </div>
       </div>
     )
@@ -58,33 +58,33 @@ export function ChangeDiff({ change }: { change: ChangeRecord }) {
 
   if (change.operation === "removed") {
     return (
-      <div className="flex items-start gap-2 text-sm py-1.5 px-2 rounded-md bg-red-500/10">
-        <Minus className="size-4 shrink-0 mt-0.5 text-red-600" />
+      <div className="flex items-start gap-2 text-sm py-1.5 px-2 rounded-md bg-red-500/10 dark:bg-red-500/20">
+        <Minus className="size-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
         <div className="min-w-0">
-          <span className="font-medium text-red-700">{change.blockType}</span>
-          <span className="text-red-700"> — </span>
-          <span className="text-red-700">{label}</span>
+          <span className="font-medium text-red-700 dark:text-red-300">{change.blockType}</span>
+          <span className="text-red-700 dark:text-red-300"> — </span>
+          <span className="text-red-700 dark:text-red-300">{label}</span>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="flex flex-col gap-1 text-sm py-1.5 px-2 rounded-md bg-amber-500/10">
+    <div className="flex flex-col gap-1 text-sm py-1.5 px-2 rounded-md bg-amber-500/10 dark:bg-amber-500/20">
       <div className="flex items-start gap-2">
-        <Minus className="size-4 shrink-0 mt-0.5 text-red-600" />
+        <Minus className="size-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
         <div className="min-w-0">
-          <span className="font-medium text-red-700">{change.blockType}</span>
-          <span className="text-red-700"> — </span>
-          <span className="text-red-700">{blockSummary(change.before!)}</span>
+          <span className="font-medium text-red-700 dark:text-red-300">{change.blockType}</span>
+          <span className="text-red-700 dark:text-red-300"> — </span>
+          <span className="text-red-700 dark:text-red-300">{blockSummary(change.before!)}</span>
         </div>
       </div>
       <div className="flex items-start gap-2">
-        <Plus className="size-4 shrink-0 mt-0.5 text-green-600" />
+        <Plus className="size-4 shrink-0 mt-0.5 text-green-600 dark:text-green-400" />
         <div className="min-w-0">
-          <span className="font-medium text-green-700">{change.blockType}</span>
-          <span className="text-green-700"> — </span>
-          <span className="text-green-700">{blockSummary(change.after!)}</span>
+          <span className="font-medium text-green-700 dark:text-green-300">{change.blockType}</span>
+          <span className="text-green-700 dark:text-green-300"> — </span>
+          <span className="text-green-700 dark:text-green-300">{blockSummary(change.after!)}</span>
         </div>
       </div>
     </div>
