@@ -522,7 +522,7 @@ function executeTool(
         const data = rawData && Object.keys(rawData).length > 0
           ? { ...getDefaultData(b.type as string), ...rawData }
           : getDefaultData(b.type as string)
-        return { ...b, data, id: crypto.randomUUID() }
+        return { ...b, data, id: (b.id as string) || crypto.randomUUID() }
       })
       return { blocks: session.blocks }
     }

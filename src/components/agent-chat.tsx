@@ -463,29 +463,71 @@ export function AgentChat({
 
   const applyAgentBlocks = useCallback((newBlocks: Block[]) => {
     const prevBlocks = latestBlocksRef.current
-    const prevBlockMap = new Map(prevBlocks.map(b => [b.id, b]))
 
-    const mergedBlocks = newBlocks.map((b) => {
+    // 1. Separate previous image blocks that have valid files
+    const prevImageBlocks = prevBlocks.filter(
+      b => b.type === "image" && b.data && ((b.data as any).file instanceof File || (b.data as any).file instanceof Blob)
+    )
+
+    // Keep track of which previous image blocks have been matched/used
+    const matchedPrevIds = new Set<string>()
+
+    // First pass: match by ID
+    const firstPassBlocks = newBlocks.map((b) => {
       if (b.type === "image") {
-        const prev = prevBlockMap.get(b.id)
         const hasValidFile = b.data && (
           (b.data as any).file instanceof File ||
           (b.data as any).file instanceof Blob
         )
-        if (!hasValidFile && prev && prev.type === "image") {
-          const prevData = prev.data as any
-          if (prevData.file instanceof File || prevData.file instanceof Blob) {
+        if (!hasValidFile) {
+          // Find matching previous block by ID
+          const prev = prevImageBlocks.find(p => p.id === b.id)
+          if (prev) {
+            matchedPrevIds.add(prev.id)
             return {
               ...b,
               data: {
                 ...b.data,
-                file: prevData.file,
-                preview: prevData.preview,
+                file: (prev.data as any).file,
+                preview: (prev.data as any).preview,
               },
             } as Block
           }
+        } else {
+          // If it already has a valid file, we consider that previous block ID (if any) as matched
+          const prev = prevImageBlocks.find(p => p.id === b.id)
+          if (prev) {
+            matchedPrevIds.add(prev.id)
+          }
         }
-        // If file is not a valid File/Blob, normalize it to null/empty preview instead of empty object {}
+      }
+      return b
+    })
+
+    // Get the remaining unmatched previous image blocks
+    const remainingPrevImages = prevImageBlocks.filter(p => !matchedPrevIds.has(p.id))
+    let remainingIdx = 0
+
+    // Second pass: match remaining unmatched image blocks in order
+    const mergedBlocks = firstPassBlocks.map((b) => {
+      if (b.type === "image") {
+        const hasValidFile = b.data && (
+          (b.data as any).file instanceof File ||
+          (b.data as any).file instanceof Blob
+        )
+        if (!hasValidFile && remainingIdx < remainingPrevImages.length) {
+          const prev = remainingPrevImages[remainingIdx++]
+          return {
+            ...b,
+            data: {
+              ...b.data,
+              file: (prev.data as any).file,
+              preview: (prev.data as any).preview,
+            },
+          } as Block
+        }
+        
+        // If still no valid file, normalize it to null/empty preview instead of empty object {}
         if (!hasValidFile && b.data) {
           return {
             ...b,
