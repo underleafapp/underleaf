@@ -122,7 +122,7 @@ export function ApiKeySettings({ open, onOpenChange }: ApiKeySettingsProps) {
 
           <KeyField
             label="Gemini API Key"
-            placeholder="AIza..."
+            placeholder="Enter your Gemini API key"
             storedKey={geminiApiKey}
             onSave={(key) => setKey("gemini", key)}
             onClear={() => clearKey("gemini")}

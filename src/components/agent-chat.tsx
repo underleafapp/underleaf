@@ -88,11 +88,11 @@ function isCompleteToolCall(part: RawMessagePart): boolean {
 
 function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): {
   entries: ChatEntry[]
-  lastQuestion: string | null
+  lastQuestion: QuestionData | null
   firstUserMessage?: string
 } {
   const entries: ChatEntry[] = []
-  let lastQuestion: string | null = null
+  let lastQuestion: QuestionData | null = null
   let firstUserMessage: string | undefined
 
   for (const msg of messages) {
@@ -100,7 +100,7 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
       if (isSystemMessage(msg)) continue
       
       if (lastQuestion) {
-        entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: lastQuestion })
+        entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: lastQuestion.text })
         lastQuestion = null
       }
 
@@ -120,7 +120,12 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
           } else if (isToolCallPart(part)) {
             const args = part.args || part.input || {}
             if (isAsUserToolCall(part)) {
-              lastQuestion = args.question as string | undefined || "Please provide more information."
+              const opts = args.options as string[] | undefined
+              lastQuestion = {
+                text: args.question as string | undefined || "Please provide more information.",
+                options: opts?.length ? opts : undefined,
+                allowCustom: args.allowCustom as boolean | undefined,
+              }
               continue
             }
             if (isCompleteToolCall(part)) {
@@ -204,7 +209,7 @@ interface AgentChatProps {
   onStatusChange?: (status: "idle" | "thinking" | "waiting" | "compiling") => void
   onComplete?: (blocks: Block[], title: string, pdfOptions: PdfOptions) => Promise<{ success: boolean; error?: string }>
   onAgentAcceptChanges?: () => void
-  onAgentRejectChanges?: () => void
+  onAgentRejectChanges?: (blocks: Block[], title: string, pdfOptions: PdfOptions) => void
 }
 
 export function AgentChat({
@@ -334,7 +339,7 @@ export function AgentChat({
         if (cached.sessionName) setSessionName(cached.sessionName)
           if (cached.status === "waiting") {
             setStatus("waiting")
-            if (cached.currentQuestion) setCurrentQuestion({ text: cached.currentQuestion })
+            if (cached.currentQuestion) setCurrentQuestion(cached.currentQuestion)
           }
       }
     } catch {
@@ -355,7 +360,7 @@ export function AgentChat({
         }
         if (data.status === "waiting") {
           setStatus("waiting")
-          setCurrentQuestion({ text: lastQuestion || "Please provide more information." })
+          setCurrentQuestion(lastQuestion || { text: "Please provide more information." })
         }
         // Update local cache with fresh server data
         cacheChatSession(id, {
@@ -926,11 +931,9 @@ Error: ${diagnosis.nonBlockError}`, true)
     onTitleChange(snap.title)
     onPdfOptionsChange(snap.pdfOptions)
     setPendingChanges([])
-    onAgentRejectChanges?.()
-    if (currentQuestion) {
-      sendMessage("SYSTEM: USER REJECTED CHANGES. The user did not accept the proposed changes and they have been reverted. Please try a different approach.", true)
-    }
-  }, [onBlocksChange, onTitleChange, onPdfOptionsChange, currentQuestion, sendMessage, onAgentRejectChanges])
+    onAgentRejectChanges?.(result, snap.title, snap.pdfOptions)
+    sendMessage("SYSTEM: USER REJECTED CHANGES. The user did not accept the proposed changes and they have been reverted. Please try a different approach.", true)
+  }, [onBlocksChange, onTitleChange, onPdfOptionsChange, sendMessage, onAgentRejectChanges])
 
   useEffect(() => {
     if (pendingChanges.length === 0) return
