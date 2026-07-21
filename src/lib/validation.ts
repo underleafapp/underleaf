@@ -13,7 +13,7 @@ export const CoverBlockSchema = z.object({
   registrationNumber: z.string(),
   lines: z.array(z.object({ label: z.string(), value: z.string() })),
   variant: z.string().optional(),
-})
+}).passthrough()
 
 export const SectionBlockSchema = z.object({
   heading: z.string(),
@@ -21,14 +21,14 @@ export const SectionBlockSchema = z.object({
   variant: z.string().optional(),
   level: z.number().int().min(1).max(6).optional(),
   alignment: z.enum(["left", "center", "right"]).optional(),
-})
+}).passthrough()
 
 export const CodeBlockSchema = z.object({
   language: z.string(),
   code: z.string(),
   caption: z.string(),
   variant: z.string().optional(),
-})
+}).passthrough()
 
 export const ImageBlockSchema = z.object({
   file: z.custom<File | null>().nullable().optional(),
@@ -37,21 +37,21 @@ export const ImageBlockSchema = z.object({
   width: z.string(),
   alignment: z.enum(["left", "center", "right"]).optional(),
   borderRadius: z.number().min(0).max(50).optional(),
-})
+}).passthrough()
 
 export const StoredImageBlockSchema = z.object({
   caption: z.string(),
   width: z.string(),
   alignment: z.enum(["left", "center", "right"]).optional(),
   borderRadius: z.number().min(0).max(50).optional(),
-})
+}).passthrough()
 
 export const ProblemBlockSchema = z.object({
   number: z.number(),
   question: z.string(),
   solution: z.string(),
   variant: z.string().optional(),
-})
+}).passthrough()
 
 export const TableBlockSchema = z.object({
   caption: z.string(),
@@ -59,28 +59,28 @@ export const TableBlockSchema = z.object({
   rows: z.array(z.array(z.string())),
   showHeader: z.boolean().optional(),
   variant: z.string().optional(),
-})
+}).passthrough()
 
 export const TocBlockSchema = z.object({
   title: z.string(),
-})
+}).passthrough()
 
 export const AppendixBlockSchema = z.object({
   title: z.string(),
   content: z.string(),
-})
+}).passthrough()
 
 export const HrBlockSchema = z.object({
   variant: z.string().optional(),
-})
+}).passthrough()
 
-export const PageBreakBlockSchema = z.object({})
+export const PageBreakBlockSchema = z.object({}).passthrough()
 
 export const MathBlockSchema = z.object({
   equation: z.string(),
   isBlock: z.boolean(),
   caption: z.string(),
-})
+}).passthrough()
 
 export const BarChartBlockSchema = z.object({
   title: z.string(),
@@ -91,14 +91,14 @@ export const BarChartBlockSchema = z.object({
   alignment: z.enum(["left", "center", "right"]).optional(),
   barBorderRadius: z.number().optional(),
   showValues: z.boolean().optional(),
-})
+}).passthrough()
 
 export const CalloutVariantEnum = z.enum(["info", "warning", "tip", "danger", "note"])
 
 export const CalloutBlockSchema = z.object({
   content: z.string(),
   variant: CalloutVariantEnum.default("info"),
-})
+}).passthrough()
 
 export const BlockquoteVariantEnum = z.enum(["bordered", "minimal"])
 
@@ -106,7 +106,7 @@ export const BlockquoteBlockSchema = z.object({
   quote: z.string(),
   citation: z.string().optional(),
   variant: BlockquoteVariantEnum.default("bordered"),
-})
+}).passthrough()
 
 export const GroupBlockSchema: z.ZodType<any> = z.lazy(() =>
   z.object({
