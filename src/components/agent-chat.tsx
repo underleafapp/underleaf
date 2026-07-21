@@ -115,6 +115,12 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
               continue
             }
             if (isCompleteToolCall(part)) {
+              entries.push({
+                id: nextEntryId(),
+                type: "tool_call",
+                toolName: "compileDocument" as ToolCallName,
+                toolLabel: "Compiled document",
+              })
               const msgText = args.message as string | undefined
               if (msgText && msgText !== "Assignment ready!") {
                 entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: msgText })
