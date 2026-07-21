@@ -10,6 +10,7 @@ import { ChatInput } from "@/components/chat-input"
 import { ChatQuestion } from "@/components/chat-question"
 import { ChangeReview } from "@/components/change-review"
 import type { ChangeRecord } from "@/components/change-diff"
+import { computeChanges } from "@/lib/diff-utils"
 import { toast } from "sonner"
 import { useAuth } from "@/lib/auth"
 import {
@@ -202,6 +203,8 @@ interface AgentChatProps {
   onSessionIdChange?: (id: string | null) => void
   onStatusChange?: (status: "idle" | "thinking" | "waiting" | "compiling") => void
   onComplete?: (blocks: Block[], title: string, pdfOptions: PdfOptions) => Promise<{ success: boolean; error?: string }>
+  onAgentAcceptChanges?: () => void
+  onAgentRejectChanges?: () => void
 }
 
 export function AgentChat({
@@ -221,6 +224,8 @@ export function AgentChat({
   onSessionIdChange,
   onStatusChange,
   onComplete,
+  onAgentAcceptChanges,
+  onAgentRejectChanges,
 }: AgentChatProps) {
   const { effectiveUserId, user } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
@@ -401,6 +406,22 @@ export function AgentChat({
   const pendingCompileRef = useRef(false)
   const blocksSnapshotRef = useRef<{ blocks: Block[]; title: string; pdfOptions: PdfOptions }>({ blocks: [], title: "", pdfOptions: defaultPdfOptions })
   const [pendingChanges, setPendingChanges] = useState<ChangeRecord[]>([])
+  const pendingChangesRef = useRef(pendingChanges)
+  const agentTouchedBlockIdsRef = useRef<Set<string>>(new Set())
+  const agentRemovedBlockIdsRef = useRef<Set<string>>(new Set())
+
+  function deepCloneBlock(b: Block): Block {
+    if (b.type === "group") {
+      const g = b.data as import("@/types/block").GroupBlockData
+      return { ...b, data: { ...g, blocks: g.blocks.map(deepCloneBlock) } }
+    }
+    return { ...b, data: { ...b.data } }
+  }
+
+  useEffect(() => {
+    pendingChangesRef.current = pendingChanges
+  }, [pendingChanges])
+
   const newChat = useCallback(() => {
     if (abortRef.current) {
       abortRef.current.abort()
@@ -418,35 +439,29 @@ export function AgentChat({
     return crypto.randomUUID()
   }
 
-  function computeChanges(snapshot: Block[], current: Block[]): ChangeRecord[] {
-    const oldMap = new Map(snapshot.map(b => [b.id, b]))
-    const newMap = new Map(current.map(b => [b.id, b]))
-    const changes: ChangeRecord[] = []
+  const applyAgentBlocks = useCallback((newBlocks: Block[]) => {
+    const newIds = new Set(newBlocks.map(b => b.id))
+    const prevBlocks = latestBlocksRef.current
 
-    for (const [id, block] of oldMap) {
-      if (!newMap.has(id)) {
-        changes.push({ id: nextEntryId(), operation: "removed", blockId: id, blockType: block.type, blockName: block.name, before: block })
+    for (const b of newBlocks) {
+      agentTouchedBlockIdsRef.current.add(b.id)
+    }
+
+    for (const b of prevBlocks) {
+      if (!newIds.has(b.id)) {
+        agentRemovedBlockIdsRef.current.add(b.id)
       }
     }
 
-    for (const [id, block] of newMap) {
-      if (!oldMap.has(id)) {
-        changes.push({ id: nextEntryId(), operation: "added", blockId: id, blockType: block.type, blockName: block.name, after: block })
-      }
+    for (const id of newIds) {
+      agentRemovedBlockIdsRef.current.delete(id)
     }
 
-    for (const [id, block] of newMap) {
-      const old = oldMap.get(id)
-      if (old && JSON.stringify(old.data) !== JSON.stringify(block.data)) {
-        changes.push({ id: nextEntryId(), operation: "modified", blockId: id, blockType: block.type, blockName: block.name, before: old, after: block })
-      }
-    }
-
-    return changes
-  }
+    onBlocksChange(newBlocks)
+  }, [onBlocksChange])
 
   const sendMessage = useCallback(
-    (text: string, isSystemSilent = false) => {
+    (text: string, isSystemSilent = false, preserveSnapshot = false) => {
       if (!text.trim()) return
 
       if (!sessionId) {
@@ -481,8 +496,16 @@ export function AgentChat({
       }
       setStatus("thinking")
       setCurrentQuestion(null)
-      setPendingChanges([])
-      blocksSnapshotRef.current = { blocks: [...latestBlocksRef.current], title: latestTitleRef.current, pdfOptions: { ...latestPdfOptionsRef.current } }
+      if (!preserveSnapshot) {
+        // Auto-accept pending changes from previous run before starting fresh
+        if (pendingChangesRef.current.length > 0) {
+          onAgentAcceptChanges?.()
+        }
+        setPendingChanges([])
+        agentTouchedBlockIdsRef.current.clear()
+        agentRemovedBlockIdsRef.current.clear()
+        blocksSnapshotRef.current = { blocks: [...latestBlocksRef.current], title: latestTitleRef.current, pdfOptions: { ...latestPdfOptionsRef.current } }
+      }
 
       const controller = new AbortController()
       abortRef.current = controller
@@ -595,7 +618,7 @@ export function AgentChat({
                 break
               }
               case "state_update":
-                if (data.blocks) onBlocksChange(data.blocks as Block[])
+                if (data.blocks) applyAgentBlocks(data.blocks as Block[])
                 if (data.title) onTitleChange(data.title as string)
                 if (data.pdfOptions) {
                   onPdfOptionsChange(data.pdfOptions as PdfOptions)
@@ -625,7 +648,7 @@ export function AgentChat({
                 const finalTitle = (data.title as string) || title
                 const finalPdfOptions = (data.pdfOptions as PdfOptions) || pdfOptions
 
-                if (data.blocks) onBlocksChange(finalBlocks)
+                if (data.blocks) applyAgentBlocks(finalBlocks)
                 if (data.title) onTitleChange(finalTitle)
                 if (data.pdfOptions) onPdfOptionsChange(finalPdfOptions)
 
@@ -690,7 +713,7 @@ Error: ${diagnosis.nonBlockError}`, true)
               }
               case "compile_request": {
                 setSessionId(data.sessionId as string)
-                if (data.blocks) onBlocksChange(data.blocks as Block[])
+                if (data.blocks) applyAgentBlocks(data.blocks as Block[])
                 if (data.title) onTitleChange(data.title as string)
                 if (data.pdfOptions) onPdfOptionsChange(data.pdfOptions as PdfOptions)
                 pendingCompileRef.current = true
@@ -818,8 +841,10 @@ Error: ${diagnosis.nonBlockError}`, true)
             latestBlocksRef.current,
             latestPdfOptionsRef.current,
           )
-          // Compilation succeeded — send success result to agent
-          sendMessage(`SYSTEM COMPILATION RESULT: SUCCESS\nThe document compiled successfully with no errors.`, true)
+          // Compilation succeeded — show diff of agent's changes
+          setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
+          setStatus("idle")
+          sendMessage(`SYSTEM COMPILATION RESULT: SUCCESS\nThe document compiled successfully with no errors.`, true, true)
         } catch (err: unknown) {
           const errorMessage = err instanceof Error ? err.message : "Unknown compilation error"
           let fullError = errorMessage
@@ -829,7 +854,10 @@ Error: ${diagnosis.nonBlockError}`, true)
               fullError = (err as any).details || errorMessage
             }
           } catch {}
-          sendMessage(`SYSTEM COMPILATION RESULT: ERROR\n${fullError}`, true)
+          // Show diff even on compilation error
+          setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
+          setStatus("idle")
+          sendMessage(`SYSTEM COMPILATION RESULT: ERROR\n${fullError}`, true, true)
         }
       }
       }).catch(console.error)
@@ -848,27 +876,55 @@ Error: ${diagnosis.nonBlockError}`, true)
   )
 
   const handleAcceptChanges = useCallback(() => {
+    blocksSnapshotRef.current = {
+      blocks: [...latestBlocksRef.current],
+      title: latestTitleRef.current,
+      pdfOptions: { ...latestPdfOptionsRef.current },
+    }
     setPendingChanges([])
-  }, [])
+    onAgentAcceptChanges?.()
+  }, [onAgentAcceptChanges])
 
   const handleRejectChanges = useCallback(() => {
     const snap = blocksSnapshotRef.current
-    onBlocksChange(snap.blocks)
+    const touched = agentTouchedBlockIdsRef.current
+    const currentBlocks = latestBlocksRef.current
+    const snapMap = new Map(snap.blocks.map(b => [b.id, b]))
+    const currentMap = new Map(currentBlocks.map(b => [b.id, b]))
+
+    const result: Block[] = []
+
+    for (const [id, snapBlock] of snapMap) {
+      if (touched.has(id)) {
+        result.push(deepCloneBlock(snapBlock))
+      } else if (currentMap.has(id)) {
+        result.push(currentMap.get(id)!)
+      }
+    }
+
+    for (const [id, currentBlock] of currentMap) {
+      if (!snapMap.has(id) && !touched.has(id)) {
+        result.push(currentBlock)
+      }
+    }
+
+    onBlocksChange(result)
     onTitleChange(snap.title)
     onPdfOptionsChange(snap.pdfOptions)
     setPendingChanges([])
+    onAgentRejectChanges?.()
     if (currentQuestion) {
       sendMessage("SYSTEM: USER REJECTED CHANGES. The user did not accept the proposed changes and they have been reverted. Please try a different approach.", true)
     }
-  }, [onBlocksChange, onTitleChange, onPdfOptionsChange, currentQuestion, sendMessage])
+  }, [onBlocksChange, onTitleChange, onPdfOptionsChange, currentQuestion, sendMessage, onAgentRejectChanges])
 
   const chatContent = (
     <>
       <div className="flex items-center justify-between p-3 border-b shrink-0">
         <div className="flex items-center gap-1">
           <DropdownMenu>
-            <DropdownMenuTrigger className="inline-flex items-center gap-1 hover:bg-muted p-1 rounded-md transition-colors font-medium text-sm max-w-[200px]">
-              <span className="truncate">{sessionName}</span>
+            <DropdownMenuTrigger className="inline-flex items-center gap-1 hover:bg-muted p-1 rounded-md transition-colors font-medium text-sm max-w-[200px] min-w-0">
+              <span className="truncate min-w-0">{sessionName}</span>
               <ChevronDown className="size-3 text-muted-foreground shrink-0" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-56 max-h-[300px] overflow-y-auto">
@@ -878,8 +934,8 @@ Error: ${diagnosis.nonBlockError}`, true)
                 <div className="p-2 text-xs text-muted-foreground text-center">No history found</div>
               ) : (
                 historySessions.map(s => (
-                  <DropdownMenuItem key={s.id} onClick={() => loadSession(s.id)} className="flex flex-col items-start gap-0.5 py-2">
-                    <span className="truncate text-sm">{s.title}</span>
+                  <DropdownMenuItem key={s.id} onClick={() => loadSession(s.id)} className="flex flex-col items-start gap-0.5 py-2 min-w-0">
+                    <span className="truncate text-sm max-w-full min-w-0">{s.title}</span>
                     <span className="text-xs text-muted-foreground">
                       {s.updatedAt ? new Date(s.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Unknown date"}
                     </span>
