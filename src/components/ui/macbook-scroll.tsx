@@ -23,6 +23,10 @@ import {
   Command,
 } from "lucide-react"
 
+const isIOS = () =>
+  /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+
 export const MacbookScroll = ({
   src,
   showGradient,
@@ -41,11 +45,13 @@ export const MacbookScroll = ({
   })
 
   const [isMobile, setIsMobile] = useState(false)
+  const [ios, setIos] = useState(false)
 
   useEffect(() => {
     if (typeof window !== "undefined" && window.innerWidth < 768) {
       setIsMobile(true)
     }
+    setIos(isIOS())
   }, [])
 
   const scaleX = useTransform(
@@ -66,7 +72,12 @@ export const MacbookScroll = ({
   return (
     <div
       ref={ref}
-      className="flex min-h-[120vh] md:min-h-[140vh] shrink-0 scale-[0.45] sm:scale-75 md:scale-100 transform flex-col items-center justify-start py-8 md:py-20 [perspective:1000px]"
+      className={cn(
+        "flex shrink-0 transform flex-col items-center justify-start py-8 md:py-20",
+        ios
+          ? "min-h-0 scale-100"
+          : "min-h-[120vh] md:min-h-[140vh] scale-[0.45] sm:scale-75 md:scale-100 [perspective:1000px]"
+      )}
     >
       <motion.h2
         style={{
@@ -88,6 +99,7 @@ export const MacbookScroll = ({
         scaleY={scaleY}
         rotate={rotate}
         translate={translate}
+        ios={ios}
       />
       {/* Base area */}
       <div className="relative -z-10 h-[22rem] w-[32rem] overflow-hidden rounded-2xl bg-gray-200 dark:bg-[#272729]">
@@ -97,13 +109,13 @@ export const MacbookScroll = ({
         </div>
         <div className="relative flex">
           <div className="mx-auto h-full w-[10%] overflow-hidden">
-            <SpeakerGrid />
+            <SpeakerGrid ios={ios} />
           </div>
           <div className="mx-auto h-full w-[80%]">
-            <Keypad />
+            <Keypad ios={ios} />
           </div>
           <div className="mx-auto h-full w-[10%] overflow-hidden">
-            <SpeakerGrid />
+            <SpeakerGrid ios={ios} />
           </div>
         </div>
         <Trackpad />
@@ -123,26 +135,30 @@ export const Lid = ({
   rotate,
   translate,
   src,
+  ios,
 }: {
   scaleX: MotionValue<number>
   scaleY: MotionValue<number>
   rotate: MotionValue<number>
   translate: MotionValue<number>
   src?: string
+  ios?: boolean
 }) => {
   return (
-    <div className="relative [perspective:800px]">
+    <div className={ios ? "relative" : "relative [perspective:800px]"}>
       <div
         style={{
-          transform: "perspective(800px) rotateX(-25deg) translateZ(0px)",
+          transform: ios
+            ? "none"
+            : "perspective(800px) rotateX(-25deg) translateZ(0px)",
           transformOrigin: "bottom",
-          transformStyle: "preserve-3d",
+          transformStyle: ios ? "flat" : "preserve-3d",
         }}
         className="relative h-[12rem] w-[32rem] rounded-2xl bg-[#010101] p-2"
       >
         <div
           style={{
-            boxShadow: "0px 2px 0px 2px #171717 inset",
+            boxShadow: ios ? "none" : "0px 2px 0px 2px #171717 inset",
           }}
           className="absolute inset-0 flex items-center justify-center rounded-lg bg-[#010101]"
         >
@@ -153,11 +169,11 @@ export const Lid = ({
       </div>
       <motion.div
         style={{
-          scaleX: scaleX,
-          scaleY: scaleY,
-          rotateX: rotate,
-          translateY: translate,
-          transformStyle: "preserve-3d",
+          scaleX: ios ? 1 : scaleX,
+          scaleY: ios ? 1 : scaleY,
+          rotateX: ios ? 0 : rotate,
+          translateY: ios ? 0 : translate,
+          transformStyle: ios ? "flat" : "preserve-3d",
           transformOrigin: "top",
         }}
         className="absolute inset-0 h-[20rem] w-[32rem] rounded-2xl bg-[#010101] p-2"
@@ -184,9 +200,14 @@ export const Trackpad = () => {
   )
 }
 
-export const Keypad = () => {
+export const Keypad = ({ ios }: { ios?: boolean }) => {
   return (
-    <div className="mx-1 h-full [transform:translateZ(0)] rounded-md bg-[#050505] p-1 [will-change:transform]">
+    <div
+      className={cn(
+        "mx-1 h-full rounded-md bg-[#050505] p-1",
+        ios ? "" : "[transform:translateZ(0)] [will-change:transform]"
+      )}
+    >
       {/* First Row */}
       <div className="mb-[2px] flex w-full shrink-0 gap-[2px]">
         <KBtn
@@ -556,7 +577,7 @@ export const KBtn = ({
   return (
     <div
       className={cn(
-        "[transform:translateZ(0)] rounded-[4px] p-[0.5px] [will-change:transform]",
+        "rounded-[4px] p-[0.5px]",
         backlit && "bg-white/[0.2] shadow-xl shadow-white"
       )}
     >
@@ -584,15 +605,19 @@ export const KBtn = ({
   )
 }
 
-export const SpeakerGrid = () => {
+export const SpeakerGrid = ({ ios }: { ios?: boolean }) => {
   return (
     <div
       className="mt-2 flex h-40 gap-[2px] px-[0.5px]"
-      style={{
-        backgroundImage:
-          "radial-gradient(circle, #08080A 0.5px, transparent 0.5px)",
-        backgroundSize: "3px 3px",
-      }}
+      style={
+        ios
+          ? { background: "#08080A" }
+          : {
+              backgroundImage:
+                "radial-gradient(circle, #08080A 0.5px, transparent 0.5px)",
+              backgroundSize: "3px 3px",
+            }
+      }
     />
   )
 }
