@@ -220,7 +220,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    const geminiApiKeys = env.GEMINI_API_KEYS
+    const geminiApiKeys = typeof env.GEMINI_API_KEYS === "string"
       ? env.GEMINI_API_KEYS.split(",").map((k) => k.trim()).filter(Boolean)
       : env.GEMINI_API_KEY
         ? [env.GEMINI_API_KEY]
@@ -1082,7 +1082,7 @@ async function runAgentLoop(
 
   const envGeminiKeys: string[] = userKeys?.geminiApiKey
     ? [userKeys.geminiApiKey]
-    : env.GEMINI_API_KEYS
+    : typeof env.GEMINI_API_KEYS === "string"
       ? env.GEMINI_API_KEYS.split(",").map((k) => k.trim()).filter(Boolean)
       : env.GEMINI_API_KEY
         ? [env.GEMINI_API_KEY]

@@ -459,10 +459,47 @@ export function AgentChat({
   }
 
   const applyAgentBlocks = useCallback((newBlocks: Block[]) => {
-    const newIds = new Set(newBlocks.map(b => b.id))
     const prevBlocks = latestBlocksRef.current
+    const prevBlockMap = new Map(prevBlocks.map(b => [b.id, b]))
 
-    for (const b of newBlocks) {
+    const mergedBlocks = newBlocks.map((b) => {
+      if (b.type === "image") {
+        const prev = prevBlockMap.get(b.id)
+        const hasValidFile = b.data && (
+          (b.data as any).file instanceof File ||
+          (b.data as any).file instanceof Blob
+        )
+        if (!hasValidFile && prev && prev.type === "image") {
+          const prevData = prev.data as any
+          if (prevData.file instanceof File || prevData.file instanceof Blob) {
+            return {
+              ...b,
+              data: {
+                ...b.data,
+                file: prevData.file,
+                preview: prevData.preview,
+              },
+            } as Block
+          }
+        }
+        // If file is not a valid File/Blob, normalize it to null/empty preview instead of empty object {}
+        if (!hasValidFile && b.data) {
+          return {
+            ...b,
+            data: {
+              ...b.data,
+              file: null,
+              preview: "",
+            },
+          } as Block
+        }
+      }
+      return b
+    })
+
+    const newIds = new Set(mergedBlocks.map(b => b.id))
+
+    for (const b of mergedBlocks) {
       agentTouchedBlockIdsRef.current.add(b.id)
     }
 
@@ -476,7 +513,7 @@ export function AgentChat({
       agentRemovedBlockIdsRef.current.delete(id)
     }
 
-    onBlocksChange(newBlocks)
+    onBlocksChange(mergedBlocks)
   }, [onBlocksChange])
 
   const sendMessage = useCallback(
