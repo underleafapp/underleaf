@@ -72,19 +72,14 @@ export const MacbookScroll = ({
   return (
     <div
       ref={ref}
-      className={cn(
-        "flex shrink-0 transform flex-col items-center justify-start py-8 md:py-20",
-        ios
-          ? "min-h-0 scale-100"
-          : "min-h-[120vh] md:min-h-[140vh] scale-[0.45] sm:scale-75 md:scale-100 [perspective:1000px]"
-      )}
+      className="flex shrink-0 flex-col items-center justify-start py-8 md:py-20 w-full overflow-hidden min-h-[50vh] sm:min-h-[70vh] md:min-h-[110vh]"
     >
       <motion.h2
         style={{
           translateY: textTransform,
           opacity: textOpacity,
         }}
-        className="mb-10 text-center text-3xl font-bold text-neutral-800 dark:text-white"
+        className="mb-10 text-center text-3xl font-bold text-neutral-800 dark:text-white px-4"
       >
         {title || (
           <span>
@@ -92,38 +87,43 @@ export const MacbookScroll = ({
           </span>
         )}
       </motion.h2>
-      {/* Lid */}
-      <Lid
-        src={src}
-        scaleX={scaleX}
-        scaleY={scaleY}
-        rotate={rotate}
-        translate={translate}
-        ios={ios}
-      />
-      {/* Base area */}
-      <div className="relative -z-10 h-[22rem] w-[32rem] overflow-hidden rounded-2xl bg-gray-200 dark:bg-[#272729]">
-        {/* above keyboard bar */}
-        <div className="relative h-10 w-full">
-          <div className="absolute inset-x-0 mx-auto h-4 w-[80%] bg-[#050505]" />
+
+      {/* Laptop Graphics Wrapper */}
+      <div
+        className="flex flex-col items-center justify-start origin-top transition-all duration-200 w-[32rem] [perspective:1000px] scale-[0.55] sm:scale-75 md:scale-100 h-[34rem] mb-[-15.3rem] sm:mb-[-8.5rem] md:mb-0"
+      >
+        {/* Lid */}
+        <Lid
+          src={src}
+          scaleX={scaleX}
+          scaleY={scaleY}
+          rotate={rotate}
+          translate={translate}
+        />
+        {/* Base area */}
+        <div className="relative -z-10 h-[22rem] w-[32rem] overflow-hidden rounded-2xl bg-gray-200 dark:bg-[#272729]">
+          {/* above keyboard bar */}
+          <div className="relative h-10 w-full">
+            <div className="absolute inset-x-0 mx-auto h-4 w-[80%] bg-[#050505]" />
+          </div>
+          <div className="relative flex">
+            <div className="mx-auto h-full w-[10%] overflow-hidden">
+              <SpeakerGrid ios={ios} />
+            </div>
+            <div className="mx-auto h-full w-[80%]">
+              <Keypad ios={ios} />
+            </div>
+            <div className="mx-auto h-full w-[10%] overflow-hidden">
+              <SpeakerGrid ios={ios} />
+            </div>
+          </div>
+          <Trackpad />
+          <div className="absolute inset-x-0 bottom-0 mx-auto h-2 w-20 rounded-tl-3xl rounded-tr-3xl bg-gradient-to-t from-[#272729] to-[#050505]" />
+          {showGradient && (
+            <div className="absolute inset-x-0 bottom-0 z-50 h-40 w-full bg-gradient-to-t from-white via-white to-transparent dark:from-black dark:via-black" />
+          )}
+          {badge && <div className="absolute bottom-4 left-4">{badge}</div>}
         </div>
-        <div className="relative flex">
-          <div className="mx-auto h-full w-[10%] overflow-hidden">
-            <SpeakerGrid ios={ios} />
-          </div>
-          <div className="mx-auto h-full w-[80%]">
-            <Keypad ios={ios} />
-          </div>
-          <div className="mx-auto h-full w-[10%] overflow-hidden">
-            <SpeakerGrid ios={ios} />
-          </div>
-        </div>
-        <Trackpad />
-        <div className="absolute inset-x-0 bottom-0 mx-auto h-2 w-20 rounded-tl-3xl rounded-tr-3xl bg-gradient-to-t from-[#272729] to-[#050505]" />
-        {showGradient && (
-          <div className="absolute inset-x-0 bottom-0 z-50 h-40 w-full bg-gradient-to-t from-white via-white to-transparent dark:from-black dark:via-black" />
-        )}
-        {badge && <div className="absolute bottom-4 left-4">{badge}</div>}
       </div>
     </div>
   )
@@ -135,30 +135,26 @@ export const Lid = ({
   rotate,
   translate,
   src,
-  ios,
 }: {
   scaleX: MotionValue<number>
   scaleY: MotionValue<number>
   rotate: MotionValue<number>
   translate: MotionValue<number>
   src?: string
-  ios?: boolean
 }) => {
   return (
-    <div className={ios ? "relative" : "relative [perspective:800px]"}>
+    <div className="relative [perspective:800px]">
       <div
         style={{
-          transform: ios
-            ? "none"
-            : "perspective(800px) rotateX(-25deg) translateZ(0px)",
+          transform: "perspective(800px) rotateX(-25deg) translateZ(0px)",
           transformOrigin: "bottom",
-          transformStyle: ios ? "flat" : "preserve-3d",
+          transformStyle: "preserve-3d",
         }}
-        className="relative h-[12rem] w-[32rem] rounded-2xl bg-[#010101] p-2"
+        className="relative h-[12rem] w-[32rem] rounded-2xl bg-[#010101] p-2 [will-change:transform]"
       >
         <div
           style={{
-            boxShadow: ios ? "none" : "0px 2px 0px 2px #171717 inset",
+            boxShadow: "0px 2px 0px 2px #171717 inset",
           }}
           className="absolute inset-0 flex items-center justify-center rounded-lg bg-[#010101]"
         >
@@ -169,14 +165,14 @@ export const Lid = ({
       </div>
       <motion.div
         style={{
-          scaleX: ios ? 1 : scaleX,
-          scaleY: ios ? 1 : scaleY,
-          rotateX: ios ? 0 : rotate,
-          translateY: ios ? 0 : translate,
-          transformStyle: ios ? "flat" : "preserve-3d",
+          scaleX,
+          scaleY,
+          rotateX: rotate,
+          translateY: translate,
+          transformStyle: "preserve-3d",
           transformOrigin: "top",
         }}
-        className="absolute inset-0 h-[20rem] w-[32rem] rounded-2xl bg-[#010101] p-2"
+        className="absolute inset-0 h-[20rem] w-[32rem] rounded-2xl bg-[#010101] p-2 [will-change:transform]"
       >
         <div className="absolute inset-0 rounded-lg bg-[#272729]" />
         <img

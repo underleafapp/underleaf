@@ -21,7 +21,6 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1 }: PdfFallbackVie
   const [loadFailed, setLoadFailed] = useState(false)
   const [isBlurred, setIsBlurred] = useState(true)
   const [docLoaded, setDocLoaded] = useState(false)
-  const docKeyRef = useRef(0)
   const containerRef = useRef<HTMLDivElement>(null)
   const scrollPositionRef = useRef(0)
 
@@ -29,7 +28,6 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1 }: PdfFallbackVie
     if (containerRef.current) {
       scrollPositionRef.current = containerRef.current.scrollTop
     }
-    docKeyRef.current += 1
     setIsBlurred(true)
     setLoadFailed(false)
     setDocLoaded(false)
@@ -84,7 +82,7 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1 }: PdfFallbackVie
       >
         <Document
           file={pdfUrl}
-          key={docKeyRef.current}
+          key={pdfUrl}
           onLoadSuccess={onDocumentLoadSuccess}
           onLoadError={onDocumentLoadError}
           externalLinkTarget="_blank"
