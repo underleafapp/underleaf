@@ -44,21 +44,22 @@ export function ChangeReview({
             variant="outline"
             size="xs"
             onClick={onRejectAll}
-            className="rounded-r-none text-destructive border-r-0"
+            className="rounded-r-none border-r-0"
           >
             <X className="size-3" />
             Undo
             <kbd className="ml-1 inline-flex items-center gap-0.5 text-[10px] text-muted-foreground font-sans">⌘Z</kbd>
           </Button>
-          <div className="w-px h-4 bg-border" />
+          <div className="w-px self-stretch bg-border" />
           <Button
+            variant="outline"
             size="xs"
             onClick={onAcceptAll}
-            className="rounded-l-none bg-green-600 hover:bg-green-700 text-white dark:bg-green-500 dark:hover:bg-green-600"
+            className="rounded-l-none bg-green-500/10 text-green-600 hover:bg-green-500/20 dark:bg-green-500/20 dark:text-green-400 dark:hover:bg-green-500/30 border-green-500/20"
           >
             <Check className="size-3" />
             Keep
-            <kbd className="ml-1 inline-flex items-center gap-0.5 text-[10px] text-white/70 font-sans">⌘Y</kbd>
+            <kbd className="ml-1 inline-flex items-center gap-0.5 text-[10px] text-green-600/60 dark:text-green-400/60 font-sans">⌘Y</kbd>
           </Button>
         </div>
       </div>

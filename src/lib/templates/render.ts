@@ -216,15 +216,6 @@ function renderBarChartBlock(data: any, opts?: PdfOptions): string {
   return alignContent(result, alignment)
 }
 
-function renderGroup(data: any, opts?: PdfOptions): string {
-  const { blocks } = data
-  if (!blocks || !Array.isArray(blocks) || blocks.length === 0) return ""
-  return blocks.map((b: any) => {
-    const r = (renderers as any)[b.type]
-    return r ? r(b.data, opts) : ""
-  }).join("\n\n")
-}
-
 const renderers: TypstRendererMap = {
   cover: (data, _opts) => renderCover(data, data.variant),
   section: (data, _opts) => renderSection({ ...data, content: renderMarkdown(data.content || "") }, data.variant),
