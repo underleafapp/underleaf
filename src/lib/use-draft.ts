@@ -28,7 +28,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   const [template, setTemplate] = useState<string>("blank")
   const [blocks, setBlocks] = useState<Block[]>(() => createDefaultBlocks("blank"))
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [title, setTitle] = useState("Untitled Assignment")
+  const [title, setTitle] = useState("Untitled Document")
   const [pdfOptions, rawSetPdfOptions] = useState<PdfOptions>(defaultPdfOptions)
   const [agentSessionId, setAgentSessionId] = useState<string | null>(null)
 
@@ -319,10 +319,10 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     const storage = getStorage()
     const existing = await storage.list()
     const maxNumber = existing.reduce((max, meta) => {
-      const match = meta.title.match(/^Assignment (\d+)$/)
+      const match = meta.title.match(/^Document (\d+)$/)
       return match ? Math.max(max, parseInt(match[1], 10)) : max
     }, 0)
-    const newTitle = `Assignment ${maxNumber + 1}`
+    const newTitle = `Document ${maxNumber + 1}`
     const defaultBlocks = createDefaultBlocks(tid)
     const newSelectedId = defaultBlocks[0]?.id ?? null
 
