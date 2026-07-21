@@ -867,8 +867,8 @@ Error: ${diagnosis.nonBlockError}`, true)
       <div className="flex items-center justify-between p-3 border-b shrink-0">
         <div className="flex items-center gap-1">
           <DropdownMenu>
-            <DropdownMenuTrigger className="inline-flex items-center gap-1 hover:bg-muted p-1 rounded-md transition-colors font-medium text-sm max-w-[200px]">
-              <span className="truncate">{sessionName}</span>
+            <DropdownMenuTrigger className="inline-flex items-center gap-1 hover:bg-muted p-1 rounded-md transition-colors font-medium text-sm max-w-[200px] min-w-0">
+              <span className="truncate min-w-0">{sessionName}</span>
               <ChevronDown className="size-3 text-muted-foreground shrink-0" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-56 max-h-[300px] overflow-y-auto">
@@ -878,8 +878,8 @@ Error: ${diagnosis.nonBlockError}`, true)
                 <div className="p-2 text-xs text-muted-foreground text-center">No history found</div>
               ) : (
                 historySessions.map(s => (
-                  <DropdownMenuItem key={s.id} onClick={() => loadSession(s.id)} className="flex flex-col items-start gap-0.5 py-2">
-                    <span className="truncate text-sm">{s.title}</span>
+                  <DropdownMenuItem key={s.id} onClick={() => loadSession(s.id)} className="flex flex-col items-start gap-0.5 py-2 min-w-0">
+                    <span className="truncate text-sm max-w-full min-w-0">{s.title}</span>
                     <span className="text-xs text-muted-foreground">
                       {s.updatedAt ? new Date(s.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Unknown date"}
                     </span>
