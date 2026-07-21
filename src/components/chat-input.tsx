@@ -10,12 +10,14 @@ const MAX_CHARS = 100000
 
 interface ChatInputProps {
   onSend: (text: string) => void
+  onAbort?: () => void
   disabled?: boolean
   placeholder?: string
 }
 
 export function ChatInput({
   onSend,
+  onAbort,
   disabled,
   placeholder = "Type a message...",
 }: ChatInputProps) {
@@ -135,18 +137,29 @@ export function ChatInput({
               </TooltipContent>
             </Tooltip>
           )}
-          <Button
-            type="submit"
-            size="sm"
-            disabled={!input.trim() || disabled}
-            className="h-7 w-7 p-0 shrink-0"
-          >
-            {disabled ? (
-              <Loader2 className="size-3 animate-spin" />
-            ) : (
-              <ArrowUp className="size-3.5" />
-            )}
-          </Button>
+          {onAbort ? (
+            <button
+              type="button"
+              onClick={onAbort}
+              className="flex items-center justify-center h-7 w-7 p-0 shrink-0 text-destructive hover:text-destructive/80 transition-colors"
+              title="Stop"
+            >
+              <Square className="size-3.5 fill-current" />
+            </button>
+          ) : (
+            <Button
+              type="submit"
+              size="sm"
+              disabled={!input.trim() || disabled}
+              className="h-7 w-7 p-0 shrink-0"
+            >
+              {disabled ? (
+                <Loader2 className="size-3 animate-spin" />
+              ) : (
+                <ArrowUp className="size-3.5" />
+              )}
+            </Button>
+          )}
         </div>
       </div>
     </form>

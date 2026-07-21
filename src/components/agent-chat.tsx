@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react"
-import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, Key, Minimize2, Play, Square } from "lucide-react"
+import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, Key, Minimize2, Play } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { Block } from "@/types/block"
@@ -1092,25 +1092,12 @@ Error: ${diagnosis.nonBlockError}`, true)
             onAnswer={sendMessage}
           />
         </div>
-      ) : status === "thinking" || status === "compiling" ? (
-        <div className="p-3 border-t shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)]">
-          <div className="flex items-center justify-center gap-2">
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={handleAbort}
-              className="gap-1.5"
-            >
-              <Square className="size-3.5 fill-current" />
-              <span>{status === "compiling" ? "Stop compilation" : "Stop generation"}</span>
-            </Button>
-          </div>
-        </div>
       ) : (
         <div>
           <ChatInput
             onSend={sendMessage}
-            disabled={false}
+            onAbort={status !== "idle" ? handleAbort : undefined}
+            disabled={status !== "idle"}
             placeholder="Paste assignment or ask for edits..."
           />
         </div>
