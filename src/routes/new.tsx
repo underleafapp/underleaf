@@ -68,7 +68,7 @@ import { AgentChat } from "@/components/agent-chat"
 import { useCompile, useExportDocx } from "@/lib/use-compile"
 import { toast } from "sonner"
 import { getTypstSource, type PdfOptions } from "@/lib/api"
-import { getStorage, desktopOpenFile, desktopSaveAs, isTauriEnv } from "@/lib/storage-adapter"
+import { getStorage, desktopOpenFile, desktopSaveAs, isTauriEnv, exportToUnderleafBlob, downloadBlob, importFromUnderleafFile } from "@/lib/storage-adapter"
 import { SourceView } from "@/components/source-view"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import {
@@ -200,6 +200,7 @@ function NewAssignment() {
   const [compileKey, setCompileKey] = useState(0)
   const [showTerminal, setShowTerminal] = useState(false)
   const terminalRef = useRef<TerminalPanelHandle>(null)
+  const underleafInputRef = useRef<HTMLInputElement>(null)
   const lastPointerXRef = useRef(0)
   const lastPointerYRef = useRef(0)
 
@@ -917,12 +918,64 @@ function NewAssignment() {
     }
   }, [title, blocks, pdfOptions, exportDocx, validateBlocksFn])
 
+  const handleExportUnderleaf = useCallback(async () => {
+    if (!title.trim()) {
+      toast.error("Assignment title is required")
+      return
+    }
+    try {
+      const blob = await exportToUnderleafBlob(blocks, title, pdfOptions)
+      const filename = `${title.replace(/\s+/g, "_")}.underleaf`
+      downloadBlob(blob, filename)
+      toast.success("Draft exported as .underleaf")
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to export draft")
+    }
+  }, [blocks, title, pdfOptions])
+
+  const handleImportUnderleaf = useCallback(async (file: File) => {
+    if (!file.name.endsWith(".underleaf")) {
+      toast.error("Please select a .underleaf file")
+      return
+    }
+    try {
+      const result = await importFromUnderleafFile(file)
+      if ("error" in result) {
+        toast.error(result.error)
+        return
+      }
+      const newId = crypto.randomUUID()
+      const storage = getStorage()
+      await storage.save(newId, result.title, result.pdfOptions, result.blocks, null, result.template, undefined)
+      await switchDraft(newId)
+      toast.success(`Imported "${result.title}"`)
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to import .underleaf file")
+    }
+  }, [switchDraft])
+
+  const handleOpenFileBrowser = useCallback(() => {
+    underleafInputRef.current?.click()
+  }, [])
+
   const { theme, setTheme, resolvedTheme } = useTheme()
 
   const handleOpenVersionHistory = useCallback(() => {
     setVersionHistoryOpen(true)
     loadVersions()
   }, [loadVersions])
+
+  const handleOpenFile = useCallback(async () => {
+    const path = await desktopOpenFile()
+    if (!path) return
+    await switchDraft(path)
+  }, [switchDraft])
+
+  const handleSaveAs = useCallback(async () => {
+    const path = await desktopSaveAs(title)
+    if (!path) return
+    saveNow()
+  }, [title, saveNow])
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -935,9 +988,27 @@ function NewAssignment() {
 
       if (isCmdOrCtrl) {
         switch (e.key.toLowerCase()) {
+          case "o":
+            if (!isInput) {
+              e.preventDefault()
+              if (isTauriEnv()) {
+                handleOpenFile()
+              } else {
+                handleOpenFileBrowser()
+              }
+            }
+            break
           case "s":
             e.preventDefault()
-            saveNow()
+            if (e.shiftKey) {
+              if (isTauriEnv()) {
+                handleSaveAs()
+              } else {
+                handleExportUnderleaf()
+              }
+            } else {
+              saveNow()
+            }
             break
           case "enter":
             e.preventDefault()
@@ -986,7 +1057,7 @@ function NewAssignment() {
 
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
-  }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, handleOpenVersionHistory, createNewDraft])
+  }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, handleOpenVersionHistory, createNewDraft, handleOpenFileBrowser, handleExportUnderleaf, handleOpenFile, handleSaveAs])
 
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
@@ -1027,24 +1098,14 @@ function NewAssignment() {
     return () => document.removeEventListener("paste", handlePaste)
   }, [pushUndo])
 
-  const handleOpenFile = useCallback(async () => {
-    const path = await desktopOpenFile()
-    if (!path) return
-    await switchDraft(path)
-  }, [switchDraft])
-
-  const handleSaveAs = useCallback(async () => {
-    const path = await desktopSaveAs(title)
-    if (!path) return
-    saveNow()
-  }, [title, saveNow])
-
   const menuHandlersRef = useRef({
     addBlock,
     createNewDraft,
     handleOpenFile,
+    handleOpenFileBrowser,
     saveNow,
     handleSaveAs,
+    handleExportUnderleaf,
     handleCompile,
     handleCompileAndDownload,
     undo,
@@ -1058,8 +1119,10 @@ function NewAssignment() {
     addBlock,
     createNewDraft,
     handleOpenFile,
+    handleOpenFileBrowser,
     saveNow,
     handleSaveAs,
+    handleExportUnderleaf,
     handleCompile,
     handleCompileAndDownload,
     undo,
@@ -1090,11 +1153,21 @@ function NewAssignment() {
           case "new-draft":
             h.createNewDraft(); break
           case "open-file":
-            h.handleOpenFile(); break
+            if (isTauriEnv()) {
+              h.handleOpenFile()
+            } else {
+              h.handleOpenFileBrowser()
+            }
+            break
           case "save":
             h.saveNow(); break
           case "save-as":
-            h.handleSaveAs(); break
+            if (isTauriEnv()) {
+              h.handleSaveAs()
+            } else {
+              h.handleExportUnderleaf()
+            }
+            break
           case "export-pdf":
             h.handleCompile(); break
           case "download-pdf":
@@ -1265,6 +1338,19 @@ function NewAssignment() {
 
   return (
     <div className={cn("flex flex-col h-dvh overflow-hidden overscroll-none", isTauriEnv() && "pt-0")}>
+      <input
+        ref={underleafInputRef}
+        type="file"
+        accept=".underleaf"
+        className="hidden"
+        onChange={async (e) => {
+          const file = e.target.files?.[0]
+          if (file) {
+            await handleImportUnderleaf(file)
+            e.target.value = ""
+          }
+        }}
+      />
       {!isTauriEnv() && (
         <EditorMenubar
           recentDrafts={recentDrafts}
@@ -1287,6 +1373,8 @@ function NewAssignment() {
           onCompile={handleCompile}
           onDownload={handleCompileAndDownload}
           onExportDocx={handleExportDocx}
+          onImportUnderleaf={handleOpenFileBrowser}
+          onExportUnderleaf={handleExportUnderleaf}
           onOpenVersionHistory={handleOpenVersionHistory}
           onShowBlockToolbarChange={setShowBlockToolbar}
           onShowSourceTabChange={(show) => setPdfOptions((p) => ({ ...p, showSourceTab: show }))}
@@ -2089,6 +2177,11 @@ function NewAssignment() {
                   Export…
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
+                  <DropdownMenuItem onClick={handleExportUnderleaf}>
+                    <Download className="size-4" />
+                    Export as .underleaf
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={handleExportDocx}>
                     <FileText className="size-4" />
                     Export as Word
