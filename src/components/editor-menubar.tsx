@@ -14,7 +14,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, TriangleAlert, Quote, Play, Download, History, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2, Upload } from "lucide-react"
+import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, TriangleAlert, Quote, BookOpen, Play, Download, History, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2, Upload } from "lucide-react"
 import {
   Menubar,
   MenubarContent,
@@ -83,7 +83,7 @@ const blockIcon: Record<BlockType, typeof FileText> = {
   barchart: BarChart3,
   callout: TriangleAlert,
   blockquote: Quote,
-  group: Folder,
+  definition: BookOpen,
 }
 
 const structureBlocks: { type: BlockType; label: string }[] = [
@@ -104,6 +104,7 @@ const contentBlocks: { type: BlockType; label: string }[] = [
   { type: "problem", label: "Problem" },
   { type: "callout", label: "Callout" },
   { type: "blockquote", label: "Block Quote" },
+  { type: "definition", label: "Definition" },
 ]
 
 interface QuickAction {
@@ -646,11 +647,6 @@ export function EditorMenubar({
               )
             })}
           </MenubarGroup>
-          <MenubarSeparator />
-          <MenubarItem onClick={() => onAddBlock("group")}>
-            <Folder className="size-4" />
-            Group
-          </MenubarItem>
         </MenubarContent>
       </MenubarMenu>
 

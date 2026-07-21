@@ -89,12 +89,10 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Arranging & Organizing",
         content: [
-          { type: "p", text: "Drag the grip handle (six dots) on any block to reorder it in the sidebar. You can also drag blocks into a Group to nest them." },
+          { type: "p", text: "Drag the grip handle (six dots) on any block to reorder it in the sidebar." },
           { type: "ul", items: [
             "Selection mode: click the ⋯ menu next to the title → \"Select blocks\" to enter multi-select mode",
-            "Bulk operations: select multiple blocks to group, delete, or rearrange them",
-            "Ungroup: select a group block and click \"Ungroup\" above its editor",
-            "Nested groups: groups can contain other groups for deeper organization",
+            "Bulk operations: select multiple blocks to delete or rearrange them",
           ]},
         ],
       },
@@ -257,21 +255,19 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         ],
       },
       {
-        heading: "Page Break",
+        heading: "Definition",
         content: [
-          { type: "p", text: "Forces a page break at the block's position. No configuration needed. Use to ensure sections or appendices start on a fresh page." },
+          { type: "p", text: "A term-definition pair for glossaries, terminology lists, and key concepts. Fields: term, definition (Markdown), variant (inline, card)." },
+          { type: "ul", items: [
+            "Inline: bold term followed by definition in the same line",
+            "Card: boxed layout with term as heading",
+          ]},
         ],
       },
       {
-        heading: "Group",
+        heading: "Page Break",
         content: [
-          { type: "p", text: "A container for multiple blocks. Fields: title, child blocks (any type including other groups). Groups can be expanded/collapsed in the sidebar." },
-          { type: "ul", items: [
-            "Create: select multiple blocks in selection mode → click \"Group N\"",
-            "Ungroup: select the group → click \"Ungroup\" above its editor",
-            "Drag blocks into an expanded group to add them",
-            "Groups can be nested for deeper organization",
-          ]},
+          { type: "p", text: "Forces a page break at the block's position. No configuration needed. Use to ensure sections or appendices start on a fresh page." },
         ],
       },
       {
@@ -385,7 +381,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Selection Mode for Bulk Operations",
         content: [
-          { type: "p", text: "Click the ⋯ (ellipsis) next to the document title → \"Select blocks\" to enter selection mode. Checkboxes appear — select multiple blocks to delete them all at once or group them into a container. Essential for reorganizing large documents." },
+          { type: "p", text: "Click the ⋯ (ellipsis) next to the document title → \"Select blocks\" to enter selection mode. Checkboxes appear — select multiple blocks to delete them all at once. Essential for reorganizing large documents." },
         ],
       },
       {
@@ -398,12 +394,6 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Customize the Toolbar",
         content: [
           { type: "p", text: "Hold ⌘ (Cmd) and drag any toolbar button to reorder it. Open View → Quick Actions to show/hide individual buttons and add visual separators. Your layout is saved automatically." },
-        ],
-      },
-      {
-        heading: "Group Blocks to Stay Organized",
-        content: [
-          { type: "p", text: "Groups let you nest related blocks together. Collapse a group to save sidebar space, expand it to see contents. Create groups from existing blocks using selection mode, or add a blank Group block and drag blocks into it." },
         ],
       },
       {

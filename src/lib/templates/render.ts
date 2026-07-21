@@ -1,6 +1,6 @@
 import { renderMarkdown, convertLatexToTypstMath } from "./markdown"
 import { renderCover } from "./cover-styles"
-import { renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote } from "./block-variants"
+import { renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote, renderDefinition } from "./block-variants"
 import { escapeTypst, typstStr } from "./escape-typst"
 import type { TypstRendererMap } from "./renderer"
 
@@ -231,7 +231,7 @@ const renderers: TypstRendererMap = {
   barchart: (data, opts) => renderBarChartBlock(data, opts),
   callout: (data) => renderCallout(data),
   blockquote: (data) => renderBlockquote(data),
-  group: (data, opts) => renderGroup(data, opts),
+  definition: (data) => renderDefinition(data),
 }
 
 function renderPageSetup(title: string, opts: PdfOptions): string {

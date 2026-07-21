@@ -771,20 +771,17 @@ function renderBlockquoteBlock(data: any): Paragraph[] {
   return items
 }
 
-function renderGroupBlock(data: any, imageMap: Map<string, ArrayBuffer>, labels?: Partial<PdfOptions>): (Paragraph | Table)[] {
-  const items: (Paragraph | Table)[] = []
-  if (data.title) {
-    items.push(new Paragraph({
-      children: [new TextRun({ text: data.title, font: BODY_FONT, size: HEADING_SIZES[2], bold: true })],
-      heading: HeadingLevel.HEADING_2,
-      spacing: { before: 200, after: 100 },
-    }))
-  }
-  if (data.blocks && Array.isArray(data.blocks)) {
-    for (const block of data.blocks) {
-      items.push(...renderBlock(block, imageMap, labels))
-    }
-  }
+function renderDefinitionBlock(data: any): Paragraph[] {
+  const items: Paragraph[] = []
+  const term = data.term || ""
+  const def = data.definition || ""
+  items.push(new Paragraph({
+    children: [
+      new TextRun({ text: term, font: BODY_FONT, size: BODY_SIZE, bold: true }),
+      new TextRun({ text: `: ${def}`, font: BODY_FONT, size: BODY_SIZE }),
+    ],
+    spacing: { before: 80, after: 80 },
+  }))
   return items
 }
 
@@ -830,7 +827,7 @@ const docxRenderers: DocxRendererMap = {
   barchart: (data) => renderBarChartBlock(data),
   callout: (data) => renderCalloutBlock(data),
   blockquote: (data) => renderBlockquoteBlock(data),
-  group: (data, _imageMap, labels) => renderGroupBlock(data, _imageMap as Map<string, ArrayBuffer>, labels),
+  definition: (data) => renderDefinitionBlock(data),
 }
 
 function renderBlock(block: any, imageMap: Map<string, ArrayBuffer>, labels?: Partial<PdfOptions>): (Paragraph | Table)[] {

@@ -18,23 +18,23 @@ import "prismjs/components/prism-json"
 import "prismjs/components/prism-yaml"
 import "prismjs/components/prism-markdown"
 import { Plus, X, AlertCircle, AlignLeft, AlignCenter, AlignRight, Sparkles, Loader2, Play, Copy, Check } from "lucide-react"
-import { icons, labels } from "@/components/sortable-block"
+
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
-import { Card, CardHeader, CardTitle } from "@/components/ui/card"
+
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
-import type { Block, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, CalloutBlockData, BlockquoteBlockData, GroupBlockData, BlockType, Alignment, HeadingLevel } from "@/types/block"
+import type { Block, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, Alignment, HeadingLevel } from "@/types/block"
 import { getRunner } from "@/lib/code-runners"
 import { isTauri as checkIsTauri } from "@/lib/is-tauri"
 import { getApiUrl } from "@/lib/api-url"
-import { getDefaultBlockName, getDefaultData } from "@/types/block"
+import { getDefaultBlockName } from "@/types/block"
 import { Document as PdfDocument, Page as PdfPage } from "react-pdf"
 import "react-pdf/dist/Page/AnnotationLayer.css"
 import "react-pdf/dist/Page/TextLayer.css"
@@ -91,10 +91,10 @@ function BlockEditorInner(props: BlockEditorProps) {
     case "hr": return <HrEditor {...props} />
     case "callout": return <CalloutEditor {...props} />
     case "blockquote": return <BlockquoteEditor {...props} />
+    case "definition": return <DefinitionEditor {...props} />
     case "pagebreak": return <PageBreakEditor />
     case "math": return <MathEditor {...props} />
     case "barchart": return <BarChartEditor {...props} />
-    case "group": return <GroupEditor {...props} />
     default: return <div className="p-4 text-sm text-muted-foreground">Unknown block type</div>
   }
 }
@@ -855,60 +855,6 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
   )
 }
 
-function GroupEditor({ block, onUpdate }: BlockEditorProps) {
-  const d = block.data as GroupBlockData
-  const childBlocks = d.blocks || []
-
-  const updateChild = useCallback((id: string, data: Partial<Block["data"]>) => {
-    const next = childBlocks.map((b) => b.id === id ? { ...b, data: { ...b.data, ...data } as Block["data"] } : b)
-    onUpdate(block.id, { blocks: next })
-  }, [childBlocks, block.id, onUpdate])
-
-  const addChild = useCallback((type: BlockType) => {
-    const id = crypto.randomUUID()
-    const next = [...childBlocks, { id, type, data: getDefaultData(type), name: getDefaultBlockName(type) }]
-    onUpdate(block.id, { blocks: next })
-  }, [childBlocks, block.id, onUpdate])
-
-  const removeChild = useCallback((id: string) => {
-    const next = childBlocks.filter((b) => b.id !== id)
-    onUpdate(block.id, { blocks: next })
-  }, [childBlocks, block.id, onUpdate])
-
-  return (
-    <FieldGroup>
-      {childBlocks.map((child) => {
-        const ChildIcon = icons[child.type]
-        return (
-          <Card key={child.id} size="sm">
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-xs font-medium flex items-center gap-1.5">
-                <ChildIcon className="size-3.5 text-muted-foreground" />
-                {labels[child.type]}
-              </CardTitle>
-              <Button variant="ghost" size="icon-xs" onClick={() => removeChild(child.id)}><X /></Button>
-            </CardHeader>
-            <div className="p-3 pt-0">
-              <BlockEditor block={child} onUpdate={updateChild} />
-            </div>
-          </Card>
-        )
-      })}
-      <div className="flex gap-2 flex-wrap">
-        {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "blockquote", "group"] as const).map((type) => {
-          const Icon = icons[type]
-          return (
-            <Button key={type} variant="outline" size="xs" onClick={() => addChild(type)}>
-              <Icon className="size-3.5" />
-              {labels[type]}
-            </Button>
-          )
-        })}
-      </div>
-    </FieldGroup>
-  )
-}
-
 function HrEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as HrBlockData
   return (
@@ -1006,6 +952,39 @@ function BlockquoteEditor({ block, onUpdate }: BlockEditorProps) {
         <FieldLabel>Citation (optional)</FieldLabel>
         <FieldContent>
           <Input value={d.citation || ""} onChange={(e) => onUpdate(block.id, { citation: e.target.value })} placeholder="— Author, Source" />
+        </FieldContent>
+      </Field>
+    </FieldGroup>
+  )
+}
+
+function DefinitionEditor({ block, onUpdate }: BlockEditorProps) {
+  const d = block.data as DefinitionBlockData
+  return (
+    <FieldGroup>
+      <Field>
+        <FieldLabel>Style</FieldLabel>
+        <FieldContent>
+          <VariantPicker
+            value={d.variant || "inline"}
+            onChange={(v) => onUpdate(block.id, { variant: v })}
+            options={[
+              { value: "inline", label: "Inline", preview: <div className="flex items-center justify-center h-full"><span className="text-xs font-bold text-muted-foreground">T:</span><span className="text-[10px] text-muted-foreground ml-1">definition</span></div> },
+              { value: "card", label: "Card", preview: <div className="flex flex-col items-center justify-center h-full gap-0.5"><div className="w-3/4 h-2 rounded bg-muted-foreground/30"></div><div className="w-full h-3 rounded border border-muted-foreground/20 bg-muted/10"></div></div> },
+            ]}
+          />
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Term</FieldLabel>
+        <FieldContent>
+          <Input value={d.term} onChange={(e) => onUpdate(block.id, { term: e.target.value })} placeholder="Term to define" />
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Definition</FieldLabel>
+        <FieldContent>
+          <Textarea value={d.definition} onChange={(e) => onUpdate(block.id, { definition: e.target.value })} placeholder="Definition in Markdown..." className="min-h-[80px]" />
         </FieldContent>
       </Field>
     </FieldGroup>

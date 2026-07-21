@@ -114,17 +114,6 @@ describe("renderTemplate", () => {
     expect(result).toContain("set page(")
   })
 
-  it("renders group block", () => {
-    const result = renderTemplate("T", [{ type: "group", data: { title: "G", blocks: [{ type: "section", data: { heading: "Nested", content: "Inside" } }] } }])
-    expect(result).toContain("= Nested")
-    expect(result).toContain("Inside")
-  })
-
-  it("renders empty group as empty", () => {
-    const result = renderTemplate("T", [{ type: "group", data: { title: "G", blocks: [] } }])
-    expect(result).toBeDefined()
-  })
-
   it("skips unknown block types", () => {
     const result = renderTemplate("T", [{ type: "unknown" as any, data: {} }])
     expect(result).toContain("#set page(")
