@@ -1,6 +1,7 @@
 import type { Block, BlockType } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 import { isTauri } from "@/lib/is-tauri"
+import { validateUnderleafFile } from "@/lib/validation"
 import {
   saveDraft as idbSaveDraft,
   loadDraft as idbLoadDraft,
@@ -11,6 +12,13 @@ import {
   type DraftMeta,
   type VersionSnapshot,
 } from "./draft-storage"
+
+export interface BlockData {
+  id: string
+  type: BlockType
+  name?: string
+  data: Record<string, unknown>
+}
 
 export interface DraftData {
   version: number
@@ -26,11 +34,12 @@ export interface DraftData {
   }
 }
 
-interface BlockData {
-  id: string
-  type: BlockType
-  name?: string
-  data: Record<string, unknown>
+export interface UnderleafImport {
+  title: string
+  pdfOptions: PdfOptions
+  blocks: Block[]
+  template?: string
+  agentSessionId?: string
 }
 
 interface UnderleafFile {
@@ -87,6 +96,108 @@ function base64ToBlob(base64: string, mime: string): Blob {
   return new Blob([bytes], { type: mime })
 }
 
+function deserializeBlocksFromData(blockData: BlockData[], images: Record<string, string>): Block[] {
+  return blockData.map((b) => {
+    if (b.type === "image") {
+      const b64 = images[b.id]
+      if (b64) {
+        const mime = (b.data as { type?: string }).type || "image/png"
+        const blob = base64ToBlob(b64, mime)
+        const fileName = (b.data as { name?: string }).name || `image.${mime.split("/")[1] || "png"}`
+        const file = new File([blob], fileName, { type: mime })
+        const preview = URL.createObjectURL(file)
+        return { id: b.id, type: b.type, name: b.name, data: { ...b.data, file, preview } } as unknown as Block
+      }
+      return { id: b.id, type: b.type, name: b.name, data: { ...b.data, file: null, preview: "" } } as unknown as Block
+    }
+    if (b.type === "group") {
+      return { id: b.id, type: b.type, name: b.name, data: b.data } as unknown as Block
+    }
+    return { id: b.id, type: b.type, name: b.name, data: b.data } as unknown as Block
+  })
+}
+
+export async function buildUnderleafDraftData(
+  blocks: Block[],
+  title: string,
+  pdfOptions: PdfOptions,
+  template?: string,
+): Promise<DraftData> {
+  const { blocks: serializedBlocks, images } = serializeBlocksForFile(blocks)
+
+  for (const b of blocks) {
+    if (b.type === "image") {
+      const imgData = b.data as { file: File | null }
+      if (imgData.file) {
+        const b64 = await fileToBase64(imgData.file)
+        images[b.id] = b64
+      }
+    }
+  }
+
+  return {
+    version: 1,
+    title,
+    blocks: serializedBlocks,
+    pdfOptions,
+    images,
+    metadata: {
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      template,
+    },
+  }
+}
+
+export async function exportToUnderleafBlob(
+  blocks: Block[],
+  title: string,
+  pdfOptions: PdfOptions,
+  template?: string,
+): Promise<Blob> {
+  const data = await buildUnderleafDraftData(blocks, title, pdfOptions, template)
+  return new Blob([JSON.stringify(data, null, 2)], { type: "application/json" })
+}
+
+export function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement("a")
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
+export function parseUnderleafFile(json: string): UnderleafImport | { error: string } {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(json)
+  } catch {
+    return { error: "Invalid JSON in .underleaf file" }
+  }
+
+  const validation = validateUnderleafFile(parsed)
+  if (!validation.valid) return { error: validation.error }
+
+  const data = validation.data
+  const blocks = deserializeBlocksFromData(data.blocks, data.images)
+
+  return {
+    title: data.title,
+    pdfOptions: data.pdfOptions,
+    blocks,
+    template: data.metadata.template,
+    agentSessionId: data.agentSessionId,
+  }
+}
+
+export async function importFromUnderleafFile(file: File): Promise<UnderleafImport | { error: string }> {
+  const text = await file.text()
+  return parseUnderleafFile(text)
+}
+
 async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke: tauriInvoke } = await import("@tauri-apps/api/core")
   return tauriInvoke(cmd, args)
@@ -100,31 +211,8 @@ export function isTauriEnv(): boolean {
 
 const desktopStorage = {
   async save(_id: string, title: string, pdfOptions: PdfOptions, blocks: Block[], _selectedId: string | null, template?: string, _agentSessionId?: string, _maxDrafts?: number): Promise<void> {
-    const { blocks: serializedBlocks, images } = serializeBlocksForFile(blocks)
-
-    for (const b of blocks) {
-      if (b.type === "image") {
-        const imgData = b.data as { file: File | null }
-        if (imgData.file) {
-          const b64 = await fileToBase64(imgData.file)
-          images[b.id] = b64
-        }
-      }
-    }
-
-    const data: DraftData = {
-      version: 1,
-      title,
-      blocks: serializedBlocks,
-      pdfOptions,
-      images,
-      agentSessionId: _agentSessionId,
-      metadata: {
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-        template,
-      },
-    }
+    const data = await buildUnderleafDraftData(blocks, title, pdfOptions, template)
+    if (_agentSessionId) data.agentSessionId = _agentSessionId
 
     const currentPath = currentFilePath
     if (currentPath) {
@@ -144,24 +232,7 @@ const desktopStorage = {
       const raw = await invoke<string>("read_underleaf_file", { path })
       const data: DraftData = JSON.parse(raw)
 
-      const blocks: Block[] = data.blocks.map((b) => {
-        if (b.type === "image") {
-          const b64 = data.images[b.id]
-          if (b64) {
-            const mime = (b.data as { type?: string }).type || "image/png"
-            const blob = base64ToBlob(b64, mime)
-            const fileName = (b.data as { name?: string }).name || `image.${mime.split("/")[1] || "png"}`
-            const file = new File([blob], fileName, { type: mime })
-            const preview = URL.createObjectURL(file)
-            return { id: b.id, type: b.type, name: b.name, data: { ...b.data, file, preview } } as unknown as Block
-          }
-          return { id: b.id, type: b.type, name: b.name, data: { ...b.data, file: null, preview: "" } } as unknown as Block
-        }
-        if (b.type === "group") {
-          return { id: b.id, type: b.type, name: b.name, data: b.data } as unknown as Block
-        }
-        return { id: b.id, type: b.type, name: b.name, data: b.data } as unknown as Block
-      })
+      const blocks = deserializeBlocksFromData(data.blocks, data.images)
 
       return {
         id: path,
