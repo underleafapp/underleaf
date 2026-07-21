@@ -1,4 +1,4 @@
-const AXIOM_INGEST_URL = "https://api.axiom.co/v1/datasets"
+const DEFAULT_AXIOM_API = "https://api.axiom.co"
 
 export interface AxiomEvent {
   _time: string
@@ -21,11 +21,13 @@ export interface AxiomEvent {
 export async function ingestToAxiom(
   dataset: string,
   token: string,
-  events: AxiomEvent[]
+  events: AxiomEvent[],
+  apiUrl?: string,
 ): Promise<boolean> {
   if (events.length === 0) return false
+  const baseUrl = apiUrl || DEFAULT_AXIOM_API
   try {
-    const response = await fetch(`${AXIOM_INGEST_URL}/${dataset}/ingest`, {
+    const response = await fetch(`${baseUrl}/v1/datasets/${dataset}/ingest`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
