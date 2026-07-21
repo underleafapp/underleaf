@@ -209,7 +209,7 @@ interface AgentChatProps {
   onStatusChange?: (status: "idle" | "thinking" | "waiting" | "compiling") => void
   onComplete?: (blocks: Block[], title: string, pdfOptions: PdfOptions) => Promise<{ success: boolean; error?: string }>
   onAgentAcceptChanges?: () => void
-  onAgentRejectChanges?: () => void
+  onAgentRejectChanges?: (blocks: Block[], title: string, pdfOptions: PdfOptions) => void
 }
 
 export function AgentChat({
@@ -931,11 +931,9 @@ Error: ${diagnosis.nonBlockError}`, true)
     onTitleChange(snap.title)
     onPdfOptionsChange(snap.pdfOptions)
     setPendingChanges([])
-    onAgentRejectChanges?.()
-    if (currentQuestion) {
-      sendMessage("SYSTEM: USER REJECTED CHANGES. The user did not accept the proposed changes and they have been reverted. Please try a different approach.", true)
-    }
-  }, [onBlocksChange, onTitleChange, onPdfOptionsChange, currentQuestion, sendMessage, onAgentRejectChanges])
+    onAgentRejectChanges?.(result, snap.title, snap.pdfOptions)
+    sendMessage("SYSTEM: USER REJECTED CHANGES. The user did not accept the proposed changes and they have been reverted. Please try a different approach.", true)
+  }, [onBlocksChange, onTitleChange, onPdfOptionsChange, sendMessage, onAgentRejectChanges])
 
   useEffect(() => {
     if (pendingChanges.length === 0) return

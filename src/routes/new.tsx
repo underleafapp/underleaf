@@ -610,10 +610,30 @@ function NewAssignment() {
     }
   }, [compilePdf, validateBlocksFn, pdfOptions, title, previewOpen, blocks])
 
-  const handleAgentRejectChanges = useCallback(() => {
+  const handleAgentRejectChanges = useCallback((revertedBlocks: Block[], revertedTitle: string, revertedPdfOptions: PdfOptions) => {
     pushUndo()
-    setTimeout(() => handleCompile(), 0)
-  }, [pushUndo, handleCompile])
+    compileAbortControllerRef.current?.abort()
+    const controller = new AbortController()
+    compileAbortControllerRef.current = controller
+    setError(null)
+    setCulprits(null)
+    compile.mutateAsync({ title: revertedTitle, blocks: revertedBlocks, pdfOptions: revertedPdfOptions, signal: controller.signal })
+      .then((result) => {
+        setCompileDiagnostics(result.diagnostics)
+        setCompileElapsedMs(result.elapsedMs)
+        const blob = new Blob([result.pdf], { type: "application/pdf" })
+        const url = URL.createObjectURL(blob)
+        setPdfUrl(url)
+        getStorage().saveVersionSnapshot(draftId, revertedTitle, revertedBlocks, selectedId, revertedPdfOptions)
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === "AbortError") return
+        if (err instanceof CompileError) {
+          setCompileDiagnostics((err as any).__diagnostics ?? [])
+          setCompileElapsedMs((err as any).__elapsedMs ?? 0)
+        }
+      })
+  }, [pushUndo, compile, draftId, selectedId])
 
   const handleFixWithAi = useCallback(async () => {
     if (!error || !culprits || culprits.length === 0) return
@@ -2201,7 +2221,7 @@ function NewAssignment() {
               variant="default"
               size="lg"
               className="justify-center gap-2"
-              onClick={() => window.location.href = "/new?upgrade=1"}
+              onClick={() => toast.info("Subscriptions are coming soon!")}
             >
               <Sparkles className="size-4" />
               Upgrade to Premium — ₹99/month
