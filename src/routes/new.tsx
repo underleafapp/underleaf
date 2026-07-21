@@ -136,7 +136,7 @@ function NewAssignment() {
   const { draft: requestedDraftId, upgrade } = Route.useSearch()
   const showUpgrade = upgrade === "1"
   const navigate = useNavigate()
-  const { user, loading: authLoading } = useAuth()
+  const { user } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
   const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
 
@@ -1160,7 +1160,7 @@ function NewAssignment() {
     }
   }, [])
 
-  if (!isLoaded || authLoading) {
+  if (!isLoaded) {
     return (
       <div className="flex h-dvh items-center justify-center">
         <p className="text-sm text-muted-foreground">Loading...</p>

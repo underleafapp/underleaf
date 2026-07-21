@@ -1,6 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react"
 import { getUserId } from "@/lib/utils"
-import { fetchUser as fetchCachedUser, clearUserCache } from "@/lib/auth-cache"
 
 interface User {
   id: string
@@ -45,14 +44,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const effectiveUserId = user ? user.id : getUserId()
   const anonymousId = getUserId()
 
+  const fetchUser = useCallback(async (): Promise<User | null> => {
+    try {
+      const res = await fetch("/api/auth/me", { credentials: "same-origin" })
+      const data = await res.json()
+      return data.user ?? null
+    } catch {
+      return null
+    }
+  }, [])
+
   const refreshUser = useCallback(async (): Promise<User | null> => {
     setLoading(true)
-    clearUserCache()
-    const u = await fetchCachedUser() as User | null
+    const u = await fetchUser()
     setUser(u)
     setLoading(false)
     return u
-  }, [])
+  }, [fetchUser])
 
   useEffect(() => {
     (async () => {
@@ -61,13 +69,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const sessionToken = params.get("session")
       if (sessionToken) {
         await claimSession(sessionToken)
-        clearUserCache()
+        // Clean up the URL without reload
         const url = new URL(window.location.href)
         url.searchParams.delete("session")
         window.history.replaceState({}, "", url.toString())
       }
 
-      const authedUser = await fetchCachedUser() as User | null
+      const authedUser = await fetchUser()
       setUser(authedUser)
 
       // Migrate anonymous sessions to authenticated user
@@ -81,7 +89,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     await fetch("/api/auth/signout", { method: "POST", credentials: "same-origin" })
-    clearUserCache()
     setUser(null)
   }, [])
 
