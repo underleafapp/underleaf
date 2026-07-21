@@ -406,6 +406,16 @@ export function AgentChat({
   const blocksSnapshotRef = useRef<{ blocks: Block[]; title: string; pdfOptions: PdfOptions }>({ blocks: [], title: "", pdfOptions: defaultPdfOptions })
   const [pendingChanges, setPendingChanges] = useState<ChangeRecord[]>([])
   const pendingChangesRef = useRef(pendingChanges)
+  const agentTouchedBlockIdsRef = useRef<Set<string>>(new Set())
+  const agentRemovedBlockIdsRef = useRef<Set<string>>(new Set())
+
+  function deepCloneBlock(b: Block): Block {
+    if (b.type === "group") {
+      const g = b.data as import("@/types/block").GroupBlockData
+      return { ...b, data: { ...g, blocks: g.blocks.map(deepCloneBlock) } }
+    }
+    return { ...b, data: { ...b.data } }
+  }
 
   useEffect(() => {
     pendingChangesRef.current = pendingChanges
@@ -455,6 +465,27 @@ export function AgentChat({
     return changes
   }
 
+  const applyAgentBlocks = useCallback((newBlocks: Block[]) => {
+    const newIds = new Set(newBlocks.map(b => b.id))
+    const prevBlocks = latestBlocksRef.current
+
+    for (const b of newBlocks) {
+      agentTouchedBlockIdsRef.current.add(b.id)
+    }
+
+    for (const b of prevBlocks) {
+      if (!newIds.has(b.id)) {
+        agentRemovedBlockIdsRef.current.add(b.id)
+      }
+    }
+
+    for (const id of newIds) {
+      agentRemovedBlockIdsRef.current.delete(id)
+    }
+
+    onBlocksChange(newBlocks)
+  }, [onBlocksChange])
+
   const sendMessage = useCallback(
     (text: string, isSystemSilent = false) => {
       if (!text.trim()) return
@@ -496,6 +527,8 @@ export function AgentChat({
         onAgentAcceptChanges?.()
       }
       setPendingChanges([])
+      agentTouchedBlockIdsRef.current.clear()
+      agentRemovedBlockIdsRef.current.clear()
       blocksSnapshotRef.current = { blocks: [...latestBlocksRef.current], title: latestTitleRef.current, pdfOptions: { ...latestPdfOptionsRef.current } }
 
       const controller = new AbortController()
@@ -609,7 +642,7 @@ export function AgentChat({
                 break
               }
               case "state_update":
-                if (data.blocks) onBlocksChange(data.blocks as Block[])
+                if (data.blocks) applyAgentBlocks(data.blocks as Block[])
                 if (data.title) onTitleChange(data.title as string)
                 if (data.pdfOptions) {
                   onPdfOptionsChange(data.pdfOptions as PdfOptions)
@@ -639,7 +672,7 @@ export function AgentChat({
                 const finalTitle = (data.title as string) || title
                 const finalPdfOptions = (data.pdfOptions as PdfOptions) || pdfOptions
 
-                if (data.blocks) onBlocksChange(finalBlocks)
+                if (data.blocks) applyAgentBlocks(finalBlocks)
                 if (data.title) onTitleChange(finalTitle)
                 if (data.pdfOptions) onPdfOptionsChange(finalPdfOptions)
 
@@ -704,7 +737,7 @@ Error: ${diagnosis.nonBlockError}`, true)
               }
               case "compile_request": {
                 setSessionId(data.sessionId as string)
-                if (data.blocks) onBlocksChange(data.blocks as Block[])
+                if (data.blocks) applyAgentBlocks(data.blocks as Block[])
                 if (data.title) onTitleChange(data.title as string)
                 if (data.pdfOptions) onPdfOptionsChange(data.pdfOptions as PdfOptions)
                 pendingCompileRef.current = true
@@ -873,7 +906,28 @@ Error: ${diagnosis.nonBlockError}`, true)
 
   const handleRejectChanges = useCallback(() => {
     const snap = blocksSnapshotRef.current
-    onBlocksChange(snap.blocks)
+    const touched = agentTouchedBlockIdsRef.current
+    const currentBlocks = latestBlocksRef.current
+    const snapMap = new Map(snap.blocks.map(b => [b.id, b]))
+    const currentMap = new Map(currentBlocks.map(b => [b.id, b]))
+
+    const result: Block[] = []
+
+    for (const [id, snapBlock] of snapMap) {
+      if (touched.has(id)) {
+        result.push(deepCloneBlock(snapBlock))
+      } else if (currentMap.has(id)) {
+        result.push(currentMap.get(id)!)
+      }
+    }
+
+    for (const [id, currentBlock] of currentMap) {
+      if (!snapMap.has(id) && !touched.has(id)) {
+        result.push(currentBlock)
+      }
+    }
+
+    onBlocksChange(result)
     onTitleChange(snap.title)
     onPdfOptionsChange(snap.pdfOptions)
     setPendingChanges([])
