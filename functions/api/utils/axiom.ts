@@ -27,7 +27,7 @@ export async function ingestToAxiom(
   if (events.length === 0) return false
   const baseUrl = apiUrl || DEFAULT_AXIOM_API
   try {
-    const response = await fetch(`${baseUrl}/v1/datasets/${dataset}/ingest`, {
+    const response = await fetch(`${baseUrl}/v1/ingest/${dataset}`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
