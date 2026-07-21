@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react"
-import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, Key, Minimize2, Play } from "lucide-react"
+import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, Key, Minimize2, Play, Square } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { Block } from "@/types/block"
@@ -421,6 +421,24 @@ export function AgentChat({
   useEffect(() => {
     pendingChangesRef.current = pendingChanges
   }, [pendingChanges])
+
+  const handleAbort = useCallback(() => {
+    if (abortRef.current) {
+      abortRef.current.abort()
+      abortRef.current = null
+    }
+    setStatus("idle")
+    setCurrentQuestion(null)
+    pendingCompileRef.current = false
+    setEntries((prev) => {
+      const updated = [...prev]
+      const last = updated[updated.length - 1]
+      if (last?.type === "message" && last.isStreaming) {
+        updated[updated.length - 1] = { ...last, isStreaming: false }
+      }
+      return updated
+    })
+  }, [])
 
   const newChat = useCallback(() => {
     if (abortRef.current) {
@@ -1074,11 +1092,25 @@ Error: ${diagnosis.nonBlockError}`, true)
             onAnswer={sendMessage}
           />
         </div>
+      ) : status === "thinking" || status === "compiling" ? (
+        <div className="p-3 border-t shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)]">
+          <div className="flex items-center justify-center gap-2">
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={handleAbort}
+              className="gap-1.5"
+            >
+              <Square className="size-3.5 fill-current" />
+              <span>{status === "compiling" ? "Stop compilation" : "Stop generation"}</span>
+            </Button>
+          </div>
+        </div>
       ) : (
         <div>
           <ChatInput
             onSend={sendMessage}
-            disabled={status !== "idle"}
+            disabled={false}
             placeholder="Paste assignment or ask for edits..."
           />
         </div>
