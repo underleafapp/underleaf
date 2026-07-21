@@ -112,14 +112,14 @@ export const GroupBlockSchema: z.ZodType<any> = z.lazy(() =>
   z.object({
     title: z.string(),
     blocks: z.array(BlockSchema),
-  })
+  }).passthrough()
 )
 
 export const StoredGroupBlockSchema: z.ZodType<any> = z.lazy(() =>
   z.object({
     title: z.string(),
     blocks: z.array(StoredBlockSchema),
-  })
+  }).passthrough()
 )
 
 export const StoredBlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
@@ -185,10 +185,18 @@ export const PdfOptionsSchema = z.object({
   accentColor: hexColor.default(""),
   margin: z.enum(["compact", "normal", "wide"]).optional(),
   paperSize: z.enum(["a4", "us-letter"]).optional(),
-})
+}).passthrough()
+
+// ── .underleaf file format versioning ─────────────────────────
+
+export const UNDERLEAF_FORMAT = "underleaf" as const
+export const CURRENT_FORMAT_VERSION = 1
+export const MIN_SUPPORTED_VERSION = 1
+export const MAX_SUPPORTED_VERSION = 1
 
 export const UnderleafFileSchema = z.object({
-  version: z.literal(1),
+  format: z.literal(UNDERLEAF_FORMAT).optional(),
+  version: z.number().int().positive(),
   title: z.string(),
   blocks: z.array(StoredBlockSchema),
   pdfOptions: PdfOptionsSchema,
@@ -198,16 +206,45 @@ export const UnderleafFileSchema = z.object({
     createdAt: z.number(),
     updatedAt: z.number(),
     template: z.string().optional(),
-  }),
-})
+  }).passthrough(),
+}).passthrough()
 
 export type UnderleafFileData = z.infer<typeof UnderleafFileSchema>
 
-export function validateUnderleafFile(data: unknown): { valid: true; data: UnderleafFileData } | { valid: false; error: string } {
-  const result = UnderleafFileSchema.safeParse(data)
+function migrateUnderleafFile(data: Record<string, unknown>): Record<string, unknown> {
+  const version = (data.version as number) ?? 1
+
+  if (version < MIN_SUPPORTED_VERSION || version > MAX_SUPPORTED_VERSION) {
+    throw new Error(`Unsupported .underleaf version ${version}. Supported: ${MIN_SUPPORTED_VERSION}–${MAX_SUPPORTED_VERSION}`)
+  }
+
+  if (version === CURRENT_FORMAT_VERSION) return data
+
+  let migrated = { ...data }
+
+  // Future migrations:
+  // if (version === 1) migrated = migrateV1ToV2(migrated)
+
+  return migrated
+}
+
+export function validateUnderleafFile(raw: unknown): { valid: true; data: UnderleafFileData } | { valid: false; error: string } {
+  if (typeof raw !== "object" || raw === null) {
+    return { valid: false, error: "File must be a JSON object" }
+  }
+
+  let migrated: Record<string, unknown>
+  try {
+    migrated = migrateUnderleafFile(raw as Record<string, unknown>)
+  } catch (e) {
+    return { valid: false, error: (e as Error).message }
+  }
+
+  const result = UnderleafFileSchema.safeParse(migrated)
   if (result.success) return { valid: true, data: result.data }
+
   const firstIssue = result.error.issues[0]
-  return { valid: false, error: firstIssue ? `${firstIssue.path.join(".")}: ${firstIssue.message}` : "Invalid file format" }
+  return { valid: false, error: firstIssue ? `${firstIssue.path.join(".")}: ${firstIssue.message}` : "Invalid .underleaf file" }
 }
 
 type ValidationResult = {
