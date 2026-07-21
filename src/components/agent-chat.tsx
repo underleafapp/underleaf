@@ -559,6 +559,7 @@ export function AgentChat({
     }
 
     onBlocksChange(mergedBlocks)
+    latestBlocksRef.current = mergedBlocks
   }, [onBlocksChange])
 
   const sendMessage = useCallback(
@@ -757,7 +758,11 @@ export function AgentChat({
                 const finalTitle = (data.title as string) || title
                 const finalPdfOptions = (data.pdfOptions as PdfOptions) || pdfOptions
 
-                if (data.blocks) applyAgentBlocks(finalBlocks)
+                let mergedFinalBlocks = finalBlocks
+                if (data.blocks) {
+                  applyAgentBlocks(finalBlocks)
+                  mergedFinalBlocks = latestBlocksRef.current
+                }
                 if (data.title) onTitleChange(finalTitle)
                 if (data.pdfOptions) onPdfOptionsChange(finalPdfOptions)
 
@@ -769,12 +774,12 @@ export function AgentChat({
                     toolName: "compileDocument" as ToolCallName,
                     toolLabel: "Compiled document",
                   }])
-                  const res = await onComplete(finalBlocks, finalTitle, finalPdfOptions)
+                  const res = await onComplete(mergedFinalBlocks, finalTitle, finalPdfOptions)
                   if (!res.success) {
                     setStatus("thinking")
                     const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
                     const diagnosis = await diagnoseCompilationErrors(
-                      finalBlocks, finalTitle, finalPdfOptions,
+                      mergedFinalBlocks, finalTitle, finalPdfOptions,
                     )
                     if (diagnosis.nonBlockError) {
                       sendMessage(`SYSTEM COMPILATION ERROR: The document still fails to compile even with all blocks disabled. This may be a template or PDF options problem.
