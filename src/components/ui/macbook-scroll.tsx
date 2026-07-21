@@ -90,7 +90,7 @@ export const MacbookScroll = ({
 
       {/* Laptop Graphics Wrapper */}
       <div
-        className="flex flex-col items-center justify-start origin-top transition-all duration-200 w-[32rem] [perspective:1000px] [transform-style:preserve-3d] scale-[0.55] sm:scale-75 md:scale-100 h-[34rem] mb-[-15.3rem] sm:mb-[-8.5rem] md:mb-0"
+        className="flex flex-col items-center justify-start origin-top transition-all duration-200 w-[32rem] [perspective:1000px] scale-[0.55] sm:scale-75 md:scale-100 h-[34rem] mb-[-15.3rem] sm:mb-[-8.5rem] md:mb-0"
       >
         {/* Lid */}
         <Lid
@@ -101,7 +101,7 @@ export const MacbookScroll = ({
           translate={translate}
         />
         {/* Base area */}
-        <div className="relative -z-10 h-[22rem] w-[32rem] overflow-hidden rounded-2xl bg-gray-200 dark:bg-[#272729] [transform-style:preserve-3d]">
+        <div className="relative -z-10 h-[22rem] w-[32rem] overflow-hidden rounded-2xl bg-gray-200 dark:bg-[#272729]">
           {/* above keyboard bar */}
           <div className="relative h-10 w-full">
             <div className="absolute inset-x-0 mx-auto h-4 w-[80%] bg-[#050505]" />
@@ -143,7 +143,7 @@ export const Lid = ({
   src?: string
 }) => {
   return (
-    <div className="relative [perspective:800px] [transform-style:preserve-3d]">
+    <div className="relative [perspective:800px]">
       <div
         style={{
           transform: "perspective(800px) rotateX(-25deg) translateZ(0px)",
