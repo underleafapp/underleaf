@@ -50,7 +50,7 @@ export function ChatQuestion({ question, options, allowCustom = true, onAnswer }
                   onClick={() => handleOptionSubmit(option)}
                   disabled={selectedOption !== null}
                   className={cn(
-                    "justify-start text-left text-sm h-auto min-h-[36px] px-3 py-2",
+                    "justify-start text-left text-sm h-auto min-h-[36px] px-3 py-2 whitespace-normal break-words",
                     selectedOption && selectedOption !== option && "opacity-30"
                   )}
                 >
@@ -62,7 +62,7 @@ export function ChatQuestion({ question, options, allowCustom = true, onAnswer }
                   variant="ghost"
                   size="sm"
                   onClick={() => setShowCustom(true)}
-                  className="justify-start text-left text-sm text-muted-foreground h-auto min-h-[36px] px-3 py-2"
+                  className="justify-start text-left text-sm text-muted-foreground h-auto min-h-[36px] px-3 py-2 whitespace-normal"
                 >
                   Other...
                 </Button>
