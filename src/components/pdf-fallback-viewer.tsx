@@ -12,9 +12,10 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
 interface PdfFallbackViewerProps {
   pdfUrl: string
   onError?: () => void
+  scale?: number
 }
 
-export function PdfFallbackViewer({ pdfUrl, onError }: PdfFallbackViewerProps) {
+export function PdfFallbackViewer({ pdfUrl, onError, scale = 1 }: PdfFallbackViewerProps) {
   const [numPages, setNumPages] = useState<number>()
   const [containerWidth, setContainerWidth] = useState<number>()
   const [loadFailed, setLoadFailed] = useState(false)
@@ -112,7 +113,7 @@ export function PdfFallbackViewer({ pdfUrl, onError }: PdfFallbackViewerProps) {
             <div key={`page_${index + 1}`} className="shadow-md bg-white rounded-lg overflow-hidden">
               <Page
                 pageNumber={index + 1}
-                width={containerWidth ? containerWidth - 32 : undefined}
+                width={containerWidth ? (containerWidth - 32) * scale : undefined}
               />
             </div>
           ))}
