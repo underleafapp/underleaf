@@ -12,7 +12,6 @@ import {
   PageBreakBlockSchema,
   MathBlockSchema,
   BarChartBlockSchema,
-  GroupBlockSchema,
   BlockSchema,
   BlockTypeEnum,
   PdfOptionsSchema,
@@ -21,15 +20,12 @@ import {
   validateImageFile,
   validateChartData,
   validateUnderleafFile,
-  UnderleafFileSchema,
   StoredBlockSchema,
-  MIN_SUPPORTED_VERSION,
-  MAX_SUPPORTED_VERSION,
 } from "./validation"
 
 describe("BlockTypeEnum", () => {
   it("accepts all valid block types", () => {
-    const types = ["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "group"]
+    const types = ["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "definition"]
     for (const t of types) {
       expect(BlockTypeEnum.parse(t)).toBe(t)
     }
@@ -175,17 +171,6 @@ describe("BarChartBlockSchema", () => {
   })
 })
 
-describe("GroupBlockSchema", () => {
-  it("accepts group with empty blocks", () => {
-    expect(GroupBlockSchema.parse({ title: "G", blocks: [] })).toBeDefined()
-  })
-
-  it("accepts group with nested blocks", () => {
-    const data = { title: "G", blocks: [{ id: "1", type: "section", data: { heading: "H", content: "C" } }] }
-    expect(GroupBlockSchema.parse(data)).toBeDefined()
-  })
-})
-
 describe("BlockSchema", () => {
   it("accepts all block types via discriminated union", () => {
     expect(BlockSchema.parse({ id: "1", type: "cover", data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } })).toBeDefined()
@@ -200,7 +185,7 @@ describe("BlockSchema", () => {
     expect(BlockSchema.parse({ id: "10", type: "pagebreak", data: {} })).toBeDefined()
     expect(BlockSchema.parse({ id: "11", type: "math", data: { equation: "", isBlock: false, caption: "" } })).toBeDefined()
     expect(BlockSchema.parse({ id: "12", type: "barchart", data: { title: "", labels: [], datasets: [], caption: "" } })).toBeDefined()
-    expect(BlockSchema.parse({ id: "13", type: "group", data: { title: "", blocks: [] } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "13", type: "definition", data: { term: "", definition: "", variant: "inline" } })).toBeDefined()
   })
 
   it("rejects unknown block type", () => {

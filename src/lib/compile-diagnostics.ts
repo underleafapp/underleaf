@@ -18,49 +18,17 @@ export interface DiagnosisResult {
 }
 
 function flattenBlockIds(blocks: Block[]): string[] {
-  const ids: string[] = []
-  for (const b of blocks) {
-    ids.push(b.id)
-    if (b.type === "group") {
-      const g = b.data as any
-      if (g.blocks) {
-        ids.push(...flattenBlockIds(g.blocks))
-      }
-    }
-  }
-  return ids
+  return blocks.map(b => b.id)
 }
 
 function findBlockInfo(blocks: Block[], id: string): { type: string; name?: string } | undefined {
-  for (const b of blocks) {
-    if (b.id === id) return { type: b.type, name: b.name }
-    if (b.type === "group") {
-      const g = b.data as any
-      if (g.blocks) {
-        const found = findBlockInfo(g.blocks, id)
-        if (found) return found
-      }
-    }
-  }
-  return undefined
+  const b = blocks.find(b => b.id === id)
+  if (!b) return undefined
+  return { type: b.type, name: b.name }
 }
 
 function disableBlocks(blocks: Block[], disabledIds: Set<string>): Block[] {
-  return blocks.map((b) => {
-    const disabled = disabledIds.has(b.id)
-    if (b.type === "group") {
-      const g = b.data as any
-      return {
-        ...b,
-        disabled,
-        data: {
-          ...g,
-          blocks: g.blocks ? disableBlocks(g.blocks, disabledIds) : [],
-        },
-      }
-    }
-    return { ...b, disabled }
-  })
+  return blocks.map((b) => ({ ...b, disabled: disabledIds.has(b.id) }))
 }
 
 async function tryCompile(

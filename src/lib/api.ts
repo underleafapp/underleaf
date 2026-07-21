@@ -48,14 +48,6 @@ export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfO
 
   let imgCounter = 1
   function process(b: Block): { id: string; type: string; data: Record<string, unknown> } {
-    if (b.type === "group") {
-      const g = b.data as any
-      return {
-        id: b.id,
-        type: b.type,
-        data: { ...sanitizeData(b), blocks: (g.blocks || []).filter((cb: any) => !cb.disabled).map(process) }
-      }
-    }
     if (b.type === "image") {
       const imgData = b.data as any
       if (imgData.file) {
@@ -102,14 +94,6 @@ export async function submitCompile(
     if (b.type === "barchart") {
       return { id: b.id, type: b.type, data: sanitizeData(b) }
     }
-    if (b.type === "group") {
-      const g = b.data as any
-      return {
-        id: b.id,
-        type: b.type,
-        data: { ...sanitizeData(b), blocks: await Promise.all((g.blocks || []).filter((cb: any) => !cb.disabled).map(process)) }
-      }
-    }
     return { id: b.id, type: b.type, data: sanitizeData(b) }
   }
 
@@ -135,14 +119,6 @@ export async function submitDocxExport(
         return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: imgData.file.name.split(".").pop() || "png" } }
       }
       return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
-    }
-    if (b.type === "group") {
-      const g = b.data as any
-      return {
-        id: b.id,
-        type: b.type,
-        data: { ...sanitizeData(b), blocks: await Promise.all((g.blocks || []).filter((cb: any) => !cb.disabled).map(sanitize)) },
-      }
     }
     return { id: b.id, type: b.type, data: sanitizeData(b) }
   }

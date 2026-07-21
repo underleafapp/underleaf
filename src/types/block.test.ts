@@ -15,7 +15,7 @@ describe("getDefaultBlockName", () => {
     ["pagebreak", "Page Break"],
     ["math", "Math Equation"],
     ["barchart", "Bar Chart"],
-    ["group", "Group"],
+    ["definition", "Definition"],
   ]
 
   for (const [type, expected] of cases) {
