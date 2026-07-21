@@ -67,9 +67,47 @@ export function ChatInput({
         e.preventDefault()
         handleSubmit()
       }}
-      className="flex p-3 border-t shrink-0 relative items-end max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)]"
+      className="flex p-3 border-t shrink-0 items-end gap-2 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)]"
     >
-      <div className="relative w-full">
+      {isSupported && (
+        <div className="shrink-0 pb-1">
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  onClick={toggleRecording}
+                  disabled={disabled && !isRecording}
+                  className={cn(
+                    "flex items-center justify-center size-9 rounded-md transition-colors",
+                    isRecording
+                      ? "text-red-500 hover:text-red-600 bg-red-500/10"
+                      : "text-muted-foreground hover:text-foreground hover:bg-muted",
+                    speechError === "not-allowed" && "text-destructive"
+                  )}
+                >
+                  {isRecording ? (
+                    <Square className="size-4 fill-current" />
+                  ) : (
+                    <Mic className="size-4" />
+                  )}
+                </button>
+              }
+            />
+            <TooltipContent side="top">
+              {speechError === "not-allowed"
+                ? "Microphone access denied"
+                : isRecording
+                  ? "Stop recording"
+                  : "Voice dictation"}
+            </TooltipContent>
+          </Tooltip>
+        </div>
+      )}
+      <div className="relative flex-1 min-w-0">
+        {isRecording && (
+          <span className="absolute left-3 top-3 size-1.5 rounded-full bg-red-500 animate-pulse z-10" />
+        )}
         <Textarea
           ref={textareaRef}
           value={input}
@@ -88,61 +126,16 @@ export function ChatInput({
           disabled={disabled}
           rows={3}
           className={cn(
-            "min-h-[80px] max-h-[300px] resize-none pr-10 pb-8",
+            "min-h-[80px] max-h-[300px] resize-none pr-12 pb-10",
             isNearLimit && "border-amber-500/50",
             isRecording && "border-red-500/50"
           )}
         />
         {isNearLimit && (
-          <span className="absolute right-10 bottom-2 text-[10px] text-amber-500 pointer-events-none">
+          <span className="absolute right-10 bottom-1 text-[10px] text-amber-500 pointer-events-none leading-none">
             {charsRemaining}
           </span>
         )}
-        <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
-          {isRecording && (
-            <span className="size-1.5 rounded-full bg-red-500 animate-pulse shrink-0" />
-          )}
-          {isSupported && (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <button
-                    type="button"
-                    onClick={toggleRecording}
-                    disabled={disabled && !isRecording}
-                    className={cn(
-                      "p-1 rounded-md transition-colors",
-                      isRecording
-                        ? "text-red-500 hover:text-red-600 bg-red-500/10"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted",
-                      speechError === "not-allowed" && "text-destructive"
-                    )}
-                    title={
-                      speechError === "not-allowed"
-                        ? "Microphone access denied"
-                        : isRecording
-                          ? "Stop recording"
-                          : "Voice dictation"
-                    }
-                  >
-                    {isRecording ? (
-                      <Square className="size-3.5 fill-current" />
-                    ) : (
-                      <Mic className="size-3.5" />
-                    )}
-                  </button>
-                }
-              />
-              <TooltipContent side="top">
-                {speechError === "not-allowed"
-                  ? "Microphone access denied"
-                  : isRecording
-                    ? "Stop recording"
-                    : "Voice dictation"}
-              </TooltipContent>
-            </Tooltip>
-          )}
-        </div>
         <Button
           type="submit"
           size="sm"
