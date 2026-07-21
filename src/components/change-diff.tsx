@@ -32,7 +32,7 @@ export function ChangeDiff({ change }: { change: ChangeRecord }) {
 
   if (change.operation === "added") {
     return (
-      <div className="flex items-start gap-2 text-sm py-1.5 px-2 rounded-md bg-green-500/10 border-l-2 border-green-500">
+      <div className="flex items-start gap-2 text-sm py-1.5 px-2 rounded-md bg-green-500/10">
         <Plus className="size-4 shrink-0 mt-0.5 text-green-600" />
         <div className="min-w-0">
           <span className="font-medium text-green-700">{change.blockType}</span>
@@ -45,7 +45,7 @@ export function ChangeDiff({ change }: { change: ChangeRecord }) {
 
   if (change.operation === "removed") {
     return (
-      <div className="flex items-start gap-2 text-sm py-1.5 px-2 rounded-md bg-red-500/10 border-l-2 border-red-500">
+      <div className="flex items-start gap-2 text-sm py-1.5 px-2 rounded-md bg-red-500/10">
         <Minus className="size-4 shrink-0 mt-0.5 text-red-600" />
         <div className="min-w-0">
           <span className="font-medium text-red-700">{change.blockType}</span>
@@ -57,7 +57,7 @@ export function ChangeDiff({ change }: { change: ChangeRecord }) {
   }
 
   return (
-    <div className="flex flex-col gap-1 text-sm py-1.5 px-2 rounded-md bg-amber-500/10 border-l-2 border-amber-500">
+    <div className="flex flex-col gap-1 text-sm py-1.5 px-2 rounded-md bg-amber-500/10">
       <div className="flex items-start gap-2">
         <Minus className="size-4 shrink-0 mt-0.5 text-red-600" />
         <div className="min-w-0">
