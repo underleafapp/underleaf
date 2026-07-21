@@ -70,9 +70,14 @@ const COMPILE_TIMEOUT = 30_000
 
 export async function compileToPdf(
   typstSource: string,
-  images?: Array<{ id: string; file: File }>
+  images?: Array<{ id: string; file: File }>,
+  signal?: AbortSignal
 ): Promise<Uint8Array> {
   await init()
+  if (signal?.aborted) {
+    throw new DOMException("Compilation aborted", "AbortError")
+  }
+
   const compiler = await $typst.getCompiler()
   await compiler.reset()
 
@@ -91,6 +96,12 @@ export async function compileToPdf(
     setTimeout(() => reject(new CompileError("Compilation timed out after 30 seconds")), COMPILE_TIMEOUT)
   })
 
+  const abortPromise = new Promise<never>((_, reject) => {
+    signal?.addEventListener("abort", () => {
+      reject(new DOMException("Compilation aborted", "AbortError"))
+    })
+  })
+
   try {
     const result = await Promise.race([
       compiler.compile({
@@ -99,6 +110,7 @@ export async function compileToPdf(
         diagnostics: "full",
       }),
       timeoutPromise,
+      abortPromise,
     ]) as any
 
     const diagnostics = result?.diagnostics as Array<{ severity: string; message: string; range?: string; package?: string }> | undefined
@@ -118,6 +130,9 @@ export async function compileToPdf(
     }
     return result.result as Uint8Array
   } catch (e: any) {
+    if (e instanceof DOMException && e.name === "AbortError") {
+      throw e
+    }
     console.error("[compileToPdf] error:", e)
     if (e instanceof CompileError) throw e
     if (e?.message) throw new CompileError(e.message, e.stack)
