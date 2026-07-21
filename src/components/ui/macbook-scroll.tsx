@@ -96,10 +96,9 @@ export const MacbookScroll = ({
       {/* Laptop Graphics Wrapper */}
       <div
         className={cn(
-          "flex flex-col items-center justify-start origin-top transition-all duration-200 w-full",
-          ios
-            ? "scale-100 h-auto"
-            : "scale-[0.55] sm:scale-75 md:scale-100 [perspective:1000px] h-[19rem] sm:h-[26rem] md:h-[34rem]"
+          "flex flex-col items-center justify-start origin-top transition-all duration-200 w-[32rem]",
+          "scale-[0.55] sm:scale-75 md:scale-100 h-[34rem] mb-[-15.3rem] sm:mb-[-8.5rem] md:mb-0",
+          !ios && "[perspective:1000px]"
         )}
       >
         {/* Lid */}
