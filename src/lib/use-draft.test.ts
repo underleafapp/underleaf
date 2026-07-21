@@ -33,7 +33,7 @@ describe("useDraft", () => {
       expect(result.current.isLoaded).toBe(true)
     })
 
-    expect(result.current.title).toBe("Untitled Assignment")
+    expect(result.current.title).toBe("Untitled Document")
     expect(result.current.template).toBe("blank")
     expect(result.current.blocks).toEqual([])
     expect(result.current.selectedId).toBeNull()
@@ -87,7 +87,7 @@ describe("useDraft", () => {
       expect(result.current.isLoaded).toBe(true)
     })
 
-    expect(result.current.title).toBe("Untitled Assignment")
+    expect(result.current.title).toBe("Untitled Document")
     expect(result.current.blocks).toEqual([])
   })
 
@@ -141,7 +141,7 @@ describe("useDraft", () => {
       result.current.undo()
     })
 
-    expect(result.current.title).toBe("Untitled Assignment")
+    expect(result.current.title).toBe("Untitled Document")
 
     act(() => {
       result.current.redo()
@@ -191,15 +191,15 @@ describe("useDraft", () => {
       await result.current.createNewDraft()
     })
 
-    expect(result.current.title).toBe("Assignment 1")
+    expect(result.current.title).toBe("Document 1")
     expect(result.current.template).toBe("blank")
     expect(mockStorage.save).toHaveBeenCalled()
   })
 
   it("creates a new draft with incremented number", async () => {
     mockStorage.list.mockResolvedValue([
-      { id: "1", title: "Assignment 1", updatedAt: 100, blockCount: 0 },
-      { id: "2", title: "Assignment 5", updatedAt: 200, blockCount: 0 },
+      { id: "1", title: "Document 1", updatedAt: 100, blockCount: 0 },
+      { id: "2", title: "Document 5", updatedAt: 200, blockCount: 0 },
     ])
 
     const { result } = renderHook(() => useDraft())
@@ -212,7 +212,7 @@ describe("useDraft", () => {
       await result.current.createNewDraft()
     })
 
-    expect(result.current.title).toBe("Assignment 6")
+    expect(result.current.title).toBe("Document 6")
   })
 
   it("deletes a draft and switches to another", async () => {

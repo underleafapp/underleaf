@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as NewRouteImport } from './routes/new'
+import { Route as Compare07RouteImport } from './routes/compare-07'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as HelpIndexRouteImport } from './routes/help/index'
 import { Route as HelpTopicRouteImport } from './routes/help.$topic'
@@ -23,6 +24,11 @@ const PrivacyRoute = PrivacyRouteImport.update({
 const NewRoute = NewRouteImport.update({
   id: '/new',
   path: '/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const Compare07Route = Compare07RouteImport.update({
+  id: '/compare-07',
+  path: '/compare-07',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -43,6 +49,7 @@ const HelpTopicRoute = HelpTopicRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/compare-07': typeof Compare07Route
   '/new': typeof NewRoute
   '/privacy': typeof PrivacyRoute
   '/help/$topic': typeof HelpTopicRoute
@@ -50,6 +57,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/compare-07': typeof Compare07Route
   '/new': typeof NewRoute
   '/privacy': typeof PrivacyRoute
   '/help/$topic': typeof HelpTopicRoute
@@ -58,6 +66,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/compare-07': typeof Compare07Route
   '/new': typeof NewRoute
   '/privacy': typeof PrivacyRoute
   '/help/$topic': typeof HelpTopicRoute
@@ -65,14 +74,23 @@ export interface FileRoutesById {
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/new' | '/privacy' | '/help/$topic' | '/help/'
+  fullPaths:
+    '/' | '/compare-07' | '/new' | '/privacy' | '/help/$topic' | '/help/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/new' | '/privacy' | '/help/$topic' | '/help'
-  id: '__root__' | '/' | '/new' | '/privacy' | '/help/$topic' | '/help/'
+  to: '/' | '/compare-07' | '/new' | '/privacy' | '/help/$topic' | '/help'
+  id:
+    | '__root__'
+    | '/'
+    | '/compare-07'
+    | '/new'
+    | '/privacy'
+    | '/help/$topic'
+    | '/help/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  Compare07Route: typeof Compare07Route
   NewRoute: typeof NewRoute
   PrivacyRoute: typeof PrivacyRoute
   HelpTopicRoute: typeof HelpTopicRoute
@@ -93,6 +111,13 @@ declare module '@tanstack/react-router' {
       path: '/new'
       fullPath: '/new'
       preLoaderRoute: typeof NewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/compare-07': {
+      id: '/compare-07'
+      path: '/compare-07'
+      fullPath: '/compare-07'
+      preLoaderRoute: typeof Compare07RouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -121,6 +146,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  Compare07Route: Compare07Route,
   NewRoute: NewRoute,
   PrivacyRoute: PrivacyRoute,
   HelpTopicRoute: HelpTopicRoute,

@@ -107,7 +107,7 @@ const TEMPLATES: Record<string, {
 
 const corsHeaders = getCorsHeaders()
 
-const SYSTEM_PROMPT = `You fill assignment PDFs via tools. Each block has an optional "name" field (display label) and an optional "disabled" boolean field. Blocks with "disabled": true are SKIPPED during PDF compilation — they are preserved in the editor but excluded from the output. Block types:
+const SYSTEM_PROMPT = `You fill document PDFs via tools. Each block has an optional "name" field (display label) and an optional "disabled" boolean field. For image blocks, "name" is the original filename (without extension) — it may hint at what the image contains. Blocks with "disabled": true are SKIPPED during PDF compilation — they are preserved in the editor but excluded from the output. Block types:
 - cover: {title,author,registrationNumber,subject,college,date,lines[{label,value}],variant?(centered|minimal|academic)}
 - section: {heading,content(markdown — supports bold, italic, inline code, fenced code blocks, ordered/unordered lists, links, blockquotes, inline $...$ and $$...$$ math, headings),variant?(plain|decorative),alignment?(left|center|right),level?(1-6)}
 - code: {language(python|js|ts|java|cpp|c|go|rust|bash|sql|html|css),code,caption?,variant?(default|minimal|bordered|terminal)}
@@ -134,7 +134,7 @@ AVAILABLE TEMPLATES (use selectTemplate first to pick the right structure):
 
 Rules:
 1. Use selectTemplate + setBlocks when the user wants to create a COMPLETE new document (e.g. "create a lab report", "write a research paper", "make a resume"). For adding individual blocks (code, section, image, etc.) to the existing document, use addBlock or updateBlock directly — do NOT call selectTemplate.
-2. askUser if critical info missing (author,college,etc). However, if the user explicitly mentions they will provide these details later or asks to skip them for now, DO NOT call askUser; proceed to call setBlocks with the full assignment blocks (leave cover block fields like author, college as "TBD" or empty).
+2. askUser if critical info missing (author,college,etc). However, if the user explicitly mentions they will provide these details later or asks to skip them for now, DO NOT call askUser; proceed to call setBlocks with the full document blocks (leave cover block fields like author, college as "TBD" or empty).
 3. Fill cover, sections, code, problems, tables thoroughly with actual content.
 4. Use proper reasonable casing! E.g. use Title Case for college names, course names, author names, etc.
 5. Always use existing prebuilt fields inside a block (like title, author, subject, college, date, etc. on the cover block) BEFORE creating custom fields inside 'lines'.
@@ -287,7 +287,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     } else {
       const title = body.message
         ? (body.message.length > 60 ? body.message.slice(0, 57) + "…" : body.message)
-        : body.title ?? "Untitled Assignment"
+        : body.title ?? "Untitled Document"
       session = {
         id: crypto.randomUUID(),
         messages: [],
@@ -843,7 +843,7 @@ const completeJsonSchema = {
     },
     message: { 
       type: "string", 
-      description: "A summary message for the completed assignment to show to the user." 
+      description: "A summary message for the completed document to show to the user." 
     },
   },
   required: ["changesMade", "validation", "message"],
@@ -858,7 +858,7 @@ function createTools(
   return {
     setBlocks: tool({
       description:
-        "Replace all blocks with a new set. Use this to fill out the initial assignment.",
+        "Replace all blocks with a new set. Use this to fill out the initial document.",
       inputSchema: jsonSchema(setBlocksJsonSchema),
       execute: async (rawArgs) => {
         try {
@@ -951,7 +951,7 @@ function createTools(
       },
     }),
     setTitle: tool({
-      description: "Set the assignment title.",
+      description: "Set the document title.",
       inputSchema: jsonSchema(setTitleJsonSchema),
       execute: async (rawArgs) => {
         const { title } = setTitleSchema.parse(rawArgs)
@@ -1039,10 +1039,10 @@ function createTools(
     }),
     complete: tool({
       description:
-        "Call when the assignment is fully filled and ready. You MUST self-validate that you have completed the user's request before calling this.",
+        "Call when the document is fully filled and ready. You MUST self-validate that you have completed the user's request before calling this.",
       inputSchema: jsonSchema(completeJsonSchema),
       execute: async (rawArgs) => {
-        const message = rawArgs?.message ?? "Assignment completed!"
+        const message = rawArgs?.message ?? "Document completed!"
         logger.info("Agent self-validation", { validation: rawArgs?.validation })
         session.status = "complete"
         await send({

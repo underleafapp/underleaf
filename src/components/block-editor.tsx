@@ -180,7 +180,7 @@ function CoverEditor({ block, onUpdate, enforceMandatory }: BlockEditorProps) {
       </Field>
       <Field>
         <FieldLabel>{enforceMandatory ? <span className="text-destructive">Title *</span> : "Title"}</FieldLabel>
-        <FieldContent><Input value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Assignment Title" /></FieldContent>
+        <FieldContent><Input value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Document Title" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>{enforceMandatory ? <span className="text-destructive">Author *</span> : "Author"}</FieldLabel>

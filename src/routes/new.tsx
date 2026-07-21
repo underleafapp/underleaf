@@ -573,7 +573,7 @@ function NewAssignment() {
       return
     }
     if (!title.trim()) {
-      toast.error("Assignment title is required")
+      toast.error("Document title is required")
       return
     }
     try {
@@ -706,7 +706,7 @@ function NewAssignment() {
       return
     }
     if (!title.trim()) {
-      toast.error("Assignment title is required")
+      toast.error("Document title is required")
       return
     }
     try {
@@ -767,7 +767,7 @@ function NewAssignment() {
       return
     }
     if (!title.trim()) {
-      toast.error("Assignment title is required")
+      toast.error("Document title is required")
       return
     }
     try {
@@ -786,7 +786,7 @@ function NewAssignment() {
 
   const handleExportUnderleaf = useCallback(async () => {
     if (!title.trim()) {
-      toast.error("Assignment title is required")
+      toast.error("Document title is required")
       return
     }
     try {
@@ -1299,7 +1299,7 @@ function NewAssignment() {
             <Input
               value={title}
               onChange={(e) => setTitle(e.target.value.slice(0, 100))}
-              placeholder="Assignment title"
+              placeholder="Document title"
               className="text-lg font-semibold border-none bg-input/30 dark:bg-background/70 h-auto p-0 shadow-none min-w-0 flex-1 hover:underline decoration-muted-foreground/30 underline-offset-4"
             />
             {!selectionMode && (
@@ -1879,7 +1879,7 @@ function NewAssignment() {
                   <Input
                     value={title}
                     onChange={(e) => setTitle(e.target.value.slice(0, 100))}
-                    placeholder="Assignment title"
+                    placeholder="Document title"
               className="text-lg font-semibold border-none bg-input/30 dark:bg-background/70 h-auto p-0 shadow-none min-w-0 flex-1 hover:underline decoration-muted-foreground/30 underline-offset-4"
                   />
                   {!selectionMode && (

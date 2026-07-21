@@ -6,6 +6,7 @@ export type LogLevel = "debug" | "info" | "warn" | "error"
 interface LoggerOptions {
   dataset?: string
   token?: string
+  apiUrl?: string
   waitUntil?: (promise: Promise<unknown>) => void
   request?: { method: string; path: string }
   userId?: string
@@ -16,6 +17,7 @@ export class Logger {
   private flushScheduled = false
   private dataset?: string
   private token?: string
+  private apiUrl?: string
   private waitUntil?: (promise: Promise<unknown>) => void
   private request?: { method: string; path: string }
   private userId?: string
@@ -25,6 +27,7 @@ export class Logger {
   constructor(opts: LoggerOptions = {}) {
     this.dataset = opts.dataset
     this.token = opts.token
+    this.apiUrl = opts.apiUrl
     this.waitUntil = opts.waitUntil
     this.request = opts.request
     this.userId = opts.userId
@@ -44,7 +47,7 @@ export class Logger {
     if (this.events.length === 0) return
     const batch = this.events.splice(0)
     if (this.token && this.dataset) {
-      await ingestToAxiom(this.dataset, this.token, batch)
+      await ingestToAxiom(this.dataset, this.token, batch, this.apiUrl)
     }
   }
 

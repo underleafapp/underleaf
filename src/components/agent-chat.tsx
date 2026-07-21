@@ -136,7 +136,7 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
                 toolLabel: "Compiled document",
               })
               const msgText = args.message as string | undefined
-              if (msgText && msgText !== "Assignment ready!") {
+              if (msgText && msgText !== "Document ready!") {
                 entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: msgText })
               }
               continue
@@ -716,7 +716,7 @@ Error: ${diagnosis.nonBlockError}`, true)
                 })
                 if (data.message) {
                   const msg = data.message as string
-                  if (msg !== "Assignment ready!") {
+                  if (msg !== "Document ready!") {
                     setEntries((prev) => [
                       ...prev,
                       {
@@ -1037,7 +1037,7 @@ Error: ${diagnosis.nonBlockError}`, true)
               {entries.length === 0 && (
                 <div className="flex flex-col items-center justify-center text-center text-muted-foreground text-sm py-8 px-3">
                   <Sparkles className="size-8 mb-2 opacity-50" />
-                  <p>Paste your assignment prompt below</p>
+                  <p>Paste your document prompt below</p>
                   <p className="text-xs mt-1">
                     I&apos;ll help you fill out the PDF
                   </p>
@@ -1129,7 +1129,7 @@ Error: ${diagnosis.nonBlockError}`, true)
             onSend={sendMessage}
             onAbort={status !== "idle" ? handleAbort : undefined}
             disabled={status !== "idle"}
-            placeholder="Paste assignment or ask for edits..."
+            placeholder="Paste document or ask for edits..."
           />
         </div>
       )}
@@ -1144,7 +1144,7 @@ Error: ${diagnosis.nonBlockError}`, true)
           size="icon-sm"
           onClick={() => setIsOpen(!isOpen)}
           className={cn(isOpen && "bg-accent")}
-          title="AI Assignment Assistant"
+          title="AI Document Assistant"
         >
           {status === "thinking" ? (
             <Loader2 className="size-4 animate-spin" />

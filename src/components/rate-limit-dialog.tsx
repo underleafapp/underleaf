@@ -10,6 +10,7 @@ import {
   DialogClose,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { toast } from "sonner"
 
 interface RateLimitDialogProps {
   open: boolean
@@ -56,21 +57,6 @@ function getMessages(plan: string, type: string) {
   }
 }
 
-async function createCheckout(plan: string): Promise<string | null> {
-  try {
-    const res = await fetch("/api/payments/create-checkout", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ plan }),
-    })
-    if (!res.ok) return null
-    const data = await res.json()
-    return data.checkout_url ?? null
-  } catch {
-    return null
-  }
-}
-
 export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type }: RateLimitDialogProps) {
   const [countdown, setCountdown] = useState(retryAfter ?? 0)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -111,12 +97,9 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type }: 
       return
     }
     setSubscribing(true)
-    const url = await createCheckout("monthly")
-    if (url) {
-      window.location.href = url
-    } else {
-      setSubscribing(false)
-    }
+    await new Promise((r) => setTimeout(r, 600))
+    toast.info("Subscriptions are coming soon!")
+    setSubscribing(false)
   }
 
   return (

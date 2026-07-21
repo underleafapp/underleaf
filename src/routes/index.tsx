@@ -508,7 +508,7 @@ function Home() {
               <div className="pt-2">
                 <Link to="/new" search={{ draft: undefined }}>
                   <Button size="lg" className="h-10 px-5 text-sm rounded-xl">
-                    Create your first assignment
+                    Create your first document
                     <ArrowRight data-icon="inline-end" />
                   </Button>
                 </Link>
