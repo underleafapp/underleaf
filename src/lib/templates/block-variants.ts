@@ -1,5 +1,5 @@
 import { escapeTypst } from "./escape-typst"
-import type { SectionVariant, CodeVariant, TableVariant, HrVariant, ProblemVariant, CalloutVariant, BlockquoteVariant } from "@/types/block"
+import type { SectionVariant, CodeVariant, TableVariant, HrVariant, ProblemVariant, CalloutVariant, BlockquoteVariant, DefinitionVariant } from "@/types/block"
 import { renderMarkdown } from "./markdown"
 import type { PdfOptions } from "./render"
 
@@ -137,6 +137,19 @@ export function renderCallout(
 )[
   ${content.replace(/\n/g, "\n  ")}
 ]`
+}
+
+export function renderDefinition(
+  data: { term: string; definition: string; variant?: DefinitionVariant },
+): string {
+  const term = escapeTypst(data.term || "")
+  const def = data.definition || ""
+  switch (data.variant) {
+    case "card":
+      return `#block(stroke: 0.5pt + luma(200), inset: 10pt, radius: 4pt, width: 100%)[\n  *${term}*\n\n  ${def}\n]`
+    default:
+      return `*${term}:* ${def}`
+  }
 }
 
 export function renderBlockquote(

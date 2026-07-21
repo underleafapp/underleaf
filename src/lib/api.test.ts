@@ -37,19 +37,6 @@ describe("getTypstSource", () => {
     expect(result).toContain("Visible")
   })
 
-  it("processes group blocks recursively", () => {
-    const blocks = [{
-      id: "1", type: "group", data: {
-        title: "G", blocks: [
-          { id: "2", type: "section", data: { heading: "Nested", content: "deep" } },
-        ],
-      },
-    }] as any
-    const result = getTypstSource("T", blocks)
-    expect(result).toContain("= Nested")
-    expect(result).toContain("deep")
-  })
-
   it("strips file and preview from image blocks", () => {
     const blocks = [{
       id: "1", type: "image", data: {

@@ -147,31 +147,6 @@ describe("computeChanges", () => {
     expect(changes.some(c => c.operation === "added" && c.blockId === "4")).toBe(true)
   })
 
-  it("detects changes in group nested blocks", () => {
-    const snapshot = [
-      makeBlock("g1", "group", {
-        title: "Group",
-        blocks: [
-          makeBlock("c1", "section", { heading: "Child A" }),
-          makeBlock("c2", "section", { heading: "Child B" }),
-        ],
-      }),
-    ]
-    const current = [
-      makeBlock("g1", "group", {
-        title: "Group",
-        blocks: [
-          makeBlock("c1", "section", { heading: "Child A Modified" }),
-          makeBlock("c2", "section", { heading: "Child B" }),
-        ],
-      }),
-    ]
-    const changes = computeChanges(snapshot, current)
-    expect(changes.some(c => c.operation === "modified" && c.blockId === "g1")).toBe(true)
-    expect(changes.some(c => c.operation === "modified" && c.blockId === "c1")).toBe(true)
-    expect(changes.filter(c => c.operation === "modified")).toHaveLength(2)
-  })
-
   it("ignores blocks with same id and same data", () => {
     const block = makeBlock("1", "section", { heading: "Same" })
     const snapshot = [block]

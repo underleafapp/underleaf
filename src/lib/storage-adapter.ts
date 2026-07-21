@@ -62,12 +62,6 @@ function serializeBlocksForFile(blocks: Block[]): { blocks: BlockData[]; images:
     if (b.type === "image") {
       const { file, preview, ...rest } = b.data as { file: File | null; preview: string; [key: string]: unknown }
       blockData.push({ id: b.id, type: b.type, name: b.name, data: rest as Record<string, unknown> })
-    } else if (b.type === "group") {
-      const g = b.data as { blocks: Block[]; [key: string]: unknown }
-      const { blocks: subBlocks, ...rest } = g
-      const serialized = serializeBlocksForFile(subBlocks)
-      blockData.push({ id: b.id, type: b.type, name: b.name, data: { ...rest, blocks: serialized.blocks } })
-      Object.assign(images, serialized.images)
     } else {
       blockData.push({ id: b.id, type: b.type, name: b.name, data: { ...b.data as Record<string, unknown> } })
     }
@@ -110,9 +104,6 @@ function deserializeBlocksFromData(blockData: BlockData[], images: Record<string
         return { id: b.id, type: b.type, name: b.name, data: { ...b.data, file, preview } } as unknown as Block
       }
       return { id: b.id, type: b.type, name: b.name, data: { ...b.data, file: null, preview: "" } } as unknown as Block
-    }
-    if (b.type === "group") {
-      return { id: b.id, type: b.type, name: b.name, data: b.data } as unknown as Block
     }
     return { id: b.id, type: b.type, name: b.name, data: b.data } as unknown as Block
   })

@@ -41,11 +41,6 @@ export function computeChanges(snapshot: Block[], current: Block[]): ChangeRecor
     const old = oldMap.get(id)
     if (old && !deepEqual(old.data, block.data)) {
       changes.push({ id: crypto.randomUUID(), operation: "modified", blockId: id, blockType: block.type, blockName: block.name, before: old, after: block })
-      const oldG = old.type === "group" ? (old.data as { blocks: Block[] }) : null
-      const newG = block.type === "group" ? (block.data as { blocks: Block[] }) : null
-      if (oldG && newG) {
-        changes.push(...computeChanges(oldG.blocks, newG.blocks))
-      }
     }
   }
 
@@ -59,7 +54,7 @@ export function computeChanges(snapshot: Block[], current: Block[]): ChangeRecor
       id: crypto.randomUUID(),
       operation: "reordered",
       blockId: "__root__",
-      blockType: "group",
+      blockType: "section",
       blockName: "Blocks",
     })
   }

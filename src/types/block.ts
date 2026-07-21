@@ -13,6 +13,7 @@ export type BlockType =
   | "barchart"
   | "callout"
   | "blockquote"
+  | "definition"
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6
 
@@ -116,6 +117,14 @@ export interface CalloutBlockData {
 
 export type BlockquoteVariant = "bordered" | "minimal"
 
+export type DefinitionVariant = "inline" | "card"
+
+export interface DefinitionBlockData {
+  term: string
+  definition: string
+  variant?: DefinitionVariant
+}
+
 export interface BlockquoteBlockData {
   quote: string
   citation?: string
@@ -137,6 +146,7 @@ export type BlockData =
   | BarChartBlockData
   | CalloutBlockData
   | BlockquoteBlockData
+  | DefinitionBlockData
 
 export interface Block {
   id: string
@@ -162,6 +172,7 @@ export function getDefaultBlockName(type: BlockType): string {
     barchart: "Bar Chart",
     callout: "Callout",
     blockquote: "Block Quote",
+    definition: "Definition",
   }
   return names[type]
 }
@@ -196,6 +207,8 @@ export function getDefaultData(type: BlockType): Block["data"] {
       return { content: "", variant: "info" }
     case "blockquote":
       return { quote: "", citation: "", variant: "bordered" }
+    case "definition":
+      return { term: "", definition: "", variant: "inline" }
   }
 }
 

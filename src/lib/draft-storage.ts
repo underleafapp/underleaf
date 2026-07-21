@@ -148,15 +148,6 @@ function serializeBlock(block: Block, imageAccum: StoredImage[] = []): { record:
     }
     return { record, images: imageAccum }
   }
-  if (block.type === "group") {
-    const { blocks: subBlocks, ...rest } = block.data as any
-    const serializedSub: StoredBlock[] = []
-    for (const sub of (subBlocks ?? [])) {
-      const { record } = serializeBlock(sub, imageAccum)
-      serializedSub.push(record)
-    }
-    return { record: { id: block.id, type: "group", data: { ...rest, blocks: serializedSub } }, images: imageAccum }
-  }
   return { record: { id: block.id, type: block.type, data: { ...block.data as any } }, images: imageAccum }
 }
 
@@ -170,11 +161,6 @@ function deserializeBlock(r: StoredBlock, imageMap?: ReadonlyMap<string, StoredI
     }
     return { id: r.id, type: "image", data: { ...r.data, file: null, preview: "" } } as unknown as Block
   }
-  if (r.type === "group") {
-    const d = r.data as any
-    const subBlocks: Block[] = (d.blocks ?? []).map((sr: StoredBlock) => deserializeBlock(sr, imageMap))
-    return { id: r.id, type: "group", data: { ...d, blocks: subBlocks } } as unknown as Block
-  }
   return { id: r.id, type: r.type, data: r.data } as unknown as Block
 }
 
@@ -182,10 +168,6 @@ function collectImageBlockIds(blocks: StoredBlock[]): string[] {
   const ids: string[] = []
   for (const b of blocks) {
     if (b._hasImage) ids.push(b.id)
-    if (b.type === "group") {
-      const sub = (b.data as any)?.blocks as StoredBlock[] | undefined
-      if (sub) ids.push(...collectImageBlockIds(sub))
-    }
   }
   return ids
 }

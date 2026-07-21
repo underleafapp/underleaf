@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react"
 import { genDraftId } from "@/lib/utils"
 import { toast } from "sonner"
-import type { Block, GroupBlockData } from "@/types/block"
+import type { Block } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 import { defaultPdfOptions } from "@/lib/api"
 import { getStorage, isTauriEnv } from "./storage-adapter"
@@ -11,19 +11,10 @@ import { isDataCloneError, getMaxDrafts } from "./draft-storage"
 const MAX_UNDO = 50
 
 function deepCloneBlocks(blocks: Block[]): Block[] {
-  return blocks.map(b => {
-    if (b.type === "group") {
-      const g = b.data as GroupBlockData
-      return {
-        ...b,
-        data: { ...g, blocks: deepCloneBlocks(g.blocks ?? []) },
-      }
-    }
-    return {
-      ...b,
-      data: { ...b.data },
-    }
-  })
+  return blocks.map(b => ({
+    ...b,
+    data: { ...b.data },
+  }))
 }
 
 function createDefaultBlocks(_templateId: string): Block[] {

@@ -23,7 +23,6 @@ function blockSummary(block: Block): string {
   if (block.type === "callout") return (data.content as string)?.slice(0, 40) || "Callout"
   if (block.type === "blockquote") return (data.quote as string)?.slice(0, 40) || "Blockquote"
   if (block.type === "problem") return `Problem ${data.number as string}`
-  if (block.type === "group") return (data.title as string) || "Group"
   return block.type
 }
 

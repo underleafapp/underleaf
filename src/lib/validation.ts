@@ -108,6 +108,14 @@ export const BlockquoteBlockSchema = z.object({
   variant: BlockquoteVariantEnum.default("bordered"),
 }).passthrough()
 
+export const DefinitionVariantEnum = z.enum(["inline", "card"])
+
+export const DefinitionBlockSchema = z.object({
+  term: z.string(),
+  definition: z.string(),
+  variant: DefinitionVariantEnum.default("inline"),
+}).passthrough()
+
 export const StoredBlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ id: z.string(), type: z.literal("cover"), data: CoverBlockSchema }),
   z.object({ id: z.string(), type: z.literal("section"), data: SectionBlockSchema }),
@@ -123,12 +131,13 @@ export const StoredBlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ id: z.string(), type: z.literal("barchart"), data: BarChartBlockSchema }),
   z.object({ id: z.string(), type: z.literal("callout"), data: CalloutBlockSchema }),
   z.object({ id: z.string(), type: z.literal("blockquote"), data: BlockquoteBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("definition"), data: DefinitionBlockSchema }),
 ])
 
 export const BlockTypeEnum = z.enum([
   "cover", "section", "code", "image", "problem", "table",
   "toc", "appendix", "hr", "pagebreak", "math",
-  "barchart", "callout", "blockquote",
+  "barchart", "callout", "blockquote", "definition",
 ])
 
 export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
@@ -146,6 +155,7 @@ export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ id: z.string(), type: z.literal("barchart"), data: BarChartBlockSchema }),
   z.object({ id: z.string(), type: z.literal("callout"), data: CalloutBlockSchema }),
   z.object({ id: z.string(), type: z.literal("blockquote"), data: BlockquoteBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("definition"), data: DefinitionBlockSchema }),
 ])
 
 export const PdfOptionsSchema = z.object({
@@ -237,7 +247,7 @@ type ValidationResult = {
   titleError?: string
 }
 
-const KNOWN_TYPES = new Set(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "callout", "blockquote"])
+const KNOWN_TYPES = new Set(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "callout", "blockquote", "definition"])
 
 export function validateBlocks(blocks: Block[], enforceMandatory: boolean): ValidationResult {
   const errors: Record<string, string> = {}

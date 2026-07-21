@@ -411,10 +411,6 @@ export function AgentChat({
   const agentRemovedBlockIdsRef = useRef<Set<string>>(new Set())
 
   function deepCloneBlock(b: Block): Block {
-    if (b.type === "group") {
-      const g = b.data as import("@/types/block").GroupBlockData
-      return { ...b, data: { ...g, blocks: g.blocks.map(deepCloneBlock) } }
-    }
     return { ...b, data: { ...b.data } }
   }
 

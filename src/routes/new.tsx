@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useState, useRef, useCallback, useEffect, type ReactNode } from "react"
+import { useState, useRef, useCallback, useEffect } from "react"
 import { useDraft } from "@/lib/use-draft"
 import {
   DndContext,
@@ -20,7 +20,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Download, Plus, Book, LogIn, Check, Folder, Trash2, Sparkles } from "lucide-react"
+import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Download, Plus, Book, LogIn, Check, Trash2, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -56,7 +56,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
 } from "@/components/ui/dropdown-menu"
-import type { Block, BlockType, GroupBlockData, ImageBlockData, BarChartBlockData } from "@/types/block"
+import type { Block, BlockType, ImageBlockData, BarChartBlockData } from "@/types/block"
 import { getDefaultBlockName, getDefaultData } from "@/types/block"
 import { SortableBlock, BlockCardContent, icons, labels as blockLabels, getPreview } from "@/components/sortable-block"
 import { BlockEditor } from "@/components/block-editor"
@@ -89,14 +89,7 @@ export const Route = createFileRoute("/new")({
 })
 
 function findBlockById(blocks: Block[], id: string): Block | undefined {
-  for (const b of blocks) {
-    if (b.id === id) return b
-    if (b.type === "group") {
-      const found = findBlockById((b.data as GroupBlockData).blocks || [], id)
-      if (found) return found
-    }
-  }
-  return undefined
+  return blocks.find(b => b.id === id)
 }
 
 function DragOverlayContent({ blockId, blocks }: { blockId: string; blocks: Block[] }) {
@@ -161,14 +154,7 @@ function NewAssignment() {
 
 
   function countBlocks(bs: Block[]): number {
-    let count = 0
-    for (const b of bs) {
-      count++
-      if (b.type === "group") {
-        count += countBlocks((b.data as GroupBlockData).blocks ?? [])
-      }
-    }
-    return count
+    return bs.length
   }
 
   function getBlockLimit(): number {
@@ -199,10 +185,8 @@ function NewAssignment() {
   const [pdfUrl, setPdfUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [culprits, setCulprits] = useState<BlockCulprit[] | null>(null)
-  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
   const [checkedBlocks, setCheckedBlocks] = useState<Set<string>>(new Set())
   const [selectionMode, setSelectionMode] = useState(false)
-  const [dragOverGroupId, setDragOverGroupId] = useState<string | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [isDraggingFile, setIsDraggingFile] = useState(false)
   const [showUpgradeDialog, setShowUpgradeDialog] = useState<string | null>(null)
@@ -217,73 +201,6 @@ function NewAssignment() {
   const [showTerminal, setShowTerminal] = useState(false)
   const terminalRef = useRef<TerminalPanelHandle>(null)
   const underleafInputRef = useRef<HTMLInputElement>(null)
-  const lastPointerXRef = useRef(0)
-  const lastPointerYRef = useRef(0)
-
-  useEffect(() => {
-    const handler = (e: PointerEvent) => {
-      lastPointerXRef.current = e.clientX
-      lastPointerYRef.current = e.clientY
-    }
-    window.addEventListener("pointermove", handler, { passive: true })
-    return () => {
-      window.removeEventListener("pointermove", handler)
-    }
-  }, [])
-
-  function getDropPosition(overId: string): "before" | "inside" | "after" {
-    const el = document.querySelector(`[data-block-id="${overId}"]`) as HTMLElement
-    if (!el) return "inside"
-    const rect = el.getBoundingClientRect()
-    
-    let translateY = 0
-    let translateX = 0
-    const transformStr = el.style.transform
-    if (transformStr) {
-      const match = transformStr.match(/translate3d\(([-0-9.]+)px,\s*([-0-9.]+)px/)
-      if (match) {
-        translateX = parseFloat(match[1]) || 0
-        translateY = parseFloat(match[2]) || 0
-      }
-    }
-    
-    const originalLeft = rect.left - translateX
-    const originalTop = rect.top - translateY
-    
-    const relativeX = (lastPointerXRef.current - originalLeft) / rect.width
-    const relativeY = (lastPointerYRef.current - originalTop) / rect.height
-    
-    if (relativeX > 0.15) {
-      if (relativeY < 0.25) return "before"
-      if (relativeY > 0.75) return "after"
-      return "inside"
-    }
-    if (relativeY < 0.5) return "before"
-    return "after"
-  }
-
-  function insertAtInTree(blocks: Block[], targetId: string, blockToInsert: Block, position: "before" | "after"): Block[] {
-    for (let i = 0; i < blocks.length; i++) {
-      if (blocks[i].id === targetId) {
-        const result = [...blocks]
-        result.splice(position === "before" ? i : i + 1, 0, blockToInsert)
-        return result
-      }
-      if (blocks[i].type === "group") {
-        const g = blocks[i].data as GroupBlockData
-        const children = g.blocks || []
-        const nestedResult = insertAtInTree(children, targetId, blockToInsert, position)
-        if (nestedResult !== children) {
-          return blocks.map((b) =>
-            b.id === blocks[i].id
-              ? { ...b, data: { ...g, blocks: nestedResult } }
-              : b
-          )
-        }
-      }
-    }
-    return blocks
-  }
   const [centerTab, setCenterTab] = useState<"editor" | "agent">("editor")
   const [previewOpen, setPreviewOpen] = useState(false)
   const [hasUnviewedCompile, setHasUnviewedCompile] = useState(false)
@@ -449,42 +366,10 @@ function NewAssignment() {
 
   const handleDragCancel = useCallback(() => {
     setActiveId(null)
-    setDragOverGroupId(null)
   }, [])
 
-  const handleDragMove = useCallback((event: DragMoveEvent) => {
-    const { active, over } = event
-    if (!over || active.id === over.id) {
-      setDragOverGroupId(null)
-      return
-    }
-
-    const overId = over.id.toString()
-    const overBlock = findBlockRecursive(blocks, overId)
-
-    if (overBlock?.type === "group") {
-      const el = document.querySelector(`[data-block-id="${overId}"]`) as HTMLElement
-      if (el) {
-        const rect = el.getBoundingClientRect()
-        let translateX = 0
-        const transformStr = el.style.transform
-        if (transformStr) {
-          const match = transformStr.match(/translate3d\(([-0-9.]+)px/)
-          if (match) {
-            translateX = parseFloat(match[1]) || 0
-          }
-        }
-        const originalLeft = rect.left - translateX
-        const relativeX = (lastPointerXRef.current - originalLeft) / rect.width
-        
-        if (relativeX > 0.15) {
-          setDragOverGroupId(overId)
-          return
-        }
-      }
-    }
-    setDragOverGroupId(null)
-  }, [blocks])
+  const handleDragMove = useCallback((_event: DragMoveEvent) => {
+  }, [])
 
   const handleDragOver = useCallback((_event: DragOverEvent) => {
     // Handled in handleDragMove for continuous intent calculation
@@ -492,137 +377,23 @@ function NewAssignment() {
 
   const handleDragEnd = useCallback((event: DragEndEvent) => {
     setActiveId(null)
-    setDragOverGroupId(null)
     const { active, over } = event
     if (!over || active.id === over.id) return
 
     const activeId = active.id.toString()
     const overId = over.id.toString()
-    const activeContainerId = active.data.current?.sortable?.containerId
-    const overContainerId = over.data.current?.sortable?.containerId
 
-    // Same container → splice within that container's array
-    if (activeContainerId === overContainerId) {
-      pushUndo()
-      setBlocks((prev) => {
-        // If dropping onto a group block, move the dragged block into it
-        const overBlock = findBlockRecursive(prev, overId)
-        if (overBlock?.type === "group" && overId !== activeId) {
-          const cleanResult = removeFromBlocks(prev, activeId)
-          if (!cleanResult) return prev
-          const g = overBlock.data as GroupBlockData
-          const dropPos = getDropPosition(overId)
-          if (dropPos === "inside") {
-            return cleanResult.blocks.map((b) =>
-              b.id === overId
-                ? { ...b, data: { ...g, blocks: [...(g.blocks || []), cleanResult.removed] } }
-                : b
-            )
-          }
-          return insertAtInTree(cleanResult.blocks, overId, cleanResult.removed, dropPos)
-        }
-
-        if (activeContainerId === "top-level") {
-          const oldIdx = prev.findIndex((b) => b.id === activeId)
-          const newIdx = prev.findIndex((b) => b.id === overId)
-          if (oldIdx === -1 || newIdx === -1) return prev
-          const result = [...prev]
-          const [removed] = result.splice(oldIdx, 1)
-          result.splice(newIdx, 0, removed)
-          return result
-        }
-        return prev.map((b) => {
-          if (b.id === activeContainerId && b.type === "group") {
-            const g = b.data as GroupBlockData
-            const children = g.blocks || []
-            const oldIdx = children.findIndex((c) => c.id === activeId)
-            const newIdx = children.findIndex((c) => c.id === overId)
-            if (oldIdx === -1 || newIdx === -1) return b
-            const newChildren = [...children]
-            const [removed] = newChildren.splice(oldIdx, 1)
-            newChildren.splice(newIdx, 0, removed)
-            return { ...b, data: { ...g, blocks: newChildren } }
-          }
-          return b
-        })
-      })
-      return
-    }
-
-    // Cross-container → remove from source, insert at target
     pushUndo()
     setBlocks((prev) => {
-      const cleanResult = removeFromBlocks(prev, activeId)
-      if (!cleanResult) return prev
-      const { blocks: cleaned, removed } = cleanResult
-
-      const overBlock = findBlockRecursive(cleaned, overId)
-
-      if (overBlock?.type === "group") {
-        const g = overBlock.data as GroupBlockData
-        const dropPos = getDropPosition(overId)
-        if (dropPos === "inside") {
-          return cleaned.map((b) =>
-            b.id === overId
-              ? { ...b, data: { ...g, blocks: [...(g.blocks || []), removed] } }
-              : b
-          )
-        }
-        return insertAtInTree(cleaned, overId, removed, dropPos)
-      }
-
-      if (overContainerId === "top-level") {
-        const idx = cleaned.findIndex((b) => b.id === overId)
-        if (idx === -1) return prev
-        const result = [...cleaned]
-        result.splice(idx, 0, removed)
-        return result
-      }
-
-      return cleaned.map((b) => {
-        if (b.id === overContainerId && b.type === "group") {
-          const g = b.data as GroupBlockData
-          const children = g.blocks || []
-          const idx = children.findIndex((c) => c.id === overId)
-          const newChildren = [...children]
-          if (idx === -1) {
-            newChildren.push(removed)
-          } else {
-            newChildren.splice(idx, 0, removed)
-          }
-          return { ...b, data: { ...g, blocks: newChildren } }
-        }
-        return b
-      })
+      const oldIdx = prev.findIndex((b) => b.id === activeId)
+      const newIdx = prev.findIndex((b) => b.id === overId)
+      if (oldIdx === -1 || newIdx === -1) return prev
+      const result = [...prev]
+      const [removed] = result.splice(oldIdx, 1)
+      result.splice(newIdx, 0, removed)
+      return result
     })
-  }, [pushUndo, blocks])
-
-  function removeFromBlocks(
-    list: Block[],
-    id: string,
-  ): { blocks: Block[]; removed: Block } | null {
-    for (let i = 0; i < list.length; i++) {
-      if (list[i].id === id) {
-        const removed = list[i]
-        return { blocks: [...list.slice(0, i), ...list.slice(i + 1)], removed }
-      }
-      if (list[i].type === "group") {
-        const g = list[i].data as GroupBlockData
-        const result = removeFromBlocks(g.blocks || [], id)
-        if (result) {
-          const updated = {
-            ...list[i],
-            data: { ...g, blocks: result.blocks },
-          }
-          return {
-            blocks: [...list.slice(0, i), updated, ...list.slice(i + 1)],
-            removed: result.removed,
-          }
-        }
-      }
-    }
-    return null
-  }
+  }, [pushUndo])
 
   const updateBlock = useCallback((id: string, data: Record<string, unknown>) => {
     setBlocks((prev) => updateBlockRecursive(prev, id, data))
@@ -631,10 +402,6 @@ function NewAssignment() {
   const updateBlockRecursive = useCallback((blocks: Block[], id: string, data: Record<string, unknown>): Block[] => {
     return blocks.map((b) => {
       if (b.id === id) return { ...b, data: { ...b.data, ...data } as Block["data"] }
-      if (b.type === "group") {
-        const g = b.data as GroupBlockData
-        return { ...b, data: { ...g, blocks: updateBlockRecursive(g.blocks || [], id, data) } }
-      }
       return b
     })
   }, [])
@@ -660,38 +427,16 @@ function NewAssignment() {
   }, [pushUndo, checkedBlocks])
 
   const removeBlockRecursiveInPlace = useCallback((blocks: Block[], id: string): Block[] => {
-    return blocks.reduce<Block[]>((acc, b) => {
-      if (b.id === id) return acc
-      if (b.type === "group") {
-        const g = b.data as GroupBlockData
-        acc.push({ ...b, data: { ...g, blocks: removeBlockRecursiveInPlace(g.blocks || [], id) } })
-        return acc
-      }
-      acc.push(b)
-      return acc
-    }, [])
+    return blocks.filter(b => b.id !== id)
   }, [])
 
   const removeBlockRecursive = useCallback((blocks: Block[], id: string): Block[] => {
-    return blocks.reduce<Block[]>((acc, b) => {
-      if (b.id === id) return acc
-      if (b.type === "group") {
-        const g = b.data as GroupBlockData
-        acc.push({ ...b, data: { ...g, blocks: removeBlockRecursive(g.blocks || [], id) } })
-        return acc
-      }
-      acc.push(b)
-      return acc
-    }, [])
+    return blocks.filter(b => b.id !== id)
   }, [])
 
   function cloneBlockData(data: Block["data"], type: BlockType): Block["data"] {
     if (type === "image") {
       return { ...data as ImageBlockData, preview: "" } as Block["data"]
-    }
-    if (type === "group") {
-      const g = data as GroupBlockData
-      return { ...g, blocks: g.blocks?.map((b) => ({ ...b, id: crypto.randomUUID(), data: cloneBlockData(b.data, b.type) })) ?? [] } as Block["data"]
     }
     if (type === "barchart") {
       const bc = data as BarChartBlockData
@@ -730,15 +475,6 @@ function NewAssignment() {
     setSelectedId(id)
   }, [blocks, pushUndo])
 
-  const toggleExpand = useCallback((id: string) => {
-    setExpandedGroups((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }, [])
-
   const toggleBlockDisabled = useCallback((id: string) => {
     pushUndo()
     setBlocks((prev) => prev.map((b) => b.id === id ? { ...b, disabled: !b.disabled } : b))
@@ -751,38 +487,6 @@ function NewAssignment() {
       else next.add(id)
       return next
     })
-  }, [])
-
-  const groupSelected = useCallback(() => {
-    const checked = [...checkedBlocks].filter((id) => {
-      const b = blocks.find((x) => x.id === id)
-      return b && b.type !== "group"
-    })
-    if (checked.length < 2) return
-    const selected = blocks.filter((b) => checked.includes(b.id))
-    const remaining = blocks.filter((b) => !checked.includes(b.id))
-    const groupId = crypto.randomUUID()
-    const group: Block = {
-      id: groupId,
-      type: "group",
-      data: { title: "", blocks: selected },
-    }
-    setBlocks([...remaining, group])
-    setCheckedBlocks(new Set())
-    setExpandedGroups((prev) => new Set(prev).add(groupId))
-    setSelectedId(groupId)
-  }, [blocks, checkedBlocks])
-
-  const ungroupBlock = useCallback((id: string) => {
-    setBlocks((prev) => {
-      return prev.flatMap((b) => {
-        if (b.id !== id) return [b]
-        if (b.type !== "group") return [b]
-        const g = b.data as GroupBlockData
-        return g.blocks || []
-      })
-    })
-    setCheckedBlocks((prev) => { const next = new Set(prev); next.delete(id); return next })
   }, [])
 
   const validateBlocksFn = useCallback(() => {
@@ -1320,14 +1024,7 @@ function NewAssignment() {
   }, [])
 
   const findBlockRecursive = useCallback((blocks: Block[], id: string): Block | undefined => {
-    for (const b of blocks) {
-      if (b.id === id) return b
-      if (b.type === "group") {
-        const found = findBlockRecursive((b.data as GroupBlockData).blocks || [], id)
-        if (found) return found
-      }
-    }
-    return undefined
+    return blocks.find(b => b.id === id)
   }, [])
 
   const selected = isLoaded ? findBlockRecursive(blocks, selectedId ?? "") : null
@@ -1340,55 +1037,28 @@ function NewAssignment() {
     if (blockLabels[block.type].toLowerCase().includes(q)) return true
     const preview = getPreview(block).toLowerCase()
     if (preview.includes(q)) return true
-    if (block.type === "group") {
-      const g = block.data as GroupBlockData
-      return g.blocks?.some((child) => matchesSearch(child, q)) ?? false
-    }
     return false
   }
 
   function renderBlockList(blockList: Block[], depth: number = 0) {
-    return blockList.flatMap((block) => {
-      const isGroup = block.type === "group"
-      const isExpanded = isGroup && expandedGroups.has(block.id)
-      const items: ReactNode[] = [
-        <div key={block.id} data-block-id={block.id}>
-          <SortableBlock
-            block={block}
-            depth={depth}
-            isSelected={block.id === selectedId}
-            onSelect={() => setSelectedId(block.id)}
-            onRemove={() => removeBlock(block.id)}
-            onDuplicate={() => duplicateBlock(block.id)}
-            onRename={renameBlock}
-            onToggleDisabled={() => toggleBlockDisabled(block.id)}
-            onRunCodeBlock={isTauriEnv() ? (code, lang) => handleRunCodeBlock(block.id, code, lang, "") : undefined}
-            isDragOver={block.id === dragOverGroupId}
-            isExpanded={isExpanded}
-            onToggleExpand={isGroup ? () => toggleExpand(block.id) : undefined}
-            showCheckbox={selectionMode && !isGroup}
-            isChecked={checkedBlocks.has(block.id)}
-            onToggleCheck={() => toggleCheck(block.id)}
-          />
-        </div>,
-      ]
-      if (isGroup && isExpanded) {
-        const g = block.data as GroupBlockData
-        const childBlocks = g.blocks || []
-        items.push(
-          <div key={`${block.id}-children`} className="space-y-2">
-            <SortableContext id={block.id} items={childBlocks.map((c) => c.id)} strategy={verticalListSortingStrategy}>
-              {childBlocks.map((child) => (
-                <div key={child.id}>
-                  {renderBlockList([child], depth + 1)}
-                </div>
-              ))}
-            </SortableContext>
-          </div>
-        )
-      }
-      return items
-    })
+    return blockList.map((block) => (
+      <div key={block.id} data-block-id={block.id}>
+        <SortableBlock
+          block={block}
+          depth={depth}
+          isSelected={block.id === selectedId}
+          onSelect={() => setSelectedId(block.id)}
+          onRemove={() => removeBlock(block.id)}
+          onDuplicate={() => duplicateBlock(block.id)}
+          onRename={renameBlock}
+          onToggleDisabled={() => toggleBlockDisabled(block.id)}
+          onRunCodeBlock={isTauriEnv() ? (code, lang) => handleRunCodeBlock(block.id, code, lang, "") : undefined}
+          showCheckbox={selectionMode}
+          isChecked={checkedBlocks.has(block.id)}
+          onToggleCheck={() => toggleCheck(block.id)}
+        />
+      </div>
+    ))
   }
 
   useEffect(() => {
@@ -1573,11 +1243,6 @@ function NewAssignment() {
                 }}>
                   {checkedBlocks.size === blocks.length ? "Deselect All" : "Select All"}
                 </Button>
-                {checkedBlocks.size >= 2 && (
-                  <Button variant="outline" size="icon-xs" onClick={groupSelected} title="Group">
-                    <Folder className="size-3.5" />
-                  </Button>
-                )}
                 {checkedBlocks.size >= 1 && (
                   <>
                     <Button variant="destructive" size="icon-xs" onClick={deleteCheckedBlocks} title="Delete">
@@ -1646,12 +1311,12 @@ function NewAssignment() {
 
           {showBlockToolbar && (
             <div className="p-3 border-t grid grid-cols-3 gap-2">
-              {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "blockquote", "group"] as const).map((type) => {
+              {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "blockquote", "definition"] as const).map((type) => {
                 const Icon = icons[type]
                 return (
                   <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
                     <Icon className="size-3.5" />
-                    {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "callout" ? "Callout" : type === "blockquote" ? "Block Quote" : type === "group" ? "Group" : type.charAt(0).toUpperCase() + type.slice(1)}
+                    {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "callout" ? "Callout" : type === "blockquote" ? "Block Quote" : type === "definition" ? "Definition" : type.charAt(0).toUpperCase() + type.slice(1)}
                   </Button>
                 )
               })}
@@ -2158,11 +1823,6 @@ function NewAssignment() {
                     }}>
                       {checkedBlocks.size === blocks.length ? "Deselect All" : "Select All"}
                     </Button>
-                    {checkedBlocks.size >= 2 && (
-                      <Button variant="outline" size="icon-xs" onClick={groupSelected} title="Group">
-                        <Folder className="size-3.5" />
-                      </Button>
-                    )}
                     {checkedBlocks.size >= 1 && (
                       <>
                         <Button variant="destructive" size="icon-xs" onClick={deleteCheckedBlocks} title="Delete">
@@ -2228,12 +1888,12 @@ function NewAssignment() {
               </div>
               {showBlockToolbar && (
                 <div className="px-3 pt-3 pb-4 border-t grid grid-cols-3 gap-2 shrink-0">
-                  {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "blockquote", "group"] as const).map((type) => {
+                  {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "blockquote", "definition"] as const).map((type) => {
                     const Icon = icons[type]
                     return (
                       <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
                         <Icon className="size-3.5" />
-                        {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "callout" ? "Callout" : type === "blockquote" ? "Block Quote" : type === "group" ? "Group" : type.charAt(0).toUpperCase() + type.slice(1)}
+                        {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "callout" ? "Callout" : type === "blockquote" ? "Block Quote" : type === "definition" ? "Definition" : type.charAt(0).toUpperCase() + type.slice(1)}
                       </Button>
                     )
                   })}
@@ -2380,14 +2040,6 @@ function NewAssignment() {
           <TabsContent value="editor" className="flex-1 flex flex-col min-h-0 outline-none overflow-y-auto p-4 md:p-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom)+48px)]">
             {selected ? (
               <div>
-                {selected.type === "group" && (
-                  <div className="flex items-center gap-2 mb-4 pb-3 border-b">
-                    <span className="text-xs text-muted-foreground">Group of {(selected.data as GroupBlockData).blocks?.length || 0} blocks</span>
-                    <Button variant="outline" size="xs" onClick={() => ungroupBlock(selected.id)}>
-                      Ungroup
-                    </Button>
-                  </div>
-                )}
                 <BlockEditor block={selected} onUpdate={updateBlock} onNameChange={renameBlock} enforceMandatory={pdfOptions.enforceMandatory} syntaxHighlighting={pdfOptions.syntaxHighlighting} onRunCodeBlock={isTauriEnv() ? handleRunCodeBlock : undefined} />
               </div>
             ) : (

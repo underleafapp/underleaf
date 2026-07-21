@@ -121,7 +121,7 @@ const SYSTEM_PROMPT = `You fill assignment PDFs via tools. Each block has an opt
 - barchart: {title,labels[],datasets[{label,data[]}],caption?,colors?,alignment?(left|center|right),barBorderRadius?,showValues?}
 - callout: {content(markdown),variant?(info|warning|tip|danger|note)} - highlighted notice/callout box
 - blockquote: {quote(markdown),citation?,variant?(bordered|minimal)} - block quote with optional citation
-- group: {title,blocks[{type,data}]} - grouping of multiple blocks
+- definition: {term,definition(markdown),variant?(inline|card)} - term-definition pair for glossaries and key concepts
 
 AVAILABLE TEMPLATES (use selectTemplate first to pick the right structure):
 - lab-report: Lab Report — cover, objective, methodology, code, results
@@ -429,8 +429,8 @@ function getDefaultData(type: string): Record<string, unknown> {
       return { content: "", variant: "info" }
     case "blockquote":
       return { quote: "", citation: "", variant: "bordered" }
-    case "group":
-      return { title: "New Group", blocks: [] }
+    case "definition":
+      return { term: "", definition: "", variant: "inline" }
     default:
       return {}
   }
@@ -565,11 +565,10 @@ const BlockTypeEnum = z.enum([
   "barchart",
   "callout",
   "blockquote",
-  "group",
+  "definition",
 ])
 
-// To allow recursive block data structure for groups
-const BlockDataSchema: z.ZodType<any> = z.lazy(() => z.object({
+const BlockDataSchema = z.object({
   title: z.string().default(""),
   author: z.string().default(""),
   subject: z.string().default(""),
@@ -602,8 +601,9 @@ const BlockDataSchema: z.ZodType<any> = z.lazy(() => z.object({
   showValues: z.boolean().default(false),
   quote: z.string().default(""),
   citation: z.string().default(""),
-  blocks: z.array(z.object({ type: BlockTypeEnum, data: z.lazy(() => BlockDataSchema) })).default([]),
-}))
+  term: z.string().default(""),
+  definition: z.string().default(""),
+})
 
 const setBlocksSchema = z.object({
   reasoning: z.string().optional(),
@@ -645,7 +645,7 @@ const setPdfOptionSchema = z.object({ key: z.string(), value: z.string().describ
 
 // Plain JSON Schema objects for tool parameters (avoids zod3-to-json-schema Zod v4 incompatibility)
 const BLOCK_TYPES = ["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math",
-  "barchart", "callout", "blockquote", "group"] as const
+  "barchart", "callout", "blockquote", "definition"] as const
 
 const blockSchemas = [
   { type: "cover", props: { title: { type: "string" }, author: { type: "string" }, subject: { type: "string" }, date: { type: "string" }, college: { type: "string" }, registrationNumber: { type: "string" }, variant: { type: "string" }, lines: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"] } } } },
@@ -661,7 +661,8 @@ const blockSchemas = [
   { type: "math", props: { equation: { type: "string" }, isBlock: { type: "boolean" }, caption: { type: "string" } } },
   { type: "barchart", props: { title: { type: "string" }, labels: { type: "array", items: { type: "string" } }, datasets: { type: "array", items: { type: "object", properties: { label: { type: "string" }, data: { type: "array", items: { type: "number" } } }, required: ["label", "data"] } }, caption: { type: "string" }, colors: { type: "array", items: { type: "string" } }, alignment: { type: "string", enum: ["left", "center", "right"] }, barBorderRadius: { type: "number" }, showValues: { type: "boolean" } } },
   { type: "callout", props: { content: { type: "string" }, variant: { type: "string", enum: ["info", "warning", "tip", "danger", "note"] } } },
-  { type: "blockquote", props: { quote: { type: "string" }, citation: { type: "string" }, variant: { type: "string", enum: ["bordered", "minimal"] } } }
+  { type: "blockquote", props: { quote: { type: "string" }, citation: { type: "string" }, variant: { type: "string", enum: ["bordered", "minimal"] } } },
+  { type: "definition", props: { term: { type: "string" }, definition: { type: "string" }, variant: { type: "string", enum: ["inline", "card"] } } }
 ];
 
 const typedBlockAnyOf = blockSchemas.map(b => ({
@@ -674,17 +675,6 @@ const typedBlockAnyOf = blockSchemas.map(b => ({
   },
   required: ["type", "data"]
 })) as any[];
-
-typedBlockAnyOf.push({
-  type: "object",
-  properties: {
-    type: { const: "group" },
-    name: { type: "string" },
-    disabled: { type: "boolean" },
-    data: { type: "object", properties: { title: { type: "string" }, blocks: { type: "array", items: { type: "object" } } } }
-  },
-  required: ["type", "data"]
-});
 
 const typedBlockJsonSchema = { anyOf: typedBlockAnyOf } as const;
 
@@ -706,7 +696,7 @@ const addBlockJsonSchema = {
   type: "object",
   properties: {
     reasoning: { type: "string", description: "Explain why you are adding this block and what content it should contain." },
-    type: { type: "string", enum: BLOCK_TYPES, description: "The type of block to add (e.g. 'cover', 'section', 'code', 'image', 'problem', 'table', 'toc', 'appendix', 'hr', 'pagebreak', 'math', 'barchart', 'callout', 'blockquote', 'group')" },
+    type: { type: "string", enum: BLOCK_TYPES, description: "The type of block to add (e.g. 'cover', 'section', 'code', 'image', 'problem', 'table', 'toc', 'appendix', 'hr', 'pagebreak', 'math', 'barchart', 'callout', 'blockquote', 'definition')" },
     name: { type: "string", description: "Optional display name/label for the block." },
     disabled: { type: "boolean", description: "If true, this block will be skipped during PDF compilation." },
     data: blockDataJsonSchema,

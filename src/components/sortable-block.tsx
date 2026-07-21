@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { GripVertical, Copy, Trash2, Ellipsis, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, Folder, BarChart3, ChevronRight, ChevronDown, Square, CheckSquare, EyeOff, Eye, Terminal, TriangleAlert, Quote } from "lucide-react"
+import { GripVertical, Copy, Trash2, Ellipsis, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Square, CheckSquare, EyeOff, Eye, Terminal, TriangleAlert, Quote, BookOpen } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
@@ -11,7 +11,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu"
-import type { Block, BlockType, GroupBlockData } from "@/types/block"
+import type { Block, BlockType } from "@/types/block"
 
 export const icons: Record<BlockType, typeof FileText> = {
   cover: Book,
@@ -28,7 +28,7 @@ export const icons: Record<BlockType, typeof FileText> = {
   barchart: BarChart3,
   callout: TriangleAlert,
   blockquote: Quote,
-  group: Folder,
+  definition: BookOpen,
 }
 
 export const labels: Record<BlockType, string> = {
@@ -46,7 +46,7 @@ export const labels: Record<BlockType, string> = {
   barchart: "Bar Chart",
   callout: "Callout",
   blockquote: "Block Quote",
-  group: "Group",
+  definition: "Definition",
 }
 
 export function BlockCardContent({ block, nameSlot }: { block: Block; nameSlot?: ReactNode }) {
@@ -78,14 +78,12 @@ interface SortableBlockProps {
   onToggleDisabled?: () => void
   onRunCodeBlock?: (code: string, language: string) => void
   depth?: number
-  isExpanded?: boolean
-  onToggleExpand?: () => void
   showCheckbox?: boolean
   isChecked?: boolean
   onToggleCheck?: () => void
 }
 
-export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, depth = 0, isExpanded, onToggleExpand, showCheckbox, isChecked, onToggleCheck }: SortableBlockProps) {
+export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, depth = 0, showCheckbox, isChecked, onToggleCheck }: SortableBlockProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useSortable({
     id: block.id,
   })
@@ -120,7 +118,6 @@ export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemov
     transform: isDragOver ? undefined : CSS.Transform.toString(transform),
   }
 
-  const isGroup = block.type === "group"
   const displayName = block.name || labels[block.type]
 
   return (
@@ -162,15 +159,6 @@ export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemov
               >
                 <GripVertical className="size-4" />
               </button>
-
-              {isGroup && onToggleExpand && (
-                <button
-                  onClick={(e) => { e.stopPropagation(); onToggleExpand() }}
-                  className="shrink-0 text-muted-foreground hover:text-foreground"
-                >
-                  {isExpanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-                </button>
-              )}
 
               <BlockCardContent
                 block={block}
@@ -276,9 +264,9 @@ export function getPreview(block: Block): string {
       const d = block.data as any
       return (d.quote?.slice(0, 50) || "Empty quote") + (d.citation ? ` — ${d.citation}` : "")
     }
-    case "group": {
-      const g = block.data as GroupBlockData
-      return g.title || `${g.blocks?.length || 0} blocks`
+    case "definition": {
+      const d = block.data as any
+      return d.term ? `${d.term} — ${d.definition?.slice(0, 40) || ""}` : "New definition"
     }
     default: return "Unknown block"
   }
