@@ -13,7 +13,7 @@ export const CoverBlockSchema = z.object({
   registrationNumber: z.string(),
   lines: z.array(z.object({ label: z.string(), value: z.string() })),
   variant: z.string().optional(),
-})
+}).passthrough()
 
 export const SectionBlockSchema = z.object({
   heading: z.string(),
@@ -21,14 +21,14 @@ export const SectionBlockSchema = z.object({
   variant: z.string().optional(),
   level: z.number().int().min(1).max(6).optional(),
   alignment: z.enum(["left", "center", "right"]).optional(),
-})
+}).passthrough()
 
 export const CodeBlockSchema = z.object({
   language: z.string(),
   code: z.string(),
   caption: z.string(),
   variant: z.string().optional(),
-})
+}).passthrough()
 
 export const ImageBlockSchema = z.object({
   file: z.custom<File | null>().nullable().optional(),
@@ -37,21 +37,21 @@ export const ImageBlockSchema = z.object({
   width: z.string(),
   alignment: z.enum(["left", "center", "right"]).optional(),
   borderRadius: z.number().min(0).max(50).optional(),
-})
+}).passthrough()
 
 export const StoredImageBlockSchema = z.object({
   caption: z.string(),
   width: z.string(),
   alignment: z.enum(["left", "center", "right"]).optional(),
   borderRadius: z.number().min(0).max(50).optional(),
-})
+}).passthrough()
 
 export const ProblemBlockSchema = z.object({
   number: z.number(),
   question: z.string(),
   solution: z.string(),
   variant: z.string().optional(),
-})
+}).passthrough()
 
 export const TableBlockSchema = z.object({
   caption: z.string(),
@@ -59,28 +59,28 @@ export const TableBlockSchema = z.object({
   rows: z.array(z.array(z.string())),
   showHeader: z.boolean().optional(),
   variant: z.string().optional(),
-})
+}).passthrough()
 
 export const TocBlockSchema = z.object({
   title: z.string(),
-})
+}).passthrough()
 
 export const AppendixBlockSchema = z.object({
   title: z.string(),
   content: z.string(),
-})
+}).passthrough()
 
 export const HrBlockSchema = z.object({
   variant: z.string().optional(),
-})
+}).passthrough()
 
-export const PageBreakBlockSchema = z.object({})
+export const PageBreakBlockSchema = z.object({}).passthrough()
 
 export const MathBlockSchema = z.object({
   equation: z.string(),
   isBlock: z.boolean(),
   caption: z.string(),
-})
+}).passthrough()
 
 export const BarChartBlockSchema = z.object({
   title: z.string(),
@@ -91,14 +91,14 @@ export const BarChartBlockSchema = z.object({
   alignment: z.enum(["left", "center", "right"]).optional(),
   barBorderRadius: z.number().optional(),
   showValues: z.boolean().optional(),
-})
+}).passthrough()
 
 export const CalloutVariantEnum = z.enum(["info", "warning", "tip", "danger", "note"])
 
 export const CalloutBlockSchema = z.object({
   content: z.string(),
   variant: CalloutVariantEnum.default("info"),
-})
+}).passthrough()
 
 export const BlockquoteVariantEnum = z.enum(["bordered", "minimal"])
 
@@ -106,20 +106,20 @@ export const BlockquoteBlockSchema = z.object({
   quote: z.string(),
   citation: z.string().optional(),
   variant: BlockquoteVariantEnum.default("bordered"),
-})
+}).passthrough()
 
 export const GroupBlockSchema: z.ZodType<any> = z.lazy(() =>
   z.object({
     title: z.string(),
     blocks: z.array(BlockSchema),
-  })
+  }).passthrough()
 )
 
 export const StoredGroupBlockSchema: z.ZodType<any> = z.lazy(() =>
   z.object({
     title: z.string(),
     blocks: z.array(StoredBlockSchema),
-  })
+  }).passthrough()
 )
 
 export const StoredBlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
@@ -185,10 +185,18 @@ export const PdfOptionsSchema = z.object({
   accentColor: hexColor.default(""),
   margin: z.enum(["compact", "normal", "wide"]).optional(),
   paperSize: z.enum(["a4", "us-letter"]).optional(),
-})
+}).passthrough()
+
+// ── .underleaf file format versioning ─────────────────────────
+
+export const UNDERLEAF_FORMAT = "underleaf" as const
+export const CURRENT_FORMAT_VERSION = 1
+export const MIN_SUPPORTED_VERSION = 1
+export const MAX_SUPPORTED_VERSION = 1
 
 export const UnderleafFileSchema = z.object({
-  version: z.literal(1),
+  format: z.literal(UNDERLEAF_FORMAT).optional(),
+  version: z.number().int().positive(),
   title: z.string(),
   blocks: z.array(StoredBlockSchema),
   pdfOptions: PdfOptionsSchema,
@@ -198,16 +206,45 @@ export const UnderleafFileSchema = z.object({
     createdAt: z.number(),
     updatedAt: z.number(),
     template: z.string().optional(),
-  }),
-})
+  }).passthrough(),
+}).passthrough()
 
 export type UnderleafFileData = z.infer<typeof UnderleafFileSchema>
 
-export function validateUnderleafFile(data: unknown): { valid: true; data: UnderleafFileData } | { valid: false; error: string } {
-  const result = UnderleafFileSchema.safeParse(data)
+function migrateUnderleafFile(data: Record<string, unknown>): Record<string, unknown> {
+  const version = (data.version as number) ?? 1
+
+  if (version < MIN_SUPPORTED_VERSION || version > MAX_SUPPORTED_VERSION) {
+    throw new Error(`Unsupported .underleaf version ${version}. Supported: ${MIN_SUPPORTED_VERSION}–${MAX_SUPPORTED_VERSION}`)
+  }
+
+  if (version === CURRENT_FORMAT_VERSION) return data
+
+  let migrated = { ...data }
+
+  // Future migrations:
+  // if (version === 1) migrated = migrateV1ToV2(migrated)
+
+  return migrated
+}
+
+export function validateUnderleafFile(raw: unknown): { valid: true; data: UnderleafFileData } | { valid: false; error: string } {
+  if (typeof raw !== "object" || raw === null) {
+    return { valid: false, error: "File must be a JSON object" }
+  }
+
+  let migrated: Record<string, unknown>
+  try {
+    migrated = migrateUnderleafFile(raw as Record<string, unknown>)
+  } catch (e) {
+    return { valid: false, error: (e as Error).message }
+  }
+
+  const result = UnderleafFileSchema.safeParse(migrated)
   if (result.success) return { valid: true, data: result.data }
+
   const firstIssue = result.error.issues[0]
-  return { valid: false, error: firstIssue ? `${firstIssue.path.join(".")}: ${firstIssue.message}` : "Invalid file format" }
+  return { valid: false, error: firstIssue ? `${firstIssue.path.join(".")}: ${firstIssue.message}` : "Invalid .underleaf file" }
 }
 
 type ValidationResult = {
