@@ -141,7 +141,7 @@ export function ChatInput({
             <button
               type="button"
               onClick={onAbort}
-              className="flex items-center justify-center h-7 w-7 p-0 shrink-0 text-destructive hover:text-destructive/80 transition-colors"
+              className="flex items-center justify-center h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground transition-colors"
               title="Stop"
             >
               <Square className="size-3.5 fill-current" />
