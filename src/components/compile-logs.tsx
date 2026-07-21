@@ -72,7 +72,7 @@ export function CompileLogs({ diagnostics, elapsedMs }: CompileLogsProps) {
     <div className="flex-1 flex flex-col min-h-0">
       <div className="flex items-center gap-1.5 px-3 py-2 border-b shrink-0">
         {(["all", "error", "warning", "info"] as const).map((f) => {
-          const count = f === "all" ? diagnostics.length : counts[f]
+          const count = f === "all" ? diagnostics.length : counts[f as keyof typeof counts]
           return (
             <button
               key={f}

@@ -69,13 +69,13 @@ import { useCompile, useExportDocx } from "@/lib/use-compile"
 import { toast } from "sonner"
 import { getTypstSource, type PdfOptions } from "@/lib/api"
 import { getStorage, desktopOpenFile, desktopSaveAs, isTauriEnv, exportToUnderleafBlob, downloadBlob, importFromUnderleafFile } from "@/lib/storage-adapter"
-import { SourceView } from "@/components/source-view"
+
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import {
   Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem,
 } from "@/components/ui/select"
 import { validateBlocks, validatePdfOptions, validateImageFile } from "@/lib/validation"
-import { CompileError, type CompileResult, type TypstDiagnostic } from "@/lib/typst"
+import { CompileError, type TypstDiagnostic } from "@/lib/typst"
 import type { BlockCulprit } from "@/lib/compile-diagnostics"
 
 export const Route = createFileRoute("/new")({
