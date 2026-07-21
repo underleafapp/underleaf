@@ -11,7 +11,6 @@ export type BlockType =
   | "pagebreak"
   | "math"
   | "barchart"
-  | "group"
   | "callout"
   | "blockquote"
 
@@ -123,11 +122,6 @@ export interface BlockquoteBlockData {
   variant?: BlockquoteVariant
 }
 
-export interface GroupBlockData {
-  title: string
-  blocks: Block[]
-}
-
 export type BlockData =
   | CoverBlockData
   | SectionBlockData
@@ -143,7 +137,6 @@ export type BlockData =
   | BarChartBlockData
   | CalloutBlockData
   | BlockquoteBlockData
-  | GroupBlockData
 
 export interface Block {
   id: string
@@ -169,7 +162,6 @@ export function getDefaultBlockName(type: BlockType): string {
     barchart: "Bar Chart",
     callout: "Callout",
     blockquote: "Block Quote",
-    group: "Group",
   }
   return names[type]
 }
@@ -204,8 +196,6 @@ export function getDefaultData(type: BlockType): Block["data"] {
       return { content: "", variant: "info" }
     case "blockquote":
       return { quote: "", citation: "", variant: "bordered" }
-    case "group":
-      return { title: "", blocks: [] }
   }
 }
 

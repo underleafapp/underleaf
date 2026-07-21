@@ -108,20 +108,6 @@ export const BlockquoteBlockSchema = z.object({
   variant: BlockquoteVariantEnum.default("bordered"),
 }).passthrough()
 
-export const GroupBlockSchema: z.ZodType<any> = z.lazy(() =>
-  z.object({
-    title: z.string(),
-    blocks: z.array(BlockSchema),
-  }).passthrough()
-)
-
-export const StoredGroupBlockSchema: z.ZodType<any> = z.lazy(() =>
-  z.object({
-    title: z.string(),
-    blocks: z.array(StoredBlockSchema),
-  }).passthrough()
-)
-
 export const StoredBlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ id: z.string(), type: z.literal("cover"), data: CoverBlockSchema }),
   z.object({ id: z.string(), type: z.literal("section"), data: SectionBlockSchema }),
@@ -137,13 +123,12 @@ export const StoredBlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ id: z.string(), type: z.literal("barchart"), data: BarChartBlockSchema }),
   z.object({ id: z.string(), type: z.literal("callout"), data: CalloutBlockSchema }),
   z.object({ id: z.string(), type: z.literal("blockquote"), data: BlockquoteBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("group"), data: StoredGroupBlockSchema }),
 ])
 
 export const BlockTypeEnum = z.enum([
   "cover", "section", "code", "image", "problem", "table",
   "toc", "appendix", "hr", "pagebreak", "math",
-  "barchart", "callout", "blockquote", "group",
+  "barchart", "callout", "blockquote",
 ])
 
 export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
@@ -161,7 +146,6 @@ export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ id: z.string(), type: z.literal("barchart"), data: BarChartBlockSchema }),
   z.object({ id: z.string(), type: z.literal("callout"), data: CalloutBlockSchema }),
   z.object({ id: z.string(), type: z.literal("blockquote"), data: BlockquoteBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("group"), data: GroupBlockSchema }),
 ])
 
 export const PdfOptionsSchema = z.object({
@@ -253,7 +237,7 @@ type ValidationResult = {
   titleError?: string
 }
 
-const KNOWN_TYPES = new Set(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "callout", "blockquote", "group"])
+const KNOWN_TYPES = new Set(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "callout", "blockquote"])
 
 export function validateBlocks(blocks: Block[], enforceMandatory: boolean): ValidationResult {
   const errors: Record<string, string> = {}

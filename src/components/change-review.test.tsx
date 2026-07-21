@@ -46,23 +46,23 @@ describe("ChangeReview", () => {
     expect(screen.getByText(/↻1/)).toBeInTheDocument()
   })
 
-  it("renders accept and reject buttons", () => {
+  it("renders keep and undo buttons", () => {
     render(<ChangeReview changes={[makeChange()]} onAcceptAll={vi.fn()} onRejectAll={vi.fn()} />)
-    expect(screen.getByText("Accept all")).toBeInTheDocument()
-    expect(screen.getByText("Reject all")).toBeInTheDocument()
+    expect(screen.getByText("Keep")).toBeInTheDocument()
+    expect(screen.getByText("Undo")).toBeInTheDocument()
   })
 
-  it("calls onAcceptAll when accept button clicked", () => {
+  it("calls onAcceptAll when Keep button clicked", () => {
     const onAcceptAll = vi.fn()
     render(<ChangeReview changes={[makeChange()]} onAcceptAll={onAcceptAll} onRejectAll={vi.fn()} />)
-    fireEvent.click(screen.getByText("Accept all"))
+    fireEvent.click(screen.getByText("Keep"))
     expect(onAcceptAll).toHaveBeenCalledOnce()
   })
 
-  it("calls onRejectAll when reject button clicked", () => {
+  it("calls onRejectAll when Undo button clicked", () => {
     const onRejectAll = vi.fn()
     render(<ChangeReview changes={[makeChange()]} onAcceptAll={vi.fn()} onRejectAll={onRejectAll} />)
-    fireEvent.click(screen.getByText("Reject all"))
+    fireEvent.click(screen.getByText("Undo"))
     expect(onRejectAll).toHaveBeenCalledOnce()
   })
 
