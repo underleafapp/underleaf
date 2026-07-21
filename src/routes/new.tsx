@@ -371,12 +371,27 @@ function NewAssignment() {
     }
   }, [])
 
-  const handleDropOnBlocks = useCallback((e: React.DragEvent) => {
+  const handleDropOnBlocks = useCallback(async (e: React.DragEvent) => {
     e.preventDefault()
     setIsDraggingFile(false)
+    const underleafFiles = Array.from(e.dataTransfer.files).filter((f) => f.name.endsWith(".underleaf"))
+    if (underleafFiles.length > 0) {
+      const file = underleafFiles[0]
+      const result = await importFromUnderleafFile(file)
+      if ("error" in result) {
+        toast.error(result.error)
+        return
+      }
+      const newId = crypto.randomUUID()
+      const storage = getStorage()
+      await storage.save(newId, result.title, result.pdfOptions, result.blocks, null, result.template, undefined)
+      await switchDraft(newId)
+      toast.success(`Imported "${result.title}"`)
+      return
+    }
     const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith("image/"))
     if (files.length === 0) {
-      toast.error("Drop image files only")
+      toast.error("Drop image files or .underleaf files only")
       return
     }
     const newBlocks: Block[] = []
