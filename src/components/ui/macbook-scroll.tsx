@@ -72,12 +72,7 @@ export const MacbookScroll = ({
   return (
     <div
       ref={ref}
-      className={cn(
-        "flex shrink-0 flex-col items-center justify-start py-8 md:py-20 w-full overflow-hidden",
-        ios
-          ? "min-h-0"
-          : "min-h-[50vh] sm:min-h-[70vh] md:min-h-[110vh]"
-      )}
+      className="flex shrink-0 flex-col items-center justify-start py-8 md:py-20 w-full overflow-hidden min-h-[50vh] sm:min-h-[70vh] md:min-h-[110vh]"
     >
       <motion.h2
         style={{
@@ -95,11 +90,7 @@ export const MacbookScroll = ({
 
       {/* Laptop Graphics Wrapper */}
       <div
-        className={cn(
-          "flex flex-col items-center justify-start origin-top transition-all duration-200 w-[32rem]",
-          "scale-[0.55] sm:scale-75 md:scale-100 h-[34rem] mb-[-15.3rem] sm:mb-[-8.5rem] md:mb-0",
-          !ios && "[perspective:1000px]"
-        )}
+        className="flex flex-col items-center justify-start origin-top transition-all duration-200 w-[32rem] [perspective:1000px] [transform-style:preserve-3d] scale-[0.55] sm:scale-75 md:scale-100 h-[34rem] mb-[-15.3rem] sm:mb-[-8.5rem] md:mb-0"
       >
         {/* Lid */}
         <Lid
@@ -108,10 +99,9 @@ export const MacbookScroll = ({
           scaleY={scaleY}
           rotate={rotate}
           translate={translate}
-          ios={ios}
         />
         {/* Base area */}
-        <div className="relative -z-10 h-[22rem] w-[32rem] overflow-hidden rounded-2xl bg-gray-200 dark:bg-[#272729]">
+        <div className="relative -z-10 h-[22rem] w-[32rem] overflow-hidden rounded-2xl bg-gray-200 dark:bg-[#272729] [transform-style:preserve-3d]">
           {/* above keyboard bar */}
           <div className="relative h-10 w-full">
             <div className="absolute inset-x-0 mx-auto h-4 w-[80%] bg-[#050505]" />
@@ -145,30 +135,26 @@ export const Lid = ({
   rotate,
   translate,
   src,
-  ios,
 }: {
   scaleX: MotionValue<number>
   scaleY: MotionValue<number>
   rotate: MotionValue<number>
   translate: MotionValue<number>
   src?: string
-  ios?: boolean
 }) => {
   return (
-    <div className={ios ? "relative" : "relative [perspective:800px]"}>
+    <div className="relative [perspective:800px] [transform-style:preserve-3d]">
       <div
         style={{
-          transform: ios
-            ? "none"
-            : "perspective(800px) rotateX(-25deg) translateZ(0px)",
+          transform: "perspective(800px) rotateX(-25deg) translateZ(0px)",
           transformOrigin: "bottom",
-          transformStyle: ios ? "flat" : "preserve-3d",
+          transformStyle: "preserve-3d",
         }}
-        className="relative h-[12rem] w-[32rem] rounded-2xl bg-[#010101] p-2"
+        className="relative h-[12rem] w-[32rem] rounded-2xl bg-[#010101] p-2 [will-change:transform]"
       >
         <div
           style={{
-            boxShadow: ios ? "none" : "0px 2px 0px 2px #171717 inset",
+            boxShadow: "0px 2px 0px 2px #171717 inset",
           }}
           className="absolute inset-0 flex items-center justify-center rounded-lg bg-[#010101]"
         >
@@ -179,14 +165,14 @@ export const Lid = ({
       </div>
       <motion.div
         style={{
-          scaleX: ios ? 1 : scaleX,
-          scaleY: ios ? 1 : scaleY,
-          rotateX: ios ? 0 : rotate,
-          translateY: ios ? 0 : translate,
-          transformStyle: ios ? "flat" : "preserve-3d",
+          scaleX,
+          scaleY,
+          rotateX: rotate,
+          translateY: translate,
+          transformStyle: "preserve-3d",
           transformOrigin: "top",
         }}
-        className="absolute inset-0 h-[20rem] w-[32rem] rounded-2xl bg-[#010101] p-2"
+        className="absolute inset-0 h-[20rem] w-[32rem] rounded-2xl bg-[#010101] p-2 [will-change:transform]"
       >
         <div className="absolute inset-0 rounded-lg bg-[#272729]" />
         <img
