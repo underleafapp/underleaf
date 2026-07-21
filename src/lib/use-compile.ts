@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query"
 import { submitCompile, submitDocxExport, warmTypst } from "./api"
 import type { Block } from "@/types/block"
 import type { PdfOptions } from "./api"
-import { CompileError } from "./typst"
+import { CompileError, type CompileResult } from "./typst"
 
 warmTypst()
 
@@ -18,7 +18,7 @@ export function useCompile() {
       blocks: Block[]
       pdfOptions?: PdfOptions
       signal?: AbortSignal
-    }): Promise<Uint8Array> => {
+    }): Promise<CompileResult> => {
       try {
         return await submitCompile(title, blocks, pdfOptions, signal)
       } catch (err) {
