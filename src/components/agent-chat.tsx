@@ -992,6 +992,15 @@ Error: ${diagnosis.nonBlockError}`, true)
                 </MessageScrollerItem>
               )}
 
+              {pendingChanges.length > 0 && status !== "thinking" && (
+                <MessageScrollerItem messageId="change-review">
+                  <ChangeReview
+                    changes={pendingChanges}
+                    onAcceptAll={handleAcceptChanges}
+                    onRejectAll={handleRejectChanges}
+                  />
+                </MessageScrollerItem>
+              )}
 
             </MessageScrollerContent>
           </MessageScrollerViewport>
@@ -1062,17 +1071,6 @@ Error: ${diagnosis.nonBlockError}`, true)
         </div>
         </>
       ) : null}
-      {pendingChanges.length > 0 && status !== "thinking" && (
-        <ChangeReview
-          changes={pendingChanges}
-          accepted={new Set()}
-          rejected={new Set()}
-          onAcceptAll={handleAcceptChanges}
-          onRejectAll={handleRejectChanges}
-          onAcceptOne={() => {}}
-          onRejectOne={() => {}}
-        />
-      )}
       <ApiKeySettings open={apiKeyDialogOpen} onOpenChange={setApiKeyDialogOpen} />
       <RateLimitDialog
         open={rateLimitDialog.open}
