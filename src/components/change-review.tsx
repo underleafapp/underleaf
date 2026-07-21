@@ -47,7 +47,8 @@ export function ChangeReview({
             className="text-destructive"
           >
             <X className="size-3" />
-            Reject all
+            Undo
+            <kbd className="ml-1 inline-flex items-center gap-0.5 text-[10px] text-muted-foreground font-sans">⌘Z</kbd>
           </Button>
           <Button
             variant="default"
@@ -55,7 +56,8 @@ export function ChangeReview({
             onClick={onAcceptAll}
           >
             <Check className="size-3" />
-            Accept all
+            Keep
+            <kbd className="ml-1 inline-flex items-center gap-0.5 text-[10px] text-primary-foreground/70 font-sans">⌘Y</kbd>
           </Button>
         </div>
       </div>
