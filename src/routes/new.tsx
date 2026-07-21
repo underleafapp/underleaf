@@ -68,6 +68,7 @@ import { AgentChat } from "@/components/agent-chat"
 import { useCompile, useExportDocx } from "@/lib/use-compile"
 import { toast } from "sonner"
 import { getTypstSource, type PdfOptions } from "@/lib/api"
+import { getApiUrl } from "@/lib/api-url"
 import { getStorage, desktopOpenFile, desktopSaveAs, isTauriEnv, exportToUnderleafBlob, downloadBlob, importFromUnderleafFile } from "@/lib/storage-adapter"
 
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -196,6 +197,9 @@ function NewAssignment() {
   const [restoredVersionId, setRestoredVersionId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [compileKey, setCompileKey] = useState(0)
+  const [aiFixing, setAiFixing] = useState(false)
+  const [proposedFixes, setProposedFixes] = useState<Array<{ blockId: string; updatedData: Record<string, unknown>; explanation: string }> | null>(null)
+  const [globalFixError, setGlobalFixError] = useState<string | null>(null)
   const [compileDiagnostics, setCompileDiagnostics] = useState<TypstDiagnostic[]>([])
   const [compileElapsedMs, setCompileElapsedMs] = useState(0)
   const [showTerminal, setShowTerminal] = useState(false)
@@ -605,6 +609,63 @@ function NewAssignment() {
       }
     }
   }, [compilePdf, validateBlocksFn, pdfOptions, title, previewOpen, blocks])
+
+  const handleFixWithAi = useCallback(async () => {
+    if (!error || !culprits || culprits.length === 0) return
+    setAiFixing(true)
+    setProposedFixes(null)
+    setGlobalFixError(null)
+    try {
+      const sanitizedBlocks = blocks.map((b) => {
+        const data = { ...(b.data as Record<string, unknown>) }
+        delete data.file
+        delete data.preview
+        return { id: b.id, type: b.type, name: b.name, data }
+      })
+      const res = await fetch(getApiUrl("/api/fix-with-ai"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ error, culpritBlocks: culprits, blocks: sanitizedBlocks }),
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: "AI fix request failed" }))
+        throw new Error(err.error || "AI fix request failed")
+      }
+      const data = await res.json()
+      if (data.globalError) {
+        setGlobalFixError(data.globalError)
+      } else if (data.fixes && data.fixes.length > 0) {
+        setProposedFixes(data.fixes)
+      } else {
+        toast.info("AI couldn't determine a fix. Try reviewing the error manually.")
+      }
+    } catch (err: any) {
+      const msg = err?.message || "AI fix request failed"
+      toast.error(msg)
+    } finally {
+      setAiFixing(false)
+    }
+  }, [error, culprits, blocks])
+
+  const handleApplyFixes = useCallback(() => {
+    if (!proposedFixes) return
+    for (const fix of proposedFixes) {
+      setBlocks((prev) =>
+        prev.map((b) =>
+          b.id === fix.blockId ? { ...b, data: fix.updatedData as any } : b
+        )
+      )
+    }
+    setProposedFixes(null)
+    setError(null)
+    setCulprits(null)
+    toast.success(`Applied ${proposedFixes.length} fix(es)`)
+  }, [proposedFixes, setBlocks])
+
+  const handleRejectFixes = useCallback(() => {
+    setProposedFixes(null)
+    setGlobalFixError(null)
+  }, [])
 
   const handleCompileAndDownload = useCallback(async () => {
     setCompileKey((k) => k + 1)
@@ -2016,6 +2077,7 @@ function NewAssignment() {
                     error={error}
                     culprits={culprits}
                     onCompile={handleCompile}
+                    onFixWithAi={handleFixWithAi}
                     showSourceTab={pdfOptions.showSourceTab}
                     sourceCode={currentSourceCode}
                     title={title}
@@ -2099,6 +2161,7 @@ function NewAssignment() {
             error={error}
             culprits={culprits}
             onCompile={handleCompile}
+            onFixWithAi={handleFixWithAi}
             showSourceTab={pdfOptions.showSourceTab}
             sourceCode={currentSourceCode}
             title={title}
@@ -2149,6 +2212,70 @@ function NewAssignment() {
           )}
         </DialogContent>
       </Dialog>
+
+      <Dialog open={proposedFixes !== null && proposedFixes.length > 0} onOpenChange={(open: boolean) => { if (!open) setProposedFixes(null) }}>
+        <DialogContent className="sm:max-w-lg max-h-[80vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle>AI Suggested Fixes</DialogTitle>
+            <DialogDescription>
+              Review the proposed fixes before applying them
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex-1 overflow-y-auto space-y-3 py-2">
+            {proposedFixes?.map((fix, i) => (
+              <div key={fix.blockId} className="rounded-lg border bg-card text-card-foreground shadow-xs p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Fix #{i + 1}
+                  </span>
+                </div>
+                <div className="text-xs text-muted-foreground whitespace-pre-wrap font-mono bg-muted/30 rounded-md p-2 border">
+                  {fix.explanation}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-2 border-t">
+            <Button variant="outline" size="sm" onClick={handleRejectFixes}>
+              <X className="size-3.5" />
+              Discard
+            </Button>
+            <Button variant="default" size="sm" onClick={handleApplyFixes}>
+              <Check className="size-3.5" />
+              Apply {proposedFixes?.length} fix{proposedFixes?.length !== 1 ? "es" : ""}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={globalFixError !== null} onOpenChange={(open: boolean) => { if (!open) setGlobalFixError(null) }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>AI Could Not Fix This Error</DialogTitle>
+            <DialogDescription>
+              The error appears to be in the document structure, not in a specific block.
+            </DialogDescription>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground font-mono whitespace-pre-wrap bg-muted/30 rounded-md p-3 border">
+            {globalFixError}
+          </p>
+          <div className="flex justify-end">
+            <Button variant="outline" size="sm" onClick={() => setGlobalFixError(null)}>
+              <X className="size-3.5" />
+              Dismiss
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {aiFixing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-3">
+            <Sparkles className="size-8 animate-pulse text-amber-500" />
+            <p className="text-sm font-medium text-muted-foreground">AI is analyzing the error and suggesting fixes...</p>
+          </div>
+        </div>
+      )}
 
     </div>
   )
