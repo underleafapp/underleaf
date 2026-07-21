@@ -137,6 +137,27 @@ export function PdfPreview({
           )}
         </TabsList>
         <div className="flex-1" />
+        <Button variant="ghost" size="sm" onClick={onCompile} disabled={isCompiling} className="font-medium">
+          {isCompiling ? <Loader2 className="size-4 animate-spin" data-icon="inline-start" /> : <Play className="size-4" data-icon="inline-start" />}
+          {isCompiling ? "Compiling..." : "Compile"}
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" />}>
+            <Download className="size-3.5" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={handleDownloadPdf}>
+              <Download className="size-4" />
+              Download PDF
+            </DropdownMenuItem>
+            {hasSource && (
+              <DropdownMenuItem onClick={handleDownloadSource}>
+                <FileText className="size-4" />
+                Download Source
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
         {previewTab === "pdf" && (
           <div className="flex items-center gap-1 mr-1">
             <button
@@ -164,26 +185,6 @@ export function PdfPreview({
             </button>
           </div>
         )}
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" />}>
-            <Download className="size-3.5" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={handleDownloadPdf}>
-              <Download className="size-4" />
-              Download PDF
-            </DropdownMenuItem>
-            {hasSource && (
-              <DropdownMenuItem onClick={handleDownloadSource}>
-                <FileText className="size-4" />
-                Download Source
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <Button variant="ghost" size="icon-xs" onClick={onCompile} disabled={isCompiling} title="Recompile">
-          {isCompiling ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
-        </Button>
       </div>
 
       <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none relative overflow-hidden bg-muted/20">

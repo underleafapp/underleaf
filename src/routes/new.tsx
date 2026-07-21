@@ -144,7 +144,7 @@ function NewAssignment() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
-  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
+  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion, pushUndoDebounced } = useDraft(requestedDraftId, userPlan)
 
   const compileAbortControllerRef = useRef<AbortController | null>(null)
 
@@ -2429,6 +2429,8 @@ function NewAssignment() {
                 hideTrigger
                 onStatusChange={setAgentStatusWrapped}
                 onComplete={handleAgentComplete}
+                onAgentAcceptChanges={pushUndo}
+                onAgentRejectChanges={pushUndo}
               />
             </TabsContent>
           )}

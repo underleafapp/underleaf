@@ -202,6 +202,8 @@ interface AgentChatProps {
   onSessionIdChange?: (id: string | null) => void
   onStatusChange?: (status: "idle" | "thinking" | "waiting" | "compiling") => void
   onComplete?: (blocks: Block[], title: string, pdfOptions: PdfOptions) => Promise<{ success: boolean; error?: string }>
+  onAgentAcceptChanges?: () => void
+  onAgentRejectChanges?: () => void
 }
 
 export function AgentChat({
@@ -221,6 +223,8 @@ export function AgentChat({
   onSessionIdChange,
   onStatusChange,
   onComplete,
+  onAgentAcceptChanges,
+  onAgentRejectChanges,
 }: AgentChatProps) {
   const { effectiveUserId, user } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
@@ -401,6 +405,12 @@ export function AgentChat({
   const pendingCompileRef = useRef(false)
   const blocksSnapshotRef = useRef<{ blocks: Block[]; title: string; pdfOptions: PdfOptions }>({ blocks: [], title: "", pdfOptions: defaultPdfOptions })
   const [pendingChanges, setPendingChanges] = useState<ChangeRecord[]>([])
+  const pendingChangesRef = useRef(pendingChanges)
+
+  useEffect(() => {
+    pendingChangesRef.current = pendingChanges
+  }, [pendingChanges])
+
   const newChat = useCallback(() => {
     if (abortRef.current) {
       abortRef.current.abort()
@@ -481,6 +491,10 @@ export function AgentChat({
       }
       setStatus("thinking")
       setCurrentQuestion(null)
+      // Auto-accept pending changes from previous run before starting fresh
+      if (pendingChangesRef.current.length > 0) {
+        onAgentAcceptChanges?.()
+      }
       setPendingChanges([])
       blocksSnapshotRef.current = { blocks: [...latestBlocksRef.current], title: latestTitleRef.current, pdfOptions: { ...latestPdfOptionsRef.current } }
 
@@ -848,8 +862,14 @@ Error: ${diagnosis.nonBlockError}`, true)
   )
 
   const handleAcceptChanges = useCallback(() => {
+    blocksSnapshotRef.current = {
+      blocks: [...latestBlocksRef.current],
+      title: latestTitleRef.current,
+      pdfOptions: { ...latestPdfOptionsRef.current },
+    }
     setPendingChanges([])
-  }, [])
+    onAgentAcceptChanges?.()
+  }, [onAgentAcceptChanges])
 
   const handleRejectChanges = useCallback(() => {
     const snap = blocksSnapshotRef.current
@@ -857,10 +877,11 @@ Error: ${diagnosis.nonBlockError}`, true)
     onTitleChange(snap.title)
     onPdfOptionsChange(snap.pdfOptions)
     setPendingChanges([])
+    onAgentRejectChanges?.()
     if (currentQuestion) {
       sendMessage("SYSTEM: USER REJECTED CHANGES. The user did not accept the proposed changes and they have been reverted. Please try a different approach.", true)
     }
-  }, [onBlocksChange, onTitleChange, onPdfOptionsChange, currentQuestion, sendMessage])
+  }, [onBlocksChange, onTitleChange, onPdfOptionsChange, currentQuestion, sendMessage, onAgentRejectChanges])
 
   const chatContent = (
     <>
