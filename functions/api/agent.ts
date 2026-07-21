@@ -161,7 +161,9 @@ Rules:
 22. PREFER MATH BLOCKS: When asked to write mathematical equations, solve math problems, or show mathematical proofs/derivations, ALWAYS prefer creating/using dedicated 'math' blocks rather than putting inline math inside 'section' blocks, unless the equation is very short and fits naturally inline.
 23. CRITICAL RULE - PREFER DISTINCT BLOCKS OVER RICH TEXT SECTIONS: Whenever content consists of easily distinct components (e.g., multiple different topics, a paragraph followed by a code snippet, a table, or an equation), you MUST create separate, individual blocks for each distinct component. Do NOT lump massive amounts of markdown (like multiple headings, code blocks, and lists) into a single 'section' block's content field. A 'section' block should ONLY be used for a single, cohesive text unit (like one heading and a few related paragraphs). If a document has an Introduction, Methodology, and Results, that MUST be three separate 'section' blocks, not one.
 24. DO NOT NUMBER HEADINGS: NEVER include numbers, letters, or any numbering scheme in section heading text. This applies to ALL formats: '1.', '1.1', '(a)', 'I.', 'Step 1:', etc. Write the bare heading only (e.g. 'Introduction', NOT '1. Introduction', '1.1 Background', 'Step 1: Introduction'). Typst handles all numbering automatically.
-25. COMPILATION ERROR HANDLING: When you receive a SYSTEM COMPILATION DIAGNOSIS message, the system has already identified which blocks cause compilation errors. Your job is to fix them.
+25. SHORT DOCUMENT TITLES: When setting the document title (via setTitle or the cover block's title field), keep it concise — ideally 2–6 words. Avoid long verbose titles like "A Comprehensive Study of the Effects of X on Y in the Context of Z". Prefer crisp titles like "Effects of X on Y" or "X and Y Study".
+26. PRESERVE IMAGE BLOCKS: NEVER silently remove existing 'image' blocks. Images are user-uploaded and irreplaceable. If you are rewriting the document with setBlocks and are unsure whether to keep an image, you MUST either (a) include it as-is, or (b) call askUser to confirm whether the image should be kept or removed. Only drop an image if the user has explicitly said to remove it in this conversation.
+27. COMPILATION ERROR HANDLING: When you receive a SYSTEM COMPILATION DIAGNOSIS message, the system has already identified which blocks cause compilation errors. Your job is to fix them.
 
   STEP 1 — Parse each error: Look at the error message for each culprit block to identify what type of error it is (math syntax, unescaped char, unclosed delimiter, etc.).
 
@@ -284,6 +286,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         })
       }
       session = stored as Session
+      // Sync client-side state into the session so any manual editor edits made
+      // between agent turns are visible to the agent (not overwritten by stale KV data).
+      if (body.blocks !== undefined) session.blocks = body.blocks
+      if (body.title !== undefined) session.title = body.title
+      if (body.pdfOptions !== undefined) session.pdfOptions = body.pdfOptions
     } else {
       const title = body.message
         ? (body.message.length > 60 ? body.message.slice(0, 57) + "…" : body.message)
@@ -1192,6 +1199,12 @@ Important Context:
               const toolName = (chunk as any).toolName || "unknown tool"
               const errMsg = (chunk as any).error?.message || "empty arguments"
               logger.error("Agent tool error", { toolName, error: errMsg })
+            }
+            if (chunk.type === "error") {
+              // The AI SDK surfaces API errors (e.g. 429) as error chunks rather than throwing.
+              // Rethrow immediately so the original error (with statusCode/data) reaches the outer
+              // catch where isRateLimitError can detect it and trigger key rotation.
+              throw (chunk as any).error
             }
           }
 
