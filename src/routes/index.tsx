@@ -524,7 +524,7 @@ function Home() {
           />
         </ContainerScroll>
 
-        <div className="w-full max-w-xl mx-auto mt-32 md:mt-48 space-y-4">
+        <div className="w-full max-w-xl mx-auto mt-16 md:mt-48 space-y-4">
           <p className="text-center text-xs sm:text-sm tracking-widest text-foreground/60 uppercase font-pixel font-medium">
             used by people who also use
           </p>
@@ -535,7 +535,7 @@ function Home() {
           </LogosCarousel>
         </div>
 
-        <div className="relative w-full max-w-2xl mx-auto mt-32 md:mt-48 mb-8 md:mb-16">
+        <div className="relative w-full max-w-2xl mx-auto mt-16 md:mt-48 mb-6 md:mb-16">
           <div className="absolute -inset-6 bg-gradient-to-b from-primary/5 via-transparent to-transparent rounded-3xl blur-2xl pointer-events-none" />
           <div className="grid grid-cols-[1fr_auto] gap-4 items-stretch relative">
             <div className="rounded-2xl border bg-card text-card-foreground shadow-md p-4 relative overflow-hidden">
@@ -566,7 +566,7 @@ function Home() {
           </div>
         </div>
 
-        <div className="w-full max-w-lg mx-auto mt-32 md:mt-48">
+        <div className="w-full max-w-lg mx-auto mt-16 md:mt-48">
           <div className="relative mb-10">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
@@ -598,7 +598,7 @@ function Home() {
           </div>
         </div>
 
-        <div className="w-full max-w-lg mx-auto mt-32 md:mt-48">
+        <div className="w-full max-w-lg mx-auto mt-16 md:mt-48">
           <div className="relative mb-10">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
@@ -637,7 +637,7 @@ function Home() {
       </div>
 
         {/* Download Section */}
-        <div id="download" className="relative w-full max-w-6xl mx-auto mt-24 md:mt-32">
+        <div id="download" className="relative w-full max-w-6xl mx-auto mt-12 md:mt-32">
           <div className="relative mb-6 max-w-lg mx-auto">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
@@ -672,7 +672,7 @@ function Home() {
           </div>
         </div>
 
-        <div className="relative w-full max-w-5xl mx-auto mt-32 md:mt-48">
+        <div className="relative w-full max-w-5xl mx-auto mt-16 md:mt-48">
           <div className="absolute -inset-12 bg-gradient-to-b from-primary/[0.03] via-transparent to-transparent rounded-3xl blur-3xl pointer-events-none" />
           <div className="relative mb-10 max-w-lg mx-auto">
             <div className="absolute inset-0 flex items-center">
@@ -802,7 +802,7 @@ function Home() {
           </div>
         </div>
 
-        <div className="w-full max-w-5xl mx-auto mt-32 md:mt-48">
+        <div className="w-full max-w-5xl mx-auto mt-16 md:mt-48">
           <div className="relative mb-10 max-w-lg mx-auto">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
@@ -852,7 +852,7 @@ function Home() {
           </div>
         </div>
 
-        <div className="w-full max-w-5xl mx-auto mt-32 md:mt-48">
+        <div className="w-full max-w-5xl mx-auto mt-16 md:mt-48">
           <div className="relative mb-10">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
@@ -864,7 +864,7 @@ function Home() {
           <CompareUILib data={comparisonData} />
         </div>
 
-        <div className="w-full max-w-lg mx-auto mt-32 md:mt-48">
+        <div className="w-full max-w-lg mx-auto mt-16 md:mt-48">
           <div className="relative mb-10">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
