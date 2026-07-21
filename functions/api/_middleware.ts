@@ -15,6 +15,7 @@ export async function onRequest(context: {
   const logger = new Logger({
     dataset: context.env.AXIOM_DATASET as string | undefined,
     token: context.env.AXIOM_API_TOKEN as string | undefined,
+    apiUrl: context.env.AXIOM_API_URL as string | undefined,
     waitUntil: context.waitUntil,
     request: { method: context.request.method, path: url.pathname },
   })

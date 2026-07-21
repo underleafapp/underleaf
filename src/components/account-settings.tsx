@@ -22,46 +22,16 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
 
   const handleUpgrade = async (plan: "monthly" | "quarterly") => {
     setLoading(plan)
-    try {
-      const res = await fetch("/api/payments/create-checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan }),
-      })
-      if (!res.ok) {
-        const err = await res.json()
-        throw new Error(err.error ?? "Failed to create checkout")
-      }
-      const data = await res.json()
-      if (data.checkout_url) {
-        window.location.href = data.checkout_url
-      }
-    } catch (err: any) {
-      toast.error(err.message)
-    } finally {
-      setLoading(null)
-    }
+    await new Promise((r) => setTimeout(r, 600))
+    toast.info("Subscriptions are coming soon!")
+    setLoading(null)
   }
 
   const handlePortal = async () => {
     setLoading("portal")
-    try {
-      const res = await fetch("/api/payments/portal", {
-        method: "POST",
-      })
-      if (!res.ok) {
-        const err = await res.json()
-        throw new Error(err.error ?? "Failed to open portal")
-      }
-      const data = await res.json()
-      if (data.portal_url) {
-        window.location.href = data.portal_url
-      }
-    } catch (err: any) {
-      toast.error(err.message)
-    } finally {
-      setLoading(null)
-    }
+    await new Promise((r) => setTimeout(r, 600))
+    toast.info("Subscriptions are coming soon!")
+    setLoading(null)
   }
 
   const isPremium = user.plan === "premium"
@@ -144,7 +114,7 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
             </Button>
           </div>
           <p className="text-xs text-muted-foreground text-center">
-            You'll be redirected to our payment partner to complete the purchase.
+            Subscriptions are not yet available. Stay tuned!
           </p>
         </DialogContent>
       </Dialog>
