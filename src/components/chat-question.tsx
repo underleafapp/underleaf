@@ -1,7 +1,8 @@
 import { useState } from "react"
-import { Send } from "lucide-react"
+import { Send, CornerDownLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
+import { cn } from "@/lib/utils"
 import {
   Card,
   CardContent,
@@ -10,13 +11,24 @@ import {
 
 interface ChatQuestionProps {
   question: string
+  options?: string[]
+  allowCustom?: boolean
   onAnswer: (text: string) => void
 }
 
-export function ChatQuestion({ question, onAnswer }: ChatQuestionProps) {
+export function ChatQuestion({ question, options, allowCustom = true, onAnswer }: ChatQuestionProps) {
   const [input, setInput] = useState("")
+  const [showCustom, setShowCustom] = useState(false)
+  const [selectedOption, setSelectedOption] = useState<string | null>(null)
 
-  const handleSubmit = () => {
+  const hasOptions = options && options.length > 0
+
+  const handleOptionSubmit = (option: string) => {
+    setSelectedOption(option)
+    onAnswer(option)
+  }
+
+  const handleCustomSubmit = () => {
     if (input.trim()) {
       onAnswer(input)
       setInput("")
@@ -26,31 +38,89 @@ export function ChatQuestion({ question, onAnswer }: ChatQuestionProps) {
   return (
     <Card size="sm">
       <CardContent className="text-sm">{question}</CardContent>
-      <CardFooter>
-        <div className="relative w-full">
-          <Textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault()
-                handleSubmit()
-              }
-            }}
-            placeholder="Type your answer..."
-            autoFocus
-            className="min-h-[80px] w-full resize-none pb-12"
-          />
-          <div className="absolute bottom-2 right-2">
-            <Button 
-              size="sm" 
-              onClick={handleSubmit}
-              disabled={!input.trim()}
-            >
-              <Send className="size-3" />
-            </Button>
+      <CardFooter className="flex-col items-stretch gap-2">
+        {hasOptions ? (
+          <>
+            <div className="flex flex-wrap gap-1.5">
+              {options.map((option) => (
+                <Button
+                  key={option}
+                  variant={selectedOption === option ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => handleOptionSubmit(option)}
+                  disabled={selectedOption !== null}
+                  className={cn(
+                    "text-xs",
+                    selectedOption && selectedOption !== option && "opacity-40"
+                  )}
+                >
+                  {option}
+                </Button>
+              ))}
+              {allowCustom && !showCustom && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowCustom(true)}
+                  className="text-xs text-muted-foreground"
+                >
+                  Other...
+                </Button>
+              )}
+            </div>
+            {allowCustom && showCustom && (
+              <div className="relative w-full">
+                <Textarea
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault()
+                      handleCustomSubmit()
+                    }
+                  }}
+                  placeholder="Type your answer..."
+                  autoFocus
+                  className="min-h-[60px] w-full resize-none pb-8 text-sm"
+                />
+                <div className="absolute bottom-1.5 right-1.5">
+                  <Button
+                    size="xs"
+                    onClick={handleCustomSubmit}
+                    disabled={!input.trim()}
+                  >
+                    <CornerDownLeft className="size-3" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="relative w-full">
+            <Textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault()
+                  handleCustomSubmit()
+                }
+              }}
+              placeholder="Type your answer..."
+              autoFocus
+              className="min-h-[80px] w-full resize-none pb-12 text-sm"
+            />
+            <div className="absolute bottom-2 right-2">
+              <Button
+                size="sm"
+                onClick={handleCustomSubmit}
+                disabled={!input.trim()}
+              >
+                <Send className="size-3" />
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
       </CardFooter>
     </Card>
   )
