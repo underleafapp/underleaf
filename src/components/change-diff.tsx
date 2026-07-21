@@ -1,9 +1,9 @@
-import { Plus, Minus } from "lucide-react"
+import { Plus, Minus, ArrowUpDown } from "lucide-react"
 import type { Block, BlockType } from "@/types/block"
 
 export interface ChangeRecord {
   id: string
-  operation: "added" | "removed" | "modified"
+  operation: "added" | "removed" | "modified" | "reordered"
   blockId: string
   blockType: BlockType
   blockName?: string
@@ -29,6 +29,19 @@ function blockSummary(block: Block): string {
 
 export function ChangeDiff({ change }: { change: ChangeRecord }) {
   const label = change.blockName || blockSummary(change.after || change.before!)
+
+  if (change.operation === "reordered") {
+    return (
+      <div className="flex items-start gap-2 text-sm py-1.5 px-2 rounded-md bg-blue-500/10">
+        <ArrowUpDown className="size-4 shrink-0 mt-0.5 text-blue-600" />
+        <div className="min-w-0">
+          <span className="font-medium text-blue-700">Reordered</span>
+          <span className="text-blue-700"> — </span>
+          <span className="text-blue-700">{label}</span>
+        </div>
+      </div>
+    )
+  }
 
   if (change.operation === "added") {
     return (
