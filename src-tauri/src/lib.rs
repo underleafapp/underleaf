@@ -482,6 +482,9 @@ fn setup_menu(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let save_item = MenuItemBuilder::with_id("save", "Save")
         .accelerator("CmdOrCtrl+S")
         .build(app)?;
+    let save_as_item = MenuItemBuilder::with_id("save-as", "Save As…")
+        .accelerator("CmdOrCtrl+Shift+S")
+        .build(app)?;
     let export_item = MenuItemBuilder::with_id("export-pdf", "Export PDF")
         .accelerator("CmdOrCtrl+Return")
         .build(app)?;
@@ -495,6 +498,7 @@ fn setup_menu(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .item(&open_item)
         .separator()
         .item(&save_item)
+        .item(&save_as_item)
         .separator()
         .item(&export_item)
         .item(&download_item)
