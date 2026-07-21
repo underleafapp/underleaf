@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect, type ReactNode } from "react"
+import { useState, useCallback, useMemo, type ReactNode } from "react"
 import { modDisplay } from "@/lib/platform"
 import {
   DndContext,
@@ -14,7 +14,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, TriangleAlert, Quote, Play, Download, History, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2, Upload, Square, Loader2 } from "lucide-react"
+import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, TriangleAlert, Quote, Play, Download, History, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2, Upload } from "lucide-react"
 import {
   Menubar,
   MenubarContent,
@@ -157,7 +157,7 @@ interface EditorMenubarProps {
   onPaperSizeChange?: (paperSize: string) => void
 }
 
-const BUILTIN_ACTIONS = ["history", "compile", "download", "theme"] as const
+const BUILTIN_ACTIONS = ["history", "download", "theme"] as const
 
 class CmdPointerSensor extends PointerSensor {
   static activators = [
@@ -310,17 +310,6 @@ export function EditorMenubar({
   const [actionState, setActionState] = useState<Record<string, ActionState>>(() => loadActionState())
   const [actionOrder, setActionOrder] = useState<string[]>(() => loadActionOrder())
 
-  const [showStopButton, setShowStopButton] = useState(false)
-  useEffect(() => {
-    if (compilePending) {
-      setShowStopButton(false)
-      const timer = setTimeout(() => setShowStopButton(true), 10000)
-      return () => clearTimeout(timer)
-    } else {
-      setShowStopButton(false)
-    }
-  }, [compilePending])
-
   const getAction = useCallback((id: string): ActionState => {
     return actionState[id] ?? { visible: true }
   }, [actionState])
@@ -338,13 +327,13 @@ export function EditorMenubar({
 
   const orderedIds = useMemo(() => {
     const stored = actionOrder.length > 0 ? actionOrder : []
-    const allDefault = ["history", "compile", "download", "theme", ...quickActions.map((a) => a.id)]
+    const allDefault = ["history", "download", "theme", ...quickActions.map((a) => a.id)]
     if (stored.length === 0) return allDefault
     return computeOrderedIds(stored, quickActions)
   }, [actionOrder, quickActions])
 
   function computeOrderedIds(order: string[], actions: QuickAction[]): string[] {
-    const allDefault = ["history", "compile", "download", "theme", ...actions.map((a) => a.id)]
+    const allDefault = ["history", "download", "theme", ...actions.map((a) => a.id)]
     const allItems = new Set(allDefault)
     const maxSeparators = allDefault.length - 1
     const result: string[] = []
@@ -373,7 +362,7 @@ export function EditorMenubar({
     const fromId = String(active.id)
     const toId = String(over.id)
     setActionOrder((prev) => {
-      const currentOrder = prev.length > 0 ? prev : ["history", "compile", "download", "theme", ...quickActions.map((a) => a.id)]
+      const currentOrder = prev.length > 0 ? prev : ["history", "download", "theme", ...quickActions.map((a) => a.id)]
       const ordered = computeOrderedIds(currentOrder, quickActions)
       const fromIdx = ordered.indexOf(fromId)
       const toIdx = ordered.indexOf(toId)
@@ -389,7 +378,7 @@ export function EditorMenubar({
   const addSeparator = useCallback(() => {
     const id = `__separator__${crypto.randomUUID()}`
     setActionOrder((prev) => {
-      const currentOrder = prev.length > 0 ? prev : ["history", "compile", "download", "theme", ...quickActions.map((a) => a.id)]
+      const currentOrder = prev.length > 0 ? prev : ["history", "download", "theme", ...quickActions.map((a) => a.id)]
       const nonSeparators = currentOrder.filter((id) => !isSeparator(id))
       if (nonSeparators.length <= 1) return prev
       if (currentOrder.filter(isSeparator).length >= nonSeparators.length - 1) return prev
@@ -546,7 +535,7 @@ export function EditorMenubar({
                 <MenubarSubTrigger>Quick Actions…</MenubarSubTrigger>
                 <MenubarSubContent>
                   {BUILTIN_ACTIONS.map((id) => {
-                    const labels: Record<string, string> = { history: "Version History", compile: "Compile", download: "Download", theme: "Theme" }
+                    const labels: Record<string, string> = { history: "Version History", download: "Download", theme: "Theme" }
                     const state = getAction(id)
                     return (
                       <MenubarCheckboxItem key={id} checked={state.visible} onCheckedChange={() => toggleVisibility(id)}>
@@ -731,15 +720,6 @@ export function EditorMenubar({
                 icon = <History className="size-4" />
                 label = "Version History"
                 onClick = onOpenVersionHistory
-              } else if (id === "compile") {
-                icon = compilePending
-                  ? (showStopButton ? <Square className="size-4 fill-current" /> : <Loader2 className="size-4 animate-spin" />)
-                  : <Play className="size-4" />
-                label = compilePending
-                  ? (showStopButton ? "Stop Compilation" : "Compiling...")
-                  : `Compile PDF (${modDisplay("⏎")})`
-                onClick = onCompile
-                disabled = compilePending && !showStopButton
               } else if (id === "download") {
                 icon = <Download className="size-4" />
                 label = compilePending ? "Compiling..." : `Download PDF (${modDisplay("⇧⏎")})`

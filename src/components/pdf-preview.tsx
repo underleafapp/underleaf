@@ -5,9 +5,6 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
-import {
-  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
-} from "@/components/ui/dropdown-menu"
 import { PdfFallbackViewer } from "./pdf-fallback-viewer"
 import { SourceView } from "./source-view"
 import { CompileLogs } from "./compile-logs"
@@ -86,17 +83,6 @@ export function PdfPreview({
     a.click()
   }, [pdfUrl, title])
 
-  const handleDownloadSource = useCallback(() => {
-    if (!sourceCode) return
-    const blob = new Blob([sourceCode], { type: "text/plain;charset=utf-8" })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = `${title?.toLowerCase().replace(/\s+/g, "_") || "document"}.typ`
-    a.click()
-    URL.revokeObjectURL(url)
-  }, [sourceCode, title])
-
   const hasLogs = diagnostics && diagnostics.length > 0
   const hasSource = showSourceTab && sourceCode
   const hasError = error && !isCompiling
@@ -137,6 +123,13 @@ export function PdfPreview({
           )}
         </TabsList>
         <div className="flex-1" />
+        <Button variant="ghost" size="sm" onClick={onCompile} disabled={isCompiling} className="font-medium">
+          {isCompiling ? <Loader2 className="size-4 animate-spin" data-icon="inline-start" /> : <Play className="size-4" data-icon="inline-start" />}
+          {isCompiling ? "Compiling..." : "Compile"}
+        </Button>
+        <Button variant="ghost" size="icon-xs" onClick={handleDownloadPdf} title="Download PDF">
+          <Download className="size-3.5" />
+        </Button>
         {previewTab === "pdf" && (
           <div className="flex items-center gap-1 mr-1">
             <button
@@ -164,26 +157,6 @@ export function PdfPreview({
             </button>
           </div>
         )}
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" />}>
-            <Download className="size-3.5" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={handleDownloadPdf}>
-              <Download className="size-4" />
-              Download PDF
-            </DropdownMenuItem>
-            {hasSource && (
-              <DropdownMenuItem onClick={handleDownloadSource}>
-                <FileText className="size-4" />
-                Download Source
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <Button variant="ghost" size="icon-xs" onClick={onCompile} disabled={isCompiling} title="Recompile">
-          {isCompiling ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
-        </Button>
       </div>
 
       <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none relative overflow-hidden bg-muted/20">

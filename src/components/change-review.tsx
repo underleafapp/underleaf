@@ -19,11 +19,13 @@ export function ChangeReview({
   const added = changes.filter(c => c.operation === "added")
   const removed = changes.filter(c => c.operation === "removed")
   const modified = changes.filter(c => c.operation === "modified")
+  const reordered = changes.filter(c => c.operation === "reordered")
 
   const summaryParts: string[] = []
   if (added.length) summaryParts.push(`+${added.length}`)
   if (removed.length) summaryParts.push(`-${removed.length}`)
   if (modified.length) summaryParts.push(`~${modified.length}`)
+  if (reordered.length) summaryParts.push(`↻${reordered.length}`)
 
   const summary = `${changes.length} change${changes.length > 1 ? "s" : ""}${summaryParts.length ? ` (${summaryParts.join(", ")})` : ""}`
 
