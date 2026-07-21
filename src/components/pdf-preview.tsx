@@ -131,7 +131,7 @@ export function PdfPreview({
         <Button variant="ghost" size="icon-xs" onClick={handleDownloadPdf} title="Download PDF">
           <Download className="size-3.5" />
         </Button>
-        {previewTab === "pdf" && (
+        {previewTab === "pdf" && !sheet && (
           <div className="flex items-center gap-1 mr-1">
             <button
               onClick={zoomOut}
