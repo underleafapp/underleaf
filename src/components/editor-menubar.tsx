@@ -14,7 +14,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, TriangleAlert, Quote, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2 } from "lucide-react"
+import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, TriangleAlert, Quote, Play, Download, History, Loader2, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2, Upload } from "lucide-react"
 import {
   Menubar,
   MenubarContent,
@@ -137,6 +137,8 @@ interface EditorMenubarProps {
   onCompile: () => void
   onDownload: () => void
   onExportDocx: () => void
+  onImportUnderleaf: () => void
+  onExportUnderleaf: () => void
   onOpenVersionHistory: () => void
   onShowBlockToolbarChange: (show: boolean) => void
   onShowSourceTabChange: (show: boolean) => void
@@ -285,6 +287,8 @@ export function EditorMenubar({
   onCompile,
   onDownload,
   onExportDocx,
+  onImportUnderleaf,
+  onExportUnderleaf,
   onOpenVersionHistory,
   onShowBlockToolbarChange,
   onShowSourceTabChange,
@@ -436,6 +440,10 @@ export function EditorMenubar({
             Save
             <MenubarShortcut>{modDisplay("S")}</MenubarShortcut>
           </MenubarItem>
+          <MenubarItem onClick={onImportUnderleaf}>
+            <Upload className="size-4" />
+            Import .underleaf…
+          </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={onCompile}>
             <Play className="size-4" />
@@ -453,6 +461,11 @@ export function EditorMenubar({
               Export…
             </MenubarSubTrigger>
             <MenubarSubContent>
+              <MenubarItem onClick={onExportUnderleaf}>
+                <Download className="size-4" />
+                Export as .underleaf
+              </MenubarItem>
+              <MenubarSeparator />
               <MenubarItem onClick={onExportDocx}>
                 <FileText className="size-4" />
                 Export as Word
