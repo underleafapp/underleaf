@@ -1,7 +1,9 @@
-import { useState, useRef, useCallback } from "react"
-import { Send, Loader2 } from "lucide-react"
+import { useState, useRef, useCallback, useEffect } from "react"
+import { Send, Loader2, Mic, Square } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { useSpeechRecognition } from "@/lib/use-speech-recognition"
 import { cn } from "@/lib/utils"
 
 const MAX_CHARS = 100000
@@ -19,16 +21,42 @@ export function ChatInput({
 }: ChatInputProps) {
   const [input, setInput] = useState("")
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const {
+    isSupported,
+    isRecording,
+    transcript,
+    interimTranscript,
+    error: speechError,
+    toggle: toggleRecording,
+    resetTranscript,
+  } = useSpeechRecognition()
 
   const handleSubmit = useCallback(() => {
     if (input.trim() && !disabled) {
+      if (isRecording) {
+        toggleRecording()
+      }
       onSend(input.trim().slice(0, MAX_CHARS))
       setInput("")
+      resetTranscript()
       if (textareaRef.current) {
         textareaRef.current.style.height = "auto"
       }
     }
-  }, [input, disabled, onSend])
+  }, [input, disabled, onSend, isRecording, toggleRecording, resetTranscript])
+
+  useEffect(() => {
+    if (isRecording) {
+      const fullTranscript = transcript + (interimTranscript ? (transcript ? " " : "") + interimTranscript : "")
+      if (fullTranscript) {
+        setInput((prev) => {
+          if (prev.endsWith(fullTranscript)) return prev
+          const combined = prev + (prev && !prev.endsWith(" ") ? " " : "") + fullTranscript
+          return combined.length <= MAX_CHARS ? combined : combined.slice(0, MAX_CHARS)
+        })
+      }
+    }
+  }, [isRecording, transcript, interimTranscript])
 
   const charsRemaining = MAX_CHARS - input.length
   const isNearLimit = charsRemaining < 100
@@ -54,12 +82,15 @@ export function ChatInput({
               handleSubmit()
             }
           }}
-          placeholder={placeholder}
+          placeholder={
+            isRecording ? "Listening..." : placeholder
+          }
           disabled={disabled}
           rows={3}
           className={cn(
             "min-h-[80px] max-h-[300px] resize-none pr-10 pb-8",
-            isNearLimit && "border-amber-500/50"
+            isNearLimit && "border-amber-500/50",
+            isRecording && "border-red-500/50"
           )}
         />
         {isNearLimit && (
@@ -67,6 +98,51 @@ export function ChatInput({
             {charsRemaining}
           </span>
         )}
+        <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
+          {isRecording && (
+            <span className="size-1.5 rounded-full bg-red-500 animate-pulse shrink-0" />
+          )}
+          {isSupported && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <button
+                    type="button"
+                    onClick={toggleRecording}
+                    disabled={disabled && !isRecording}
+                    className={cn(
+                      "p-1 rounded-md transition-colors",
+                      isRecording
+                        ? "text-red-500 hover:text-red-600 bg-red-500/10"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted",
+                      speechError === "not-allowed" && "text-destructive"
+                    )}
+                    title={
+                      speechError === "not-allowed"
+                        ? "Microphone access denied"
+                        : isRecording
+                          ? "Stop recording"
+                          : "Voice dictation"
+                    }
+                  >
+                    {isRecording ? (
+                      <Square className="size-3.5 fill-current" />
+                    ) : (
+                      <Mic className="size-3.5" />
+                    )}
+                  </button>
+                }
+              />
+              <TooltipContent side="top">
+                {speechError === "not-allowed"
+                  ? "Microphone access denied"
+                  : isRecording
+                    ? "Stop recording"
+                    : "Voice dictation"}
+              </TooltipContent>
+            </Tooltip>
+          )}
+        </div>
         <Button
           type="submit"
           size="sm"
