@@ -1,7 +1,7 @@
 import type { Block, BlockType } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 import { isTauri } from "@/lib/is-tauri"
-import { validateUnderleafFile } from "@/lib/validation"
+import { validateUnderleafFile, UNDERLEAF_FORMAT, CURRENT_FORMAT_VERSION } from "@/lib/validation"
 import {
   saveDraft as idbSaveDraft,
   loadDraft as idbLoadDraft,
@@ -21,6 +21,7 @@ export interface BlockData {
 }
 
 export interface DraftData {
+  format?: string
   version: number
   title: string
   blocks: BlockData[]
@@ -136,7 +137,8 @@ export async function buildUnderleafDraftData(
   }
 
   return {
-    version: 1,
+    format: UNDERLEAF_FORMAT,
+    version: CURRENT_FORMAT_VERSION,
     title,
     blocks: serializedBlocks,
     pdfOptions,
