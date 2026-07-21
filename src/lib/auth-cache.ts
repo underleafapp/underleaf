@@ -7,7 +7,7 @@ export async function fetchUser(): Promise<{ id: string; email: string; name: st
   pendingFetch = fetch("/api/auth/me", { credentials: "same-origin" })
     .then(r => r.json())
     .then(d => { cachedUser = d.user ?? null; pendingFetch = null; return cachedUser })
-    .catch(() => { pendingFetch = null; return null })
+    .catch(() => { cachedUser = null; pendingFetch = null; return null })
   return pendingFetch as any
 }
 
