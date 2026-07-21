@@ -12,6 +12,7 @@ interface Env {
   DB: D1Database
   GROQ_API_KEY: string
   GEMINI_API_KEY?: string
+  GEMINI_API_KEYS?: string
 }
 
 // Shared type — mirrors src/types/session.ts
@@ -219,8 +220,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 
   try {
+    const geminiApiKeys = env.GEMINI_API_KEYS
+      ? env.GEMINI_API_KEYS.split(",").map((k) => k.trim()).filter(Boolean)
+      : env.GEMINI_API_KEY
+        ? [env.GEMINI_API_KEY]
+        : []
     logger.info("Agent request", {
-      geminiKeyLength: env.GEMINI_API_KEY?.length,
+      geminiKeyCount: geminiApiKeys.length,
       groqKeyLength: env.GROQ_API_KEY?.length,
     })
     const body = (await request.json()) as {
@@ -261,7 +267,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       })
     }
 
-    if (body.geminiApiKey && !body.geminiApiKey.startsWith("AIza")) {
+    if (body.geminiApiKey && body.geminiApiKey.length < 20) {
       return new Response(JSON.stringify({ error: "Invalid Gemini API key format" }), {
         status: 400,
         headers: { "Content-Type": "application/json", ...corsHeaders },
@@ -382,9 +388,57 @@ function extractRetryAfter(err: any): number | null {
   return null
 }
 
-function getModel(env: Env, useGeminiFallback: boolean = false, userKeys?: { groqApiKey?: string; geminiApiKey?: string }, userPlan: string = "anonymous") {
+/**
+ * Gemini 3 models require a `thoughtSignature` on replayed tool calls / functionCall parts.
+ * When messages are replayed (from KV storage or created by non-Google providers like Groq),
+ * tool calls lack this property. Pre-populating `skip_thought_signature_validator` avoids AI SDK console warnings.
+ */
+function ensureGeminiThoughtSignatures(messages: any[]): any[] {
+  return messages.map((msg) => {
+    if (msg.role !== "assistant" || !Array.isArray(msg.content)) {
+      return msg
+    }
+    let modified = false
+    const newContent = msg.content.map((part: any) => {
+      if (
+        (part.type === "tool-call" || part.type === "functionCall") &&
+        !part.providerOptions?.google?.thoughtSignature &&
+        !part.providerMetadata?.google?.thoughtSignature
+      ) {
+        modified = true
+        return {
+          ...part,
+          providerOptions: {
+            ...part.providerOptions,
+            google: {
+              ...part.providerOptions?.google,
+              thoughtSignature: "skip_thought_signature_validator",
+            },
+          },
+          providerMetadata: {
+            ...part.providerMetadata,
+            google: {
+              ...part.providerMetadata?.google,
+              thoughtSignature: "skip_thought_signature_validator",
+            },
+          },
+        }
+      }
+      return part
+    })
+    return modified ? { ...msg, content: newContent } : msg
+  })
+}
+
+function getModel(
+  env: Env,
+  useGeminiFallback: boolean = false,
+  userKeys?: { groqApiKey?: string; geminiApiKey?: string },
+  userPlan: string = "anonymous",
+  geminiApiKeyOverride?: string,
+) {
   const groqKey = userKeys?.groqApiKey || env.GROQ_API_KEY
-  const geminiKey = userKeys?.geminiApiKey || env.GEMINI_API_KEY
+  const geminiKey = geminiApiKeyOverride || userKeys?.geminiApiKey || env.GEMINI_API_KEY
   const isPremium = userPlan === "premium"
 
   if (groqKey && !useGeminiFallback) {
@@ -1025,7 +1079,14 @@ async function runAgentLoop(
   const maxGeminiRetries = 2
 
   const effectiveGroqKey = userKeys?.groqApiKey || env.GROQ_API_KEY
-  const effectiveGeminiKey = userKeys?.geminiApiKey || env.GEMINI_API_KEY
+
+  const envGeminiKeys: string[] = userKeys?.geminiApiKey
+    ? [userKeys.geminiApiKey]
+    : env.GEMINI_API_KEYS
+      ? env.GEMINI_API_KEYS.split(",").map((k) => k.trim()).filter(Boolean)
+      : env.GEMINI_API_KEY
+        ? [env.GEMINI_API_KEY]
+        : []
 
   let attempt = 0
   let useGeminiFallback = !effectiveGroqKey
@@ -1033,6 +1094,7 @@ async function runAgentLoop(
   let lastErrorMsg = ""
   let groqRateLimited = false
   let geminiRateLimited = false
+  let geminiKeyIndex = 0
 
   while (!success) {
     try {
@@ -1055,8 +1117,11 @@ async function runAgentLoop(
         })
       }
 
-      logger.info("Calling getModel", { useGeminiFallback, userPlan })
-      const model = getModel(env, useGeminiFallback, userKeys, userPlan)
+      const currentGeminiKey = useGeminiFallback && geminiKeyIndex < envGeminiKeys.length
+        ? envGeminiKeys[geminiKeyIndex]
+        : undefined
+      logger.info("Calling getModel", { useGeminiFallback, userPlan, geminiKeyIndex: useGeminiFallback ? geminiKeyIndex : undefined })
+      const model = getModel(env, useGeminiFallback, userKeys, userPlan, currentGeminiKey)
 
       const dynamicSystemPrompt = `${SYSTEM_PROMPT}
 
@@ -1090,10 +1155,14 @@ Important Context:
         while (loopStep < MAX_STEPS && session.status !== "waiting" && session.status !== "complete") {
           loopStep++;
           logger.info(`Agent loop step ${loopStep}`)
+          const preparedMessages = useGeminiFallback
+            ? ensureGeminiThoughtSignatures(currentMessages)
+            : currentMessages
+
           const result = streamText({
             model,
             system: dynamicSystemPrompt,
-            messages: currentMessages as any,
+            messages: preparedMessages as any,
             tools: tools as any,
             toolChoice: "auto",
             temperature: 0.2,
@@ -1172,17 +1241,23 @@ Important Context:
 
       if (isRateLimitError(err)) {
         if (useGeminiFallback) {
+          geminiKeyIndex++
+          if (geminiKeyIndex < envGeminiKeys.length) {
+            logger.info("Gemini key rate limited, rotating to next key", { keyIndex: geminiKeyIndex })
+            lastErrorMsg = err.message
+            continue
+          }
           geminiRateLimited = true
         } else {
           groqRateLimited = true
         }
       }
 
-      if (err.message !== "NO_CHANGES_MADE" && err.message !== "DID_NOT_CALL_COMPLETE" && !useGeminiFallback && effectiveGeminiKey) {
+      if (err.message !== "NO_CHANGES_MADE" && err.message !== "DID_NOT_CALL_COMPLETE" && !useGeminiFallback && envGeminiKeys.length > 0) {
         logger.info("Groq failed, retrying with Gemini fallback")
         useGeminiFallback = true
-        attempt = 0 // Reset attempt counter for Gemini
-        continue // Retry immediately inside the loop
+        attempt = 0
+        continue
       }
 
       lastErrorMsg = err.message
