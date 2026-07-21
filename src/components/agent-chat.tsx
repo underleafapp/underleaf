@@ -525,7 +525,7 @@ export function AgentChat({
   }, [onBlocksChange])
 
   const sendMessage = useCallback(
-    (text: string, isSystemSilent = false) => {
+    (text: string, isSystemSilent = false, preserveSnapshot = false) => {
       if (!text.trim()) return
 
       if (!sessionId) {
@@ -560,14 +560,16 @@ export function AgentChat({
       }
       setStatus("thinking")
       setCurrentQuestion(null)
-      // Auto-accept pending changes from previous run before starting fresh
-      if (pendingChangesRef.current.length > 0) {
-        onAgentAcceptChanges?.()
+      if (!preserveSnapshot) {
+        // Auto-accept pending changes from previous run before starting fresh
+        if (pendingChangesRef.current.length > 0) {
+          onAgentAcceptChanges?.()
+        }
+        setPendingChanges([])
+        agentTouchedBlockIdsRef.current.clear()
+        agentRemovedBlockIdsRef.current.clear()
+        blocksSnapshotRef.current = { blocks: [...latestBlocksRef.current], title: latestTitleRef.current, pdfOptions: { ...latestPdfOptionsRef.current } }
       }
-      setPendingChanges([])
-      agentTouchedBlockIdsRef.current.clear()
-      agentRemovedBlockIdsRef.current.clear()
-      blocksSnapshotRef.current = { blocks: [...latestBlocksRef.current], title: latestTitleRef.current, pdfOptions: { ...latestPdfOptionsRef.current } }
 
       const controller = new AbortController()
       abortRef.current = controller
@@ -903,8 +905,10 @@ Error: ${diagnosis.nonBlockError}`, true)
             latestBlocksRef.current,
             latestPdfOptionsRef.current,
           )
-          // Compilation succeeded — send success result to agent
-          sendMessage(`SYSTEM COMPILATION RESULT: SUCCESS\nThe document compiled successfully with no errors.`, true)
+          // Compilation succeeded — show diff of agent's changes
+          setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
+          setStatus("idle")
+          sendMessage(`SYSTEM COMPILATION RESULT: SUCCESS\nThe document compiled successfully with no errors.`, true, true)
         } catch (err: unknown) {
           const errorMessage = err instanceof Error ? err.message : "Unknown compilation error"
           let fullError = errorMessage
@@ -914,7 +918,10 @@ Error: ${diagnosis.nonBlockError}`, true)
               fullError = (err as any).details || errorMessage
             }
           } catch {}
-          sendMessage(`SYSTEM COMPILATION RESULT: ERROR\n${fullError}`, true)
+          // Show diff even on compilation error
+          setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
+          setStatus("idle")
+          sendMessage(`SYSTEM COMPILATION RESULT: ERROR\n${fullError}`, true, true)
         }
       }
       }).catch(console.error)
