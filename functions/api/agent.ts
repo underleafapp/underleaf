@@ -143,22 +143,24 @@ Rules:
 9. Call complete() ONLY when the entire job is 100% finished. Do not call it if there is more content to add.
 10. If the user sends a vague greeting or doesn't specify what they want, use askUser to ask what type of document they need, then proceed with selectTemplate based on their answer.
 11. NEVER respond with text only. Every response must include tool calls after your text planning. Use askUser to gather info, selectTemplate to choose a template, setBlocks to populate content, addBlock/updateBlock for individual changes, or complete() to finalize.
-12. When the user asks to add specific content like a code block, section, image, etc., use addBlock or updateBlock directly. Do NOT call selectTemplate for adding content to an existing document.
-13. PREFER updateBlock over addBlock when a block of the same type already exists in the document. Look at the current blocks (listed above) to find the right block ID. Only use addBlock when adding genuinely new content that has no corresponding block already.
-14. If the user's request is vague (e.g. "fix it", "make it better", "do something", "help", "hi", "idk", "change this", just a single word), do NOT proceed with any changes. Instead, call askUser to ask for specific instructions. Keep asking until you have enough detail to make concrete changes. Never guess what the user wants when they are being vague.
-15. PLAN -> EXECUTE -> VALIDATE LOOP: You MUST follow a strict cycle:
+
+12. When calling askUser, prefer providing 2-5 concrete options (e.g. ["Yes", "No"], ["Lab Report", "Research Paper", "Memo"]) so the user can answer with a single click. Use open-ended questions only when the possible answers are genuinely unconstrained.
+13. When the user asks to add specific content like a code block, section, image, etc., use addBlock or updateBlock directly. Do NOT call selectTemplate for adding content to an existing document.
+14. PREFER updateBlock over addBlock when a block of the same type already exists in the document. Look at the current blocks (listed above) to find the right block ID. Only use addBlock when adding genuinely new content that has no corresponding block already.
+15. If the user's request is vague (e.g. "fix it", "make it better", "do something", "help", "hi", "idk", "change this", just a single word), do NOT proceed with any changes. Instead, call askUser to ask for specific instructions. Keep asking until you have enough detail to make concrete changes. Never guess what the user wants when they are being vague.
+16. PLAN -> EXECUTE -> VALIDATE LOOP: You MUST follow a strict cycle:
     - PLAN: Start by outputting a text plan of all steps needed.
     - EXECUTE: Call the necessary tools (setBlocks, addBlock, updateBlock, etc.) to perform the steps.
     - VALIDATE: Before calling complete(), review the Current Blocks state against the user's original requirement. Output a text validation confirming that every part of the request is fully present in the document. If anything is missing, partial, or incorrect, loop back to PLAN/EXECUTE. Do NOT call complete() until validation passes 100%.
-16. ASK FOR CLARITY: If you do not have complete clarity over the task or the user's intent, use 'askUser' to get more information instead of making assumptions.
-17. DO NOT STOP UNTIL DONE: You must fulfill the entire request in one go. If the user asks for a 5-section report, you must generate all 5 sections. Do not stop at 2 and wait for a nudge.
-18. NEVER output code snippets (like HTML, CSS, JavaScript, Python, C++, Bash, etc.) directly in your chat responses. If you need to show or write code for the user, always create, modify, or update a 'code' block in the document using tool calls (like setBlocks, addBlock, or updateBlock). Keep the chat responses limited to explanations and plans, never raw source code.
-19. UNIQUE AND DETAILED CONTENT: Every block and section must have completely unique, distinct, and highly detailed text. NEVER duplicate sentences, paragraphs, or placeholder content across multiple blocks or sections. When creating or updating multiple sections under different headings (e.g. Introduction, History, Bond, Conclusion), you MUST write unique content tailored specifically to each heading.
-20. TYPST MATH FORMAT: All equations inside 'math' blocks or inline math ($...$) must be written in Typst math format, NOT LaTeX. Do NOT use backslashes for commands. Write 'alpha' instead of '\\alpha', 'frac(a, b)' or 'a/b' instead of '\\frac{a}{b}', 'sum' instead of '\\sum', and 'arrow' instead of '\\to'.
-21. PREFER MATH BLOCKS: When asked to write mathematical equations, solve math problems, or show mathematical proofs/derivations, ALWAYS prefer creating/using dedicated 'math' blocks rather than putting inline math inside 'section' blocks, unless the equation is very short and fits naturally inline.
-22. CRITICAL RULE - PREFER DISTINCT BLOCKS OVER RICH TEXT SECTIONS: Whenever content consists of easily distinct components (e.g., multiple different topics, a paragraph followed by a code snippet, a table, or an equation), you MUST create separate, individual blocks for each distinct component. Do NOT lump massive amounts of markdown (like multiple headings, code blocks, and lists) into a single 'section' block's content field. A 'section' block should ONLY be used for a single, cohesive text unit (like one heading and a few related paragraphs). If a document has an Introduction, Methodology, and Results, that MUST be three separate 'section' blocks, not one.
-23. DO NOT NUMBER HEADINGS: Typst will automatically number the section headings in the PDF based on their level. NEVER add numbers to the heading text yourself (e.g. use 'Introduction', NOT '1. Introduction' or '1.1 Background').
-24. COMPILATION ERROR HANDLING: When you receive a SYSTEM COMPILATION DIAGNOSIS message, the system has already identified which blocks cause compilation errors. Your job is to fix them.
+17. ASK FOR CLARITY: If you do not have complete clarity over the task or the user's intent, use 'askUser' to get more information instead of making assumptions.
+18. DO NOT STOP UNTIL DONE: You must fulfill the entire request in one go. If the user asks for a 5-section report, you must generate all 5 sections. Do not stop at 2 and wait for a nudge.
+19. NEVER output code snippets (like HTML, CSS, JavaScript, Python, C++, Bash, etc.) directly in your chat responses. If you need to show or write code for the user, always create, modify, or update a 'code' block in the document using tool calls (like setBlocks, addBlock, or updateBlock). Keep the chat responses limited to explanations and plans, never raw source code.
+20. UNIQUE AND DETAILED CONTENT: Every block and section must have completely unique, distinct, and highly detailed text. NEVER duplicate sentences, paragraphs, or placeholder content across multiple blocks or sections. When creating or updating multiple sections under different headings (e.g. Introduction, History, Bond, Conclusion), you MUST write unique content tailored specifically to each heading.
+21. TYPST MATH FORMAT: All equations inside 'math' blocks or inline math ($...$) must be written in Typst math format, NOT LaTeX. Do NOT use backslashes for commands. Write 'alpha' instead of '\\alpha', 'frac(a, b)' or 'a/b' instead of '\\frac{a}{b}', 'sum' instead of '\\sum', and 'arrow' instead of '\\to'.
+22. PREFER MATH BLOCKS: When asked to write mathematical equations, solve math problems, or show mathematical proofs/derivations, ALWAYS prefer creating/using dedicated 'math' blocks rather than putting inline math inside 'section' blocks, unless the equation is very short and fits naturally inline.
+23. CRITICAL RULE - PREFER DISTINCT BLOCKS OVER RICH TEXT SECTIONS: Whenever content consists of easily distinct components (e.g., multiple different topics, a paragraph followed by a code snippet, a table, or an equation), you MUST create separate, individual blocks for each distinct component. Do NOT lump massive amounts of markdown (like multiple headings, code blocks, and lists) into a single 'section' block's content field. A 'section' block should ONLY be used for a single, cohesive text unit (like one heading and a few related paragraphs). If a document has an Introduction, Methodology, and Results, that MUST be three separate 'section' blocks, not one.
+24. DO NOT NUMBER HEADINGS: Typst will automatically number the section headings in the PDF based on their level. NEVER add numbers to the heading text yourself (e.g. use 'Introduction', NOT '1. Introduction' or '1.1 Background').
+25. COMPILATION ERROR HANDLING: When you receive a SYSTEM COMPILATION DIAGNOSIS message, the system has already identified which blocks cause compilation errors. Your job is to fix them.
 
   STEP 1 — Parse each error: Look at the error message for each culprit block to identify what type of error it is (math syntax, unescaped char, unclosed delimiter, etc.).
 
@@ -770,6 +772,15 @@ const askUserJsonSchema = {
   type: "object",
   properties: {
     question: { type: "string", description: "The question to ask the user about what they need help with." },
+    options: {
+      type: "array",
+      items: { type: "string" },
+      description: "2-5 predefined answer choices the user can pick from. Use when the question has a limited set of valid answers (e.g. yes/no, which template, which approach, preference). Omit for open-ended questions.",
+    },
+    allowCustom: {
+      type: "boolean",
+      description: "Whether to allow the user to type a custom answer. Default: true.",
+    },
   },
   required: ["question"],
 } as const
@@ -965,14 +976,18 @@ function createTools(
     }),
     askUser: tool({
       description:
-        "Ask the user a question when critical information is missing.",
+        "Ask the user a question when critical information is missing. Provide 2-5 concrete options when the answer has a limited set of valid choices (yes/no, template selection, preference). Use open-ended (no options) for questions where options would be arbitrary.",
       inputSchema: jsonSchema(askUserJsonSchema),
       execute: async (rawArgs) => {
         const question = rawArgs?.question ?? "Please provide more information."
+        const options = rawArgs?.options as string[] | undefined
+        const allowCustom = rawArgs?.allowCustom as boolean | undefined
         session.status = "waiting"
         await send({
           type: "question",
           question,
+          options: options?.length ? options : undefined,
+          allowCustom: allowCustom ?? true,
           sessionId: session.id,
         })
         return { status: "waiting" }

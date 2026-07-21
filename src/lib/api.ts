@@ -73,7 +73,12 @@ export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfO
   return renderTemplate(title, sanitized, pdfOptions)
 }
 
-export async function submitCompile(title: string, blocks: Block[], pdfOptions?: PdfOptions): Promise<Uint8Array> {
+export async function submitCompile(
+  title: string,
+  blocks: Block[],
+  pdfOptions?: PdfOptions,
+  signal?: AbortSignal
+): Promise<Uint8Array> {
   const validation = validateBlocks(blocks, pdfOptions?.enforceMandatory ?? false)
   if (!validation.valid) {
     const errorMessages = Object.entries(validation.errors)
@@ -111,7 +116,7 @@ export async function submitCompile(title: string, blocks: Block[], pdfOptions?:
   const sanitized = await Promise.all(blocks.filter(b => !b.disabled).map(process))
 
   const typstSource = renderTemplate(title, sanitized, pdfOptions)
-  const pdfBytes = await compileToPdf(typstSource, images)
+  const pdfBytes = await compileToPdf(typstSource, images, signal)
 
   return pdfBytes
 }

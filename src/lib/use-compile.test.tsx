@@ -36,7 +36,7 @@ describe("useCompile", () => {
 
     result.current.mutate({ title: "Test", blocks: [] })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(submitCompile).toHaveBeenCalledWith("Test", [], undefined)
+    expect(submitCompile).toHaveBeenCalledWith("Test", [], undefined, undefined)
     expect(result.current.data).toEqual(new Uint8Array([1, 2, 3]))
   })
 
@@ -46,7 +46,17 @@ describe("useCompile", () => {
 
     result.current.mutate({ title: "T", blocks: [], pdfOptions: { margin: "compact" } as any })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(submitCompile).toHaveBeenCalledWith("T", [], { margin: "compact" })
+    expect(submitCompile).toHaveBeenCalledWith("T", [], { margin: "compact" }, undefined)
+  })
+
+  it("passes signal to submitCompile", async () => {
+    const controller = new AbortController()
+    vi.mocked(submitCompile).mockResolvedValue(new Uint8Array())
+    const { result } = renderHook(() => useCompile(), { wrapper: createWrapper() })
+
+    result.current.mutate({ title: "T", blocks: [], signal: controller.signal })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(submitCompile).toHaveBeenCalledWith("T", [], undefined, controller.signal)
   })
 
   it("wraps generic errors in CompileError", async () => {

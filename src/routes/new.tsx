@@ -20,7 +20,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Play, Download, Loader2, Plus, Book, LogIn, Check, Folder, Trash2, Sparkles } from "lucide-react"
+import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Play, Download, Plus, Book, LogIn, Check, Folder, Trash2, Sparkles, Pause } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -145,6 +145,18 @@ function NewAssignment() {
   const { user } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
   const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
+
+  const compileAbortControllerRef = useRef<AbortController | null>(null)
+
+  const handleAbortCompile = useCallback(() => {
+    compileAbortControllerRef.current?.abort()
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      compileAbortControllerRef.current?.abort()
+    }
+  }, [])
 
   function countBlocks(bs: Block[]): number {
     let count = 0
@@ -779,26 +791,44 @@ function NewAssignment() {
     return validateBlocks(blocks, pdfOptions.enforceMandatory)
   }, [blocks, pdfOptions.enforceMandatory])
   const compilePdf = useCallback(async () => {
+    compileAbortControllerRef.current?.abort()
+    const controller = new AbortController()
+    compileAbortControllerRef.current = controller
+
     setError(null)
     setCulprits(null)
-    const pdfBytes = await compile.mutateAsync({ title, blocks, pdfOptions })
-    const blob = new Blob([pdfBytes], { type: "application/pdf" })
-    const url = URL.createObjectURL(blob)
-    setPdfUrl(url)
-    getStorage().saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
-    return url
+    try {
+      const pdfBytes = await compile.mutateAsync({ title, blocks, pdfOptions, signal: controller.signal })
+      const blob = new Blob([pdfBytes], { type: "application/pdf" })
+      const url = URL.createObjectURL(blob)
+      setPdfUrl(url)
+      getStorage().saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
+      return url
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        throw err
+      }
+      throw err
+    }
   }, [title, blocks, pdfOptions, compile, draftId, selectedId])
 
   const handleAgentComplete = useCallback(async (latestBlocks: Block[], latestTitle: string, latestPdfOptions: PdfOptions) => {
+    compileAbortControllerRef.current?.abort()
+    const controller = new AbortController()
+    compileAbortControllerRef.current = controller
+
     setError(null)
     try {
-      const pdfBytes = await compile.mutateAsync({ title: latestTitle, blocks: latestBlocks, pdfOptions: latestPdfOptions })
+      const pdfBytes = await compile.mutateAsync({ title: latestTitle, blocks: latestBlocks, pdfOptions: latestPdfOptions, signal: controller.signal })
       const blob = new Blob([pdfBytes], { type: "application/pdf" })
       const url = URL.createObjectURL(blob)
       setPdfUrl(url)
       getStorage().saveVersionSnapshot(draftId, latestTitle, latestBlocks, selectedId, latestPdfOptions)
       return { success: true }
     } catch (err: any) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return { success: false, error: "Compilation aborted" }
+      }
       const message = err instanceof CompileError ? err.message : (err?.message || "Compilation failed")
       const details = err instanceof CompileError && err.details ? err.details : undefined
       const fullError = details || message
@@ -808,6 +838,10 @@ function NewAssignment() {
   }, [compile, draftId, selectedId])
 
   const handleCompile = useCallback(async () => {
+    if (compile.isPending) {
+      handleAbortCompile()
+      return
+    }
     setCompileKey((k) => k + 1)
     const check = validateBlocksFn()
     if (!check.valid) {
@@ -831,6 +865,9 @@ function NewAssignment() {
       }
       toast.success("PDF generated")
     } catch (err: any) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return
+      }
       const message = err instanceof CompileError ? err.message : (err?.message || "Compilation failed")
       const details = err instanceof CompileError && err.details ? err.details : undefined
 
@@ -880,6 +917,9 @@ function NewAssignment() {
       a.click()
       toast.success("PDF downloaded")
     } catch (err: any) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return
+      }
       const message = err instanceof CompileError ? err.message : (err?.message || "Compilation failed")
       const details = err instanceof CompileError && err.details ? err.details : undefined
 
@@ -2261,9 +2301,9 @@ function NewAssignment() {
               <History className="size-4" />
             </Button>
             <div className="w-px h-5 bg-border" />
-            <Button variant="outline" size="sm" onClick={handleCompile} disabled={compile.isPending} data-cuelume-press>
-            {compile.isPending ? <Loader2 className="size-4 animate-spin" data-icon="inline-start" /> : <Play className="size-4" data-icon="inline-start" />}
-            Compile
+            <Button variant="outline" size="sm" onClick={handleCompile} data-cuelume-press>
+            {compile.isPending ? <Pause className="size-4 fill-current" data-icon="inline-start" /> : <Play className="size-4" data-icon="inline-start" />}
+            {compile.isPending ? "Abort" : "Compile"}
           </Button>
           <Button variant="outline" size="sm" onClick={handleCompileAndDownload} disabled={compile.isPending} data-cuelume-press>
             <Download className="size-4" />
@@ -2309,8 +2349,8 @@ function NewAssignment() {
                         <TabsTrigger value="pdf">PDF Preview</TabsTrigger>
                         {pdfOptions.showSourceTab && <TabsTrigger value="source">Typst Source</TabsTrigger>}
                       </TabsList>
-                      <Button variant="outline" size="icon-sm" onClick={handleCompile} disabled={compile.isPending}>
-                        {compile.isPending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
+                      <Button variant="outline" size="icon-sm" onClick={handleCompile}>
+                        {compile.isPending ? <Pause className="size-4 fill-current" /> : <Play className="size-4" />}
                       </Button>
                     </SheetHeader>
                     <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none">
