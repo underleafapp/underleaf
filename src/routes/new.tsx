@@ -610,6 +610,11 @@ function NewAssignment() {
     }
   }, [compilePdf, validateBlocksFn, pdfOptions, title, previewOpen, blocks])
 
+  const handleAgentRejectChanges = useCallback(() => {
+    pushUndo()
+    setTimeout(() => handleCompile(), 0)
+  }, [pushUndo, handleCompile])
+
   const handleFixWithAi = useCallback(async () => {
     if (!error || !culprits || culprits.length === 0) return
     setAiFixing(true)
@@ -2144,7 +2149,7 @@ function NewAssignment() {
                 onStatusChange={setAgentStatusWrapped}
                 onComplete={handleAgentComplete}
                 onAgentAcceptChanges={pushUndo}
-                onAgentRejectChanges={pushUndo}
+                onAgentRejectChanges={handleAgentRejectChanges}
               />
             </TabsContent>
           )}
