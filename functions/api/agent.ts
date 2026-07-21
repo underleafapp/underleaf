@@ -1200,6 +1200,12 @@ Important Context:
               const errMsg = (chunk as any).error?.message || "empty arguments"
               logger.error("Agent tool error", { toolName, error: errMsg })
             }
+            if (chunk.type === "error") {
+              // The AI SDK surfaces API errors (e.g. 429) as error chunks rather than throwing.
+              // Rethrow immediately so the original error (with statusCode/data) reaches the outer
+              // catch where isRateLimitError can detect it and trigger key rotation.
+              throw (chunk as any).error
+            }
           }
 
           const response = await result.response
