@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate, redirect } from "@tanstack/react-router"
 import { isTauri } from "@/lib/is-tauri"
+import { fetchUser } from "@/lib/auth-cache"
 import { useState, useEffect, useCallback } from "react"
 import { ArrowRight, ArrowUpRight, Check, GripVertical, LogIn, User, Terminal, Zap } from "lucide-react"
 import { motion } from "motion/react"
@@ -70,22 +71,17 @@ import { TextFlip } from "@/components/text-flip"
 
 export const Route = createFileRoute("/")({
   beforeLoad: async () => {
-    // Redirect Tauri users immediately — they always go to the editor
     if (isTauri()) {
       throw redirect({ to: "/new", search: { draft: undefined } })
     }
 
-    // Check auth before mounting: avoids flash of landing page for logged-in users
     try {
-      const res = await fetch("/api/auth/me", { credentials: "same-origin" })
-      const data = await res.json()
-      if (data.user) {
+      const user = await fetchUser()
+      if (user) {
         throw redirect({ to: "/new", search: { draft: undefined } })
       }
     } catch (e) {
-      // If it's a redirect, re-throw it
       if (e instanceof Response || (e && typeof e === "object" && "to" in e)) throw e
-      // Otherwise swallow fetch errors — let the landing page render
     }
   },
   component: Home,
