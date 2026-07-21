@@ -18,6 +18,12 @@ vi.mock("./typst", () => ({
 
 const { submitCompile, submitDocxExport } = await import("./api")
 
+const MOCK_RESULT = {
+  pdf: new Uint8Array([1, 2, 3]),
+  diagnostics: [],
+  elapsedMs: 0,
+}
+
 function createWrapper() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return ({ children }: { children: ReactNode }) => (
@@ -31,17 +37,17 @@ describe("useCompile", () => {
   })
 
   it("calls submitCompile on mutation", async () => {
-    vi.mocked(submitCompile).mockResolvedValue(new Uint8Array([1, 2, 3]))
+    vi.mocked(submitCompile).mockResolvedValue(MOCK_RESULT)
     const { result } = renderHook(() => useCompile(), { wrapper: createWrapper() })
 
     result.current.mutate({ title: "Test", blocks: [] })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(submitCompile).toHaveBeenCalledWith("Test", [], undefined, undefined)
-    expect(result.current.data).toEqual(new Uint8Array([1, 2, 3]))
+    expect(result.current.data).toEqual(MOCK_RESULT)
   })
 
   it("passes pdfOptions to submitCompile", async () => {
-    vi.mocked(submitCompile).mockResolvedValue(new Uint8Array())
+    vi.mocked(submitCompile).mockResolvedValue(MOCK_RESULT)
     const { result } = renderHook(() => useCompile(), { wrapper: createWrapper() })
 
     result.current.mutate({ title: "T", blocks: [], pdfOptions: { margin: "compact" } as any })
@@ -51,7 +57,7 @@ describe("useCompile", () => {
 
   it("passes signal to submitCompile", async () => {
     const controller = new AbortController()
-    vi.mocked(submitCompile).mockResolvedValue(new Uint8Array())
+    vi.mocked(submitCompile).mockResolvedValue(MOCK_RESULT)
     const { result } = renderHook(() => useCompile(), { wrapper: createWrapper() })
 
     result.current.mutate({ title: "T", blocks: [], signal: controller.signal })
