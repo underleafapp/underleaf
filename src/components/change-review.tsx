@@ -39,23 +39,27 @@ export function ChangeReview({
           {expanded ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
           {summary}
         </button>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center">
           <Button
             variant="outline"
             size="xs"
             onClick={onRejectAll}
-            className="text-destructive"
+            className="rounded-r-none border-r-0"
           >
             <X className="size-3" />
-            Reject all
+            Undo
+            <kbd className="ml-1 inline-flex items-center gap-0.5 text-[10px] text-muted-foreground font-sans">⌘Z</kbd>
           </Button>
+          <div className="w-px self-stretch bg-border" />
           <Button
-            variant="default"
+            variant="outline"
             size="xs"
             onClick={onAcceptAll}
+            className="rounded-l-none bg-green-500/10 text-green-600 hover:bg-green-500/20 dark:bg-green-500/20 dark:text-green-400 dark:hover:bg-green-500/30 border-green-500/20"
           >
             <Check className="size-3" />
-            Accept all
+            Keep
+            <kbd className="ml-1 inline-flex items-center gap-0.5 text-[10px] text-green-600/60 dark:text-green-400/60 font-sans">⌘Y</kbd>
           </Button>
         </div>
       </div>

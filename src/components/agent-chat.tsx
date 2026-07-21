@@ -936,6 +936,38 @@ Error: ${diagnosis.nonBlockError}`, true)
     }
   }, [onBlocksChange, onTitleChange, onPdfOptionsChange, currentQuestion, sendMessage, onAgentRejectChanges])
 
+  useEffect(() => {
+    if (pendingChanges.length === 0) return
+
+    const handler = (e: KeyboardEvent) => {
+      const isInput =
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        (e.target as HTMLElement).isContentEditable
+      if (isInput) return
+
+      const isCmdOrCtrl = e.metaKey || e.ctrlKey
+      if (!isCmdOrCtrl) return
+      switch (e.key.toLowerCase()) {
+        case "y":
+          e.preventDefault()
+          e.stopPropagation()
+          handleAcceptChanges()
+          break
+        case "z":
+          if (!e.shiftKey) {
+            e.preventDefault()
+            e.stopPropagation()
+            handleRejectChanges()
+          }
+          break
+      }
+    }
+
+    window.addEventListener("keydown", handler, { capture: true })
+    return () => window.removeEventListener("keydown", handler, { capture: true })
+  }, [pendingChanges, handleAcceptChanges, handleRejectChanges])
+
   const chatContent = (
     <>
       <div className="flex items-center justify-between p-3 border-b shrink-0">
