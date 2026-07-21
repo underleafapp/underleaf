@@ -20,6 +20,11 @@ import {
   validatePdfOptions,
   validateImageFile,
   validateChartData,
+  validateUnderleafFile,
+  UnderleafFileSchema,
+  StoredBlockSchema,
+  MIN_SUPPORTED_VERSION,
+  MAX_SUPPORTED_VERSION,
 } from "./validation"
 
 describe("BlockTypeEnum", () => {
@@ -316,5 +321,102 @@ describe("validateChartData", () => {
 
   it("returns error for mismatched data length", () => {
     expect(validateChartData(["A", "B"], [{ label: "S", data: [1] }])).toContain("2 data points")
+  })
+})
+
+describe("validateUnderleafFile", () => {
+  const minimalFile = {
+    version: 1,
+    title: "Test",
+    blocks: [],
+    pdfOptions: {},
+    images: {},
+    metadata: { createdAt: 1000, updatedAt: 1000 },
+  }
+
+  it("accepts a valid minimal file", () => {
+    const result = validateUnderleafFile(minimalFile)
+    expect(result.valid).toBe(true)
+    if (result.valid) {
+      expect(result.data.title).toBe("Test")
+    }
+  })
+
+  it("accepts a file with format field", () => {
+    const result = validateUnderleafFile({ ...minimalFile, format: "underleaf" })
+    expect(result.valid).toBe(true)
+  })
+
+  it("rejects a file with wrong format", () => {
+    const result = validateUnderleafFile({ ...minimalFile, format: "other" })
+    expect(result.valid).toBe(false)
+    if (!result.valid) expect(result.error).toContain("format")
+  })
+
+  it("passes through unknown top-level fields", () => {
+    const result = validateUnderleafFile({ ...minimalFile, futureField: "hello", anotherFuture: 42 })
+    expect(result.valid).toBe(true)
+    if (result.valid) {
+      expect((result.data as any).futureField).toBe("hello")
+      expect((result.data as any).anotherFuture).toBe(42)
+    }
+  })
+
+  it("passes through unknown metadata fields", () => {
+    const result = validateUnderleafFile({
+      ...minimalFile,
+      metadata: { createdAt: 1000, updatedAt: 1000, futureMeta: true },
+    })
+    expect(result.valid).toBe(true)
+    if (result.valid) {
+      expect((result.data.metadata as any).futureMeta).toBe(true)
+    }
+  })
+
+  it("rejects unsupported version below minimum", () => {
+    const result = validateUnderleafFile({ ...minimalFile, version: 0 })
+    expect(result.valid).toBe(false)
+    if (!result.valid) expect(result.error).toContain("version")
+  })
+
+  it("rejects unsupported version above maximum", () => {
+    const result = validateUnderleafFile({ ...minimalFile, version: 99 })
+    expect(result.valid).toBe(false)
+    if (!result.valid) expect(result.error).toContain("version")
+  })
+
+  it("rejects non-object input", () => {
+    expect(validateUnderleafFile("not an object").valid).toBe(false)
+    expect(validateUnderleafFile(null).valid).toBe(false)
+  })
+})
+
+describe("passthrough forward compatibility", () => {
+  it("CoverBlockSchema preserves unknown fields", () => {
+    const result = CoverBlockSchema.parse({
+      title: "T", author: "A", subject: "", date: "", college: "", registrationNumber: "", lines: [],
+      newField: "future value",
+    })
+    expect((result as any).newField).toBe("future value")
+  })
+
+  it("SectionBlockSchema preserves unknown fields", () => {
+    const result = SectionBlockSchema.parse({ heading: "H", content: "C", futureFlag: true })
+    expect((result as any).futureFlag).toBe(true)
+  })
+
+  it("PdfOptionsSchema preserves unknown fields", () => {
+    const result = PdfOptionsSchema.parse({ newOption: "future", pageNumbers: false })
+    expect((result as any).newOption).toBe("future")
+    expect(result.pageNumbers).toBe(false)
+  })
+
+  it("StoredBlockSchema passes through unknown block data fields", () => {
+    const result = StoredBlockSchema.parse({
+      id: "1",
+      type: "section",
+      data: { heading: "H", content: "C", futureData: 123 },
+    })
+    expect((result.data as any).futureData).toBe(123)
   })
 })
