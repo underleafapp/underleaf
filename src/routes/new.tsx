@@ -287,7 +287,7 @@ function NewAssignment() {
   const [centerTab, setCenterTab] = useState<"editor" | "agent">("editor")
   const [previewOpen, setPreviewOpen] = useState(false)
   const [hasUnviewedCompile, setHasUnviewedCompile] = useState(false)
-  const [previewTab, setPreviewTab] = useState("pdf")
+
 
   const [agentStatus, setAgentStatus] = useState<"idle" | "thinking" | "waiting">("idle")
   const setAgentStatusWrapped = useCallback((status: "idle" | "thinking" | "waiting" | "compiling") => {
@@ -342,12 +342,6 @@ function NewAssignment() {
       return () => clearTimeout(timer)
     }
   }, [showBlocksOverlay, agentStatus])
-
-  useEffect(() => {
-    if (!pdfOptions.showSourceTab && previewTab !== "pdf") {
-      setPreviewTab("pdf")
-    }
-  }, [pdfOptions.showSourceTab, previewTab])
 
   useEffect(() => {
     if (!pdfOptions.showAgentTab && centerTab === "agent") {
