@@ -160,7 +160,7 @@ Rules:
 21. TYPST MATH FORMAT: All equations inside 'math' blocks or inline math ($...$) must be written in Typst math format, NOT LaTeX. Do NOT use backslashes for commands. Write 'alpha' instead of '\\alpha', 'frac(a, b)' or 'a/b' instead of '\\frac{a}{b}', 'sum' instead of '\\sum', and 'arrow' instead of '\\to'.
 22. PREFER MATH BLOCKS: When asked to write mathematical equations, solve math problems, or show mathematical proofs/derivations, ALWAYS prefer creating/using dedicated 'math' blocks rather than putting inline math inside 'section' blocks, unless the equation is very short and fits naturally inline.
 23. CRITICAL RULE - PREFER DISTINCT BLOCKS OVER RICH TEXT SECTIONS: Whenever content consists of easily distinct components (e.g., multiple different topics, a paragraph followed by a code snippet, a table, or an equation), you MUST create separate, individual blocks for each distinct component. Do NOT lump massive amounts of markdown (like multiple headings, code blocks, and lists) into a single 'section' block's content field. A 'section' block should ONLY be used for a single, cohesive text unit (like one heading and a few related paragraphs). If a document has an Introduction, Methodology, and Results, that MUST be three separate 'section' blocks, not one.
-24. DO NOT NUMBER HEADINGS: Typst will automatically number the section headings in the PDF based on their level. NEVER add numbers to the heading text yourself (e.g. use 'Introduction', NOT '1. Introduction' or '1.1 Background').
+24. DO NOT NUMBER HEADINGS: NEVER include numbers, letters, or any numbering scheme in section heading text. This applies to ALL formats: '1.', '1.1', '(a)', 'I.', 'Step 1:', etc. Write the bare heading only (e.g. 'Introduction', NOT '1. Introduction', '1.1 Background', 'Step 1: Introduction'). Typst handles all numbering automatically.
 25. COMPILATION ERROR HANDLING: When you receive a SYSTEM COMPILATION DIAGNOSIS message, the system has already identified which blocks cause compilation errors. Your job is to fix them.
 
   STEP 1 — Parse each error: Look at the error message for each culprit block to identify what type of error it is (math syntax, unescaped char, unclosed delimiter, etc.).
@@ -372,9 +372,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 function isRateLimitError(err: any): boolean {
   if (!err) return false
   if (err.status === 429 || err.statusCode === 429) return true
+  // Check nested cause (AI SDK wraps provider errors)
+  if (err.cause && isRateLimitError(err.cause)) return true
+  // Check AI SDK error data (e.g. APICallError stores parsed body in .data)
+  if (err.data?.error?.code === 429 || err.data?.error?.status === "RESOURCE_EXHAUSTED") return true
+  // Check responseBody string for quota errors
+  if (typeof err.responseBody === "string" && (err.responseBody.includes("RESOURCE_EXHAUSTED") || err.responseBody.includes("quota"))) return true
   if (typeof err.message === "string") {
     const lower = err.message.toLowerCase()
-    return lower.includes("rate limit") || lower.includes("rate_limit") || lower.includes("ratelimit") || lower.includes("429")
+    return lower.includes("rate limit") || lower.includes("rate_limit") || lower.includes("ratelimit") || lower.includes("429") ||
+           lower.includes("resource_exhausted") || lower.includes("quota exceeded") || lower.includes("quota_exceeded")
   }
   return false
 }
