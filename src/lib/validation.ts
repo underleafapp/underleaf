@@ -39,6 +39,13 @@ export const ImageBlockSchema = z.object({
   borderRadius: z.number().min(0).max(50).optional(),
 })
 
+export const StoredImageBlockSchema = z.object({
+  caption: z.string(),
+  width: z.string(),
+  alignment: z.enum(["left", "center", "right"]).optional(),
+  borderRadius: z.number().min(0).max(50).optional(),
+})
+
 export const ProblemBlockSchema = z.object({
   number: z.number(),
   question: z.string(),
@@ -108,6 +115,31 @@ export const GroupBlockSchema: z.ZodType<any> = z.lazy(() =>
   })
 )
 
+export const StoredGroupBlockSchema: z.ZodType<any> = z.lazy(() =>
+  z.object({
+    title: z.string(),
+    blocks: z.array(StoredBlockSchema),
+  })
+)
+
+export const StoredBlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
+  z.object({ id: z.string(), type: z.literal("cover"), data: CoverBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("section"), data: SectionBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("code"), data: CodeBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("image"), data: StoredImageBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("problem"), data: ProblemBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("table"), data: TableBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("toc"), data: TocBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("appendix"), data: AppendixBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("hr"), data: HrBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("pagebreak"), data: PageBreakBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("math"), data: MathBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("barchart"), data: BarChartBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("callout"), data: CalloutBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("blockquote"), data: BlockquoteBlockSchema }),
+  z.object({ id: z.string(), type: z.literal("group"), data: StoredGroupBlockSchema }),
+])
+
 export const BlockTypeEnum = z.enum([
   "cover", "section", "code", "image", "problem", "table",
   "toc", "appendix", "hr", "pagebreak", "math",
@@ -154,6 +186,29 @@ export const PdfOptionsSchema = z.object({
   margin: z.enum(["compact", "normal", "wide"]).optional(),
   paperSize: z.enum(["a4", "us-letter"]).optional(),
 })
+
+export const UnderleafFileSchema = z.object({
+  version: z.literal(1),
+  title: z.string(),
+  blocks: z.array(StoredBlockSchema),
+  pdfOptions: PdfOptionsSchema,
+  images: z.record(z.string(), z.string()),
+  agentSessionId: z.string().optional(),
+  metadata: z.object({
+    createdAt: z.number(),
+    updatedAt: z.number(),
+    template: z.string().optional(),
+  }),
+})
+
+export type UnderleafFileData = z.infer<typeof UnderleafFileSchema>
+
+export function validateUnderleafFile(data: unknown): { valid: true; data: UnderleafFileData } | { valid: false; error: string } {
+  const result = UnderleafFileSchema.safeParse(data)
+  if (result.success) return { valid: true, data: result.data }
+  const firstIssue = result.error.issues[0]
+  return { valid: false, error: firstIssue ? `${firstIssue.path.join(".")}: ${firstIssue.message}` : "Invalid file format" }
+}
 
 type ValidationResult = {
   valid: boolean
