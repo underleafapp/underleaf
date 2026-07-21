@@ -50,7 +50,7 @@ export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfO
   function process(b: Block): { id: string; type: string; data: Record<string, unknown> } {
     if (b.type === "image") {
       const imgData = b.data as any
-      if (imgData.file) {
+      if (imgData.file && typeof imgData.file.name === "string") {
         const ext = imgData.file.name.split(".").pop() || "png"
         return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: `image${imgCounter++}`, _ext: ext } }
       }
@@ -84,7 +84,7 @@ export async function submitCompile(
   async function process(b: Block): Promise<{ id: string; type: string; data: Record<string, unknown> }> {
     if (b.type === "image") {
       const imgData = b.data as any
-      if (imgData.file) {
+      if (imgData.file && typeof imgData.file.name === "string") {
         const imgId = crypto.randomUUID()
         images.push({ id: imgId, file: imgData.file })
         return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: imgData.file.name.split(".").pop() || "png" } }
@@ -113,7 +113,7 @@ export async function submitDocxExport(
   async function sanitize(b: Block): Promise<{ id: string; type: string; data: Record<string, unknown> }> {
     if (b.type === "image") {
       const imgData = b.data as any
-      if (imgData.file) {
+      if (imgData.file && typeof imgData.file.name === "string") {
         const imgId = crypto.randomUUID()
         images.push({ id: imgId, file: imgData.file })
         return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: imgData.file.name.split(".").pop() || "png" } }

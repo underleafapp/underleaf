@@ -92,6 +92,8 @@ interface StoredBlock {
   id: string
   type: BlockType
   data: Record<string, unknown>
+  name?: string
+  disabled?: boolean
   _hasImage?: boolean
 }
 
@@ -142,13 +144,29 @@ export function openDB(): Promise<IDBDatabase> {
 function serializeBlock(block: Block, imageAccum: StoredImage[] = []): { record: StoredBlock; images: StoredImage[] } {
   if (block.type === "image") {
     const { file, preview, ...rest } = block.data as any
-    const record: StoredBlock = { id: block.id, type: "image", data: { ...rest }, _hasImage: !!file }
+    const record: StoredBlock = {
+      id: block.id,
+      type: "image",
+      data: { ...rest },
+      name: block.name,
+      disabled: block.disabled,
+      _hasImage: !!file,
+    }
     if (file) {
       imageAccum.push({ blockId: block.id, blob: file, name: file.name, type: file.type })
     }
     return { record, images: imageAccum }
   }
-  return { record: { id: block.id, type: block.type, data: { ...block.data as any } }, images: imageAccum }
+  return {
+    record: {
+      id: block.id,
+      type: block.type,
+      data: { ...block.data as any },
+      name: block.name,
+      disabled: block.disabled,
+    },
+    images: imageAccum,
+  }
 }
 
 function deserializeBlock(r: StoredBlock, imageMap?: ReadonlyMap<string, StoredImage>): Block {
@@ -157,11 +175,11 @@ function deserializeBlock(r: StoredBlock, imageMap?: ReadonlyMap<string, StoredI
     if (stored) {
       const file = new File([stored.blob], stored.name, { type: stored.type })
       const preview = URL.createObjectURL(file)
-      return { id: r.id, type: "image", data: { ...r.data, file, preview } } as unknown as Block
+      return { id: r.id, type: "image", name: r.name, disabled: r.disabled, data: { ...r.data, file, preview } } as unknown as Block
     }
-    return { id: r.id, type: "image", data: { ...r.data, file: null, preview: "" } } as unknown as Block
+    return { id: r.id, type: "image", name: r.name, disabled: r.disabled, data: { ...r.data, file: null, preview: "" } } as unknown as Block
   }
-  return { id: r.id, type: r.type, data: r.data } as unknown as Block
+  return { id: r.id, type: r.type, name: r.name, disabled: r.disabled, data: r.data } as unknown as Block
 }
 
 function collectImageBlockIds(blocks: StoredBlock[]): string[] {

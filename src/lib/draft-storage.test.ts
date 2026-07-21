@@ -81,6 +81,19 @@ describe("draft-storage", () => {
       expect(loaded!.blocks.length).toBe(1)
       expect(loaded!.blocks[0].type).toBe("image")
     })
+
+    it("retains custom block names and disabled status after serialization", async () => {
+      const block1 = { ...makeBlock("1"), name: "Custom Section Name", disabled: true }
+      const block2 = { ...makeImageBlock("img2"), name: "Custom Image Name", disabled: false }
+      await saveDraft("draft-custom-fields", "Custom Fields", {} as any, [block1, block2], null)
+
+      const loaded = await loadDraft("draft-custom-fields")
+      expect(loaded).not.toBeNull()
+      expect(loaded!.blocks[0].name).toBe("Custom Section Name")
+      expect(loaded!.blocks[0].disabled).toBe(true)
+      expect(loaded!.blocks[1].name).toBe("Custom Image Name")
+      expect(loaded!.blocks[1].disabled).toBe(false)
+    })
   })
 
   describe("loadDraftMetas", () => {

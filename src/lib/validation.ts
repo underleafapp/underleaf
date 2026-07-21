@@ -116,22 +116,28 @@ export const DefinitionBlockSchema = z.object({
   variant: DefinitionVariantEnum.default("inline"),
 }).passthrough()
 
+const commonBlockFields = {
+  id: z.string(),
+  name: z.string().optional(),
+  disabled: z.boolean().optional(),
+}
+
 export const StoredBlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
-  z.object({ id: z.string(), type: z.literal("cover"), data: CoverBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("section"), data: SectionBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("code"), data: CodeBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("image"), data: StoredImageBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("problem"), data: ProblemBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("table"), data: TableBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("toc"), data: TocBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("appendix"), data: AppendixBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("hr"), data: HrBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("pagebreak"), data: PageBreakBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("math"), data: MathBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("barchart"), data: BarChartBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("callout"), data: CalloutBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("blockquote"), data: BlockquoteBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("definition"), data: DefinitionBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("cover"), data: CoverBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("section"), data: SectionBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("code"), data: CodeBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("image"), data: StoredImageBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("problem"), data: ProblemBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("table"), data: TableBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("toc"), data: TocBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("appendix"), data: AppendixBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("hr"), data: HrBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("pagebreak"), data: PageBreakBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("math"), data: MathBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("barchart"), data: BarChartBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("callout"), data: CalloutBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("blockquote"), data: BlockquoteBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("definition"), data: DefinitionBlockSchema }),
 ])
 
 export const BlockTypeEnum = z.enum([
@@ -141,21 +147,21 @@ export const BlockTypeEnum = z.enum([
 ])
 
 export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
-  z.object({ id: z.string(), type: z.literal("cover"), data: CoverBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("section"), data: SectionBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("code"), data: CodeBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("image"), data: ImageBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("problem"), data: ProblemBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("table"), data: TableBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("toc"), data: TocBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("appendix"), data: AppendixBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("hr"), data: HrBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("pagebreak"), data: PageBreakBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("math"), data: MathBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("barchart"), data: BarChartBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("callout"), data: CalloutBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("blockquote"), data: BlockquoteBlockSchema }),
-  z.object({ id: z.string(), type: z.literal("definition"), data: DefinitionBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("cover"), data: CoverBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("section"), data: SectionBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("code"), data: CodeBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("image"), data: ImageBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("problem"), data: ProblemBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("table"), data: TableBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("toc"), data: TocBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("appendix"), data: AppendixBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("hr"), data: HrBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("pagebreak"), data: PageBreakBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("math"), data: MathBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("barchart"), data: BarChartBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("callout"), data: CalloutBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("blockquote"), data: BlockquoteBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("definition"), data: DefinitionBlockSchema }),
 ])
 
 export const PdfOptionsSchema = z.object({
