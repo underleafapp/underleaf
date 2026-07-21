@@ -41,7 +41,7 @@ export function ChatQuestion({ question, options, allowCustom = true, onAnswer }
       <CardFooter className="flex-col items-stretch gap-2">
         {hasOptions ? (
           <>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-col gap-1">
               {options.map((option) => (
                 <Button
                   key={option}
@@ -50,8 +50,8 @@ export function ChatQuestion({ question, options, allowCustom = true, onAnswer }
                   onClick={() => handleOptionSubmit(option)}
                   disabled={selectedOption !== null}
                   className={cn(
-                    "text-xs",
-                    selectedOption && selectedOption !== option && "opacity-40"
+                    "justify-start text-left text-sm h-auto min-h-[36px] px-3 py-2",
+                    selectedOption && selectedOption !== option && "opacity-30"
                   )}
                 >
                   {option}
@@ -62,7 +62,7 @@ export function ChatQuestion({ question, options, allowCustom = true, onAnswer }
                   variant="ghost"
                   size="sm"
                   onClick={() => setShowCustom(true)}
-                  className="text-xs text-muted-foreground"
+                  className="justify-start text-left text-sm text-muted-foreground h-auto min-h-[36px] px-3 py-2"
                 >
                   Other...
                 </Button>
