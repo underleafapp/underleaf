@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react"
-import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, Key, Minimize2, Play } from "lucide-react"
+import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, Key, Minimize2, Play, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { Block } from "@/types/block"
@@ -35,7 +35,7 @@ import { getApiUrl } from "@/lib/api-url"
 import { cacheChatSession, getCachedChatSession } from "@/lib/draft-storage"
 import { RateLimitDialog } from "@/components/rate-limit-dialog"
 
-type ToolCallName = "setBlocks" | "addBlock" | "updateBlock" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument"
+type ToolCallName = "setBlocks" | "addBlock" | "updateBlock" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument" | "revertChanges"
 
 interface QuestionData {
   text: string
@@ -166,6 +166,7 @@ const toolIcons: Record<ToolCallName, typeof CheckSquare> = {
   setPdfOption: SlidersHorizontal,
   selectTemplate: Layout,
   compileDocument: Play,
+  revertChanges: RotateCcw,
 }
 
 const toolLabels: Record<ToolCallName, string> = {
@@ -178,6 +179,7 @@ const toolLabels: Record<ToolCallName, string> = {
   setPdfOption: "Set PDF option",
   selectTemplate: "Selected template",
   compileDocument: "Compiled document",
+  revertChanges: "Reverted proposed changes",
 }
 
 function ThinkingIndicator() {
@@ -414,6 +416,7 @@ export function AgentChat({
   const pendingChangesRef = useRef(pendingChanges)
   const agentTouchedBlockIdsRef = useRef<Set<string>>(new Set())
   const agentRemovedBlockIdsRef = useRef<Set<string>>(new Set())
+  const pendingSystemMessageRef = useRef<string | null>(null)
 
   function deepCloneBlock(b: Block): Block {
     return { ...b, data: { ...b.data } }
@@ -567,6 +570,14 @@ export function AgentChat({
       abortRef.current = controller
 
       try {
+        const messageToSend = !isSystemSilent && pendingSystemMessageRef.current
+          ? `${pendingSystemMessageRef.current}\n\nUser request: ${text}`
+          : text
+
+        if (!isSystemSilent) {
+          pendingSystemMessageRef.current = null
+        }
+
         const response = await fetch(getApiUrl("/api/agent"), {
           method: "POST",
           headers: { 
@@ -576,7 +587,7 @@ export function AgentChat({
           },
           body: JSON.stringify({
             sessionId,
-            message: text,
+            message: messageToSend,
             blocks,
             title,
             pdfOptions,
@@ -969,8 +980,20 @@ Error: ${diagnosis.nonBlockError}`, true)
     onPdfOptionsChange(snap.pdfOptions)
     setPendingChanges([])
     onAgentRejectChanges?.(result, snap.title, snap.pdfOptions)
-    sendMessage("SYSTEM: USER REJECTED CHANGES. The user did not accept the proposed changes and they have been reverted. Please try a different approach.", true)
-  }, [onBlocksChange, onTitleChange, onPdfOptionsChange, sendMessage, onAgentRejectChanges])
+
+    // Stage the rejection feedback locally and defer notifying the agent until the user's next request
+    pendingSystemMessageRef.current = "SYSTEM: USER REJECTED CHANGES. The user did not accept the proposed changes and they have been reverted. Please try a different approach."
+
+    setEntries((prev) => [
+      ...prev,
+      {
+        id: nextEntryId(),
+        type: "tool_call",
+        toolName: "revertChanges" as ToolCallName,
+        toolLabel: "Reverted proposed changes",
+      }
+    ])
+  }, [onBlocksChange, onTitleChange, onPdfOptionsChange, onAgentRejectChanges])
 
   useEffect(() => {
     if (pendingChanges.length === 0) return
