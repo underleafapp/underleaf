@@ -279,11 +279,13 @@ function NewAssignment() {
   }, [])
   const [showBlocksOverlay, setShowBlocksOverlay] = useState(false)
   const [mobileBlocksOpen, setMobileBlocksOpen] = useState(false)
-  const [hasUnviewedAgentUpdate, setHasUnviewedAgentUpdate] = useState(false)
+  const [hasUnviewedBlocks, setHasUnviewedBlocks] = useState(false)
+  const [hasUnviewedAgentMessage, setHasUnviewedAgentMessage] = useState(false)
   const [hasUnviewedEditorSelection, setHasUnviewedEditorSelection] = useState(false)
   const lastBlocksRef = useRef(blocks)
   const agentUpdateStartRef = useRef(0)
   const lastSelectedIdRef = useRef(selectedId)
+  const prevAgentStatusRef = useRef(agentStatus)
 
   useEffect(() => {
     if (selectedId !== lastSelectedIdRef.current) {
@@ -301,11 +303,20 @@ function NewAssignment() {
         setShowBlocksOverlay(true)
         agentUpdateStartRef.current = Date.now()
         if (!mobileBlocksOpen) {
-          setHasUnviewedAgentUpdate(true)
+          setHasUnviewedBlocks(true)
         }
       }
     }
   }, [blocks, agentStatus, mobileBlocksOpen])
+
+  useEffect(() => {
+    const wasThinking = prevAgentStatusRef.current === "thinking"
+    const isFinished = agentStatus === "idle" || agentStatus === "waiting"
+    if (wasThinking && isFinished && centerTab !== "agent") {
+      setHasUnviewedAgentMessage(true)
+    }
+    prevAgentStatusRef.current = agentStatus
+  }, [agentStatus, centerTab])
 
   useEffect(() => {
     if (showBlocksOverlay && agentStatus !== "thinking") {
@@ -2028,10 +2039,10 @@ function NewAssignment() {
           <div className="flex items-center gap-1">
             <MobileAuthButton showUpgrade={showUpgrade} />
           </div>
-          <Sheet open={mobileBlocksOpen} onOpenChange={(open) => { setMobileBlocksOpen(open); if (open) setHasUnviewedAgentUpdate(false) }}>
+          <Sheet open={mobileBlocksOpen} onOpenChange={(open) => { setMobileBlocksOpen(open); if (open) setHasUnviewedBlocks(false) }}>
             <SheetTrigger render={<Button variant="outline" size="icon-sm" className="relative" data-cuelume-press />}>
               <List className="size-4" />
-              {hasUnviewedAgentUpdate && (
+              {hasUnviewedBlocks && (
                 <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background animate-pulse" />
               )}
             </SheetTrigger>
@@ -2225,7 +2236,7 @@ function NewAssignment() {
           {pdfOptions.showAgentTab && (
           <Tabs value={centerTab} onValueChange={(v) => { 
             setCenterTab(v as "editor" | "agent"); 
-            if (v === "agent") setHasUnviewedAgentUpdate(false);
+            if (v === "agent") setHasUnviewedAgentMessage(false);
             if (v === "editor") setHasUnviewedEditorSelection(false);
           }} className="flex-row items-center gap-0">
             <TabsList variant="line" className="h-7">
@@ -2237,7 +2248,7 @@ function NewAssignment() {
               </TabsTrigger>
               <TabsTrigger value="agent" className="text-xs px-1.5 relative">
                 Agent
-                {hasUnviewedAgentUpdate && agentStatus !== "thinking" && centerTab !== "agent" && (
+                {hasUnviewedAgentMessage && agentStatus !== "thinking" && centerTab !== "agent" && (
                   <span className="absolute -top-px -right-px size-1.5 rounded-full bg-yellow-400 ring-1 ring-background" />
                 )}
               </TabsTrigger>
@@ -2263,7 +2274,7 @@ function NewAssignment() {
 
         <Tabs value={centerTab} onValueChange={(v) => { 
           setCenterTab(v as "editor" | "agent"); 
-          if (v === "agent") setHasUnviewedAgentUpdate(false);
+          if (v === "agent") setHasUnviewedAgentMessage(false);
           if (v === "editor") setHasUnviewedEditorSelection(false);
         }} className="flex flex-col flex-1 min-h-0 gap-0">
           <div className={cn("hidden md:flex items-center gap-2 px-4 border-b border-border/50 shrink-0 min-h-[36px]", !pdfOptions.showAgentTab && "md:hidden")}>
@@ -2277,7 +2288,7 @@ function NewAssignment() {
               {pdfOptions.showAgentTab && (
                 <TabsTrigger value="agent" className="text-xs px-2 relative">
                   Agent
-                  {hasUnviewedAgentUpdate && agentStatus !== "thinking" && centerTab !== "agent" && (
+                  {hasUnviewedAgentMessage && agentStatus !== "thinking" && centerTab !== "agent" && (
                     <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
                   )}
                 </TabsTrigger>
@@ -2351,12 +2362,12 @@ function NewAssignment() {
                 <p className="text-sm">Select a block to edit</p>
                 <p className="text-xs max-w-48">Choose a block from the sidebar or add one to get started</p>
                 <div className="grid grid-cols-3 gap-2 mt-1">
-                  {(["cover", "section", "code", "image", "problem", "table", "callout"] as const).map((type) => {
+                  {(["cover", "section", "code", "image", "problem", "table"] as const).map((type) => {
                     const Icon = icons[type]
                     return (
                       <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
                         <Icon className="size-3.5" />
-                        {type === "cover" ? "Cover" : type === "callout" ? "Callout" : type.charAt(0).toUpperCase() + type.slice(1)}
+                        {type === "cover" ? "Cover" : type.charAt(0).toUpperCase() + type.slice(1)}
                       </Button>
                     )
                   })}

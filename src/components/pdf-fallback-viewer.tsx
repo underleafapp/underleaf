@@ -109,7 +109,7 @@ export function PdfFallbackViewer({ pdfUrl, onError }: PdfFallbackViewerProps) {
           className="flex flex-col items-center gap-4 py-4"
         >
           {docLoaded && Array.from(new Array(numPages || 0), (_, index) => (
-            <div key={`page_${index + 1}`} className="shadow-md bg-white">
+            <div key={`page_${index + 1}`} className="shadow-md bg-white rounded-lg overflow-hidden">
               <Page
                 pageNumber={index + 1}
                 width={containerWidth ? containerWidth - 32 : undefined}
