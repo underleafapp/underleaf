@@ -89,9 +89,13 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
         lastLoadedIdRef.current = newId
         setDraftId(newId)
       }
+      try {
+        const metas = await storage.list()
+        setRecentDrafts(metas)
+      } catch {
+        // non-critical
+      }
       setIsLoaded(true)
-
-      storage.list().then((metas) => setRecentDrafts(metas)).catch(() => {})
     })()
   }, [requestedDraftId])
 
