@@ -1,5 +1,4 @@
-import { Plus, Minus, SquarePen } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
+import { Plus, Minus } from "lucide-react"
 import type { Block, BlockType } from "@/types/block"
 
 export interface ChangeRecord {
@@ -16,7 +15,7 @@ function blockSummary(block: Block): string {
   const data = block.data as Record<string, unknown>
   if (block.type === "cover") return (data.title as string) || "Cover"
   if (block.type === "section") return `"${(data.heading as string) || "Untitled"}"`
-  if (block.type === "code") return `${(data.language as string) || "code"}${data.code ? ` (${String(data.code).length} chars)` : ""}`
+  if (block.type === "code") return `${(data.language as string) || "code"} ${data.code ? `(${String(data.code).length} chars)` : ""}`
   if (block.type === "image") return (data.caption as string) || (data.file ? "Image" : "Empty image")
   if (block.type === "table") return (data.caption as string) || `Table (${(data.headers as string[])?.length || 0} cols)`
   if (block.type === "math") return (data.equation as string)?.slice(0, 40) || "Math block"
@@ -31,23 +30,50 @@ function blockSummary(block: Block): string {
 export function ChangeDiff({ change }: { change: ChangeRecord }) {
   const label = change.blockName || blockSummary(change.after || change.before!)
 
-  const Icon = change.operation === "added" ? Plus :
-    change.operation === "removed" ? Minus : SquarePen
+  if (change.operation === "added") {
+    return (
+      <div className="flex items-start gap-2 text-sm py-1.5 px-2 rounded-md bg-green-500/10 border-l-2 border-green-500">
+        <Plus className="size-4 shrink-0 mt-0.5 text-green-600" />
+        <div className="min-w-0">
+          <span className="font-medium text-green-700">{change.blockType}</span>
+          <span className="text-green-700"> — </span>
+          <span className="text-green-700">{label}</span>
+        </div>
+      </div>
+    )
+  }
 
-  const badgeVariant = change.operation === "added" ? "default" :
-    change.operation === "removed" ? "destructive" : "secondary"
-
-  const badgeLabel = change.operation === "added" ? "Added" :
-    change.operation === "removed" ? "Removed" : "Modified"
+  if (change.operation === "removed") {
+    return (
+      <div className="flex items-start gap-2 text-sm py-1.5 px-2 rounded-md bg-red-500/10 border-l-2 border-red-500">
+        <Minus className="size-4 shrink-0 mt-0.5 text-red-600" />
+        <div className="min-w-0">
+          <span className="font-medium text-red-700">{change.blockType}</span>
+          <span className="text-red-700"> — </span>
+          <span className="text-red-700">{label}</span>
+        </div>
+      </div>
+    )
+  }
 
   return (
-    <div className="flex items-center gap-2 text-sm py-1.5 px-1 rounded-md hover:bg-muted/50 transition-colors">
-      <Badge variant={badgeVariant} className="shrink-0 gap-1 min-w-[70px] justify-center">
-        <Icon className="size-3" />
-        {badgeLabel}
-      </Badge>
-      <span className="text-muted-foreground font-medium shrink-0">{change.blockType}</span>
-      <span className="truncate text-foreground">{label}</span>
+    <div className="flex flex-col gap-1 text-sm py-1.5 px-2 rounded-md bg-amber-500/10 border-l-2 border-amber-500">
+      <div className="flex items-start gap-2">
+        <Minus className="size-4 shrink-0 mt-0.5 text-red-600" />
+        <div className="min-w-0">
+          <span className="font-medium text-red-700">{change.blockType}</span>
+          <span className="text-red-700"> — </span>
+          <span className="text-red-700">{blockSummary(change.before!)}</span>
+        </div>
+      </div>
+      <div className="flex items-start gap-2">
+        <Plus className="size-4 shrink-0 mt-0.5 text-green-600" />
+        <div className="min-w-0">
+          <span className="font-medium text-green-700">{change.blockType}</span>
+          <span className="text-green-700"> — </span>
+          <span className="text-green-700">{blockSummary(change.after!)}</span>
+        </div>
+      </div>
     </div>
   )
 }
