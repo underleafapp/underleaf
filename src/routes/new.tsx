@@ -141,6 +141,7 @@ function NewAssignment() {
   const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
 
   const compileAbortControllerRef = useRef<AbortController | null>(null)
+  const pdfUrlRef = useRef<string | null>(null)
 
   const handleAbortCompile = useCallback(() => {
     compileAbortControllerRef.current?.abort()
@@ -149,8 +150,17 @@ function NewAssignment() {
   useEffect(() => {
     return () => {
       compileAbortControllerRef.current?.abort()
+      if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current)
     }
   }, [])
+
+  useEffect(() => {
+    if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current)
+    pdfUrlRef.current = null
+    setPdfUrl(null)
+    setError(null)
+    setCulprits(null)
+  }, [draftId])
 
 
 
@@ -509,6 +519,8 @@ function NewAssignment() {
       setCompileElapsedMs(result.elapsedMs)
       const blob = new Blob([result.pdf], { type: "application/pdf" })
       const url = URL.createObjectURL(blob)
+      if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current)
+      pdfUrlRef.current = url
       setPdfUrl(url)
       getStorage().saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
       return url
@@ -536,6 +548,8 @@ function NewAssignment() {
       setCompileElapsedMs(result.elapsedMs)
       const blob = new Blob([result.pdf], { type: "application/pdf" })
       const url = URL.createObjectURL(blob)
+      if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current)
+      pdfUrlRef.current = url
       setPdfUrl(url)
       getStorage().saveVersionSnapshot(draftId, latestTitle, latestBlocks, selectedId, latestPdfOptions)
       return { success: true }
@@ -623,6 +637,8 @@ function NewAssignment() {
         setCompileElapsedMs(result.elapsedMs)
         const blob = new Blob([result.pdf], { type: "application/pdf" })
         const url = URL.createObjectURL(blob)
+        if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current)
+        pdfUrlRef.current = url
         setPdfUrl(url)
         getStorage().saveVersionSnapshot(draftId, revertedTitle, revertedBlocks, selectedId, revertedPdfOptions)
       })
