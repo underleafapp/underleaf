@@ -3,11 +3,13 @@ import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, SquarePen, Trash2, 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { Block } from "@/types/block"
-import type { PdfOptions } from "@/lib/api"
+import { defaultPdfOptions, type PdfOptions } from "@/lib/api"
 import type { SessionListItem } from "@/types/session"
 import { ChatMessage } from "@/components/chat-message"
 import { ChatInput } from "@/components/chat-input"
 import { ChatQuestion } from "@/components/chat-question"
+import { ChangeReview } from "@/components/change-review"
+import type { ChangeRecord } from "@/components/change-diff"
 import { toast } from "sonner"
 import { useAuth } from "@/lib/auth"
 import {
@@ -33,6 +35,12 @@ import { cacheChatSession, getCachedChatSession } from "@/lib/draft-storage"
 import { RateLimitDialog } from "@/components/rate-limit-dialog"
 
 type ToolCallName = "setBlocks" | "addBlock" | "updateBlock" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument"
+
+interface QuestionData {
+  text: string
+  options?: string[]
+  allowCustom?: boolean
+}
 
 interface ChatEntry {
   id: string
@@ -229,7 +237,7 @@ export function AgentChat({
   const [internalSessionId, setInternalSessionId] = useState<string | null>(null)
   const sessionId = propsSessionId !== undefined ? propsSessionId : internalSessionId
   const setSessionId = onSessionIdChange ?? setInternalSessionId
-  const [currentQuestion, setCurrentQuestion] = useState<string | null>(null)
+  const [currentQuestion, setCurrentQuestion] = useState<QuestionData | null>(null)
   const untitledChatCounter = useRef(0)
   const [sessionName, setSessionName] = useState("Untitled Chat 1")
   const [historySessions, setHistorySessions] = useState<SessionListItem[]>([])
@@ -319,10 +327,10 @@ export function AgentChat({
       if (cached && cached.entries.length > 0) {
         setEntries(cached.entries as ChatEntry[])
         if (cached.sessionName) setSessionName(cached.sessionName)
-        if (cached.status === "waiting") {
-          setStatus("waiting")
-          if (cached.currentQuestion) setCurrentQuestion(cached.currentQuestion)
-        }
+          if (cached.status === "waiting") {
+            setStatus("waiting")
+            if (cached.currentQuestion) setCurrentQuestion({ text: cached.currentQuestion })
+          }
       }
     } catch {
       // Cache miss or error — will fetch from server
@@ -342,7 +350,7 @@ export function AgentChat({
         }
         if (data.status === "waiting") {
           setStatus("waiting")
-          setCurrentQuestion(lastQuestion || "Please provide more information.")
+          setCurrentQuestion({ text: lastQuestion || "Please provide more information." })
         }
         // Update local cache with fresh server data
         cacheChatSession(id, {
@@ -391,6 +399,8 @@ export function AgentChat({
   const latestTitleRef = useRef(title)
   const latestPdfOptionsRef = useRef(pdfOptions)
   const pendingCompileRef = useRef(false)
+  const blocksSnapshotRef = useRef<{ blocks: Block[]; title: string; pdfOptions: PdfOptions }>({ blocks: [], title: "", pdfOptions: defaultPdfOptions })
+  const [pendingChanges, setPendingChanges] = useState<ChangeRecord[]>([])
   const newChat = useCallback(() => {
     if (abortRef.current) {
       abortRef.current.abort()
@@ -399,12 +409,40 @@ export function AgentChat({
     setSessionId(null)
     setStatus("idle")
     setCurrentQuestion(null)
+    setPendingChanges([])
     untitledChatCounter.current += 1
     setSessionName(`Untitled Chat ${untitledChatCounter.current + 1}`)
   }, [])
 
   function nextEntryId(): string {
     return crypto.randomUUID()
+  }
+
+  function computeChanges(snapshot: Block[], current: Block[]): ChangeRecord[] {
+    const oldMap = new Map(snapshot.map(b => [b.id, b]))
+    const newMap = new Map(current.map(b => [b.id, b]))
+    const changes: ChangeRecord[] = []
+
+    for (const [id, block] of oldMap) {
+      if (!newMap.has(id)) {
+        changes.push({ id: nextEntryId(), operation: "removed", blockId: id, blockType: block.type, blockName: block.name, before: block })
+      }
+    }
+
+    for (const [id, block] of newMap) {
+      if (!oldMap.has(id)) {
+        changes.push({ id: nextEntryId(), operation: "added", blockId: id, blockType: block.type, blockName: block.name, after: block })
+      }
+    }
+
+    for (const [id, block] of newMap) {
+      const old = oldMap.get(id)
+      if (old && JSON.stringify(old.data) !== JSON.stringify(block.data)) {
+        changes.push({ id: nextEntryId(), operation: "modified", blockId: id, blockType: block.type, blockName: block.name, before: old, after: block })
+      }
+    }
+
+    return changes
   }
 
   const sendMessage = useCallback(
@@ -434,7 +472,7 @@ export function AgentChat({
               id: nextEntryId(),
               type: "message",
               role: "assistant",
-              content: currentQuestion,
+              content: currentQuestion.text,
             })
           }
           updated.push(userEntry)
@@ -443,6 +481,8 @@ export function AgentChat({
       }
       setStatus("thinking")
       setCurrentQuestion(null)
+      setPendingChanges([])
+      blocksSnapshotRef.current = { blocks: [...latestBlocksRef.current], title: latestTitleRef.current, pdfOptions: { ...latestPdfOptionsRef.current } }
 
       const controller = new AbortController()
       abortRef.current = controller
@@ -563,8 +603,11 @@ export function AgentChat({
                 break
               case "question": {
                 const q = data.question as string
-                setCurrentQuestion(q)
+                const opts = data.options as string[] | undefined
+                const custom = data.allowCustom as boolean | undefined
+                setCurrentQuestion({ text: q, options: opts?.length ? opts : undefined, allowCustom: custom })
                 setSessionId(data.sessionId as string)
+                setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
                 setStatus("waiting")
                 setEntries((prev) => {
                   const updated = [...prev]
@@ -619,6 +662,7 @@ Error: ${diagnosis.nonBlockError}`, true)
                   }
                 }
 
+                setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
                 setStatus("idle")
                 setEntries((prev) => {
                   const updated = [...prev]
@@ -803,6 +847,21 @@ Error: ${diagnosis.nonBlockError}`, true)
     ],
   )
 
+  const handleAcceptChanges = useCallback(() => {
+    setPendingChanges([])
+  }, [])
+
+  const handleRejectChanges = useCallback(() => {
+    const snap = blocksSnapshotRef.current
+    onBlocksChange(snap.blocks)
+    onTitleChange(snap.title)
+    onPdfOptionsChange(snap.pdfOptions)
+    setPendingChanges([])
+    if (currentQuestion) {
+      sendMessage("SYSTEM: USER REJECTED CHANGES. The user did not accept the proposed changes and they have been reverted. Please try a different approach.", true)
+    }
+  }, [onBlocksChange, onTitleChange, onPdfOptionsChange, currentQuestion, sendMessage])
+
   const chatContent = (
     <>
       <div className="flex items-center justify-between p-3 border-b shrink-0">
@@ -944,7 +1003,9 @@ Error: ${diagnosis.nonBlockError}`, true)
       {status === "waiting" && currentQuestion ? (
         <div className="p-3 border-t shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+48px)]">
           <ChatQuestion
-            question={currentQuestion}
+            question={currentQuestion.text}
+            options={currentQuestion.options}
+            allowCustom={currentQuestion.allowCustom}
             onAnswer={sendMessage}
           />
         </div>
@@ -1001,6 +1062,17 @@ Error: ${diagnosis.nonBlockError}`, true)
         </div>
         </>
       ) : null}
+      {pendingChanges.length > 0 && status !== "thinking" && (
+        <ChangeReview
+          changes={pendingChanges}
+          accepted={new Set()}
+          rejected={new Set()}
+          onAcceptAll={handleAcceptChanges}
+          onRejectAll={handleRejectChanges}
+          onAcceptOne={() => {}}
+          onRejectOne={() => {}}
+        />
+      )}
       <ApiKeySettings open={apiKeyDialogOpen} onOpenChange={setApiKeyDialogOpen} />
       <RateLimitDialog
         open={rateLimitDialog.open}

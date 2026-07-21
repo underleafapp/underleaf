@@ -12,15 +12,20 @@ export function useCompile() {
       title,
       blocks,
       pdfOptions,
+      signal,
     }: {
       title: string
       blocks: Block[]
       pdfOptions?: PdfOptions
+      signal?: AbortSignal
     }): Promise<Uint8Array> => {
       try {
-        return await submitCompile(title, blocks, pdfOptions)
+        return await submitCompile(title, blocks, pdfOptions, signal)
       } catch (err) {
         if (err instanceof CompileError) {
+          throw err
+        }
+        if (err instanceof DOMException && err.name === "AbortError") {
           throw err
         }
         const message = err instanceof Error ? err.message : "Unknown compilation error"
