@@ -598,6 +598,114 @@ function Home() {
           </div>
         </div>
 
+        {/* Blocks Showcase Section */}
+        <div className="w-full max-w-4xl mx-auto mt-16 md:mt-48">
+          <div className="relative mb-12">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t" />
+            </div>
+            <div className="relative flex justify-center">
+              <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">
+                Rich Elements
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-8">
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.4, ease: "easeOut" }}
+              className="rounded-2xl border bg-card/30 backdrop-blur-xs p-4 sm:p-6 flex flex-col justify-between group cursor-default transition-all duration-300 hover:border-foreground/20 hover:shadow-md"
+            >
+              <div className="mb-4 sm:mb-6">
+                <span className="font-pixel text-[0.65rem] sm:text-xs tracking-wider text-primary uppercase">01 / Formatting</span>
+                <h4 className="text-sm sm:text-base font-semibold text-foreground mt-1">Quotes & Callouts</h4>
+                <p className="text-[11px] sm:text-xs text-muted-foreground mt-2 leading-relaxed">
+                  Emphasize key quotes, warnings, definitions, or notes. Underleaf formats borders, backgrounds, and margins cleanly.
+                </p>
+              </div>
+              <div className="relative rounded-xl border bg-muted/20 p-1 sm:p-2 overflow-hidden flex items-center justify-start sm:justify-center w-fit sm:w-full self-start sm:self-auto">
+                <img
+                  src="/quote-callout-definition.png"
+                  alt="Quotes and Callouts screenshot"
+                  className="max-w-[260px] sm:max-w-full w-full h-auto rounded-lg border object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                />
+              </div>
+            </motion.div>
+
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.4, delay: 0.1, ease: "easeOut" }}
+              className="rounded-2xl border bg-card/30 backdrop-blur-xs p-4 sm:p-6 flex flex-col justify-between group cursor-default transition-all duration-300 hover:border-foreground/20 hover:shadow-md"
+            >
+              <div className="mb-4 sm:mb-6">
+                <span className="font-pixel text-[0.65rem] sm:text-xs tracking-wider text-primary uppercase">02 / Science</span>
+                <h4 className="text-sm sm:text-base font-semibold text-foreground mt-1">Tables & Math</h4>
+                <p className="text-[11px] sm:text-xs text-muted-foreground mt-2 leading-relaxed">
+                  Compose complex mathematical expressions and tables instantly without wrestling with difficult LaTeX syntax.
+                </p>
+              </div>
+              <div className="relative rounded-xl border bg-muted/20 p-1 sm:p-2 overflow-hidden flex items-center justify-start sm:justify-center w-fit sm:w-full self-start sm:self-auto">
+                <img
+                  src="/table-math.png"
+                  alt="Tables and Math equations screenshot"
+                  className="max-w-[260px] sm:max-w-full w-full h-auto rounded-lg border object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                />
+              </div>
+            </motion.div>
+
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.4, ease: "easeOut" }}
+              className="rounded-2xl border bg-card/30 backdrop-blur-xs p-4 sm:p-6 flex flex-col justify-between group cursor-default transition-all duration-300 hover:border-foreground/20 hover:shadow-md"
+            >
+              <div className="mb-4 sm:mb-6">
+                <span className="font-pixel text-[0.65rem] sm:text-xs tracking-wider text-primary uppercase">03 / Code</span>
+                <h4 className="text-sm sm:text-base font-semibold text-foreground mt-1">Syntax Highlighting</h4>
+                <p className="text-[11px] sm:text-xs text-muted-foreground mt-2 leading-relaxed">
+                  Add clean code snippets with custom syntax coloring, captions, line numbers, and borders for over 50 programming languages.
+                </p>
+              </div>
+              <div className="relative rounded-xl border bg-muted/20 p-1 sm:p-2 overflow-hidden flex items-center justify-start sm:justify-center w-fit sm:w-full self-start sm:self-auto">
+                <img
+                  src="/code-block.png"
+                  alt="Code syntax highlighting screenshot"
+                  className="max-w-[260px] sm:max-w-full w-full h-auto rounded-lg border object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                />
+              </div>
+            </motion.div>
+
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.4, delay: 0.1, ease: "easeOut" }}
+              className="rounded-2xl border bg-card/30 backdrop-blur-xs p-4 sm:p-6 flex flex-col justify-between group cursor-default transition-all duration-300 hover:border-foreground/20 hover:shadow-md"
+            >
+              <div className="mb-4 sm:mb-6">
+                <span className="font-pixel text-[0.65rem] sm:text-xs tracking-wider text-primary uppercase">04 / Visuals</span>
+                <h4 className="text-sm sm:text-base font-semibold text-foreground mt-1">Charts & Graphs</h4>
+                <p className="text-[11px] sm:text-xs text-muted-foreground mt-2 leading-relaxed">
+                  Create clean visual representations of raw data directly on your canvas. Supported styles include bar, line, and pie charts.
+                </p>
+              </div>
+              <div className="relative rounded-xl border bg-muted/20 p-1 sm:p-2 overflow-hidden flex items-center justify-start sm:justify-center w-fit sm:w-full self-start sm:self-auto">
+                <img
+                  src="/bar-chart.png"
+                  alt="Bar chart screenshot"
+                  className="max-w-[260px] sm:max-w-full w-full h-auto rounded-lg border object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                />
+              </div>
+            </motion.div>
+          </div>
+        </div>
+
         <div className="w-full max-w-lg mx-auto mt-16 md:mt-48">
           <div className="relative mb-10">
             <div className="absolute inset-0 flex items-center">
@@ -925,6 +1033,51 @@ function Home() {
             </AccordionItem>
           </Accordion>
         </div>
+
+        {/* Call to Action Section */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.5, ease: "easeOut" }}
+          className="w-full max-w-4xl mx-auto mt-24 md:mt-48 relative rounded-3xl border border-border/50 bg-card/40 backdrop-blur-sm p-8 md:p-12 overflow-hidden text-center"
+        >
+          <div className="absolute -inset-12 bg-gradient-to-b from-primary/[0.04] via-transparent to-transparent rounded-3xl blur-3xl pointer-events-none" />
+          <div className="absolute inset-0 bg-[radial-gradient(var(--border)_1px,transparent_1px)] [background-size:24px_24px] opacity-[0.25] dark:opacity-[0.15] pointer-events-none" />
+          
+          <div className="relative z-10 flex flex-col items-center space-y-6 max-w-xl mx-auto">
+            <Badge variant="outline" className="text-[0.65rem] border-primary/30 text-primary font-pixel uppercase tracking-widest px-3 py-1">
+              Start Writing
+            </Badge>
+            
+            <h2 className="font-pixel text-2xl sm:text-4xl leading-tight text-foreground tracking-normal">
+              Ready to compile
+              <br />
+              your next assignment?
+            </h2>
+            
+            <p className="text-sm text-foreground/60 leading-relaxed max-w-md">
+              No LaTeX setup. No formatting hell. Just drag blocks, write content, and get a gorgeous PDF in seconds.
+            </p>
+            
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full sm:w-auto pt-4">
+              <Link to="/new" search={{ draft: undefined }} className="w-full sm:w-auto">
+                <Button size="lg" className="w-full sm:w-auto h-10 px-5 text-sm rounded-xl">
+                  Create document
+                  <ArrowRight data-icon="inline-end" />
+                </Button>
+              </Link>
+              
+              <button
+                onClick={() => setDownloadOpen(true)}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 text-xs text-foreground/50 hover:text-foreground transition-colors py-2 px-4 cursor-pointer font-pixel uppercase tracking-wider"
+              >
+                Desktop App
+                <ArrowUpRight className="size-3.5" />
+              </button>
+            </div>
+          </div>
+        </motion.div>
 
       </main>
 
