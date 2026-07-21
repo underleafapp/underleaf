@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react"
 import {
   FileText, AlertCircle, Play, Download, ZoomIn, ZoomOut,
-  Loader2,
+  Loader2, Sparkles,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -25,6 +25,7 @@ interface PdfPreviewProps {
   error: string | null | undefined
   culprits?: BlockCulprit[] | null
   onCompile?: () => void
+  onFixWithAi?: () => void
   showSourceTab?: boolean
   sourceCode?: string
   title?: string
@@ -34,7 +35,7 @@ interface PdfPreviewProps {
 }
 
 export function PdfPreview({
-  pdfUrl, isCompiling, compileKey, error, culprits, onCompile,
+  pdfUrl, isCompiling, compileKey, error, culprits, onCompile, onFixWithAi,
   showSourceTab, sourceCode, title, diagnostics, elapsedMs, sheet,
 }: PdfPreviewProps) {
   const { resolvedTheme } = useTheme()
@@ -178,6 +179,17 @@ export function PdfPreview({
                     </div>
                   ))}
                 </div>
+              )}
+              {onFixWithAi && !isCompiling && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={onFixWithAi}
+                  className="mt-2 border-amber-500/30 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400 dark:hover:bg-amber-500/20"
+                >
+                  <Sparkles className="size-3.5" data-icon="inline-start" />
+                  Fix with AI
+                </Button>
               )}
             </div>
           </div>

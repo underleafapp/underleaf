@@ -17,7 +17,7 @@ import "prismjs/components/prism-sql"
 import "prismjs/components/prism-json"
 import "prismjs/components/prism-yaml"
 import "prismjs/components/prism-markdown"
-import { Plus, X, AlertCircle, AlignLeft, AlignCenter, AlignRight, Sparkles, Loader2, Play, Copy, Check } from "lucide-react"
+import { Plus, X, AlertCircle, AlignLeft, AlignCenter, AlignRight, Sparkles, Loader2, Play, Copy, Check, ChevronDown, ChevronUp } from "lucide-react"
 
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
@@ -451,6 +451,7 @@ const INLINE_AI_ACTIONS = [
 
 function InlineAiActions({ text, onResult }: { text: string; onResult: (newText: string) => void }) {
   const [loading, setLoading] = useState<string | null>(null)
+  const [proposedChange, setProposedChange] = useState<{ original: string; proposed: string } | null>(null)
 
   const handleAction = useCallback(async (action: string) => {
     if (!text.trim()) return
@@ -467,7 +468,11 @@ function InlineAiActions({ text, onResult }: { text: string; onResult: (newText:
       }
       const data = await res.json()
       if (data.result) {
-        onResult(data.result)
+        if (data.result !== text) {
+          setProposedChange({ original: text, proposed: data.result })
+        } else {
+          toast.success("No changes suggested")
+        }
       }
     } catch (err: any) {
       const msg = err?.message || "AI request failed"
@@ -477,27 +482,107 @@ function InlineAiActions({ text, onResult }: { text: string; onResult: (newText:
     }
   }, [text, onResult])
 
-  if (!text.trim()) return null
+  const handleAccept = useCallback(() => {
+    if (proposedChange) {
+      onResult(proposedChange.proposed)
+      setProposedChange(null)
+    }
+  }, [proposedChange, onResult])
+
+  const handleReject = useCallback(() => {
+    setProposedChange(null)
+  }, [])
+
+  if (!text.trim() && !proposedChange) return null
 
   return (
-    <div className="flex items-center gap-1.5 mb-2 flex-wrap">
-      {INLINE_AI_ACTIONS.map((action) => (
-        <Button
-          key={action.id}
-          variant="outline"
-          size="xs"
-          onClick={() => handleAction(action.id)}
-          disabled={loading !== null}
-          className="text-xs"
+    <div className="space-y-2 mb-2">
+      <div className="flex items-center gap-1.5 flex-wrap">
+        {INLINE_AI_ACTIONS.map((action) => (
+          <Button
+            key={action.id}
+            variant="outline"
+            size="xs"
+            onClick={() => handleAction(action.id)}
+            disabled={loading !== null || proposedChange !== null}
+            className="text-xs"
+          >
+            {loading === action.id ? (
+              <Loader2 className="size-3 animate-spin" data-icon="inline-start" />
+            ) : (
+              <Sparkles className="size-3" data-icon="inline-start" />
+            )}
+            {action.label}
+          </Button>
+        ))}
+      </div>
+      {proposedChange && (
+        <InlineAiDiffReview
+          original={proposedChange.original}
+          proposed={proposedChange.proposed}
+          onAccept={handleAccept}
+          onReject={handleReject}
+        />
+      )}
+    </div>
+  )
+}
+
+function InlineAiDiffReview({
+  original,
+  proposed,
+  onAccept,
+  onReject,
+}: {
+  original: string
+  proposed: string
+  onAccept: () => void
+  onReject: () => void
+}) {
+  const [expanded, setExpanded] = useState(true)
+
+  return (
+    <div className="rounded-lg border bg-card text-card-foreground shadow-xs">
+      <div className="flex items-center justify-between gap-2 px-3 py-2">
+        <button
+          onClick={() => setExpanded(!expanded)}
+          className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
-          {loading === action.id ? (
-            <Loader2 className="size-3 animate-spin" data-icon="inline-start" />
-          ) : (
-            <Sparkles className="size-3" data-icon="inline-start" />
-          )}
-          {action.label}
-        </Button>
-      ))}
+          {expanded ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
+          AI suggested edit
+        </button>
+        <div className="flex items-center">
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={onReject}
+            className="rounded-r-none border-r-0"
+          >
+            <X className="size-3" />
+            Undo
+          </Button>
+          <div className="w-px self-stretch bg-border" />
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={onAccept}
+            className="rounded-l-none bg-green-500/10 text-green-600 hover:bg-green-500/20 dark:bg-green-500/20 dark:text-green-400 dark:hover:bg-green-500/30 border-green-500/20"
+          >
+            <Check className="size-3" />
+            Keep
+          </Button>
+        </div>
+      </div>
+      {expanded && (
+        <div className="px-3 pb-2 space-y-1.5">
+          <div className="text-xs font-mono bg-red-500/10 rounded-md p-2 border border-red-500/20 text-red-700 dark:text-red-300 line-through whitespace-pre-wrap">
+            {original}
+          </div>
+          <div className="text-xs font-mono bg-green-500/10 rounded-md p-2 border border-green-500/20 text-green-700 dark:text-green-300 whitespace-pre-wrap">
+            {proposed}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
