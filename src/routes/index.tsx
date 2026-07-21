@@ -46,6 +46,7 @@ import {
 import { cn } from "@/lib/utils"
 import { CSS } from "@dnd-kit/utilities"
 import { FluidGradientText } from "@/components/fluid-gradient-text"
+import CompareUILib from "@/components/shadcn-studio/blocks/compare-07/compare-07"
 import {
   Marquee,
   MarqueeContent,
@@ -110,6 +111,67 @@ const TESTIMONIALS = [
     quote: "How the hell is this so smooth? The PDF compiles literally instantly.",
   },
 ]
+
+const comparisonData = {
+  column1Header: {
+    title: "Underleaf",
+  },
+  column2Header: {
+    title: "Overleaf",
+  },
+  features: [
+    {
+      name: "Speed",
+      column1: "Instant preview — compiles in your browser as you work",
+      column2: "Takes 5–30 seconds on their servers",
+    },
+    {
+      name: "Getting Started",
+      column1: "Just drag and drop blocks. No setup needed",
+      column2: "You have to learn LaTeX before you can write anything",
+    },
+    {
+      name: "Pricing",
+      column1: "Free tier included, Premium at ₹99/mo",
+      column2: "Limited free plan, Pro at $15/mo",
+    },
+    {
+      name: "Design & Layout",
+      column1: "Drag blocks to arrange. Add covers, code, images, charts",
+      column2: "You write code to control the layout",
+    },
+    {
+      name: "Built-in AI",
+      column1: "AI agent included that writes, edits, and rearranges for you",
+      column2: "No AI features available",
+    },
+    {
+      name: "Templates",
+      column1: "Custom covers and block-based layouts you can mix and match",
+      column2: "Huge library of academic LaTeX templates",
+    },
+    {
+      name: "Export",
+      column1: "Clean, beautiful PDFs with great typography",
+      column2: "PDF only",
+    },
+    {
+      name: "Working Offline",
+      column1: "Saves to your browser. Works without internet",
+      column2: "Requires internet to use",
+    },
+    {
+      name: "Collaboration",
+      column1: "Coming soon — local-first with cloud sync on the way",
+      column2: "Real-time editing with others",
+    },
+    {
+      name: "Best For",
+      column1: "Students who want great-looking PDFs fast and without the headache",
+      column2: "Researchers who already know LaTeX",
+    },
+  ],
+}
 
 const defaultItems = [
   { id: "cover", label: "Cover" },
@@ -788,6 +850,18 @@ function Home() {
               </MarqueeContent>
             </Marquee>
           </div>
+        </div>
+
+        <div className="w-full max-w-5xl mx-auto mt-32 md:mt-48">
+          <div className="relative mb-10">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t" />
+            </div>
+            <div className="relative flex justify-center">
+              <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">Comparison</span>
+            </div>
+          </div>
+          <CompareUILib data={comparisonData} />
         </div>
 
         <div className="w-full max-w-lg mx-auto mt-32 md:mt-48">
