@@ -1,6 +1,6 @@
 import type { Block } from "@/types/block"
 import { renderTemplate, type PdfOptions } from "./templates/render"
-import { compileToPdf, warmTypst, CompileError } from "./typst"
+import { compileToPdf, warmTypst, CompileError, type CompileResult } from "./typst"
 import { blocksToDocxBlob } from "./export-docx"
 import { validateBlocks } from "./validation"
 
@@ -78,7 +78,7 @@ export async function submitCompile(
   blocks: Block[],
   pdfOptions?: PdfOptions,
   signal?: AbortSignal
-): Promise<Uint8Array> {
+): Promise<CompileResult> {
   const validation = validateBlocks(blocks, pdfOptions?.enforceMandatory ?? false)
   if (!validation.valid) {
     const errorMessages = Object.entries(validation.errors)
@@ -116,9 +116,7 @@ export async function submitCompile(
   const sanitized = await Promise.all(blocks.filter(b => !b.disabled).map(process))
 
   const typstSource = renderTemplate(title, sanitized, pdfOptions)
-  const pdfBytes = await compileToPdf(typstSource, images, signal)
-
-  return pdfBytes
+  return await compileToPdf(typstSource, images, signal)
 }
 
 export async function submitDocxExport(

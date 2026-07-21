@@ -20,7 +20,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Play, Download, Plus, Book, LogIn, Check, Folder, Trash2, Sparkles, Pause } from "lucide-react"
+import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Play, Download, Plus, Book, LogIn, Check, Folder, Trash2, Sparkles, Square, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -75,7 +75,7 @@ import {
   Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem,
 } from "@/components/ui/select"
 import { validateBlocks, validatePdfOptions, validateImageFile } from "@/lib/validation"
-import { CompileError } from "@/lib/typst"
+import { CompileError, type CompileResult, type TypstDiagnostic } from "@/lib/typst"
 import type { BlockCulprit } from "@/lib/compile-diagnostics"
 
 export const Route = createFileRoute("/new")({
@@ -158,6 +158,8 @@ function NewAssignment() {
     }
   }, [])
 
+
+
   function countBlocks(bs: Block[]): number {
     let count = 0
     for (const b of bs) {
@@ -210,6 +212,8 @@ function NewAssignment() {
   const [restoredVersionId, setRestoredVersionId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [compileKey, setCompileKey] = useState(0)
+  const [compileDiagnostics, setCompileDiagnostics] = useState<TypstDiagnostic[]>([])
+  const [compileElapsedMs, setCompileElapsedMs] = useState(0)
   const [showTerminal, setShowTerminal] = useState(false)
   const terminalRef = useRef<TerminalPanelHandle>(null)
   const underleafInputRef = useRef<HTMLInputElement>(null)
@@ -369,6 +373,17 @@ function NewAssignment() {
 
   const compile = useCompile()
   const exportDocx = useExportDocx()
+
+  const [showStopButton, setShowStopButton] = useState(false)
+  useEffect(() => {
+    if (compile.isPending) {
+      setShowStopButton(false)
+      const timer = setTimeout(() => setShowStopButton(true), 10000)
+      return () => clearTimeout(timer)
+    } else {
+      setShowStopButton(false)
+    }
+  }, [compile.isPending])
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
@@ -798,8 +813,10 @@ function NewAssignment() {
     setError(null)
     setCulprits(null)
     try {
-      const pdfBytes = await compile.mutateAsync({ title, blocks, pdfOptions, signal: controller.signal })
-      const blob = new Blob([pdfBytes], { type: "application/pdf" })
+      const result = await compile.mutateAsync({ title, blocks, pdfOptions, signal: controller.signal })
+      setCompileDiagnostics(result.diagnostics)
+      setCompileElapsedMs(result.elapsedMs)
+      const blob = new Blob([result.pdf], { type: "application/pdf" })
       const url = URL.createObjectURL(blob)
       setPdfUrl(url)
       getStorage().saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
@@ -807,6 +824,10 @@ function NewAssignment() {
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
         throw err
+      }
+      if (err instanceof CompileError) {
+        setCompileDiagnostics((err as any).__diagnostics ?? [])
+        setCompileElapsedMs((err as any).__elapsedMs ?? 0)
       }
       throw err
     }
@@ -819,8 +840,10 @@ function NewAssignment() {
 
     setError(null)
     try {
-      const pdfBytes = await compile.mutateAsync({ title: latestTitle, blocks: latestBlocks, pdfOptions: latestPdfOptions, signal: controller.signal })
-      const blob = new Blob([pdfBytes], { type: "application/pdf" })
+      const result = await compile.mutateAsync({ title: latestTitle, blocks: latestBlocks, pdfOptions: latestPdfOptions, signal: controller.signal })
+      setCompileDiagnostics(result.diagnostics)
+      setCompileElapsedMs(result.elapsedMs)
+      const blob = new Blob([result.pdf], { type: "application/pdf" })
       const url = URL.createObjectURL(blob)
       setPdfUrl(url)
       getStorage().saveVersionSnapshot(draftId, latestTitle, latestBlocks, selectedId, latestPdfOptions)
@@ -828,6 +851,10 @@ function NewAssignment() {
     } catch (err: any) {
       if (err instanceof DOMException && err.name === "AbortError") {
         return { success: false, error: "Compilation aborted" }
+      }
+      if (err instanceof CompileError) {
+        setCompileDiagnostics((err as any).__diagnostics ?? [])
+        setCompileElapsedMs((err as any).__elapsedMs ?? 0)
       }
       const message = err instanceof CompileError ? err.message : (err?.message || "Compilation failed")
       const details = err instanceof CompileError && err.details ? err.details : undefined
@@ -2301,9 +2328,11 @@ function NewAssignment() {
               <History className="size-4" />
             </Button>
             <div className="w-px h-5 bg-border" />
-            <Button variant="outline" size="sm" onClick={handleCompile} data-cuelume-press>
-            {compile.isPending ? <Pause className="size-4 fill-current" data-icon="inline-start" /> : <Play className="size-4" data-icon="inline-start" />}
-            {compile.isPending ? "Abort" : "Compile"}
+            <Button variant="outline" size="sm" onClick={handleCompile} disabled={compile.isPending && !showStopButton} data-cuelume-press>
+            {compile.isPending 
+              ? (showStopButton ? <Square className="size-4 fill-current" data-icon="inline-start" /> : <Loader2 className="size-4 animate-spin" data-icon="inline-start" />) 
+              : <Play className="size-4" data-icon="inline-start" />}
+            {compile.isPending ? (showStopButton ? "Stop" : "Compiling") : "Compile"}
           </Button>
           <Button variant="outline" size="sm" onClick={handleCompileAndDownload} disabled={compile.isPending} data-cuelume-press>
             <Download className="size-4" />
@@ -2343,32 +2372,20 @@ function NewAssignment() {
                   )}
                 </SheetTrigger>
                 <SheetContent side="right" className="p-0 flex flex-col" showCloseButton={false}>
-                  <Tabs value={previewTab} onValueChange={setPreviewTab} className="flex flex-col h-full gap-0">
-                    <SheetHeader className="p-4 border-b shrink-0 flex flex-row items-center justify-between gap-4">
-                      <TabsList variant="line" className="h-8">
-                        <TabsTrigger value="pdf">PDF Preview</TabsTrigger>
-                        {pdfOptions.showSourceTab && <TabsTrigger value="source">Typst Source</TabsTrigger>}
-                      </TabsList>
-                      <Button variant="outline" size="icon-sm" onClick={handleCompile}>
-                        {compile.isPending ? <Pause className="size-4 fill-current" /> : <Play className="size-4" />}
-                      </Button>
-                    </SheetHeader>
-                    <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none">
-                      <PdfPreview
-                        pdfUrl={pdfUrl}
-                        isCompiling={compile.isPending || agentStatus === "thinking"}
-                        compileKey={compileKey}
-                        error={error}
-                        culprits={culprits}
-                        onCompile={handleCompile}
-                      />
-                    </TabsContent>
-                    {pdfOptions.showSourceTab && (
-                      <TabsContent value="source" className="flex-1 flex flex-col min-h-0 outline-none overflow-hidden">
-                        <SourceView source={currentSourceCode} title={title} />
-                      </TabsContent>
-                    )}
-                  </Tabs>
+                  <PdfPreview
+                    pdfUrl={pdfUrl}
+                    isCompiling={compile.isPending || agentStatus === "thinking"}
+                    compileKey={compileKey}
+                    error={error}
+                    culprits={culprits}
+                    onCompile={handleCompile}
+                    showSourceTab={pdfOptions.showSourceTab}
+                    sourceCode={currentSourceCode}
+                    title={title}
+                    diagnostics={compileDiagnostics}
+                    elapsedMs={compileElapsedMs}
+                    sheet
+                  />
                 </SheetContent>
               </Sheet>
             </div>
@@ -2444,33 +2461,20 @@ function NewAssignment() {
 
         <div className="hidden xl:flex flex-col shrink-0 w-[520px]">
         <div className="flex flex-col flex-1 min-h-0 border-l bg-background/70 backdrop-blur-xl overflow-x-clip">
-        <Tabs value={previewTab} onValueChange={setPreviewTab} className="flex flex-col h-full gap-0">
-          {pdfOptions.showSourceTab && (
-            <div className="flex items-center gap-2 px-3 border-b border-border/50 shrink-0 min-h-[36px]">
-              <TabsList variant="line" className="h-7">
-                <TabsTrigger value="pdf" className="text-xs px-2">PDF</TabsTrigger>
-                <TabsTrigger value="source" className="text-xs px-2">Source</TabsTrigger>
-              </TabsList>
-            </div>
-          )}
-          <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none">
-            <PdfPreview
-              pdfUrl={pdfUrl}
-              isCompiling={compile.isPending || agentStatus === "thinking"}
-              compileKey={compileKey}
-              error={error}
-              culprits={culprits}
-              onCompile={handleCompile}
-            />
-          </TabsContent>
-          {pdfOptions.showSourceTab && (
-            <TabsContent value="source" className="flex-1 flex flex-col min-h-0 outline-none overflow-hidden">
-              <SourceView source={currentSourceCode} title={title} />
-            </TabsContent>
-          )}
-        </Tabs>
+          <PdfPreview
+            pdfUrl={pdfUrl}
+            isCompiling={compile.isPending || agentStatus === "thinking"}
+            compileKey={compileKey}
+            error={error}
+            culprits={culprits}
+            onCompile={handleCompile}
+            showSourceTab={pdfOptions.showSourceTab}
+            sourceCode={currentSourceCode}
+            title={title}
+            diagnostics={compileDiagnostics}
+            elapsedMs={compileElapsedMs}
+          />
         </div>
-
       </div>
 
       </div>

@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, type ReactNode } from "react"
+import { useState, useCallback, useMemo, useEffect, type ReactNode } from "react"
 import { modDisplay } from "@/lib/platform"
 import {
   DndContext,
@@ -14,7 +14,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, TriangleAlert, Quote, Play, Download, History, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2, Upload, Pause } from "lucide-react"
+import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Folder, TriangleAlert, Quote, Play, Download, History, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2, Upload, Square, Loader2 } from "lucide-react"
 import {
   Menubar,
   MenubarContent,
@@ -309,6 +309,17 @@ export function EditorMenubar({
   const { theme, setTheme } = useTheme()
   const [actionState, setActionState] = useState<Record<string, ActionState>>(() => loadActionState())
   const [actionOrder, setActionOrder] = useState<string[]>(() => loadActionOrder())
+
+  const [showStopButton, setShowStopButton] = useState(false)
+  useEffect(() => {
+    if (compilePending) {
+      setShowStopButton(false)
+      const timer = setTimeout(() => setShowStopButton(true), 10000)
+      return () => clearTimeout(timer)
+    } else {
+      setShowStopButton(false)
+    }
+  }, [compilePending])
 
   const getAction = useCallback((id: string): ActionState => {
     return actionState[id] ?? { visible: true }
@@ -721,10 +732,14 @@ export function EditorMenubar({
                 label = "Version History"
                 onClick = onOpenVersionHistory
               } else if (id === "compile") {
-                icon = compilePending ? <Pause className="size-4 fill-current" /> : <Play className="size-4" />
-                label = compilePending ? "Abort Compilation" : `Compile PDF (${modDisplay("⏎")})`
+                icon = compilePending
+                  ? (showStopButton ? <Square className="size-4 fill-current" /> : <Loader2 className="size-4 animate-spin" />)
+                  : <Play className="size-4" />
+                label = compilePending
+                  ? (showStopButton ? "Stop Compilation" : "Compiling...")
+                  : `Compile PDF (${modDisplay("⏎")})`
                 onClick = onCompile
-                disabled = false
+                disabled = compilePending && !showStopButton
               } else if (id === "download") {
                 icon = <Download className="size-4" />
                 label = compilePending ? "Compiling..." : `Download PDF (${modDisplay("⇧⏎")})`

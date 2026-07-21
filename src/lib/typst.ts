@@ -59,6 +59,19 @@ export function warmTypst(): void {
   isInteraction(() => init())
 }
 
+export interface TypstDiagnostic {
+  severity: "error" | "warning" | "info"
+  message: string
+  range?: string
+  package?: string
+}
+
+export interface CompileResult {
+  pdf: Uint8Array
+  diagnostics: TypstDiagnostic[]
+  elapsedMs: number
+}
+
 export class CompileError extends Error {
   constructor(message: string, public readonly details?: string) {
     super(message)
@@ -72,7 +85,7 @@ export async function compileToPdf(
   typstSource: string,
   images?: Array<{ id: string; file: File }>,
   signal?: AbortSignal
-): Promise<Uint8Array> {
+): Promise<CompileResult> {
   await init()
   if (signal?.aborted) {
     throw new DOMException("Compilation aborted", "AbortError")
@@ -102,6 +115,8 @@ export async function compileToPdf(
     })
   })
 
+  const startTime = performance.now()
+
   try {
     const result = await Promise.race([
       compiler.compile({
@@ -113,28 +128,43 @@ export async function compileToPdf(
       abortPromise,
     ]) as any
 
-    const diagnostics = result?.diagnostics as Array<{ severity: string; message: string; range?: string; package?: string }> | undefined
-    const errors = diagnostics?.filter((d: any) => d.severity === "error") ?? []
+    const elapsedMs = Math.round(performance.now() - startTime)
+    const rawDiagnostics = (result?.diagnostics ?? []) as TypstDiagnostic[]
+    const errors = rawDiagnostics.filter((d) => d.severity === "error")
 
     if (errors.length > 0) {
-      const errorDetails = errors.map((d: any) => {
+      const errorDetails = errors.map((d) => {
         const loc = d.range ? ` (${d.range})` : ""
         const pkg = d.package && d.package !== "none" ? `[${d.package}] ` : ""
         return `${pkg}${d.message}${loc}`
       }).join("\n")
-      throw new CompileError("Typst compilation failed", errorDetails)
+      const compileError = new CompileError("Typst compilation failed", errorDetails)
+      ;(compileError as any).__diagnostics = rawDiagnostics
+      ;(compileError as any).__elapsedMs = elapsedMs
+      throw compileError
     }
 
     if (!result || !result.result || (result.result as Uint8Array).length === 0) {
       throw new CompileError("Compilation produced no output")
     }
-    return result.result as Uint8Array
+
+    return {
+      pdf: result.result as Uint8Array,
+      diagnostics: rawDiagnostics,
+      elapsedMs,
+    }
   } catch (e: any) {
     if (e instanceof DOMException && e.name === "AbortError") {
       throw e
     }
     console.error("[compileToPdf] error:", e)
-    if (e instanceof CompileError) throw e
+    if (e instanceof CompileError) {
+      if (!(e as any).__diagnostics) {
+        (e as any).__diagnostics = []
+        ;(e as any).__elapsedMs = Math.round(performance.now() - startTime)
+      }
+      throw e
+    }
     if (e?.message) throw new CompileError(e.message, e.stack)
     throw new CompileError(String(e), String(e))
   }
@@ -144,5 +174,6 @@ export async function compileEquationPreview(equation: string, isBlock: boolean)
   if (!equation.trim()) throw new Error("Empty equation")
   const converted = convertLatexToTypstMath(equation)
   const source = `#set page(width: 400pt, height: 120pt, margin: 12pt)\n${isBlock ? `$ ${converted} $` : `$${converted}$`}`
-  return compileToPdf(source)
+  const result = await compileToPdf(source)
+  return result.pdf
 }
