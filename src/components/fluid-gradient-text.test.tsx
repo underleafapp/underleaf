@@ -5,7 +5,8 @@ import { FluidGradientText } from "./fluid-gradient-text"
 describe("FluidGradientText", () => {
   it("renders the given text inside SVG", () => {
     render(<FluidGradientText text="Hello Gradient" />)
-    expect(screen.getByText("Hello Gradient")).toBeInTheDocument()
+    const elements = screen.getAllByText("Hello Gradient")
+    expect(elements).toHaveLength(2)
   })
 
   it("renders with custom viewBox dimensions", () => {

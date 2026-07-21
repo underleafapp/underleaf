@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react"
 import {
-  FileText, AlertCircle, Play, Download, ZoomIn, ZoomOut, Maximize, Minimize,
+  FileText, AlertCircle, Play, Download, ZoomIn, ZoomOut,
   Loader2,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -47,7 +47,6 @@ export function PdfPreview({
   const compileStartRef = useRef(0)
   const [previewTab, setPreviewTab] = useState("pdf")
   const [zoom, setZoom] = useState(1)
-  const [fullscreen, setFullscreen] = useState(false)
 
   useLayoutEffect(() => {
     compileStartRef.current = Date.now()
@@ -101,49 +100,22 @@ export function PdfPreview({
   const hasLogs = diagnostics && diagnostics.length > 0
   const hasSource = showSourceTab && sourceCode
   const hasError = error && !isCompiling
+  const hasContent = pdfUrl || hasError
 
-  const tabs = ["pdf", ...(hasSource ? ["source"] : []), ...(hasLogs ? ["logs"] : [])] as const
-  if (tabs.length <= 1 && !hasError) {
+  // Only render the empty state when there's truly nothing to show
+  if (!hasContent && !showOverlay) {
     return (
       <div className="flex-1 flex flex-col min-h-0 relative overflow-hidden bg-muted/20">
-        {pdfUrl && (
-          <div className="absolute inset-0">
-            <PdfFallbackViewer pdfUrl={pdfUrl} scale={zoom} />
+        <div className="absolute inset-0 flex items-center justify-center">
+          <div className="flex flex-col items-center gap-3 text-muted-foreground">
+            <FileText className="size-10" />
+            <p className="text-sm text-center">Click to preview your PDF</p>
+            <Button variant="outline" onClick={onCompile} className="font-medium">
+              <FileText className="size-4" />
+              Generate PDF
+            </Button>
           </div>
-        )}
-        <AnimatePresence>
-          {showOverlay && (
-            <motion.div
-              key="compiling-overlay"
-              className="absolute inset-0 z-10 bg-background"
-              initial={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.3, ease: "easeOut" }}
-            >
-              <DotGridSpotlight
-                dotColor={isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.06)"}
-                activeDotColor={isDark ? "rgba(255, 255, 255, 0.2)" : "rgba(0, 0, 0, 0.14)"}
-                spacing={14}
-                baseRadius={1.2}
-                activeRadius={2}
-                interactionRadius={160}
-                ambient
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
-        {!pdfUrl && !showOverlay && (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="flex flex-col items-center gap-3 text-muted-foreground">
-              <FileText className="size-10" />
-              <p className="text-sm text-center">Click to preview your PDF</p>
-              <Button variant="outline" onClick={onCompile} className="font-medium">
-                <FileText className="size-4" />
-                Generate PDF
-              </Button>
-            </div>
-          </div>
-        )}
+        </div>
       </div>
     )
   }
@@ -211,9 +183,6 @@ export function PdfPreview({
         </DropdownMenu>
         <Button variant="ghost" size="icon-xs" onClick={onCompile} disabled={isCompiling} title="Recompile">
           {isCompiling ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
-        </Button>
-        <Button variant="ghost" size="icon-xs" onClick={() => setFullscreen((f) => !f)} title={fullscreen ? "Exit fullscreen" : "Fullscreen"}>
-          {fullscreen ? <Minimize className="size-3.5" /> : <Maximize className="size-3.5" />}
         </Button>
       </div>
 
@@ -292,22 +261,6 @@ export function PdfPreview({
       )}
     </Tabs>
   )
-
-  if (fullscreen) {
-    return (
-      <div className="fixed inset-0 z-50 bg-background flex flex-col">
-        <div className="flex items-center justify-end gap-2 px-3 h-10 border-b shrink-0">
-          <span className="text-xs text-muted-foreground mr-auto">Preview — {title || "Untitled"}</span>
-          <Button variant="ghost" size="icon-xs" onClick={() => setFullscreen(false)}>
-            <Minimize className="size-3.5" />
-          </Button>
-        </div>
-        <div className="flex-1 min-h-0">
-          {inner}
-        </div>
-      </div>
-    )
-  }
 
   return inner
 }
