@@ -1002,6 +1002,7 @@ Error: ${diagnosis.nonBlockError}`, true)
   const handleRejectChanges = useCallback(() => {
     const snap = blocksSnapshotRef.current
     const touched = agentTouchedBlockIdsRef.current
+    const removed = agentRemovedBlockIdsRef.current
     const currentBlocks = latestBlocksRef.current
     const snapMap = new Map(snap.blocks.map(b => [b.id, b]))
     const currentMap = new Map(currentBlocks.map(b => [b.id, b]))
@@ -1010,8 +1011,13 @@ Error: ${diagnosis.nonBlockError}`, true)
 
     for (const [id, snapBlock] of snapMap) {
       if (touched.has(id)) {
+        // Agent modified this block — restore the pre-agent version
+        result.push(deepCloneBlock(snapBlock))
+      } else if (removed.has(id)) {
+        // Agent deleted this block — restore it from the snapshot
         result.push(deepCloneBlock(snapBlock))
       } else if (currentMap.has(id)) {
+        // Agent didn't touch it — keep whatever is current (user may have edited it)
         result.push(currentMap.get(id)!)
       }
     }
