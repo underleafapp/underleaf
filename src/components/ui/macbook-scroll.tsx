@@ -73,10 +73,10 @@ export const MacbookScroll = ({
     <div
       ref={ref}
       className={cn(
-        "flex shrink-0 transform flex-col items-center justify-start py-8 md:py-20",
+        "flex shrink-0 flex-col items-center justify-start py-8 md:py-20 w-full overflow-hidden",
         ios
-          ? "min-h-0 scale-100"
-          : "min-h-[120vh] md:min-h-[140vh] scale-[0.45] sm:scale-75 md:scale-100 [perspective:1000px]"
+          ? "min-h-0"
+          : "min-h-[50vh] sm:min-h-[70vh] md:min-h-[110vh]"
       )}
     >
       <motion.h2
@@ -84,7 +84,7 @@ export const MacbookScroll = ({
           translateY: textTransform,
           opacity: textOpacity,
         }}
-        className="mb-10 text-center text-3xl font-bold text-neutral-800 dark:text-white"
+        className="mb-10 text-center text-3xl font-bold text-neutral-800 dark:text-white px-4"
       >
         {title || (
           <span>
@@ -92,38 +92,49 @@ export const MacbookScroll = ({
           </span>
         )}
       </motion.h2>
-      {/* Lid */}
-      <Lid
-        src={src}
-        scaleX={scaleX}
-        scaleY={scaleY}
-        rotate={rotate}
-        translate={translate}
-        ios={ios}
-      />
-      {/* Base area */}
-      <div className="relative -z-10 h-[22rem] w-[32rem] overflow-hidden rounded-2xl bg-gray-200 dark:bg-[#272729]">
-        {/* above keyboard bar */}
-        <div className="relative h-10 w-full">
-          <div className="absolute inset-x-0 mx-auto h-4 w-[80%] bg-[#050505]" />
-        </div>
-        <div className="relative flex">
-          <div className="mx-auto h-full w-[10%] overflow-hidden">
-            <SpeakerGrid ios={ios} />
-          </div>
-          <div className="mx-auto h-full w-[80%]">
-            <Keypad ios={ios} />
-          </div>
-          <div className="mx-auto h-full w-[10%] overflow-hidden">
-            <SpeakerGrid ios={ios} />
-          </div>
-        </div>
-        <Trackpad />
-        <div className="absolute inset-x-0 bottom-0 mx-auto h-2 w-20 rounded-tl-3xl rounded-tr-3xl bg-gradient-to-t from-[#272729] to-[#050505]" />
-        {showGradient && (
-          <div className="absolute inset-x-0 bottom-0 z-50 h-40 w-full bg-gradient-to-t from-white via-white to-transparent dark:from-black dark:via-black" />
+
+      {/* Laptop Graphics Wrapper */}
+      <div
+        className={cn(
+          "flex flex-col items-center justify-start origin-top transition-all duration-200 w-full",
+          ios
+            ? "scale-100 h-auto"
+            : "scale-[0.55] sm:scale-75 md:scale-100 [perspective:1000px] h-[19rem] sm:h-[26rem] md:h-[34rem]"
         )}
-        {badge && <div className="absolute bottom-4 left-4">{badge}</div>}
+      >
+        {/* Lid */}
+        <Lid
+          src={src}
+          scaleX={scaleX}
+          scaleY={scaleY}
+          rotate={rotate}
+          translate={translate}
+          ios={ios}
+        />
+        {/* Base area */}
+        <div className="relative -z-10 h-[22rem] w-[32rem] overflow-hidden rounded-2xl bg-gray-200 dark:bg-[#272729]">
+          {/* above keyboard bar */}
+          <div className="relative h-10 w-full">
+            <div className="absolute inset-x-0 mx-auto h-4 w-[80%] bg-[#050505]" />
+          </div>
+          <div className="relative flex">
+            <div className="mx-auto h-full w-[10%] overflow-hidden">
+              <SpeakerGrid ios={ios} />
+            </div>
+            <div className="mx-auto h-full w-[80%]">
+              <Keypad ios={ios} />
+            </div>
+            <div className="mx-auto h-full w-[10%] overflow-hidden">
+              <SpeakerGrid ios={ios} />
+            </div>
+          </div>
+          <Trackpad />
+          <div className="absolute inset-x-0 bottom-0 mx-auto h-2 w-20 rounded-tl-3xl rounded-tr-3xl bg-gradient-to-t from-[#272729] to-[#050505]" />
+          {showGradient && (
+            <div className="absolute inset-x-0 bottom-0 z-50 h-40 w-full bg-gradient-to-t from-white via-white to-transparent dark:from-black dark:via-black" />
+          )}
+          {badge && <div className="absolute bottom-4 left-4">{badge}</div>}
+        </div>
       </div>
     </div>
   )
