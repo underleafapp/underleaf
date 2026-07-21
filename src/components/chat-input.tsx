@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react"
-import { Send, Loader2, Mic, Square } from "lucide-react"
+import { ArrowUp, Loader2, Mic, Square } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -10,12 +10,14 @@ const MAX_CHARS = 100000
 
 interface ChatInputProps {
   onSend: (text: string) => void
+  onAbort?: () => void
   disabled?: boolean
   placeholder?: string
 }
 
 export function ChatInput({
   onSend,
+  onAbort,
   disabled,
   placeholder = "Type a message...",
 }: ChatInputProps) {
@@ -67,9 +69,12 @@ export function ChatInput({
         e.preventDefault()
         handleSubmit()
       }}
-      className="flex p-3 border-t shrink-0 relative items-end max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)]"
+      className="p-3 border-t shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)]"
     >
       <div className="relative w-full">
+        {isRecording && (
+          <span className="absolute left-3 top-3 size-1.5 rounded-full bg-red-500 animate-pulse z-10" />
+        )}
         <Textarea
           ref={textareaRef}
           value={input}
@@ -88,20 +93,17 @@ export function ChatInput({
           disabled={disabled}
           rows={3}
           className={cn(
-            "min-h-[80px] max-h-[300px] resize-none pr-10 pb-8",
+            "min-h-[80px] max-h-[300px] resize-none pr-[72px] pb-10",
             isNearLimit && "border-amber-500/50",
             isRecording && "border-red-500/50"
           )}
         />
         {isNearLimit && (
-          <span className="absolute right-10 bottom-2 text-[10px] text-amber-500 pointer-events-none">
+          <span className="absolute right-[72px] bottom-1 text-[10px] text-amber-500 pointer-events-none leading-none">
             {charsRemaining}
           </span>
         )}
-        <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
-          {isRecording && (
-            <span className="size-1.5 rounded-full bg-red-500 animate-pulse shrink-0" />
-          )}
+        <div className="absolute right-1.5 bottom-1.5 flex items-center gap-0.5">
           {isSupported && (
             <Tooltip>
               <TooltipTrigger
@@ -111,19 +113,12 @@ export function ChatInput({
                     onClick={toggleRecording}
                     disabled={disabled && !isRecording}
                     className={cn(
-                      "p-1 rounded-md transition-colors",
+                      "flex items-center justify-center size-7 rounded-md transition-colors",
                       isRecording
-                        ? "text-red-500 hover:text-red-600 bg-red-500/10"
+                        ? "text-red-500 hover:text-red-600"
                         : "text-muted-foreground hover:text-foreground hover:bg-muted",
                       speechError === "not-allowed" && "text-destructive"
                     )}
-                    title={
-                      speechError === "not-allowed"
-                        ? "Microphone access denied"
-                        : isRecording
-                          ? "Stop recording"
-                          : "Voice dictation"
-                    }
                   >
                     {isRecording ? (
                       <Square className="size-3.5 fill-current" />
@@ -142,19 +137,30 @@ export function ChatInput({
               </TooltipContent>
             </Tooltip>
           )}
-        </div>
-        <Button
-          type="submit"
-          size="sm"
-          disabled={!input.trim() || disabled}
-          className="absolute right-1.5 bottom-1.5 h-7 w-7 p-0 shrink-0"
-        >
-          {disabled ? (
-            <Loader2 className="size-3 animate-spin" />
+          {onAbort ? (
+            <button
+              type="button"
+              onClick={onAbort}
+              className="flex items-center justify-center h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground transition-colors"
+              title="Stop"
+            >
+              <Square className="size-3.5 fill-current" />
+            </button>
           ) : (
-            <Send className="size-3" />
+            <Button
+              type="submit"
+              size="sm"
+              disabled={!input.trim() || disabled}
+              className="h-7 w-7 p-0 shrink-0"
+            >
+              {disabled ? (
+                <Loader2 className="size-3 animate-spin" />
+              ) : (
+                <ArrowUp className="size-3.5" />
+              )}
+            </Button>
           )}
-        </Button>
+        </div>
       </div>
     </form>
   )
