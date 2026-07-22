@@ -201,7 +201,7 @@ src/
 |---|---|
 | `cover` | title, author, subject, date, college, registrationNumber, lines[], variant |
 | `section` | heading, content, variant |
-| `code` | language, code, caption, variant |
+| `code` | language, code, variant |
 | `image` | file (File \| null), preview, caption, width |
 | `problem` | number, question, solution |
 | `table` | caption, headers[], rows[][], showHeader, variant |
@@ -210,8 +210,10 @@ src/
 | `hr` | (no data — horizontal rule) |
 | `pagebreak` | (no data — page break) |
 | `math` | equation, isBlock, caption |
-| `chart` | chartType, title, labels[], datasets[], caption, chartImage |
-| `group` | title, blocks[] (nested blocks) |
+| `barchart` | title, labels[], datasets[], caption, chartImage, showValues, barBorderRadius |
+| `callout` | content, variant (info/warning/tip/danger/note) |
+| `blockquote` | quote, citation, variant (bordered/minimal) |
+| `definition` | term, definition, variant (inline/card) |
 
 ---
 
@@ -234,6 +236,16 @@ src/
 - `Ctrl+S` saves, `Ctrl+Z` / `Ctrl+Shift+Z` (or `Ctrl+Y`) undo/redo.
 - `Ctrl+N` creates a new draft, `Ctrl+Enter` compiles the PDF.
 - Draft metadata is pruned to 20 most recent.
+
+### Block Panel
+
+The left sidebar renders the block list with several visual features defined in `src/components/sortable-block.tsx`:
+
+- **Rich preview thumbnails** — image blocks show a small thumbnail, code blocks show the first line in monospace, callout blocks show a colored variant dot, chart blocks show mini bar segments. Controlled by `showRichPreview` prop on `BlockCardContent`.
+- **Section dividers** — blocks are separated into categories (`Structure`, `Content`, `Academic`, `Utility`) via `blockCategory` / `categoryLabels` maps. Dividers appear between categories in `renderBlockList()`.
+- **Drop indicator** — during drag, `isOver` from `@dnd-kit/sortable` adds a `border-t-2` line on the hovered insertion point.
+- **Status indicators** — a red dot appears if a block has validation errors (from `validateBlocks()`), and an amber dot if modified since last compile (tracked via `lastCompiledBlockHashesRef`).
+- **Drag overlay** — rendered by `DragOverlayContent` in `new.tsx`, includes rich previews.
 
 ### Theme
 
