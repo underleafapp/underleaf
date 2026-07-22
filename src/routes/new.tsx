@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useState, useRef, useCallback, useEffect } from "react"
+import { useState, useRef, useCallback, useEffect, useMemo } from "react"
 import { useDraft } from "@/lib/use-draft"
 import {
   DndContext,
@@ -152,6 +152,16 @@ function NewAssignment() {
 
   const compileAbortControllerRef = useRef<AbortController | null>(null)
   const pdfUrlRef = useRef<string | null>(null)
+  const lastCompiledBlockHashesRef = useRef<Map<string, string>>(new Map())
+
+  function recordCompiledHashes(bs: Block[]) {
+    const hashes = new Map<string, string>()
+    for (const b of bs) {
+      const hash = JSON.stringify({ data: { ...b.data, file: undefined, preview: undefined }, disabled: b.disabled })
+      hashes.set(b.id, hash)
+    }
+    lastCompiledBlockHashesRef.current = hashes
+  }
 
   const handleAbortCompile = useCallback(() => {
     compileAbortControllerRef.current?.abort()
@@ -597,6 +607,20 @@ function NewAssignment() {
   const validateBlocksFn = useCallback(() => {
     return validateBlocks(blocks, pdfOptions.enforceMandatory)
   }, [blocks, pdfOptions.enforceMandatory])
+
+  const validationErrors = useMemo(() => validateBlocksFn().errors, [validateBlocksFn])
+
+  const modifiedBlocks = useMemo(() => {
+    const hashes = lastCompiledBlockHashesRef.current
+    if (hashes.size === 0) return new Set<string>()
+    const modified = new Set<string>()
+    for (const b of blocks) {
+      const hash = JSON.stringify({ data: { ...b.data, file: undefined, preview: undefined }, disabled: b.disabled })
+      if (hashes.get(b.id) !== hash) modified.add(b.id)
+    }
+    return modified
+  }, [blocks])
+
   const compilePdf = useCallback(async () => {
     compileAbortControllerRef.current?.abort()
     const controller = new AbortController()
@@ -614,6 +638,7 @@ function NewAssignment() {
       pdfUrlRef.current = url
       setPdfUrl(url)
       getStorage().saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
+      recordCompiledHashes(blocks)
       return url
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
@@ -643,6 +668,7 @@ function NewAssignment() {
       pdfUrlRef.current = url
       setPdfUrl(url)
       getStorage().saveVersionSnapshot(draftId, latestTitle, latestBlocks, selectedId, latestPdfOptions)
+      recordCompiledHashes(latestBlocks)
       return { success: true }
     } catch (err: any) {
       if (err instanceof DOMException && err.name === "AbortError") {
@@ -1394,6 +1420,8 @@ function NewAssignment() {
           showCheckbox={selectionMode}
           isChecked={checkedBlocks.has(block.id)}
           onToggleCheck={() => toggleCheck(block.id)}
+          validationError={validationErrors[block.id]}
+          isModified={modifiedBlocks.has(block.id)}
         />
       </div>
     ))

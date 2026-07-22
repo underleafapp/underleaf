@@ -139,6 +139,8 @@ interface SortableBlockProps {
   showCheckbox?: boolean
   isChecked?: boolean
   onToggleCheck?: () => void
+  validationError?: string
+  isModified?: boolean
 }
 
 export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, depth = 0, showCheckbox, isChecked, onToggleCheck }: SortableBlockProps) {
@@ -246,6 +248,12 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
                 )}
               />
 
+              {(validationError || isModified) && (
+                <span
+                  className={cn("size-1.5 rounded-full shrink-0", validationError ? "bg-red-400" : "bg-amber-400")}
+                  title={validationError || "Modified since last compile"}
+                />
+              )}
               <DropdownMenuTrigger
                 onClick={(e) => e.stopPropagation()}
                 className={cn(
