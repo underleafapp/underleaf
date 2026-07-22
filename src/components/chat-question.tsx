@@ -81,7 +81,7 @@ export function ChatQuestion({ question, options, allowCustom = true, onAnswer }
                   }}
                   placeholder="Type your answer..."
                   autoFocus
-                  className="min-h-[60px] w-full resize-none pb-8 text-sm"
+                  className="min-h-[60px] w-full resize-none pb-8"
                 />
                 <div className="absolute bottom-1.5 right-1.5">
                   <Button
@@ -108,7 +108,7 @@ export function ChatQuestion({ question, options, allowCustom = true, onAnswer }
               }}
               placeholder="Type your answer..."
               autoFocus
-              className="min-h-[80px] w-full resize-none pb-12 text-sm"
+              className="min-h-[80px] w-full resize-none pb-12"
             />
             <div className="absolute bottom-2 right-2">
               <Button
