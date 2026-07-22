@@ -609,7 +609,7 @@ function getModel(
   const geminiKey = geminiApiKeyOverride || userKeys?.geminiApiKey || env.GEMINI_API_KEY
   const isPremium = userPlan === "premium"
   const google = createGoogleGenerativeAI({ apiKey: geminiKey })
-  const geminiModel = geminiModelOverride ?? (isPremium ? "gemini-2.5-flash" : FREE_GEMINI_MODELS[0])
+  const geminiModel = geminiModelOverride ?? (isPremium ? "gemini-3.5-flash-lite" : FREE_GEMINI_MODELS[0])
   return google(geminiModel)
 }
 
