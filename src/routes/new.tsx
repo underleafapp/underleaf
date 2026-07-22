@@ -11,9 +11,7 @@ import {
   useSensor,
   useSensors,
   type DragEndEvent,
-  type DragOverEvent,
   type DragStartEvent,
-  type DragMoveEvent,
 } from "@dnd-kit/core"
 import {
   SortableContext,
@@ -107,7 +105,7 @@ function DragOverlayContent({ blockId, blocks }: { blockId: string; blocks: Bloc
   const block = findBlockById(blocks, blockId)
   if (!block) return null
   return (
-    <Card size="sm" className="opacity-50">
+    <Card size="sm" className="shadow-xl opacity-90">
       <CardContent className="flex items-center gap-2">
         <GripVertical className="size-4 text-muted-foreground shrink-0" />
         <BlockCardContent block={block} />
@@ -480,20 +478,13 @@ function NewAssignment() {
     setActiveId(null)
   }, [])
 
-  const handleDragMove = useCallback((_event: DragMoveEvent) => {
-  }, [])
-
-  const handleDragOver = useCallback((_event: DragOverEvent) => {
-    // Handled in handleDragMove for continuous intent calculation
-  }, [])
-
   const handleDragEnd = useCallback((event: DragEndEvent) => {
     setActiveId(null)
     const { active, over } = event
     if (!over || active.id === over.id) return
 
-    const activeId = active.id.toString()
-    const overId = over.id.toString()
+    const activeId = active.id as string
+    const overId = over.id as string
 
     pushUndo()
     setBlocks((prev) => {
@@ -1388,12 +1379,11 @@ function NewAssignment() {
     return false
   }
 
-  function renderBlockList(blockList: Block[], depth: number = 0) {
+  function renderBlockList(blockList: Block[]) {
     return blockList.map((block) => (
       <div key={block.id} data-block-id={block.id}>
         <SortableBlock
           block={block}
-          depth={depth}
           isSelected={block.id === selectedId}
           onSelect={() => setSelectedId(block.id)}
           onRemove={() => removeBlock(block.id)}
@@ -1683,7 +1673,7 @@ function NewAssignment() {
                 </div>
               </div>
             ) : (
-              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragMove={handleDragMove} onDragOver={handleDragOver} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
+              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
                 <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
                   {renderBlockList(blockSearch ? blocks.filter((b) => matchesSearch(b, blockSearch)) : blocks)}
                 </SortableContext>
@@ -2240,7 +2230,7 @@ function NewAssignment() {
                     </div>
                   </div>
                 ) : (
-                  <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
+                  <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
                     <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
                       {renderBlockList(blockSearch ? blocks.filter((b) => matchesSearch(b, blockSearch)) : blocks)}
                     </SortableContext>

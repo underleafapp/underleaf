@@ -70,7 +70,6 @@ export function BlockCardContent({ block, nameSlot }: { block: Block; nameSlot?:
 interface SortableBlockProps {
   block: Block
   isSelected: boolean
-  isDragOver?: boolean
   onSelect: () => void
   onRemove: () => void
   onDuplicate?: () => void
@@ -83,7 +82,7 @@ interface SortableBlockProps {
   onToggleCheck?: () => void
 }
 
-export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, depth = 0, showCheckbox, isChecked, onToggleCheck }: SortableBlockProps) {
+export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, depth = 0, showCheckbox, isChecked, onToggleCheck }: SortableBlockProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useSortable({
     id: block.id,
   })
@@ -114,14 +113,10 @@ export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemov
     }
   }
 
-  const style = {
-    transform: isDragOver ? undefined : CSS.Transform.toString(transform),
-  }
-
   const displayName = block.name || labels[block.type]
 
   return (
-    <div ref={setNodeRef} style={style}>
+    <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform) }}>
       <DropdownMenu open={contextMenuOpen} onOpenChange={setContextMenuOpen}>
         <div
           onContextMenu={(e) => {
@@ -135,7 +130,6 @@ export function SortableBlock({ block, isSelected, isDragOver, onSelect, onRemov
             className={cn(
               "cursor-pointer transition-shadow duration-200 group/card",
               isSelected && "ring-2 ring-primary",
-              isDragOver && "ring-2 ring-primary/50 bg-primary/5",
               isDragging && "invisible",
               block.disabled && "opacity-50",
               depth > 0 && "ml-5"
