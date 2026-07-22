@@ -145,7 +145,7 @@ Rules:
 18. Fulfill entire request in one go.
 19. Never output raw JSON/tool JSON in chat. Use tool calls to modify blocks.
 20. Every block must have completely unique content. Never duplicate text across blocks.
-21. Math must be Typst format (frac, sum, alpha) NOT LaTeX (\\\\frac, \\\\sum, \\\\alpha).
+21. Math must be Typst format (frac, sum, alpha) NOT LaTeX (\\\\frac, \\\\sum, \\\\alpha). For degrees, write "°C" or "degree C" (e.g. 35°C), NEVER LaTeX "$^\\\\circ C$" or "$^\\\\circ\\\\text{C}$" which causes Typst "unexpected hat" errors.
 22. Prefer dedicated 'math' blocks for equations over inline math in sections.
 23. Use separate blocks for distinct components (each section heading = separate block). Do NOT lump everything into one section block.
 24. NEVER number headings manually. Typst handles numbering. Write bare heading text (e.g. 'Introduction', not '1. Introduction').
@@ -597,7 +597,7 @@ function compactMessagesForLLM(messages: any[]): any[] {
 }
 
 // Fallback model chains for free users — tried in order before giving up
-const FREE_GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+const FREE_GEMINI_MODELS = ["gemini-3.6-flash"]
 
 function getModel(
   env: Env,
@@ -607,9 +607,8 @@ function getModel(
   geminiModelOverride?: string,
 ) {
   const geminiKey = geminiApiKeyOverride || userKeys?.geminiApiKey || env.GEMINI_API_KEY
-  const isPremium = userPlan === "premium"
   const google = createGoogleGenerativeAI({ apiKey: geminiKey })
-  const geminiModel = geminiModelOverride ?? (isPremium ? "gemini-3.5-flash-lite" : FREE_GEMINI_MODELS[0])
+  const geminiModel = geminiModelOverride ?? "gemini-3.6-flash"
   return google(geminiModel)
 }
 

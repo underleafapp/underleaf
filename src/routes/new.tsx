@@ -765,7 +765,7 @@ function NewAssignment() {
   }, [pushUndo, compile, draftId, selectedId])
 
   const handleFixWithAi = useCallback(async () => {
-    if (!error || !culprits || culprits.length === 0) return
+    if (!error) return
     setAiFixing(true)
     setProposedFixes(null)
     setGlobalFixError(null)
@@ -779,7 +779,7 @@ function NewAssignment() {
       const res = await fetch(getApiUrl("/api/fix-with-ai"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ error, culpritBlocks: culprits, blocks: sanitizedBlocks }),
+        body: JSON.stringify({ error, culpritBlocks: culprits || [], blocks: sanitizedBlocks }),
       })
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: "AI fix request failed" }))
@@ -2394,6 +2394,7 @@ function NewAssignment() {
                   <PdfPreview
                     pdfUrl={pdfUrl}
                     isCompiling={compile.isPending || agentStatus === "thinking"}
+                    isAiFixing={aiFixing}
                     compileKey={compileKey}
                     error={error}
                     culprits={culprits}
@@ -2490,6 +2491,7 @@ function NewAssignment() {
           <PdfPreview
             pdfUrl={pdfUrl}
             isCompiling={compile.isPending || agentStatus === "thinking"}
+            isAiFixing={aiFixing}
             compileKey={compileKey}
             error={error}
             culprits={culprits}
