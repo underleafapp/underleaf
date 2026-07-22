@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
-import { Book, FileText, Code2, FilePenLine, LayoutTemplate } from "lucide-react"
+import { Book, FileText, Code2, FilePenLine, LayoutTemplate, Trash2 } from "lucide-react"
 import { getBuiltInTemplates } from "@/lib/template-registry"
 import type { TemplateDefinition } from "@/types/template"
 
@@ -25,10 +25,11 @@ interface TemplatePickerProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSelect: (template: TemplateDefinition) => void
+  onDeleteCustom?: (template: TemplateDefinition) => void
   customTemplates?: TemplateDefinition[]
 }
 
-export function TemplatePicker({ open, onOpenChange, onSelect, customTemplates }: TemplatePickerProps) {
+export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, customTemplates }: TemplatePickerProps) {
   const builtIn = useMemo(() => getBuiltInTemplates(), [])
   const allTemplates = useMemo(() => {
     if (!customTemplates?.length) return builtIn
@@ -77,36 +78,52 @@ export function TemplatePicker({ open, onOpenChange, onSelect, customTemplates }
                 {filtered.map(template => {
                   const Icon = categoryIcons[template.category] || LayoutTemplate
                   return (
-                    <button
+                    <div
                       key={template.id}
-                      onClick={() => {
-                        onSelect(template)
-                        onOpenChange(false)
-                      }}
-                      className="flex items-start gap-3 rounded-lg border border-border/50 p-3 text-left hover:bg-muted/50 hover:border-border transition-all group cursor-pointer"
+                      className="group relative rounded-lg border border-border/50 p-3 hover:bg-muted/50 hover:border-border transition-all cursor-pointer"
                     >
-                      <div className="size-9 rounded-md bg-muted flex items-center justify-center shrink-0 mt-0.5">
-                        <Icon className="size-4 text-muted-foreground" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="text-sm font-medium group-hover:text-foreground transition-colors">
-                          {template.name}
+                      <button
+                        onClick={() => {
+                          onSelect(template)
+                          onOpenChange(false)
+                        }}
+                        className="flex items-start gap-3 w-full text-left"
+                      >
+                        <div className="size-9 rounded-md bg-muted flex items-center justify-center shrink-0 mt-0.5">
+                          <Icon className="size-4 text-muted-foreground" />
                         </div>
-                        <div className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
-                          {template.description}
-                        </div>
-                        <div className="flex items-center gap-2 mt-1.5">
-                          <span className="text-[10px] uppercase tracking-wider text-muted-foreground/60 font-medium">
-                            {template.category}
-                          </span>
-                          {template.initialBlocks.length > 0 && (
-                            <span className="text-[10px] text-muted-foreground/40">
-                              {template.initialBlocks.length} block{template.initialBlocks.length !== 1 ? "s" : ""}
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-medium group-hover:text-foreground transition-colors">
+                            {template.name}
+                          </div>
+                          <div className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
+                            {template.description}
+                          </div>
+                          <div className="flex items-center gap-2 mt-1.5">
+                            <span className="text-[10px] uppercase tracking-wider text-muted-foreground/60 font-medium">
+                              {template.category}
                             </span>
-                          )}
+                            {template.initialBlocks.length > 0 && (
+                              <span className="text-[10px] text-muted-foreground/40">
+                                {template.initialBlocks.length} block{template.initialBlocks.length !== 1 ? "s" : ""}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    </button>
+                      </button>
+                      {template.category === "custom" && onDeleteCustom && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onDeleteCustom(template)
+                          }}
+                          className="absolute top-2 right-2 size-6 rounded-md flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all"
+                          title="Delete template"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      )}
+                    </div>
                   )
                 })}
               </div>
