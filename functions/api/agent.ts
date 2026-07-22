@@ -148,7 +148,7 @@ Rules:
 
 12. When calling askUser, prefer providing 2-5 concrete options (e.g. ["Yes", "No"], ["Lab Report", "Research Paper", "Memo"]) so the user can answer with a single click. Use open-ended questions only when the possible answers are genuinely unconstrained.
 13. When the user asks to add specific content like a code block, section, image, etc., use addBlock or updateBlock directly. Do NOT call selectTemplate for adding content to an existing document.
-14. PREFER updateBlock over addBlock when a block of the same type already exists in the document. Look at the current blocks (listed above) to find the right block ID. Only use addBlock when adding genuinely new content that has no corresponding block already.
+14. PREFER updateBlock over addBlock when a block of the same type already exists in the document. Look at the current blocks (listed above) to find the right block ID. If updateBlock fails because a block ID is not found, fall back to calling addBlock to create the block instead.
 15. If the user's request is vague (e.g. "fix it", "make it better", "do something", "help", "hi", "idk", "change this", just a single word), do NOT proceed with any changes. Instead, call askUser to ask for specific instructions. Keep asking until you have enough detail to make concrete changes. Never guess what the user wants when they are being vague.
 16. PLAN -> EXECUTE -> VALIDATE LOOP: You MUST follow a strict cycle:
     - PLAN: Start by outputting a text plan of all steps needed.
@@ -179,7 +179,19 @@ Rules:
     D. TEXT IN MATH BLOCKS: Math blocks containing plain prose (e.g. "This equation shows...") will fail. Move text to a section block.
     E. BAR CHART / TABLE DATA: Empty labels, mismatched row/column counts, or missing datasets produce broken Typst.
 
-  STEP 3 — After fixing all culprit blocks, call complete(). Do NOT call compileDocument for debugging — the system handles isolation automatically.`
+28. RESTRUCTURING DOCUMENTS WITH SECTIONS: When the user asks to organize, group, or split content into section or problem blocks (e.g. 'each question goes in section heading', 'organize into sections'), you MUST call setBlocks or addBlock to actually create the 'section' or 'problem' blocks. Calling 'reorderBlocks' alone will NOT create new section/problem blocks!
+
+29. QUESTION-BASED DOCUMENT STRUCTURE & INTERLEAVING: When organizing a document by questions or topics (e.g. 'organize by question', 'each question in its own section'):
+    - Interleave content for each question sequentially:
+      1. Section or Problem block for Question 1 (e.g. "Question 1: Breadth First Search")
+      2. Code block for Question 1 (if any)
+      3. Image / Output blocks for Question 1 (e.g. fig1, output1)
+      4. Section or Problem block for Question 2
+      5. Code block for Question 2 (if any)
+      6. Image / Output blocks for Question 2 (e.g. fig2, output2)
+      ...and so on for all questions!
+    - NEVER dump all problem blocks together in one group and all figures/outputs in another group at the end!
+    - Place any Introduction or Summary section at the VERY TOP or VERY START of the document, NEVER at the bottom!`
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
@@ -528,7 +540,7 @@ function sanitizeMessagesForLLM(messages: any[]): any[] {
 
         if ((part.type === "tool-result" || part.type === "functionResponse") && isPastTurn) {
           const toolName = part.toolName || part.name
-          if (toolName === "setBlocks" && part.result?.blocks) {
+          if (part.result?.blocks && Array.isArray(part.result.blocks)) {
             return {
               ...part,
               result: { blocksCount: part.result.blocks.length, status: "updated" },
@@ -645,20 +657,26 @@ function normalizeBlockData(type: string, data?: Record<string, unknown>): Recor
   const norm = { ...(data ?? {}) }
 
   if (type === "section") {
-    if (!norm.heading && norm.title) {
-      norm.heading = String(norm.title)
-      delete norm.title
+    if (!norm.heading) {
+      const h = norm.title || norm.subheading || norm.subject || norm.name || norm.header
+      if (h) norm.heading = String(h)
     }
-    if (!norm.heading && norm.subheading) {
-      norm.heading = String(norm.subheading)
-      delete norm.subheading
+    delete norm.title
+    delete norm.subheading
+    delete norm.subject
+    delete norm.header
+
+    if (!norm.content) {
+      const c = norm.text || norm.body || norm.description || norm.markdown || norm.details || norm.value
+      if (c) norm.content = String(c)
     }
-    if (!norm.content && (norm.text || norm.body || norm.description)) {
-      norm.content = String(norm.content || norm.text || norm.body || norm.description)
-      delete norm.text
-      delete norm.body
-      delete norm.description
-    }
+    delete norm.text
+    delete norm.body
+    delete norm.description
+    delete norm.markdown
+    delete norm.details
+    delete norm.value
+
     if (norm.level !== undefined) {
       const parsedLevel = parseInt(String(norm.level), 10)
       norm.level = !isNaN(parsedLevel) && parsedLevel >= 1 && parsedLevel <= 6 ? parsedLevel : 1
@@ -667,33 +685,102 @@ function normalizeBlockData(type: string, data?: Record<string, unknown>): Recor
       norm.alignment = "left"
     }
   } else if (type === "code") {
-    if (!norm.code && (norm.text || norm.content)) {
-      norm.code = String(norm.text || norm.content)
-      delete norm.text
-      delete norm.content
+    if (!norm.code) {
+      const c = norm.text || norm.content || norm.source || norm.snippet || norm.value
+      if (c) norm.code = String(c)
     }
+    delete norm.text
+    delete norm.content
+    delete norm.source
+    delete norm.snippet
+
     if (!norm.language && norm.lang) {
       norm.language = String(norm.lang)
       delete norm.lang
     }
   } else if (type === "math") {
-    if (!norm.equation && (norm.formula || norm.latex || norm.math || norm.code)) {
-      norm.equation = String(norm.formula || norm.latex || norm.math || norm.code)
-      delete norm.formula
-      delete norm.latex
-      delete norm.math
-      delete norm.code
+    if (!norm.equation) {
+      const eq = norm.formula || norm.latex || norm.typst || norm.math || norm.code || norm.expression || norm.content
+      if (eq) norm.equation = String(eq)
     }
+    delete norm.formula
+    delete norm.latex
+    delete norm.typst
+    delete norm.math
+    delete norm.code
+    delete norm.expression
+    delete norm.content
   } else if (type === "problem") {
-    if (!norm.question && (norm.title || norm.heading)) {
-      norm.question = String(norm.title || norm.heading)
-      delete norm.title
-      delete norm.heading
+    if (!norm.question) {
+      const q = norm.problem || norm.title || norm.heading || norm.prompt || norm.statement || norm.task
+      if (q) norm.question = String(q)
     }
-    if (!norm.solution && (norm.answer || norm.content)) {
-      norm.solution = String(norm.answer || norm.content)
-      delete norm.answer
-      delete norm.content
+    delete norm.title
+    delete norm.heading
+    delete norm.prompt
+    delete norm.statement
+    delete norm.task
+
+    if (!norm.solution) {
+      const s = norm.answer || norm.explanation || norm.content || norm.result || norm.code
+      if (s) norm.solution = String(s)
+    }
+    delete norm.answer
+    delete norm.explanation
+    delete norm.content
+    delete norm.result
+  } else if (type === "callout") {
+    if (!norm.content) {
+      const c = norm.text || norm.message || norm.body
+      if (c) norm.content = String(c)
+    }
+    delete norm.text
+    delete norm.message
+    delete norm.body
+  } else if (type === "blockquote") {
+    if (!norm.quote) {
+      const q = norm.content || norm.text || norm.body
+      if (q) norm.quote = String(q)
+    }
+    if (!norm.citation) {
+      const c = norm.author || norm.source
+      if (c) norm.citation = String(c)
+    }
+    delete norm.text
+    delete norm.body
+    delete norm.author
+    delete norm.source
+  } else if (type === "definition") {
+    if (!norm.term) {
+      const t = norm.title || norm.name || norm.word || norm.concept
+      if (t) norm.term = String(t)
+    }
+    if (!norm.definition) {
+      const d = norm.content || norm.text || norm.meaning || norm.description
+      if (d) norm.definition = String(d)
+    }
+    delete norm.title
+    delete norm.name
+    delete norm.word
+    delete norm.concept
+    delete norm.text
+    delete norm.meaning
+  } else if (type === "appendix") {
+    if (!norm.title) {
+      const t = norm.heading || norm.name
+      if (t) norm.title = String(t)
+    }
+    if (!norm.content) {
+      const c = norm.text || norm.body
+      if (c) norm.content = String(c)
+    }
+    delete norm.heading
+    delete norm.text
+    delete norm.body
+  } else if (type === "toc") {
+    if (!norm.title) {
+      const t = norm.heading || norm.name
+      if (t) norm.title = String(t)
     }
   }
 
@@ -726,46 +813,60 @@ function executeTool(
   switch (name) {
     case "setBlocks": {
       const rawBlocks = args.blocks as Array<Record<string, unknown>> | undefined
-      const newBlocks = (rawBlocks ?? []).map((b) => ({
+      const processedBlocks = (rawBlocks ?? []).map((b) => ({
         ...b,
         data: normalizeBlockData((b.type as string) || "", (b.data as Record<string, unknown>) || {}),
       }))
 
+      // Check 1: Auto-reconcile and protect existing image blocks from silent removal
+      const existingImages = (session.blocks ?? []).filter((b: any) => b?.type === "image")
+      if (existingImages.length > 0) {
+        const unassignedImages = [...existingImages]
+
+        for (const b of processedBlocks) {
+          if (b.type !== "image") continue
+          const bId = typeof b.id === "string" ? b.id.trim() : ""
+          const bName = typeof b.name === "string" ? b.name.trim() : ""
+
+          let matchIdx = bId ? unassignedImages.findIndex((img: any) => img.id === bId) : -1
+          if (matchIdx === -1 && bName) {
+            matchIdx = unassignedImages.findIndex((img: any) => img.name === bName)
+          }
+          if (matchIdx === -1 && unassignedImages.length > 0) {
+            matchIdx = 0
+          }
+
+          if (matchIdx !== -1) {
+            const matchedImg = unassignedImages[matchIdx] as any
+            b.id = matchedImg.id
+            if (!b.name && matchedImg.name) b.name = matchedImg.name
+            b.data = {
+              ...(matchedImg.data as Record<string, unknown>),
+              ...(b.data as Record<string, unknown>),
+            }
+            unassignedImages.splice(matchIdx, 1)
+          }
+        }
+
+        const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user")?.content
+        const userText = typeof lastUserMsg === "string" ? lastUserMsg.toLowerCase() : ""
+        const isExplicitRemove = userText.includes("remove image") || userText.includes("delete image") || userText.includes("clear") || userText.includes("reset") || userText.includes("start over")
+
+        if (unassignedImages.length > 0 && !isExplicitRemove) {
+          const missingInfo = unassignedImages.map((img: any) => img.name ? `'${img.name}' (id: ${img.id})` : `id: ${img.id}`).join(", ")
+          throw new Error(`SYSTEM COMPILATION DIAGNOSIS: You omitted existing image block(s) [${missingInfo}] in setBlocks. Existing image blocks are user-uploaded and MUST be preserved in the document unless the user explicitly asks to delete/remove them. Please call setBlocks again, making sure to include all existing image blocks (or use addBlock/updateBlock instead).`)
+        }
+      }
+
       if (rawBlocks) {
-        const ids = newBlocks.map(b => b.id as string).filter(Boolean)
+        const ids = processedBlocks.map(b => b.id as string).filter(Boolean)
         const uniqueIds = new Set(ids)
         if (uniqueIds.size !== ids.length) {
           throw new Error(`Duplicate block IDs detected in setBlocks. Each block must have a unique ID.`)
         }
       }
 
-      // Check 1: Protect existing image blocks from silent removal
-      const existingImages = (session.blocks ?? []).filter((b: any) => b?.type === "image")
-      if (existingImages.length > 0) {
-        const newImageIds = new Set(newBlocks.filter((b: any) => b?.type === "image").map((b: any) => b.id))
-        const missingImages = existingImages.filter((img: any) => !newImageIds.has(img.id))
-        const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user")?.content
-        const userText = typeof lastUserMsg === "string" ? lastUserMsg.toLowerCase() : ""
-        const isExplicitRemove = userText.includes("remove image") || userText.includes("delete image") || userText.includes("clear") || userText.includes("reset") || userText.includes("start over")
-        
-        if (missingImages.length > 0 && !isExplicitRemove) {
-          const missingInfo = missingImages.map((img: any) => img.name ? `'${img.name}' (id: ${img.id})` : `id: ${img.id}`).join(", ")
-          throw new Error(`SYSTEM COMPILATION DIAGNOSIS: You omitted existing image block(s) [${missingInfo}] in setBlocks. Existing image blocks are user-uploaded and MUST be preserved in the document unless the user explicitly asks to delete/remove them. Please call setBlocks again, making sure to include all existing image blocks (or use addBlock/updateBlock instead).`)
-        }
-      }
-
-      // Check 2: Protect against accidental wipeout of existing document blocks
-      if ((session.blocks ?? []).length >= 4 && newBlocks.length < Math.max(2, Math.floor(session.blocks.length / 2))) {
-        const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user")?.content
-        const userText = typeof lastUserMsg === "string" ? lastUserMsg.toLowerCase() : ""
-        const isExplicitWipe = userText.includes("clear") || userText.includes("reset") || userText.includes("start over") || userText.includes("from scratch") || userText.includes("replace everything")
-        
-        if (!isExplicitWipe) {
-          throw new Error(`SYSTEM ERROR: The document currently has ${session.blocks.length} blocks, but setBlocks was called with only ${newBlocks.length} block(s). Calling setBlocks will replace the entire document and delete ${session.blocks.length - newBlocks.length} existing blocks. To add a block without deleting existing content, use 'addBlock'. To update an existing block, use 'updateBlock'. If you intended to rebuild the document, you must preserve ALL existing blocks.`)
-        }
-      }
-
-      session.blocks = newBlocks.map((b) => {
+      session.blocks = processedBlocks.map((b) => {
         const rawData = b.data as Record<string, unknown> | undefined
         const data = rawData && Object.keys(rawData).length > 0
           ? { ...getDefaultData(b.type as string), ...rawData }
@@ -792,7 +893,7 @@ function executeTool(
       const index = session.blocks.findIndex((b) => (b as Record<string, unknown>).id === blockId)
       if (index === -1) {
         const availableIds = session.blocks.map((b) => `'${(b as Record<string, unknown>).id}'`).join(", ")
-        throw new Error(`Block with id '${blockId}' not found! Available IDs: ${availableIds}. You must use the exact 'id' field from the Current Blocks state.`)
+        throw new Error(`Block with id '${blockId}' not found! Available IDs: ${availableIds}. You must use the exact 'id' field from the Current Blocks state. If you are trying to add a new block, use 'addBlock' instead.`)
       }
       const block = session.blocks[index] as Record<string, unknown>
       const blockType = block.type as string
@@ -885,47 +986,13 @@ const BlockTypeEnum = z.enum([
   "definition",
 ])
 
-const BlockDataSchema = z.object({
-  title: z.string().default(""),
-  author: z.string().default(""),
-  subject: z.string().default(""),
-  date: z.string().default(""),
-  college: z.string().default(""),
-  registrationNumber: z.string().default(""),
-  variant: z.string().default(""),
-  lines: z.array(z.object({ label: z.string(), value: z.string() })).default([]),
-  heading: z.string().default(""),
-  content: z.string().default(""),
-  alignment: z.enum(["left", "center", "right"]).default("left"),
-  level: z.number().int().min(1).max(6).default(1),
-  language: z.string().default("python"),
-  code: z.string().default(""),
-  caption: z.string().default(""),
-  width: z.string().default("100%"),
-  number: z.number().default(1),
-  question: z.string().default(""),
-  solution: z.string().default(""),
-  headers: z.array(z.string()).default([]),
-  rows: z.array(z.array(z.string())).default([]),
-  showHeader: z.boolean().default(true),
-  equation: z.string().default(""),
-  isBlock: z.boolean().default(true),
-  labels: z.array(z.string()).default([]),
-  datasets: z.array(z.object({ label: z.string(), data: z.array(z.number()) })).default([]),
-  colors: z.array(z.string()).default([]),
-  barBorderRadius: z.number().default(0),
-  borderRadius: z.number().min(0).max(50).default(0),
-  showValues: z.boolean().default(false),
-  quote: z.string().default(""),
-  citation: z.string().default(""),
-  term: z.string().default(""),
-  definition: z.string().default(""),
-})
+const BlockDataSchema = z.record(z.string(), z.unknown()).default({})
 
 const setBlocksSchema = z.object({
   reasoning: z.string().optional(),
   blocks: z.array(
     z.object({
+      id: z.string().optional(),
       type: BlockTypeEnum,
       name: z.string().optional(),
       disabled: z.boolean().optional(),
@@ -985,10 +1052,11 @@ const blockSchemas = [
 const typedBlockAnyOf = blockSchemas.map(b => ({
   type: "object",
   properties: {
+    id: { type: "string" },
     type: { const: b.type },
     name: { type: "string" },
     disabled: { type: "boolean" },
-    data: { type: "object", properties: b.props, additionalProperties: false }
+    data: { type: "object", properties: b.props }
   },
   required: ["type", "data"]
 })) as any[];
@@ -1426,15 +1494,30 @@ async function runAgentLoop(
       logger.info("Calling getModel", { useGeminiFallback, userPlan, geminiKeyIndex: useGeminiFallback ? geminiKeyIndex : undefined, geminiModel: currentGeminiModel })
       const model = getModel(env, useGeminiFallback, userKeys, userPlan, currentGeminiKey, currentGeminiModel)
 
-      const cleanBlocksForPrompt = (session.blocks ?? []).map((b: any) => {
-        if (!b || typeof b !== "object") return b
-        const { data, ...rest } = b
-        if (!data) return b
-        const { preview, file, ...restData } = data
-        return { ...rest, data: restData }
-      })
+      const tools = createTools(session, send, writer, logger)
 
-      const dynamicSystemPrompt = `${SYSTEM_PROMPT}
+      const timeoutController = new AbortController()
+      const timeoutId = setTimeout(() => timeoutController.abort(), 120000)
+
+      try {
+        let currentMessages = [...session.messages]
+
+        let loopStep = 0;
+        const MAX_STEPS = 25;
+
+        while (loopStep < MAX_STEPS && session.status !== "waiting" && session.status !== "complete") {
+          loopStep++;
+          logger.info(`Agent loop step ${loopStep}`)
+
+          const cleanBlocksForPrompt = (session.blocks ?? []).map((b: any) => {
+            if (!b || typeof b !== "object") return b
+            const { data, ...rest } = b
+            if (!data) return b
+            const { preview, file, ...restData } = data
+            return { ...rest, data: restData }
+          })
+
+          const dynamicSystemPrompt = `${SYSTEM_PROMPT}
 
 CURRENT DOCUMENT STATE:
 Title: ${session.title}
@@ -1457,20 +1540,6 @@ ${session.blockDefaults ? Object.entries(session.blockDefaults).map(([type, fiel
 }).join("\n") : "  (none set)"}
 `
 
-      const tools = createTools(session, send, writer, logger)
-
-      const timeoutController = new AbortController()
-      const timeoutId = setTimeout(() => timeoutController.abort(), 120000)
-
-      try {
-        let currentMessages = [...session.messages]
-
-        let loopStep = 0;
-        const MAX_STEPS = 25;
-
-        while (loopStep < MAX_STEPS && session.status !== "waiting" && session.status !== "complete") {
-          loopStep++;
-          logger.info(`Agent loop step ${loopStep}`)
           const sanitizedMessages = sanitizeMessagesForLLM(currentMessages)
           const preparedMessages = useGeminiFallback
             ? ensureGeminiThoughtSignatures(sanitizedMessages)
