@@ -185,7 +185,7 @@ function extractCleanTitle(userMessage?: string, fallbackTitle?: string): string
 
   let text = userMessage.trim()
   text = text.replace(/--- From:[^-\n]+---/gi, "").trim()
-  text = text.replace(/^```[\s\S]*?```/g, "").trim()
+  text = text.replace(/^\x60{3}[\s\S]*?\x60{3}/g, "").trim()
   text = text.replace(/^(do all of these|please|create a|write a|make a|generate a|build a|help with)\s+/i, "").trim()
 
   const lines = text.split("\n").map(l => l.trim()).filter(Boolean)
@@ -273,14 +273,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
 
     if (body.message.length > MAX_MESSAGE_LENGTH) {
-      return new Response(JSON.stringify({ error: `Message exceeds ${MAX_MESSAGE_LENGTH.toLocaleString()} character limit` }), {
+      return new Response(JSON.stringify({ error: "Message exceeds " + MAX_MESSAGE_LENGTH.toLocaleString() + " character limit" }), {
         status: 400,
         headers: { "Content-Type": "application/json", ...corsHeaders },
       })
     }
 
     if (body.blocks && body.blocks.length > MAX_BLOCKS) {
-      return new Response(JSON.stringify({ error: `Blocks array exceeds ${MAX_BLOCKS} item limit` }), {
+      return new Response(JSON.stringify({ error: "Blocks array exceeds " + MAX_BLOCKS + " item limit" }), {
         status: 400,
         headers: { "Content-Type": "application/json", ...corsHeaders },
       })
@@ -823,7 +823,6 @@ function executeTool(
 ): Record<string, unknown> {
 
   // Validate any incoming block data to catch remaining LLM JSON newline encoding errors
-  if (name === "setBlocks") validateNoEscapedNewlines(args.blocks as any[] ?? [])
   if (name === "addBlock") validateNoEscapedNewlines([args])
   if (name === "updateBlock") validateNoEscapedNewlines([{ type: "code", data: args.data }])
 
