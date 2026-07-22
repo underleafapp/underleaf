@@ -303,12 +303,12 @@ export function AgentChat({
     type: "kv" | "model" | "both_models"
     retryAfter: number | null
   }>({ open: false, type: "kv", retryAfter: null })
-  const { groqApiKey, geminiApiKey } = useApiKeys()
-  const apiKeysRef = useRef({ groqApiKey: null as string | null, geminiApiKey: null as string | null })
+  const { geminiApiKey } = useApiKeys()
+  const apiKeysRef = useRef({ geminiApiKey: null as string | null })
 
   useEffect(() => {
-    apiKeysRef.current = { groqApiKey, geminiApiKey }
-  }, [groqApiKey, geminiApiKey])
+    apiKeysRef.current = { geminiApiKey }
+  }, [geminiApiKey])
 
   useEffect(() => {
     latestBlocksRef.current = blocks
@@ -670,11 +670,10 @@ export function AgentChat({
           body: JSON.stringify({
             sessionId,
             message: messageToSend,
-            blocks,
-            title,
-            pdfOptions,
+            blocks: latestBlocksRef.current,
+            title: latestTitleRef.current,
+            pdfOptions: latestPdfOptionsRef.current,
             blockDefaults,
-            groqApiKey: apiKeysRef.current.groqApiKey || undefined,
             geminiApiKey: apiKeysRef.current.geminiApiKey || undefined,
           }),
           signal: controller.signal,
@@ -825,11 +824,11 @@ export function AgentChat({
                       mergedFinalBlocks, finalTitle, finalPdfOptions,
                     )
                     if (diagnosis.nonBlockError) {
-                      sendMessage(`SYSTEM COMPILATION DIAGNOSIS: ${diagnosis.nonBlockError}\n\nPlease fix the issue.`, true, true)
+                      sendMessage(`SYSTEM: COMPILATION DIAGNOSIS: ${diagnosis.nonBlockError}\n\nPlease fix the issue.`, true, true)
                       break
                     }
                     if (diagnosis.culpritCount > 0) {
-                      let msg = `SYSTEM COMPILATION DIAGNOSIS: Found ${diagnosis.culpritCount} culprit block${diagnosis.culpritCount > 1 ? "s" : ""} causing compilation errors.`
+                      let msg = `SYSTEM: COMPILATION DIAGNOSIS: Found ${diagnosis.culpritCount} culprit block${diagnosis.culpritCount > 1 ? "s" : ""} causing compilation errors.`
                       for (const c of diagnosis.culprits) {
                         msg += `\n\n- Block "${c.blockName || c.blockType}" (id: ${c.blockId}, type: ${c.blockType}): ${c.error}`
                       }
@@ -1037,7 +1036,7 @@ export function AgentChat({
           // Compilation succeeded — show diff of agent's changes
           setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
           setStatus("idle")
-          sendMessage(`SYSTEM COMPILATION RESULT: SUCCESS\nThe document compiled successfully with no errors.`, true, true)
+           sendMessage(`SYSTEM: COMPILATION RESULT: SUCCESS\nThe document compiled successfully with no errors.`, true, true)
         } catch (err: unknown) {
           const errorMessage = err instanceof Error ? err.message : "Unknown compilation error"
           let fullError = errorMessage
@@ -1050,7 +1049,24 @@ export function AgentChat({
           // Show diff even on compilation error
           setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
           setStatus("idle")
-          sendMessage(`SYSTEM COMPILATION RESULT: ERROR\n${fullError}`, true, true)
+           sendMessage(`SYSTEM: COMPILATION RESULT: ERROR\n${fullError}`, true, true)
+        }
+      } else if (gen === generationRef.current && !text.startsWith("SYSTEM:") && onComplete) {
+        // Auto-compile after agent turn if changes were made
+        const currentPending = pendingChangesRef.current
+        if (currentPending.length > 0) {
+          setStatus("compiling")
+          const result = await onComplete(
+            latestBlocksRef.current,
+            latestTitleRef.current,
+            latestPdfOptionsRef.current,
+          )
+          setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
+          setStatus("idle")
+          const msg = result.success
+            ? `SYSTEM: COMPILATION RESULT: SUCCESS\nThe document compiled successfully with no errors.`
+            : `SYSTEM: COMPILATION RESULT: ERROR\n${result.error ?? "Compilation failed"}`
+           sendMessage(msg, true, true)
         }
       }
       }).catch(console.error)
@@ -1065,6 +1081,7 @@ export function AgentChat({
       onBlocksChange,
       onTitleChange,
       onPdfOptionsChange,
+      onComplete,
     ],
   )
 
@@ -1195,7 +1212,7 @@ export function AgentChat({
             onClick={() => setApiKeyDialogOpen(true)}
             className={cn(
               "text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted",
-              (groqApiKey || geminiApiKey) && "text-primary"
+              geminiApiKey && "text-primary"
             )}
             title="API Keys"
           >

@@ -1,13 +1,12 @@
 import { generateText } from "ai"
-import { createOpenAI } from "@ai-sdk/openai"
+import { createGoogleGenerativeAI } from "@ai-sdk/google"
 import { isRateLimited } from "./utils/rate-limit"
 import { getCorsHeaders } from "./utils/cors"
 import type { Logger } from "./utils/logger"
 
 interface Env {
   AGENT_SESSIONS: KVNamespace
-  GROQ_API_KEY: string
-  GEMINI_API_KEY?: string
+  GEMINI_API_KEY: string
 }
 
 interface CulpritBlock {
@@ -120,12 +119,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       `${c.blockId} [${c.blockType}${c.blockName ? `: ${c.blockName}` : ""}]: ${c.error}`
     ).join("\n")
 
-    const groq = createOpenAI({
-      baseURL: "https://api.groq.com/openai/v1",
-      apiKey: context.env.GROQ_API_KEY,
-    })
-
-    const model = groq.chat("llama-3.3-70b-versatile")
+    const google = createGoogleGenerativeAI({ apiKey: context.env.GEMINI_API_KEY })
+    const model = google("gemini-2.0-flash")
 
     const prompt = `COMPILATION ERROR:
 ${error}
