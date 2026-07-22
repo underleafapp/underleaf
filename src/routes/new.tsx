@@ -1418,7 +1418,7 @@ function NewAssignment() {
             validationError={validationErrors[block.id]}
             isModified={modifiedBlocks.has(block.id)}
           />
-          {block.type === "pagebreak" && (
+          {(block.type === "pagebreak" || block.type === "cover") && (
             <div className="flex items-center gap-2 my-1.5">
               <div className="flex-1 h-px bg-muted-foreground/15" />
               <div className="size-1 rounded-full bg-muted-foreground/30 shrink-0" />
