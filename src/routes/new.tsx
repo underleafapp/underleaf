@@ -108,7 +108,7 @@ function DragOverlayContent({ blockId, blocks }: { blockId: string; blocks: Bloc
     <Card size="sm" className="shadow-xl opacity-90">
       <CardContent className="flex items-center gap-2">
         <GripVertical className="size-4 text-muted-foreground shrink-0" />
-        <BlockCardContent block={block} />
+        <BlockCardContent block={block} showRichPreview />
       </CardContent>
     </Card>
   )
