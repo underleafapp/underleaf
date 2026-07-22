@@ -148,7 +148,7 @@ Rules:
 
 12. askUser: prefer 2-5 concrete clickable options.
 13. Adding content? Use addBlock/updateBlock directly, NOT selectTemplate.
-14. PREFER updateBlock over addBlock when a matching block type exists. Fall back to addBlock if updateBlock fails.
+14. Use updateBlock only when the user refers to a SPECIFIC existing block (e.g. "fix the intro", "update the code block"). When the user says "add a X section" or "add a Y block", always use addBlock/insertBlock — never overwrite an existing block of the same type.
 15. Vague user request? Call askUser for specifics. Never guess.
 16. PLAN > EXECUTE > VALIDATE cycle: Plan steps, execute tools, then before complete() validate every requirement is met. If not, loop back.
 17. Use askUser if intent is unclear.
@@ -171,7 +171,10 @@ Rules:
 31. Before setBlocks: enumerate all existing blocks, verify no image blocks are dropped, then construct the new array.
 32. TASK CHECKLIST: Include a [ ] checklist in every response. Tick items as done. All items must be ticked before complete().
 33. INSERTING INTO EXISTING CONTENT: When the user asks to "organize by questions", "add section headings", or "add a heading before each part", you MUST use insertBlock (NOT addBlock, NOT reorderBlocks) to place each new section block at the correct position. Use insertBlock with targetBlockId set to the first block of that question/group and position: "before". You MUST call insertBlock once for EVERY section heading needed — do not stop after the first one. Plan ALL insertions upfront, then execute each one in sequence.
-34. MULTI-BLOCK OPERATIONS: When a task requires creating N new blocks (e.g. one heading per question), you MUST make N tool calls. Count them in your plan (e.g. "I will call insertBlock 4 times, once per question") and tick each one off. Never assume one call is enough for multi-block tasks.`
+34. MULTI-BLOCK OPERATIONS: When a task requires creating N new blocks (e.g. one heading per question), you MUST make N tool calls. Count them in your plan (e.g. "I will call insertBlock 4 times, once per question") and tick each one off. Never assume one call is enough for multi-block tasks.
+35. setBlocks CONTENT GUARD: NEVER call setBlocks on a document that already contains code, image, or math blocks unless you have FIRST called readBlocks() to retrieve their full data. Without reading them first, you will hallucinate their content and destroy the user's work. If the document has any code/image/math blocks, use updateBlock/addBlock/insertBlock instead of setBlocks wherever possible.
+36. ATTACHED DOCUMENT CONTENT: If the user's message contains extracted text from an attachment (PDF, file, etc.), use that content directly to fill blocks — do NOT call askUser to ask what is in the document. The content is already there; read and use it.
+37. BEFORE reorderBlocks: Always call readBlocks() first (with no filter) to get the complete list of ALL block IDs including hr, pagebreak, image, and other easily-overlooked blocks. reorderBlocks requires every single block ID — omitting even one will cause an error.`
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
@@ -587,8 +590,8 @@ function compactMessagesForLLM(messages: any[]): any[] {
   }
 
   const summaryText = userPrompts.length > 0
-    ? "SYSTEM CONTEXT COMPACTION: " + middleMessages.length + " past messages compacted to conserve token budget. Previous user requests executed: [" + userPrompts.join("; ") + "]. The complete up-to-date document state is provided in the system prompt."
-    : "SYSTEM CONTEXT COMPACTION: " + middleMessages.length + " past messages compacted to conserve token budget. The complete up-to-date document state is provided in the system prompt."
+    ? "SYSTEM CONTEXT COMPACTION: " + middleMessages.length + " past messages compacted to conserve token budget. Previous user requests executed: [" + userPrompts.join("; ") + "]. The current block IDs and types are listed in the system prompt, but block CONTENT is NOT — call readBlocks() or readBlock(id) whenever you need to inspect actual block content before editing."
+    : "SYSTEM CONTEXT COMPACTION: " + middleMessages.length + " past messages compacted to conserve token budget. The current block IDs and types are listed in the system prompt, but block CONTENT is NOT — call readBlocks() or readBlock(id) whenever you need to inspect actual block content before editing."
 
   const compactedSummary = {
     role: "user",
@@ -1001,7 +1004,7 @@ function executeTool(
       const index = session.blocks.findIndex((b) => (b as Record<string, unknown>).id === blockId)
       if (index === -1) {
         const availableIds = session.blocks.map((b) => "'" + (b as Record<string, unknown>).id + "'").join(", ")
-        throw new Error("Block with id '" + blockId + "' not found! Available IDs: " + availableIds + ". You must use the exact 'id' field from the Current Blocks state. If you are trying to add a new block, use 'addBlock' instead.")
+        throw new Error("Block with id '" + blockId + "' not found! Available IDs: " + availableIds + ". Call readBlocks() to get the correct block IDs before editing. If you are trying to add a brand-new block (not edit an existing one), use 'insertBlock' or 'addBlock' instead.")
       }
       const block = session.blocks[index] as Record<string, unknown>
       const blockType = block.type as string
@@ -1870,9 +1873,11 @@ async function runAgentLoop(
 "- Use the block summaries above to know which IDs exist. Use 'readBlock(id)' to inspect a block's full content before editing it. Use 'readBlocks(type: \"...\")' to find all blocks of a given type.\n" +
 "- If you need to know what content is in a block, call 'readBlock' or 'readBlocks' first before editing.\n" +
 "- CRITICAL: Before calling setBlocks on an existing document, ALWAYS call readBlock/readBlocks first to get the full data of any existing blocks (especially code blocks) that you need to preserve. Otherwise you will lose content.\n" +
+"- setBlocks CONTENT GUARD: If the document already has code, image, or math blocks, do NOT use setBlocks at all — use addBlock/insertBlock/updateBlock/removeBlock instead. setBlocks will cause you to hallucinate their content.\n" +
 "- If the document is mostly empty, use 'setBlocks' to construct the initial draft.\n" +
 "- If the user wants to make a specific change, use 'updateBlock', 'addBlock', 'removeBlock', or 'reorderBlocks' instead of 'setBlocks'.\n" +
 "- INSERTING HEADINGS/SECTIONS: To add a section heading BEFORE an existing block, use insertBlock(type: 'section', targetBlockId: '<id>', position: 'before'). Do NOT use addBlock (which only appends to the end). If there are 4 questions, you need 4 insertBlock calls.\n" +
+"- BEFORE reorderBlocks: Call readBlocks() with no filter first to get ALL block IDs (including hr, pagebreak, image). You must provide every single ID or the call will fail.\n" +
 "- You have the ability to reorder blocks! If you add a new block that belongs somewhere else in the flow, or if the current document order is unreasonable, decide on a reasonable order and use 'reorderBlocks' to fix it.\n" +
 "- NEVER hallucinate block types that aren't defined.\n" +
 "- UNIQUE CONTENT: Every single block you create or edit must contain unique and distinct content. Do NOT reuse, repeat, or copy-paste the same paragraphs or sentences across different blocks or sections. Each section must be written specifically and uniquely for its heading.\n" +
