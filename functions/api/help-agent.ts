@@ -78,7 +78,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       : SYSTEM_PROMPT
 
     const result = streamText({
-      model: google("gemini-2.0-flash"),
+      model: google("gemini-3.6-flash"),
       system: systemPrompt,
       messages: messages.map((m) => ({ role: m.role, content: m.content })),
     })

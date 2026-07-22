@@ -6,7 +6,8 @@ import type { Logger } from "./utils/logger"
 
 interface Env {
   AGENT_SESSIONS: KVNamespace
-  GEMINI_API_KEY: string
+  GEMINI_API_KEY?: string
+  GEMINI_API_KEYS?: string
 }
 
 interface CulpritBlock {
@@ -21,12 +22,6 @@ interface SanitizedBlock {
   type: string
   name?: string
   data: Record<string, unknown>
-}
-
-interface FixSuggestion {
-  blockId: string
-  updatedData: Record<string, unknown>
-  explanation: string
 }
 
 const SYSTEM_PROMPT = `You are an AI assistant that fixes compilation errors in a Typst-based document editor called Underleaf.
@@ -63,9 +58,9 @@ COMMON ERROR CAUSES BY BLOCK TYPE:
    - datasets data arrays must all be the same length as labels
    - Numbers should be valid Typst numbers
 
-For each culprit block, analyze the error and suggest specific data changes.
+For each block that needs a fix, analyze the error and suggest specific data changes.
 Return ONLY a JSON object with a "fixes" array. Each fix has:
-- blockId: the culprit block's id
+- blockId: the block's id
 - updatedData: the ENTIRE data object for the block with the fix applied
 - explanation: what was wrong and what was changed
 
@@ -111,6 +106,21 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       })
     }
 
+    const envGeminiKeys: string[] = typeof context.env.GEMINI_API_KEYS === "string"
+      ? context.env.GEMINI_API_KEYS.split(",").map((k) => k.trim()).filter(Boolean)
+      : context.env.GEMINI_API_KEY
+        ? [context.env.GEMINI_API_KEY]
+        : []
+
+    const apiKey = envGeminiKeys[0]
+    if (!apiKey) {
+      logger.error("Fix with AI failed: missing GEMINI_API_KEY")
+      return new Response(JSON.stringify({ error: "AI service is not configured (missing Gemini API key)" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
+    }
+
     const blockDetails = (blocks || []).map(b =>
       `${b.id} [${b.type}${b.name ? `: ${b.name}` : ""}]: ${JSON.stringify(b.data)}`
     ).join("\n")
@@ -119,8 +129,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       `${c.blockId} [${c.blockType}${c.blockName ? `: ${c.blockName}` : ""}]: ${c.error}`
     ).join("\n")
 
-    const google = createGoogleGenerativeAI({ apiKey: context.env.GEMINI_API_KEY })
-    const model = google("gemini-2.0-flash")
+    const google = createGoogleGenerativeAI({ apiKey })
+    const model = google("gemini-3.6-flash")
 
     const prompt = `COMPILATION ERROR:
 ${error}
@@ -131,7 +141,7 @@ ${culpritDetails || "No specific culprit blocks identified"}
 ALL BLOCKS (full document state):
 ${blockDetails}
 
-Analyze the error and suggest fixes. For each culprit block, return updated data that fixes the issue.`
+Analyze the error and suggest fixes. For each block that needs a fix, return updated data that fixes the issue.`
 
     const result = await generateText({
       model,
@@ -142,21 +152,43 @@ Analyze the error and suggest fixes. For each culprit block, return updated data
     })
 
     const rawText = result.text.trim()
-    const jsonMatch = rawText.match(/\{[\s\S]*\}/)
+    const cleanedText = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim()
+    const jsonMatch = cleanedText.match(/\{[\s\S]*\}/)
+
     if (!jsonMatch) {
+      logger.warn("AI fix returned non-JSON response", { rawText })
       return new Response(JSON.stringify({ error: "AI response was not valid JSON" }), {
         status: 500,
         headers: { "Content-Type": "application/json", ...cors },
       })
     }
 
-    const parsed = JSON.parse(jsonMatch[0])
+    let parsed: any
+    try {
+      parsed = JSON.parse(jsonMatch[0])
+    } catch {
+      logger.error("Failed to parse AI JSON response", { jsonText: jsonMatch[0] })
+      return new Response(JSON.stringify({ error: "Failed to parse AI response" }), {
+        status: 500,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
+    }
+
+    if (Array.isArray(parsed.fixes)) {
+      parsed.fixes = parsed.fixes.map((f: any) => ({
+        blockId: f.blockId || f.block_id || f.id,
+        updatedData: f.updatedData || f.updated_data || f.data || {},
+        explanation: f.explanation || f.message || "Fix suggested by AI",
+      })).filter((f: any) => f.blockId && f.updatedData)
+    }
+
     return new Response(JSON.stringify(parsed), {
       headers: { "Content-Type": "application/json", ...cors },
     })
   } catch (err: any) {
-    logger.error("Fix with AI request failed", { error: err instanceof Error ? err.message : String(err) })
-    return new Response(JSON.stringify({ error: "AI fix request failed" }), {
+    const errorMsg = err instanceof Error ? err.message : String(err)
+    logger.error("Fix with AI request failed", { error: errorMsg })
+    return new Response(JSON.stringify({ error: `AI fix request failed: ${errorMsg}` }), {
       status: 500,
       headers: { "Content-Type": "application/json", ...cors },
     })

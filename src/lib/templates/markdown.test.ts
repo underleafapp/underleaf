@@ -200,6 +200,19 @@ describe("convertLatexToTypstMath", () => {
   it("handles \\hbar", () => {
     expect(convertLatexToTypstMath("\\hbar")).toContain("hbar")
   })
+
+  it("handles LaTeX degree expressions without unexpected hat errors", () => {
+    expect(convertLatexToTypstMath("^\\circ\\text{C}")).toContain("degree")
+    expect(convertLatexToTypstMath("35.0^\\circ\\text{C}")).toContain("degree")
+    expect(convertLatexToTypstMath("^\\circ")).toContain("degree")
+  })
+
+  it("prevents bare leading hat/underscore from causing Typst syntax errors", () => {
+    const hatResult = convertLatexToTypstMath("^2")
+    expect(hatResult.startsWith("^")).toBe(false)
+    const subResult = convertLatexToTypstMath("_1")
+    expect(subResult.startsWith("_")).toBe(false)
+  })
 })
 
 describe("renderMarkdown with math", () => {
