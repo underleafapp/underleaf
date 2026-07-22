@@ -1320,7 +1320,23 @@ function createTools(
         if (!docEditedInTurn && session.blocks.length > 0) {
           const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user")?.content
           const userText = typeof lastUserMsg === "string" ? lastUserMsg.trim() : ""
-          if (userText && !userText.toLowerCase().includes("looks good") && !userText.toLowerCase().includes("thank") && !userText.toLowerCase().includes("great")) {
+          const isGreetingOrQuery = (text: string): boolean => {
+            const t = text.trim().toLowerCase()
+            if (!t) return true
+            const greetings = ["hi", "hello", "hey", "yo", "hallo", "good morning", "good afternoon", "good evening", "howdy", "what's up", "sup", "help"]
+            if (greetings.includes(t) || greetings.some((g) => t.startsWith(g + " ") || t.startsWith(g + "!") || t.startsWith(g + "."))) {
+              return true
+            }
+            const affirmations = ["thanks", "thank you", "looks good", "ok", "okay", "perfect", "great", "awesome", "sure", "yes", "no", "nice", "done", "got it"]
+            if (affirmations.some((a) => t.includes(a))) {
+              return true
+            }
+            if (t.endsWith("?") || t.startsWith("what") || t.startsWith("why") || t.startsWith("how") || t.startsWith("can you") || t.startsWith("is ")) {
+              return true
+            }
+            return false
+          }
+          if (userText && !isGreetingOrQuery(userText)) {
             throw new Error(`SYSTEM ERROR: You called 'complete' without executing any document editing tools (setBlocks, addBlock, updateBlock, reorderBlocks) in this turn. The user requested: "${userText}". Inspect the Current Blocks and execute the required tool call(s) to edit the document as requested before calling complete.`)
           }
         }
