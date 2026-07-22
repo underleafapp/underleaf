@@ -1609,6 +1609,11 @@ async function runAgentLoop(
         })
       }
 
+      if (useGeminiFallback && envGeminiKeys.length > 0 && geminiKeyIndex >= envGeminiKeys.length) {
+        logger.info("All Gemini API keys exhausted/rate-limited", { keyCount: envGeminiKeys.length, geminiKeyIndex })
+        throw new Error(groqRateLimited ? "BOTH_MODELS_RATE_LIMITED" : "MODEL_RATE_LIMITED")
+      }
+
       const currentGeminiKey = useGeminiFallback && geminiKeyIndex < envGeminiKeys.length
         ? envGeminiKeys[geminiKeyIndex]
         : undefined
