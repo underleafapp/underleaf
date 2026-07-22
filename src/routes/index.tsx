@@ -826,8 +826,7 @@ function Home() {
             <br />
             Or let the AI agent do it.
           </p>
-          <div className="absolute -inset-6 bg-gradient-to-b from-primary/5 via-transparent to-transparent rounded-3xl blur-2xl pointer-events-none" />
-          <div className="rounded-2xl border bg-card text-card-foreground shadow-md relative overflow-hidden min-h-[22rem]">
+          <div className="rounded-2xl border bg-card text-card-foreground relative overflow-hidden min-h-[22rem]">
             <div className="absolute inset-0 bg-[radial-gradient(#000_1px,transparent_1px)] [background-size:16px_16px] opacity-[0.03] dark:opacity-[0.05] pointer-events-none" />
             <div className="flex flex-col sm:grid sm:grid-cols-[auto_1fr_auto] items-stretch relative">
               <div className="hidden sm:block w-44 border-r border-border/40 p-3 space-y-3">
