@@ -284,15 +284,10 @@ export function ChatInput({
       onDragOver={handleDragOver}
       onDrop={handleDrop}
       className={cn(
-        "p-3 border-t shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)] relative",
-        isDragging && "rounded-b-lg",
+        "p-3 border-t shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)] transition-all",
+        isDragging && "ring-2 ring-primary ring-inset rounded-b-lg bg-primary/[0.03]",
       )}
     >
-      {isDragging && (
-        <div className="absolute inset-0 z-30 rounded-lg border-2 border-dashed border-primary bg-primary/5 flex items-center justify-center pointer-events-none">
-          <span className="text-sm font-medium text-muted-foreground">Drop files here</span>
-        </div>
-      )}
       {attachments.length > 0 && (
         <AttachmentGroup className="mb-2">
           {attachments.map((att) => (
