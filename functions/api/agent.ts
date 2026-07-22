@@ -108,7 +108,7 @@ const TEMPLATES: Record<string, {
 
 const corsHeaders = getCorsHeaders()
 
-const SYSTEM_PROMPT = `You fill document PDFs via tools. Each block has an optional "name" field (display label) and an optional "disabled" boolean field. For image blocks, "name" is the original filename (without extension) — it may hint at what the image contains. Blocks with "disabled": true are SKIPPED during PDF compilation — they are preserved in the editor but excluded from the output. Block types:
+const SYSTEM_PROMPT = `You fill document PDFs via tools. Use actual newlines (multiline strings) for code blocks and markdown content — do NOT write literal \\n sequences. Each block has an optional "name" field (display label) and an optional "disabled" boolean field. For image blocks, "name" is the original filename (without extension) — it may hint at what the image contains. Blocks with "disabled": true are SKIPPED during PDF compilation — they are preserved in the editor but excluded from the output. Block types:
 - cover: {title,author,registrationNumber,subject,college,date,lines[{label,value}],variant?(centered|minimal|academic)}
 - section: {heading,content(markdown — supports bold, italic, inline code, fenced code blocks, ordered/unordered lists, links, blockquotes, inline $...$ and $$...$$ math, headings),variant?(plain|decorative),alignment?(left|center|right),level?(1-6)}
 - code: {language(python|js|ts|java|cpp|c|go|rust|bash|sql|html|css),code,variant?(default|minimal|bordered|terminal)}
@@ -645,8 +645,8 @@ function validateNoEscapedNewlines(blocks: any[]) {
 
     if (block.type === "code" && typeof block.data.code === "string") {
       const code = block.data.code
-      if (!code.includes('\n') && code.split('\\n').length > 3 && code.length > 50) {
-        throw new Error(`SYSTEM COMPILATION DIAGNOSIS: You output literal '\\n' sequences instead of actual line breaks in the code block. You MUST use actual multi-line strings (actual newlines) in your JSON output. Fix this and try again.`)
+      if (!code.includes('\n') && code.includes('\\n') && code.length > 50) {
+        throw new Error(`SYSTEM ERROR: The code block contains literal '\\n' text sequences instead of actual line breaks. You MUST write code as a real multiline string with actual newlines, not '\\n' escape sequences. Fix the code block by replacing all '\\n' with actual newlines.`)
       }
     }
   }
@@ -1797,6 +1797,7 @@ Important Context:
 - The user can see the blocks and the generated PDF.
 - Use the block summaries above to know which IDs exist. Use 'readBlock(id)' to inspect a block's full content before editing it. Use 'readBlocks(type: "...")' to find all blocks of a given type.
 - If you need to know what content is in a block, call 'readBlock' or 'readBlocks' first before editing.
+- CRITICAL: Before calling setBlocks on an existing document, ALWAYS call readBlock/readBlocks first to get the full data of any existing blocks (especially code blocks) that you need to preserve. Otherwise you will lose content.
 - If the document is mostly empty, use 'setBlocks' to construct the initial draft.
 - If the user wants to make a specific change, use 'updateBlock', 'addBlock', 'removeBlock', or 'reorderBlocks' instead of 'setBlocks'.
 - You have the ability to reorder blocks! If you add a new block that belongs somewhere else in the flow, or if the current document order is unreasonable, decide on a reasonable order and use 'reorderBlocks' to fix it.
