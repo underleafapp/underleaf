@@ -25,8 +25,6 @@ function renderDefault(data: {
   lines.push(`  #v(1cm)`)
   if (date?.trim()) {
     lines.push(`  ${escapeTypst(date.trim())}`)
-  } else {
-    lines.push(`  #datetime.today().display()`)
   }
   lines.push(`])`)
   lines.push(`#pagebreak()`)
@@ -67,9 +65,10 @@ function renderMinimal(data: {
     l.push(`  #text(size: 11pt, fill: luma(120))[${escapeTypst(registrationNumber)}]`)
   }
   
-  l.push(`  #v(0.3cm)`)
-  const dateStr = date?.trim() || new Date().toLocaleDateString()
-  l.push(`  #text(fill: luma(120), size: 10pt)[${escapeTypst(dateStr)}]`)
+  if (date?.trim()) {
+    l.push(`  #v(0.3cm)`)
+    l.push(`  #text(fill: luma(120), size: 10pt)[${escapeTypst(date.trim())}]`)
+  }
   l.push(`])`)
   l.push(`#pagebreak()`)
   return l.join("\n")
@@ -112,9 +111,10 @@ function renderAcademic(data: {
     l.push(details.join("\n  #v(0.2cm)\n"))
   }
 
-  l.push(`  #v(1.5cm)`)
-  const dateStr = date?.trim() || new Date().toLocaleDateString()
-  l.push(`  #text(size: 10pt, fill: luma(100))[${escapeTypst(dateStr)}]`)
+  if (date?.trim()) {
+    l.push(`  #v(1.5cm)`)
+    l.push(`  #text(size: 10pt, fill: luma(100))[${escapeTypst(date.trim())}]`)
+  }
   l.push(`])`)
   l.push(`#pagebreak()`)
   return l.join("\n")

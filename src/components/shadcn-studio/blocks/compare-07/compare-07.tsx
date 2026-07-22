@@ -24,10 +24,10 @@ const CompareUILib = ({ data }: { data: ComparisonData }) => {
       <table className='w-full'>
         <thead>
           <tr className='bg-primary/5 border-b'>
-            <th className='w-36 p-3 text-left text-xs font-semibold text-muted-foreground/70 tracking-wider uppercase sm:w-44'>
+            <th className='w-20 p-3 text-left text-xs font-semibold text-muted-foreground/70 tracking-wider sm:w-24'>
               Features
             </th>
-            <th className='bg-primary/[0.02] w-36 p-3 text-left text-xs font-semibold text-foreground tracking-wider uppercase sm:w-44'>
+            <th className='bg-primary/[0.02] w-36 p-3 text-left text-xs font-semibold text-foreground tracking-wider sm:w-44'>
               <div className='flex items-center gap-2'>
                 {data.column1Header.icon &&
                   (typeof data.column1Header.icon === 'string' ? (
@@ -49,7 +49,7 @@ const CompareUILib = ({ data }: { data: ComparisonData }) => {
                 {data.column1Header.title}
               </div>
             </th>
-            <th className='w-36 p-3 text-left text-xs font-semibold text-muted-foreground/70 tracking-wider uppercase sm:w-44'>
+            <th className='w-36 p-3 text-left text-xs font-semibold text-muted-foreground/70 tracking-wider sm:w-44'>
               <div className='flex items-center gap-2'>
                 {data.column2Header.icon &&
                   (typeof data.column2Header.icon === 'string' ? (

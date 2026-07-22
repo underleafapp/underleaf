@@ -30,8 +30,8 @@ export function renderCode(
   opts?: PdfOptions,
 ): string {
   const { language, code, caption } = data
-  const lang = language || "text"
-  const codeBlock = `\`\`\`${lang}\n${code}\n\`\`\``
+  const lang = opts?.syntaxHighlighting !== false ? (language || "text") : ""
+  const codeBlock = lang ? `\`\`\`${lang}\n${code}\n\`\`\`` : `\`\`\`\n${code}\n\`\`\``
   if (caption) {
     if (opts?.codeLabels !== false) {
       const prefix = opts?.codeLabelPrefix || "Listing"
