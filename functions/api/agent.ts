@@ -273,14 +273,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
 
     if (body.message.length > MAX_MESSAGE_LENGTH) {
-      return new Response(JSON.stringify({ error: `Message exceeds ${MAX_MESSAGE_LENGTH.toLocaleString()} character limit` }), {
+      return new Response(JSON.stringify({ error: "Message exceeds " + MAX_MESSAGE_LENGTH.toLocaleString() + " character limit" }), {
         status: 400,
         headers: { "Content-Type": "application/json", ...corsHeaders },
       })
     }
 
     if (body.blocks && body.blocks.length > MAX_BLOCKS) {
-      return new Response(JSON.stringify({ error: `Blocks array exceeds ${MAX_BLOCKS} item limit` }), {
+      return new Response(JSON.stringify({ error: "Blocks array exceeds " + MAX_BLOCKS + " item limit" }), {
         status: 400,
         headers: { "Content-Type": "application/json", ...corsHeaders },
       })
