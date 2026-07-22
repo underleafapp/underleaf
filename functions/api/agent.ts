@@ -893,6 +893,67 @@ function executeTool(
       ]
       return { blocks: session.blocks }
     }
+    case "insertBlock": {
+      const id = crypto.randomUUID()
+      const rawData = normalizeBlockData(args.type as string, args.data as Record<string, unknown> | undefined)
+      const data = Object.keys(rawData).length > 0
+        ? { ...getDefaultData(args.type as string), ...rawData }
+        : getDefaultData(args.type as string)
+      const newBlock = { id, type: args.type, data, ...(args.name ? { name: args.name as string } : {}), ...(args.disabled ? { disabled: true } : {}) }
+
+      const targetBlockId = args.targetBlockId ? String(args.targetBlockId).trim() : null
+      const position = args.position === "before" ? "before" : "after"
+
+      if (targetBlockId) {
+        const targetIdx = session.blocks.findIndex((b) => (b as Record<string, unknown>).id === targetBlockId)
+        if (targetIdx !== -1) {
+          const insertIdx = position === "before" ? targetIdx : targetIdx + 1
+          const updated = [...session.blocks]
+          updated.splice(insertIdx, 0, newBlock)
+          session.blocks = updated
+          return { blocks: session.blocks }
+        }
+      }
+
+      session.blocks = [...session.blocks, newBlock]
+      return { blocks: session.blocks }
+    }
+    case "patchBlockContent": {
+      const blockId = String(args.blockId).replace(/,+$/, "").trim()
+      const index = session.blocks.findIndex((b) => (b as Record<string, unknown>).id === blockId)
+      if (index === -1) {
+        const availableIds = session.blocks.map((b) => `'${(b as Record<string, unknown>).id}'`).join(", ")
+        throw new Error(`Block with id '${blockId}' not found! Available IDs: ${availableIds}.`)
+      }
+      const block = session.blocks[index] as Record<string, unknown>
+      const data = { ...((block.data as Record<string, unknown>) || {}) }
+      const targetText = String(args.targetText ?? "")
+      const replacementText = String(args.replacementText ?? "")
+      const field = args.field ? String(args.field) : undefined
+
+      const textFieldCandidates = field
+        ? [field]
+        : ["content", "code", "equation", "question", "solution", "quote", "definition", "heading"]
+
+      let targetField: string | null = null
+      for (const f of textFieldCandidates) {
+        if (typeof data[f] === "string" && (data[f] as string).includes(targetText)) {
+          targetField = f
+          break
+        }
+      }
+
+      if (!targetField) {
+        const existingField = textFieldCandidates.find(f => typeof data[f] === "string")
+        const currentVal = existingField ? String(data[existingField]) : ""
+        const previewVal = currentVal.length > 120 ? currentVal.slice(0, 120) + "..." : currentVal
+        throw new Error(`patchBlockContent failed: targetText '${targetText}' was not found in block '${blockId}'. Current content of field '${existingField || "content"}' is: "${previewVal}"`)
+      }
+
+      data[targetField] = (data[targetField] as string).replace(targetText, replacementText)
+      session.blocks[index] = { ...block, data }
+      return { blocks: session.blocks }
+    }
     case "updateBlock": {
       const blockId = String(args.blockId).replace(/,+$/, "").trim()
       const index = session.blocks.findIndex((b) => (b as Record<string, unknown>).id === blockId)
@@ -1094,6 +1155,20 @@ const addBlockJsonSchema = {
   required: ["reasoning", "type", "data"],
 } as const
 
+const insertBlockJsonSchema = {
+  type: "object",
+  properties: {
+    reasoning: { type: "string", description: "Explain why you are inserting this block and where it belongs relative to an existing block." },
+    type: { type: "string", enum: BLOCK_TYPES, description: "The type of block to insert (e.g. 'cover', 'section', 'code', 'image', 'problem', 'table', 'toc', 'appendix', 'hr', 'pagebreak', 'math', 'barchart', 'callout', 'blockquote', 'definition')" },
+    targetBlockId: { type: "string", description: "ID of an existing block relative to which this new block will be inserted." },
+    position: { type: "string", enum: ["before", "after"], description: "Whether to insert 'before' or 'after' targetBlockId. Default: 'after'." },
+    name: { type: "string", description: "Optional display name for the block." },
+    disabled: { type: "boolean", description: "If true, this block will be skipped during PDF compilation." },
+    data: blockDataJsonSchema,
+  },
+  required: ["reasoning", "type", "data"],
+} as const
+
 const updateBlockJsonSchema = {
   type: "object",
   properties: {
@@ -1104,6 +1179,18 @@ const updateBlockJsonSchema = {
     data: blockDataJsonSchema,
   },
   required: ["reasoning", "blockId", "data"],
+} as const
+
+const patchBlockContentJsonSchema = {
+  type: "object",
+  properties: {
+    reasoning: { type: "string", description: "Explain what surgical text replacement you are making inside this block." },
+    blockId: { type: "string", description: "The ID of the target block to perform search-and-replace on." },
+    targetText: { type: "string", description: "The exact text substring inside the block to search for and replace." },
+    replacementText: { type: "string", description: "The replacement text string to insert in place of targetText." },
+    field: { type: "string", description: "Optional specific field name (e.g. 'content', 'code', 'equation', 'question', 'solution'). Auto-detected if omitted." },
+  },
+  required: ["reasoning", "blockId", "targetText", "replacementText"],
 } as const
 
 const removeBlockJsonSchema = {
@@ -1236,6 +1323,22 @@ function createTools(
         }
       },
     }),
+    insertBlock: tool({
+      description: "Insert a new block at a specific position relative to an existing block (before or after targetBlockId). Use this to place new sections or figures exactly where they belong in the flow.",
+      inputSchema: jsonSchema(insertBlockJsonSchema),
+      execute: async (rawArgs) => {
+        try {
+          docEditedInTurn = true
+          const result = executeTool("insertBlock", rawArgs, session)
+          await send({ type: "tool_call", name: "insertBlock", args: rawArgs })
+          await send({ type: "state_update", ...result })
+          return result
+        } catch (e: any) {
+          logger.error("insertBlock tool error", { error: e.message || String(e), rawArgs: JSON.stringify(rawArgs) })
+          throw e
+        }
+      },
+    }),
     updateBlock: tool({
       description: "Update fields of a block by ID. You can also set 'disabled' to exclude/include a block from PDF compilation.",
       inputSchema: jsonSchema(updateBlockJsonSchema),
@@ -1254,6 +1357,22 @@ function createTools(
           return result
         } catch (e: any) {
           logger.error("updateBlock tool error", { error: e.message || String(e), rawArgs: JSON.stringify(rawArgs) })
+          throw e
+        }
+      },
+    }),
+    patchBlockContent: tool({
+      description: "Perform surgical text search-and-replace inside a block's content, code, or equation string without resending or overwriting the rest of the block.",
+      inputSchema: jsonSchema(patchBlockContentJsonSchema),
+      execute: async (rawArgs) => {
+        try {
+          docEditedInTurn = true
+          const result = executeTool("patchBlockContent", rawArgs, session)
+          await send({ type: "tool_call", name: "patchBlockContent", args: rawArgs })
+          await send({ type: "state_update", ...result })
+          return result
+        } catch (e: any) {
+          logger.error("patchBlockContent tool error", { error: e.message || String(e), rawArgs: JSON.stringify(rawArgs) })
           throw e
         }
       },
@@ -1488,6 +1607,11 @@ async function runAgentLoop(
           role: "user",
           content: warningMsg
         })
+      }
+
+      if (useGeminiFallback && envGeminiKeys.length > 0 && geminiKeyIndex >= envGeminiKeys.length) {
+        logger.info("All Gemini API keys exhausted/rate-limited", { keyCount: envGeminiKeys.length, geminiKeyIndex })
+        throw new Error(groqRateLimited ? "BOTH_MODELS_RATE_LIMITED" : "MODEL_RATE_LIMITED")
       }
 
       const currentGeminiKey = useGeminiFallback && geminiKeyIndex < envGeminiKeys.length
