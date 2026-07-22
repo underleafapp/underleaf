@@ -552,30 +552,15 @@ export function AgentChat({
       return b
     })
 
-    // Get the remaining unmatched previous image blocks
-    const remainingPrevImages = prevImageBlocks.filter(p => !matchedPrevIds.has(p.id))
-    let remainingIdx = 0
-
-    // Second pass: match remaining unmatched image blocks in order
+    // Second pass: any remaining image blocks without valid files get null/empty
+    // (position-based fallback removed — it could associate wrong files with wrong blocks
+    //  when the agent reorders blocks)
     const mergedBlocks = firstPassBlocks.map((b) => {
       if (b.type === "image") {
         const hasValidFile = b.data && (
           (b.data as any).file instanceof File ||
           (b.data as any).file instanceof Blob
         )
-        if (!hasValidFile && remainingIdx < remainingPrevImages.length) {
-          const prev = remainingPrevImages[remainingIdx++]
-          return {
-            ...b,
-            data: {
-              ...b.data,
-              file: (prev.data as any).file,
-              preview: (prev.data as any).preview,
-            },
-          } as Block
-        }
-        
-        // If still no valid file, normalize it to null/empty preview instead of empty object {}
         if (!hasValidFile && b.data) {
           return {
             ...b,
@@ -872,6 +857,17 @@ export function AgentChat({
                     ])
                   }
                 }
+                break
+              }
+              case "tool_error": {
+                setEntries((prev) => {
+                  const updated = [...prev]
+                  const last = updated[updated.length - 1]
+                  if (last?.type === "message" && last.isStreaming) {
+                    updated[updated.length - 1] = { ...last, isStreaming: false }
+                  }
+                  return updated
+                })
                 break
               }
               case "compile_request": {

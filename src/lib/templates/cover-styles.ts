@@ -68,9 +68,6 @@ function renderMinimal(data: {
   if (date?.trim()) {
     l.push(`  #v(0.3cm)`)
     l.push(`  #text(fill: luma(120), size: 10pt)[${escapeTypst(date.trim())}]`)
-  } else {
-    l.push(`  #v(0.3cm)`)
-    l.push(`  #text(fill: luma(120), size: 10pt)[#datetime.today()]`)
   }
   l.push(`])`)
   l.push(`#pagebreak()`)
@@ -117,9 +114,6 @@ function renderAcademic(data: {
   if (date?.trim()) {
     l.push(`  #v(1.5cm)`)
     l.push(`  #text(size: 10pt, fill: luma(100))[${escapeTypst(date.trim())}]`)
-  } else {
-    l.push(`  #v(1.5cm)`)
-    l.push(`  #text(size: 10pt, fill: luma(100))[#datetime.today()]`)
   }
   l.push(`])`)
   l.push(`#pagebreak()`)
