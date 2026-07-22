@@ -1403,7 +1403,7 @@ function NewAssignment() {
       const block = blockList[i]
       if ((block.type === "section" || block.type === "hr") && i > 0) {
         elements.push(
-          <div key={`divider-${i}`} className="h-px bg-border/40 my-1.5" />
+          <div key={`divider-${i}`} className="h-px bg-muted-foreground/15 my-1.5" />
         )
       }
       elements.push(
