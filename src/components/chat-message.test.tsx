@@ -1,11 +1,54 @@
 import { describe, it, expect } from "vitest"
-import { render, screen } from "@testing-library/react"
-import { ChatMessage } from "./chat-message"
+import { render, screen, fireEvent } from "@testing-library/react"
+import { ChatMessage, parseUserMessage } from "./chat-message"
+
+describe("parseUserMessage", () => {
+  it("returns original text when no attachments exist", () => {
+    const result = parseUserMessage("Hello world!")
+    expect(result.promptText).toBe("Hello world!")
+    expect(result.attachments).toHaveLength(0)
+  })
+
+  it("parses single attachment with prompt", () => {
+    const content = "Please review\n\n--- From: document.pdf ---\nSample file content"
+    const result = parseUserMessage(content)
+    expect(result.promptText).toBe("Please review")
+    expect(result.attachments).toHaveLength(1)
+    expect(result.attachments[0]).toEqual({
+      filename: "document.pdf",
+      text: "Sample file content",
+    })
+  })
+
+  it("parses multiple attachments", () => {
+    const content = "--- From: a.txt ---\nText A\n\n--- From: b.pdf ---\nText B"
+    const result = parseUserMessage(content)
+    expect(result.promptText).toBe("")
+    expect(result.attachments).toHaveLength(2)
+    expect(result.attachments[0]).toEqual({ filename: "a.txt", text: "Text A" })
+    expect(result.attachments[1]).toEqual({ filename: "b.pdf", text: "Text B" })
+  })
+})
 
 describe("ChatMessage", () => {
   it("renders user message", () => {
     render(<ChatMessage role="user" content="Hello!" />)
     expect(screen.getByText("Hello!")).toBeInTheDocument()
+  })
+
+  it("renders user message with attachment card", () => {
+    const content = "Please summarize\n\n--- From: report.pdf ---\nLine 1\nLine 2"
+    render(<ChatMessage role="user" content={content} />)
+    expect(screen.getByText("Please summarize")).toBeInTheDocument()
+    expect(screen.getByText("report.pdf")).toBeInTheDocument()
+    
+    // Extracted text should be hidden initially
+    expect(screen.queryByText("Line 1")).not.toBeInTheDocument()
+
+    // Toggle view text
+    const toggleBtn = screen.getByText("View text")
+    fireEvent.click(toggleBtn)
+    expect(screen.getByText(/Line 1/)).toBeInTheDocument()
   })
 
   it("renders assistant message with markdown", () => {
@@ -31,3 +74,4 @@ describe("ChatMessage", () => {
     expect(screen.getByText(/10:30/)).toBeInTheDocument()
   })
 })
+

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Copy, Check, Sparkles, ChevronDown, ChevronRight } from "lucide-react"
+import { Copy, Check, Sparkles, ChevronDown, ChevronRight, FileText, Image, File } from "lucide-react"
 import { ErrorBoundary } from "@/components/error-boundary"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
@@ -18,6 +18,14 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from "@/components/ui/tooltip"
+import {
+  Attachment,
+  AttachmentMedia,
+  AttachmentContent,
+  AttachmentTitle,
+  AttachmentDescription,
+  AttachmentActions,
+} from "@/components/ui/attachment"
 import { cn } from "@/lib/utils"
 
 interface ChatMessageProps {
@@ -28,6 +36,136 @@ interface ChatMessageProps {
   isStreaming?: boolean
 }
 
+export interface ParsedAttachment {
+  filename: string
+  text: string
+}
+
+export interface ParsedUserMessage {
+  promptText: string
+  attachments: ParsedAttachment[]
+}
+
+export function parseUserMessage(content: string): ParsedUserMessage {
+  const attachmentRegex = /--- From: (.*?) ---\n?/g
+  const matches = [...content.matchAll(attachmentRegex)]
+
+  if (matches.length === 0) {
+    return { promptText: content, attachments: [] }
+  }
+
+  const firstIndex = matches[0].index ?? 0
+  const promptText = content.slice(0, firstIndex).trim()
+
+  const attachments: ParsedAttachment[] = []
+  for (let i = 0; i < matches.length; i++) {
+    const match = matches[i]
+    const filename = match[1].trim()
+    const startIndex = (match.index ?? 0) + match[0].length
+    const endIndex = i + 1 < matches.length ? (matches[i + 1].index ?? content.length) : content.length
+    const text = content.slice(startIndex, endIndex).trim()
+    attachments.push({ filename, text })
+  }
+
+  return { promptText, attachments }
+}
+
+function UserAttachmentCard({ filename, text }: { filename: string; text: string }) {
+  const [expanded, setExpanded] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  const charCount = text.length
+  const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0
+
+  const ext = filename.split(".").pop()?.toLowerCase() || ""
+  const isImage = ["png", "jpg", "jpeg", "webp", "gif"].includes(ext)
+  const isPdf = ext === "pdf"
+
+  async function handleCopy(e: React.MouseEvent) {
+    e.stopPropagation()
+    await navigator.clipboard.writeText(text)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  return (
+    <div className="mt-1.5 w-full text-left">
+      <Attachment
+        size="sm"
+        state="done"
+        className="w-full bg-primary-foreground/10 border-primary-foreground/20 text-primary-foreground hover:bg-primary-foreground/15 transition-colors"
+      >
+        <AttachmentMedia className="bg-primary-foreground/15 text-primary-foreground">
+          {isImage ? (
+            <Image className="size-4 text-primary-foreground/80" />
+          ) : isPdf ? (
+            <FileText className="size-4 text-primary-foreground/80" />
+          ) : (
+            <File className="size-4 text-primary-foreground/80" />
+          )}
+        </AttachmentMedia>
+        <AttachmentContent>
+          <AttachmentTitle className="text-primary-foreground font-medium text-xs">
+            {filename}
+          </AttachmentTitle>
+          <AttachmentDescription className="text-primary-foreground/70 text-[11px]">
+            {wordCount > 0 ? `${wordCount.toLocaleString()} words` : `${charCount.toLocaleString()} chars`}
+          </AttachmentDescription>
+        </AttachmentContent>
+        <AttachmentActions>
+          <Button
+            variant="ghost"
+            size="xs"
+            className="h-6 px-2 text-[11px] gap-1 text-primary-foreground/80 hover:bg-primary-foreground/15 hover:text-primary-foreground cursor-pointer"
+            onClick={() => setExpanded(!expanded)}
+          >
+            <span>{expanded ? "Hide text" : "View text"}</span>
+            {expanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+          </Button>
+        </AttachmentActions>
+      </Attachment>
+
+      {expanded && (
+        <div className="mt-1.5 p-2.5 rounded-lg bg-primary-foreground/10 border border-primary-foreground/20 text-primary-foreground/90 font-mono text-xs max-h-48 overflow-y-auto whitespace-pre-wrap select-text animate-in fade-in duration-150 relative">
+          <div className="sticky top-0 right-0 float-right z-10 -mr-1 -mt-1">
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="h-6 w-6 bg-primary-foreground/20 hover:bg-primary-foreground/30 text-primary-foreground backdrop-blur-sm"
+              onClick={handleCopy}
+              title="Copy extracted text"
+            >
+              {copied ? <Check className="size-3 text-emerald-500 dark:text-emerald-600" /> : <Copy className="size-3" />}
+            </Button>
+          </div>
+          {text}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function UserMessageContent({ content }: { content: string }) {
+  const parsed = parseUserMessage(content)
+
+  if (parsed.attachments.length === 0) {
+    return <span className="whitespace-pre-wrap">{content}</span>
+  }
+
+  return (
+    <div className="flex flex-col gap-1 w-full min-w-[220px]">
+      {parsed.promptText && (
+        <span className="whitespace-pre-wrap">{parsed.promptText}</span>
+      )}
+      <div className="flex flex-col gap-1.5 w-full">
+        {parsed.attachments.map((att, idx) => (
+          <UserAttachmentCard key={idx} filename={att.filename} text={att.text} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function MarkdownContent({ content, isStreaming }: { content: string; isStreaming?: boolean }) {
   if (!content && !isStreaming) return null
 
@@ -36,6 +174,9 @@ function MarkdownContent({ content, isStreaming }: { content: string; isStreamin
       <ReactMarkdown remarkPlugins={[remarkGfm]}>
         {content}
       </ReactMarkdown>
+      {isStreaming && (
+        <span className="inline-block w-1.5 h-3.5 ml-1 rounded-sm bg-primary/70 animate-pulse align-middle" />
+      )}
     </div>
   )
 }
@@ -110,9 +251,7 @@ export function ChatMessage({ role, content, reasoning, timestamp, isStreaming }
                 <MarkdownContent content={content} isStreaming={isStreaming} />
               </ErrorBoundary>
             ) : (
-              <span className="whitespace-pre-wrap">
-                {content}
-              </span>
+              <UserMessageContent content={content} />
             )}
           </BubbleContent>
         </Bubble>
@@ -132,3 +271,4 @@ export function ChatMessage({ role, content, reasoning, timestamp, isStreaming }
     </Message>
   )
 }
+
