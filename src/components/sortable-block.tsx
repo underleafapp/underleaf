@@ -169,7 +169,7 @@ interface SortableBlockProps {
   isModified?: boolean
 }
 
-export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, showCheckbox, isChecked, onToggleCheck }: SortableBlockProps) {
+export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, showCheckbox, isChecked, onToggleCheck, validationError, isModified }: SortableBlockProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging, isOver } = useSortable({
     id: block.id,
   })
