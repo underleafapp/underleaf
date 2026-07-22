@@ -1,12 +1,26 @@
 import { useState, useRef, useCallback, useEffect } from "react"
-import { ArrowUp, Loader2, Mic, Square } from "lucide-react"
+import { ArrowUp, Loader2, Mic, Paperclip, Square, X, Check, FileText, Image, File } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useSpeechRecognition } from "@/lib/use-speech-recognition"
 import { cn } from "@/lib/utils"
+import { extractFileText } from "@/lib/ocr"
 
 const MAX_CHARS = 100000
+
+interface Attachment {
+  id: string
+  file: File
+  status: "pending" | "processing" | "done" | "error"
+  text: string
+  error?: string
+}
+
+const FILE_ACCEPT = ".pdf,.docx,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff"
+
+const MAX_ATTACHMENTS = 10
+const MAX_FILE_SIZE = 20 * 1024 * 1024
 
 interface ChatInputProps {
   onSend: (text: string) => void
@@ -22,7 +36,9 @@ export function ChatInput({
   placeholder = "Type a message...",
 }: ChatInputProps) {
   const [input, setInput] = useState("")
+  const [attachments, setAttachments] = useState<Attachment[]>([])
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const {
     isSupported,
     isRecording,
@@ -33,28 +49,120 @@ export function ChatInput({
     resetTranscript,
   } = useSpeechRecognition()
 
-  const handleSubmit = useCallback(() => {
-    if (input.trim() && !disabled) {
-      if (isRecording) {
-        toggleRecording()
+  const removeAttachment = useCallback((id: string) => {
+    setAttachments((prev) => prev.filter((a) => a.id !== id))
+  }, [])
+
+  const processAttachment = useCallback(async (attachment: Attachment) => {
+    setAttachments((prev) =>
+      prev.map((a) => (a.id === attachment.id ? { ...a, status: "processing" } : a)),
+    )
+    try {
+      const text = await extractFileText(attachment.file)
+      setAttachments((prev) =>
+        prev.map((a) => (a.id === attachment.id ? { ...a, status: "done", text } : a)),
+      )
+    } catch (err) {
+      setAttachments((prev) =>
+        prev.map((a) =>
+          a.id === attachment.id
+            ? { ...a, status: "error", error: (err as Error).message }
+            : a,
+        ),
+      )
+    }
+  }, [])
+
+  const handleFileChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const files = Array.from(e.target.files || [])
+      if (files.length === 0) return
+
+      const oversized = files.filter((f) => f.size > MAX_FILE_SIZE)
+      if (oversized.length > 0) {
+        const names = oversized.map((f) => f.name).join(", ")
+        setInput((prev) => prev + `\n\n[File(s) too large (max 20MB): ${names}]`)
+        e.target.value = ""
+        return
       }
-      onSend(input.trim().slice(0, MAX_CHARS))
-      setInput("")
-      resetTranscript()
-      if (textareaRef.current) {
-        textareaRef.current.style.height = "auto"
+
+      const totalAfter = attachments.length + files.length
+      if (totalAfter > MAX_ATTACHMENTS) {
+        setInput(
+          (prev) =>
+            prev + `\n\n[Too many files: max ${MAX_ATTACHMENTS}, have ${attachments.length}]`,
+        )
+        e.target.value = ""
+        return
+      }
+
+      const newAttachments: Attachment[] = files.map((file) => ({
+        id: crypto.randomUUID(),
+        file,
+        status: "pending" as const,
+        text: "",
+      }))
+
+      setAttachments((prev) => [...prev, ...newAttachments])
+      e.target.value = ""
+
+      for (const att of newAttachments) {
+        processAttachment(att)
+      }
+    },
+    [attachments.length, processAttachment],
+  )
+
+  const handleSubmit = useCallback(() => {
+    if (disabled) return
+
+    const doneAttachments = attachments.filter((a) => a.status === "done" && a.text)
+
+    let message = input.trim().slice(0, MAX_CHARS)
+
+    if (doneAttachments.length > 0) {
+      const attachmentTexts = doneAttachments
+        .map((a) => `--- From: ${a.file.name} ---\n${a.text}`)
+        .join("\n\n")
+      if (message) {
+        message = `${message}\n\n${attachmentTexts}`
+      } else {
+        message = attachmentTexts
       }
     }
-  }, [input, disabled, onSend, isRecording, toggleRecording, resetTranscript])
+
+    if (!message) return
+
+    if (message.length > MAX_CHARS) {
+      message = message.slice(0, MAX_CHARS)
+    }
+
+    if (isRecording) {
+      toggleRecording()
+    }
+
+    onSend(message)
+    setInput("")
+    setAttachments([])
+    resetTranscript()
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto"
+    }
+  }, [input, disabled, onSend, isRecording, toggleRecording, resetTranscript, attachments])
 
   useEffect(() => {
     if (isRecording) {
-      const fullTranscript = transcript + (interimTranscript ? (transcript ? " " : "") + interimTranscript : "")
+      const fullTranscript =
+        transcript +
+        (interimTranscript ? (transcript ? " " : "") + interimTranscript : "")
       if (fullTranscript) {
         setInput((prev) => {
           if (prev.endsWith(fullTranscript)) return prev
-          const combined = prev + (prev && !prev.endsWith(" ") ? " " : "") + fullTranscript
-          return combined.length <= MAX_CHARS ? combined : combined.slice(0, MAX_CHARS)
+          const combined =
+            prev + (prev && !prev.endsWith(" ") ? " " : "") + fullTranscript
+          return combined.length <= MAX_CHARS
+            ? combined
+            : combined.slice(0, MAX_CHARS)
         })
       }
     }
@@ -62,6 +170,26 @@ export function ChatInput({
 
   const charsRemaining = MAX_CHARS - input.length
   const isNearLimit = charsRemaining < 100
+
+  function FileIcon({ fileName }: { fileName: string }) {
+    const lower = fileName.toLowerCase()
+    if (lower.match(/\.(png|jpe?g|webp|gif|bmp|tiff?)$/)) return <Image className="size-3.5 shrink-0" />
+    if (lower.endsWith(".pdf")) return <FileText className="size-3.5 shrink-0" />
+    return <File className="size-3.5 shrink-0" />
+  }
+
+  function StatusIcon({ status }: { status: Attachment["status"] }) {
+    switch (status) {
+      case "processing":
+        return <Loader2 className="size-3 shrink-0 text-muted-foreground animate-spin" />
+      case "done":
+        return <Check className="size-3 shrink-0 text-green-500" />
+      case "error":
+        return <X className="size-3 shrink-0 text-destructive" />
+      default:
+        return null
+    }
+  }
 
   return (
     <form
@@ -71,6 +199,34 @@ export function ChatInput({
       }}
       className="p-3 border-t shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)]"
     >
+      {attachments.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mb-2">
+          {attachments.map((att) => (
+            <div
+              key={att.id}
+              className={cn(
+                "inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-colors",
+                att.status === "processing" && "border-muted-foreground/20 bg-muted/50",
+                att.status === "done" && "border-green-500/30 bg-green-500/5",
+                att.status === "error" && "border-destructive/30 bg-destructive/5",
+                att.status === "pending" && "border-muted-foreground/20 bg-muted/30",
+              )}
+            >
+              <FileIcon fileName={att.file.name} />
+              <span className="max-w-[120px] truncate">{att.file.name}</span>
+              <StatusIcon status={att.status} />
+              <button
+                type="button"
+                onClick={() => removeAttachment(att.id)}
+                className="ml-0.5 text-muted-foreground hover:text-foreground transition-colors"
+                disabled={disabled}
+              >
+                <X className="size-3" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="relative w-full">
         {isRecording && (
           <span className="absolute left-3 top-3 size-1.5 rounded-full bg-red-500 animate-pulse z-10" />
@@ -87,23 +243,44 @@ export function ChatInput({
               handleSubmit()
             }
           }}
-          placeholder={
-            isRecording ? "Listening..." : placeholder
-          }
+          placeholder={isRecording ? "Listening..." : placeholder}
           disabled={disabled}
           rows={3}
           className={cn(
-            "min-h-[80px] max-h-[300px] resize-none pr-[72px] pb-10",
+            "min-h-[80px] max-h-[300px] resize-none pr-[94px] pb-10",
             isNearLimit && "border-amber-500/50",
-            isRecording && "border-red-500/50"
+            isRecording && "border-red-500/50",
           )}
         />
         {isNearLimit && (
-          <span className="absolute right-[72px] bottom-1 text-[10px] text-amber-500 pointer-events-none leading-none">
+          <span className="absolute right-[94px] bottom-1 text-[10px] text-amber-500 pointer-events-none leading-none">
             {charsRemaining}
           </span>
         )}
         <div className="absolute right-1.5 bottom-1.5 flex items-center gap-0.5">
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={disabled}
+                  className="flex items-center justify-center size-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                >
+                  <Paperclip className="size-3.5" />
+                </button>
+              }
+            />
+            <TooltipContent side="top">Attach image, PDF, or DOCX</TooltipContent>
+          </Tooltip>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={FILE_ACCEPT}
+            multiple
+            className="hidden"
+            onChange={handleFileChange}
+          />
           {isSupported && (
             <Tooltip>
               <TooltipTrigger
@@ -117,7 +294,7 @@ export function ChatInput({
                       isRecording
                         ? "text-red-500 hover:text-red-600"
                         : "text-muted-foreground hover:text-foreground hover:bg-muted",
-                      speechError === "not-allowed" && "text-destructive"
+                      speechError === "not-allowed" && "text-destructive",
                     )}
                   >
                     {isRecording ? (
@@ -150,8 +327,9 @@ export function ChatInput({
             <Button
               type="submit"
               size="sm"
-              disabled={!input.trim() || disabled}
+              disabled={!input.trim() && attachments.filter((a) => a.status === "done").length === 0 || disabled}
               className="h-7 w-7 p-0 shrink-0"
+              aria-label="Send message"
             >
               {disabled ? (
                 <Loader2 className="size-3 animate-spin" />

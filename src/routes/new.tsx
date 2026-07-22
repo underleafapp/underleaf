@@ -1083,8 +1083,10 @@ function NewAssignment() {
         ((e.target as HTMLElement).isContentEditable ?? false)
 
       const isCmdOrCtrl = e.metaKey || e.ctrlKey
+      const isWeb = !isTauriEnv()
+      const allowNoModifier = isWeb && !isInput
 
-      if (isCmdOrCtrl) {
+      if (isCmdOrCtrl || allowNoModifier) {
         switch (e.key.toLowerCase()) {
           case "o":
             if (!isInput) {
@@ -1097,23 +1099,27 @@ function NewAssignment() {
             }
             break
           case "s":
-            e.preventDefault()
-            if (e.shiftKey) {
-              if (isTauriEnv()) {
-                handleSaveAs()
+            if (isCmdOrCtrl || !isInput) {
+              e.preventDefault()
+              if (e.shiftKey) {
+                if (isTauriEnv()) {
+                  handleSaveAs()
+                } else {
+                  handleExportUnderleaf()
+                }
               } else {
-                handleExportUnderleaf()
+                saveNow()
               }
-            } else {
-              saveNow()
             }
             break
           case "enter":
-            e.preventDefault()
-            if (e.shiftKey) {
-              handleCompileAndDownload()
-            } else {
-              handleCompile()
+            if (isCmdOrCtrl || !isInput) {
+              e.preventDefault()
+              if (e.shiftKey) {
+                handleCompileAndDownload()
+              } else {
+                handleCompile()
+              }
             }
             break
           case "n":
@@ -1123,7 +1129,7 @@ function NewAssignment() {
             }
             break
           case "h":
-            if (e.shiftKey && !isInput) {
+            if (!isInput) {
               e.preventDefault()
               handleOpenVersionHistory()
             }
@@ -2268,39 +2274,12 @@ function NewAssignment() {
             </SheetContent>
           </Sheet>
           <span className="flex-1 truncate text-sm font-medium text-center">{title || "Untitled"}</span>
-          <DropdownMenu>
-            <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
-              <Ellipsis className="size-4 text-muted-foreground" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <Download className="size-4" />
-                  Export…
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent>
-                  <DropdownMenuItem onClick={handleExportUnderleaf}>
-                    <Download className="size-4" />
-                    Export as .underleaf
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={handleExportDocx}>
-                    <FileText className="size-4" />
-                    Export as Word
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem disabled className="text-muted-foreground text-xs">
-                    Word export may differ from PDF layout
-                  </DropdownMenuItem>
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-            </DropdownMenuContent>
-          </DropdownMenu>
           <Button variant="outline" size="icon-sm" onClick={() => setSettingsOpen(true)} data-cuelume-press>
             <Settings2 className="size-4" />
           </Button>
-          <Button variant="outline" size="icon-sm" onClick={() => { setPreviewOpen(true); setHasUnviewedCompile(false) }} className="relative" data-cuelume-press>
-            <FileText className="size-4" />
+          <Button variant="outline" size="sm" onClick={() => { setPreviewOpen(true); setHasUnviewedCompile(false) }} className="relative text-xs px-2 h-8 gap-1.5 shrink-0" data-cuelume-press>
+            <FileText className="size-3.5" />
+            <span>Preview</span>
             {hasUnviewedCompile && (
               <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
             )}
@@ -2323,7 +2302,7 @@ function NewAssignment() {
                 )}
               </TabsTrigger>
               <TabsTrigger value="agent" className="text-xs px-1.5 relative">
-                Agent
+                AI Agent
                 {hasUnviewedAgentMessage && agentStatus !== "thinking" && centerTab !== "agent" && (
                   <span className="absolute -top-px -right-px size-1.5 rounded-full bg-yellow-400 ring-1 ring-background" />
                 )}
@@ -2337,10 +2316,42 @@ function NewAssignment() {
               <History className="size-4" />
             </Button>
             <div className="w-px h-5 bg-border" />
-            <Button variant="outline" size="sm" onClick={handleCompileAndDownload} disabled={compile.isPending} data-cuelume-press>
-            <Download className="size-4" />
-            <span className="hidden md:inline">Download</span>
-          </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger render={
+                <Button variant="outline" size="sm" disabled={compile.isPending} data-cuelume-press className="gap-1 px-2 h-8">
+                  <Download className="size-4" />
+                  <span className="text-xs hidden md:inline">Download</span>
+                  <ChevronDown className="size-3 text-muted-foreground" />
+                </Button>
+              } />
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuItem onClick={handleCompileAndDownload} disabled={compile.isPending}>
+                  <Download className="size-4" />
+                  <span>Download PDF</span>
+                </DropdownMenuItem>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <FileText className="size-4" />
+                    <span>Export…</span>
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="w-56">
+                    <DropdownMenuItem onClick={handleExportUnderleaf}>
+                      <Download className="size-4" />
+                      Export as .underleaf
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={handleExportDocx}>
+                      <FileText className="size-4" />
+                      Export as Word
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem disabled className="text-muted-foreground text-xs">
+                      Word export may differ from PDF layout
+                    </DropdownMenuItem>
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
 
@@ -2359,7 +2370,7 @@ function NewAssignment() {
               </TabsTrigger>
               {pdfOptions.showAgentTab && (
                 <TabsTrigger value="agent" className="text-xs px-2 relative">
-                  Agent
+                  AI Agent
                   {hasUnviewedAgentMessage && agentStatus !== "thinking" && centerTab !== "agent" && (
                     <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
                   )}
@@ -2368,8 +2379,9 @@ function NewAssignment() {
             </TabsList>
             <div className="xl:hidden ml-auto -mr-2">
               <Sheet open={previewOpen} onOpenChange={(open) => { setPreviewOpen(open); if (open) setHasUnviewedCompile(false) }}>
-<SheetTrigger render={<Button variant="ghost" size="icon-sm" className="relative" data-cuelume-press />}>
-                  <FileText className="size-4" />
+                <SheetTrigger render={<Button variant="ghost" size="sm" className="relative text-xs gap-1.5" data-cuelume-press />}>
+                  <FileText className="size-3.5" />
+                  <span>Preview</span>
                   {hasUnviewedCompile && (
                     <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
                   )}
@@ -2396,8 +2408,9 @@ function NewAssignment() {
           </div>
           {!pdfOptions.showAgentTab && (
             <div className="hidden md:flex xl:hidden fixed right-4 top-11 z-50">
-              <Button variant="outline" size="icon-sm" className="rounded-lg shadow-md" onClick={() => setPreviewOpen(true)}>
-                <FileText className="size-4" />
+              <Button variant="outline" size="sm" className="rounded-lg shadow-md text-xs gap-1.5" onClick={() => setPreviewOpen(true)}>
+                <FileText className="size-3.5" />
+                <span>Preview</span>
                 {hasUnviewedCompile && (
                   <span className="absolute -top-0.5 -right-0.5 size-3 rounded-full bg-yellow-400 ring-2 ring-background" />
                 )}

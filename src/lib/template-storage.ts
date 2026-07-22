@@ -1,4 +1,8 @@
 import type { TemplateDefinition } from "@/types/template"
+import { getApiUrl } from "@/lib/api-url"
+import { getUserId } from "@/lib/utils"
+
+// --- IndexedDB backend ---
 
 type StoredTemplate = TemplateDefinition & {
   updatedAt: number
@@ -42,7 +46,7 @@ function openDB(): Promise<IDBDatabase> {
   })
 }
 
-export async function saveCustomTemplate(template: TemplateDefinition): Promise<void> {
+async function idbSave(template: TemplateDefinition): Promise<void> {
   const db = await openDB()
   const tx = db.transaction("templates", "readwrite")
   tx.objectStore("templates").put({
@@ -54,7 +58,7 @@ export async function saveCustomTemplate(template: TemplateDefinition): Promise<
   db.close()
 }
 
-export async function loadCustomTemplates(): Promise<TemplateDefinition[]> {
+async function idbLoad(): Promise<TemplateDefinition[]> {
   const db = await openDB()
   const tx = db.transaction("templates", "readonly")
   const all = await wrapRequest<StoredTemplate[]>(tx.objectStore("templates").getAll()).catch(() => [])
@@ -62,10 +66,110 @@ export async function loadCustomTemplates(): Promise<TemplateDefinition[]> {
   return all.map(({ updatedAt: _, ...rest }) => rest)
 }
 
-export async function deleteCustomTemplate(id: string): Promise<void> {
+async function idbDelete(id: string): Promise<void> {
   const db = await openDB()
   const tx = db.transaction("templates", "readwrite")
   tx.objectStore("templates").delete(id)
   await wrapTransaction(tx)
   db.close()
+}
+
+// --- Remote API backend ---
+
+function apiHeaders(): Record<string, string> {
+  return {
+    "Content-Type": "application/json",
+    "x-user-id": getUserId(),
+  }
+}
+
+async function apiSave(template: TemplateDefinition): Promise<void> {
+  const res = await fetch(getApiUrl("/api/templates"), {
+    method: "POST",
+    headers: apiHeaders(),
+    credentials: "same-origin",
+    body: JSON.stringify({
+      ...template,
+      updatedAt: Date.now(),
+    }),
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error((body as any).error || "Failed to save template")
+  }
+}
+
+async function apiLoad(): Promise<TemplateDefinition[]> {
+  const res = await fetch(getApiUrl("/api/templates"), {
+    headers: apiHeaders(),
+    credentials: "same-origin",
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error((body as any).error || "Failed to load templates")
+  }
+  const data = (await res.json()) as { templates: TemplateDefinition[] }
+  return data.templates ?? []
+}
+
+async function apiDelete(id: string): Promise<void> {
+  const res = await fetch(getApiUrl(`/api/templates/${id}`), {
+    method: "DELETE",
+    headers: apiHeaders(),
+    credentials: "same-origin",
+  })
+  if (!res.ok && res.status !== 404) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error((body as any).error || "Failed to delete template")
+  }
+}
+
+// --- Backend switcher ---
+
+let _useRemoteStorage = false
+let _migrated = false
+
+export function setUseRemoteStorage(useRemote: boolean): void {
+  _useRemoteStorage = useRemote
+}
+
+/** Migrate local IndexedDB templates to the remote server. Runs once per session. */
+export async function migrateLocalTemplates(): Promise<void> {
+  if (_migrated) return
+  const local = await idbLoad().catch(() => [])
+  if (local.length === 0) {
+    _migrated = true
+    return
+  }
+  for (const t of local) {
+    try {
+      await apiSave(t)
+    } catch {
+      // skip individual failures
+    }
+  }
+  _migrated = true
+}
+
+// --- Public API ---
+
+export async function saveCustomTemplate(template: TemplateDefinition): Promise<void> {
+  if (_useRemoteStorage) {
+    return apiSave(template)
+  }
+  return idbSave(template)
+}
+
+export async function loadCustomTemplates(): Promise<TemplateDefinition[]> {
+  if (_useRemoteStorage) {
+    return apiLoad()
+  }
+  return idbLoad()
+}
+
+export async function deleteCustomTemplate(id: string): Promise<void> {
+  if (_useRemoteStorage) {
+    return apiDelete(id)
+  }
+  return idbDelete(id)
 }

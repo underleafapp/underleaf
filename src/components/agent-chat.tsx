@@ -1098,6 +1098,7 @@ export function AgentChat({
       const isCmdOrCtrl = e.metaKey || e.ctrlKey
       const isWeb = !isTauri()
       if (!isCmdOrCtrl && !isWeb) return
+      if (status !== "idle" && status !== "waiting") return
       switch (e.key.toLowerCase()) {
         case "y":
           e.preventDefault()
@@ -1116,7 +1117,7 @@ export function AgentChat({
 
     window.addEventListener("keydown", handler, { capture: true })
     return () => window.removeEventListener("keydown", handler, { capture: true })
-  }, [pendingChanges, handleAcceptChanges, handleRejectChanges])
+  }, [pendingChanges, handleAcceptChanges, handleRejectChanges, status])
 
   const chatContent = (
     <>
@@ -1248,7 +1249,7 @@ export function AgentChat({
                 </MessageScrollerItem>
               )}
 
-              {pendingChanges.length > 0 && status !== "thinking" && (
+              {pendingChanges.length > 0 && (status === "idle" || status === "waiting") && (
                 <MessageScrollerItem messageId="change-review">
                   <ChangeReview
                     changes={pendingChanges}

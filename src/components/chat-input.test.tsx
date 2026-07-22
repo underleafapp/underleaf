@@ -3,16 +3,18 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { ChatInput } from "./chat-input"
 
+const getSendButton = () => screen.getByRole("button", { name: "Send message" })
+
 describe("ChatInput", () => {
   it("renders textarea and send button", () => {
     render(<ChatInput onSend={() => {}} />)
     expect(screen.getByPlaceholderText("Type a message...")).toBeInTheDocument()
-    expect(screen.getByRole("button")).toBeInTheDocument()
+    expect(getSendButton()).toBeInTheDocument()
   })
 
   it("disables button when input is empty", () => {
     render(<ChatInput onSend={() => {}} />)
-    expect(screen.getByRole("button")).toBeDisabled()
+    expect(getSendButton()).toBeDisabled()
   })
 
   it("enables button when input has text", async () => {
@@ -20,7 +22,7 @@ describe("ChatInput", () => {
     render(<ChatInput onSend={() => {}} />)
     const textarea = screen.getByPlaceholderText("Type a message...")
     await user.type(textarea, "hello")
-    expect(screen.getByRole("button")).toBeEnabled()
+    expect(getSendButton()).toBeEnabled()
   })
 
   it("calls onSend with trimmed text on submit", async () => {
@@ -29,7 +31,7 @@ describe("ChatInput", () => {
     render(<ChatInput onSend={onSend} />)
     const textarea = screen.getByPlaceholderText("Type a message...")
     await user.type(textarea, "hello world")
-    await user.click(screen.getByRole("button"))
+    await user.click(getSendButton())
     expect(onSend).toHaveBeenCalledWith("hello world")
   })
 
@@ -48,7 +50,7 @@ describe("ChatInput", () => {
     render(<ChatInput onSend={onSend} />)
     const textarea = screen.getByPlaceholderText("Type a message...")
     await user.type(textarea, "hello")
-    await user.click(screen.getByRole("button"))
+    await user.click(getSendButton())
     expect(textarea).toHaveValue("")
   })
 
@@ -58,13 +60,13 @@ describe("ChatInput", () => {
     render(<ChatInput onSend={onSend} disabled />)
     const textarea = screen.getByPlaceholderText("Type a message...")
     await user.type(textarea, "hello")
-    await user.click(screen.getByRole("button"))
+    await user.click(getSendButton())
     expect(onSend).not.toHaveBeenCalled()
   })
 
   it("shows spinner when disabled", () => {
     render(<ChatInput onSend={() => {}} disabled />)
-    const button = screen.getByRole("button")
+    const button = getSendButton()
     const spinner = button.querySelector("svg.animate-spin")
     expect(spinner).toBeTruthy()
   })
