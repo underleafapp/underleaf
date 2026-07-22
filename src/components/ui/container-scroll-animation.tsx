@@ -19,7 +19,7 @@ export const ContainerScroll = ({
 
   return (
     <div
-      className="h-auto sm:h-[60rem] md:h-[72rem] flex items-center justify-center relative p-0 sm:p-6 md:px-20 md:py-10"
+      className="min-h-[28rem] sm:h-[60rem] md:h-[72rem] flex items-center justify-center relative p-0 sm:p-6 md:px-20 md:py-10"
       ref={containerRef}
     >
       <div className="w-full [perspective:1000px]">

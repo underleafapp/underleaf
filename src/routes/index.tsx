@@ -29,6 +29,7 @@ import {
   CheckSquare,
   Layout,
   Play,
+  List,
   Image as ImageIcon,
 } from "lucide-react"
 import { motion } from "motion/react"
@@ -39,6 +40,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Marker, MarkerIcon, MarkerContent } from "@/components/ui/marker"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
+import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { ContainerScroll } from "@/components/ui/container-scroll-animation"
 import { MacbookScroll, Keypad } from "@/components/ui/macbook-scroll"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
@@ -670,6 +672,8 @@ function Home() {
   const { user } = useAuth()
   const [downloadOpen, setDownloadOpen] = useState(false)
   const [centerTab, setCenterTab] = useState<"editor" | "agent">("editor")
+  const [mobileBlocksOpen, setMobileBlocksOpen] = useState(false)
+  const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false)
   const [agentInView, setAgentInView] = useState(false)
   const [agentLoading, setAgentLoading] = useState(false)
   const agentRef = useCallback((node: HTMLDivElement | null) => {
@@ -696,7 +700,7 @@ function Home() {
   return (
     <div className="relative flex flex-col items-center min-h-screen bg-background overflow-hidden">
 
-      <nav className="relative z-10 flex items-center justify-between w-full max-w-5xl px-6 py-5 mx-auto">
+      <nav className="relative z-10 flex items-center justify-between w-full max-w-5xl px-6 py-3 md:py-5 mx-auto">
         <div className="flex items-center gap-2">
           <img src="/underleaf-icon.png" alt="Underleaf" className="h-5" />
           <span className="text-sm font-medium tracking-tight">Underleaf</span>
@@ -747,7 +751,7 @@ function Home() {
       <main className="relative z-10 flex flex-col items-center w-full max-w-5xl px-6 pb-20 mx-auto">
         <ContainerScroll
           titleComponent={
-            <div className="flex flex-col items-center max-w-2xl mx-auto text-center space-y-6">
+            <div className="flex flex-col items-center max-w-2xl mx-auto text-center space-y-6 mt-20 md:mt-0">
               <Badge variant="outline" className="text-[0.65rem] border-primary/40 text-primary font-pixel uppercase tracking-wider px-3 py-1">
                 Block-Based Document Editor
               </Badge>
@@ -818,19 +822,19 @@ function Home() {
             </div>
           </div>
           <p className="text-center text-xs sm:text-sm text-muted-foreground max-w-md mx-auto mb-8 leading-relaxed">
-            Drag blocks, edit content, and preview your PDF all in one place.
+            Drag blocks, edit content, and preview your PDF.
             <br />
             Or let the AI agent do it.
           </p>
           <div className="absolute -inset-6 bg-gradient-to-b from-primary/5 via-transparent to-transparent rounded-3xl blur-2xl pointer-events-none" />
           <div className="rounded-2xl border bg-card text-card-foreground shadow-md relative overflow-hidden min-h-[22rem]">
             <div className="absolute inset-0 bg-[radial-gradient(#000_1px,transparent_1px)] [background-size:16px_16px] opacity-[0.03] dark:opacity-[0.05] pointer-events-none" />
-            <div className="grid grid-cols-[auto_1fr_auto] items-stretch relative">
-              <div className="w-44 border-r border-border/40 p-3 space-y-3">
+            <div className="flex flex-col sm:grid sm:grid-cols-[auto_1fr_auto] items-stretch relative">
+              <div className="hidden sm:block w-44 border-r border-border/40 p-3 space-y-3">
                 <div className="h-7 rounded-md bg-muted/60 flex items-center px-2.5">
                   <span className="text-[0.6rem] text-muted-foreground/50">Search blocks...</span>
                 </div>
-                <div className="space-y-1">
+                <div className="flex sm:flex-col gap-1 overflow-x-auto">
                   {[
                     { icon: BookOpen, label: "Cover" },
                     { icon: FileText, label: "Section" },
@@ -841,14 +845,14 @@ function Home() {
                     { icon: BarChart3, label: "Chart" },
                     { icon: Layers, label: "Appendix" },
                   ].map((b) => (
-                    <div key={b.label} className="flex items-center gap-2 p-2 rounded-md hover:bg-muted/40 transition-colors">
+                    <div key={b.label} className="flex items-center gap-2 p-2 rounded-md hover:bg-muted/40 transition-colors shrink-0">
                       <GripVertical className="size-3 text-muted-foreground/20 shrink-0" />
                       <b.icon className="size-3.5 text-muted-foreground/40" />
-                      <span className="text-[0.65rem] text-muted-foreground/60">{b.label}</span>
+                      <span className="text-[0.65rem] text-muted-foreground/60 whitespace-nowrap">{b.label}</span>
                     </div>
                   ))}
                 </div>
-                <div className="pt-1 border-t border-border/20">
+                <div className="pt-1 border-t border-border/20 hidden sm:block">
                   <div className="flex items-center justify-center gap-1 p-1.5 rounded-md hover:bg-muted/40 transition-colors cursor-default">
                     <Plus className="size-3 text-muted-foreground/40" />
                     <span className="text-[0.6rem] text-muted-foreground/40">New Block</span>
@@ -856,10 +860,54 @@ function Home() {
                 </div>
               </div>
               <div className="flex flex-col min-h-0">
-                <div className="flex items-center gap-2 px-4 border-b border-border/40 shrink-0 min-h-[36px]">
-                  <div className="flex gap-0.5">
+                <div className="flex items-center px-4 border-b border-border/40 shrink-0 min-h-[36px]">
+                  <div className="flex sm:hidden items-center gap-1">
+                    <Sheet open={mobileBlocksOpen} onOpenChange={setMobileBlocksOpen}>
+                      <SheetTrigger render={<button className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors" />}>
+                        <List className="size-4 text-muted-foreground/60" />
+                      </SheetTrigger>
+                      <SheetContent side="left" className="p-0 flex flex-col" showCloseButton={false}>
+                        <div className="p-3 space-y-3 flex-1 overflow-y-auto">
+                          <div className="h-7 rounded-md bg-muted/60 flex items-center px-2.5">
+                            <span className="text-[0.6rem] text-muted-foreground/50">Search blocks...</span>
+                          </div>
+                          <div className="space-y-1">
+                            {[
+                              { icon: BookOpen, label: "Cover" },
+                              { icon: FileText, label: "Section" },
+                              { icon: Code2, label: "Code" },
+                              { icon: ImageIcon, label: "Image" },
+                              { icon: Calculator, label: "Math" },
+                              { icon: Table, label: "Table" },
+                              { icon: BarChart3, label: "Chart" },
+                              { icon: Layers, label: "Appendix" },
+                            ].map((b) => (
+                              <div key={b.label} className="flex items-center gap-2 p-2 rounded-md hover:bg-muted/40 transition-colors">
+                                <GripVertical className="size-3 text-muted-foreground/20 shrink-0" />
+                                <b.icon className="size-3.5 text-muted-foreground/40" />
+                                <span className="text-[0.65rem] text-muted-foreground/60">{b.label}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </SheetContent>
+                    </Sheet>
+                  </div>
+                  <div className="flex flex-1 items-center justify-center gap-0.5">
                     <button onClick={() => setCenterTab("editor")} className={cn("text-xs px-2 py-1 rounded-t-md transition-colors", centerTab === "editor" ? "border-b-2 border-foreground/60 text-foreground/80 font-medium" : "text-muted-foreground/40 hover:text-muted-foreground/60")}>Editor</button>
                     <button onClick={() => setCenterTab("agent")} className={cn("text-xs px-2 py-1 rounded-t-md transition-colors", centerTab === "agent" ? "border-b-2 border-foreground/60 text-foreground/80 font-medium" : "text-muted-foreground/40 hover:text-muted-foreground/60")}>AI Agent</button>
+                  </div>
+                  <div className="flex sm:hidden items-center gap-1">
+                    <Sheet open={mobilePreviewOpen} onOpenChange={setMobilePreviewOpen}>
+                      <SheetTrigger render={<button className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors" />}>
+                        <FileText className="size-4 text-muted-foreground/60" />
+                      </SheetTrigger>
+                      <SheetContent side="right" className="p-0 flex flex-col" showCloseButton={false}>
+                        <div className="p-3 flex-1 flex items-center justify-center">
+                          <PdfPreview items={previewItems} />
+                        </div>
+                      </SheetContent>
+                    </Sheet>
                   </div>
                 </div>
                 {centerTab === "editor" ? (
@@ -915,7 +963,7 @@ function Home() {
                 </div>
                 )}
               </div>
-              <div className="w-40 border-l border-border/40 p-3 flex flex-col">
+              <div className="hidden sm:flex w-40 border-l border-border/40 p-3 flex-col">
                 <PdfPreview items={previewItems} />
               </div>
             </div>
