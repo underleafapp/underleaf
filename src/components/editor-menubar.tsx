@@ -457,18 +457,32 @@ export function EditorMenubar({
             <Book className="size-4" />
             Save as Template…
           </MenubarItem>
-          <MenubarItem onClick={onImportUnderleaf}>
-            <Upload className="size-4" />
-            Import .underleaf…
-          </MenubarItem>
-          <MenubarItem onClick={onImportPdf}>
-            <FileText className="size-4" />
-            Import PDF…
-          </MenubarItem>
-          <MenubarItem onClick={onImportDocx}>
-            <FileText className="size-4" />
-            Import Word…
-          </MenubarItem>
+          <MenubarSub>
+            <MenubarSubTrigger>
+              <Upload className="size-4" />
+              Import…
+            </MenubarSubTrigger>
+            <MenubarSubContent>
+              <MenubarItem onClick={onImportUnderleaf}>
+                <Upload className="size-4" />
+                Import .underleaf
+              </MenubarItem>
+              <MenubarSeparator />
+              <MenubarItem onClick={onImportPdf}>
+                <FileText className="size-4" />
+                Import PDF
+              </MenubarItem>
+              <MenubarSeparator />
+              <MenubarItem onClick={onImportDocx}>
+                <FileText className="size-4" />
+                Import Word
+              </MenubarItem>
+              <MenubarSeparator />
+              <MenubarItem disabled className="text-muted-foreground text-xs">
+                PDF import extracts plain text only
+              </MenubarItem>
+            </MenubarSubContent>
+          </MenubarSub>
           <MenubarSeparator />
           <MenubarItem onClick={onCompile}>
             <Play className="size-4" />
