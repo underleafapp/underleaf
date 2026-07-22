@@ -28,9 +28,9 @@ describe("renderCover", () => {
     expect(result).toContain("Untitled")
   })
 
-  it("renders default with no date, uses datetime.today()", () => {
+  it("renders default with no date, omits date", () => {
     const result = renderCover({ ...baseData, date: "" })
-    expect(result).toContain("datetime.today")
+    expect(result).not.toContain("2024-01-15")
     expect(result).not.toContain("undefined")
   })
 

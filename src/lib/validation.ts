@@ -297,11 +297,21 @@ export function validatePdfOptions(options: PdfOptions): Record<string, string> 
   return {}
 }
 
+const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "svg"])
+
+function isImageByExtension(file: File): boolean {
+  const ext = file.name.split(".").pop()?.toLowerCase()
+  return ext ? IMAGE_EXTENSIONS.has(ext) : false
+}
+
+export function isImageFile(file: File): boolean {
+  return file.type.startsWith("image/") || isImageByExtension(file)
+}
+
 export function validateImageFile(file: File): string | null {
   const maxSize = 10 * 1024 * 1024
   if (file.size > maxSize) return "Image must be smaller than 10MB"
-  const validTypes = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/svg+xml"]
-  if (!validTypes.includes(file.type)) return "Unsupported image type. Use JPEG, PNG, GIF, WebP, or SVG"
+  if (!isImageFile(file)) return "Unsupported image type. Use JPEG, PNG, GIF, WebP, or SVG"
   return null
 }
 

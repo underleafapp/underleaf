@@ -127,8 +127,9 @@ describe("renderTemplate - syntax highlighting", () => {
   })
 
   it("disables syntax highlighting", () => {
-    const result = renderTemplate("T", [], { syntaxHighlighting: false })
-    expect(result).toContain("set text(fill: black)")
+    const result = renderTemplate("T", [{ type: "code", data: { language: "python", code: "x = 1", caption: "" } }], { syntaxHighlighting: false })
+    expect(result).not.toContain("```python")
+    expect(result).toContain("```\nx = 1")
   })
 })
 

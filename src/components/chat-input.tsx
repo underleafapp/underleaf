@@ -16,6 +16,7 @@ import {
 import { useSpeechRecognition } from "@/lib/use-speech-recognition"
 import { cn } from "@/lib/utils"
 import { extractFileText } from "@/lib/ocr"
+import { isImageFile } from "@/lib/validation"
 
 const MAX_CHARS = 100000
 
@@ -169,7 +170,7 @@ export function ChatInput({
       const accepted = files.filter((f) => {
         const name = f.name.toLowerCase()
         return (
-          f.type.startsWith("image/") ||
+          isImageFile(f) ||
           name.endsWith(".pdf") ||
           name.endsWith(".docx")
         )
