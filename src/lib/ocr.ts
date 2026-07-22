@@ -1,4 +1,5 @@
 import Tesseract from "tesseract.js"
+import { isImageFile } from "@/lib/validation"
 
 async function getPdfjs() {
   const { pdfjs } = await import("react-pdf")
@@ -41,7 +42,7 @@ async function ocrPdfPage(page: unknown, scale = 2): Promise<string> {
 export async function extractFileText(file: File): Promise<string> {
   const name = file.name.toLowerCase()
 
-  if (file.type.startsWith("image/")) {
+  if (isImageFile(file)) {
     return ocrImage(file)
   }
 

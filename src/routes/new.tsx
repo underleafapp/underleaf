@@ -75,7 +75,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import {
   Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem,
 } from "@/components/ui/select"
-import { validateBlocks, validatePdfOptions, validateImageFile, validatePdfFile, validateDocxFile } from "@/lib/validation"
+import { validateBlocks, validatePdfOptions, validateImageFile, validatePdfFile, validateDocxFile, isImageFile } from "@/lib/validation"
 import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { CompileError, type TypstDiagnostic } from "@/lib/typst"
 import type { BlockCulprit } from "@/lib/compile-diagnostics"
@@ -375,7 +375,8 @@ function NewAssignment() {
   const handleDropOnBlocks = useCallback(async (e: React.DragEvent) => {
     e.preventDefault()
     setIsDraggingFile(false)
-    const underleafFiles = Array.from(e.dataTransfer.files).filter((f) => f.name.endsWith(".underleaf"))
+    const files = Array.from(e.dataTransfer.files)
+    const underleafFiles = files.filter((f) => f.name.endsWith(".underleaf"))
     if (underleafFiles.length > 0) {
       const file = underleafFiles[0]
       const result = await importFromUnderleafFile(file)
@@ -406,12 +407,12 @@ function NewAssignment() {
       })
       return
     }
-    const pdfFiles = Array.from(e.dataTransfer.files).filter((f) => f.type === "application/pdf" || f.name.endsWith(".pdf"))
+    const pdfFiles = files.filter((f) => f.type === "application/pdf" || f.name.endsWith(".pdf"))
     if (pdfFiles.length > 0) {
       await handleImportPdfRef.current?.(pdfFiles[0])
       return
     }
-    const docxFiles = Array.from(e.dataTransfer.files).filter((f) =>
+    const docxFiles = files.filter((f) =>
       f.name.endsWith(".docx")
     )
     if (docxFiles.length > 0) {
@@ -421,7 +422,7 @@ function NewAssignment() {
     const newBlocks: Block[] = []
     const errors: string[] = []
 
-    const codeFiles = Array.from(e.dataTransfer.files).filter((f) => isCodeFile(f))
+    const codeFiles = files.filter((f) => isCodeFile(f))
     for (const file of codeFiles) {
       if (file.size > 1024 * 1024) {
         errors.push(`${file.name}: File must be smaller than 1MB`)
@@ -439,7 +440,7 @@ function NewAssignment() {
       }
     }
 
-    const imageFiles = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith("image/"))
+    const imageFiles = files.filter((f) => isImageFile(f))
     for (const file of imageFiles) {
       const error = validateImageFile(file)
       if (error) {
@@ -456,9 +457,9 @@ function NewAssignment() {
       toast.error(errors[0] || "Drop code, image, PDF, Word, or .underleaf files only")
       return
     }
+    pushUndo()
     setBlocks((prev) => {
       if (!canAddBlocks(prev, newBlocks.length)) return prev
-      pushUndo()
       return [...prev, ...newBlocks]
     })
     setSelectedId(newBlocks[0].id)
@@ -1596,7 +1597,7 @@ function NewAssignment() {
                 <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
                   <Ellipsis className="size-4 text-muted-foreground" />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
+                <DropdownMenuContent align="end" className="w-56">
                   <DropdownMenuItem onClick={() => { setSelectionMode(true); setCheckedBlocks(new Set()) }}>
                     Select blocks
                   </DropdownMenuItem>
@@ -2459,7 +2460,7 @@ function NewAssignment() {
             )}
           </TabsContent>
           {pdfOptions.showAgentTab && (
-            <TabsContent value="agent" className="flex-1 flex flex-col min-h-0 outline-none">
+            <TabsContent value="agent" keepMounted className="flex-1 flex flex-col min-h-0 outline-none">
               <AgentChat
                 sessionId={agentSessionId}
                 onSessionIdChange={setAgentSessionId}

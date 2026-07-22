@@ -571,6 +571,31 @@ function validateNoEscapedNewlines(blocks: any[]) {
   }
 }
 
+const BLOCK_DATA_FIELDS: Record<string, Set<string>> = {
+  cover: new Set(["title", "author", "registrationNumber", "subject", "college", "date", "lines", "variant"]),
+  section: new Set(["heading", "content", "variant", "alignment", "level"]),
+  code: new Set(["language", "code", "caption", "variant"]),
+  image: new Set(["caption", "width", "alignment", "borderRadius", "file", "preview"]),
+  problem: new Set(["number", "question", "solution", "variant"]),
+  table: new Set(["caption", "headers", "rows", "showHeader", "variant"]),
+  toc: new Set(["title"]),
+  appendix: new Set(["title", "content"]),
+  hr: new Set(["variant"]),
+  pagebreak: new Set([]),
+  math: new Set(["equation", "isBlock", "caption"]),
+  barchart: new Set(["title", "labels", "datasets", "caption", "alignment", "colors", "barBorderRadius", "showValues"]),
+  callout: new Set(["content", "variant"]),
+  blockquote: new Set(["quote", "citation", "variant"]),
+  definition: new Set(["term", "definition", "variant"]),
+}
+
+function validateBlockDataFields(blockType: string, data: Record<string, unknown>): string[] {
+  const validFields = BLOCK_DATA_FIELDS[blockType]
+  if (!validFields) return []
+  const rogueFields = Object.keys(data).filter(k => !validFields.has(k))
+  return rogueFields
+}
+
 function executeTool(
   name: string,
   args: Record<string, unknown>,
@@ -584,18 +609,35 @@ function executeTool(
   switch (name) {
     case "setBlocks": {
       const rawBlocks = args.blocks as Array<Record<string, unknown>> | undefined
+      if (rawBlocks) {
+        const ids = rawBlocks.map(b => b.id as string).filter(Boolean)
+        const uniqueIds = new Set(ids)
+        if (uniqueIds.size !== ids.length) {
+          throw new Error(`Duplicate block IDs detected in setBlocks. Each block must have a unique ID.`)
+        }
+        for (const block of rawBlocks) {
+          const rogueFields = validateBlockDataFields(block.type as string, (block.data ?? {}) as Record<string, unknown>)
+          if (rogueFields.length > 0) {
+            throw new Error(`Block type '${block.type}' has invalid data fields: ${rogueFields.join(", ")}. Valid fields: ${[...(BLOCK_DATA_FIELDS[block.type as string] ?? [])].join(", ")}`)
+          }
+        }
+      }
       session.blocks = (rawBlocks ?? []).map((b) => {
         const rawData = b.data as Record<string, unknown> | undefined
         const data = rawData && Object.keys(rawData).length > 0
           ? { ...getDefaultData(b.type as string), ...rawData }
           : getDefaultData(b.type as string)
-        return { ...b, data, id: (b.id as string) || crypto.randomUUID() }
+        return { ...b, data, id: crypto.randomUUID() }
       })
       return { blocks: session.blocks }
     }
     case "addBlock": {
       const id = crypto.randomUUID()
       const rawData = args.data as Record<string, unknown> | undefined
+      const rogueFields = validateBlockDataFields(args.type as string, rawData ?? {})
+      if (rogueFields.length > 0) {
+        throw new Error(`Block type '${args.type}' has invalid data fields: ${rogueFields.join(", ")}. Valid fields: ${[...(BLOCK_DATA_FIELDS[args.type as string] ?? [])].join(", ")}`)
+      }
       const data = rawData && Object.keys(rawData).length > 0
         ? { ...getDefaultData(args.type as string), ...rawData }
         : getDefaultData(args.type as string)
@@ -609,16 +651,25 @@ function executeTool(
       const blockId = String(args.blockId).replace(/,+$/, "").trim()
       const index = session.blocks.findIndex((b) => (b as Record<string, unknown>).id === blockId)
       if (index === -1) {
-        throw new Error(`Block with id '${blockId}' not found! You must use the exact 'id' field from the Current Blocks state.`)
+        const availableIds = session.blocks.map((b) => `'${(b as Record<string, unknown>).id}'`).join(", ")
+        throw new Error(`Block with id '${blockId}' not found! Available IDs: ${availableIds}. You must use the exact 'id' field from the Current Blocks state.`)
       }
       const block = session.blocks[index] as Record<string, unknown>
+      const blockType = block.type as string
+      const rawData = args.data as Record<string, unknown> | undefined
+      if (rawData && Object.keys(rawData).length > 0) {
+        const rogueFields = validateBlockDataFields(blockType, rawData)
+        if (rogueFields.length > 0) {
+          throw new Error(`Block type '${blockType}' has invalid data fields: ${rogueFields.join(", ")}. Valid fields: ${[...(BLOCK_DATA_FIELDS[blockType] ?? [])].join(", ")}`)
+        }
+      }
       session.blocks[index] = {
         ...block,
         ...(args.name !== undefined ? { name: args.name as string } : {}),
         ...(args.disabled !== undefined ? { disabled: args.disabled as boolean } : {}),
         data: {
           ...(block.data as Record<string, unknown>),
-          ...(args.data as Record<string, unknown>),
+          ...rawData,
         },
       }
       return { blocks: session.blocks }
@@ -627,7 +678,8 @@ function executeTool(
       const blockId = String(args.blockId).replace(/,+$/, "").trim()
       const index = session.blocks.findIndex((b) => (b as Record<string, unknown>).id === blockId)
       if (index === -1) {
-        throw new Error(`Block with id '${blockId}' not found!`)
+        const availableIds = session.blocks.map((b) => `'${(b as Record<string, unknown>).id}'`).join(", ")
+        throw new Error(`Block with id '${blockId}' not found! Available IDs: ${availableIds}.`)
       }
       session.blocks = session.blocks.filter(
         (b) => (b as Record<string, unknown>).id !== blockId,
@@ -637,14 +689,24 @@ function executeTool(
     case "reorderBlocks": {
       const ids = args.blockIds as string[] | undefined
       if (!ids) return { blocks: session.blocks }
+      const allIds = new Set(session.blocks.map((b) => (b as Record<string, unknown>).id as string))
+      const providedIds = new Set(ids)
+      for (const id of allIds) {
+        if (!providedIds.has(id)) {
+          throw new Error(`Block with id '${id}' is missing from reorderBlocks. You must provide ALL block IDs.`)
+        }
+      }
+      if (ids.length !== allIds.size) {
+        throw new Error(`reorderBlocks received ${ids.length} IDs but there are ${allIds.size} blocks. You must provide exactly ALL block IDs.`)
+      }
       const orderMap: Record<string, number> = {}
       ids.forEach((id, i) => {
         orderMap[id] = i
       })
       session.blocks = [...session.blocks].sort((a, b) => {
         return (
-          (orderMap[(a as Record<string, unknown>).id as string] ?? 0) -
-          (orderMap[(b as Record<string, unknown>).id as string] ?? 0)
+          orderMap[(a as Record<string, unknown>).id as string] -
+          orderMap[(b as Record<string, unknown>).id as string]
         )
       })
       return { blocks: session.blocks }
@@ -929,8 +991,9 @@ function createTools(
       inputSchema: jsonSchema(setBlocksJsonSchema),
       execute: async (rawArgs) => {
         try {
-          const { blocks } = setBlocksSchema.parse(rawArgs)
-          const result = executeTool("setBlocks", { blocks }, session)
+          const parsed = setBlocksSchema.parse(rawArgs)
+          // Use raw (un-Zod-defaulted) blocks for field validation
+          const result = executeTool("setBlocks", { blocks: rawArgs.blocks ?? [] }, session)
           await send({ type: "tool_call", name: "setBlocks", args: rawArgs })
           await send({ type: "state_update", ...result })
           return result
@@ -945,8 +1008,10 @@ function createTools(
       inputSchema: jsonSchema(addBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
-          const { type, data } = addBlockSchema.parse(rawArgs)
-          const result = executeTool("addBlock", { type, data, disabled: rawArgs.disabled }, session)
+          const parsed = addBlockSchema.parse(rawArgs)
+          // Use raw (un-Zod-defaulted) data for field validation,
+          // otherwise BlockDataSchema fills defaults for ALL block types
+          const result = executeTool("addBlock", { type: parsed.type, data: rawArgs.data ?? {}, disabled: rawArgs.disabled }, session)
           await send({
             type: "tool_call",
             name: "addBlock",
@@ -965,8 +1030,9 @@ function createTools(
       inputSchema: jsonSchema(updateBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
-          const { blockId, data } = updateBlockSchema.parse(rawArgs)
-          const result = executeTool("updateBlock", { blockId, data, disabled: rawArgs.disabled }, session)
+          const parsed = updateBlockSchema.parse(rawArgs)
+          // Use raw (un-Zod-defaulted) data for field validation
+          const result = executeTool("updateBlock", { blockId: parsed.blockId, data: rawArgs.data ?? {}, disabled: rawArgs.disabled }, session)
           await send({
             type: "tool_call",
             name: "updateBlock",
@@ -1259,6 +1325,10 @@ Important Context:
               const toolName = (chunk as any).toolName || "unknown tool"
               const errMsg = (chunk as any).error?.message || "empty arguments"
               logger.error("Agent tool error", { toolName, error: errMsg })
+              try {
+                await send({ type: "tool_error", toolName, error: errMsg })
+                await send({ type: "text", content: `⚠️ I made a mistake while calling "${toolName}": ${errMsg}. Let me fix that.` })
+              } catch {}
             }
             if (chunk.type === "error") {
               // The AI SDK surfaces API errors (e.g. 429) as error chunks rather than throwing.
