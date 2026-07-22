@@ -54,7 +54,7 @@ describe("renderTemplate", () => {
   })
 
   it("renders a code block", () => {
-    const result = renderTemplate("T", [{ type: "code", data: { language: "ts", code: "let x = 1", caption: "" } }])
+    const result = renderTemplate("T", [{ type: "code", data: { language: "ts", code: "let x = 1" } }])
     expect(result).toContain("```ts")
     expect(result).toContain("let x = 1")
   })
@@ -127,7 +127,7 @@ describe("renderTemplate - syntax highlighting", () => {
   })
 
   it("disables syntax highlighting", () => {
-    const result = renderTemplate("T", [{ type: "code", data: { language: "python", code: "x = 1", caption: "" } }], { syntaxHighlighting: false })
+    const result = renderTemplate("T", [{ type: "code", data: { language: "python", code: "x = 1" } }], { syntaxHighlighting: false })
     expect(result).not.toContain("```python")
     expect(result).toContain("```\nx = 1")
   })

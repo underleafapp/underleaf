@@ -89,7 +89,7 @@ export function SaveTemplateDialog({ open, onOpenChange, blocks, pdfOptions, doc
       const pdfOptionKeys: (keyof PdfOptions)[] = [
         "margin", "paperSize", "pageNumbers", "pageNumberStart", "pageNumberOffset",
         "header", "footer", "syntaxHighlighting", "figureLabels", "figureLabelPrefix",
-        "tableLabels", "tableLabelPrefix", "codeLabels", "codeLabelPrefix",
+        "tableLabels", "tableLabelPrefix",
         "mathLabels", "mathLabelPrefix", "accentColor",
       ]
       for (const key of pdfOptionKeys) {

@@ -79,11 +79,11 @@ describe("SectionBlockSchema", () => {
 
 describe("CodeBlockSchema", () => {
   it("accepts valid code block", () => {
-    expect(CodeBlockSchema.parse({ language: "ts", code: "const x = 1", caption: "C" })).toBeDefined()
+    expect(CodeBlockSchema.parse({ language: "ts", code: "const x = 1" })).toBeDefined()
   })
 
   it("accepts optional variant", () => {
-    expect(CodeBlockSchema.parse({ language: "ts", code: "", caption: "", variant: "terminal" }).variant).toBe("terminal")
+    expect(CodeBlockSchema.parse({ language: "ts", code: "", variant: "terminal" }).variant).toBe("terminal")
   })
 })
 
@@ -220,7 +220,7 @@ describe("PdfOptionsSchema", () => {
   it("rejects empty prefix strings", () => {
     expect(() => PdfOptionsSchema.parse({ figureLabelPrefix: "" })).toThrow()
     expect(() => PdfOptionsSchema.parse({ tableLabelPrefix: "" })).toThrow()
-    expect(() => PdfOptionsSchema.parse({ codeLabelPrefix: "" })).toThrow()
+
     expect(() => PdfOptionsSchema.parse({ mathLabelPrefix: "" })).toThrow()
   })
 })

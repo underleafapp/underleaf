@@ -165,11 +165,13 @@ Rules:
     A. Image omission error: Call setBlocks again INCLUDING all missing images. Enumerate every block before calling.
     B. Compilation error: The error message identifies the culprit block. Fix the specific issue: check Typst math syntax (frac/sum/alpha not LaTeX), unescaped special chars (#$%&), empty math blocks, text in math blocks, or bar chart/table data issues.
 
-28. Restructuring: Use setBlocks or addBlock to create section/problem blocks. reorderBlocks alone won't create them.
+28. Restructuring: Use setBlocks or addBlock/insertBlock to create section/problem blocks. reorderBlocks alone won't create them — it only reorders existing blocks, it does NOT add new blocks.
 29. Question-based structure: Interleave sections, code, and image blocks per question sequentially. Never group all problems then all figures.
-30. Prefer incremental edits (updateBlock/addBlock/removeBlock) over setBlocks for existing documents. Use setBlocks only for brand new docs or template init.
+30. Prefer incremental edits (updateBlock/addBlock/insertBlock/removeBlock) over setBlocks for existing documents. Use setBlocks only for brand new docs or template init.
 31. Before setBlocks: enumerate all existing blocks, verify no image blocks are dropped, then construct the new array.
 32. TASK CHECKLIST: Include a [ ] checklist in every response. Tick items as done. All items must be ticked before complete().
+33. INSERTING INTO EXISTING CONTENT: When the user asks to "organize by questions", "add section headings", or "add a heading before each part", you MUST use insertBlock (NOT addBlock, NOT reorderBlocks) to place each new section block at the correct position. Use insertBlock with targetBlockId set to the first block of that question/group and position: "before". You MUST call insertBlock once for EVERY section heading needed — do not stop after the first one. Plan ALL insertions upfront, then execute each one in sequence.
+34. MULTI-BLOCK OPERATIONS: When a task requires creating N new blocks (e.g. one heading per question), you MUST make N tool calls. Count them in your plan (e.g. "I will call insertBlock 4 times, once per question") and tick each one off. Never assume one call is enough for multi-block tasks.`
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
@@ -250,10 +252,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       : env.GEMINI_API_KEY
         ? [env.GEMINI_API_KEY]
         : []
-    logger.info("Agent request", {
-      geminiKeyCount: geminiApiKeys.length,
-      groqKeyLength: env.GROQ_API_KEY?.length,
-    })
     const body = (await request.json()) as {
       sessionId?: string
       message: string
@@ -264,6 +262,18 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       groqApiKey?: string
       geminiApiKey?: string
     }
+    logger.info("[REQUEST]", {
+      geminiKeyCount: geminiApiKeys.length,
+      groqKey: env.GROQ_API_KEY ? "set" : "unset",
+      userPlan,
+      userId,
+      hasBlocks: !!body.blocks?.length,
+      blockCount: body.blocks?.length ?? 0,
+      bodyTitle: body.title,
+      sessionId: body.sessionId,
+      blockDefaults: body.blockDefaults ? Object.keys(body.blockDefaults).join(", ") : undefined,
+      messagePreview: body.message?.slice(0, 200),
+    })
 
     if (!body.message?.trim()) {
       return new Response(JSON.stringify({ error: "message is required" }), {
@@ -302,7 +312,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     let session: Session
     if (body.sessionId) {
-      const stored = await env.AGENT_SESSIONS.get(`${userId}::${body.sessionId}`, "json")
+      const stored = await env.AGENT_SESSIONS.get(userId + "::" + body.sessionId, "json")
       if (!stored) {
         return new Response(JSON.stringify({ error: "Session not found" }), {
           status: 404,
@@ -310,6 +320,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         })
       }
       session = stored as Session
+      logger.info("[SESSION RESTORED]", {
+        sessionId: body.sessionId,
+        existingBlocks: (session.blocks ?? []).length,
+        existingMessages: session.messages.length,
+        existingTitle: session.title,
+        status: session.status,
+      })
       // Sync client-side state into the session so any manual editor edits made
       // between agent turns are visible to the agent (not overwritten by stale KV data).
       if (body.blocks !== undefined) session.blocks = body.blocks
@@ -338,7 +355,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       session.messages.splice(0, removed)
       session.messages.push({
         role: "user",
-        content: `SYSTEM: The oldest ${removed} messages in this conversation were trimmed to stay within the ${MAX_MESSAGES}-message limit. Earlier context may be lost.`
+        content: "SYSTEM: The oldest " + removed + " messages in this conversation were trimmed to stay within the " + MAX_MESSAGES + "-message limit. Earlier context may be lost."
       })
     }
 
@@ -359,7 +376,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const encoder = new TextEncoder()
 
     const send = (data: unknown) =>
-      writer.write(encoder.encode(`data: ${JSON.stringify(data)}\n\n`))
+      writer.write(encoder.encode("data: " + JSON.stringify(data) + "\n\n"))
 
     const userKeys = { groqApiKey: body.groqApiKey, geminiApiKey: body.geminiApiKey }
 
@@ -408,16 +425,23 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 function isRateLimitError(err: any): boolean {
   if (!err) return false
   if (err.status === 429 || err.statusCode === 429) return true
+  // Groq sends 413 for TPM rate limits (request too large / token budget exceeded)
+  if (err.status === 413 || err.statusCode === 413) {
+    if (typeof err.responseBody === "string" && err.responseBody.includes("rate_limit_exceeded")) return true
+    if (typeof err.message === "string" && err.message.toLowerCase().includes("request too large")) return true
+  }
   // Check nested cause (AI SDK wraps provider errors)
   if (err.cause && isRateLimitError(err.cause)) return true
   // Check AI SDK error data (e.g. APICallError stores parsed body in .data)
   if (err.data?.error?.code === 429 || err.data?.error?.status === "RESOURCE_EXHAUSTED") return true
+  if (err.data?.error?.code === "rate_limit_exceeded") return true
   // Check responseBody string for quota errors
-  if (typeof err.responseBody === "string" && (err.responseBody.includes("RESOURCE_EXHAUSTED") || err.responseBody.includes("quota"))) return true
+  if (typeof err.responseBody === "string" && (err.responseBody.includes("RESOURCE_EXHAUSTED") || err.responseBody.includes("quota") || err.responseBody.includes("rate_limit_exceeded"))) return true
   if (typeof err.message === "string") {
     const lower = err.message.toLowerCase()
     return lower.includes("rate limit") || lower.includes("rate_limit") || lower.includes("ratelimit") || lower.includes("429") ||
-           lower.includes("resource_exhausted") || lower.includes("quota exceeded") || lower.includes("quota_exceeded")
+           lower.includes("resource_exhausted") || lower.includes("quota exceeded") || lower.includes("quota_exceeded") ||
+           lower.includes("request too large")
   }
   return false
 }
@@ -445,9 +469,9 @@ function extractRetryAfter(err: any): number | null {
 }
 
 /**
- * Gemini 3 models require a `thoughtSignature` on replayed tool calls / functionCall parts.
+ * Gemini 3 models require a 'thoughtSignature' on replayed tool calls / functionCall parts.
  * When messages are replayed (from KV storage or created by non-Google providers like Groq),
- * tool calls lack this property. Pre-populating `skip_thought_signature_validator` avoids AI SDK console warnings.
+ * tool calls lack this property. Pre-populating 'skip_thought_signature_validator' avoids AI SDK console warnings.
  */
 function ensureGeminiThoughtSignatures(messages: any[]): any[] {
   return messages.map((msg) => {
@@ -563,8 +587,8 @@ function compactMessagesForLLM(messages: any[]): any[] {
   }
 
   const summaryText = userPrompts.length > 0
-    ? `SYSTEM CONTEXT COMPACTION: ${middleMessages.length} past messages compacted to conserve token budget. Previous user requests executed: [${userPrompts.join("; ")}]. The complete up-to-date document state is provided in the system prompt.`
-    : `SYSTEM CONTEXT COMPACTION: ${middleMessages.length} past messages compacted to conserve token budget. The complete up-to-date document state is provided in the system prompt.`
+    ? "SYSTEM CONTEXT COMPACTION: " + middleMessages.length + " past messages compacted to conserve token budget. Previous user requests executed: [" + userPrompts.join("; ") + "]. The complete up-to-date document state is provided in the system prompt."
+    : "SYSTEM CONTEXT COMPACTION: " + middleMessages.length + " past messages compacted to conserve token budget. The complete up-to-date document state is provided in the system prompt."
 
   const compactedSummary = {
     role: "user",
@@ -574,7 +598,8 @@ function compactMessagesForLLM(messages: any[]): any[] {
   return [firstMsg, compactedSummary, ...recentMessages]
 }
 
-// Fallback model chain for free users on 503 UNAVAILABLE — tried in order
+// Fallback model chains for free users — tried in order before giving up
+const FREE_GROQ_MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
 const FREE_GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
 
 function getModel(
@@ -584,6 +609,7 @@ function getModel(
   userPlan: string = "anonymous",
   geminiApiKeyOverride?: string,
   geminiModelOverride?: string,
+  groqModelOverride?: string,
 ) {
   const groqKey = userKeys?.groqApiKey || env.GROQ_API_KEY
   const geminiKey = geminiApiKeyOverride || userKeys?.geminiApiKey || env.GEMINI_API_KEY
@@ -594,7 +620,10 @@ function getModel(
       baseURL: "https://api.groq.com/openai/v1",
       apiKey: groqKey,
     })
-    return groq.chat(isPremium ? "llama-3.3-70b-versatile" : "llama-3.1-8b-instant")
+    const model = isPremium
+      ? "llama-3.3-70b-versatile"
+      : groqModelOverride ?? FREE_GROQ_MODELS[0]
+    return groq.chat(model)
   }
   const google = createGoogleGenerativeAI({ apiKey: geminiKey })
   const geminiModel = geminiModelOverride ?? (isPremium ? "gemini-3.5-flash-lite" : FREE_GEMINI_MODELS[0])
@@ -646,7 +675,7 @@ function validateNoEscapedNewlines(blocks: any[]) {
     if (block.type === "code" && typeof block.data.code === "string") {
       const code = block.data.code
       if (!code.includes('\n') && code.includes('\\n') && code.length > 50) {
-        throw new Error(`SYSTEM ERROR: The code block contains literal '\\n' text sequences instead of actual line breaks. You MUST write code as a real multiline string with actual newlines, not '\\n' escape sequences. Fix the code block by replacing all '\\n' with actual newlines.`)
+        throw new Error("SYSTEM ERROR: The code block contains literal '\\n' text sequences instead of actual line breaks. You MUST write code as a real multiline string with actual newlines, not '\\n' escape sequences. Fix the code block by replacing all '\\n' with actual newlines.")
       }
     }
   }
@@ -818,9 +847,10 @@ function sanitizeBlockDataFields(blockType: string, data: Record<string, unknown
 
 function executeTool(
   name: string,
-  args: Record<string, unknown>,
+  rawArgs: Record<string, unknown> | null | undefined,
   session: Session,
 ): Record<string, unknown> {
+  const args = rawArgs || {}
 
   // Validate any incoming block data to catch remaining LLM JSON newline encoding errors
   if (name === "addBlock") validateNoEscapedNewlines([args])
@@ -864,13 +894,14 @@ function executeTool(
           }
         }
 
-        const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user")?.content
+        const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM:")))?.content
         const userText = typeof lastUserMsg === "string" ? lastUserMsg.toLowerCase() : ""
         const isExplicitRemove = userText.includes("remove image") || userText.includes("delete image")
 
         if (unassignedImages.length > 0 && !isExplicitRemove) {
-          const missingInfo = unassignedImages.map((img: any) => img.name ? `'${img.name}' (id: ${img.id})` : `id: ${img.id}`).join(", ")
-          throw new Error(`SYSTEM ERROR: You omitted existing image block(s) [${missingInfo}] in setBlocks. Existing image blocks are user-uploaded and MUST be preserved. Fix options: (1) Call setBlocks again including ALL these missing image blocks, or (2) Keep your current setBlocks call and use addBlock for each omitted image block: ${unassignedImages.map((img: any) => `addBlock(type: "image", data: {caption: ${JSON.stringify(img.data?.caption || "")}}) with name: ${JSON.stringify(img.name || `image-${img.id}`)}`).join(" | ")}`)
+          const missingInfo = unassignedImages.map((img: any) => img.name ? ("'" + img.name + "' (id: " + img.id + ")") : ("id: " + img.id)).join(", ")
+          const imgFixes = unassignedImages.map((img: any) => 'addBlock(type: "image", data: {caption: ' + JSON.stringify(img.data?.caption || "") + '}) with name: ' + JSON.stringify(img.name || ("image-" + img.id))).join(" | ")
+          throw new Error("SYSTEM ERROR: You omitted existing image block(s) [" + missingInfo + "] in setBlocks. Existing image blocks are user-uploaded and MUST be preserved. Fix options: (1) Call setBlocks again including ALL these missing image blocks, or (2) Keep your current setBlocks call and use addBlock for each omitted image block: " + imgFixes)
         }
       }
 
@@ -878,7 +909,7 @@ function executeTool(
         const ids = processedBlocks.map(b => b.id as string).filter(Boolean)
         const uniqueIds = new Set(ids)
         if (uniqueIds.size !== ids.length) {
-          throw new Error(`Duplicate block IDs detected in setBlocks. Each block must have a unique ID.`)
+          throw new Error("Duplicate block IDs detected in setBlocks. Each block must have a unique ID.")
         }
       }
 
@@ -933,8 +964,8 @@ function executeTool(
       const blockId = String(args.blockId).replace(/,+$/, "").trim()
       const index = session.blocks.findIndex((b) => (b as Record<string, unknown>).id === blockId)
       if (index === -1) {
-        const availableIds = session.blocks.map((b) => `'${(b as Record<string, unknown>).id}'`).join(", ")
-        throw new Error(`Block with id '${blockId}' not found! Available IDs: ${availableIds}.`)
+        const availableIds = session.blocks.map((b) => "'" + (b as Record<string, unknown>).id + "'").join(", ")
+        throw new Error("Block with id '" + blockId + "' not found! Available IDs: " + availableIds + ".")
       }
       const block = session.blocks[index] as Record<string, unknown>
       const data = { ...((block.data as Record<string, unknown>) || {}) }
@@ -958,7 +989,7 @@ function executeTool(
         const existingField = textFieldCandidates.find(f => typeof data[f] === "string")
         const currentVal = existingField ? String(data[existingField]) : ""
         const previewVal = currentVal.length > 120 ? currentVal.slice(0, 120) + "..." : currentVal
-        throw new Error(`patchBlockContent failed: targetText '${targetText}' was not found in block '${blockId}'. Current content of field '${existingField || "content"}' is: "${previewVal}"`)
+        throw new Error("patchBlockContent failed: targetText '" + targetText + "' was not found in block '" + blockId + "'. Current content of field '" + (existingField || "content") + "' is: \"" + previewVal + "\"")
       }
 
       data[targetField] = (data[targetField] as string).replace(targetText, replacementText)
@@ -969,8 +1000,8 @@ function executeTool(
       const blockId = String(args.blockId).replace(/,+$/, "").trim()
       const index = session.blocks.findIndex((b) => (b as Record<string, unknown>).id === blockId)
       if (index === -1) {
-        const availableIds = session.blocks.map((b) => `'${(b as Record<string, unknown>).id}'`).join(", ")
-        throw new Error(`Block with id '${blockId}' not found! Available IDs: ${availableIds}. You must use the exact 'id' field from the Current Blocks state. If you are trying to add a new block, use 'addBlock' instead.`)
+        const availableIds = session.blocks.map((b) => "'" + (b as Record<string, unknown>).id + "'").join(", ")
+        throw new Error("Block with id '" + blockId + "' not found! Available IDs: " + availableIds + ". You must use the exact 'id' field from the Current Blocks state. If you are trying to add a new block, use 'addBlock' instead.")
       }
       const block = session.blocks[index] as Record<string, unknown>
       const blockType = block.type as string
@@ -990,8 +1021,8 @@ function executeTool(
       const blockId = String(args.blockId).replace(/,+$/, "").trim()
       const index = session.blocks.findIndex((b) => (b as Record<string, unknown>).id === blockId)
       if (index === -1) {
-        const availableIds = session.blocks.map((b) => `'${(b as Record<string, unknown>).id}'`).join(", ")
-        throw new Error(`Block with id '${blockId}' not found! Available IDs: ${availableIds}.`)
+        const availableIds = session.blocks.map((b) => "'" + (b as Record<string, unknown>).id + "'").join(", ")
+        throw new Error("Block with id '" + blockId + "' not found! Available IDs: " + availableIds + ".")
       }
       session.blocks = session.blocks.filter(
         (b) => (b as Record<string, unknown>).id !== blockId,
@@ -1005,11 +1036,11 @@ function executeTool(
       const providedIds = new Set(ids)
       for (const id of allIds) {
         if (!providedIds.has(id)) {
-          throw new Error(`Block with id '${id}' is missing from reorderBlocks. You must provide ALL block IDs.`)
+          throw new Error("Block with id '" + id + "' is missing from reorderBlocks. You must provide ALL block IDs.")
         }
       }
       if (ids.length !== allIds.size) {
-        throw new Error(`reorderBlocks received ${ids.length} IDs but there are ${allIds.size} blocks. You must provide exactly ALL block IDs.`)
+        throw new Error("reorderBlocks received " + ids.length + " IDs but there are " + allIds.size + " blocks. You must provide exactly ALL block IDs.")
       }
       const orderMap: Record<string, number> = {}
       ids.forEach((id, i) => {
@@ -1078,8 +1109,8 @@ function executeTool(
       const id = String(args.id ?? "")
       const block = session.blocks.find((b) => (b as Record<string, unknown>).id === id)
       if (!block) {
-        const availableIds = session.blocks.map((b) => `'${(b as Record<string, unknown>).id}'`).join(", ")
-        throw new Error(`Block with id '${id}' not found. Available IDs: ${availableIds}.`)
+        const availableIds = session.blocks.map((b) => "'" + (b as Record<string, unknown>).id + "'").join(", ")
+        throw new Error("Block with id '" + id + "' not found. Available IDs: " + availableIds + ".")
       }
       const bAny = block as any
       const { data, ...rest } = bAny
@@ -1088,7 +1119,7 @@ function executeTool(
       return { block: { ...rest, data: restData } }
     }
     default:
-      throw new Error(`Unknown tool: ${name}`)
+      throw new Error("Unknown tool: " + name)
   }
 }
 
@@ -1357,6 +1388,12 @@ const completeJsonSchema = {
   required: ["changesMade", "validation", "message"],
 } as const
 
+function summarizeBlocks(blocks: any[]): string {
+  return blocks.map((b: any) => `${b.type}${b.name ? `("${b.name}")` : ""}${b.disabled ? "[disabled]" : ""}`).join(" → ")
+}
+
+const safe = (v: any, max = 500) => { const s = JSON.stringify(v); return s ? s.slice(0, max) : String(s) }
+
 function createTools(
   session: Session,
   send: (data: unknown) => Promise<void>,
@@ -1365,6 +1402,14 @@ function createTools(
   initialBlocks: string,
 ) {
   let docEditedInTurn = false
+
+  const logTool = (name: string, args: any, result?: any) => {
+    logger.info(`[TOOL] ${name}`, {
+      args: safe(args, 500),
+      blockCount: session.blocks?.length,
+      blockOrder: summarizeBlocks(session.blocks ?? []),
+    })
+  }
 
   return {
     setBlocks: tool({
@@ -1379,6 +1424,7 @@ function createTools(
           const result = executeTool("setBlocks", { blocks: rawArgs.blocks ?? [] }, session)
           await send({ type: "tool_call", name: "setBlocks", args: rawArgs })
           await send({ type: "state_update", ...result })
+          logTool("setBlocks", rawArgs, result)
           return result
         } catch (e: any) {
           logger.error("setBlocks tool error", { error: e.message || String(e), rawArgs: JSON.stringify(rawArgs) })
@@ -1387,7 +1433,7 @@ function createTools(
       },
     }),
     addBlock: tool({
-      description: "Append a new block at the end.",
+      description: "Append a new block at the END of the document. Use this only when the new block belongs at the end. To insert a block at a specific position (e.g. before an existing block), use insertBlock instead.",
       inputSchema: jsonSchema(addBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
@@ -1402,6 +1448,7 @@ function createTools(
             args: rawArgs,
           })
           await send({ type: "state_update", ...result })
+          logTool("addBlock", rawArgs, result)
           return result
         } catch (e: any) {
           logger.error("addBlock tool error", { error: e.message || String(e), rawArgs: JSON.stringify(rawArgs) })
@@ -1410,7 +1457,7 @@ function createTools(
       },
     }),
     insertBlock: tool({
-      description: "Insert a new block at a specific position relative to an existing block (before or after targetBlockId). Use this to place new sections or figures exactly where they belong in the flow.",
+      description: "Insert a new block at a specific position relative to an existing block (before or after targetBlockId). PREFER this over addBlock when adding headings/sections to organize existing content — addBlock only appends to the end, insertBlock places the block exactly where it belongs. For 'organize by questions' tasks: call insertBlock once per question heading, using position: 'before' with the targetBlockId of the first block in that question's group.",
       inputSchema: jsonSchema(insertBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
@@ -1418,6 +1465,7 @@ function createTools(
           const result = executeTool("insertBlock", rawArgs, session)
           await send({ type: "tool_call", name: "insertBlock", args: rawArgs })
           await send({ type: "state_update", ...result })
+          logTool("insertBlock", rawArgs, result)
           return result
         } catch (e: any) {
           logger.error("insertBlock tool error", { error: e.message || String(e), rawArgs: JSON.stringify(rawArgs) })
@@ -1440,6 +1488,7 @@ function createTools(
             args: rawArgs,
           })
           await send({ type: "state_update", ...result })
+          logTool("updateBlock", rawArgs, result)
           return result
         } catch (e: any) {
           logger.error("updateBlock tool error", { error: e.message || String(e), rawArgs: JSON.stringify(rawArgs) })
@@ -1478,6 +1527,7 @@ function createTools(
             args: rawArgs,
           })
           await send({ type: "state_update", ...result })
+          logTool("removeBlock", rawArgs, result)
           return result
         } catch (e: any) {
           logger.error("removeBlock tool error", { error: e.message || String(e), rawArgs: JSON.stringify(rawArgs) })
@@ -1499,6 +1549,7 @@ function createTools(
           args: rawArgs,
         })
         await send({ type: "state_update", ...result })
+        logTool("reorderBlocks", rawArgs, result)
         return result
       },
     }),
@@ -1510,6 +1561,7 @@ function createTools(
         const result = executeTool("setTitle", { title }, session)
         await send({ type: "tool_call", name: "setTitle", args: rawArgs })
         await send({ type: "state_update", ...result })
+        logTool("setTitle", rawArgs, result)
         return result
       },
     }),
@@ -1525,6 +1577,7 @@ function createTools(
           args: rawArgs,
         })
         await send({ type: "state_update", ...result })
+        logTool("setPdfOption", rawArgs, result)
         return result
       },
     }),
@@ -1535,7 +1588,7 @@ function createTools(
       execute: async (rawArgs) => {
         const templateId = rawArgs?.templateId
         if (!templateId || !TEMPLATES[templateId]) {
-          throw new Error(`Missing or invalid templateId${templateId ? `: '${templateId}'` : ''}. Available: ${Object.keys(TEMPLATES).join(", ")}. Call askUser to ask the user what type of document they want.`)
+          throw new Error("Missing or invalid templateId" + (templateId ? ": '" + templateId + "'" : "") + ". Available: " + Object.keys(TEMPLATES).join(", ") + ". Call askUser to ask the user what type of document they want.")
         }
         const template = TEMPLATES[templateId]
         await send({ type: "tool_call", name: "selectTemplate", args: rawArgs })
@@ -1576,6 +1629,7 @@ function createTools(
       inputSchema: jsonSchema(readBlocksJsonSchema),
       execute: async (rawArgs) => {
         const result = executeTool("readBlocks", rawArgs, session)
+        logger.info("[TOOL] readBlocks", { args: safe(rawArgs, 300), matchCount: (result as any)?.blocks?.length ?? (result as any)?.length ?? 0 })
         return result
       },
     }),
@@ -1584,6 +1638,7 @@ function createTools(
       inputSchema: jsonSchema(readBlockJsonSchema),
       execute: async (rawArgs) => {
         const result = executeTool("readBlock", rawArgs, session)
+        logger.info("[TOOL] readBlock", { args: safe(rawArgs, 200), found: !!(result as any)?.data || !!(result as any)?.id })
         return result
       },
     }),
@@ -1612,7 +1667,7 @@ function createTools(
       inputSchema: jsonSchema(completeJsonSchema),
       execute: async (rawArgs) => {
         if (!docEditedInTurn && session.blocks.length > 0) {
-          const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user")?.content
+          const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM:")))?.content
           const userText = typeof lastUserMsg === "string" ? lastUserMsg.trim() : ""
           const isGreetingOrQuery = (text: string): boolean => {
             const t = text.trim().toLowerCase()
@@ -1631,7 +1686,7 @@ function createTools(
             return false
           }
           if (userText && !isGreetingOrQuery(userText)) {
-            throw new Error(`SYSTEM ERROR: You called 'complete' without executing any document editing tools (setBlocks, addBlock, updateBlock, reorderBlocks) in this turn. The user requested: "${userText}". First use readBlock/readBlocks to inspect the current document, then call the necessary editing tool(s) to fulfill the request.`)
+            throw new Error("SYSTEM ERROR: You called 'complete' without executing any document editing tools (setBlocks, addBlock, updateBlock, reorderBlocks) in this turn. The user requested: \"" + userText + "\". First use readBlock/readBlocks to inspect the current document, then call the necessary editing tool(s) to fulfill the request.")
           }
         }
         // Validate no image blocks were silently dropped
@@ -1640,17 +1695,22 @@ function createTools(
         const missingImages = initialImages.filter((img) => !currentImageIds.has(img.id))
         if (missingImages.length > 0) {
           // Also check the last user message for explicit remove intent
-          const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user")?.content
+          const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM:")))?.content
           const userText = typeof lastUserMsg === "string" ? lastUserMsg.toLowerCase() : ""
           const isExplicitRemove = userText.includes("remove image") || userText.includes("delete image")
           if (!isExplicitRemove) {
-            const missingInfo = missingImages.map((img) => img.name ? `'${img.name}' (id: ${img.id})` : `id: ${img.id}`).join(", ")
-            throw new Error(`SYSTEM ERROR: You are completing the document but existing image block(s) [${missingInfo}] are no longer in the document. Image blocks are user-uploaded and MUST be preserved unless the user explicitly asked to remove them. Use addBlock to add them back, or use askUser to confirm their removal.`)
+            const missingInfo = missingImages.map((img) => img.name ? ("'" + img.name + "' (id: " + img.id + ")") : ("id: " + img.id)).join(", ")
+            throw new Error("SYSTEM ERROR: You are completing the document but existing image block(s) [" + missingInfo + "] are no longer in the document. Image blocks are user-uploaded and MUST be preserved unless the user explicitly asked to remove them. Use addBlock to add them back, or use askUser to confirm their removal.")
           }
         }
 
         const message = rawArgs?.message ?? "Document completed!"
-        logger.info("Agent self-validation", { validation: rawArgs?.validation })
+        logger.info("[COMPLETE]", {
+          validation: rawArgs?.validation,
+          blockCount: (session.blocks ?? []).length,
+          blockOrder: summarizeBlocks(session.blocks ?? []),
+          title: session.title,
+        })
         session.status = "complete"
         await send({
           type: "complete",
@@ -1677,7 +1737,17 @@ async function runAgentLoop(
   userPlan: string,
   logger: Logger,
 ): Promise<void> {
-  logger.info("runAgentLoop started", { sessionId: session.id })
+  const effectiveGroqKey = userKeys?.groqApiKey || env.GROQ_API_KEY
+
+  logger.info("[AGENT START]", {
+    sessionId: session.id,
+    title: session.title,
+    blockCount: (session.blocks ?? []).length,
+    blockOrder: summarizeBlocks(session.blocks ?? []),
+    messageCount: session.messages.length,
+    useGeminiFallback: !effectiveGroqKey,
+    userPlan,
+  })
   const initialBlocks = JSON.stringify(session.blocks)
   const initialTitle = session.title
   const initialPdfOptions = JSON.stringify(session.pdfOptions)
@@ -1685,8 +1755,6 @@ async function runAgentLoop(
 
   const maxRetries = 2
   const maxGeminiRetries = 2
-
-  const effectiveGroqKey = userKeys?.groqApiKey || env.GROQ_API_KEY
 
   const envGeminiKeys: string[] = userKeys?.geminiApiKey
     ? [userKeys.geminiApiKey]
@@ -1704,6 +1772,7 @@ async function runAgentLoop(
   let geminiRateLimited = false
   let geminiKeyIndex = 0
   let geminiModelIndex = 0  // index into FREE_GEMINI_MODELS for 503 fallback
+  let groqModelIndex = 0    // index into FREE_GROQ_MODELS for rate-limit fallback
 
   while (!success) {
     try {
@@ -1731,14 +1800,17 @@ async function runAgentLoop(
         throw new Error(groqRateLimited ? "BOTH_MODELS_RATE_LIMITED" : "MODEL_RATE_LIMITED")
       }
 
+      const currentGroqModel = !useGeminiFallback && userPlan !== "premium"
+        ? FREE_GROQ_MODELS[Math.min(groqModelIndex, FREE_GROQ_MODELS.length - 1)]
+        : undefined
       const currentGeminiKey = useGeminiFallback && geminiKeyIndex < envGeminiKeys.length
         ? envGeminiKeys[geminiKeyIndex]
         : undefined
       const currentGeminiModel = useGeminiFallback && userPlan !== "premium"
         ? FREE_GEMINI_MODELS[Math.min(geminiModelIndex, FREE_GEMINI_MODELS.length - 1)]
         : undefined
-      logger.info("Calling getModel", { useGeminiFallback, userPlan, geminiKeyIndex: useGeminiFallback ? geminiKeyIndex : undefined, geminiModel: currentGeminiModel })
-      const model = getModel(env, useGeminiFallback, userKeys, userPlan, currentGeminiKey, currentGeminiModel)
+      logger.info("Calling getModel", { useGeminiFallback, userPlan, groqModel: currentGroqModel, geminiKeyIndex: useGeminiFallback ? geminiKeyIndex : undefined, geminiModel: currentGeminiModel })
+      const model = getModel(env, useGeminiFallback, userKeys, userPlan, currentGeminiKey, currentGeminiModel, currentGroqModel)
 
       const initialBlocksSnapshot = JSON.stringify(session.blocks)
       const tools = createTools(session, send, writer, logger, initialBlocksSnapshot)
@@ -1754,7 +1826,7 @@ async function runAgentLoop(
 
         while (loopStep < MAX_STEPS && session.status !== "waiting" && session.status !== "complete") {
           loopStep++;
-          logger.info(`Agent loop step ${loopStep}`)
+          logger.info("Agent loop step " + loopStep)
 
           // Show compact block summaries (id + type + name only) instead of full data
           const blockSummary = (session.blocks ?? []).map((b: any) => {
@@ -1768,52 +1840,59 @@ async function runAgentLoop(
             blockTypeCounts[type] = (blockTypeCounts[type] || 0) + 1
           }
           const typeSummary = Object.entries(blockTypeCounts)
-            .map(([t, c]) => `${c} ${t}${c > 1 ? "s" : ""}`)
+            .map(([t, c]) => c + " " + t + (c > 1 ? "s" : ""))
             .join(", ")
 
-          const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user")?.content
+          const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM:")))?.content
           const userRequest = typeof lastUserMsg === "string" ? lastUserMsg.trim() : ""
 
-          const dynamicSystemPrompt = `${SYSTEM_PROMPT}
+          const defaultsStr = session.blockDefaults ? Object.entries(session.blockDefaults).map(([type, fields]) => {
+            return "  " + type + ": " + JSON.stringify(fields)
+          }).join("\n") : "  (none set)"
 
-CURRENT DOCUMENT STATE:
-Title: ${session.title}
-PDF Options: ${JSON.stringify(session.pdfOptions)}
-Blocks: ${typeSummary} (${(session.blocks ?? []).length} total)
-Block IDs: ${JSON.stringify(blockSummary)}
-
-TASK CHECKLIST (copy this into your response and update it as you work):
-User Request: "${userRequest.slice(0, 500)}"
-Required actions (plan then tick off):
-[ ] 1. Understand request
-[ ] 2. Read existing blocks with readBlock/readBlocks to understand current content
-[ ] 3. Plan all edits needed
-[ ] 4. Execute edits (setBlocks/addBlock/updateBlock/removeBlock/reorderBlocks)
-[ ] 5. Verify each requirement is met by calling readBlock/readBlocks to inspect results
-[ ] 6. Call complete() with changesMade and validation explaining how each requirement is satisfied
-
-Important Context:
-- The user can see the blocks and the generated PDF.
-- Use the block summaries above to know which IDs exist. Use 'readBlock(id)' to inspect a block's full content before editing it. Use 'readBlocks(type: "...")' to find all blocks of a given type.
-- If you need to know what content is in a block, call 'readBlock' or 'readBlocks' first before editing.
-- CRITICAL: Before calling setBlocks on an existing document, ALWAYS call readBlock/readBlocks first to get the full data of any existing blocks (especially code blocks) that you need to preserve. Otherwise you will lose content.
-- If the document is mostly empty, use 'setBlocks' to construct the initial draft.
-- If the user wants to make a specific change, use 'updateBlock', 'addBlock', 'removeBlock', or 'reorderBlocks' instead of 'setBlocks'.
-- You have the ability to reorder blocks! If you add a new block that belongs somewhere else in the flow, or if the current document order is unreasonable, decide on a reasonable order and use 'reorderBlocks' to fix it.
-- NEVER hallucinate block types that aren't defined.
-- UNIQUE CONTENT: Every single block you create or edit must contain unique and distinct content. Do NOT reuse, repeat, or copy-paste the same paragraphs or sentences across different blocks or sections. Each section must be written specifically and uniquely for its heading.
-- TITLE TIMING & QUALITY: Build/modify document blocks FIRST before calling 'setTitle'. Do NOT call 'setTitle' or change the document title if you do not have a reasonable, specific, concise title (2-5 words). Avoid generic titles like 'Document', 'Assignment', 'Lab Report', 'Untitled'.
-- USER DEFAULTS: The user has pre-configured default values for certain block fields, shown below. When creating new blocks (especially cover blocks), use these defaults for any field the user hasn't explicitly provided. The user's defaults are:
-${session.blockDefaults ? Object.entries(session.blockDefaults).map(([type, fields]) => {
-  return `  ${type}: ${JSON.stringify(fields)}`
-}).join("\n") : "  (none set)"}
-`
+          const dynamicSystemPrompt = SYSTEM_PROMPT + "\n\n" +
+"CURRENT DOCUMENT STATE:\n" +
+"Title: " + session.title + "\n" +
+"PDF Options: " + JSON.stringify(session.pdfOptions) + "\n" +
+"Blocks: " + typeSummary + " (" + (session.blocks ?? []).length + " total)\n" +
+"Block IDs: " + JSON.stringify(blockSummary) + "\n\n" +
+"TASK CHECKLIST (copy this into your response and update it as you work):\n" +
+"User Request: \"" + userRequest.slice(0, 500) + "\"\n" +
+"Required actions (plan then tick off):\n" +
+"[ ] 1. Understand request\n" +
+"[ ] 2. Read existing blocks with readBlock/readBlocks to understand current content\n" +
+"[ ] 3. Plan all edits needed — if adding N new blocks, list each one explicitly (e.g. 'Insert heading for Q1 before block X', 'Insert heading for Q2 before block Y', ...)\n" +
+"[ ] 4. Execute edits: for EACH planned block, make a separate tool call (insertBlock/addBlock/updateBlock/removeBlock). Multi-block tasks require multiple tool calls — one per block.\n" +
+"[ ] 5. Verify each requirement is met by calling readBlock/readBlocks to inspect results\n" +
+"[ ] 6. Call complete() with changesMade and validation explaining how each requirement is satisfied\n\n" +
+"Important Context:\n" +
+"- The user can see the blocks and the generated PDF.\n" +
+"- Use the block summaries above to know which IDs exist. Use 'readBlock(id)' to inspect a block's full content before editing it. Use 'readBlocks(type: \"...\")' to find all blocks of a given type.\n" +
+"- If you need to know what content is in a block, call 'readBlock' or 'readBlocks' first before editing.\n" +
+"- CRITICAL: Before calling setBlocks on an existing document, ALWAYS call readBlock/readBlocks first to get the full data of any existing blocks (especially code blocks) that you need to preserve. Otherwise you will lose content.\n" +
+"- If the document is mostly empty, use 'setBlocks' to construct the initial draft.\n" +
+"- If the user wants to make a specific change, use 'updateBlock', 'addBlock', 'removeBlock', or 'reorderBlocks' instead of 'setBlocks'.\n" +
+"- INSERTING HEADINGS/SECTIONS: To add a section heading BEFORE an existing block, use insertBlock(type: 'section', targetBlockId: '<id>', position: 'before'). Do NOT use addBlock (which only appends to the end). If there are 4 questions, you need 4 insertBlock calls.\n" +
+"- You have the ability to reorder blocks! If you add a new block that belongs somewhere else in the flow, or if the current document order is unreasonable, decide on a reasonable order and use 'reorderBlocks' to fix it.\n" +
+"- NEVER hallucinate block types that aren't defined.\n" +
+"- UNIQUE CONTENT: Every single block you create or edit must contain unique and distinct content. Do NOT reuse, repeat, or copy-paste the same paragraphs or sentences across different blocks or sections. Each section must be written specifically and uniquely for its heading.\n" +
+"- TITLE TIMING & QUALITY: Build/modify document blocks FIRST before calling 'setTitle'. Do NOT call 'setTitle' or change the document title if you do not have a reasonable, specific, concise title (2-5 words). Avoid generic titles like 'Document', 'Assignment', 'Lab Report', 'Untitled'.\n" +
+"- USER DEFAULTS: The user has pre-configured default values for certain block fields, shown below. When creating new blocks (especially cover blocks), use these defaults for any field the user hasn't explicitly provided. The user's defaults are:\n" + defaultsStr
 
           const sanitizedMessages = sanitizeMessagesForLLM(currentMessages)
           const compactedMessages = compactMessagesForLLM(sanitizedMessages)
           const preparedMessages = useGeminiFallback
             ? ensureGeminiThoughtSignatures(compactedMessages)
             : compactedMessages
+
+          logger.info("[STEP " + loopStep + " PROMPT]", {
+            title: session.title,
+            typeSummary,
+            blockCount: (session.blocks ?? []).length,
+            blockOrder: summarizeBlocks(session.blocks ?? []),
+            userRequest: userRequest.slice(0, 300),
+            messageCount: preparedMessages.length,
+          })
 
           const result = streamText({
             model,
@@ -1827,9 +1906,20 @@ ${session.blockDefaults ? Object.entries(session.blockDefaults).map(([type, fiel
           })
 
           let madeToolCall = false;
+          const stepToolCalls: string[] = []
           for await (const chunk of result.fullStream) {
             if (chunk.type === "tool-call") {
               madeToolCall = true;
+              const tc = chunk as any
+              stepToolCalls.push(tc.toolName + "(" + safe(tc.args, 100) + ")")
+            }
+            if (chunk.type === "tool-result") {
+              const tr = chunk as any
+              logger.info("[STEP " + loopStep + " TOOL RESULT] " + tr.toolName, {
+                toolName: tr.toolName,
+                args: safe(tr.args, 200),
+                result: safe(tr.result, 200),
+              })
             }
             if (chunk.type === "text-delta") {
               const text = (chunk as any).textDelta || (chunk as any).text;
@@ -1843,7 +1933,7 @@ ${session.blockDefaults ? Object.entries(session.blockDefaults).map(([type, fiel
               logger.error("Agent tool error", { toolName, error: errMsg })
               try {
                 await send({ type: "tool_error", toolName, error: errMsg })
-                await send({ type: "text", content: `⚠️ I made a mistake while calling "${toolName}": ${errMsg}. Let me fix that.` })
+                await send({ type: "text", content: "⚠️ I made a mistake while calling \"" + toolName + "\": " + errMsg + ". Let me fix that." })
               } catch {}
             }
             if (chunk.type === "error") {
@@ -1855,7 +1945,13 @@ ${session.blockDefaults ? Object.entries(session.blockDefaults).map(([type, fiel
           }
 
           const response = await result.response
-          logger.info("Agent step response", { step: loopStep, messageCount: response.messages.length })
+          logger.info("[STEP " + loopStep + " DONE]", {
+            toolCalls: stepToolCalls.join(", "),
+            blockCount: (session.blocks ?? []).length,
+            blockOrder: summarizeBlocks(session.blocks ?? []),
+            messageCount: response.messages.length,
+            status: session.status,
+          })
           const newMessages = response.messages
           for (const msg of newMessages) {
             session.messages.push(msg)
@@ -1870,7 +1966,7 @@ ${session.blockDefaults ? Object.entries(session.blockDefaults).map(([type, fiel
           // Periodic save after each successful step to avoid losing progress
           if (loopStep % 3 === 0) {
             session.updatedAt = Date.now()
-            await saveSession(env.AGENT_SESSIONS, `${userId}::${session.id}`, session, logger).catch(() => {})
+            await saveSession(env.AGENT_SESSIONS, userId + "::" + session.id, session, logger).catch(() => {})
           }
         }
       } finally {
@@ -1891,7 +1987,7 @@ ${session.blockDefaults ? Object.entries(session.blockDefaults).map(([type, fiel
       }
 
       session.updatedAt = Date.now()
-      await saveSession(env.AGENT_SESSIONS, `${userId}::${session.id}`, session, logger)
+      await saveSession(env.AGENT_SESSIONS, userId + "::" + session.id, session, logger)
       await pruneSessions(env.AGENT_SESSIONS, userId, userPlan)
 
       if (!writer.locked) {
@@ -1915,6 +2011,14 @@ ${session.blockDefaults ? Object.entries(session.blockDefaults).map(([type, fiel
           }
           geminiRateLimited = true
         } else {
+          // Try next Groq model in fallback chain before giving up
+          groqModelIndex++
+          if (userPlan !== "premium" && groqModelIndex < FREE_GROQ_MODELS.length) {
+            logger.info("Groq model rate limited, rotating to next model", { model: FREE_GROQ_MODELS[groqModelIndex] })
+            attempt = 0
+            lastErrorMsg = err.message
+            continue
+          }
           groqRateLimited = true
         }
       }
@@ -1933,11 +2037,21 @@ ${session.blockDefaults ? Object.entries(session.blockDefaults).map(([type, fiel
         throw new Error("MODEL_UNAVAILABLE")
       }
 
-      if (err.message !== "NO_CHANGES_MADE" && err.message !== "DID_NOT_CALL_COMPLETE" && !useGeminiFallback && envGeminiKeys.length > 0) {
-        logger.info("Groq failed, retrying with Gemini fallback")
-        useGeminiFallback = true
-        attempt = 0
-        continue
+      if (err.message !== "NO_CHANGES_MADE" && err.message !== "DID_NOT_CALL_COMPLETE" && !useGeminiFallback) {
+        // Try next Groq model before falling to Gemini
+        groqModelIndex++
+        if (userPlan !== "premium" && groqModelIndex < FREE_GROQ_MODELS.length) {
+          logger.info("Groq model failed, rotating to next model", { model: FREE_GROQ_MODELS[groqModelIndex] })
+          attempt = 0
+          lastErrorMsg = err.message
+          continue
+        }
+        if (envGeminiKeys.length > 0) {
+          logger.info("All Groq models exhausted, retrying with Gemini fallback")
+          useGeminiFallback = true
+          attempt = 0
+          continue
+        }
       }
 
       lastErrorMsg = err.message
@@ -1947,7 +2061,7 @@ ${session.blockDefaults ? Object.entries(session.blockDefaults).map(([type, fiel
         if (err.message === "NO_CHANGES_MADE" || err.message === "DID_NOT_CALL_COMPLETE") {
           session.status = "waiting"
           session.updatedAt = Date.now()
-          await saveSession(env.AGENT_SESSIONS, `${userId}::${session.id}`, session, logger)
+          await saveSession(env.AGENT_SESSIONS, userId + "::" + session.id, session, logger)
           await pruneSessions(env.AGENT_SESSIONS, userId, userPlan)
           if (!writer.locked) {
             await writer.close().catch(() => {});
@@ -1995,7 +2109,7 @@ async function saveSession(
     session.messages.splice(0, toRemove)
     session.messages.push({
       role: "user",
-      content: `SYSTEM: The oldest ${toRemove} messages were trimmed because the conversation exceeded storage limits. Earlier context may be lost.`
+      content: "SYSTEM: The oldest " + toRemove + " messages were trimmed because the conversation exceeded storage limits. Earlier context may be lost."
     })
     logger.warn("Trimmed old messages to reduce KV size", { sessionId: session.id, removed: toRemove })
   }
@@ -2011,7 +2125,7 @@ async function pruneSessions(kv: KVNamespace, userId: string, userPlan: string =
   const maxSessions = userPlan === "premium" ? Infinity : userPlan === "free" ? 30 : 10
   if (maxSessions === Infinity) return
 
-  const listResult = await kv.list({ prefix: `${userId}::`, limit: 100 })
+  const listResult = await kv.list({ prefix: userId + "::", limit: 100 })
   if (listResult.keys.length <= maxSessions) return
 
   const withTime = listResult.keys.map((k) => ({

@@ -428,10 +428,6 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
           </div>
         </FieldContent>
       </Field>
-      <Field>
-        <FieldLabel>Caption</FieldLabel>
-        <FieldContent><Input value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Listing caption (optional)" /></FieldContent>
-      </Field>
     </FieldGroup>
   )
 }

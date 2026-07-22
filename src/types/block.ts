@@ -64,7 +64,7 @@ export interface SectionBlockData extends WithAlignment {
   variant?: SectionVariant
 }
 
-export interface CodeBlockData extends WithCaption {
+export interface CodeBlockData {
   language: string
   code: string
   variant?: CodeVariant
@@ -196,7 +196,7 @@ export function getDefaultData(type: BlockType): Block["data"] {
     case "section":
       return { heading: "", content: "" }
     case "code":
-      return { language: "python", code: "", caption: "" }
+      return { language: "python", code: "" }
     case "image":
       return { file: null, preview: "", caption: "", width: "100%" }
     case "problem":
