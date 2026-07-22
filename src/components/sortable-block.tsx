@@ -170,7 +170,7 @@ interface SortableBlockProps {
 }
 
 export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, showCheckbox, isChecked, onToggleCheck, validationError, isModified }: SortableBlockProps) {
-  const { attributes, listeners, setNodeRef, transform, isDragging, isOver } = useSortable({
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useSortable({
     id: block.id,
   })
 
@@ -218,8 +218,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
               "cursor-pointer transition-shadow duration-200 group/card",
               isSelected && "ring-2 ring-primary",
               isDragging && "invisible",
-              block.disabled && "opacity-50",
-              isOver && !isDragging && "border-t-2 border-primary/50"
+              block.disabled && "opacity-50"
             )}
             onClick={onSelect}
           >
