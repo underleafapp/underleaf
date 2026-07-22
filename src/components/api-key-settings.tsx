@@ -92,7 +92,7 @@ function KeyField({
 }
 
 export function ApiKeySettings({ open, onOpenChange }: ApiKeySettingsProps) {
-  const { groqApiKey, geminiApiKey, isLoaded, setKey, clearKey } = useApiKeys()
+  const { geminiApiKey, isLoaded, setKey, clearKey } = useApiKeys()
 
   if (!isLoaded) return null
 
@@ -112,14 +112,6 @@ export function ApiKeySettings({ open, onOpenChange }: ApiKeySettingsProps) {
         </DialogHeader>
 
         <div className={cn("space-y-5", !open && "hidden")}>
-          <KeyField
-            label="Groq API Key"
-            placeholder="gsk_..."
-            storedKey={groqApiKey}
-            onSave={(key) => setKey("groq", key)}
-            onClear={() => clearKey("groq")}
-          />
-
           <KeyField
             label="Gemini API Key"
             placeholder="Enter your Gemini API key"

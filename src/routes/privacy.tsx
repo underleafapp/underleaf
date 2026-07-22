@@ -62,7 +62,7 @@ function PrivacyPage() {
               </div>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed mt-3">
-              This data is received by a Cloudflare Pages Function, which forwards it to a third-party AI provider (Groq with Llama 3.3 70B, or Google Gemini as fallback). The AI provider processes your content solely to generate a response. Your document data is never used for training or retained by the AI provider beyond the duration of the request.
+              This data is received by a Cloudflare Pages Function, which forwards it to Google Gemini. The AI provider processes your content solely to generate a response. Your document data is never used for training or retained by the AI provider beyond the duration of the request.
             </p>
             <p className="text-sm text-muted-foreground leading-relaxed mt-3">
               The AI Agent is entirely optional. You can use all core features of Underleaf (creating documents, compiling PDFs, exporting Word files) without ever opening the AI Agent. No document content is sent anywhere unless you explicitly use this feature.

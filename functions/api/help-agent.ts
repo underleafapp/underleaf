@@ -1,11 +1,11 @@
 import { streamText } from "ai"
-import { createOpenAI } from "@ai-sdk/openai"
+import { createGoogleGenerativeAI } from "@ai-sdk/google"
 import { isRateLimited } from "./utils/rate-limit"
 import { getCorsHeaders } from "./utils/cors"
 import type { Logger } from "./utils/logger"
 
 interface Env {
-  GROQ_API_KEY: string
+  GEMINI_API_KEY: string
   AGENT_SESSIONS: KVNamespace
 }
 
@@ -71,17 +71,14 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
     const messages = rawMessages.slice(-10)
 
-    const groq = createOpenAI({
-      baseURL: "https://api.groq.com/openai/v1",
-      apiKey: env.GROQ_API_KEY,
-    })
+    const google = createGoogleGenerativeAI({ apiKey: env.GEMINI_API_KEY })
 
     const systemPrompt = topic
       ? `${SYSTEM_PROMPT}\n\nThe user is currently viewing the "${topic.replace(/-/g, " ")}" guide. Tailor your answers to this topic when relevant.`
       : SYSTEM_PROMPT
 
     const result = streamText({
-      model: groq("llama-3.3-70b-versatile"),
+      model: google("gemini-2.0-flash"),
       system: systemPrompt,
       messages: messages.map((m) => ({ role: m.role, content: m.content })),
     })
