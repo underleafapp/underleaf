@@ -8,9 +8,16 @@ import { installGlobalErrorHandlers } from "@/lib/report-error"
 import { reportWebVitals } from "@/lib/web-vitals"
 import "./index.css"
 
-// Auto-reload on stale Vite bundle hashes or dynamic import MIME errors after deployment
+// Auto-reload on stale Vite bundle hashes after deployment.
+// Uses a cache-busting query param to bypass Cloudflare edge cache,
+// and a session guard to prevent infinite refresh loops.
 window.addEventListener("vite:preloadError", () => {
-  window.location.reload()
+  const key = "underleaf_stale_reload"
+  if (!sessionStorage.getItem(key)) {
+    sessionStorage.setItem(key, "1")
+    window.location.href =
+      window.location.pathname + window.location.search + "?_t=" + Date.now()
+  }
 })
 
 window.addEventListener("error", (event) => {
