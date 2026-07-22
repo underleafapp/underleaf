@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useState, useRef, useCallback, useEffect, useMemo } from "react"
+import { useState, useRef, useCallback, useEffect, useMemo, type ReactNode } from "react"
 import { useDraft } from "@/lib/use-draft"
 import {
   DndContext,
@@ -58,7 +58,7 @@ import type { Block, BlockType, ImageBlockData, BarChartBlockData } from "@/type
 import { getDefaultBlockName, getDefaultData } from "@/types/block"
 import { useUserDefaults } from "@/lib/user-defaults"
 import type { BlockDefaultsMap } from "@/lib/user-defaults"
-import { SortableBlock, BlockCardContent, icons, labels as blockLabels, getPreview } from "@/components/sortable-block"
+import { SortableBlock, BlockCardContent, icons, labels as blockLabels, getPreview, blockCategory, categoryLabels, type BlockCategory } from "@/components/sortable-block"
 import { BlockEditor } from "@/components/block-editor"
 import { PdfPreview } from "@/components/pdf-preview"
 import { DotGridSpotlight } from "@/components/dot-grid-spotlight"
@@ -1406,25 +1406,40 @@ function NewAssignment() {
   }
 
   function renderBlockList(blockList: Block[]) {
-    return blockList.map((block) => (
-      <div key={block.id} data-block-id={block.id}>
-        <SortableBlock
-          block={block}
-          isSelected={block.id === selectedId}
-          onSelect={() => setSelectedId(block.id)}
-          onRemove={() => removeBlock(block.id)}
-          onDuplicate={() => duplicateBlock(block.id)}
-          onRename={renameBlock}
-          onToggleDisabled={() => toggleBlockDisabled(block.id)}
-          onRunCodeBlock={isTauriEnv() ? (code, lang) => handleRunCodeBlock(block.id, code, lang, "") : undefined}
-          showCheckbox={selectionMode}
-          isChecked={checkedBlocks.has(block.id)}
-          onToggleCheck={() => toggleCheck(block.id)}
-          validationError={validationErrors[block.id]}
-          isModified={modifiedBlocks.has(block.id)}
-        />
-      </div>
-    ))
+    const elements: ReactNode[] = []
+    let prevCategory: BlockCategory | null = null
+    for (const block of blockList) {
+      const cat = blockCategory[block.type]
+      if (prevCategory !== null && cat !== prevCategory) {
+        elements.push(
+          <div key={`section-${prevCategory}-${cat}`} className="flex items-center gap-2 px-1 py-0.5">
+            <span className="text-[10px] font-medium text-muted-foreground/40 uppercase tracking-widest">{categoryLabels[cat]}</span>
+            <div className="flex-1 h-px bg-border/40" />
+          </div>
+        )
+      }
+      prevCategory = cat
+      elements.push(
+        <div key={block.id} data-block-id={block.id}>
+          <SortableBlock
+            block={block}
+            isSelected={block.id === selectedId}
+            onSelect={() => setSelectedId(block.id)}
+            onRemove={() => removeBlock(block.id)}
+            onDuplicate={() => duplicateBlock(block.id)}
+            onRename={renameBlock}
+            onToggleDisabled={() => toggleBlockDisabled(block.id)}
+            onRunCodeBlock={isTauriEnv() ? (code, lang) => handleRunCodeBlock(block.id, code, lang, "") : undefined}
+            showCheckbox={selectionMode}
+            isChecked={checkedBlocks.has(block.id)}
+            onToggleCheck={() => toggleCheck(block.id)}
+            validationError={validationErrors[block.id]}
+            isModified={modifiedBlocks.has(block.id)}
+          />
+        </div>
+      )
+    }
+    return elements
   }
 
   useEffect(() => {

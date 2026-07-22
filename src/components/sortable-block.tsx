@@ -31,6 +31,33 @@ export const icons: Record<BlockType, typeof FileText> = {
   definition: BookOpen,
 }
 
+export type BlockCategory = "structure" | "content" | "academic" | "utility"
+
+export const blockCategory: Record<BlockType, BlockCategory> = {
+  cover: "structure",
+  section: "structure",
+  toc: "structure",
+  appendix: "structure",
+  code: "content",
+  image: "content",
+  table: "content",
+  math: "content",
+  barchart: "content",
+  problem: "academic",
+  callout: "academic",
+  blockquote: "academic",
+  definition: "academic",
+  hr: "utility",
+  pagebreak: "utility",
+}
+
+export const categoryLabels: Record<BlockCategory, string> = {
+  structure: "Structure",
+  content: "Content",
+  academic: "Academic",
+  utility: "Utility",
+}
+
 export const labels: Record<BlockType, string> = {
   cover: "Cover Page",
   section: "Section",
