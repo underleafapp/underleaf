@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useState, useRef, useCallback, useEffect, useMemo, type ReactNode } from "react"
+import { useState, useRef, useCallback, useEffect, useMemo } from "react"
 import { useDraft } from "@/lib/use-draft"
 import {
   DndContext,
@@ -1398,37 +1398,25 @@ function NewAssignment() {
   }
 
   function renderBlockList(blockList: Block[]) {
-    const elements: ReactNode[] = []
-    for (let i = 0; i < blockList.length; i++) {
-      const block = blockList[i]
-      elements.push(
-        <div key={block.id} data-block-id={block.id}>
-          <SortableBlock
-            block={block}
-            isSelected={block.id === selectedId}
-            onSelect={() => setSelectedId(block.id)}
-            onRemove={() => removeBlock(block.id)}
-            onDuplicate={() => duplicateBlock(block.id)}
-            onRename={renameBlock}
-            onToggleDisabled={() => toggleBlockDisabled(block.id)}
-            onRunCodeBlock={isTauriEnv() ? (code, lang) => handleRunCodeBlock(block.id, code, lang, "") : undefined}
-            showCheckbox={selectionMode}
-            isChecked={checkedBlocks.has(block.id)}
-            onToggleCheck={() => toggleCheck(block.id)}
-            validationError={validationErrors[block.id]}
-            isModified={modifiedBlocks.has(block.id)}
-          />
-          {(block.type === "pagebreak" || block.type === "cover") && (
-            <div className="flex items-center gap-2 my-1.5">
-              <div className="flex-1 h-px bg-muted-foreground/15" />
-              <div className="size-1 rounded-full bg-muted-foreground/30 shrink-0" />
-              <div className="flex-1 h-px bg-muted-foreground/15" />
-            </div>
-          )}
-        </div>
-      )
-    }
-    return elements
+    return blockList.map((block) => (
+      <div key={block.id} data-block-id={block.id}>
+        <SortableBlock
+          block={block}
+          isSelected={block.id === selectedId}
+          onSelect={() => setSelectedId(block.id)}
+          onRemove={() => removeBlock(block.id)}
+          onDuplicate={() => duplicateBlock(block.id)}
+          onRename={renameBlock}
+          onToggleDisabled={() => toggleBlockDisabled(block.id)}
+          onRunCodeBlock={isTauriEnv() ? (code, lang) => handleRunCodeBlock(block.id, code, lang, "") : undefined}
+          showCheckbox={selectionMode}
+          isChecked={checkedBlocks.has(block.id)}
+          onToggleCheck={() => toggleCheck(block.id)}
+          validationError={validationErrors[block.id]}
+          isModified={modifiedBlocks.has(block.id)}
+        />
+      </div>
+    ))
   }
 
   useEffect(() => {

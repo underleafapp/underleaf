@@ -31,33 +31,6 @@ export const icons: Record<BlockType, typeof FileText> = {
   definition: BookOpen,
 }
 
-export type BlockCategory = "structure" | "content" | "academic" | "utility"
-
-export const blockCategory: Record<BlockType, BlockCategory> = {
-  cover: "structure",
-  section: "structure",
-  toc: "structure",
-  appendix: "structure",
-  code: "content",
-  image: "content",
-  table: "content",
-  math: "content",
-  barchart: "content",
-  problem: "academic",
-  callout: "academic",
-  blockquote: "academic",
-  definition: "academic",
-  hr: "utility",
-  pagebreak: "utility",
-}
-
-export const categoryLabels: Record<BlockCategory, string> = {
-  structure: "Structure",
-  content: "Content",
-  academic: "Academic",
-  utility: "Utility",
-}
-
 export const labels: Record<BlockType, string> = {
   cover: "Cover Page",
   section: "Section",
@@ -201,7 +174,6 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
   }
 
   const displayName = block.name || labels[block.type]
-  const isPageBreak = block.type === "pagebreak"
 
   return (
     <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform) }}>
@@ -219,12 +191,11 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
               "cursor-pointer transition-shadow duration-200 group/card",
               isSelected && "ring-2 ring-primary",
               isDragging && "invisible",
-              block.disabled && "opacity-50",
-              isPageBreak && "py-0"
+              block.disabled && "opacity-50"
             )}
             onClick={onSelect}
           >
-            <CardContent className={cn("flex items-center gap-2", isPageBreak && "py-1")}>
+            <CardContent className="flex items-center gap-2">
               {showCheckbox && (
                 <button
                   onClick={(e) => { e.stopPropagation(); onToggleCheck?.() }}
@@ -242,46 +213,38 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
                 <GripVertical className="size-4" />
               </button>
 
-              {isPageBreak ? (
-                <>
-                  <ArrowDownToLine className="size-3 text-muted-foreground shrink-0" />
-                  <div className="flex-1 h-px bg-border" />
-                  <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Page Break</span>
-                </>
+              <BlockCardContent
+                block={block}
+                showRichPreview
+                nameSlot={editingName ? (
+                <Input
+                  ref={inputRef}
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  onBlur={commitRename}
+                  onKeyDown={(e) => {
+                    e.stopPropagation()
+                    if (e.key === "Enter") commitRename()
+                    if (e.key === "Escape") {
+                      setDraftName(block.name || labels[block.type])
+                      setEditingName(false)
+                    }
+                  }}
+                  className="h-6 text-sm font-medium px-1 py-0"
+                  onClick={(e) => e.stopPropagation()}
+                />
               ) : (
-                <BlockCardContent
-                  block={block}
-                  showRichPreview
-                  nameSlot={editingName ? (
-                  <Input
-                    ref={inputRef}
-                    value={draftName}
-                    onChange={(e) => setDraftName(e.target.value)}
-                    onBlur={commitRename}
-                    onKeyDown={(e) => {
-                      e.stopPropagation()
-                      if (e.key === "Enter") commitRename()
-                      if (e.key === "Escape") {
-                        setDraftName(block.name || labels[block.type])
-                        setEditingName(false)
-                      }
-                    }}
-                    className="h-6 text-sm font-medium px-1 py-0"
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                ) : (
-                  <button
-                    className="block w-full text-left"
-                    onDoubleClick={(e) => {
-                      e.stopPropagation()
-                      setEditingName(true)
-                    }}
-                  >
-                    <span className="text-sm font-medium truncate block">{displayName}</span>
-                  </button>
-                )}
-              />
+                <button
+                  className="block w-full text-left"
+                  onDoubleClick={(e) => {
+                    e.stopPropagation()
+                    setEditingName(true)
+                  }}
+                >
+                  <span className="text-sm font-medium truncate block">{displayName}</span>
+                </button>
               )}
+              />
 
               {(validationError || isModified) && (
                 <span
