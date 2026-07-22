@@ -17,7 +17,7 @@ import "prismjs/components/prism-sql"
 import "prismjs/components/prism-json"
 import "prismjs/components/prism-yaml"
 import "prismjs/components/prism-markdown"
-import { Plus, X, AlertCircle, AlignLeft, AlignCenter, AlignRight, Sparkles, Loader2, Play, Copy, Check, ChevronDown, ChevronUp } from "lucide-react"
+import { Plus, X, AlertCircle, AlignLeft, AlignCenter, AlignRight, Sparkles, Loader2, Play, Copy, Check, ChevronDown, ChevronUp, Bookmark } from "lucide-react"
 
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
@@ -30,7 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
-import type { Block, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, Alignment, HeadingLevel } from "@/types/block"
+import type { Block, BlockType, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, Alignment, HeadingLevel } from "@/types/block"
 import { getRunner } from "@/lib/code-runners"
 import { isTauri as checkIsTauri } from "@/lib/is-tauri"
 import { getApiUrl } from "@/lib/api-url"
@@ -70,11 +70,14 @@ interface BlockEditorProps {
   enforceMandatory?: boolean
   syntaxHighlighting?: boolean
   onRunCodeBlock?: (blockId: string, code: string, language: string, args: string) => void
+  onSaveBlockDefaults?: (type: BlockType, data: Record<string, unknown>) => void
+  onClearBlockDefaults?: (type: BlockType) => void
+  blockDefaultsExist?: boolean
 }
 
-export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory, syntaxHighlighting, onRunCodeBlock }: BlockEditorProps) {
+export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory, syntaxHighlighting, onRunCodeBlock, onSaveBlockDefaults, onClearBlockDefaults, blockDefaultsExist }: BlockEditorProps) {
   return (
-    <BlockEditorInner block={block} onUpdate={onUpdate} onNameChange={onNameChange} enforceMandatory={enforceMandatory} syntaxHighlighting={syntaxHighlighting} onRunCodeBlock={onRunCodeBlock} />
+    <BlockEditorInner block={block} onUpdate={onUpdate} onNameChange={onNameChange} enforceMandatory={enforceMandatory} syntaxHighlighting={syntaxHighlighting} onRunCodeBlock={onRunCodeBlock} onSaveBlockDefaults={onSaveBlockDefaults} onClearBlockDefaults={onClearBlockDefaults} blockDefaultsExist={blockDefaultsExist} />
   )
 }
 
@@ -139,7 +142,7 @@ function VariantPicker({ options, value, onChange }: { options: { value: string;
   )
 }
 
-function CoverEditor({ block, onUpdate, enforceMandatory }: BlockEditorProps) {
+function CoverEditor({ block, onUpdate, enforceMandatory, onSaveBlockDefaults, onClearBlockDefaults, blockDefaultsExist }: BlockEditorProps) {
   const d = block.data as CoverBlockData
   const [lines, setLines] = useState(d.lines || [])
   useEffect(() => { setLines(d.lines || []) }, [d.lines])
@@ -215,6 +218,22 @@ function CoverEditor({ block, onUpdate, enforceMandatory }: BlockEditorProps) {
           <Button variant="outline" size="xs" onClick={addLine} className="mt-1"><Plus /> Add line</Button>
         </FieldContent>
       </Field>
+      <div className="flex items-center gap-2 px-4 pb-4">
+        <Button
+          variant="ghost"
+          size="xs"
+          onClick={() => onSaveBlockDefaults?.("cover", { title: d.title, author: d.author, subject: d.subject, date: d.date, college: d.college, registrationNumber: d.registrationNumber, variant: d.variant, lines: d.lines })}
+        >
+          <Bookmark className="size-3.5" />
+          Save as default
+        </Button>
+        {blockDefaultsExist && (
+          <Button variant="ghost" size="xs" onClick={() => onClearBlockDefaults?.("cover")}>
+            <X className="size-3.5" />
+            Clear defaults
+          </Button>
+        )}
+      </div>
     </FieldGroup>
   )
 }
