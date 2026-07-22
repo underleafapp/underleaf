@@ -378,10 +378,9 @@ function renderSectionBlock(data: any, options?: Partial<PdfOptions>): Paragraph
   return paragraphs
 }
 
-function renderCodeBlock(data: any, labels?: Partial<PdfOptions>): Paragraph[] {
+function renderCodeBlock(data: any): Paragraph[] {
   const paragraphs: Paragraph[] = []
   const code = data.code || ""
-  const caption = data.caption || ""
   const variant = (data.variant || "default") as string
   const lang = data.language || "text"
 
@@ -428,20 +427,6 @@ function renderCodeBlock(data: any, labels?: Partial<PdfOptions>): Paragraph[] {
         right: { style: BorderStyle.SINGLE, size: 1, color: "DDDDDD" },
       },
     }))
-  }
-
-  if (caption) {
-    const codeEnabled = labels?.codeLabels ?? true
-    if (codeEnabled) {
-      labelCounters.code++
-      paragraphs.push(labelParagraph(labels?.codeLabelPrefix || "Listing", labelCounters.code, caption))
-    } else {
-      paragraphs.push(new Paragraph({
-        children: [new TextRun({ text: caption, font: BODY_FONT, size: ptToHalfPt(9.5), italics: true, color: "666666" })],
-        spacing: { after: 120 },
-        alignment: AlignmentType.CENTER,
-      }))
-    }
   }
   return paragraphs
 }
@@ -788,7 +773,7 @@ function renderDefinitionBlock(data: any): Paragraph[] {
 const docxRenderers: DocxRendererMap = {
   cover: (data, _imageMap, labels) => renderCoverBlock(data, labels),
   section: (data, _imageMap, labels) => renderSectionBlock(data, labels),
-  code: (data, _imageMap, labels) => renderCodeBlock(data, labels),
+  code: (data) => renderCodeBlock(data),
   image: (data, _imageMap, labels) => renderImageBlock(data, _imageMap as Map<string, ArrayBuffer>, labels),
   table: (data, _imageMap, labels) => {
     const items: (Paragraph | Table)[] = [renderTableBlock(data, labels)]

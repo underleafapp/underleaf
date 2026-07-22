@@ -438,7 +438,7 @@ function NewAssignment() {
         const language = EXTENSION_TO_LANGUAGE[ext] || ext
         const id = crypto.randomUUID()
         const name = file.name.replace(/\.[^.]+$/, "")
-        newBlocks.push({ id, type: "code" as const, data: { language, code, caption: "" }, name })
+        newBlocks.push({ id, type: "code" as const, data: { language, code }, name })
       } catch {
         errors.push(`${file.name}: Failed to read file`)
       }
@@ -1996,37 +1996,7 @@ function NewAssignment() {
                 />
               </div>
             )}
-            <div className="flex items-center justify-between">
-              <Label htmlFor="code-labels">Code Prefix</Label>
-              <button
-                id="code-labels"
-                role="switch"
-                aria-checked={pdfOptions.codeLabels}
-                onClick={() => setPdfOptions((p) => ({ ...p, codeLabels: !p.codeLabels }))}
-                className={cn(
-                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
-                  pdfOptions.codeLabels ? "bg-primary" : "bg-input"
-                )}
-              >
-                <span
-                  className={cn(
-                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
-                    pdfOptions.codeLabels ? "translate-x-4" : "translate-x-0"
-                  )}
-                />
-              </button>
-            </div>
-            {pdfOptions.codeLabels && (
-              <div className="flex items-center justify-between">
-                <Label htmlFor="code-prefix">Prefix</Label>
-                <Input
-                  id="code-prefix"
-                  value={pdfOptions.codeLabelPrefix}
-                  onChange={(e) => setPdfOptions((p) => ({ ...p, codeLabelPrefix: e.target.value }))}
-                  className="w-24 text-xs"
-                />
-              </div>
-            )}
+
             <div className="flex items-center justify-between">
               <Label htmlFor="math-labels">Math Prefix</Label>
               <button

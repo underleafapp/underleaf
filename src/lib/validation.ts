@@ -26,7 +26,6 @@ export const SectionBlockSchema = z.object({
 export const CodeBlockSchema = z.object({
   language: z.string().default("python"),
   code: z.string().default(""),
-  caption: z.string().default(""),
   variant: z.string().optional(),
 }).passthrough()
 
@@ -175,8 +174,7 @@ export const PdfOptionsSchema = z.object({
   figureLabelPrefix: z.string().min(1, "Prefix cannot be empty").default("Figure"),
   tableLabels: z.boolean().default(true),
   tableLabelPrefix: z.string().min(1, "Prefix cannot be empty").default("Table"),
-  codeLabels: z.boolean().default(true),
-  codeLabelPrefix: z.string().min(1, "Prefix cannot be empty").default("Listing"),
+
   mathLabels: z.boolean().default(true),
   mathLabelPrefix: z.string().min(1, "Prefix cannot be empty").default("Equation"),
   enforceMandatory: z.boolean().default(false),

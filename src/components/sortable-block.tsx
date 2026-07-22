@@ -243,7 +243,7 @@ export function getPreview(block: Block): string {
   switch (block.type) {
     case "cover": return d.title || "Untitled"
     case "section": return d.heading || "No heading"
-    case "code": return `${d.language} — ${d.caption || "no caption"}`
+    case "code": return `${d.language}`
     case "image": return d.caption || "Upload an image"
     case "problem": return `Q${d.number}`
     case "table": return d.headers?.filter(Boolean).join(", ") || "New table"

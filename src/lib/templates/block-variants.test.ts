@@ -37,26 +37,19 @@ describe("renderSection", () => {
 
 describe("renderCode", () => {
   it("renders code block with language", () => {
-    const result = renderCode({ language: "ts", code: "const x = 1", caption: "" })
+    const result = renderCode({ language: "ts", code: "const x = 1" })
     expect(result).toContain("```ts")
     expect(result).toContain("const x = 1")
   })
 
   it("defaults to text language", () => {
-    const result = renderCode({ language: "", code: "plain", caption: "" })
+    const result = renderCode({ language: "", code: "plain" })
     expect(result).toContain("```text")
   })
 
-  it("includes caption when provided", () => {
-    const result = renderCode({ language: "py", code: "print(1)", caption: "My code" })
-    expect(result).toContain("My code")
-    expect(result).toContain("#figure")
-    expect(result).toContain("[Listing]")
-  })
-
-  it("renders without caption", () => {
-    const result = renderCode({ language: "js", code: "a", caption: "" })
-    expect(result).not.toContain("luma")
+  it("renders code block without wrapping figure", () => {
+    const result = renderCode({ language: "js", code: "a" })
+    expect(result).toBe("```js\na\n```")
   })
 })
 

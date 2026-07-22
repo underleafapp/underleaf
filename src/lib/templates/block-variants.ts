@@ -36,21 +36,13 @@ export function renderSection(
 }
 
 export function renderCode(
-  data: { language: string; code: string; caption: string },
+  data: { language: string; code: string },
   _variant?: CodeVariant,
   opts?: PdfOptions,
 ): string {
-  const { language, code, caption } = data
+  const { language, code } = data
   const lang = opts?.syntaxHighlighting !== false ? (language || "text") : ""
-  const codeBlock = lang ? `\`\`\`${lang}\n${code}\n\`\`\`` : `\`\`\`\n${code}\n\`\`\``
-  if (caption) {
-    if (opts?.codeLabels !== false) {
-      const prefix = opts?.codeLabelPrefix || "Listing"
-      return `#figure(\n  ${codeBlock},\n  caption: [${escapeTypst(caption)}],\n  supplement: [${escapeTypst(prefix)}],\n)`
-    }
-    return `#figure(\n  ${codeBlock},\n  caption: [${escapeTypst(caption)}],\n  supplement: none,\n  numbering: none,\n)`
-  }
-  return codeBlock
+  return lang ? `\`\`\`${lang}\n${code}\n\`\`\`` : `\`\`\`\n${code}\n\`\`\``
 }
 
 export function renderTable(

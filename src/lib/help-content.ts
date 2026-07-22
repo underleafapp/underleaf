@@ -188,8 +188,8 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Code Block",
         content: [
           { type: "badges", items: ["Python", "JavaScript", "TypeScript", "Java", "C++", "Rust", "Go", "Bash", "SQL", "HTML", "CSS", "JSON", "YAML", "Markdown"] },
-          { type: "p", text: "Fields: language (16 options), code editor, caption. Variants: Default (bordered, gray background), Minimal, Bordered, Terminal (dark background)." },
-          { type: "p", text: "Syntax highlighting can be toggled globally in settings. Captions auto-number when code labels are enabled." },
+          { type: "p", text: "Fields: language (16 options), code editor. Variants: Default (bordered, gray background), Minimal, Bordered, Terminal (dark background)." },
+          { type: "p", text: "Syntax highlighting can be toggled globally in settings." },
         ],
       },
       {
