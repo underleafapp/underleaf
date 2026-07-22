@@ -1129,6 +1129,8 @@ function createTools(
   writer: WritableStreamDefaultWriter,
   logger: Logger,
 ) {
+  let docEditedInTurn = false
+
   return {
     setBlocks: tool({
       description:
@@ -1136,6 +1138,7 @@ function createTools(
       inputSchema: jsonSchema(setBlocksJsonSchema),
       execute: async (rawArgs) => {
         try {
+          docEditedInTurn = true
           const parsed = setBlocksSchema.parse(rawArgs)
           // Use raw (un-Zod-defaulted) blocks for field validation
           const result = executeTool("setBlocks", { blocks: rawArgs.blocks ?? [] }, session)
@@ -1153,6 +1156,7 @@ function createTools(
       inputSchema: jsonSchema(addBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
+          docEditedInTurn = true
           const parsed = addBlockSchema.parse(rawArgs)
           // Use raw (un-Zod-defaulted) data for field validation,
           // otherwise BlockDataSchema fills defaults for ALL block types
@@ -1175,6 +1179,7 @@ function createTools(
       inputSchema: jsonSchema(updateBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
+          docEditedInTurn = true
           const parsed = updateBlockSchema.parse(rawArgs)
           // Use raw (un-Zod-defaulted) data for field validation
           const result = executeTool("updateBlock", { blockId: parsed.blockId, data: rawArgs.data ?? {}, disabled: rawArgs.disabled }, session)
@@ -1196,6 +1201,7 @@ function createTools(
       inputSchema: jsonSchema(removeBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
+          docEditedInTurn = true
           const parsed = removeBlockSchema.parse(rawArgs)
           const blockId = parsed.blockId || parsed.id || ""
           const result = executeTool("removeBlock", { blockId }, session)
@@ -1217,6 +1223,7 @@ function createTools(
         "Reorder blocks by providing the full ordered list of block IDs.",
       inputSchema: jsonSchema(reorderBlocksJsonSchema),
       execute: async (rawArgs) => {
+        docEditedInTurn = true
         const { blockIds } = reorderBlocksSchema.parse(rawArgs)
         const result = executeTool("reorderBlocks", { blockIds }, session)
         await send({
@@ -1321,6 +1328,13 @@ function createTools(
         "Call when the document is fully filled and ready. You MUST self-validate that you have completed the user's request before calling this.",
       inputSchema: jsonSchema(completeJsonSchema),
       execute: async (rawArgs) => {
+        if (!docEditedInTurn && session.blocks.length > 0) {
+          const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user")?.content
+          const userText = typeof lastUserMsg === "string" ? lastUserMsg.trim() : ""
+          if (userText && !userText.toLowerCase().includes("looks good") && !userText.toLowerCase().includes("thank") && !userText.toLowerCase().includes("great")) {
+            throw new Error(`SYSTEM ERROR: You called 'complete' without executing any document editing tools (setBlocks, addBlock, updateBlock, reorderBlocks) in this turn. The user requested: "${userText}". Inspect the Current Blocks and execute the required tool call(s) to edit the document as requested before calling complete.`)
+          }
+        }
         const message = rawArgs?.message ?? "Document completed!"
         logger.info("Agent self-validation", { validation: rawArgs?.validation })
         session.status = "complete"
