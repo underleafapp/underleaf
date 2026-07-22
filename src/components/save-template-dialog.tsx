@@ -66,7 +66,7 @@ function blocksToInitialBlocks(blocks: Block[]): InitialBlock[] {
 }
 
 export function SaveTemplateDialog({ open, onOpenChange, blocks, pdfOptions, documentTitle }: SaveTemplateDialogProps) {
-  const [name, setName] = useState("")
+  const [name, setName] = useState(documentTitle === "Untitled Document" ? "" : documentTitle)
   const [description, setDescription] = useState("")
   const [saving, setSaving] = useState(false)
 
