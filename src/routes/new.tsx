@@ -2483,6 +2483,7 @@ function NewAssignment() {
                 blocks={blocks}
                 title={title}
                 pdfOptions={pdfOptions}
+                blockDefaults={blockDefaults}
                 onBlocksChange={(newBlocks) => {
                   setBlocks((prev) => {
                     if (!canAddBlocks(prev, Math.max(0, countBlocks(newBlocks) - countBlocks(prev)))) return prev

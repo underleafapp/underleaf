@@ -168,7 +168,27 @@ function CoverEditor({ block, onUpdate, enforceMandatory, onSaveBlockDefaults, o
   return (
     <FieldGroup>
       <Field>
-        <FieldLabel>Style</FieldLabel>
+        <FieldLabel className="w-full">
+          <div className="flex justify-between items-center w-full">
+            <span>Style</span>
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => onSaveBlockDefaults?.("cover", { title: d.title, author: d.author, subject: d.subject, date: d.date, college: d.college, registrationNumber: d.registrationNumber, variant: d.variant, lines: d.lines })}
+              >
+                <Bookmark className="size-3.5" />
+                Save as default
+              </Button>
+              {blockDefaultsExist && (
+                <Button variant="ghost" size="xs" onClick={() => onClearBlockDefaults?.("cover")}>
+                  <X className="size-3.5" />
+                  Clear defaults
+                </Button>
+              )}
+            </div>
+          </div>
+        </FieldLabel>
         <FieldContent>
           <VariantPicker
             value={d.variant || "centered"}
@@ -218,22 +238,6 @@ function CoverEditor({ block, onUpdate, enforceMandatory, onSaveBlockDefaults, o
           <Button variant="outline" size="xs" onClick={addLine} className="mt-1"><Plus /> Add line</Button>
         </FieldContent>
       </Field>
-      <div className="flex items-center gap-2 px-4 pb-4">
-        <Button
-          variant="ghost"
-          size="xs"
-          onClick={() => onSaveBlockDefaults?.("cover", { title: d.title, author: d.author, subject: d.subject, date: d.date, college: d.college, registrationNumber: d.registrationNumber, variant: d.variant, lines: d.lines })}
-        >
-          <Bookmark className="size-3.5" />
-          Save as default
-        </Button>
-        {blockDefaultsExist && (
-          <Button variant="ghost" size="xs" onClick={() => onClearBlockDefaults?.("cover")}>
-            <X className="size-3.5" />
-            Clear defaults
-          </Button>
-        )}
-      </div>
     </FieldGroup>
   )
 }

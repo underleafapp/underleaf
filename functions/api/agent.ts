@@ -33,6 +33,7 @@ interface Session {
   blocks: unknown[]
   title: string
   pdfOptions: Record<string, unknown>
+  blockDefaults?: Record<string, Record<string, unknown>>
   status: "active" | "waiting" | "complete"
   updatedAt: number
 }
@@ -269,6 +270,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       blocks?: unknown[]
       title?: string
       pdfOptions?: Record<string, unknown>
+      blockDefaults?: Record<string, Record<string, unknown>>
       groqApiKey?: string
       geminiApiKey?: string
     }
@@ -323,6 +325,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       if (body.blocks !== undefined) session.blocks = body.blocks
       if (body.title !== undefined) session.title = body.title
       if (body.pdfOptions !== undefined) session.pdfOptions = body.pdfOptions
+      if (body.blockDefaults !== undefined) session.blockDefaults = body.blockDefaults
     } else {
       const title = extractCleanTitle(body.message, body.title)
       session = {
@@ -331,6 +334,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         blocks: body.blocks ?? [],
         title,
         pdfOptions: body.pdfOptions ?? {},
+        blockDefaults: body.blockDefaults,
         status: "active",
         updatedAt: Date.now(),
       }
@@ -1279,6 +1283,10 @@ Important Context:
 - NEVER hallucinate block types that aren't defined.
 - UNIQUE CONTENT: Every single block you create or edit must contain unique and distinct content. Do NOT reuse, repeat, or copy-paste the same paragraphs or sentences across different blocks or sections. Each section must be written specifically and uniquely for its heading.
 - TITLE TIMING & QUALITY: Build/modify document blocks FIRST before calling 'setTitle'. Do NOT call 'setTitle' or change the document title if you do not have a reasonable, specific, concise title (2-5 words). Avoid generic titles like 'Document', 'Assignment', 'Lab Report', 'Untitled'.
+- USER DEFAULTS: The user has pre-configured default values for certain block fields, shown below. When creating new blocks (especially cover blocks), use these defaults for any field the user hasn't explicitly provided. The user's defaults are:
+${session.blockDefaults ? Object.entries(session.blockDefaults).map(([type, fields]) => {
+  return `  ${type}: ${JSON.stringify(fields)}`
+}).join("\n") : "  (none set)"}
 `
 
       const tools = createTools(session, send, writer, logger)

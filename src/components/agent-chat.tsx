@@ -234,6 +234,7 @@ interface AgentChatProps {
   blocks: Block[]
   title: string
   pdfOptions: PdfOptions
+  blockDefaults?: Record<string, Record<string, unknown>>
   onBlocksChange: (blocks: Block[]) => void
   onTitleChange: (title: string) => void
   onPdfOptionsChange: (options: PdfOptions) => void
@@ -255,6 +256,7 @@ export function AgentChat({
   blocks,
   title,
   pdfOptions,
+  blockDefaults,
   onBlocksChange,
   onTitleChange,
   onPdfOptionsChange,
@@ -667,6 +669,7 @@ export function AgentChat({
             blocks,
             title,
             pdfOptions,
+            blockDefaults,
             groqApiKey: apiKeysRef.current.groqApiKey || undefined,
             geminiApiKey: apiKeysRef.current.geminiApiKey || undefined,
           }),
