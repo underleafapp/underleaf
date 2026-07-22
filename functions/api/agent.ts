@@ -871,7 +871,7 @@ function executeTool(
 
         if (unassignedImages.length > 0 && !isExplicitRemove) {
           const missingInfo = unassignedImages.map((img: any) => img.name ? `'${img.name}' (id: ${img.id})` : `id: ${img.id}`).join(", ")
-          throw new Error(`SYSTEM ERROR: You omitted existing image block(s) [${missingInfo}] in setBlocks. Existing image blocks are user-uploaded and MUST be preserved in the document unless the user explicitly asks to delete/remove them. Call setBlocks again with ALL existing blocks INCLUDING the missing image(s).`)
+          throw new Error(`SYSTEM ERROR: You omitted existing image block(s) [${missingInfo}] in setBlocks. Existing image blocks are user-uploaded and MUST be preserved. Fix options: (1) Call setBlocks again including ALL these missing image blocks, or (2) Keep your current setBlocks call and use addBlock for each omitted image block: ${unassignedImages.map((img: any) => `addBlock(type: "image", data: {caption: ${JSON.stringify(img.data?.caption || "")}}) with name: ${JSON.stringify(img.name || `image-${img.id}`)}`).join(" | ")}`)
         }
       }
 
@@ -1632,7 +1632,7 @@ function createTools(
             return false
           }
           if (userText && !isGreetingOrQuery(userText)) {
-            throw new Error(`SYSTEM ERROR: You called 'complete' without executing any document editing tools (setBlocks, addBlock, updateBlock, reorderBlocks) in this turn. The user requested: "${userText}". Inspect the Current Blocks and execute the required tool call(s) to edit the document as requested before calling complete.`)
+            throw new Error(`SYSTEM ERROR: You called 'complete' without executing any document editing tools (setBlocks, addBlock, updateBlock, reorderBlocks) in this turn. The user requested: "${userText}". First use readBlock/readBlocks to inspect the current document, then call the necessary editing tool(s) to fulfill the request.`)
           }
         }
         // Validate no image blocks were silently dropped
