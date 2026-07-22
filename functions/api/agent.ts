@@ -697,14 +697,19 @@ function normalizeBlockData(type: string, data?: Record<string, unknown>): Recor
     }
   }
 
-  return norm
+  return sanitizeBlockDataFields(type, norm)
 }
 
-function validateBlockDataFields(blockType: string, data: Record<string, unknown>): string[] {
+function sanitizeBlockDataFields(blockType: string, data: Record<string, unknown>): Record<string, unknown> {
   const validFields = BLOCK_DATA_FIELDS[blockType]
-  if (!validFields) return []
-  const rogueFields = Object.keys(data).filter(k => !validFields.has(k))
-  return rogueFields
+  if (!validFields) return data
+  const clean: Record<string, unknown> = {}
+  for (const k of Object.keys(data)) {
+    if (validFields.has(k)) {
+      clean[k] = data[k]
+    }
+  }
+  return clean
 }
 
 function executeTool(
@@ -731,12 +736,6 @@ function executeTool(
         const uniqueIds = new Set(ids)
         if (uniqueIds.size !== ids.length) {
           throw new Error(`Duplicate block IDs detected in setBlocks. Each block must have a unique ID.`)
-        }
-        for (const block of newBlocks) {
-          const rogueFields = validateBlockDataFields(block.type as string, (block.data ?? {}) as Record<string, unknown>)
-          if (rogueFields.length > 0) {
-            throw new Error(`Block type '${block.type}' has invalid data fields: ${rogueFields.join(", ")}. Valid fields: ${[...(BLOCK_DATA_FIELDS[block.type as string] ?? [])].join(", ")}`)
-          }
         }
       }
 
@@ -779,10 +778,6 @@ function executeTool(
     case "addBlock": {
       const id = crypto.randomUUID()
       const rawData = normalizeBlockData(args.type as string, args.data as Record<string, unknown> | undefined)
-      const rogueFields = validateBlockDataFields(args.type as string, rawData)
-      if (rogueFields.length > 0) {
-        throw new Error(`Block type '${args.type}' has invalid data fields: ${rogueFields.join(", ")}. Valid fields: ${[...(BLOCK_DATA_FIELDS[args.type as string] ?? [])].join(", ")}`)
-      }
       const data = Object.keys(rawData).length > 0
         ? { ...getDefaultData(args.type as string), ...rawData }
         : getDefaultData(args.type as string)
@@ -802,12 +797,6 @@ function executeTool(
       const block = session.blocks[index] as Record<string, unknown>
       const blockType = block.type as string
       const rawData = normalizeBlockData(blockType, args.data as Record<string, unknown> | undefined)
-      if (Object.keys(rawData).length > 0) {
-        const rogueFields = validateBlockDataFields(blockType, rawData)
-        if (rogueFields.length > 0) {
-          throw new Error(`Block type '${blockType}' has invalid data fields: ${rogueFields.join(", ")}. Valid fields: ${[...(BLOCK_DATA_FIELDS[blockType] ?? [])].join(", ")}`)
-        }
-      }
       session.blocks[index] = {
         ...block,
         ...(args.name !== undefined ? { name: args.name as string } : {}),
