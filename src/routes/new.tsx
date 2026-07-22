@@ -58,7 +58,7 @@ import type { Block, BlockType, ImageBlockData, BarChartBlockData } from "@/type
 import { getDefaultBlockName, getDefaultData } from "@/types/block"
 import { useUserDefaults } from "@/lib/user-defaults"
 import type { BlockDefaultsMap } from "@/lib/user-defaults"
-import { SortableBlock, BlockCardContent, icons, labels as blockLabels, getPreview, blockCategory } from "@/components/sortable-block"
+import { SortableBlock, BlockCardContent, icons, labels as blockLabels, getPreview } from "@/components/sortable-block"
 import { BlockEditor } from "@/components/block-editor"
 import { PdfPreview } from "@/components/pdf-preview"
 import { DotGridSpotlight } from "@/components/dot-grid-spotlight"
@@ -1399,15 +1399,13 @@ function NewAssignment() {
 
   function renderBlockList(blockList: Block[]) {
     const elements: ReactNode[] = []
-    let prevCategory: string | null = null
-    for (const block of blockList) {
-      const cat = blockCategory[block.type]
-      if (prevCategory !== null && cat !== prevCategory) {
+    for (let i = 0; i < blockList.length; i++) {
+      const block = blockList[i]
+      if (block.type === "section" && i > 0) {
         elements.push(
-          <div key={`section-${prevCategory}-${cat}`} className="h-px bg-border/20 my-1.5" />
+          <div key={`divider-${i}`} className="h-px bg-border/20 my-1.5" />
         )
       }
-      prevCategory = cat
       elements.push(
         <div key={block.id} data-block-id={block.id}>
           <SortableBlock
