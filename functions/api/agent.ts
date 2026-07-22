@@ -155,16 +155,17 @@ Rules:
     - VALIDATE: Before calling complete(), review the Current Blocks state against the user's original requirement. Output a text validation confirming that every part of the request is fully present in the document. If anything is missing, partial, or incorrect, loop back to PLAN/EXECUTE. Do NOT call complete() until validation passes 100%.
 17. ASK FOR CLARITY: If you do not have complete clarity over the task or the user's intent, use 'askUser' to get more information instead of making assumptions.
 18. DO NOT STOP UNTIL DONE: You must fulfill the entire request in one go. If the user asks for a 5-section report, you must generate all 5 sections. Do not stop at 2 and wait for a nudge.
-19. NEVER output code snippets (like HTML, CSS, JavaScript, Python, C++, Bash, etc.) directly in your chat responses. If you need to show or write code for the user, always create, modify, or update a 'code' block in the document using tool calls (like setBlocks, addBlock, or updateBlock). Keep the chat responses limited to explanations and plans, never raw source code.
+19. NEVER output code snippets or raw JSON structures (such as tool inputs, parameter objects, or blocks array JSON) directly in your chat responses. If you need to show or write code/blocks, always modify or update the document using tool calls (like setBlocks, addBlock, or updateBlock). Keep the chat responses limited to plain text explanations and plans.
 20. UNIQUE AND DETAILED CONTENT: Every block and section must have completely unique, distinct, and highly detailed text. NEVER duplicate sentences, paragraphs, or placeholder content across multiple blocks or sections. When creating or updating multiple sections under different headings (e.g. Introduction, History, Bond, Conclusion), you MUST write unique content tailored specifically to each heading.
 21. TYPST MATH FORMAT: All equations inside 'math' blocks or inline math ($...$) must be written in Typst math format, NOT LaTeX. Do NOT use backslashes for commands. Write 'alpha' instead of '\\alpha', 'frac(a, b)' or 'a/b' instead of '\\frac{a}{b}', 'sum' instead of '\\sum', and 'arrow' instead of '\\to'.
 22. PREFER MATH BLOCKS: When asked to write mathematical equations, solve math problems, or show mathematical proofs/derivations, ALWAYS prefer creating/using dedicated 'math' blocks rather than putting inline math inside 'section' blocks, unless the equation is very short and fits naturally inline.
 23. CRITICAL RULE - PREFER DISTINCT BLOCKS OVER RICH TEXT SECTIONS: Whenever content consists of easily distinct components (e.g., multiple different topics, a paragraph followed by a code snippet, a table, or an equation), you MUST create separate, individual blocks for each distinct component. Do NOT lump massive amounts of markdown (like multiple headings, code blocks, and lists) into a single 'section' block's content field. A 'section' block should ONLY be used for a single, cohesive text unit (like one heading and a few related paragraphs). If a document has an Introduction, Methodology, and Results, that MUST be three separate 'section' blocks, not one.
 24. DO NOT NUMBER HEADINGS: NEVER include numbers, letters, or any numbering scheme in section heading text. This applies to ALL formats: '1.', '1.1', '(a)', 'I.', 'Step 1:', etc. Write the bare heading only (e.g. 'Introduction', NOT '1. Introduction', '1.1 Background', 'Step 1: Introduction'). Typst handles all numbering automatically.
 25. DOCUMENT TITLE RULES (setTitle):
-    - DO NOT TOUCH/CHANGE TITLE UNLESS YOU HAVE A REASONABLE SPECIFIC TITLE: Do NOT call 'setTitle' or change the document title if you do not have a clear, specific, high-quality document title derived from the actual document content or user request. If no specific title applies or if the title would be a generic placeholder (e.g. "Untitled Document", "Lab Report", "Assignment", "Document", "Notes", "Draft", "My Document"), DO NOT touch or update the title. Leave existing titles untouched.
-    - PREFER CONCISE TITLES: When setting a title, keep it concise, crisp, and topic-focused — ideally 2 to 5 words (maximum 6 words). Avoid long, verbose titles like "A Comprehensive Study of the Effects of X on Y in the Context of Z". Prefer crisp titles like "Effects of X on Y" or "X and Y Study".
-    - DO TITLE AFTER PDF BUILDING: ALWAYS perform document building/editing tool calls (like selectTemplate, setBlocks, addBlock, updateBlock) FIRST to construct the PDF content. ONLY call 'setTitle' AFTER building or updating the document blocks, so that the title is derived from the actual PDF content created.
+    - HIGH-QUALITY TOPIC TITLES ONLY: Do NOT use raw user prompt text (e.g. "do all of these", "please write a report"), attachment headers ("--- From: ... ---", "PDF AST01"), or generic placeholders ("Lab Report", "Assignment", "Document", "Untitled", "My Notes").
+    - ONLY CALL setTitle WHEN A SPECIFIC, CONCISE TITLE MAKES SENSE: Set the title only if you have a crisp, high-quality, professional Title Case topic name (2 to 5 words, e.g. "Embedded Systems & IoT Lab", "Arduino Intrusion Monitor", "Linear Algebra Derivations").
+    - LEAVE UNTOUCHED IF UNSURE: If no clear, specific document topic title exists, DO NOT call 'setTitle'. Leave the existing document title untouched.
+    - DO TITLE AFTER PDF BUILDING: ALWAYS perform document building/editing tool calls FIRST to construct the PDF content. ONLY call 'setTitle' AFTER building or updating the document blocks.
 26. PRESERVE IMAGE BLOCKS: NEVER silently remove existing 'image' blocks. Images are user-uploaded and irreplaceable. If you are rewriting the document with setBlocks and are unsure whether to keep an image, you MUST either (a) include it as-is, or (b) call askUser to confirm whether the image should be kept or removed. Only drop an image if the user has explicitly said to remove it in this conversation.
 27. COMPILATION ERROR HANDLING: When you receive a SYSTEM COMPILATION DIAGNOSIS message, the system has already identified which blocks cause compilation errors. Your job is to fix them.
 
@@ -181,6 +182,34 @@ Rules:
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
+}
+
+function extractCleanTitle(userMessage?: string, fallbackTitle?: string): string {
+  if (fallbackTitle && fallbackTitle !== "Untitled Document" && fallbackTitle.trim()) {
+    return fallbackTitle.trim()
+  }
+  if (!userMessage?.trim()) {
+    return "Untitled Document"
+  }
+
+  let text = userMessage.trim()
+  text = text.replace(/--- From:[^-\n]+---/gi, "").trim()
+  text = text.replace(/^```[\s\S]*?```/g, "").trim()
+  text = text.replace(/^(do all of these|please|create a|write a|make a|generate a|build a|help with)\s+/i, "").trim()
+
+  const lines = text.split("\n").map(l => l.trim()).filter(Boolean)
+  const firstLine = lines[0] || ""
+
+  if (firstLine && firstLine.length <= 60 && !firstLine.includes("{") && !firstLine.includes("}") && !firstLine.includes("[")) {
+    return firstLine.replace(/^(document|assignment|report|lab report):\s*/i, "").trim()
+  }
+
+  if (firstLine) {
+    const words = firstLine.split(/\s+/).slice(0, 5).join(" ")
+    return words.length < firstLine.length ? words + "…" : words
+  }
+
+  return "Untitled Document"
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
@@ -295,9 +324,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       if (body.title !== undefined) session.title = body.title
       if (body.pdfOptions !== undefined) session.pdfOptions = body.pdfOptions
     } else {
-      const title = body.message
-        ? (body.message.length > 60 ? body.message.slice(0, 57) + "…" : body.message)
-        : body.title ?? "Untitled Document"
+      const title = extractCleanTitle(body.message, body.title)
       session = {
         id: crypto.randomUUID(),
         messages: [],
@@ -904,7 +931,7 @@ function createTools(
         try {
           const { blocks } = setBlocksSchema.parse(rawArgs)
           const result = executeTool("setBlocks", { blocks }, session)
-          await send({ type: "tool_call", name: "setBlocks", args: { blocks } })
+          await send({ type: "tool_call", name: "setBlocks", args: rawArgs })
           await send({ type: "state_update", ...result })
           return result
         } catch (e: any) {
@@ -923,7 +950,7 @@ function createTools(
           await send({
             type: "tool_call",
             name: "addBlock",
-            args: { type, data, disabled: rawArgs.disabled },
+            args: rawArgs,
           })
           await send({ type: "state_update", ...result })
           return result
@@ -943,7 +970,7 @@ function createTools(
           await send({
             type: "tool_call",
             name: "updateBlock",
-            args: { blockId, data, disabled: rawArgs.disabled },
+            args: rawArgs,
           })
           await send({ type: "state_update", ...result })
           return result
@@ -964,7 +991,7 @@ function createTools(
           await send({
             type: "tool_call",
             name: "removeBlock",
-            args: { blockId },
+            args: rawArgs,
           })
           await send({ type: "state_update", ...result })
           return result
@@ -984,19 +1011,19 @@ function createTools(
         await send({
           type: "tool_call",
           name: "reorderBlocks",
-          args: { blockIds },
+          args: rawArgs,
         })
         await send({ type: "state_update", ...result })
         return result
       },
     }),
     setTitle: tool({
-      description: "Set the document title. ONLY call this AFTER building/modifying the document blocks (PDF content). Do NOT call this if you do not have a specific, concise, reasonable title (avoid generic titles like 'Document', 'Lab Report', 'Assignment', 'Untitled'). Prefer concise titles of 2–5 words.",
+      description: "Set the document title to a crisp, professional 2-5 word Title Case topic name (e.g. 'Embedded Systems & IoT Lab'). ONLY call this AFTER building document blocks. NEVER use raw user prompt text, command phrases ('do all of these'), attachment headers, or generic placeholders ('Lab Report', 'Assignment', 'Document', 'Untitled'). If no specific, professional topic title makes sense, do NOT call this tool.",
       inputSchema: jsonSchema(setTitleJsonSchema),
       execute: async (rawArgs) => {
         const { title } = setTitleSchema.parse(rawArgs)
         const result = executeTool("setTitle", { title }, session)
-        await send({ type: "tool_call", name: "setTitle", args: { title } })
+        await send({ type: "tool_call", name: "setTitle", args: rawArgs })
         await send({ type: "state_update", ...result })
         return result
       },
@@ -1010,7 +1037,7 @@ function createTools(
         await send({
           type: "tool_call",
           name: "setPdfOption",
-          args: { key, value },
+          args: rawArgs,
         })
         await send({ type: "state_update", ...result })
         return result
@@ -1026,7 +1053,7 @@ function createTools(
           throw new Error(`Missing or invalid templateId${templateId ? `: '${templateId}'` : ''}. Available: ${Object.keys(TEMPLATES).join(", ")}. Call askUser to ask the user what type of document they want.`)
         }
         const template = TEMPLATES[templateId]
-        await send({ type: "tool_call", name: "selectTemplate", args: { templateId } })
+        await send({ type: "tool_call", name: "selectTemplate", args: rawArgs })
         return {
           templateId,
           name: template.name,
@@ -1054,6 +1081,7 @@ function createTools(
           blocks: session.blocks,
           title: session.title,
           pdfOptions: session.pdfOptions,
+          args: rawArgs,
         })
         return { status: "waiting" }
       },
@@ -1092,6 +1120,7 @@ function createTools(
           blocks: session.blocks,
           title: session.title,
           pdfOptions: session.pdfOptions,
+          args: rawArgs,
         })
         return { status: "complete" }
       },

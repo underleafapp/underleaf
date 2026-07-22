@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Copy, Check } from "lucide-react"
+import { Copy, Check, Sparkles, ChevronDown, ChevronRight } from "lucide-react"
 import { ErrorBoundary } from "@/components/error-boundary"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils"
 interface ChatMessageProps {
   role: "user" | "assistant"
   content: string
+  reasoning?: string
   timestamp?: Date
   isStreaming?: boolean
 }
@@ -35,9 +36,6 @@ function MarkdownContent({ content, isStreaming }: { content: string; isStreamin
       <ReactMarkdown remarkPlugins={[remarkGfm]}>
         {content}
       </ReactMarkdown>
-      {isStreaming && (
-        <span className="inline-block w-[2px] h-[1em] bg-foreground/70 ml-0.5 animate-pulse align-text-bottom" />
-      )}
     </div>
   )
 }
@@ -68,15 +66,45 @@ function CopyButton({ text }: { text: string }) {
   )
 }
 
-export function ChatMessage({ role, content, timestamp, isStreaming }: ChatMessageProps) {
+function ThoughtProcess({ reasoning, isStreaming }: { reasoning: string; isStreaming?: boolean }) {
+  const [collapsed, setCollapsed] = useState(true)
+  if (!reasoning) return null
+
+  return (
+    <div className="mb-2.5 text-xs w-full">
+      <button
+        onClick={() => setCollapsed(!collapsed)}
+        className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full bg-muted/40 hover:bg-muted/70 border border-border/40 text-muted-foreground hover:text-foreground transition-all select-none cursor-pointer focus:outline-none group/thought text-xs font-normal"
+      >
+        <Sparkles className={cn("size-3.5 text-primary/70 group-hover/thought:text-primary transition-colors", isStreaming && "animate-pulse")} />
+        <span>{isStreaming ? "Thinking..." : "Thought process"}</span>
+        {collapsed ? (
+          <ChevronRight className="size-3 text-muted-foreground/60 transition-transform" />
+        ) : (
+          <ChevronDown className="size-3 text-muted-foreground/60 transition-transform" />
+        )}
+      </button>
+      {!collapsed && (
+        <div className="mt-2 pl-3.5 pr-3 py-2 text-xs border-l-2 border-primary/30 bg-muted/15 rounded-r-lg text-muted-foreground/90 leading-relaxed font-sans max-h-[280px] overflow-y-auto whitespace-pre-wrap select-text selection:bg-primary/20 animate-in fade-in duration-200">
+          {reasoning}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function ChatMessage({ role, content, reasoning, timestamp, isStreaming }: ChatMessageProps) {
   const align = role === "user" ? "end" : "start"
-  const variant = role === "user" ? "default" : "muted"
+  const variant = role === "user" ? "default" : "ghost"
 
   return (
     <Message align={align}>
-      <MessageContent>
+      <MessageContent className={cn(role === "assistant" && "w-full max-w-none")}>
+        {role === "assistant" && reasoning && (
+          <ThoughtProcess reasoning={reasoning} isStreaming={isStreaming && !content} />
+        )}
         <Bubble variant={variant} align={align}>
-          <BubbleContent className={cn(role === "assistant" && "typeset typeset-chat max-w-none")}>
+          <BubbleContent className={cn(role === "assistant" && "typeset typeset-chat max-w-none text-foreground/90 text-sm leading-relaxed p-0")}>
             {role === "assistant" ? (
               <ErrorBoundary>
                 <MarkdownContent content={content} isStreaming={isStreaming} />
@@ -84,9 +112,6 @@ export function ChatMessage({ role, content, timestamp, isStreaming }: ChatMessa
             ) : (
               <span className="whitespace-pre-wrap">
                 {content}
-                {isStreaming && (
-                  <span className="inline-block w-[2px] h-[1em] bg-foreground/70 ml-0.5 animate-pulse align-text-bottom" />
-                )}
               </span>
             )}
           </BubbleContent>

@@ -52,6 +52,8 @@ interface ChatEntry {
   toolName?: ToolCallName
   toolLabel?: string
   isStreaming?: boolean
+  args?: Record<string, any>
+  reasoning?: string
 }
 
 interface RawMessage {
@@ -135,6 +137,7 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
                 type: "tool_call",
                 toolName: "compileDocument" as ToolCallName,
                 toolLabel: "Compiled document",
+                args,
               })
               const msgText = args.message as string | undefined
               if (msgText && msgText !== "Document ready!") {
@@ -147,6 +150,7 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
               type: "tool_call",
               toolName: part.toolName as ToolCallName,
               toolLabel: toolLabels[part.toolName as ToolCallName] || part.toolName,
+              args,
             })
           }
         }
@@ -190,6 +194,38 @@ function ThinkingIndicator() {
         <LoaderCircle className="size-3 animate-spin" />
       </MarkerIcon>
       <MarkerContent className="shimmer">Thinking...</MarkerContent>
+    </Marker>
+  )
+}
+
+function ToolCallMarker({ entry, hasBorder }: { entry: ChatEntry; hasBorder: boolean }) {
+  const [isOpen, setIsOpen] = useState(false)
+  const Icon = (entry.toolName && toolIcons[entry.toolName]) || CheckSquare
+  const reasoning = entry.args?.reasoning as string | undefined
+
+  return (
+    <Marker variant={hasBorder ? "border" : "default"} role="status" className="flex flex-col items-start gap-1.5 w-full group/toolmarker">
+      <div className="flex items-center gap-2 w-full">
+        <MarkerIcon>
+          <Icon className="size-3" />
+        </MarkerIcon>
+        <MarkerContent className="flex-1">
+          {entry.toolLabel}
+        </MarkerContent>
+        {reasoning && (
+          <button
+            onClick={() => setIsOpen(!isOpen)}
+            className="text-xs text-muted-foreground/70 hover:text-foreground transition-colors ml-auto cursor-pointer focus:outline-none select-none py-0.5 px-1.5 rounded hover:bg-muted"
+          >
+            {isOpen ? "Hide plan" : "View plan"}
+          </button>
+        )}
+      </div>
+      {reasoning && isOpen && (
+        <div className="pl-5 pr-2 py-1.5 text-xs text-muted-foreground/80 border-l border-muted-foreground/20 ml-2 animate-in fade-in slide-in-from-top-1 duration-200 w-full">
+          <p className="italic leading-relaxed whitespace-pre-wrap">{reasoning}</p>
+        </div>
+      )}
     </Marker>
   )
 }
@@ -734,6 +770,7 @@ export function AgentChat({
                       type: "tool_call",
                       toolName: name as ToolCallName,
                       toolLabel: toolLabels[name as ToolCallName] || name,
+                      args: data.args as Record<string, any>,
                     },
                   ]
                 })
@@ -786,6 +823,7 @@ export function AgentChat({
                     type: "tool_call",
                     toolName: "compileDocument" as ToolCallName,
                     toolLabel: "Compiled document",
+                    args: data.args as Record<string, any>,
                   }])
                   const res = await onComplete(mergedFinalBlocks, finalTitle, finalPdfOptions)
                   if (!res.success) {
@@ -854,6 +892,7 @@ export function AgentChat({
                     type: "tool_call",
                     toolName: "compileDocument" as ToolCallName,
                     toolLabel: "Compiled document",
+                    args: data.args as Record<string, any>,
                   }]
                 })
                 break
@@ -1198,7 +1237,6 @@ export function AgentChat({
 
               {entries.map((entry, index) => {
                 if (entry.type === "tool_call") {
-                  const Icon = (entry.toolName && toolIcons[entry.toolName]) || CheckSquare
                   const nextEntry = entries[index + 1]
                   const hasBorder = nextEntry?.type !== "tool_call"
                   return (
@@ -1206,14 +1244,7 @@ export function AgentChat({
                       key={entry.id}
                       messageId={entry.id}
                     >
-                      <Marker variant={hasBorder ? "border" : "default"} role="status">
-                        <MarkerIcon>
-                          <Icon className="size-3" />
-                        </MarkerIcon>
-                        <MarkerContent>
-                          {entry.toolLabel}
-                        </MarkerContent>
-                      </Marker>
+                      <ToolCallMarker entry={entry} hasBorder={hasBorder} />
                     </MessageScrollerItem>
                   )
                 }
@@ -1229,6 +1260,7 @@ export function AgentChat({
                       <ChatMessage
                         role={entry.role}
                         content={entry.content || ""}
+                        reasoning={entry.reasoning}
                         isStreaming={entry.isStreaming}
                       />
                     </MessageScrollerItem>
