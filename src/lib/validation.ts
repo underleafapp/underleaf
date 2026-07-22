@@ -305,6 +305,13 @@ export function validateImageFile(file: File): string | null {
   return null
 }
 
+export function validatePdfFile(file: File): string | null {
+  const maxSize = 50 * 1024 * 1024
+  if (file.size > maxSize) return "PDF must be smaller than 50MB"
+  if (file.type !== "application/pdf") return "Unsupported file type"
+  return null
+}
+
 export function validateChartData(labels: string[], datasets: { label: string; data: number[] }[]): string | null {
   if (labels.length === 0) return "At least one label is required"
   if (datasets.length === 0) return "At least one dataset is required"
