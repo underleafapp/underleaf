@@ -244,9 +244,9 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
 
               {isPageBreak ? (
                 <>
-                  <ArrowDownToLine className="size-3 text-muted-foreground/60 shrink-0" />
-                  <div className="flex-1 h-px bg-muted-foreground/20" />
-                  <span className="text-[10px] text-muted-foreground/50 font-medium uppercase tracking-wider">Page Break</span>
+                  <ArrowDownToLine className="size-3 text-muted-foreground shrink-0" />
+                  <div className="flex-1 h-px bg-border" />
+                  <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Page Break</span>
                 </>
               ) : (
                 <BlockCardContent
