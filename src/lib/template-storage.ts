@@ -1,14 +1,11 @@
-interface Template {
-  id: string
-  name: string
-  description: string
-  icon: string
-  category: string
-  blockPresets: { type: string; data: Record<string, unknown> }[]
+import type { TemplateDefinition } from "@/types/template"
+
+type StoredTemplate = TemplateDefinition & {
+  updatedAt: number
 }
 
 const DB_NAME = "underleaf-templates"
-const DB_VERSION = 1
+const DB_VERSION = 2
 
 class TemplateStorageError extends Error {
   constructor(message: string, public readonly cause?: unknown) {
@@ -45,24 +42,24 @@ function openDB(): Promise<IDBDatabase> {
   })
 }
 
-export async function saveCustomTemplate(template: Template): Promise<void> {
+export async function saveCustomTemplate(template: TemplateDefinition): Promise<void> {
   const db = await openDB()
   const tx = db.transaction("templates", "readwrite")
   tx.objectStore("templates").put({
     ...template,
     category: "custom",
     updatedAt: Date.now(),
-  })
+  } satisfies StoredTemplate)
   await wrapTransaction(tx)
   db.close()
 }
 
-export async function loadCustomTemplates(): Promise<Template[]> {
+export async function loadCustomTemplates(): Promise<TemplateDefinition[]> {
   const db = await openDB()
   const tx = db.transaction("templates", "readonly")
-  const all = await wrapRequest<any[]>(tx.objectStore("templates").getAll()).catch(() => [])
+  const all = await wrapRequest<StoredTemplate[]>(tx.objectStore("templates").getAll()).catch(() => [])
   db.close()
-  return all as Template[]
+  return all.map(({ updatedAt: _, ...rest }) => rest)
 }
 
 export async function deleteCustomTemplate(id: string): Promise<void> {

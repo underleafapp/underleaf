@@ -20,7 +20,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Download, Plus, Book, LogIn, Check, Trash2, Sparkles } from "lucide-react"
+import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Download, Plus, Book, LogIn, Check, Trash2, Sparkles, LayoutTemplate } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -75,9 +75,15 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import {
   Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem,
 } from "@/components/ui/select"
-import { validateBlocks, validatePdfOptions, validateImageFile } from "@/lib/validation"
+import { validateBlocks, validatePdfOptions, validateImageFile, validatePdfFile } from "@/lib/validation"
 import { CompileError, type TypstDiagnostic } from "@/lib/typst"
 import type { BlockCulprit } from "@/lib/compile-diagnostics"
+import { TemplatePicker } from "@/components/template-picker"
+import { SaveTemplateDialog } from "@/components/save-template-dialog"
+import { ImportDialog } from "@/components/import-dialog"
+import { extractTextFromPdf } from "@/lib/pdf-extract"
+import { loadCustomTemplates } from "@/lib/template-storage"
+import type { TemplateDefinition } from "@/types/template"
 
 export const Route = createFileRoute("/new")({
   validateSearch: (search: Record<string, unknown>) => {
@@ -215,9 +221,26 @@ function NewAssignment() {
   const [showTerminal, setShowTerminal] = useState(false)
   const terminalRef = useRef<TerminalPanelHandle>(null)
   const underleafInputRef = useRef<HTMLInputElement>(null)
+  const pdfInputRef = useRef<HTMLInputElement>(null)
   const [centerTab, setCenterTab] = useState<"editor" | "agent">("editor")
   const [previewOpen, setPreviewOpen] = useState(false)
   const [hasUnviewedCompile, setHasUnviewedCompile] = useState(false)
+  const [importDialogOpen, setImportDialogOpen] = useState(false)
+  const importDialogRef = useRef<{
+    fileName: string
+    fileType: "underleaf" | "pdf"
+    summary: string
+    onNewDraft: () => void
+    onAppend: () => void
+  } | null>(null)
+  const [templatePickerOpen, setTemplatePickerOpen] = useState(false)
+  const [saveTemplateOpen, setSaveTemplateOpen] = useState(false)
+  const [customTemplates, setCustomTemplates] = useState<TemplateDefinition[]>([])
+
+  const openTemplatePicker = useCallback(() => {
+    loadCustomTemplates().then(setCustomTemplates).catch(() => {})
+    setTemplatePickerOpen(true)
+  }, [])
 
 
   const [agentStatus, setAgentStatus] = useState<"idle" | "thinking" | "waiting">("idle")
@@ -293,6 +316,19 @@ function NewAssignment() {
     localStorage.setItem(`underleaf:centerTab:${draftId}`, centerTab)
   }, [centerTab, draftId, isLoaded])
 
+  useEffect(() => {
+    loadCustomTemplates().then(setCustomTemplates).catch(() => {})
+  }, [])
+
+  const openImportDialogRef = useRef<((params: {
+    fileName: string
+    fileType: "underleaf" | "pdf"
+    summary: string
+    onNewDraft: () => void
+    onAppend: () => void
+  }) => void) | null>(null)
+  const handleImportPdfRef = useRef<((file: File) => Promise<void>) | null>(null)
+
   const activeBlocks = blocks.filter(b => !b.disabled)
   const currentSourceCode = getTypstSource(title, activeBlocks, pdfOptions)
 
@@ -334,16 +370,37 @@ function NewAssignment() {
         toast.error(result.error)
         return
       }
-      const newId = crypto.randomUUID()
-      const storage = getStorage()
-      await storage.save(newId, result.title, result.pdfOptions, result.blocks, null, result.template, undefined)
-      await switchDraft(newId)
-      toast.success(`Imported "${result.title}"`)
+      const newBlocks = result.blocks
+      const fileName = file.name
+      const summary = `${newBlocks.length} block(s) · "${result.title}"`
+      openImportDialogRef.current?.({
+        fileName,
+        fileType: "underleaf",
+        summary,
+        onNewDraft: async () => {
+          const newId = crypto.randomUUID()
+          const storage = getStorage()
+          await storage.save(newId, result.title, result.pdfOptions, newBlocks, null, result.template, undefined)
+          await switchDraft(newId)
+          toast.success(`Imported "${result.title}"`)
+        },
+        onAppend: () => {
+          pushUndo()
+          setBlocks((prev) => [...prev, ...newBlocks])
+          setSelectedId(newBlocks[0]?.id)
+          toast.success(`Appended ${newBlocks.length} block(s) from "${fileName}"`)
+        },
+      })
+      return
+    }
+    const pdfFiles = Array.from(e.dataTransfer.files).filter((f) => f.type === "application/pdf" || f.name.endsWith(".pdf"))
+    if (pdfFiles.length > 0) {
+      await handleImportPdfRef.current?.(pdfFiles[0])
       return
     }
     const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith("image/"))
     if (files.length === 0) {
-      toast.error("Drop image files or .underleaf files only")
+      toast.error("Drop image, PDF, or .underleaf files only")
       return
     }
     const newBlocks: Block[] = []
@@ -815,6 +872,18 @@ function NewAssignment() {
     }
   }, [blocks, title, pdfOptions])
 
+  const openImportDialog = useCallback((params: {
+    fileName: string
+    fileType: "underleaf" | "pdf"
+    summary: string
+    onNewDraft: () => void
+    onAppend: () => void
+  }) => {
+    importDialogRef.current = params
+    setImportDialogOpen(true)
+  }, [])
+  openImportDialogRef.current = openImportDialog
+
   const handleImportUnderleaf = useCallback(async (file: File) => {
     if (!file.name.endsWith(".underleaf")) {
       toast.error("Please select a .underleaf file")
@@ -826,18 +895,90 @@ function NewAssignment() {
         toast.error(result.error)
         return
       }
-      const newId = crypto.randomUUID()
-      const storage = getStorage()
-      await storage.save(newId, result.title, result.pdfOptions, result.blocks, null, result.template, undefined)
-      await switchDraft(newId)
-      toast.success(`Imported "${result.title}"`)
+      const newBlocks = result.blocks
+      const fileName = file.name
+      const summary = `${newBlocks.length} block(s) · "${result.title}"`
+      openImportDialogRef.current?.({
+        fileName,
+        fileType: "underleaf",
+        summary,
+        onNewDraft: async () => {
+          const newId = crypto.randomUUID()
+          const storage = getStorage()
+          await storage.save(newId, result.title, result.pdfOptions, newBlocks, null, result.template, undefined)
+          await switchDraft(newId)
+          toast.success(`Imported "${result.title}"`)
+        },
+        onAppend: () => {
+          pushUndo()
+          setBlocks((prev) => [...prev, ...newBlocks])
+          setSelectedId(newBlocks[0]?.id)
+          toast.success(`Appended ${newBlocks.length} block(s) from "${fileName}"`)
+        },
+      })
     } catch (err: any) {
       toast.error(err?.message || "Failed to import .underleaf file")
     }
-  }, [switchDraft])
+  }, [switchDraft, pushUndo])
+
+  const handleImportPdf = useCallback(async (file: File) => {
+    const validationError = validatePdfFile(file)
+    if (validationError) {
+      toast.error(validationError)
+      return
+    }
+    const loadingToast = toast.loading("Extracting text from PDF...")
+    try {
+      const result = await extractTextFromPdf(file)
+      toast.dismiss(loadingToast)
+      if (result.pages.length === 0) {
+        toast.error("No text could be extracted from this PDF")
+        return
+      }
+      const totalWords = result.pages.reduce((sum, p) => sum + p.text.split(/\s+/).filter(Boolean).length, 0)
+      const fileName = file.name
+      const summary = `${result.totalPages} page(s) · ~${totalWords.toLocaleString()} words extracted`
+      const newBlocks: Block[] = result.pages.map((page) => ({
+        id: crypto.randomUUID(),
+        type: "section" as const,
+        name: `Page ${page.pageNumber}`,
+        data: {
+          heading: page.pageNumber === 1 && result.title ? result.title : `Page ${page.pageNumber}`,
+          content: page.text,
+          level: 1,
+        },
+      }))
+      openImportDialogRef.current?.({
+        fileName,
+        fileType: "pdf",
+        summary,
+        onNewDraft: async () => {
+          const newId = crypto.randomUUID()
+          const storage = getStorage()
+          await storage.save(newId, result.title, pdfOptions, newBlocks, null, undefined, undefined)
+          await switchDraft(newId)
+          toast.success(`Imported "${result.title}"`)
+        },
+        onAppend: () => {
+          pushUndo()
+          setBlocks((prev) => [...prev, ...newBlocks])
+          setSelectedId(newBlocks[0]?.id)
+          toast.success(`Appended ${newBlocks.length} page(s) from "${fileName}"`)
+        },
+      })
+    } catch (err: any) {
+      toast.dismiss(loadingToast)
+      toast.error(err?.message || "Failed to import PDF")
+    }
+  }, [pdfOptions, switchDraft, pushUndo])
+  handleImportPdfRef.current = handleImportPdf
 
   const handleOpenFileBrowser = useCallback(() => {
     underleafInputRef.current?.click()
+  }, [])
+
+  const handleOpenPdfFileBrowser = useCallback(() => {
+    pdfInputRef.current?.click()
   }, [])
 
   const { theme, setTheme, resolvedTheme } = useTheme()
@@ -1199,6 +1340,19 @@ function NewAssignment() {
           }
         }}
       />
+      <input
+        ref={pdfInputRef}
+        type="file"
+        accept=".pdf"
+        className="hidden"
+        onChange={async (e) => {
+          const file = e.target.files?.[0]
+          if (file) {
+            await handleImportPdf(file)
+            e.target.value = ""
+          }
+        }}
+      />
       {!isTauriEnv() && (
         <EditorMenubar
           recentDrafts={recentDrafts}
@@ -1213,6 +1367,8 @@ function NewAssignment() {
           syntaxHighlighting={pdfOptions.syntaxHighlighting ?? true}
           compilePending={compile.isPending}
           onNewDraft={createNewDraft}
+          onNewFromTemplate={openTemplatePicker}
+          onSaveAsTemplate={() => setSaveTemplateOpen(true)}
           onOpenDraft={switchDraft}
           onDeleteDraft={deleteDraft}
           onSave={saveNow}
@@ -1222,6 +1378,7 @@ function NewAssignment() {
           onDownload={handleCompileAndDownload}
           onExportDocx={handleExportDocx}
           onImportUnderleaf={handleOpenFileBrowser}
+          onImportPdf={handleOpenPdfFileBrowser}
           onExportUnderleaf={handleExportUnderleaf}
           onOpenVersionHistory={handleOpenVersionHistory}
           onShowBlockToolbarChange={setShowBlockToolbar}
@@ -1310,6 +1467,10 @@ function NewAssignment() {
                     <Plus className="size-4" />
                     New draft
                   </DropdownMenuItem>
+                  <DropdownMenuItem onClick={openTemplatePicker}>
+                    <LayoutTemplate className="size-4" />
+                    New from template
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             <Input
@@ -1326,6 +1487,11 @@ function NewAssignment() {
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={() => { setSelectionMode(true); setCheckedBlocks(new Set()) }}>
                     Select blocks
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => setSaveTemplateOpen(true)}>
+                    <Book className="size-4" />
+                    Save as Template
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -1384,7 +1550,7 @@ function NewAssignment() {
               <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
                 <Book className="size-10 opacity-40" />
                 <p className="text-sm">No blocks yet</p>
-                <p className="text-xs max-w-48">Add a cover page, section, or any block to get started</p>
+                <p className="text-xs max-w-48">Add a cover page, section, or any block to get started — or start from a template</p>
                 <div className="grid grid-cols-3 gap-2 mt-1">
                   {(["cover", "section", "code", "image", "problem", "table"] as const).map((type) => {
                     const Icon = icons[type]
@@ -1890,6 +2056,10 @@ function NewAssignment() {
                         <Plus className="size-4" />
                         New draft
                       </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => { openTemplatePicker(); setMobileBlocksOpen(false) }}>
+                        <LayoutTemplate className="size-4" />
+                        New from template
+                      </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                   <Input
@@ -1906,6 +2076,11 @@ function NewAssignment() {
             <DropdownMenuContent align="start" className="w-56">
                         <DropdownMenuItem onClick={() => { setSelectionMode(true); setCheckedBlocks(new Set()) }}>
                           Select blocks
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onClick={() => { setSaveTemplateOpen(true); setMobileBlocksOpen(false) }}>
+                          <Book className="size-4" />
+                          Save as Template
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -2317,6 +2492,41 @@ function NewAssignment() {
           </div>
         </div>
       )}
+
+      <TemplatePicker
+        open={templatePickerOpen}
+        onOpenChange={setTemplatePickerOpen}
+        onSelect={(template) => {
+          createNewDraft(template)
+        }}
+        customTemplates={customTemplates}
+      />
+
+      <SaveTemplateDialog
+        open={saveTemplateOpen}
+        onOpenChange={setSaveTemplateOpen}
+        blocks={blocks}
+        pdfOptions={pdfOptions}
+        documentTitle={title}
+      />
+
+      <ImportDialog
+        open={importDialogOpen}
+        fileName={importDialogRef.current?.fileName ?? ""}
+        fileType={importDialogRef.current?.fileType ?? "pdf"}
+        summary={importDialogRef.current?.summary ?? ""}
+        onNewDraft={() => {
+          setImportDialogOpen(false)
+          importDialogRef.current?.onNewDraft()
+        }}
+        onAppend={() => {
+          setImportDialogOpen(false)
+          importDialogRef.current?.onAppend()
+        }}
+        onCancel={() => {
+          setImportDialogOpen(false)
+        }}
+      />
 
     </div>
   )

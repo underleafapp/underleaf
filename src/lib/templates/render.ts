@@ -3,6 +3,7 @@ import { renderCover } from "./cover-styles"
 import { renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote, renderDefinition } from "./block-variants"
 import { escapeTypst, typstStr } from "./escape-typst"
 import type { TypstRendererMap } from "./renderer"
+import type { StyleDefaults } from "@/types/block"
 
 export interface PdfOptions {
   pageNumbers: boolean
@@ -25,6 +26,7 @@ export interface PdfOptions {
   accentColor?: string
   margin?: "compact" | "normal" | "wide"
   paperSize?: "a4" | "us-letter"
+  styleDefaults?: StyleDefaults
 }
 
 const defaultOptions: PdfOptions = {
@@ -217,21 +219,24 @@ function renderBarChartBlock(data: any, opts?: PdfOptions): string {
 }
 
 const renderers: TypstRendererMap = {
-  cover: (data, _opts) => renderCover(data, data.variant),
-  section: (data, _opts) => renderSection({ ...data, content: renderMarkdown(data.content || "") }, data.variant),
-  code: (data, opts) => renderCode(data, data.variant, opts),
+  cover: (data, opts) => renderCover(data, data.variant ?? opts?.styleDefaults?.cover),
+  section: (data, opts) => {
+    const variant = data.variant ?? opts?.styleDefaults?.section
+    return renderSection({ ...data, content: renderMarkdown(data.content || "") }, variant)
+  },
+  code: (data, opts) => renderCode(data, data.variant ?? opts?.styleDefaults?.code, opts),
   image: (data, opts) => renderImage(data, opts),
-  problem: (data, _opts) => renderProblem(data, data.variant),
-  table: (data, opts) => renderTable(data, data.variant, opts),
+  problem: (data, opts) => renderProblem(data, data.variant ?? opts?.styleDefaults?.problem),
+  table: (data, opts) => renderTable(data, data.variant ?? opts?.styleDefaults?.table, opts),
   toc: (data) => renderToc(data),
   appendix: (data) => renderAppendix(data),
-  hr: (data, _opts) => renderHr(data.variant),
+  hr: (data, opts) => renderHr(data.variant ?? opts?.styleDefaults?.hr),
   pagebreak: () => renderPageBreak(),
   math: (data, opts) => renderMath(data, opts),
   barchart: (data, opts) => renderBarChartBlock(data, opts),
-  callout: (data) => renderCallout(data),
-  blockquote: (data) => renderBlockquote(data),
-  definition: (data) => renderDefinition(data),
+  callout: (data, opts) => renderCallout({ ...data, variant: data.variant ?? opts?.styleDefaults?.callout }),
+  blockquote: (data, opts) => renderBlockquote({ ...data, variant: data.variant ?? opts?.styleDefaults?.blockquote }),
+  definition: (data, opts) => renderDefinition({ ...data, variant: data.variant ?? opts?.styleDefaults?.definition }),
 }
 
 function renderPageSetup(title: string, opts: PdfOptions): string {
