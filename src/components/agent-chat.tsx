@@ -36,7 +36,7 @@ import { cacheChatSession, getCachedChatSession } from "@/lib/draft-storage"
 import { RateLimitDialog } from "@/components/rate-limit-dialog"
 import { isTauri } from "@/lib/is-tauri"
 
-type ToolCallName = "setBlocks" | "addBlock" | "updateBlock" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument" | "revertChanges"
+type ToolCallName = "setBlocks" | "addBlock" | "insertBlock" | "updateBlock" | "patchBlockContent" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument" | "revertChanges"
 
 interface QuestionData {
   text: string
@@ -164,7 +164,9 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
 const toolIcons: Record<ToolCallName, typeof CheckSquare> = {
   setBlocks: CheckSquare,
   addBlock: Plus,
+  insertBlock: Plus,
   updateBlock: SquarePen,
+  patchBlockContent: SquarePen,
   removeBlock: Trash2,
   reorderBlocks: ArrowUpDown,
   setTitle: FileText,
@@ -177,7 +179,9 @@ const toolIcons: Record<ToolCallName, typeof CheckSquare> = {
 const toolLabels: Record<ToolCallName, string> = {
   setBlocks: "Filled blocks",
   addBlock: "Added block",
+  insertBlock: "Inserted block",
   updateBlock: "Updated block",
+  patchBlockContent: "Patched block content",
   removeBlock: "Removed block",
   reorderBlocks: "Reordered blocks",
   setTitle: "Set title",
