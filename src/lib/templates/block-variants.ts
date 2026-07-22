@@ -108,13 +108,15 @@ export function renderProblem(
   variant?: ProblemVariant,
 ): string {
   const { number, question, solution } = data
+  const q = escapeTypst(question || "")
+  const s = escapeTypst(solution || "")
   switch (variant) {
     case "compact":
-      return `**Problem ${number}**  \n${question}\n\n*${solution}*`
+      return `**Problem ${number}**  \n${q}\n\n*${s}*`
     case "boxed":
-      return `#block(stroke: 1pt + luma(200), inset: 10pt, radius: 4pt, width: 100%)[\n  == Problem ${number}\n\n  *Question:* ${question}\n\n  *Solution:* ${solution}\n]`
+      return `#block(stroke: 1pt + luma(200), inset: 10pt, radius: 4pt, width: 100%)[\n  == Problem ${number}\n\n  *Question:* ${q}\n\n  *Solution:* ${s}\n]`
     default:
-      return `== Problem ${number}\n\n*Question:* ${question}\n\n*Solution:* ${solution}`
+      return `== Problem ${number}\n\n*Question:* ${q}\n\n*Solution:* ${s}`
   }
 }
 
@@ -146,7 +148,7 @@ export function renderDefinition(
   data: { term: string; definition: string; variant?: DefinitionVariant },
 ): string {
   const term = escapeTypst(data.term || "")
-  const def = data.definition || ""
+  const def = renderMarkdown(data.definition || "")
   switch (data.variant) {
     case "card":
       return `#block(stroke: 0.5pt + luma(200), inset: 10pt, radius: 4pt, width: 100%)[\n  *${term}*\n\n  ${def}\n]`
