@@ -58,6 +58,8 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { Block, BlockType, ImageBlockData, BarChartBlockData } from "@/types/block"
 import { getDefaultBlockName, getDefaultData } from "@/types/block"
+import { useUserDefaults } from "@/lib/user-defaults"
+import type { BlockDefaultsMap } from "@/lib/user-defaults"
 import { SortableBlock, BlockCardContent, icons, labels as blockLabels, getPreview } from "@/components/sortable-block"
 import { BlockEditor } from "@/components/block-editor"
 import { PdfPreview } from "@/components/pdf-preview"
@@ -147,6 +149,8 @@ function NewAssignment() {
   const { user } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
   const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
+
+  const { blockDefaults, saveBlockDefault, clearBlockDefault } = useUserDefaults()
 
   const compileAbortControllerRef = useRef<AbortController | null>(null)
   const pdfUrlRef = useRef<string | null>(null)
@@ -579,9 +583,11 @@ function NewAssignment() {
     if (!canAddBlocks(blocks, 1)) return
     pushUndo()
     const id = crypto.randomUUID()
-    setBlocks((prev) => [...prev, { id, type, data: getDefaultData(type), name: getDefaultBlockName(type) }])
+    const defaults = blockDefaults[type as keyof BlockDefaultsMap] as Record<string, unknown> | undefined
+    const data = defaults ? { ...getDefaultData(type), ...defaults } : getDefaultData(type)
+    setBlocks((prev) => [...prev, { id, type, data, name: getDefaultBlockName(type) }])
     setSelectedId(id)
-  }, [blocks, pushUndo])
+  }, [blocks, blockDefaults, pushUndo])
 
   const toggleBlockDisabled = useCallback((id: string) => {
     pushUndo()
@@ -2438,7 +2444,17 @@ function NewAssignment() {
           <TabsContent value="editor" className="flex-1 flex flex-col min-h-0 outline-none overflow-y-auto p-4 md:p-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom)+48px)]">
             {selected ? (
               <div>
-                <BlockEditor block={selected} onUpdate={updateBlock} onNameChange={renameBlock} enforceMandatory={pdfOptions.enforceMandatory} syntaxHighlighting={pdfOptions.syntaxHighlighting} onRunCodeBlock={isTauriEnv() ? handleRunCodeBlock : undefined} />
+                <BlockEditor
+                  block={selected}
+                  onUpdate={updateBlock}
+                  onNameChange={renameBlock}
+                  enforceMandatory={pdfOptions.enforceMandatory}
+                  syntaxHighlighting={pdfOptions.syntaxHighlighting}
+                  onRunCodeBlock={isTauriEnv() ? handleRunCodeBlock : undefined}
+                  onSaveBlockDefaults={saveBlockDefault}
+                  onClearBlockDefaults={clearBlockDefault}
+                  blockDefaultsExist={!!blockDefaults[selected.type as keyof BlockDefaultsMap]}
+                />
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
