@@ -76,7 +76,7 @@ export const labels: Record<BlockType, string> = {
   definition: "Definition",
 }
 
-function RichPreview({ block }: { block: Block }) {
+function renderRichPreview(block: Block): ReactNode {
   const d = block.data as any
   switch (block.type) {
     case "image":
@@ -139,7 +139,7 @@ export function BlockCardContent({ block, nameSlot, showRichPreview }: { block: 
   const displayName = block.name || labels[block.type]
   const blockLabel = labels[block.type]
   const preview = getPreview(block)
-  const richPreview = showRichPreview ? <RichPreview block={block} /> : null
+  const richPreview = showRichPreview ? renderRichPreview(block) : null
   return (
     <>
       {richPreview ?? <Icon className="size-4 text-muted-foreground shrink-0" />}
@@ -201,6 +201,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
   }
 
   const displayName = block.name || labels[block.type]
+  const isUtility = block.type === "hr" || block.type === "pagebreak"
 
   return (
     <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform) }}>
@@ -218,11 +219,12 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
               "cursor-pointer transition-shadow duration-200 group/card",
               isSelected && "ring-2 ring-primary",
               isDragging && "invisible",
-              block.disabled && "opacity-50"
+              block.disabled && "opacity-50",
+              isUtility && "py-0"
             )}
             onClick={onSelect}
           >
-            <CardContent className="flex items-center gap-2">
+            <CardContent className={cn("flex items-center gap-2", isUtility && "py-1.5")}>
               {showCheckbox && (
                 <button
                   onClick={(e) => { e.stopPropagation(); onToggleCheck?.() }}
