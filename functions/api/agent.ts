@@ -50,7 +50,7 @@ const TEMPLATES: Record<string, {
       { type: "cover", data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } },
       { type: "section", data: { heading: "Objective", content: "" } },
       { type: "section", data: { heading: "Methodology", content: "" } },
-      { type: "code", data: { language: "python", code: "", caption: "" } },
+      { type: "code", data: { language: "python", code: "" } },
       { type: "section", data: { heading: "Results", content: "" } },
     ],
   },
@@ -111,7 +111,7 @@ const corsHeaders = getCorsHeaders()
 const SYSTEM_PROMPT = `You fill document PDFs via tools. Each block has an optional "name" field (display label) and an optional "disabled" boolean field. For image blocks, "name" is the original filename (without extension) — it may hint at what the image contains. Blocks with "disabled": true are SKIPPED during PDF compilation — they are preserved in the editor but excluded from the output. Block types:
 - cover: {title,author,registrationNumber,subject,college,date,lines[{label,value}],variant?(centered|minimal|academic)}
 - section: {heading,content(markdown — supports bold, italic, inline code, fenced code blocks, ordered/unordered lists, links, blockquotes, inline $...$ and $$...$$ math, headings),variant?(plain|decorative),alignment?(left|center|right),level?(1-6)}
-- code: {language(python|js|ts|java|cpp|c|go|rust|bash|sql|html|css),code,caption?,variant?(default|minimal|bordered|terminal)}
+- code: {language(python|js|ts|java|cpp|c|go|rust|bash|sql|html|css),code,variant?(default|minimal|bordered|terminal)}
 - image: {caption?,width?,alignment?(left|center|right),borderRadius?(0-50)}
 - problem: {number,question,solution,variant?(standard|compact|boxed)}
 - table: {caption?,headers[],rows[][],showHeader?,variant?(default|minimal)}
@@ -168,16 +168,20 @@ Rules:
     - LEAVE UNTOUCHED IF UNSURE: If no clear, specific document topic title exists, DO NOT call 'setTitle'. Leave the existing document title untouched.
     - DO TITLE AFTER PDF BUILDING: ALWAYS perform document building/editing tool calls FIRST to construct the PDF content. ONLY call 'setTitle' AFTER building or updating the document blocks.
 26. PRESERVE IMAGE BLOCKS: NEVER silently remove existing 'image' blocks. Images are user-uploaded and irreplaceable. If you are rewriting the document with setBlocks and are unsure whether to keep an image, you MUST either (a) include it as-is, or (b) call askUser to confirm whether the image should be kept or removed. Only drop an image if the user has explicitly said to remove it in this conversation.
-27. COMPILATION ERROR HANDLING: When you receive a SYSTEM COMPILATION DIAGNOSIS message, the system has already identified which blocks cause compilation errors. Your job is to fix them.
+27. SYSTEM ERROR HANDLING: When you receive a SYSTEM ERROR message, read the error description carefully and fix the specific issue described.
 
-  STEP 1 — Parse each error: Look at the error message for each culprit block to identify what type of error it is (math syntax, unescaped char, unclosed delimiter, etc.).
+  A. IMAGE PRESERVATION ERRORS: If the error says "omitted existing image block(s)", you MUST call setBlocks again and INCLUDE ALL the missing image blocks in the block list. Before calling setBlocks, explicitly enumerate every block that will be in the new list, including the images. Do not just state "I'll include them" — actually include them in the tool call.
 
-  STEP 2 — Fix each culprit block (check most likely causes in order):
-    A. MATH SYNTAX (most common cause): Check 'math' blocks and inline math ($...$) for LaTeX syntax. In Typst math: use "frac(a,b)", NOT "\\frac{a,b}"; use "alpha", NOT "\\alpha"; use "sum", NOT "\\sum"; use "->" NOT "\\to". Also check for unmatched delimiters like unclosed brackets.
-    B. UNESCAPED SPECIAL CHARS: Check section headings, markdown content, and code captions for raw #, $, %, &, _, {, }, [, ], <, >, @, ~, \\ characters. These MUST be escaped in Typst (e.g. \\#text). The # character is especially dangerous because Typst interprets it as a function call.
-    C. EMPTY MATH BLOCKS: Math blocks with empty/whitespace-only equations crash the compiler. Remove them or add valid equations.
-    D. TEXT IN MATH BLOCKS: Math blocks containing plain prose (e.g. "This equation shows...") will fail. Move text to a section block.
-    E. BAR CHART / TABLE DATA: Empty labels, mismatched row/column counts, or missing datasets produce broken Typst.
+  B. COMPILATION ERRORS (Typst): If the error describes compilation failures in the generated Typst output, the system has identified which blocks cause compilation errors. Your job is to fix them.
+
+    STEP 1 — Parse each error: Look at the error message for each culprit block to identify what type of error it is (math syntax, unescaped char, unclosed delimiter, etc.).
+
+    STEP 2 — Fix each culprit block (check most likely causes in order):
+      I. MATH SYNTAX (most common cause): Check 'math' blocks and inline math ($...$) for LaTeX syntax. In Typst math: use "frac(a,b)", NOT "\\frac{a,b}"; use "alpha", NOT "\\alpha"; use "sum", NOT "\\sum"; use "->" NOT "\\to". Also check for unmatched delimiters like unclosed brackets.
+      II. UNESCAPED SPECIAL CHARS: Check section headings, markdown content, and code (where captions no longer exist) for raw #, $, %, &, _, {, }, [, ], <, >, @, ~, \\ characters. These MUST be escaped in Typst (e.g. \\#text). The # character is especially dangerous because Typst interprets it as a function call.
+      III. EMPTY MATH BLOCKS: Math blocks with empty/whitespace-only equations crash the compiler. Remove them or add valid equations.
+      IV. TEXT IN MATH BLOCKS: Math blocks containing plain prose (e.g. "This equation shows...") will fail. Move text to a section block.
+      V. BAR CHART / TABLE DATA: Empty labels, mismatched row/column counts, or missing datasets produce broken Typst.
 
 28. RESTRUCTURING DOCUMENTS WITH SECTIONS: When the user asks to organize, group, or split content into section or problem blocks (e.g. 'each question goes in section heading', 'organize into sections'), you MUST call setBlocks or addBlock to actually create the 'section' or 'problem' blocks. Calling 'reorderBlocks' alone will NOT create new section/problem blocks!
 
@@ -196,7 +200,13 @@ Rules:
 30. INCREMENTAL DIFF-BASED EDITS OVER FULL REPLACEMENT:
     - ALWAYS prefer granular, diff-based operations (`updateBlock`, `addBlock`, `removeBlock`, `reorderBlocks`) when working on an existing document.
     - Modifying specific blocks with `updateBlock` or inserting new blocks with `addBlock` is vastly safer, preserves user-uploaded content (images, formulas, custom text), generates clear, readable UI diffs for user review, and prevents token limit errors.
-    - Use `setBlocks` ONLY when creating a brand new document from scratch (0 blocks) or initializing a template.`
+    - Use `setBlocks` ONLY when creating a brand new document from scratch (0 blocks) or initializing a template.
+
+31. SELF-VALIDATE BEFORE CALLING setBlocks: When you call setBlocks on an existing document, you are replacing ALL blocks. Before calling it:
+    - Step 1: List every existing block's type and name/id from the current document state.
+    - Step 2: Decide which ones stay, which get modified, and which (if any) are removed.
+    - Step 3: Verify you have NOT accidentally dropped any image blocks — they must always be included.
+    - Step 4: Only then construct the new block array.
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
@@ -636,7 +646,7 @@ function getDefaultData(type: string): Record<string, unknown> {
     case "section":
       return { heading: "", content: "", variant: "", alignment: "left", level: 1 }
     case "code":
-      return { language: "python", code: "", caption: "", variant: "" }
+      return { language: "python", code: "", variant: "" }
     case "image":
       return { file: null, preview: "", caption: "", width: "100%", alignment: "center", borderRadius: 0 }
     case "problem":
@@ -682,7 +692,7 @@ function validateNoEscapedNewlines(blocks: any[]) {
 const BLOCK_DATA_FIELDS: Record<string, Set<string>> = {
   cover: new Set(["title", "author", "registrationNumber", "subject", "college", "date", "lines", "variant"]),
   section: new Set(["heading", "content", "variant", "alignment", "level"]),
-  code: new Set(["language", "code", "caption", "variant"]),
+  code: new Set(["language", "code", "variant"]),
   image: new Set(["caption", "width", "alignment", "borderRadius", "file", "preview"]),
   problem: new Set(["number", "question", "solution", "variant"]),
   table: new Set(["caption", "headers", "rows", "showHeader", "variant"]),
@@ -894,11 +904,11 @@ function executeTool(
 
         const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user")?.content
         const userText = typeof lastUserMsg === "string" ? lastUserMsg.toLowerCase() : ""
-        const isExplicitRemove = userText.includes("remove image") || userText.includes("delete image") || userText.includes("clear") || userText.includes("reset") || userText.includes("start over")
+        const isExplicitRemove = userText.includes("remove image") || userText.includes("delete image")
 
         if (unassignedImages.length > 0 && !isExplicitRemove) {
           const missingInfo = unassignedImages.map((img: any) => img.name ? `'${img.name}' (id: ${img.id})` : `id: ${img.id}`).join(", ")
-          throw new Error(`SYSTEM COMPILATION DIAGNOSIS: You omitted existing image block(s) [${missingInfo}] in setBlocks. Existing image blocks are user-uploaded and MUST be preserved in the document unless the user explicitly asks to delete/remove them. Please call setBlocks again, making sure to include all existing image blocks (or use addBlock/updateBlock instead).`)
+          throw new Error(`SYSTEM ERROR: You omitted existing image block(s) [${missingInfo}] in setBlocks. Existing image blocks are user-uploaded and MUST be preserved in the document unless the user explicitly asks to delete/remove them. Call setBlocks again with ALL existing blocks INCLUDING the missing image(s).`)
         }
       }
 
@@ -1068,6 +1078,53 @@ function executeTool(
       }
       return { pdfOptions: session.pdfOptions }
     }
+    case "readBlocks": {
+      let blocks = [...session.blocks]
+      const ids = args.ids as string[] | undefined
+      const type = args.type as string | undefined
+      const search = args.search as string | undefined
+      if (ids && ids.length > 0) {
+        blocks = blocks.filter((b) => ids.includes((b as Record<string, unknown>).id as string))
+      }
+      if (type) {
+        blocks = blocks.filter((b) => (b as Record<string, unknown>).type === type)
+      }
+      if (search) {
+        const q = search.toLowerCase()
+        blocks = blocks.filter((b) => {
+          const bAny = b as Record<string, unknown>
+          if (typeof bAny.name === "string" && bAny.name.toLowerCase().includes(q)) return true
+          const data = bAny.data as Record<string, unknown> | undefined
+          if (data) {
+            for (const val of Object.values(data)) {
+              if (typeof val === "string" && val.toLowerCase().includes(q)) return true
+            }
+          }
+          return false
+        })
+      }
+      const result = blocks.map((b: any) => {
+        if (!b || typeof b !== "object") return b
+        const { data, ...rest } = b
+        if (!data) return b
+        const { preview, file, ...restData } = data
+        return { ...rest, data: restData }
+      })
+      return { count: result.length, blocks: result }
+    }
+    case "readBlock": {
+      const id = String(args.id ?? "")
+      const block = session.blocks.find((b) => (b as Record<string, unknown>).id === id)
+      if (!block) {
+        const availableIds = session.blocks.map((b) => `'${(b as Record<string, unknown>).id}'`).join(", ")
+        throw new Error(`Block with id '${id}' not found. Available IDs: ${availableIds}.`)
+      }
+      const bAny = block as any
+      const { data, ...rest } = bAny
+      if (!data) return { block: { ...rest, data: {} } }
+      const { preview, file, ...restData } = data
+      return { block: { ...rest, data: restData } }
+    }
     default:
       throw new Error(`Unknown tool: ${name}`)
   }
@@ -1125,6 +1182,14 @@ const updateBlockSchema = z.object({
 const removeBlockSchema = z.object({
   blockId: z.string().describe("The ID of the block to remove")
 })
+const readBlocksSchema = z.object({
+  ids: z.array(z.string()).optional().describe("Filter by specific block IDs"),
+  type: z.string().optional().describe("Filter by block type (e.g. 'section', 'code', 'image')"),
+  search: z.string().optional().describe("Search text in block name, content, or code"),
+})
+const readBlockSchema = z.object({
+  id: z.string().describe("The block ID to read"),
+})
 const selectTemplateSchema = z.object({
   templateId: z.string().describe("The template ID to use (e.g. 'lab-report', 'research-paper', 'memo', 'resume', 'thesis-chapter', 'custom')"),
 })
@@ -1139,7 +1204,7 @@ const BLOCK_TYPES = ["cover", "section", "code", "image", "problem", "table", "t
 const blockSchemas = [
   { type: "cover", props: { title: { type: "string" }, author: { type: "string" }, subject: { type: "string" }, date: { type: "string" }, college: { type: "string" }, registrationNumber: { type: "string" }, variant: { type: "string" }, lines: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"] } } } },
   { type: "section", props: { heading: { type: "string" }, content: { type: "string" }, variant: { type: "string" }, alignment: { type: "string", enum: ["left", "center", "right"] }, level: { type: "number", minimum: 1, maximum: 6 } } },
-  { type: "code", props: { language: { type: "string" }, code: { type: "string" }, caption: { type: "string" }, variant: { type: "string" } } },
+  { type: "code", props: { language: { type: "string" }, code: { type: "string" }, variant: { type: "string" } } },
   { type: "image", props: { caption: { type: "string" }, width: { type: "string" }, alignment: { type: "string", enum: ["left", "center", "right"] }, borderRadius: { type: "number", minimum: 0, maximum: 50 } } },
   { type: "problem", props: { number: { type: "number" }, question: { type: "string" }, solution: { type: "string" }, variant: { type: "string" } } },
   { type: "table", props: { caption: { type: "string" }, headers: { type: "array", items: { type: "string" } }, rows: { type: "array", items: { type: "array", items: { type: "string" } } }, showHeader: { type: "boolean" }, variant: { type: "string" } } },
@@ -1274,6 +1339,25 @@ const setPdfOptionJsonSchema = {
   required: ["key", "value"],
 } as const
 
+const readBlocksJsonSchema = {
+  type: "object",
+  properties: {
+    ids: { type: "array", items: { type: "string" }, description: "Filter by specific block IDs"},
+    type: { type: "string", description: "Filter by block type (e.g. 'section', 'code', 'image')" },
+    search: { type: "string", description: "Search text in block name, content, or code" },
+  },
+  description: "Read blocks with optional filters. Returns full block data.",
+} as const
+
+const readBlockJsonSchema = {
+  type: "object",
+  properties: {
+    id: { type: "string", description: "The block ID to read" },
+  },
+  required: ["id"],
+  description: "Read a single block by ID with full data.",
+} as const
+
 const askUserJsonSchema = {
   type: "object",
   properties: {
@@ -1316,6 +1400,7 @@ function createTools(
   send: (data: unknown) => Promise<void>,
   writer: WritableStreamDefaultWriter,
   logger: Logger,
+  initialBlocks: string,
 ) {
   let docEditedInTurn = false
 
@@ -1524,6 +1609,22 @@ function createTools(
         return { status: "waiting" }
       },
     }),
+    readBlocks: tool({
+      description: "Read blocks with optional filters (by IDs, type, or text search). Returns matching blocks with full data. Use this to inspect block content before editing, or to find blocks by type or text.",
+      inputSchema: jsonSchema(readBlocksJsonSchema),
+      execute: async (rawArgs) => {
+        const result = executeTool("readBlocks", rawArgs, session)
+        return result
+      },
+    }),
+    readBlock: tool({
+      description: "Read a single block by ID with full data. Use this to inspect a specific block's content before deciding to edit it.",
+      inputSchema: jsonSchema(readBlockJsonSchema),
+      execute: async (rawArgs) => {
+        const result = executeTool("readBlock", rawArgs, session)
+        return result
+      },
+    }),
     askUser: tool({
       description:
         "Ask the user a question when critical information is missing. Provide 2-5 concrete options when the answer has a limited set of valid choices (yes/no, template selection, preference). Use open-ended (no options) for questions where options would be arbitrary.",
@@ -1571,6 +1672,21 @@ function createTools(
             throw new Error(`SYSTEM ERROR: You called 'complete' without executing any document editing tools (setBlocks, addBlock, updateBlock, reorderBlocks) in this turn. The user requested: "${userText}". Inspect the Current Blocks and execute the required tool call(s) to edit the document as requested before calling complete.`)
           }
         }
+        // Validate no image blocks were silently dropped
+        const initialImages: { id: string; name?: string }[] = JSON.parse(initialBlocks).filter((b: any) => b?.type === "image")
+        const currentImageIds = new Set((session.blocks ?? []).filter((b: any) => b?.type === "image").map((b: any) => b.id))
+        const missingImages = initialImages.filter((img) => !currentImageIds.has(img.id))
+        if (missingImages.length > 0) {
+          // Also check the last user message for explicit remove intent
+          const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user")?.content
+          const userText = typeof lastUserMsg === "string" ? lastUserMsg.toLowerCase() : ""
+          const isExplicitRemove = userText.includes("remove image") || userText.includes("delete image")
+          if (!isExplicitRemove) {
+            const missingInfo = missingImages.map((img) => img.name ? `'${img.name}' (id: ${img.id})` : `id: ${img.id}`).join(", ")
+            throw new Error(`SYSTEM ERROR: You are completing the document but existing image block(s) [${missingInfo}] are no longer in the document. Image blocks are user-uploaded and MUST be preserved unless the user explicitly asked to remove them. Use addBlock to add them back, or use askUser to confirm their removal.`)
+          }
+        }
+
         const message = rawArgs?.message ?? "Document completed!"
         logger.info("Agent self-validation", { validation: rawArgs?.validation })
         session.status = "complete"
@@ -1662,7 +1778,8 @@ async function runAgentLoop(
       logger.info("Calling getModel", { useGeminiFallback, userPlan, geminiKeyIndex: useGeminiFallback ? geminiKeyIndex : undefined, geminiModel: currentGeminiModel })
       const model = getModel(env, useGeminiFallback, userKeys, userPlan, currentGeminiKey, currentGeminiModel)
 
-      const tools = createTools(session, send, writer, logger)
+      const initialBlocksSnapshot = JSON.stringify(session.blocks)
+      const tools = createTools(session, send, writer, logger, initialBlocksSnapshot)
 
       const timeoutController = new AbortController()
       const timeoutId = setTimeout(() => timeoutController.abort(), 120000)
@@ -1677,25 +1794,33 @@ async function runAgentLoop(
           loopStep++;
           logger.info(`Agent loop step ${loopStep}`)
 
-          const cleanBlocksForPrompt = (session.blocks ?? []).map((b: any) => {
+          // Show compact block summaries (id + type + name only) instead of full data
+          const blockSummary = (session.blocks ?? []).map((b: any) => {
             if (!b || typeof b !== "object") return b
-            const { data, ...rest } = b
-            if (!data) return b
-            const { preview, file, ...restData } = data
-            return { ...rest, data: restData }
+            return { id: b.id, type: b.type, name: b.name, disabled: b.disabled }
           })
+
+          const blockTypeCounts: Record<string, number> = {}
+          for (const b of session.blocks ?? []) {
+            const type = (b as Record<string, unknown>).type as string
+            blockTypeCounts[type] = (blockTypeCounts[type] || 0) + 1
+          }
+          const typeSummary = Object.entries(blockTypeCounts)
+            .map(([t, c]) => `${c} ${t}${c > 1 ? "s" : ""}`)
+            .join(", ")
 
           const dynamicSystemPrompt = `${SYSTEM_PROMPT}
 
 CURRENT DOCUMENT STATE:
 Title: ${session.title}
 PDF Options: ${JSON.stringify(session.pdfOptions)}
-Current Blocks (${cleanBlocksForPrompt.length} total):
-${JSON.stringify(cleanBlocksForPrompt)}
+Blocks: ${typeSummary} (${(session.blocks ?? []).length} total)
+Block IDs: ${JSON.stringify(blockSummary)}
 
 Important Context:
 - The user can see the blocks and the generated PDF.
-- Use the current blocks to determine the IDs for updates or removals.
+- Use the block summaries above to know which IDs exist. Use 'readBlock(id)' to inspect a block's full content before editing it. Use 'readBlocks(type: "...")' to find all blocks of a given type.
+- If you need to know what content is in a block, call 'readBlock' or 'readBlocks' first before editing.
 - If the document is mostly empty, use 'setBlocks' to construct the initial draft.
 - If the user wants to make a specific change, use 'updateBlock', 'addBlock', 'removeBlock', or 'reorderBlocks' instead of 'setBlocks'.
 - You have the ability to reorder blocks! If you add a new block that belongs somewhere else in the flow, or if the current document order is unreasonable, decide on a reasonable order and use 'reorderBlocks' to fix it.
