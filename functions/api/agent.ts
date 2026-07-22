@@ -823,7 +823,6 @@ function executeTool(
 ): Record<string, unknown> {
 
   // Validate any incoming block data to catch remaining LLM JSON newline encoding errors
-  if (name === "setBlocks") validateNoEscapedNewlines(args.blocks as any[] ?? [])
   if (name === "addBlock") validateNoEscapedNewlines([args])
   if (name === "updateBlock") validateNoEscapedNewlines([{ type: "code", data: args.data }])
 
