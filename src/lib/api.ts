@@ -17,8 +17,7 @@ export const defaultPdfOptions: PdfOptions = {
   figureLabelPrefix: "Figure",
   tableLabels: true,
   tableLabelPrefix: "Table",
-  codeLabels: true,
-  codeLabelPrefix: "Listing",
+
   mathLabels: true,
   mathLabelPrefix: "Equation",
   enforceMandatory: false,

@@ -16,8 +16,7 @@ export interface PdfOptions {
   figureLabelPrefix: string
   tableLabels: boolean
   tableLabelPrefix: string
-  codeLabels: boolean
-  codeLabelPrefix: string
+
   mathLabels: boolean
   mathLabelPrefix: string
   enforceMandatory: boolean
@@ -40,8 +39,7 @@ const defaultOptions: PdfOptions = {
   figureLabelPrefix: "Figure",
   tableLabels: true,
   tableLabelPrefix: "Table",
-  codeLabels: true,
-  codeLabelPrefix: "Listing",
+
   mathLabels: true,
   mathLabelPrefix: "Equation",
   enforceMandatory: false,
