@@ -166,13 +166,34 @@ function UserMessageContent({ content }: { content: string }) {
   )
 }
 
+/**
+ * Remove internal agent scaffolding that's useful for the LLM but ugly for users:
+ * - The TASK CHECKLIST block (from the header line through the last [ ]/[x] item)
+ * - Standalone [ ] / [x] / [/] task lines that appear outside a named checklist block
+ */
+export function stripAgentScaffolding(text: string): string {
+  // Remove the full TASK CHECKLIST block: starts at the header, ends after the last checkbox line
+  // Matches "TASK CHECKLIST ..." header and all lines that follow until a blank line or non-checkbox line
+  let result = text.replace(
+    /TASK CHECKLIST[^\n]*\n(?:(?:User Request:[^\n]*|Required actions[^\n]*|\[[\sx/]\][^\n]*)\n)*/gi,
+    ""
+  )
+  // Remove any remaining loose checkbox lines (e.g. agent repeats checklist mid-message)
+  result = result.replace(/^\s*\[[\sx/]\][^\n]*\n?/gm, "")
+  // Clean up excessive blank lines left behind
+  result = result.replace(/\n{3,}/g, "\n\n")
+  return result.trim()
+}
+
 function MarkdownContent({ content, isStreaming }: { content: string; isStreaming?: boolean }) {
   if (!content && !isStreaming) return null
+
+  const cleaned = stripAgentScaffolding(content)
 
   return (
     <div className="inline">
       <ReactMarkdown remarkPlugins={[remarkGfm]}>
-        {content}
+        {cleaned}
       </ReactMarkdown>
       {isStreaming && (
         <span className="inline-block w-1.5 h-3.5 ml-1 rounded-sm bg-primary/70 animate-pulse align-middle" />
@@ -237,6 +258,7 @@ function ThoughtProcess({ reasoning, isStreaming }: { reasoning: string; isStrea
 export function ChatMessage({ role, content, reasoning, timestamp, isStreaming }: ChatMessageProps) {
   const align = role === "user" ? "end" : "start"
   const variant = role === "user" ? "default" : "ghost"
+  const cleanedContent = role === "assistant" ? stripAgentScaffolding(content) : content
 
   return (
     <Message align={align}>
@@ -256,9 +278,9 @@ export function ChatMessage({ role, content, reasoning, timestamp, isStreaming }
           </BubbleContent>
         </Bubble>
         <MessageFooter>
-          {content && !isStreaming && (
+          {cleanedContent && !isStreaming && (
             <div className="md:opacity-0 md:group-hover/message:opacity-100 transition-opacity">
-              <CopyButton text={content} />
+              <CopyButton text={cleanedContent} />
             </div>
           )}
           {timestamp && (
