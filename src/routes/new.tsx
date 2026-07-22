@@ -76,6 +76,7 @@ import {
   Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem,
 } from "@/components/ui/select"
 import { validateBlocks, validatePdfOptions, validateImageFile, validatePdfFile, validateDocxFile } from "@/lib/validation"
+import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { CompileError, type TypstDiagnostic } from "@/lib/typst"
 import type { BlockCulprit } from "@/lib/compile-diagnostics"
 import { TemplatePicker } from "@/components/template-picker"
@@ -417,14 +418,29 @@ function NewAssignment() {
       await handleImportDocxRef.current?.(docxFiles[0])
       return
     }
-    const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith("image/"))
-    if (files.length === 0) {
-      toast.error("Drop image, PDF, Word, or .underleaf files only")
-      return
-    }
     const newBlocks: Block[] = []
     const errors: string[] = []
-    for (const file of files) {
+
+    const codeFiles = Array.from(e.dataTransfer.files).filter((f) => isCodeFile(f))
+    for (const file of codeFiles) {
+      if (file.size > 1024 * 1024) {
+        errors.push(`${file.name}: File must be smaller than 1MB`)
+        continue
+      }
+      try {
+        const code = await file.text()
+        const ext = file.name.split(".").pop()?.toLowerCase() || ""
+        const language = EXTENSION_TO_LANGUAGE[ext] || ext
+        const id = crypto.randomUUID()
+        const name = file.name.replace(/\.[^.]+$/, "")
+        newBlocks.push({ id, type: "code" as const, data: { language, code, caption: "" }, name })
+      } catch {
+        errors.push(`${file.name}: Failed to read file`)
+      }
+    }
+
+    const imageFiles = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith("image/"))
+    for (const file of imageFiles) {
       const error = validateImageFile(file)
       if (error) {
         errors.push(`${file.name}: ${error}`)
@@ -435,8 +451,9 @@ function NewAssignment() {
       const imgName = file.name.replace(/\.[^.]+$/, "")
       newBlocks.push({ id, type: "image" as const, data: { file, preview, caption: "", width: "100%" }, name: imgName })
     }
+
     if (newBlocks.length === 0) {
-      toast.error(errors[0])
+      toast.error(errors[0] || "Drop code, image, PDF, Word, or .underleaf files only")
       return
     }
     setBlocks((prev) => {
