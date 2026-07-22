@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react"
 import { genDraftId } from "@/lib/utils"
 import { toast } from "sonner"
 import type { Block } from "@/types/block"
+import type { TemplateDefinition } from "@/types/template"
 import type { PdfOptions } from "@/lib/api"
 import { defaultPdfOptions } from "@/lib/api"
 import { getStorage, isTauriEnv } from "./storage-adapter"
@@ -307,8 +308,13 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     setRecentDrafts(metas)
   }, [updateUndoButtons])
 
-  const createNewDraft = useCallback(async (templateId?: string) => {
-    const tid = templateId || "blank"
+  const createNewDraft = useCallback(async (templateOrId?: string | TemplateDefinition) => {
+    const def: TemplateDefinition = !templateOrId
+      ? getTemplate("blank")
+      : typeof templateOrId === "object"
+        ? templateOrId
+        : getTemplate(templateOrId)
+    const tid = typeof templateOrId === "object" ? templateOrId.id : templateOrId || "blank"
     undoStack.current = []
     redoStack.current = []
     updateUndoButtons()
@@ -320,9 +326,8 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       return match ? Math.max(max, parseInt(match[1], 10)) : max
     }, 0)
     const newTitle = `Document ${maxNumber + 1}`
-    const defaultBlocks = createDefaultBlocks(tid)
+    const defaultBlocks = createDefaultBlocks(def)
     const newSelectedId = defaultBlocks[0]?.id ?? null
-    const def = getTemplate(tid)
     const mergedOptions = def.pdfDefaults
       ? { ...defaultPdfOptions, ...def.pdfDefaults }
       : defaultPdfOptions

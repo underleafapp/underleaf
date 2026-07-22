@@ -139,8 +139,8 @@ export function getAllTemplates(customTemplates?: TemplateDefinition[]): Templat
   return all
 }
 
-export function createDefaultBlocks(templateId: string): Block[] {
-  const def = getTemplate(templateId)
+export function createDefaultBlocks(templateOrId: TemplateDefinition | string): Block[] {
+  const def = typeof templateOrId === "string" ? getTemplate(templateOrId) : templateOrId
   return def.initialBlocks.map(ib => ({
     id: crypto.randomUUID(),
     type: ib.type,

@@ -24,7 +24,7 @@ const categoryLabels: Record<string, string> = {
 interface TemplatePickerProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSelect: (templateId: string) => void
+  onSelect: (template: TemplateDefinition) => void
   customTemplates?: TemplateDefinition[]
 }
 
@@ -80,7 +80,7 @@ export function TemplatePicker({ open, onOpenChange, onSelect, customTemplates }
                     <button
                       key={template.id}
                       onClick={() => {
-                        onSelect(template.id)
+                        onSelect(template)
                         onOpenChange(false)
                       }}
                       className="flex items-start gap-3 rounded-lg border border-border/50 p-3 text-left hover:bg-muted/50 hover:border-border transition-all group cursor-pointer"
