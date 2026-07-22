@@ -185,7 +185,7 @@ function extractCleanTitle(userMessage?: string, fallbackTitle?: string): string
 
   let text = userMessage.trim()
   text = text.replace(/--- From:[^-\n]+---/gi, "").trim()
-  text = text.replace(/^```[\s\S]*?```/g, "").trim()
+  text = text.replace(/^\x60{3}[\s\S]*?\x60{3}/g, "").trim()
   text = text.replace(/^(do all of these|please|create a|write a|make a|generate a|build a|help with)\s+/i, "").trim()
 
   const lines = text.split("\n").map(l => l.trim()).filter(Boolean)
