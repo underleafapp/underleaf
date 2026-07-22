@@ -61,19 +61,8 @@ function renderRichPreview(block: Block): ReactNode {
         )
       }
       return null
-    case "code": {
-      const code = d.code as string | undefined
-      if (code) {
-        const firstLine = code.split("\n")[0].slice(0, 28)
-        if (!firstLine) return null
-        return (
-          <span className="text-[10px] font-mono leading-none truncate max-w-[64px] text-muted-foreground bg-muted/60 rounded-sm px-1 py-0.5 shrink-0">
-            {firstLine}
-          </span>
-        )
-      }
+    case "code":
       return null
-    }
     case "callout": {
       const variantColor: Record<string, string> = {
         info: "bg-blue-400",
