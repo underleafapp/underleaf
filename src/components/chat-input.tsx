@@ -59,6 +59,9 @@ export function ChatInput({
     resetTranscript,
   } = useSpeechRecognition()
 
+  const [isDragging, setIsDragging] = useState(false)
+  const dragCounter = useRef(0)
+
   const removeAttachment = useCallback((id: string) => {
     setAttachments((prev) => prev.filter((a) => a.id !== id))
   }, [])
@@ -83,16 +86,14 @@ export function ChatInput({
     }
   }, [])
 
-  const handleFileChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const files = Array.from(e.target.files || [])
+  const addFiles = useCallback(
+    (files: File[]) => {
       if (files.length === 0) return
 
       const oversized = files.filter((f) => f.size > MAX_FILE_SIZE)
       if (oversized.length > 0) {
         const names = oversized.map((f) => f.name).join(", ")
         setInput((prev) => prev + `\n\n[File(s) too large (max 20MB): ${names}]`)
-        e.target.value = ""
         return
       }
 
@@ -102,7 +103,6 @@ export function ChatInput({
           (prev) =>
             prev + `\n\n[Too many files: max ${MAX_ATTACHMENTS}, have ${attachments.length}]`,
         )
-        e.target.value = ""
         return
       }
 
@@ -114,13 +114,75 @@ export function ChatInput({
       }))
 
       setAttachments((prev) => [...prev, ...newAttachments])
-      e.target.value = ""
 
       for (const att of newAttachments) {
         processAttachment(att)
       }
     },
     [attachments.length, processAttachment],
+  )
+
+  const handleFileChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const files = Array.from(e.target.files || [])
+      e.target.value = ""
+      addFiles(files)
+    },
+    [addFiles],
+  )
+
+  const handleDragEnter = useCallback((e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    dragCounter.current++
+    if (e.dataTransfer.items && e.dataTransfer.items.length > 0) {
+      setIsDragging(true)
+    }
+  }, [])
+
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    dragCounter.current--
+    if (dragCounter.current === 0) {
+      setIsDragging(false)
+    }
+  }, [])
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+  }, [])
+
+  const handleDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      setIsDragging(false)
+      dragCounter.current = 0
+
+      if (disabled) return
+
+      const files = Array.from(e.dataTransfer.files || [])
+      if (files.length === 0) return
+
+      const accepted = files.filter((f) => {
+        const name = f.name.toLowerCase()
+        return (
+          f.type.startsWith("image/") ||
+          name.endsWith(".pdf") ||
+          name.endsWith(".docx")
+        )
+      })
+
+      if (accepted.length === 0) {
+        setInput((prev) => prev + "\n\n[Unsupported file type. Accepted: images, PDF, DOCX]")
+        return
+      }
+
+      addFiles(accepted)
+    },
+    [addFiles, disabled],
   )
 
   const handleSubmit = useCallback(() => {
@@ -217,7 +279,14 @@ export function ChatInput({
         e.preventDefault()
         handleSubmit()
       }}
-      className="p-3 border-t shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)]"
+      onDragEnter={handleDragEnter}
+      onDragLeave={handleDragLeave}
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
+      className={cn(
+        "p-3 border-t shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)] transition-shadow",
+        isDragging && "shadow-[inset_0_0_0_2px_hsl(var(--primary))] rounded-b-lg",
+      )}
     >
       {attachments.length > 0 && (
         <AttachmentGroup className="mb-2">
