@@ -7,6 +7,8 @@ export function escapeTypst(text: string): string {
     .replace(/\$/g, "\\$")
     .replace(/</g, "\\<")
     .replace(/>/g, "\\>")
+    .replace(/\*/g, "\\*")
+    .replace(/_/g, "\\_")
 }
 
 export function esc(val: string): string {
