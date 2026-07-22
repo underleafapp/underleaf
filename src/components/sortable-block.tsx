@@ -49,14 +49,73 @@ export const labels: Record<BlockType, string> = {
   definition: "Definition",
 }
 
-export function BlockCardContent({ block, nameSlot }: { block: Block; nameSlot?: ReactNode }) {
+function RichPreview({ block }: { block: Block }) {
+  const d = block.data as any
+  switch (block.type) {
+    case "image":
+      if (d.preview) {
+        return (
+          <div className="size-5 shrink-0 rounded overflow-hidden bg-muted ring-1 ring-border/50">
+            <img src={d.preview} alt="" className="w-full h-full object-cover" />
+          </div>
+        )
+      }
+      return null
+    case "code": {
+      const code = d.code as string | undefined
+      if (code) {
+        const firstLine = code.split("\n")[0].slice(0, 28)
+        if (!firstLine) return null
+        return (
+          <span className="text-[10px] font-mono leading-none truncate max-w-[64px] text-muted-foreground bg-muted/60 rounded-sm px-1 py-0.5 shrink-0">
+            {firstLine}
+          </span>
+        )
+      }
+      return null
+    }
+    case "callout": {
+      const variantColor: Record<string, string> = {
+        info: "bg-blue-400",
+        warning: "bg-amber-400",
+        danger: "bg-red-400",
+        tip: "bg-emerald-400",
+        note: "bg-muted-foreground",
+      }
+      return <span className={cn("size-2 rounded-full shrink-0", variantColor[d.variant] || "bg-muted-foreground")} />
+    }
+    case "barchart": {
+      const c = block.data as any
+      const ds = c.datasets?.[0]?.data as number[] | undefined
+      const colors = c.colors || ["#3B82F6", "#EF4444", "#22C55E", "#EAB308", "#A855F7"]
+      if (!ds?.length) return null
+      const max = Math.max(...ds, 1)
+      return (
+        <div className="flex items-end gap-[1.5px] shrink-0 h-3.5">
+          {ds.slice(0, 5).map((v: number, i: number) => (
+            <span
+              key={i}
+              className="w-[3px] rounded-t-[1px]"
+              style={{ height: `${(v / max) * 100}%`, backgroundColor: colors[i % colors.length] }}
+            />
+          ))}
+        </div>
+      )
+    }
+    default:
+      return null
+  }
+}
+
+export function BlockCardContent({ block, nameSlot, showRichPreview }: { block: Block; nameSlot?: ReactNode; showRichPreview?: boolean }) {
   const Icon = icons[block.type] ?? FileText
   const displayName = block.name || labels[block.type]
   const blockLabel = labels[block.type]
   const preview = getPreview(block)
+  const richPreview = showRichPreview ? <RichPreview block={block} /> : null
   return (
     <>
-      <Icon className="size-4 text-muted-foreground shrink-0" />
+      {richPreview ?? <Icon className="size-4 text-muted-foreground shrink-0" />}
       <div className="flex-1 min-w-0">
         {nameSlot ?? <span className="text-sm font-medium truncate block">{displayName}</span>}
         <p className="text-xs text-muted-foreground truncate">
@@ -156,6 +215,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
 
               <BlockCardContent
                 block={block}
+                showRichPreview
                 nameSlot={editingName ? (
                   <Input
                     ref={inputRef}
