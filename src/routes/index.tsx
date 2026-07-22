@@ -25,6 +25,10 @@ import {
   ShieldCheck,
   Clock,
   SlidersHorizontal,
+  Plus,
+  CheckSquare,
+  Layout,
+  Play,
   Image as ImageIcon,
 } from "lucide-react"
 import { motion } from "motion/react"
@@ -33,6 +37,7 @@ import { useAuth } from "@/lib/auth"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { Marker, MarkerIcon, MarkerContent } from "@/components/ui/marker"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { ContainerScroll } from "@/components/ui/container-scroll-animation"
 import { MacbookScroll, Keypad } from "@/components/ui/macbook-scroll"
@@ -51,26 +56,7 @@ import {
   AccordionTrigger,
   AccordionContent,
 } from "@/components/ui/accordion"
-import {
-  DndContext,
-  closestCenter,
-  KeyboardSensor,
-  MouseSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-  type DragStartEvent,
-  type DragOverEvent,
-  type DragEndEvent,
-} from "@dnd-kit/core"
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable"
 import { cn } from "@/lib/utils"
-import { CSS } from "@dnd-kit/utilities"
 import { FluidGradientText } from "@/components/fluid-gradient-text"
 import CompareUILib from "@/components/shadcn-studio/blocks/compare-07/compare-07"
 import {
@@ -502,38 +488,6 @@ function PillarDiagram({ id }: { id: string }) {
 
 
 
-const defaultItems = [
-  { id: "cover", label: "Cover" },
-  { id: "section", label: "Section" },
-  { id: "screenshot", label: "Image" },
-  { id: "code", label: "Code Block" },
-]
-
-function DraggableBlock({ id, label }: { id: string; label: string }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  }
-
-  return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className={cn(
-        "flex items-center gap-3 p-3 rounded-lg bg-background border cursor-default transition-shadow",
-        isDragging && "shadow-lg border-foreground/20 z-10"
-      )}
-    >
-      <button {...attributes} {...listeners} className="touch-none cursor-grab active:cursor-grabbing shrink-0">
-        <GripVertical className="size-4 text-muted-foreground/30 hover:text-muted-foreground/60 transition-colors" />
-      </button>
-      <span className="text-xs font-medium">{label}</span>
-    </div>
-  )
-}
-
 function SvgDoc() {
   return (
     <svg viewBox="0 0 96 96" fill="none" className="w-48 h-48 sm:w-32 sm:h-32 text-foreground/80">
@@ -604,10 +558,63 @@ function PdfPreview({ items }: { items: string[] }) {
     code: 30,
   }
 
-  let cy = 18
+  function renderPage(offsetY: number, pageItems: string[], startY: number) {
+    let cy = startY
+    return (
+      <g key={offsetY}>
+        <rect x="4" y={offsetY} width="192" height="258" rx="6" className="text-border" stroke="currentColor" strokeWidth="1" fill="url(#pg)" filter="url(#outerShadow)" />
+        <rect x="14" y={offsetY + 10} width="172" height="238" rx="4" className="text-card" fill="currentColor" filter="url(#pageShadow)" />
+        <rect x="14" y={offsetY + 10} width="172" height="238" rx="4" fill="url(#paper)" />
+        {pageItems.map((id) => {
+          const y = cy + offsetY + 10
+          const h = heights[id] || 28
+          cy += h + 8
+          return (
+            <g key={id}>
+              {id === "cover" && (
+                <>
+                  <rect x="22" y={y} width="80" height="5" rx="2" className="fill-foreground/20" />
+                  <rect x="22" y={y + 11} width="50" height="3" rx="1.5" className="fill-foreground/10" />
+                  <rect x="22" y={y + 19} width="120" height="3" rx="1.5" className="fill-foreground/8" />
+                  <rect x="22" y={y + 27} width="90" height="3" rx="1.5" className="fill-foreground/6" />
+                  <rect x="22" y={y + 35} width="60" height="2" rx="1" className="fill-foreground/5" />
+                </>
+              )}
+              {id === "section" && (
+                <>
+                  <rect x="22" y={y} width="4" height="18" rx="1" className="fill-primary/20" />
+                  <rect x="30" y={y} width="100" height="4" rx="2" className="fill-foreground/18" />
+                  <rect x="30" y={y + 9} width="140" height="2" rx="1" className="fill-foreground/8" />
+                  <rect x="30" y={y + 14} width="120" height="2" rx="1" className="fill-foreground/6" />
+                </>
+              )}
+              {id === "screenshot" && (
+                <>
+                  <rect x="22" y={y} width="140" height="16" rx="2" className="fill-foreground/8 stroke-foreground/10" stroke="currentColor" strokeWidth="0.5" />
+                  <circle cx="30" cy={y + 8} r="2" className="fill-foreground/15" />
+                </>
+              )}
+              {id === "code" && (
+                <>
+                  <rect x="22" y={y} width="140" height="3" rx="1.5" className="fill-foreground/18" />
+                  <rect x="22" y={y + 7} width="130" height="2" rx="1" className="fill-foreground/10" />
+                  <rect x="22" y={y + 12} width="120" height="2" rx="1" className="fill-foreground/8" />
+                  <rect x="22" y={y + 17} width="135" height="2" rx="1" className="fill-foreground/6" />
+                  <rect x="22" y={y + 22} width="100" height="2" rx="1" className="fill-foreground/5" />
+                  <rect x="28" y={y} width="3" height="26" rx="1" className="fill-foreground/8" />
+                </>
+              )}
+            </g>
+          )
+        })}
+      </g>
+    )
+  }
+
+  const mid = Math.ceil(items.length / 2)
 
   return (
-    <svg viewBox="0 0 200 260" fill="none" className="w-full h-auto" preserveAspectRatio="xMidYMid meet">
+    <svg viewBox="0 0 200 530" fill="none" className="w-full h-auto" preserveAspectRatio="xMidYMid meet">
       <defs>
         <filter id="pageShadow">
           <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="currentColor" floodOpacity="0.15" />
@@ -618,51 +625,8 @@ function PdfPreview({ items }: { items: string[] }) {
         <linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity="0.08" /><stop offset="100%" stopColor="currentColor" stopOpacity="0.18" /></linearGradient>
         <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity="0.04" /><stop offset="100%" stopColor="currentColor" stopOpacity="0.01" /></linearGradient>
       </defs>
-      <rect x="4" y="0" width="192" height="258" rx="6" className="text-border" stroke="currentColor" strokeWidth="1" fill="url(#pg)" filter="url(#outerShadow)" />
-      <rect x="14" y="10" width="172" height="238" rx="4" className="text-card" fill="currentColor" filter="url(#pageShadow)" />
-      <rect x="14" y="10" width="172" height="238" rx="4" fill="url(#paper)" />
-      {items.map((id) => {
-        const y = cy
-        const h = heights[id] || 28
-        cy += h + 8
-        return (
-          <g key={id} style={{ transform: `translateY(${y}px)`, transition: 'transform 0.15s ease' }}>
-            {id === "cover" && (
-              <>
-                <rect x="22" y={0} width="80" height="5" rx="2" className="fill-foreground/20" />
-                <rect x="22" y={11} width="50" height="3" rx="1.5" className="fill-foreground/10" />
-                <rect x="22" y={19} width="120" height="3" rx="1.5" className="fill-foreground/8" />
-                <rect x="22" y={27} width="90" height="3" rx="1.5" className="fill-foreground/6" />
-                <rect x="22" y={35} width="60" height="2" rx="1" className="fill-foreground/5" />
-              </>
-            )}
-            {id === "section" && (
-              <>
-                <rect x="22" y={0} width="4" height="18" rx="1" className="fill-primary/20" />
-                <rect x="30" y={1} width="100" height="4" rx="2" className="fill-foreground/18" />
-                <rect x="30" y={9} width="140" height="2" rx="1" className="fill-foreground/8" />
-                <rect x="30" y={14} width="120" height="2" rx="1" className="fill-foreground/6" />
-              </>
-            )}
-            {id === "screenshot" && (
-              <>
-                <rect x="22" y={0} width="140" height="16" rx="2" className="fill-foreground/8 stroke-foreground/10" stroke="currentColor" strokeWidth="0.5" />
-                <circle cx="30" cy="8" r="2" className="fill-foreground/15" />
-              </>
-            )}
-            {id === "code" && (
-              <>
-                <rect x="22" y={0} width="140" height="3" rx="1.5" className="fill-foreground/18" />
-                <rect x="22" y={7} width="130" height="2" rx="1" className="fill-foreground/10" />
-                <rect x="22" y={12} width="120" height="2" rx="1" className="fill-foreground/8" />
-                <rect x="22" y={17} width="135" height="2" rx="1" className="fill-foreground/6" />
-                <rect x="22" y={22} width="100" height="2" rx="1" className="fill-foreground/5" />
-                <rect x="28" y={0} width="3" height="26" rx="1" className="fill-foreground/8" />
-              </>
-            )}
-          </g>
-        )
-      })}
+      {renderPage(0, items.slice(0, mid), 18)}
+      {renderPage(270, items.slice(mid), 18)}
     </svg>
   )
 }
@@ -689,11 +653,23 @@ function SubscribeButton({ user }: { user: ReturnType<typeof useAuth>["user"] })
   )
 }
 
+const previewItems = ["cover", "section", "screenshot", "code"]
+
+type MockEntry = { type: "message"; role: "user" | "assistant"; text: string } | { type: "marker"; tool: string; icon: typeof CheckSquare; label: string }
+
+const MOCK_AGENT_MESSAGES: MockEntry[] = [
+  { type: "message", role: "assistant", text: "Hi! I can help you format your document. Try asking me to add a section, format some math, or change the layout." },
+  { type: "message", role: "user", text: "Add a section about machine learning" },
+  { type: "marker", tool: "addBlock", icon: Plus, label: "Added block" },
+  { type: "marker", tool: "setBlocks", icon: Layout, label: "Updated document structure" },
+  { type: "marker", tool: "compileDocument", icon: Play, label: "Compiled document" },
+  { type: "message", role: "assistant", text: "I've added a new section titled \"Machine Learning\" with an introduction paragraph. You can edit it further in the editor." },
+]
+
 function Home() {
   const { user } = useAuth()
   const [downloadOpen, setDownloadOpen] = useState(false)
-  const [items, setItems] = useState(defaultItems.map((i) => i.id))
-  const [dragPreviewIds, setDragPreviewIds] = useState<string[] | null>(null)
+  const [centerTab, setCenterTab] = useState<"editor" | "agent">("editor")
   const [agentInView, setAgentInView] = useState(false)
   const [agentLoading, setAgentLoading] = useState(false)
   const agentRef = useCallback((node: HTMLDivElement | null) => {
@@ -716,45 +692,6 @@ function Home() {
       return () => clearTimeout(timer)
     }
   }, [agentInView, agentLoading])
-
-  const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
-  )
-
-  const handleDragStart = useCallback((_event: DragStartEvent) => {
-    setDragPreviewIds([...items])
-  }, [items])
-
-  const handleDragOver = useCallback((event: DragOverEvent) => {
-    const { active, over } = event
-    if (!over || active.id === over.id) return
-    setDragPreviewIds((prev) => {
-      if (!prev) return prev
-      const oldIndex = prev.indexOf(active.id as string)
-      const newIndex = prev.indexOf(over.id as string)
-      if (oldIndex === -1 || newIndex === -1) return prev
-      const result = [...prev]
-      const [removed] = result.splice(oldIndex, 1)
-      result.splice(newIndex, 0, removed)
-      return result
-    })
-  }, [])
-
-  const handleDragEnd = useCallback((event: DragEndEvent) => {
-    setDragPreviewIds(null)
-    const { active, over } = event
-    if (!over || active.id === over.id) return
-    setItems((prev) => {
-      const oldIndex = prev.indexOf(active.id as string)
-      const newIndex = prev.indexOf(over.id as string)
-      const result = [...prev]
-      const [removed] = result.splice(oldIndex, 1)
-      result.splice(newIndex, 0, removed)
-      return result
-    })
-  }, [])
 
   return (
     <div className="relative flex flex-col items-center min-h-screen bg-background overflow-hidden">
@@ -870,31 +807,116 @@ function Home() {
 
         {/* Interactive Canvas Preview */}
         <div className="relative w-full max-w-2xl mx-auto mt-16 md:mt-48 mb-6 md:mb-16">
-          <div className="absolute -inset-6 bg-gradient-to-b from-primary/5 via-transparent to-transparent rounded-3xl blur-2xl pointer-events-none" />
-          <div className="grid grid-cols-[1fr_auto] gap-4 items-stretch relative">
-            <div className="rounded-2xl border bg-card text-card-foreground shadow-md p-4 relative overflow-hidden">
-              <div className="absolute inset-0 bg-[radial-gradient(#000_1px,transparent_1px)] [background-size:16px_16px] opacity-[0.03] dark:opacity-[0.05] pointer-events-none" />
-              <div className="flex items-center justify-between pb-3 mb-3 border-b relative">
-                <span className="text-[0.6rem] tracking-widest text-foreground/50 uppercase font-medium">Visual Canvas</span>
-                <span className="text-[0.65rem] text-muted-foreground/60 font-mono">Drag to reorder</span>
-              </div>
-              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd}>
-                <SortableContext items={items} strategy={verticalListSortingStrategy}>
-                  <div className="space-y-2 relative">
-                    {items.map((id) => {
-                      const item = defaultItems.find((i) => i.id === id)!
-                      return <DraggableBlock key={id} id={id} label={item.label} />
-                    })}
-                  </div>
-                </SortableContext>
-              </DndContext>
+          <div className="relative mb-6">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t" />
             </div>
-            <div className="rounded-2xl border bg-card text-card-foreground shadow-md p-4 max-w-44 md:w-44 flex flex-col">
-              <div className="flex items-center gap-2 pb-3 mb-3 border-b">
-                <span className="text-[0.6rem] tracking-widest text-foreground/50 uppercase font-medium">Live Preview</span>
+            <div className="relative flex justify-center">
+              <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">
+                Interactive Canvas
+              </span>
+            </div>
+          </div>
+          <p className="text-center text-xs sm:text-sm text-muted-foreground max-w-md mx-auto mb-8 leading-relaxed">
+            Drag blocks, edit content, and preview your PDF all in one place.
+            <br />
+            Or let the AI agent do it.
+          </p>
+          <div className="absolute -inset-6 bg-gradient-to-b from-primary/5 via-transparent to-transparent rounded-3xl blur-2xl pointer-events-none" />
+          <div className="rounded-2xl border bg-card text-card-foreground shadow-md relative overflow-hidden min-h-[22rem]">
+            <div className="absolute inset-0 bg-[radial-gradient(#000_1px,transparent_1px)] [background-size:16px_16px] opacity-[0.03] dark:opacity-[0.05] pointer-events-none" />
+            <div className="grid grid-cols-[auto_1fr_auto] items-stretch relative">
+              <div className="w-44 border-r border-border/40 p-3 space-y-3">
+                <div className="h-7 rounded-md bg-muted/60 flex items-center px-2.5">
+                  <span className="text-[0.6rem] text-muted-foreground/50">Search blocks...</span>
+                </div>
+                <div className="space-y-1">
+                  {[
+                    { icon: BookOpen, label: "Cover" },
+                    { icon: FileText, label: "Section" },
+                    { icon: Code2, label: "Code" },
+                    { icon: ImageIcon, label: "Image" },
+                    { icon: Calculator, label: "Math" },
+                    { icon: Table, label: "Table" },
+                    { icon: BarChart3, label: "Chart" },
+                    { icon: Layers, label: "Appendix" },
+                  ].map((b) => (
+                    <div key={b.label} className="flex items-center gap-2 p-2 rounded-md hover:bg-muted/40 transition-colors">
+                      <GripVertical className="size-3 text-muted-foreground/20 shrink-0" />
+                      <b.icon className="size-3.5 text-muted-foreground/40" />
+                      <span className="text-[0.65rem] text-muted-foreground/60">{b.label}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="pt-1 border-t border-border/20">
+                  <div className="flex items-center justify-center gap-1 p-1.5 rounded-md hover:bg-muted/40 transition-colors cursor-default">
+                    <Plus className="size-3 text-muted-foreground/40" />
+                    <span className="text-[0.6rem] text-muted-foreground/40">New Block</span>
+                  </div>
+                </div>
               </div>
-              <div className="flex-1 flex items-center">
-                <PdfPreview items={dragPreviewIds ?? items} />
+              <div className="flex flex-col min-h-0">
+                <div className="flex items-center gap-2 px-4 border-b border-border/40 shrink-0 min-h-[36px]">
+                  <div className="flex gap-0.5">
+                    <button onClick={() => setCenterTab("editor")} className={cn("text-xs px-2 py-1 rounded-t-md transition-colors", centerTab === "editor" ? "border-b-2 border-foreground/60 text-foreground/80 font-medium" : "text-muted-foreground/40 hover:text-muted-foreground/60")}>Editor</button>
+                    <button onClick={() => setCenterTab("agent")} className={cn("text-xs px-2 py-1 rounded-t-md transition-colors", centerTab === "agent" ? "border-b-2 border-foreground/60 text-foreground/80 font-medium" : "text-muted-foreground/40 hover:text-muted-foreground/60")}>AI Agent</button>
+                  </div>
+                </div>
+                {centerTab === "editor" ? (
+                <div className="flex flex-col items-center justify-center flex-1 text-center gap-3 p-6">
+                  <BookOpen className="size-10 text-muted-foreground/20" />
+                  <div className="space-y-1">
+                    <p className="text-xs text-muted-foreground/40 font-medium">Select a block to edit</p>
+                    <p className="text-[0.6rem] text-muted-foreground/30 max-w-40 mx-auto">Choose a block from the sidebar or add one to get started</p>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 mt-1">
+                    {[
+                      { icon: BookOpen, label: "Cover" },
+                      { icon: FileText, label: "Section" },
+                      { icon: Code2, label: "Code" },
+                      { icon: ImageIcon, label: "Image" },
+                      { icon: Calculator, label: "Math" },
+                      { icon: Table, label: "Table" },
+                    ].map((b) => (
+                      <div key={b.label} className="flex items-center justify-center gap-1 p-1.5 rounded-md border border-border/20 bg-muted/20 text-muted-foreground/40 cursor-default pointer-events-none">
+                        <b.icon className="size-3" />
+                        <span className="text-[0.55rem]">{b.label}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                ) : (
+                <div className="flex flex-col flex-1">
+                  <div className="flex-1 space-y-0 overflow-y-auto">
+                    {MOCK_AGENT_MESSAGES.map((entry, i) => (
+                      entry.type === "marker" ? (
+                        <Marker key={i} role="status" className="px-4 py-2">
+                          <MarkerIcon>
+                            <entry.icon className="size-3" />
+                          </MarkerIcon>
+                          <MarkerContent className="text-[0.65rem]">{entry.label}</MarkerContent>
+                        </Marker>
+                      ) : (
+                        <div key={i} className={cn("px-4 py-3 text-[0.7rem] leading-relaxed", entry.role === "assistant" ? "bg-background" : entry.role === "user" ? "flex justify-end" : "")}>
+                          {entry.role === "user" ? (
+                            <div className="inline-block rounded-xl bg-primary/10 px-3 py-2 text-foreground/80">{entry.text}</div>
+                          ) : (
+                            entry.text
+                          )}
+                        </div>
+                      )
+                    ))}
+                  </div>
+                  <div className="px-3 py-2 border-t border-border/20">
+                    <div className="h-7 rounded-md border border-border/20 bg-muted/30 flex items-center px-2.5">
+                      <span className="text-[0.6rem] text-muted-foreground/40">Ask the AI agent...</span>
+                    </div>
+                  </div>
+                </div>
+                )}
+              </div>
+              <div className="w-40 border-l border-border/40 p-3 flex flex-col">
+                <PdfPreview items={previewItems} />
               </div>
             </div>
           </div>
@@ -1412,11 +1434,13 @@ function Home() {
             <h2 className="font-pixel text-2xl sm:text-4xl leading-tight text-foreground tracking-normal">
               Ready to compile
               <br />
-              your next assignment?
+              your next document?
             </h2>
             
             <p className="text-sm text-foreground/60 leading-relaxed max-w-md">
-              No LaTeX setup. No formatting hell. Just drag blocks, write content, and get a gorgeous PDF in seconds.
+              No LaTeX setup. No formatting hell.
+              <br />
+              Just drag blocks, write content, and get a gorgeous PDF in seconds.
             </p>
             
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full sm:w-auto pt-4">
