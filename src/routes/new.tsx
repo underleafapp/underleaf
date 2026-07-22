@@ -615,7 +615,7 @@ function NewAssignment() {
       if (hashes.get(b.id) !== hash) modified.add(b.id)
     }
     return modified
-  }, [blocks])
+  }, [blocks, compileKey])
 
   const compilePdf = useCallback(async () => {
     compileAbortControllerRef.current?.abort()
