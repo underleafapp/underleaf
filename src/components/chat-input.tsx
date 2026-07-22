@@ -1,8 +1,18 @@
 import { useState, useRef, useCallback, useEffect } from "react"
-import { ArrowUp, Loader2, Mic, Paperclip, Square, X, Check, FileText, Image, File } from "lucide-react"
+import { ArrowUp, Loader2, Mic, Paperclip, Square, X, FileText, Image, File } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import {
+  Attachment,
+  AttachmentGroup,
+  AttachmentMedia,
+  AttachmentContent,
+  AttachmentTitle,
+  AttachmentDescription,
+  AttachmentActions,
+  AttachmentAction,
+} from "@/components/ui/attachment"
 import { useSpeechRecognition } from "@/lib/use-speech-recognition"
 import { cn } from "@/lib/utils"
 import { extractFileText } from "@/lib/ocr"
@@ -171,24 +181,34 @@ export function ChatInput({
   const charsRemaining = MAX_CHARS - input.length
   const isNearLimit = charsRemaining < 100
 
-  function FileIcon({ fileName }: { fileName: string }) {
-    const lower = fileName.toLowerCase()
-    if (lower.match(/\.(png|jpe?g|webp|gif|bmp|tiff?)$/)) return <Image className="size-3.5 shrink-0" />
-    if (lower.endsWith(".pdf")) return <FileText className="size-3.5 shrink-0" />
-    return <File className="size-3.5 shrink-0" />
+  function statusToAttachmentState(status: Attachment["status"]): "idle" | "uploading" | "processing" | "error" | "done" {
+    switch (status) {
+      case "pending": return "idle"
+      case "processing": return "processing"
+      case "done": return "done"
+      case "error": return "error"
+    }
   }
 
-  function StatusIcon({ status }: { status: Attachment["status"] }) {
-    switch (status) {
-      case "processing":
-        return <Loader2 className="size-3 shrink-0 text-muted-foreground animate-spin" />
-      case "done":
-        return <Check className="size-3 shrink-0 text-green-500" />
-      case "error":
-        return <X className="size-3 shrink-0 text-destructive" />
-      default:
-        return null
-    }
+  function fileTypeIcon(fileName: string) {
+    const lower = fileName.toLowerCase()
+    if (lower.match(/\.(png|jpe?g|webp|gif|bmp|tiff?)$/)) return <Image className="size-4" />
+    if (lower.endsWith(".pdf")) return <FileText className="size-4" />
+    return <File className="size-4" />
+  }
+
+  function formatFileSize(bytes: number): string {
+    if (bytes < 1024) return `${bytes} B`
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  }
+
+  function fileTypeLabel(name: string): string {
+    const ext = name.split(".").pop()?.toUpperCase() ?? ""
+    if (["PNG", "JPG", "JPEG", "WEBP", "GIF", "BMP", "TIFF", "TIF"].includes(ext)) return "Image"
+    if (ext === "PDF") return "PDF"
+    if (ext === "DOCX") return "DOCX"
+    return ext
   }
 
   return (
@@ -200,32 +220,29 @@ export function ChatInput({
       className="p-3 border-t shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)]"
     >
       {attachments.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 mb-2">
+        <AttachmentGroup className="mb-2">
           {attachments.map((att) => (
-            <div
-              key={att.id}
-              className={cn(
-                "inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-colors",
-                att.status === "processing" && "border-muted-foreground/20 bg-muted/50",
-                att.status === "done" && "border-green-500/30 bg-green-500/5",
-                att.status === "error" && "border-destructive/30 bg-destructive/5",
-                att.status === "pending" && "border-muted-foreground/20 bg-muted/30",
-              )}
-            >
-              <FileIcon fileName={att.file.name} />
-              <span className="max-w-[120px] truncate">{att.file.name}</span>
-              <StatusIcon status={att.status} />
-              <button
-                type="button"
-                onClick={() => removeAttachment(att.id)}
-                className="ml-0.5 text-muted-foreground hover:text-foreground transition-colors"
-                disabled={disabled}
-              >
-                <X className="size-3" />
-              </button>
-            </div>
+            <Attachment key={att.id} state={statusToAttachmentState(att.status)} size="sm">
+              <AttachmentMedia>
+                {fileTypeIcon(att.file.name)}
+              </AttachmentMedia>
+              <AttachmentContent>
+                <AttachmentTitle>{att.file.name}</AttachmentTitle>
+                <AttachmentDescription>
+                  {att.status === "error" ? att.error : `${fileTypeLabel(att.file.name)} · ${formatFileSize(att.file.size)}`}
+                </AttachmentDescription>
+              </AttachmentContent>
+              <AttachmentActions>
+                <AttachmentAction
+                  aria-label={`Remove ${att.file.name}`}
+                  onClick={() => removeAttachment(att.id)}
+                >
+                  <X className="size-3" />
+                </AttachmentAction>
+              </AttachmentActions>
+            </Attachment>
           ))}
-        </div>
+        </AttachmentGroup>
       )}
       <div className="relative w-full">
         {isRecording && (
