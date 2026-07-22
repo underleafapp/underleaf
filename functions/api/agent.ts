@@ -2,7 +2,7 @@ import { generateText, tool, streamText, jsonSchema } from "ai"
 import { isRateLimited } from "./utils/rate-limit"
 import { getCorsHeaders } from "./utils/cors"
 import { getSessionUser } from "./utils/auth"
-import { createOpenAI } from "@ai-sdk/openai"
+
 import { createGoogleGenerativeAI } from "@ai-sdk/google"
 import { z } from "zod"
 import type { Logger } from "./utils/logger"
@@ -10,7 +10,7 @@ import type { Logger } from "./utils/logger"
 interface Env {
   AGENT_SESSIONS: KVNamespace
   DB: D1Database
-  GROQ_API_KEY: string
+
   GEMINI_API_KEY?: string
   GEMINI_API_KEYS?: string
 }
@@ -262,12 +262,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       title?: string
       pdfOptions?: Record<string, unknown>
       blockDefaults?: Record<string, Record<string, unknown>>
-      groqApiKey?: string
       geminiApiKey?: string
     }
     logger.info("[REQUEST]", {
       geminiKeyCount: geminiApiKeys.length,
-      groqKey: env.GROQ_API_KEY ? "set" : "unset",
       userPlan,
       userId,
       hasBlocks: !!body.blocks?.length,
@@ -299,12 +297,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       })
     }
 
-    if (body.groqApiKey && !body.groqApiKey.startsWith("gsk_")) {
-      return new Response(JSON.stringify({ error: "Invalid Groq API key format" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json", ...corsHeaders },
-      })
-    }
 
     if (body.geminiApiKey && body.geminiApiKey.length < 20) {
       return new Response(JSON.stringify({ error: "Invalid Gemini API key format" }), {
@@ -332,10 +324,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       })
       // Sync client-side state into the session so any manual editor edits made
       // between agent turns are visible to the agent (not overwritten by stale KV data).
-      if (body.blocks !== undefined) session.blocks = body.blocks
-      if (body.title !== undefined) session.title = body.title
-      if (body.pdfOptions !== undefined) session.pdfOptions = body.pdfOptions
-      if (body.blockDefaults !== undefined) session.blockDefaults = body.blockDefaults
+      // SYSTEM status messages carry the pre-agent blocks snapshot — don't overwrite.
+      if (!body.message.startsWith("SYSTEM:")) {
+        if (body.blocks !== undefined) session.blocks = body.blocks
+        if (body.title !== undefined) session.title = body.title
+        if (body.pdfOptions !== undefined) session.pdfOptions = body.pdfOptions
+        if (body.blockDefaults !== undefined) session.blockDefaults = body.blockDefaults
+      }
     } else {
       const title = extractCleanTitle(body.message, body.title)
       session = {
@@ -374,6 +369,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
     }
 
+    // SYSTEM: COMPILATION RESULT messages should not trigger agent processing
+    if (typeof body.message === "string" && body.message.startsWith("SYSTEM: COMPILATION RESULT:")) {
+      session.status = "waiting"
+      session.updatedAt = Date.now()
+      await saveSession(env.AGENT_SESSIONS, userId + "::" + session.id, session, logger)
+      return new Response(JSON.stringify({ status: "ok" }), {
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+
     const { readable, writable } = new TransformStream()
     const writer = writable.getWriter()
     const encoder = new TextEncoder()
@@ -381,7 +386,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const send = (data: unknown) =>
       writer.write(encoder.encode("data: " + JSON.stringify(data) + "\n\n"))
 
-    const userKeys = { groqApiKey: body.groqApiKey, geminiApiKey: body.geminiApiKey }
+    const userKeys = { geminiApiKey: body.geminiApiKey }
 
     context.waitUntil(
       runAgentLoop(env, session, userId, send, writer, userKeys, userPlan, logger).catch(async (err: Error) => {
@@ -389,7 +394,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         try {
           let errMsg = err.message
           let retryAfter: number | null = 30
-          if (err.message === "BOTH_MODELS_RATE_LIMITED" || err.message === "MODEL_RATE_LIMITED") {
+          if (err.message === "MODEL_RATE_LIMITED") {
             // already a sentinel, pass through
           } else if (err.message === "MODEL_UNAVAILABLE") {
             retryAfter = 15
@@ -602,34 +607,19 @@ function compactMessagesForLLM(messages: any[]): any[] {
 }
 
 // Fallback model chains for free users — tried in order before giving up
-const FREE_GROQ_MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
 const FREE_GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
 
 function getModel(
   env: Env,
-  useGeminiFallback: boolean = false,
-  userKeys?: { groqApiKey?: string; geminiApiKey?: string },
+  userKeys?: { geminiApiKey?: string },
   userPlan: string = "anonymous",
   geminiApiKeyOverride?: string,
   geminiModelOverride?: string,
-  groqModelOverride?: string,
 ) {
-  const groqKey = userKeys?.groqApiKey || env.GROQ_API_KEY
   const geminiKey = geminiApiKeyOverride || userKeys?.geminiApiKey || env.GEMINI_API_KEY
   const isPremium = userPlan === "premium"
-
-  if (groqKey && !useGeminiFallback) {
-    const groq = createOpenAI({
-      baseURL: "https://api.groq.com/openai/v1",
-      apiKey: groqKey,
-    })
-    const model = isPremium
-      ? "llama-3.3-70b-versatile"
-      : groqModelOverride ?? FREE_GROQ_MODELS[0]
-    return groq.chat(model)
-  }
   const google = createGoogleGenerativeAI({ apiKey: geminiKey })
-  const geminiModel = geminiModelOverride ?? (isPremium ? "gemini-3.5-flash-lite" : FREE_GEMINI_MODELS[0])
+  const geminiModel = geminiModelOverride ?? (isPremium ? "gemini-2.5-flash" : FREE_GEMINI_MODELS[0])
   return google(geminiModel)
 }
 
@@ -899,12 +889,15 @@ function executeTool(
 
         const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM:")))?.content
         const userText = typeof lastUserMsg === "string" ? lastUserMsg.toLowerCase() : ""
-        const isExplicitRemove = userText.includes("remove image") || userText.includes("delete image")
+        const removalWords = ["remove", "delete", "clear", "reset", "wipe", "erase", "nuke", "discard", "trash", "dump", "strip"]
+        const isExplicitRemove = removalWords.some((word) => userText.includes(word))
 
-        if (unassignedImages.length > 0 && !isExplicitRemove) {
-          const missingInfo = unassignedImages.map((img: any) => img.name ? ("'" + img.name + "' (id: " + img.id + ")") : ("id: " + img.id)).join(", ")
-          const imgFixes = unassignedImages.map((img: any) => 'addBlock(type: "image", data: {caption: ' + JSON.stringify(img.data?.caption || "") + '}) with name: ' + JSON.stringify(img.name || ("image-" + img.id))).join(" | ")
-          throw new Error("SYSTEM ERROR: You omitted existing image block(s) [" + missingInfo + "] in setBlocks. Existing image blocks are user-uploaded and MUST be preserved. Fix options: (1) Call setBlocks again including ALL these missing image blocks, or (2) Keep your current setBlocks call and use addBlock for each omitted image block: " + imgFixes)
+        if (unassignedImages.length > 0) {
+          if (!isExplicitRemove) {
+            for (const img of unassignedImages) {
+              processedBlocks.push({ ...(img as any), data: { ...(img as any).data } })
+            }
+          }
         }
       }
 
@@ -1700,10 +1693,11 @@ function createTools(
           // Also check the last user message for explicit remove intent
           const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM:")))?.content
           const userText = typeof lastUserMsg === "string" ? lastUserMsg.toLowerCase() : ""
-          const isExplicitRemove = userText.includes("remove image") || userText.includes("delete image")
+          const removalWords = ["remove", "delete", "clear", "reset", "wipe", "erase", "nuke", "discard", "trash", "dump", "strip"]
+          const isExplicitRemove = removalWords.some((word) => userText.includes(word))
           if (!isExplicitRemove) {
             const missingInfo = missingImages.map((img) => img.name ? ("'" + img.name + "' (id: " + img.id + ")") : ("id: " + img.id)).join(", ")
-            throw new Error("SYSTEM ERROR: You are completing the document but existing image block(s) [" + missingInfo + "] are no longer in the document. Image blocks are user-uploaded and MUST be preserved unless the user explicitly asked to remove them. Use addBlock to add them back, or use askUser to confirm their removal.")
+            throw new Error("SYSTEM ERROR: You are completing the document but existing image block(s) [" + missingInfo + "] are no longer in the document. Use askUser to ask the user whether they want to remove these image(s). If the user says yes, call setBlocks/updateBlock without them and then call complete again. If the user says no or doesn't respond, add them back first.")
           }
         }
 
@@ -1736,19 +1730,16 @@ async function runAgentLoop(
   userId: string,
   send: (data: unknown) => Promise<void>,
   writer: WritableStreamDefaultWriter,
-  userKeys: { groqApiKey?: string; geminiApiKey?: string } | undefined,
+  userKeys: { geminiApiKey?: string } | undefined,
   userPlan: string,
   logger: Logger,
 ): Promise<void> {
-  const effectiveGroqKey = userKeys?.groqApiKey || env.GROQ_API_KEY
-
   logger.info("[AGENT START]", {
     sessionId: session.id,
     title: session.title,
     blockCount: (session.blocks ?? []).length,
     blockOrder: summarizeBlocks(session.blocks ?? []),
     messageCount: session.messages.length,
-    useGeminiFallback: !effectiveGroqKey,
     userPlan,
   })
   const initialBlocks = JSON.stringify(session.blocks)
@@ -1756,7 +1747,6 @@ async function runAgentLoop(
   const initialPdfOptions = JSON.stringify(session.pdfOptions)
   const initialMessagesLength = session.messages.length
 
-  const maxRetries = 2
   const maxGeminiRetries = 2
 
   const envGeminiKeys: string[] = userKeys?.geminiApiKey
@@ -1768,14 +1758,11 @@ async function runAgentLoop(
         : []
 
   let attempt = 0
-  let useGeminiFallback = !effectiveGroqKey
   let success = false
   let lastErrorMsg = ""
-  let groqRateLimited = false
   let geminiRateLimited = false
   let geminiKeyIndex = 0
   let geminiModelIndex = 0  // index into FREE_GEMINI_MODELS for 503 fallback
-  let groqModelIndex = 0    // index into FREE_GROQ_MODELS for rate-limit fallback
 
   while (!success) {
     try {
@@ -1798,22 +1785,19 @@ async function runAgentLoop(
         })
       }
 
-      if (useGeminiFallback && envGeminiKeys.length > 0 && geminiKeyIndex >= envGeminiKeys.length) {
+      if (envGeminiKeys.length > 0 && geminiKeyIndex >= envGeminiKeys.length) {
         logger.info("All Gemini API keys exhausted/rate-limited", { keyCount: envGeminiKeys.length, geminiKeyIndex })
-        throw new Error(groqRateLimited ? "BOTH_MODELS_RATE_LIMITED" : "MODEL_RATE_LIMITED")
+        throw new Error("MODEL_RATE_LIMITED")
       }
 
-      const currentGroqModel = !useGeminiFallback && userPlan !== "premium"
-        ? FREE_GROQ_MODELS[Math.min(groqModelIndex, FREE_GROQ_MODELS.length - 1)]
-        : undefined
-      const currentGeminiKey = useGeminiFallback && geminiKeyIndex < envGeminiKeys.length
+      const currentGeminiKey = geminiKeyIndex < envGeminiKeys.length
         ? envGeminiKeys[geminiKeyIndex]
         : undefined
-      const currentGeminiModel = useGeminiFallback && userPlan !== "premium"
+      const currentGeminiModel = userPlan !== "premium"
         ? FREE_GEMINI_MODELS[Math.min(geminiModelIndex, FREE_GEMINI_MODELS.length - 1)]
         : undefined
-      logger.info("Calling getModel", { useGeminiFallback, userPlan, groqModel: currentGroqModel, geminiKeyIndex: useGeminiFallback ? geminiKeyIndex : undefined, geminiModel: currentGeminiModel })
-      const model = getModel(env, useGeminiFallback, userKeys, userPlan, currentGeminiKey, currentGeminiModel, currentGroqModel)
+      logger.info("Calling getModel", { userPlan, geminiKeyIndex, geminiModel: currentGeminiModel })
+      const model = getModel(env, userKeys, userPlan, currentGeminiKey, currentGeminiModel)
 
       const initialBlocksSnapshot = JSON.stringify(session.blocks)
       const tools = createTools(session, send, writer, logger, initialBlocksSnapshot)
@@ -1886,9 +1870,7 @@ async function runAgentLoop(
 
           const sanitizedMessages = sanitizeMessagesForLLM(currentMessages)
           const compactedMessages = compactMessagesForLLM(sanitizedMessages)
-          const preparedMessages = useGeminiFallback
-            ? ensureGeminiThoughtSignatures(compactedMessages)
-            : compactedMessages
+          const preparedMessages = ensureGeminiThoughtSignatures(compactedMessages)
 
           logger.info("[STEP " + loopStep + " PROMPT]", {
             title: session.title,
@@ -2007,30 +1989,18 @@ async function runAgentLoop(
       }
 
       if (isRateLimitError(err)) {
-        if (useGeminiFallback) {
-          geminiKeyIndex++
-          if (geminiKeyIndex < envGeminiKeys.length) {
-            logger.info("Gemini key rate limited, rotating to next key", { keyIndex: geminiKeyIndex })
-            lastErrorMsg = err.message
-            continue
-          }
-          geminiRateLimited = true
-        } else {
-          // Try next Groq model in fallback chain before giving up
-          groqModelIndex++
-          if (userPlan !== "premium" && groqModelIndex < FREE_GROQ_MODELS.length) {
-            logger.info("Groq model rate limited, rotating to next model", { model: FREE_GROQ_MODELS[groqModelIndex] })
-            attempt = 0
-            lastErrorMsg = err.message
-            continue
-          }
-          groqRateLimited = true
+        geminiKeyIndex++
+        if (geminiKeyIndex < envGeminiKeys.length) {
+          logger.info("Gemini key rate limited, rotating to next key", { keyIndex: geminiKeyIndex })
+          lastErrorMsg = err.message
+          continue
         }
+        geminiRateLimited = true
       }
 
       // 503 UNAVAILABLE is model-wide, not key-specific — try next model in fallback chain
       const isUnavailable = isServiceUnavailableError(err)
-      if (isUnavailable && useGeminiFallback) {
+      if (isUnavailable) {
         geminiModelIndex++
         if (geminiModelIndex < FREE_GEMINI_MODELS.length) {
           logger.info("Gemini model unavailable, falling back to next model", { model: FREE_GEMINI_MODELS[geminiModelIndex] })
@@ -2042,28 +2012,11 @@ async function runAgentLoop(
         throw new Error("MODEL_UNAVAILABLE")
       }
 
-      if (err.message !== "NO_CHANGES_MADE" && err.message !== "DID_NOT_CALL_COMPLETE" && !useGeminiFallback) {
-        // Try next Groq model before falling to Gemini
-        groqModelIndex++
-        if (userPlan !== "premium" && groqModelIndex < FREE_GROQ_MODELS.length) {
-          logger.info("Groq model failed, rotating to next model", { model: FREE_GROQ_MODELS[groqModelIndex] })
-          attempt = 0
-          lastErrorMsg = err.message
-          continue
-        }
-        if (envGeminiKeys.length > 0) {
-          logger.info("All Groq models exhausted, retrying with Gemini fallback")
-          useGeminiFallback = true
-          attempt = 0
-          continue
-        }
-      }
-
       lastErrorMsg = err.message
       attempt++
 
-      if (attempt > (useGeminiFallback ? maxGeminiRetries : maxRetries)) {
-        if (err.message === "NO_CHANGES_MADE" || err.message === "DID_NOT_CALL_COMPLETE") {
+      if (attempt > maxGeminiRetries) {
+        if (err.message === "NO_CHANGES_MADE" || err.message === "DID_NOT_CALL_COMPLETE" || err.message.startsWith("SYSTEM ERROR:")) {
           session.status = "waiting"
           session.updatedAt = Date.now()
           await saveSession(env.AGENT_SESSIONS, userId + "::" + session.id, session, logger)
@@ -2074,9 +2027,7 @@ async function runAgentLoop(
           success = true
           return
         }
-        if (groqRateLimited && geminiRateLimited) {
-          throw new Error("BOTH_MODELS_RATE_LIMITED")
-        } else if (groqRateLimited || geminiRateLimited) {
+        if (geminiRateLimited) {
           throw new Error("MODEL_RATE_LIMITED")
         }
         if (isUnavailable) {

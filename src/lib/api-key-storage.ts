@@ -63,14 +63,14 @@ async function decrypt(data: { iv: string; ciphertext: string }): Promise<string
   return new TextDecoder().decode(decrypted)
 }
 
-export async function setApiKey(provider: "groq" | "gemini", key: string): Promise<void> {
+export async function setApiKey(provider: "gemini", key: string): Promise<void> {
   const db = await openKeyDB()
   const encrypted = await encrypt(key)
   db.transaction("keys", "readwrite").objectStore("keys").put(encrypted, provider)
   db.close()
 }
 
-export async function getApiKey(provider: "groq" | "gemini"): Promise<string | null> {
+export async function getApiKey(provider: "gemini"): Promise<string | null> {
   const db = await openKeyDB()
   const stored: { iv: string; ciphertext: string } | undefined = await new Promise((resolve, reject) => {
     const req = db.transaction("keys", "readonly").objectStore("keys").get(provider)
@@ -86,12 +86,12 @@ export async function getApiKey(provider: "groq" | "gemini"): Promise<string | n
   }
 }
 
-export async function hasApiKey(provider: "groq" | "gemini"): Promise<boolean> {
+export async function hasApiKey(provider: "gemini"): Promise<boolean> {
   const key = await getApiKey(provider)
   return key !== null && key.length > 0
 }
 
-export async function clearApiKey(provider: "groq" | "gemini"): Promise<void> {
+export async function clearApiKey(provider: "gemini"): Promise<void> {
   const db = await openKeyDB()
   db.transaction("keys", "readwrite").objectStore("keys").delete(provider)
   db.close()
@@ -104,15 +104,14 @@ export async function clearAllApiKeys(): Promise<void> {
 }
 
 export function useApiKeys() {
-  const [keys, setKeys] = useState<{ groq: string | null; gemini: string | null }>({
-    groq: null,
+  const [keys, setKeys] = useState<{ gemini: string | null }>({
     gemini: null,
   })
   const [isLoaded, setIsLoaded] = useState(false)
 
   const loadKeys = useCallback(async () => {
-    const [groq, gemini] = await Promise.all([getApiKey("groq"), getApiKey("gemini")])
-    setKeys({ groq, gemini })
+    const gemini = await getApiKey("gemini")
+    setKeys({ gemini })
     setIsLoaded(true)
   }, [])
 
@@ -120,18 +119,17 @@ export function useApiKeys() {
     loadKeys()
   }, [loadKeys])
 
-  const setKey = useCallback(async (provider: "groq" | "gemini", key: string) => {
+  const setKey = useCallback(async (provider: "gemini", key: string) => {
     await setApiKey(provider, key)
     setKeys((prev) => ({ ...prev, [provider]: key }))
   }, [])
 
-  const clearKey = useCallback(async (provider: "groq" | "gemini") => {
+  const clearKey = useCallback(async (provider: "gemini") => {
     await clearApiKey(provider)
     setKeys((prev) => ({ ...prev, [provider]: null }))
   }, [])
 
   return {
-    groqApiKey: keys.groq,
     geminiApiKey: keys.gemini,
     isLoaded,
     setKey,
