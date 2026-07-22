@@ -1401,7 +1401,7 @@ function NewAssignment() {
     const elements: ReactNode[] = []
     for (let i = 0; i < blockList.length; i++) {
       const block = blockList[i]
-      if (block.type === "section" && i > 0) {
+      if ((block.type === "section" || block.type === "hr") && i > 0) {
         elements.push(
           <div key={`divider-${i}`} className="h-px bg-border/20 my-1.5" />
         )
