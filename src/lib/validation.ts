@@ -312,6 +312,18 @@ export function validatePdfFile(file: File): string | null {
   return null
 }
 
+export function validateDocxFile(file: File): string | null {
+  const maxSize = 25 * 1024 * 1024
+  if (file.size > maxSize) return "Word document must be smaller than 25MB"
+  const validTypes = [
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ]
+  if (!validTypes.includes(file.type) && !file.name.endsWith(".docx")) {
+    return "Unsupported file type. Use .docx files"
+  }
+  return null
+}
+
 export function validateChartData(labels: string[], datasets: { label: string; data: number[] }[]): string | null {
   if (labels.length === 0) return "At least one label is required"
   if (datasets.length === 0) return "At least one dataset is required"

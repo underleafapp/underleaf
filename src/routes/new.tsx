@@ -75,14 +75,15 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import {
   Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem,
 } from "@/components/ui/select"
-import { validateBlocks, validatePdfOptions, validateImageFile, validatePdfFile } from "@/lib/validation"
+import { validateBlocks, validatePdfOptions, validateImageFile, validatePdfFile, validateDocxFile } from "@/lib/validation"
 import { CompileError, type TypstDiagnostic } from "@/lib/typst"
 import type { BlockCulprit } from "@/lib/compile-diagnostics"
 import { TemplatePicker } from "@/components/template-picker"
 import { SaveTemplateDialog } from "@/components/save-template-dialog"
 import { ImportDialog } from "@/components/import-dialog"
 import { extractTextFromPdf } from "@/lib/pdf-extract"
-import { loadCustomTemplates } from "@/lib/template-storage"
+import { extractDocx } from "@/lib/docx-extract"
+import { loadCustomTemplates, deleteCustomTemplate, setUseRemoteStorage, migrateLocalTemplates } from "@/lib/template-storage"
 import type { TemplateDefinition } from "@/types/template"
 
 export const Route = createFileRoute("/new")({
@@ -222,13 +223,14 @@ function NewAssignment() {
   const terminalRef = useRef<TerminalPanelHandle>(null)
   const underleafInputRef = useRef<HTMLInputElement>(null)
   const pdfInputRef = useRef<HTMLInputElement>(null)
+  const docxInputRef = useRef<HTMLInputElement>(null)
   const [centerTab, setCenterTab] = useState<"editor" | "agent">("editor")
   const [previewOpen, setPreviewOpen] = useState(false)
   const [hasUnviewedCompile, setHasUnviewedCompile] = useState(false)
   const [importDialogOpen, setImportDialogOpen] = useState(false)
   const importDialogRef = useRef<{
     fileName: string
-    fileType: "underleaf" | "pdf"
+    fileType: "underleaf" | "pdf" | "docx"
     summary: string
     onNewDraft: () => void
     onAppend: () => void
@@ -320,14 +322,24 @@ function NewAssignment() {
     loadCustomTemplates().then(setCustomTemplates).catch(() => {})
   }, [])
 
+  useEffect(() => {
+    if (!isLoaded) return
+    const isAuth = user !== null
+    setUseRemoteStorage(isAuth)
+    if (isAuth) {
+      migrateLocalTemplates().catch(() => {})
+    }
+  }, [user, isLoaded])
+
   const openImportDialogRef = useRef<((params: {
     fileName: string
-    fileType: "underleaf" | "pdf"
+    fileType: "underleaf" | "pdf" | "docx"
     summary: string
     onNewDraft: () => void
     onAppend: () => void
   }) => void) | null>(null)
   const handleImportPdfRef = useRef<((file: File) => Promise<void>) | null>(null)
+  const handleImportDocxRef = useRef<((file: File) => Promise<void>) | null>(null)
 
   const activeBlocks = blocks.filter(b => !b.disabled)
   const currentSourceCode = getTypstSource(title, activeBlocks, pdfOptions)
@@ -398,9 +410,16 @@ function NewAssignment() {
       await handleImportPdfRef.current?.(pdfFiles[0])
       return
     }
+    const docxFiles = Array.from(e.dataTransfer.files).filter((f) =>
+      f.name.endsWith(".docx")
+    )
+    if (docxFiles.length > 0) {
+      await handleImportDocxRef.current?.(docxFiles[0])
+      return
+    }
     const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith("image/"))
     if (files.length === 0) {
-      toast.error("Drop image, PDF, or .underleaf files only")
+      toast.error("Drop image, PDF, Word, or .underleaf files only")
       return
     }
     const newBlocks: Block[] = []
@@ -874,7 +893,7 @@ function NewAssignment() {
 
   const openImportDialog = useCallback((params: {
     fileName: string
-    fileType: "underleaf" | "pdf"
+    fileType: "underleaf" | "pdf" | "docx"
     summary: string
     onNewDraft: () => void
     onAppend: () => void
@@ -973,12 +992,68 @@ function NewAssignment() {
   }, [pdfOptions, switchDraft, pushUndo])
   handleImportPdfRef.current = handleImportPdf
 
+  const handleImportDocx = useCallback(async (file: File) => {
+    const validationError = validateDocxFile(file)
+    if (validationError) {
+      toast.error(validationError)
+      return
+    }
+    const loadingToast = toast.loading("Converting Word document...")
+    try {
+      const result = await extractDocx(file)
+      toast.dismiss(loadingToast)
+      if (result.sections.length === 0) {
+        toast.error("No content could be extracted from this Word document")
+        return
+      }
+      const totalWords = result.sections.reduce((sum, s) => sum + s.content.split(/\s+/).filter(Boolean).length, 0)
+      const fileName = file.name
+      const summary = `${result.sections.length} section(s) · ~${totalWords.toLocaleString()} words extracted`
+      const newBlocks: Block[] = result.sections.map((section) => ({
+        id: crypto.randomUUID(),
+        type: "section" as const,
+        name: section.heading || `Section`,
+        data: {
+          heading: section.heading,
+          content: section.content,
+          level: 1,
+        },
+      }))
+      openImportDialogRef.current?.({
+        fileName,
+        fileType: "docx",
+        summary,
+        onNewDraft: async () => {
+          const newId = crypto.randomUUID()
+          const storage = getStorage()
+          await storage.save(newId, result.title, pdfOptions, newBlocks, null, undefined, undefined)
+          await switchDraft(newId)
+          toast.success(`Imported "${result.title}"`)
+        },
+        onAppend: () => {
+          pushUndo()
+          setBlocks((prev) => [...prev, ...newBlocks])
+          setSelectedId(newBlocks[0]?.id)
+          toast.success(`Appended ${newBlocks.length} section(s) from "${fileName}"`)
+        },
+      })
+    } catch (err: any) {
+      toast.dismiss(loadingToast)
+      toast.error(err?.message || "Failed to import Word document")
+    }
+  }, [pdfOptions, switchDraft, pushUndo])
+  handleImportDocxRef.current = handleImportDocx
+
   const handleOpenFileBrowser = useCallback(() => {
     underleafInputRef.current?.click()
   }, [])
 
   const handleOpenPdfFileBrowser = useCallback(() => {
     pdfInputRef.current?.click()
+  }, [])
+
+  const handleOpenDocxFileBrowser = useCallback(() => {
+    docxInputRef.current?.click()
   }, [])
 
   const { theme, setTheme, resolvedTheme } = useTheme()
@@ -1353,6 +1428,19 @@ function NewAssignment() {
           }
         }}
       />
+      <input
+        ref={docxInputRef}
+        type="file"
+        accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        className="hidden"
+        onChange={async (e) => {
+          const file = e.target.files?.[0]
+          if (file) {
+            await handleImportDocx(file)
+            e.target.value = ""
+          }
+        }}
+      />
       {!isTauriEnv() && (
         <EditorMenubar
           recentDrafts={recentDrafts}
@@ -1379,6 +1467,7 @@ function NewAssignment() {
           onExportDocx={handleExportDocx}
           onImportUnderleaf={handleOpenFileBrowser}
           onImportPdf={handleOpenPdfFileBrowser}
+          onImportDocx={handleOpenDocxFileBrowser}
           onExportUnderleaf={handleExportUnderleaf}
           onOpenVersionHistory={handleOpenVersionHistory}
           onShowBlockToolbarChange={setShowBlockToolbar}
@@ -2498,6 +2587,10 @@ function NewAssignment() {
         onOpenChange={setTemplatePickerOpen}
         onSelect={(template) => {
           createNewDraft(template)
+        }}
+        onDeleteCustom={async (template) => {
+          await deleteCustomTemplate(template.id)
+          setCustomTemplates((prev) => prev.filter(t => t.id !== template.id))
         }}
         customTemplates={customTemplates}
       />

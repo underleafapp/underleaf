@@ -9,7 +9,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { FileText, Upload } from "lucide-react"
 
-export type ImportFileType = "underleaf" | "pdf"
+export type ImportFileType = "underleaf" | "pdf" | "docx"
 
 interface ImportDialogProps {
   open: boolean
@@ -36,10 +36,10 @@ export function ImportDialog({
         <DialogHeader>
           <div className="flex items-center gap-3">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-              {fileType === "pdf" ? (
-                <FileText className="size-5 text-primary" />
-              ) : (
+              {fileType === "underleaf" ? (
                 <Upload className="size-5 text-primary" />
+              ) : (
+                <FileText className="size-5 text-primary" />
               )}
             </div>
             <DialogTitle>Import {fileName}</DialogTitle>

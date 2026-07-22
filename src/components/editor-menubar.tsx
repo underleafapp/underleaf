@@ -142,6 +142,7 @@ interface EditorMenubarProps {
   onExportDocx: () => void
   onImportUnderleaf: () => void
   onImportPdf: () => void
+  onImportDocx: () => void
   onExportUnderleaf: () => void
   onOpenVersionHistory: () => void
   onShowBlockToolbarChange: (show: boolean) => void
@@ -295,6 +296,7 @@ export function EditorMenubar({
   onExportDocx,
   onImportUnderleaf,
   onImportPdf,
+  onImportDocx,
   onExportUnderleaf,
   onOpenVersionHistory,
   onShowBlockToolbarChange,
@@ -462,6 +464,10 @@ export function EditorMenubar({
           <MenubarItem onClick={onImportPdf}>
             <FileText className="size-4" />
             Import PDF…
+          </MenubarItem>
+          <MenubarItem onClick={onImportDocx}>
+            <FileText className="size-4" />
+            Import Word…
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={onCompile}>
