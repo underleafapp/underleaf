@@ -509,10 +509,10 @@ function NewAssignment() {
   }, [pushUndo])
 
   const updateBlock = useCallback((id: string, data: Record<string, unknown>) => {
-    setBlocks((prev) => updateBlockRecursive(prev, id, data))
+    setBlocks((prev) => updateBlockData(prev, id, data))
   }, [])
 
-  const updateBlockRecursive = useCallback((blocks: Block[], id: string, data: Record<string, unknown>): Block[] => {
+  const updateBlockData = useCallback((blocks: Block[], id: string, data: Record<string, unknown>): Block[] => {
     return blocks.map((b) => {
       if (b.id === id) return { ...b, data: { ...b.data, ...data } as Block["data"] }
       return b
@@ -528,7 +528,7 @@ function NewAssignment() {
     pushUndo()
     setSelectedId((prev) => prev === id ? null : prev)
     setCheckedBlocks((prev) => { const next = new Set(prev); next.delete(id); return next })
-    setBlocks((prev) => removeBlockRecursive(prev, id))
+    setBlocks((prev) => removeBlockById(prev, id))
   }, [pushUndo])
 
   const deleteCheckedBlocks = useCallback(() => {
@@ -536,14 +536,10 @@ function NewAssignment() {
     const ids = [...checkedBlocks]
     setSelectedId((prev) => ids.includes(prev!) ? null : prev)
     setCheckedBlocks(new Set())
-    setBlocks((prev) => ids.reduce((acc, id) => removeBlockRecursiveInPlace(acc, id), prev))
+    setBlocks((prev) => ids.reduce((acc, id) => removeBlockById(acc, id), prev))
   }, [pushUndo, checkedBlocks])
 
-  const removeBlockRecursiveInPlace = useCallback((blocks: Block[], id: string): Block[] => {
-    return blocks.filter(b => b.id !== id)
-  }, [])
-
-  const removeBlockRecursive = useCallback((blocks: Block[], id: string): Block[] => {
+  const removeBlockById = useCallback((blocks: Block[], id: string): Block[] => {
     return blocks.filter(b => b.id !== id)
   }, [])
 
@@ -559,7 +555,7 @@ function NewAssignment() {
   }
 
   const duplicateBlock = useCallback((id: string) => {
-    const block = findBlockRecursive(blocks, id)
+    const block = findBlockById(blocks, id)
     if (!block) return
     if (!canAddBlocks(blocks, 1)) return
     pushUndo()
@@ -1388,11 +1384,7 @@ function NewAssignment() {
     }
   }, [])
 
-  const findBlockRecursive = useCallback((blocks: Block[], id: string): Block | undefined => {
-    return blocks.find(b => b.id === id)
-  }, [])
-
-  const selected = isLoaded ? findBlockRecursive(blocks, selectedId ?? "") : null
+  const selected = isLoaded ? findBlockById(blocks, selectedId ?? "") : null
 
   function matchesSearch(block: Block, query: string): boolean {
     if (!query.trim()) return true

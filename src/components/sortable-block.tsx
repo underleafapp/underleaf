@@ -162,7 +162,6 @@ interface SortableBlockProps {
   onRename?: (id: string, name: string) => void
   onToggleDisabled?: () => void
   onRunCodeBlock?: (code: string, language: string) => void
-  depth?: number
   showCheckbox?: boolean
   isChecked?: boolean
   onToggleCheck?: () => void
@@ -170,7 +169,7 @@ interface SortableBlockProps {
   isModified?: boolean
 }
 
-export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, depth = 0, showCheckbox, isChecked, onToggleCheck }: SortableBlockProps) {
+export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, showCheckbox, isChecked, onToggleCheck }: SortableBlockProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging, isOver } = useSortable({
     id: block.id,
   })
@@ -220,7 +219,6 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
               isSelected && "ring-2 ring-primary",
               isDragging && "invisible",
               block.disabled && "opacity-50",
-              depth > 0 && "ml-5",
               isOver && !isDragging && "border-t-2 border-primary/50"
             )}
             onClick={onSelect}
