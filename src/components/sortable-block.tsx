@@ -224,7 +224,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
             )}
             onClick={onSelect}
           >
-            <CardContent className={cn("flex items-center gap-2", isUtility && "py-1.5")}>
+            <CardContent className={cn("flex items-center gap-2", isUtility && "py-1")}>
               {showCheckbox && (
                 <button
                   onClick={(e) => { e.stopPropagation(); onToggleCheck?.() }}
@@ -242,10 +242,24 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
                 <GripVertical className="size-4" />
               </button>
 
-              <BlockCardContent
-                block={block}
-                showRichPreview
-                nameSlot={editingName ? (
+              {isUtility ? (
+                block.type === "hr" ? (
+                  <>
+                    <Minus className="size-3 text-muted-foreground/40 shrink-0" />
+                    <div className="h-px flex-1 bg-muted-foreground/15" />
+                  </>
+                ) : (
+                  <>
+                    <ArrowDownToLine className="size-3 text-muted-foreground/40 shrink-0" />
+                    <div className="flex-1 h-px bg-muted-foreground/10" />
+                    <span className="text-[10px] text-muted-foreground/30 font-medium uppercase tracking-wider">Page Break</span>
+                  </>
+                )
+              ) : (
+                <BlockCardContent
+                  block={block}
+                  showRichPreview
+                  nameSlot={editingName ? (
                   <Input
                     ref={inputRef}
                     value={draftName}
@@ -274,6 +288,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
                   </button>
                 )}
               />
+              )}
 
               {(validationError || isModified) && (
                 <span
