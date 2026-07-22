@@ -1,0 +1,54 @@
+# Introducing Underleaf ✨
+**Turn messy notes and rough ideas into beautifully typeset academic PDFs—instantly, right in your browser.**
+
+Underleaf is a next-generation document editor that combines an intuitive visual canvas, smart building blocks, and an autonomous AI co-pilot to make writing assignments, reports, and papers completely effortless. 
+
+Here is an exhaustive list of everything you can do with Underleaf:
+
+## 🚀 The Core Editor Experience
+- **Instant Local Storage:** Everything saves instantly and privately to your device (auto-saving every second). No accounts or cloud sync required.
+- **True Offline Mode:** Lose your internet? No problem. A smart connectivity banner lets you know you're offline, but you can keep writing and generating PDFs locally.
+- **Time-Travel History & Undo:** Make a mistake? Underleaf automatically takes up to 50 background snapshots of your work. Enjoy endless Undo/Redo across your entire document.
+- **Power-User Keyboard Shortcuts:** Keep your hands on the keyboard with native shortcuts for Save (`Ctrl+S`), Undo (`Ctrl+Z`), Redo (`Ctrl+Y`), New Draft (`Ctrl+N`), and Compile PDF (`Ctrl+Enter`).
+- **Smart Draft Management:** Automatically remembers your 20 most recent projects on the beautiful landing page.
+- **Markdown-Flavored Rich Text:** Type naturally. The editor supports familiar markdown shortcuts for bolding, italics, and formatting on the fly.
+- **Seamless Drag-and-Drop:** Compose your document like Lego bricks. Drag, drop, and rearrange sections effortlessly. A gorgeous drag overlay shows you exactly what you're moving.
+- **Rich Sidebar Navigation:** Never lose track of your work in long documents. The sidebar features categorized sections and mini-previews (like tiny images, code snippets, or colored dots for alerts).
+- **Real-Time Status Indicators:** Visual dots in your sidebar let you know exactly what's going on—red dots alert you to missing fields or errors, and amber dots show which blocks have changed since your last PDF compile.
+- **Premium Aesthetics:** Work comfortably late into the night with a beautifully crafted Dark Mode (or sync with your system), fluid micro-animations, and stunning Geist variable typography.
+- **Mobile-Ready Viewing:** Need to review on the go? Underleaf features a specialized fallback PDF viewer perfectly optimized for phone screens.
+
+## 🧱 15 Smart Building Blocks & Customizations
+Every element in Underleaf is a specialized block with unique abilities and visual variants. Say goodbye to fighting with margins:
+1. **Professional Cover Pages:** Add titles, authors, dates, university details, registration numbers, and custom lines. Instantly switch between *Centered*, *Minimal*, or *Academic* layouts.
+2. **Rich Sections:** Standard text blocks with H1-H6 heading controls, left/center/right alignment, and *Plain* or *Decorative* styling.
+3. **Beautiful Code Snippets:** Paste your code and get instant syntax highlighting. Choose your aesthetic: *Default*, *Minimal*, *Bordered*, or *Terminal*.
+4. **Media & Images:** Effortlessly upload images from your device. Adjust width percentages, tweak the border radius, align it perfectly, and add captions.
+5. **Academic Problems:** Built specifically for homework. Features auto-numbering, question/solution splits, and *Standard*, *Compact*, or *Boxed* layouts.
+6. **Flexible Tables:** Build data grids visually. Toggle headers on or off, add captions, and choose between *Default* or *Minimal* grid styling.
+7. **Table of Contents:** Auto-generate a perfect ToC based on your document structure, complete with a customizable title.
+8. **Appendices:** Dedicated, beautifully formatted sections for your supplementary material at the end of a report.
+9. **Structural Dividers:** Break up your page visually with Horizontal Rules in 5 styles (*Line*, *Dashed*, *Dotted*, *Thick*, or invisible *Spacer*). Plus, insert strict Page Breaks.
+10. **Advanced Math:** Type complex formulas effortlessly. Toggle between inline math or standout block equations, and add descriptive captions.
+11. **Interactive Bar Charts:** Build clean charts on the fly with a visual data table. Customize your colors, adjust the bar roundness, and toggle value labels—no external tools needed.
+12. **Callouts & Alerts:** Draw attention to important notes with 5 semantic, color-coded styles: *Info*, *Warning*, *Tip*, *Danger*, and *Note*.
+13. **Block Quotes:** Perfect for referencing literature. Include the quote and author citation, formatted in *Bordered* or *Minimal* styles.
+14. **Definitions:** Create flashcard-style study guides with term and definition fields, rendered in *Inline* or *Card* layouts.
+
+## 🤖 Meet Your AI Co-Pilot
+Why write alone when you have an expert assistant built right into your workspace?
+- **Conversational Interface:** Chat with the AI side-by-side with your document. Your conversations are saved automatically across sessions.
+- **Total Context Awareness:** The AI reads and understands your entire document structure, allowing it to provide hyper-specific suggestions and edits.
+- **Autonomous Canvas Control:** The AI doesn't just give you text to copy-paste. It can autonomously add new blocks, update existing ones, delete sections, or completely reorder your document for better flow.
+- **Mass-Editing Power:** Ask the AI to rewrite your entire assignment or change the formatting of multiple blocks simultaneously.
+- **Intelligent Prompting:** If the AI is unsure about a design decision or requirement, it will actively ask *you* multiple-choice clarifying questions before proceeding.
+- **Smart Templating:** The AI can analyze your content and automatically apply the best overarching visual template and PDF settings for your specific assignment type.
+- **Document Settings Management:** Let the AI come up with a catchy title or adjust the metadata for you.
+- **Transparent Action Markers:** Never guess what the AI changed. Every action it takes on your canvas is logged in the chat as a clear, visual marker.
+
+## 📄 Instant, Zero-Server PDF Generation
+- **Local Millisecond Rendering:** Your PDFs are generated entirely on your own device in the blink of an eye. No loading bars, no waiting in queues.
+- **Total Privacy:** Because everything happens in your browser, your sensitive assignments and personal data are never uploaded to cloud rendering servers.
+- **Live Split-View:** See your beautiful, print-ready document take shape side-by-side as you edit your blocks.
+- **Professional Typesetting:** Underleaf uses a state-of-the-art typesetting engine under the hood. Your final PDF will look like it was meticulously designed in LaTeX, but with zero coding required.
+- **Developer Source Viewer:** Want to get technical? Toggle the built-in Source Viewer to peek under the hood at the raw typesetting code and make advanced manual tweaks if you ever need to.

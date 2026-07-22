@@ -168,7 +168,7 @@ const TYPST_MATH_KEYWORDS = new Set([
   "Gamma", "Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Upsilon", "Phi", "Psi", "Omega",
   "sin", "cos", "tan", "csc", "sec", "cot", "sinh", "cosh", "tanh", "log", "ln", "lim", "max", "min", "det", "exp", "arcsin", "arccos", "arctan",
   "sum", "product", "coprod", "integral", "dif", "diff", "mod", "to", "in", "subset", "superset", "exists", "forall", "not", "and", "or", "xor", "times", "div", "approx", "ast", "star", "dagger", "ddagger", "bullet", "circ", "circle", "dot", "hat", "tilde", "bar", "vec", "arr", "align", "bold", "italic", "upright", "bb", "cal", "frak", "mono", "sans", "serif", "sqrt", "frac", "abs", "floor", "ceil", "round", "norm", "tr", "diag", "grad", "rot", "curl", "Re", "Im", "infinity", "plusminus", "pm", "mp", "hbar", "nabla", "partial", "quad", "wide", "limit", "limits", "eq", "neq", "gt", "lt", "gte", "lte",
-  "pr", "Pr", "arg", "deg", "dim", "hom", "ker", "lg", "glb", "lub", "injlim", "projlim", "varinjlim", "varprojlim",
+  "pr", "Pr", "arg", "deg", "degree", "dim", "hom", "ker", "lg", "glb", "lub", "injlim", "projlim", "varinjlim", "varprojlim",
   "binom",
 ])
 
@@ -830,6 +830,15 @@ export function convertLatexToTypstMath(formula: string): string {
     .replace(/\\\}/g, "}")
     .replace(/\\\^/g, "^")
 
+  // Convert degree notations (e.g. ^\circ\text{C}, ^{\circ}\text{C}, ^\circ C, ^\circ, \degree)
+  result = result
+    .replace(/\^\{?\\circ\}?\\text\{C\}/gi, " degree \"C\"")
+    .replace(/\^\{?\\circ\}?\\text\{F\}/gi, " degree \"F\"")
+    .replace(/\^\{?\\circ\}?C/gi, " degree \"C\"")
+    .replace(/\^\{?\\circ\}?F/gi, " degree \"F\"")
+    .replace(/\^\{?\\circ\}?/gi, " degree ")
+    .replace(/\\degree/gi, " degree ")
+
   // Convert escaped LaTeX commands to standard LaTeX commands
   result = result.replace(/\\\\([a-zA-Z]+)/g, "\\$1")
 
@@ -866,6 +875,16 @@ export function convertLatexToTypstMath(formula: string): string {
   })
 
   result = splitMultiLetterVars(result)
+
+  // Ensure formula never starts with a bare ^ or _ which causes Typst "unexpected hat/underscore" errors
+  const trimmed = result.trim()
+  if (trimmed.startsWith("^circle") || trimmed.startsWith("^circ")) {
+    result = "degree " + trimmed.replace(/^\^(circle|circ)\s*/, "")
+  } else if (trimmed.startsWith("^")) {
+    result = "\"\"" + trimmed
+  } else if (trimmed.startsWith("_")) {
+    result = "\"\"" + trimmed
+  }
 
   return result
 }

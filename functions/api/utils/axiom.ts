@@ -32,7 +32,6 @@ export async function ingestToAxiom(
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
-        "User-Agent": "underleaf/1.0",
       },
       body: JSON.stringify(events),
     })

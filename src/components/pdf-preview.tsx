@@ -21,6 +21,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2]
 interface PdfPreviewProps {
   pdfUrl: string | null | undefined
   isCompiling: boolean
+  isAiFixing?: boolean
   compileKey: number
   error: string | null | undefined
   culprits?: BlockCulprit[] | null
@@ -35,7 +36,7 @@ interface PdfPreviewProps {
 }
 
 export function PdfPreview({
-  pdfUrl, isCompiling, compileKey, error, culprits, onCompile, onFixWithAi,
+  pdfUrl, isCompiling, isAiFixing, compileKey, error, culprits, onCompile, onFixWithAi,
   showSourceTab, sourceCode, title, diagnostics, elapsedMs, sheet,
 }: PdfPreviewProps) {
   const { resolvedTheme } = useTheme()
@@ -166,10 +167,20 @@ export function PdfPreview({
                   variant="outline"
                   size="sm"
                   onClick={onFixWithAi}
+                  disabled={isAiFixing}
                   className="mt-2 border-amber-500/30 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400 dark:hover:bg-amber-500/20"
                 >
-                  <Sparkles className="size-3.5" data-icon="inline-start" />
-                  Fix with AI
+                  {isAiFixing ? (
+                    <>
+                      <Loader2 className="size-3.5 animate-spin" data-icon="inline-start" />
+                      Fixing with AI...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="size-3.5" data-icon="inline-start" />
+                      Fix with AI
+                    </>
+                  )}
                 </Button>
               )}
             </div>
