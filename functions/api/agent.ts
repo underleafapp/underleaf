@@ -496,6 +496,55 @@ function ensureGeminiThoughtSignatures(messages: any[]): any[] {
   })
 }
 
+function sanitizeMessagesForLLM(messages: any[]): any[] {
+  const len = messages.length
+  return messages.map((msg, idx) => {
+    if (!msg || typeof msg !== "object") return msg
+    const isPastTurn = idx < len - 2
+
+    // Sanitize string content
+    if (typeof msg.content === "string") {
+      let content = msg.content
+      if (content.includes("data:image/")) {
+        content = content.replace(/data:image\/[a-zA-Z0-9+\/]+;base64,[a-zA-Z0-9+\/=]+/g, "[image base64 hidden]")
+      }
+      return { ...msg, content }
+    }
+
+    // Sanitize array content (tool calls & results)
+    if (Array.isArray(msg.content)) {
+      const sanitizedParts = msg.content.map((part: any) => {
+        if (!part || typeof part !== "object") return part
+
+        if ((part.type === "tool-call" || part.type === "functionCall") && isPastTurn) {
+          const toolName = part.toolName || part.name
+          if (toolName === "setBlocks" && part.args?.blocks) {
+            return {
+              ...part,
+              args: { reasoning: part.args.reasoning, blocksCount: part.args.blocks.length, note: "blocks array omitted in past history to conserve tokens" },
+            }
+          }
+        }
+
+        if ((part.type === "tool-result" || part.type === "functionResponse") && isPastTurn) {
+          const toolName = part.toolName || part.name
+          if (toolName === "setBlocks" && part.result?.blocks) {
+            return {
+              ...part,
+              result: { blocksCount: part.result.blocks.length, status: "updated" },
+            }
+          }
+        }
+
+        return part
+      })
+      return { ...msg, content: sanitizedParts }
+    }
+
+    return msg
+  })
+}
+
 // Fallback model chain for free users on 503 UNAVAILABLE — tried in order
 const FREE_GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
 
@@ -571,7 +620,6 @@ function validateNoEscapedNewlines(blocks: any[]) {
         throw new Error(`SYSTEM COMPILATION DIAGNOSIS: You output literal '\\n' sequences instead of actual line breaks in the code block. You MUST use actual multi-line strings (actual newlines) in your JSON output. Fix this and try again.`)
       }
     }
-
   }
 }
 
@@ -593,6 +641,65 @@ const BLOCK_DATA_FIELDS: Record<string, Set<string>> = {
   definition: new Set(["term", "definition", "variant"]),
 }
 
+function normalizeBlockData(type: string, data?: Record<string, unknown>): Record<string, unknown> {
+  const norm = { ...(data ?? {}) }
+
+  if (type === "section") {
+    if (!norm.heading && norm.title) {
+      norm.heading = String(norm.title)
+      delete norm.title
+    }
+    if (!norm.heading && norm.subheading) {
+      norm.heading = String(norm.subheading)
+      delete norm.subheading
+    }
+    if (!norm.content && (norm.text || norm.body || norm.description)) {
+      norm.content = String(norm.content || norm.text || norm.body || norm.description)
+      delete norm.text
+      delete norm.body
+      delete norm.description
+    }
+    if (norm.level !== undefined) {
+      const parsedLevel = parseInt(String(norm.level), 10)
+      norm.level = !isNaN(parsedLevel) && parsedLevel >= 1 && parsedLevel <= 6 ? parsedLevel : 1
+    }
+    if (norm.alignment && !["left", "center", "right"].includes(String(norm.alignment))) {
+      norm.alignment = "left"
+    }
+  } else if (type === "code") {
+    if (!norm.code && (norm.text || norm.content)) {
+      norm.code = String(norm.text || norm.content)
+      delete norm.text
+      delete norm.content
+    }
+    if (!norm.language && norm.lang) {
+      norm.language = String(norm.lang)
+      delete norm.lang
+    }
+  } else if (type === "math") {
+    if (!norm.equation && (norm.formula || norm.latex || norm.math || norm.code)) {
+      norm.equation = String(norm.formula || norm.latex || norm.math || norm.code)
+      delete norm.formula
+      delete norm.latex
+      delete norm.math
+      delete norm.code
+    }
+  } else if (type === "problem") {
+    if (!norm.question && (norm.title || norm.heading)) {
+      norm.question = String(norm.title || norm.heading)
+      delete norm.title
+      delete norm.heading
+    }
+    if (!norm.solution && (norm.answer || norm.content)) {
+      norm.solution = String(norm.answer || norm.content)
+      delete norm.answer
+      delete norm.content
+    }
+  }
+
+  return norm
+}
+
 function validateBlockDataFields(blockType: string, data: Record<string, unknown>): string[] {
   const validFields = BLOCK_DATA_FIELDS[blockType]
   if (!validFields) return []
@@ -605,7 +712,8 @@ function executeTool(
   args: Record<string, unknown>,
   session: Session,
 ): Record<string, unknown> {
-  // Validate any incoming block data to catch LLM JSON newline encoding errors
+
+  // Validate any incoming block data to catch remaining LLM JSON newline encoding errors
   if (name === "setBlocks") validateNoEscapedNewlines(args.blocks as any[] ?? [])
   if (name === "addBlock") validateNoEscapedNewlines([args])
   if (name === "updateBlock") validateNoEscapedNewlines([{ type: "code", data: args.data }])
@@ -613,36 +721,69 @@ function executeTool(
   switch (name) {
     case "setBlocks": {
       const rawBlocks = args.blocks as Array<Record<string, unknown>> | undefined
+      const newBlocks = (rawBlocks ?? []).map((b) => ({
+        ...b,
+        data: normalizeBlockData((b.type as string) || "", (b.data as Record<string, unknown>) || {}),
+      }))
+
       if (rawBlocks) {
-        const ids = rawBlocks.map(b => b.id as string).filter(Boolean)
+        const ids = newBlocks.map(b => b.id as string).filter(Boolean)
         const uniqueIds = new Set(ids)
         if (uniqueIds.size !== ids.length) {
           throw new Error(`Duplicate block IDs detected in setBlocks. Each block must have a unique ID.`)
         }
-        for (const block of rawBlocks) {
+        for (const block of newBlocks) {
           const rogueFields = validateBlockDataFields(block.type as string, (block.data ?? {}) as Record<string, unknown>)
           if (rogueFields.length > 0) {
             throw new Error(`Block type '${block.type}' has invalid data fields: ${rogueFields.join(", ")}. Valid fields: ${[...(BLOCK_DATA_FIELDS[block.type as string] ?? [])].join(", ")}`)
           }
         }
       }
-      session.blocks = (rawBlocks ?? []).map((b) => {
+
+      // Check 1: Protect existing image blocks from silent removal
+      const existingImages = (session.blocks ?? []).filter((b: any) => b?.type === "image")
+      if (existingImages.length > 0) {
+        const newImageIds = new Set(newBlocks.filter((b: any) => b?.type === "image").map((b: any) => b.id))
+        const missingImages = existingImages.filter((img: any) => !newImageIds.has(img.id))
+        const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user")?.content
+        const userText = typeof lastUserMsg === "string" ? lastUserMsg.toLowerCase() : ""
+        const isExplicitRemove = userText.includes("remove image") || userText.includes("delete image") || userText.includes("clear") || userText.includes("reset") || userText.includes("start over")
+        
+        if (missingImages.length > 0 && !isExplicitRemove) {
+          const missingInfo = missingImages.map((img: any) => img.name ? `'${img.name}' (id: ${img.id})` : `id: ${img.id}`).join(", ")
+          throw new Error(`SYSTEM COMPILATION DIAGNOSIS: You omitted existing image block(s) [${missingInfo}] in setBlocks. Existing image blocks are user-uploaded and MUST be preserved in the document unless the user explicitly asks to delete/remove them. Please call setBlocks again, making sure to include all existing image blocks (or use addBlock/updateBlock instead).`)
+        }
+      }
+
+      // Check 2: Protect against accidental wipeout of existing document blocks
+      if ((session.blocks ?? []).length >= 4 && newBlocks.length < Math.max(2, Math.floor(session.blocks.length / 2))) {
+        const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user")?.content
+        const userText = typeof lastUserMsg === "string" ? lastUserMsg.toLowerCase() : ""
+        const isExplicitWipe = userText.includes("clear") || userText.includes("reset") || userText.includes("start over") || userText.includes("from scratch") || userText.includes("replace everything")
+        
+        if (!isExplicitWipe) {
+          throw new Error(`SYSTEM ERROR: The document currently has ${session.blocks.length} blocks, but setBlocks was called with only ${newBlocks.length} block(s). Calling setBlocks will replace the entire document and delete ${session.blocks.length - newBlocks.length} existing blocks. To add a block without deleting existing content, use 'addBlock'. To update an existing block, use 'updateBlock'. If you intended to rebuild the document, you must preserve ALL existing blocks.`)
+        }
+      }
+
+      session.blocks = newBlocks.map((b) => {
         const rawData = b.data as Record<string, unknown> | undefined
         const data = rawData && Object.keys(rawData).length > 0
           ? { ...getDefaultData(b.type as string), ...rawData }
           : getDefaultData(b.type as string)
-        return { ...b, data, id: crypto.randomUUID() }
+        const id = (typeof b.id === "string" && b.id.trim()) ? (b.id as string) : crypto.randomUUID()
+        return { ...b, data, id }
       })
       return { blocks: session.blocks }
     }
     case "addBlock": {
       const id = crypto.randomUUID()
-      const rawData = args.data as Record<string, unknown> | undefined
-      const rogueFields = validateBlockDataFields(args.type as string, rawData ?? {})
+      const rawData = normalizeBlockData(args.type as string, args.data as Record<string, unknown> | undefined)
+      const rogueFields = validateBlockDataFields(args.type as string, rawData)
       if (rogueFields.length > 0) {
         throw new Error(`Block type '${args.type}' has invalid data fields: ${rogueFields.join(", ")}. Valid fields: ${[...(BLOCK_DATA_FIELDS[args.type as string] ?? [])].join(", ")}`)
       }
-      const data = rawData && Object.keys(rawData).length > 0
+      const data = Object.keys(rawData).length > 0
         ? { ...getDefaultData(args.type as string), ...rawData }
         : getDefaultData(args.type as string)
       session.blocks = [
@@ -660,8 +801,8 @@ function executeTool(
       }
       const block = session.blocks[index] as Record<string, unknown>
       const blockType = block.type as string
-      const rawData = args.data as Record<string, unknown> | undefined
-      if (rawData && Object.keys(rawData).length > 0) {
+      const rawData = normalizeBlockData(blockType, args.data as Record<string, unknown> | undefined)
+      if (Object.keys(rawData).length > 0) {
         const rogueFields = validateBlockDataFields(blockType, rawData)
         if (rogueFields.length > 0) {
           throw new Error(`Block type '${blockType}' has invalid data fields: ${rogueFields.join(", ")}. Valid fields: ${[...(BLOCK_DATA_FIELDS[blockType] ?? [])].join(", ")}`)
@@ -1266,13 +1407,21 @@ async function runAgentLoop(
       logger.info("Calling getModel", { useGeminiFallback, userPlan, geminiKeyIndex: useGeminiFallback ? geminiKeyIndex : undefined, geminiModel: currentGeminiModel })
       const model = getModel(env, useGeminiFallback, userKeys, userPlan, currentGeminiKey, currentGeminiModel)
 
+      const cleanBlocksForPrompt = (session.blocks ?? []).map((b: any) => {
+        if (!b || typeof b !== "object") return b
+        const { data, ...rest } = b
+        if (!data) return b
+        const { preview, file, ...restData } = data
+        return { ...rest, data: restData }
+      })
+
       const dynamicSystemPrompt = `${SYSTEM_PROMPT}
 
 CURRENT DOCUMENT STATE:
 Title: ${session.title}
 PDF Options: ${JSON.stringify(session.pdfOptions)}
-Current Blocks:
-${JSON.stringify(session.blocks, null, 2)}
+Current Blocks (${cleanBlocksForPrompt.length} total):
+${JSON.stringify(cleanBlocksForPrompt)}
 
 Important Context:
 - The user can see the blocks and the generated PDF.
@@ -1303,9 +1452,10 @@ ${session.blockDefaults ? Object.entries(session.blockDefaults).map(([type, fiel
         while (loopStep < MAX_STEPS && session.status !== "waiting" && session.status !== "complete") {
           loopStep++;
           logger.info(`Agent loop step ${loopStep}`)
+          const sanitizedMessages = sanitizeMessagesForLLM(currentMessages)
           const preparedMessages = useGeminiFallback
-            ? ensureGeminiThoughtSignatures(currentMessages)
-            : currentMessages
+            ? ensureGeminiThoughtSignatures(sanitizedMessages)
+            : sanitizedMessages
 
           const result = streamText({
             model,

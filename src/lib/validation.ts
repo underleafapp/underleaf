@@ -304,8 +304,17 @@ function isImageByExtension(file: File): boolean {
   return ext ? IMAGE_EXTENSIONS.has(ext) : false
 }
 
+const ALLOWED_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "image/svg+xml",
+])
+
 export function isImageFile(file: File): boolean {
-  return file.type.startsWith("image/") || isImageByExtension(file)
+  return ALLOWED_IMAGE_TYPES.has(file.type) || isImageByExtension(file)
 }
 
 export function validateImageFile(file: File): string | null {
