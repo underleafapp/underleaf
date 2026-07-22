@@ -66,15 +66,6 @@ const TEMPLATES: Record<string, {
       { type: "section", data: { heading: "Conclusion", content: "" } },
     ],
   },
-  "memo": {
-    name: "Memo",
-    description: "Professional memo with To/From/Date/Subject header and purpose/discussion sections",
-    blockPresets: [
-      { type: "cover", data: { title: "MEMORANDUM", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [{ label: "To", value: "" }, { label: "From", value: "" }, { label: "Date", value: "" }, { label: "Subject", value: "" }] } },
-      { type: "section", data: { heading: "Purpose", content: "" } },
-      { type: "section", data: { heading: "Discussion", content: "" } },
-    ],
-  },
   "resume": {
     name: "Resume",
     description: "Professional resume with cover, education, experience, projects, and skills",
@@ -128,7 +119,6 @@ const SYSTEM_PROMPT = `You fill document PDFs via tools. Use actual newlines (mu
 AVAILABLE TEMPLATES (use selectTemplate first to pick the right structure):
 - lab-report: Lab Report — cover, objective, methodology, code, results
 - research-paper: Research Paper — cover, TOC, introduction, methodology, results, conclusion
-- memo: Memo — letterhead cover with To/From/Date/Subject, purpose, discussion
 - resume: Resume — cover with contact lines, education, experience, projects, skills
 - thesis-chapter: Thesis Chapter — formal cover, TOC, intro, lit review, methodology, results, conclusion
 - custom: Custom / Freeform — no predefined blocks, you define everything from scratch
@@ -1180,7 +1170,7 @@ const readBlockSchema = z.object({
   id: z.string().describe("The block ID to read"),
 })
 const selectTemplateSchema = z.object({
-  templateId: z.string().describe("The template ID to use (e.g. 'lab-report', 'research-paper', 'memo', 'resume', 'thesis-chapter', 'custom')"),
+  templateId: z.string().describe("The template ID to use (e.g. 'lab-report', 'research-paper', 'resume', 'thesis-chapter', 'custom')"),
 })
 const reorderBlocksSchema = z.object({ blockIds: z.array(z.string()) })
 const setTitleSchema = z.object({ title: z.string() })
@@ -1299,7 +1289,7 @@ const selectTemplateJsonSchema = {
   properties: {
     templateId: {
       type: "string",
-      description: "The template ID to use (e.g. 'lab-report', 'research-paper', 'memo', 'resume', 'thesis-chapter', 'custom')",
+      description: "The template ID to use (e.g. 'lab-report', 'research-paper', 'resume', 'thesis-chapter', 'custom')",
     },
   },
   required: ["templateId"],
