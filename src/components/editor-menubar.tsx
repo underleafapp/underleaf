@@ -14,7 +14,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, TriangleAlert, Quote, BookOpen, Play, Download, History, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2, Upload } from "lucide-react"
+import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, TriangleAlert, Quote, BookOpen, Play, Download, History, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2, Upload, LayoutTemplate } from "lucide-react"
 import {
   Menubar,
   MenubarContent,
@@ -130,6 +130,8 @@ interface EditorMenubarProps {
   syntaxHighlighting: boolean
   compilePending: boolean
   onNewDraft: () => void
+  onNewFromTemplate?: () => void
+  onSaveAsTemplate?: () => void
   onOpenDraft: (id: string) => void
   onDeleteDraft: (id: string) => void
   onSave: () => void
@@ -280,6 +282,8 @@ export function EditorMenubar({
   syntaxHighlighting,
   compilePending,
   onNewDraft,
+  onNewFromTemplate,
+  onSaveAsTemplate,
   onOpenDraft,
   onDeleteDraft,
   onSave,
@@ -412,6 +416,10 @@ export function EditorMenubar({
             New Draft
             <MenubarShortcut>{modDisplay("N")}</MenubarShortcut>
           </MenubarItem>
+          <MenubarItem onClick={() => onNewFromTemplate?.()}>
+            <LayoutTemplate className="size-4" />
+            New from Template…
+          </MenubarItem>
           <MenubarSub>
             <MenubarSubTrigger>Open Draft…</MenubarSubTrigger>
             <MenubarSubContent>
@@ -440,6 +448,10 @@ export function EditorMenubar({
             <Save className="size-4" />
             Save
             <MenubarShortcut>{modDisplay("S")}</MenubarShortcut>
+          </MenubarItem>
+          <MenubarItem onClick={() => onSaveAsTemplate?.()}>
+            <Book className="size-4" />
+            Save as Template…
           </MenubarItem>
           <MenubarItem onClick={onImportUnderleaf}>
             <Upload className="size-4" />
