@@ -135,44 +135,39 @@ const comparisonData = {
   },
   features: [
     {
-      name: "Speed",
-      column1: "Instant preview. Compiles right in your browser as fast as you type.",
-      column2: "Takes 5–30 seconds queued on remote compilation servers",
+      name: "Compilation",
+      column1: "Instant in-browser via Typst",
+      column2: "Remote server queues via LaTeX",
     },
     {
-      name: "Getting Started",
-      column1: "Drag and drop modular blocks. Zero complex markup setup needed",
-      column2: "Requires learning complex LaTeX markup and package syntax first",
+      name: "Editor",
+      column1: "Visual block canvas, drag & drop",
+      column2: "File-based LaTeX editor",
     },
     {
       name: "Pricing",
-      column1: "Generous free plan included, Premium at ₹99/mo",
-      column2: "Limited free plan, Pro starting at $15/mo",
+      column1: "Free plan, Premium at ₹99/mo",
+      column2: "Limited free, Pro at $15/mo",
     },
     {
-      name: "AI Assistance",
-      column1: "Autonomous assistant that adds blocks, writes formulas, and refines layouts",
+      name: "AI Agent",
+      column1: "Autonomous block & layout assistant",
       column2: "Basic text completion",
     },
     {
+      name: "Offline Mode",
+      column1: "Works without internet",
+      column2: "Requires internet connection",
+    },
+    {
+      name: "Privacy",
+      column1: "Local storage with auto versioning",
+      column2: "Cloud-only storage",
+    },
+    {
       name: "Templates",
-      column1: "Curated academic & lab templates + custom color & typography themes",
-      column2: "Large library of academic LaTeX templates",
-    },
-    {
-      name: "Export",
-      column1: "Clean, publication-grade PDFs with professional document typography",
-      column2: "PDF compilation",
-    },
-    {
-      name: "Local Privacy",
-      column1: "Private local storage with 50 automatic version recovery snapshots",
-      column2: "Cloud-only server document storage",
-    },
-    {
-      name: "Best For",
-      column1: "Students & creators who want stunning, formatted PDFs fast and hassle-free",
-      column2: "Academic researchers who require legacy LaTeX publishing workflows",
+      column1: "Curated academic + custom themes",
+      column2: "Large LaTeX template library",
     },
   ],
 }

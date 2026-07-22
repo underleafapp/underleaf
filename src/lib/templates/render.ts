@@ -287,7 +287,11 @@ function renderPageSetup(title: string, opts: PdfOptions): string {
 
 function renderSyntaxHighlighting(enabled: boolean): string {
   if (!enabled) {
-    return `#show raw.where(block: true): set text(fill: black)`
+    return `#show raw.where(block: true): it => {
+  set block(fill: luma(242), inset: 8pt, stroke: 0.5pt + luma(204), radius: 4pt)
+  set text(size: 9pt, fill: black)
+  it
+}`
   }
   return `#show raw.where(block: true): it => {
   set block(fill: luma(242), inset: 8pt, stroke: 0.5pt + luma(204), radius: 4pt)
