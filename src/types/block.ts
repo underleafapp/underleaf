@@ -34,6 +34,18 @@ export type TableVariant = "default" | "minimal"
 export type ProblemVariant = "standard" | "compact" | "boxed"
 export type HrVariant = "line" | "dashed" | "dotted" | "thick" | "spacer"
 
+export type StyleDefaults = {
+  cover?: CoverVariant
+  section?: SectionVariant
+  code?: CodeVariant
+  table?: TableVariant
+  problem?: ProblemVariant
+  hr?: HrVariant
+  callout?: CalloutVariant
+  blockquote?: BlockquoteVariant
+  definition?: DefinitionVariant
+}
+
 export interface CoverBlockData {
   title: string
   author: string

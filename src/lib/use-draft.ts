@@ -7,6 +7,7 @@ import { defaultPdfOptions } from "@/lib/api"
 import { getStorage, isTauriEnv } from "./storage-adapter"
 import type { DraftMeta, VersionSnapshot } from "./draft-storage"
 import { isDataCloneError, getMaxDrafts } from "./draft-storage"
+import { createDefaultBlocks, getTemplate } from "./template-registry"
 
 const MAX_UNDO = 50
 
@@ -15,10 +16,6 @@ function deepCloneBlocks(blocks: Block[]): Block[] {
     ...b,
     data: { ...b.data },
   }))
-}
-
-function createDefaultBlocks(_templateId: string): Block[] {
-  return []
 }
 
 export function useDraft(requestedDraftId?: string, plan: string = "anonymous") {
@@ -325,6 +322,10 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     const newTitle = `Document ${maxNumber + 1}`
     const defaultBlocks = createDefaultBlocks(tid)
     const newSelectedId = defaultBlocks[0]?.id ?? null
+    const def = getTemplate(tid)
+    const mergedOptions = def.pdfDefaults
+      ? { ...defaultPdfOptions, ...def.pdfDefaults }
+      : defaultPdfOptions
 
     lastLoadedIdRef.current = newDraftId
     setDraftId(newDraftId)
@@ -332,10 +333,10 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     setTemplate(tid)
     setBlocks(defaultBlocks)
     setSelectedId(newSelectedId)
-    setPdfOptions(defaultPdfOptions)
+    setPdfOptions(mergedOptions)
     setAgentSessionId(null)
     
-    await storage.save(newDraftId, newTitle, defaultPdfOptions, defaultBlocks, newSelectedId, tid, undefined, maxDrafts)
+    await storage.save(newDraftId, newTitle, mergedOptions, defaultBlocks, newSelectedId, tid, undefined, maxDrafts)
 
     if (!isTauriEnv()) {
       const metas = await storage.list()

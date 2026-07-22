@@ -21,8 +21,8 @@ describe("template-storage", () => {
     name: "My Template",
     description: "A custom template",
     icon: "📄",
-    category: "custom",
-    blockPresets: [{ type: "section", data: { heading: "Section", content: "" } }],
+    category: "custom" as const,
+    initialBlocks: [{ type: "section" as const, overrides: { heading: "Section", content: "" } }],
   }
 
   it("saves and loads custom templates", async () => {
@@ -32,7 +32,7 @@ describe("template-storage", () => {
     expect(loaded[0].id).toBe("custom-1")
     expect(loaded[0].name).toBe("My Template")
     expect(loaded[0].category).toBe("custom")
-    expect(loaded[0].blockPresets).toEqual(sampleTemplate.blockPresets)
+    expect(loaded[0].initialBlocks).toEqual(sampleTemplate.initialBlocks)
   })
 
   it("saves multiple templates", async () => {

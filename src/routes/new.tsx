@@ -20,7 +20,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Download, Plus, Book, LogIn, Check, Trash2, Sparkles } from "lucide-react"
+import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Download, Plus, Book, LogIn, Check, Trash2, Sparkles, LayoutTemplate } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -78,6 +78,10 @@ import {
 import { validateBlocks, validatePdfOptions, validateImageFile } from "@/lib/validation"
 import { CompileError, type TypstDiagnostic } from "@/lib/typst"
 import type { BlockCulprit } from "@/lib/compile-diagnostics"
+import { TemplatePicker } from "@/components/template-picker"
+import { SaveTemplateDialog } from "@/components/save-template-dialog"
+import { loadCustomTemplates } from "@/lib/template-storage"
+import type { TemplateDefinition } from "@/types/template"
 
 export const Route = createFileRoute("/new")({
   validateSearch: (search: Record<string, unknown>) => {
@@ -218,6 +222,14 @@ function NewAssignment() {
   const [centerTab, setCenterTab] = useState<"editor" | "agent">("editor")
   const [previewOpen, setPreviewOpen] = useState(false)
   const [hasUnviewedCompile, setHasUnviewedCompile] = useState(false)
+  const [templatePickerOpen, setTemplatePickerOpen] = useState(false)
+  const [saveTemplateOpen, setSaveTemplateOpen] = useState(false)
+  const [customTemplates, setCustomTemplates] = useState<TemplateDefinition[]>([])
+
+  const openTemplatePicker = useCallback(() => {
+    loadCustomTemplates().then(setCustomTemplates).catch(() => {})
+    setTemplatePickerOpen(true)
+  }, [])
 
 
   const [agentStatus, setAgentStatus] = useState<"idle" | "thinking" | "waiting">("idle")
@@ -292,6 +304,10 @@ function NewAssignment() {
     if (!isLoaded) return
     localStorage.setItem(`underleaf:centerTab:${draftId}`, centerTab)
   }, [centerTab, draftId, isLoaded])
+
+  useEffect(() => {
+    loadCustomTemplates().then(setCustomTemplates).catch(() => {})
+  }, [])
 
   const activeBlocks = blocks.filter(b => !b.disabled)
   const currentSourceCode = getTypstSource(title, activeBlocks, pdfOptions)
@@ -1213,6 +1229,8 @@ function NewAssignment() {
           syntaxHighlighting={pdfOptions.syntaxHighlighting ?? true}
           compilePending={compile.isPending}
           onNewDraft={createNewDraft}
+          onNewFromTemplate={openTemplatePicker}
+          onSaveAsTemplate={() => setSaveTemplateOpen(true)}
           onOpenDraft={switchDraft}
           onDeleteDraft={deleteDraft}
           onSave={saveNow}
@@ -1310,6 +1328,10 @@ function NewAssignment() {
                     <Plus className="size-4" />
                     New draft
                   </DropdownMenuItem>
+                  <DropdownMenuItem onClick={openTemplatePicker}>
+                    <LayoutTemplate className="size-4" />
+                    New from template
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             <Input
@@ -1326,6 +1348,11 @@ function NewAssignment() {
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={() => { setSelectionMode(true); setCheckedBlocks(new Set()) }}>
                     Select blocks
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => setSaveTemplateOpen(true)}>
+                    <Book className="size-4" />
+                    Save as Template
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -1384,7 +1411,7 @@ function NewAssignment() {
               <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
                 <Book className="size-10 opacity-40" />
                 <p className="text-sm">No blocks yet</p>
-                <p className="text-xs max-w-48">Add a cover page, section, or any block to get started</p>
+                <p className="text-xs max-w-48">Add a cover page, section, or any block to get started — or start from a template</p>
                 <div className="grid grid-cols-3 gap-2 mt-1">
                   {(["cover", "section", "code", "image", "problem", "table"] as const).map((type) => {
                     const Icon = icons[type]
@@ -1890,6 +1917,10 @@ function NewAssignment() {
                         <Plus className="size-4" />
                         New draft
                       </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => { openTemplatePicker(); setMobileBlocksOpen(false) }}>
+                        <LayoutTemplate className="size-4" />
+                        New from template
+                      </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                   <Input
@@ -1906,6 +1937,11 @@ function NewAssignment() {
             <DropdownMenuContent align="start" className="w-56">
                         <DropdownMenuItem onClick={() => { setSelectionMode(true); setCheckedBlocks(new Set()) }}>
                           Select blocks
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onClick={() => { setSaveTemplateOpen(true); setMobileBlocksOpen(false) }}>
+                          <Book className="size-4" />
+                          Save as Template
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -2317,6 +2353,23 @@ function NewAssignment() {
           </div>
         </div>
       )}
+
+      <TemplatePicker
+        open={templatePickerOpen}
+        onOpenChange={setTemplatePickerOpen}
+        onSelect={(templateId) => {
+          createNewDraft(templateId)
+        }}
+        customTemplates={customTemplates}
+      />
+
+      <SaveTemplateDialog
+        open={saveTemplateOpen}
+        onOpenChange={setSaveTemplateOpen}
+        blocks={blocks}
+        pdfOptions={pdfOptions}
+        documentTitle={title}
+      />
 
     </div>
   )
