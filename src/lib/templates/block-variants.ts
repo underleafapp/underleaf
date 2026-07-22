@@ -16,11 +16,22 @@ export function renderSection(
   const alignedContent = alignContent(content, alignment)
   const level = data.level || 1
   const headingPrefix = "=".repeat(level)
+  const rawHeading = (heading || "").trim()
+
+  if (!rawHeading) {
+    return alignedContent
+  }
+
+  const cleanHeading = rawHeading
+    .replace(/^[#=]+\s*/, "")
+    .replace(/^(?:\d+|[A-Z])(?:\.\d+)*[\.\)]\s+/, "")
+    .trim() || rawHeading
+
   switch (variant) {
     case "decorative":
-      return `#block({\n  align(left)[\n    #box(rect(width: 3pt, height: 1em, fill: rgb("#4f46e5")))\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${escapeTypst(heading || "Section")}]\n  ]\n})\n\n${alignedContent}`
+      return `#block({\n  align(left)[\n    #box(rect(width: 3pt, height: 1em, fill: rgb("#4f46e5")))\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${escapeTypst(cleanHeading)}]\n  ]\n})\n\n${alignedContent}`
     default:
-      return `${headingPrefix} ${escapeTypst(heading || "Section")}\n\n${alignedContent}`
+      return `${headingPrefix} ${escapeTypst(cleanHeading)}\n\n${alignedContent}`
   }
 }
 
