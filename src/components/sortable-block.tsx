@@ -31,33 +31,6 @@ export const icons: Record<BlockType, typeof FileText> = {
   definition: BookOpen,
 }
 
-export type BlockCategory = "structure" | "content" | "academic" | "utility"
-
-export const blockCategory: Record<BlockType, BlockCategory> = {
-  cover: "structure",
-  section: "structure",
-  toc: "structure",
-  appendix: "structure",
-  code: "content",
-  image: "content",
-  table: "content",
-  math: "content",
-  barchart: "content",
-  problem: "academic",
-  callout: "academic",
-  blockquote: "academic",
-  definition: "academic",
-  hr: "utility",
-  pagebreak: "utility",
-}
-
-export const categoryLabels: Record<BlockCategory, string> = {
-  structure: "Structure",
-  content: "Content",
-  academic: "Academic",
-  utility: "Utility",
-}
-
 export const labels: Record<BlockType, string> = {
   cover: "Cover Page",
   section: "Section",
@@ -76,7 +49,7 @@ export const labels: Record<BlockType, string> = {
   definition: "Definition",
 }
 
-function RichPreview({ block }: { block: Block }) {
+function renderRichPreview(block: Block): ReactNode {
   const d = block.data as any
   switch (block.type) {
     case "image":
@@ -139,7 +112,7 @@ export function BlockCardContent({ block, nameSlot, showRichPreview }: { block: 
   const displayName = block.name || labels[block.type]
   const blockLabel = labels[block.type]
   const preview = getPreview(block)
-  const richPreview = showRichPreview ? <RichPreview block={block} /> : null
+  const richPreview = showRichPreview ? renderRichPreview(block) : null
   return (
     <>
       {richPreview ?? <Icon className="size-4 text-muted-foreground shrink-0" />}
@@ -244,33 +217,33 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
                 block={block}
                 showRichPreview
                 nameSlot={editingName ? (
-                  <Input
-                    ref={inputRef}
-                    value={draftName}
-                    onChange={(e) => setDraftName(e.target.value)}
-                    onBlur={commitRename}
-                    onKeyDown={(e) => {
-                      e.stopPropagation()
-                      if (e.key === "Enter") commitRename()
-                      if (e.key === "Escape") {
-                        setDraftName(block.name || labels[block.type])
-                        setEditingName(false)
-                      }
-                    }}
-                    className="h-6 text-sm font-medium px-1 py-0"
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                ) : (
-                  <button
-                    className="block w-full text-left"
-                    onDoubleClick={(e) => {
-                      e.stopPropagation()
-                      setEditingName(true)
-                    }}
-                  >
-                    <span className="text-sm font-medium truncate block">{displayName}</span>
-                  </button>
-                )}
+                <Input
+                  ref={inputRef}
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  onBlur={commitRename}
+                  onKeyDown={(e) => {
+                    e.stopPropagation()
+                    if (e.key === "Enter") commitRename()
+                    if (e.key === "Escape") {
+                      setDraftName(block.name || labels[block.type])
+                      setEditingName(false)
+                    }
+                  }}
+                  className="h-6 text-sm font-medium px-1 py-0"
+                  onClick={(e) => e.stopPropagation()}
+                />
+              ) : (
+                <button
+                  className="block w-full text-left"
+                  onDoubleClick={(e) => {
+                    e.stopPropagation()
+                    setEditingName(true)
+                  }}
+                >
+                  <span className="text-sm font-medium truncate block">{displayName}</span>
+                </button>
+              )}
               />
 
               {(validationError || isModified) && (

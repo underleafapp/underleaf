@@ -84,7 +84,7 @@ function renderToc(data: any): string {
 
 function renderAppendix(data: any): string {
   const { title, content } = data
-  return `= Appendix: ${escapeTypst(title || "Appendix")}\n\n${content}`
+  return `= Appendix: ${escapeTypst(title || "Appendix")}\n\n${renderMarkdown(content || "")}`
 }
 
 function renderPageBreak(): string {
