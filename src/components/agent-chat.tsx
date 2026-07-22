@@ -34,6 +34,7 @@ import { ApiKeySettings } from "@/components/api-key-settings"
 import { getApiUrl } from "@/lib/api-url"
 import { cacheChatSession, getCachedChatSession } from "@/lib/draft-storage"
 import { RateLimitDialog } from "@/components/rate-limit-dialog"
+import { isTauri } from "@/lib/is-tauri"
 
 type ToolCallName = "setBlocks" | "addBlock" | "updateBlock" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument" | "revertChanges"
 
@@ -419,7 +420,18 @@ export function AgentChat({
   const pendingSystemMessageRef = useRef<string | null>(null)
 
   function deepCloneBlock(b: Block): Block {
-    return { ...b, data: { ...b.data } }
+    const file = (b.data as any)?.file
+    const preview = (b.data as any)?.preview
+    const clonedData = JSON.parse(JSON.stringify(b.data, (_key, value) => {
+      if (value instanceof File || value instanceof Blob) return undefined
+      return value
+    }))
+    if (file) clonedData.file = file
+    if (preview) clonedData.preview = preview
+    return {
+      ...b,
+      data: clonedData,
+    }
   }
 
   useEffect(() => {
@@ -606,7 +618,7 @@ export function AgentChat({
         setPendingChanges([])
         agentTouchedBlockIdsRef.current.clear()
         agentRemovedBlockIdsRef.current.clear()
-        blocksSnapshotRef.current = { blocks: [...latestBlocksRef.current], title: latestTitleRef.current, pdfOptions: { ...latestPdfOptionsRef.current } }
+        blocksSnapshotRef.current = { blocks: latestBlocksRef.current.map(deepCloneBlock), title: latestTitleRef.current, pdfOptions: { ...latestPdfOptionsRef.current } }
       }
 
       const controller = new AbortController()
@@ -733,6 +745,7 @@ export function AgentChat({
                 if (data.pdfOptions) {
                   onPdfOptionsChange(data.pdfOptions as PdfOptions)
                 }
+                setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
                 break
               case "question": {
                 const q = data.question as string
@@ -782,9 +795,7 @@ export function AgentChat({
                       mergedFinalBlocks, finalTitle, finalPdfOptions,
                     )
                     if (diagnosis.nonBlockError) {
-                      sendMessage(`SYSTEM COMPILATION ERROR: The document still fails to compile even with all blocks disabled. This may be a template or PDF options problem.
-
-Error: ${diagnosis.nonBlockError}`, true)
+                      sendMessage(`SYSTEM COMPILATION DIAGNOSIS: ${diagnosis.nonBlockError}\n\nPlease fix the issue.`, true, true)
                       break
                     }
                     if (diagnosis.culpritCount > 0) {
@@ -793,7 +804,7 @@ Error: ${diagnosis.nonBlockError}`, true)
                         msg += `\n\n- Block "${c.blockName || c.blockType}" (id: ${c.blockId}, type: ${c.blockType}): ${c.error}`
                       }
                       msg += `\n\nFix these blocks with updateBlock, then call complete().`
-                      sendMessage(msg, true)
+                      sendMessage(msg, true, true)
                     }
                     break
                   }
@@ -850,6 +861,7 @@ Error: ${diagnosis.nonBlockError}`, true)
               case "error": {
                 const errMsg = data.message as string
                 const isBothRateLimited = errMsg === "BOTH_MODELS_RATE_LIMITED"
+                const isUnavailable = errMsg === "MODEL_UNAVAILABLE"
                 const isRateLimited = errMsg === "MODEL_RATE_LIMITED" ||
                                       errMsg === "RATE_LIMIT_EXCEEDED" ||
                                       errMsg.toLowerCase().includes("rate limit") ||
@@ -864,6 +876,20 @@ Error: ${diagnosis.nonBlockError}`, true)
                     type: isBothRateLimited ? "both_models" : "model",
                     retryAfter: (data.retryAfter as number) ?? 30,
                   })
+                  break
+                }
+
+                if (isUnavailable) {
+                  setStatus("idle")
+                  setEntries((prev) => [
+                    ...prev,
+                    {
+                      id: nextEntryId(),
+                      type: "message",
+                      role: "assistant",
+                      content: "The AI is temporarily overloaded. Please try again in a moment.",
+                    },
+                  ])
                   break
                 }
 
@@ -905,6 +931,17 @@ Error: ${diagnosis.nonBlockError}`, true)
           } else if (err.message === "MODEL_RATE_LIMITED" || err.message === "RATE_LIMIT_EXCEEDED" || err.message.includes("429") || err.message.includes("Rate limit")) {
             setRateLimitDialog({ open: true, type: "model", retryAfter: 30 })
             setStatus("idle")
+          } else if (err.message === "MODEL_UNAVAILABLE") {
+            setStatus("idle")
+            setEntries((prev) => [
+              ...prev,
+              {
+                id: nextEntryId(),
+                type: "message",
+                role: "assistant",
+                content: "The AI is temporarily overloaded. Please try again in a moment.",
+              },
+            ])
           } else {
             setEntries((prev) => [
               ...prev,
@@ -991,7 +1028,7 @@ Error: ${diagnosis.nonBlockError}`, true)
 
   const handleAcceptChanges = useCallback(() => {
     blocksSnapshotRef.current = {
-      blocks: [...latestBlocksRef.current],
+      blocks: latestBlocksRef.current.map(deepCloneBlock),
       title: latestTitleRef.current,
       pdfOptions: { ...latestPdfOptionsRef.current },
     }
@@ -1059,7 +1096,8 @@ Error: ${diagnosis.nonBlockError}`, true)
       if (isInput) return
 
       const isCmdOrCtrl = e.metaKey || e.ctrlKey
-      if (!isCmdOrCtrl) return
+      const isWeb = !isTauri()
+      if (!isCmdOrCtrl && !isWeb) return
       switch (e.key.toLowerCase()) {
         case "y":
           e.preventDefault()
