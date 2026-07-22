@@ -285,7 +285,7 @@ export function ChatInput({
       onDrop={handleDrop}
       className={cn(
         "p-3 border-t shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)] transition-all",
-        isDragging && "ring-2 ring-primary ring-inset rounded-b-lg bg-primary/[0.03]",
+        isDragging && "ring-2 ring-primary/50 bg-primary/5",
       )}
     >
       {attachments.length > 0 && (
