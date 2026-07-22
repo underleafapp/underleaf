@@ -562,6 +562,45 @@ function sanitizeMessagesForLLM(messages: any[]): any[] {
   })
 }
 
+function compactMessagesForLLM(messages: any[]): any[] {
+  if (!Array.isArray(messages) || messages.length <= 6) {
+    return messages
+  }
+
+  // Keep the first user message (initial document goal) and the last 4 messages (recent context)
+  const KEEP_RECENT = 4
+  const firstMsg = messages[0]
+  const recentMessages = messages.slice(-KEEP_RECENT)
+
+  const middleMessages = messages.slice(1, -KEEP_RECENT)
+  if (middleMessages.length === 0) {
+    return messages
+  }
+
+  // Extract user prompts from middle messages to preserve intent history
+  const userPrompts: string[] = []
+  for (const msg of middleMessages) {
+    if (msg.role === "user" && typeof msg.content === "string" && !msg.content.startsWith("SYSTEM:")) {
+      const text = msg.content.trim()
+      if (text) {
+        const truncated = text.length > 100 ? text.slice(0, 100) + "..." : text
+        userPrompts.push(truncated)
+      }
+    }
+  }
+
+  const summaryText = userPrompts.length > 0
+    ? `SYSTEM CONTEXT COMPACTION: ${middleMessages.length} past messages compacted to conserve token budget. Previous user requests executed: [${userPrompts.join("; ")}]. The complete up-to-date document state is provided in the system prompt.`
+    : `SYSTEM CONTEXT COMPACTION: ${middleMessages.length} past messages compacted to conserve token budget. The complete up-to-date document state is provided in the system prompt.`
+
+  const compactedSummary = {
+    role: "user",
+    content: summaryText,
+  }
+
+  return [firstMsg, compactedSummary, ...recentMessages]
+}
+
 // Fallback model chain for free users on 503 UNAVAILABLE — tried in order
 const FREE_GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
 
@@ -1670,9 +1709,10 @@ ${session.blockDefaults ? Object.entries(session.blockDefaults).map(([type, fiel
 `
 
           const sanitizedMessages = sanitizeMessagesForLLM(currentMessages)
+          const compactedMessages = compactMessagesForLLM(sanitizedMessages)
           const preparedMessages = useGeminiFallback
-            ? ensureGeminiThoughtSignatures(sanitizedMessages)
-            : sanitizedMessages
+            ? ensureGeminiThoughtSignatures(compactedMessages)
+            : compactedMessages
 
           const result = streamText({
             model,
