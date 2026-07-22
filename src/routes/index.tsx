@@ -1,7 +1,32 @@
 import { createFileRoute, Link, useNavigate, redirect } from "@tanstack/react-router"
 import { isTauri } from "@/lib/is-tauri"
 import { useState, useEffect, useCallback } from "react"
-import { ArrowRight, ArrowUpRight, Check, GripVertical, LogIn, User, Terminal, Zap } from "lucide-react"
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  GripVertical,
+  LogIn,
+  User,
+  Terminal,
+  Zap,
+  Sparkles,
+  Cpu,
+  Database,
+  Keyboard,
+  FileText,
+  Layers,
+  Code2,
+  Calculator,
+  BarChart3,
+  BookOpen,
+  Table,
+  FileCode,
+  ShieldCheck,
+  Clock,
+  SlidersHorizontal,
+  Image as ImageIcon,
+} from "lucide-react"
 import { motion } from "motion/react"
 
 import { useAuth } from "@/lib/auth"
@@ -10,7 +35,8 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { ContainerScroll } from "@/components/ui/container-scroll-animation"
-import { MacbookScroll } from "@/components/ui/macbook-scroll"
+import { MacbookScroll, Keypad } from "@/components/ui/macbook-scroll"
+import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import {
   Card,
   CardHeader,
@@ -122,56 +148,359 @@ const comparisonData = {
   features: [
     {
       name: "Speed",
-      column1: "Instant preview — compiles in your browser as you work",
-      column2: "Takes 5–30 seconds on their servers",
+      column1: "Instant preview. Compiles right in your browser as fast as you type.",
+      column2: "Takes 5–30 seconds queued on remote compilation servers",
     },
     {
       name: "Getting Started",
-      column1: "Just drag and drop blocks. No setup needed",
-      column2: "You have to learn LaTeX before you can write anything",
+      column1: "Drag and drop modular blocks. Zero complex markup setup needed",
+      column2: "Requires learning complex LaTeX markup and package syntax first",
     },
     {
       name: "Pricing",
-      column1: "Free tier included, Premium at ₹99/mo",
-      column2: "Limited free plan, Pro at $15/mo",
+      column1: "Generous free plan included, Premium at ₹99/mo",
+      column2: "Limited free plan, Pro starting at $15/mo",
     },
     {
-      name: "Design & Layout",
-      column1: "Drag blocks to arrange. Add covers, code, images, charts",
-      column2: "You write code to control the layout",
-    },
-    {
-      name: "Built-in AI",
-      column1: "AI agent included that writes, edits, and rearranges for you",
-      column2: "No AI features available",
+      name: "AI Assistance",
+      column1: "Autonomous assistant that adds blocks, writes formulas, and refines layouts",
+      column2: "Basic text completion",
     },
     {
       name: "Templates",
-      column1: "Custom covers and block-based layouts you can mix and match",
-      column2: "Huge library of academic LaTeX templates",
+      column1: "Curated academic & lab templates + custom color & typography themes",
+      column2: "Large library of academic LaTeX templates",
     },
     {
       name: "Export",
-      column1: "Clean, beautiful PDFs with great typography",
-      column2: "PDF only",
+      column1: "Clean, publication-grade PDFs with professional document typography",
+      column2: "PDF compilation",
     },
     {
-      name: "Working Offline",
-      column1: "Saves to your browser. Works without internet",
-      column2: "Requires internet to use",
-    },
-    {
-      name: "Collaboration",
-      column1: "Coming soon — local-first with cloud sync on the way",
-      column2: "Real-time editing with others",
+      name: "Local Privacy",
+      column1: "Private local storage with 50 automatic version recovery snapshots",
+      column2: "Cloud-only server document storage",
     },
     {
       name: "Best For",
-      column1: "Students who want great-looking PDFs fast and without the headache",
-      column2: "Researchers who already know LaTeX",
+      column1: "Students & creators who want stunning, formatted PDFs fast and hassle-free",
+      column2: "Academic researchers who require legacy LaTeX publishing workflows",
     },
   ],
 }
+
+const BLOCK_TYPES_SHOWCASE = [
+  {
+    id: "cover",
+    icon: BookOpen,
+    title: "Cover Pages",
+    description: "Academic title pages with college name, subject, registration number, and design variants.",
+  },
+  {
+    id: "section",
+    icon: FileText,
+    title: "Rich Text & Sections",
+    description: "Markdown editor with callout banners, block quotes, and structured headings.",
+  },
+  {
+    id: "code",
+    icon: Code2,
+    title: "Syntax Highlighting",
+    description: "Multi-language code snippets with line numbers and syntax color themes.",
+  },
+  {
+    id: "math",
+    icon: Calculator,
+    title: "Math & Equations",
+    description: "Inline and block equations rendered with publication-grade precision.",
+  },
+  {
+    id: "chart",
+    icon: BarChart3,
+    title: "Charts & Visuals",
+    description: "Native Bar, Line, Pie, and Doughnut charts built into your canvas.",
+  },
+  {
+    id: "table",
+    icon: Table,
+    title: "Data Tables",
+    description: "Structured data tables with custom headers, cell alignment, and captions.",
+  },
+  {
+    id: "problem",
+    icon: FileCode,
+    title: "Problem & Solution",
+    description: "Formatted assignment boxes with question numbers and highlighted solutions.",
+  },
+  {
+    id: "structure",
+    icon: Layers,
+    title: "TOC & Appendix",
+    description: "Auto-generated Table of Contents and formatted Appendix sections.",
+  },
+  {
+    id: "image",
+    icon: ImageIcon,
+    title: "Image Attachments",
+    description: "Drag-and-drop image uploads with custom sizing and figure captions.",
+  },
+]
+
+function AbstractBlockDiagram({ id }: { id: string }) {
+  if (id === "cover") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3 h-28 flex flex-col justify-center space-y-2 select-none pointer-events-none">
+        <div className="h-1.5 w-10 rounded bg-primary/70" />
+        <div className="h-3 w-32 rounded bg-foreground/40" />
+        <div className="h-2 w-20 rounded bg-foreground/20" />
+        <div className="h-1.5 w-24 rounded bg-foreground/15" />
+        <div className="h-[1px] w-full bg-border/60 mt-1" />
+      </div>
+    )
+  }
+
+  if (id === "section") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3 h-28 flex flex-col justify-between select-none pointer-events-none">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-1.5">
+            <div className="h-3 w-1 rounded bg-primary" />
+            <div className="h-2.5 w-24 rounded bg-foreground/50 font-semibold" />
+          </div>
+          <div className="h-1.5 w-full rounded bg-foreground/15" />
+          <div className="h-1.5 w-3/4 rounded bg-foreground/10" />
+        </div>
+        <div className="p-1.5 rounded-md bg-primary/10 border-l-2 border-primary text-[0.6rem] font-mono text-primary flex items-center gap-1">
+          <span className="font-bold">!</span> Note: Important callout block
+        </div>
+      </div>
+    )
+  }
+
+  if (id === "code") {
+    return (
+      <div className="rounded-xl border bg-card p-3 h-28 font-mono text-[0.6rem] flex flex-col justify-between select-none pointer-events-none shadow-xs">
+        <div className="rounded-lg border bg-muted/40 p-2 flex gap-2">
+          {/* Line Numbers */}
+          <div className="flex flex-col text-muted-foreground/40 select-none text-right pr-1.5 border-r border-border/40 font-mono text-[0.55rem]">
+            <span>1</span>
+            <span>2</span>
+            <span>3</span>
+          </div>
+          {/* Code Syntax */}
+          <div className="space-y-0.5 overflow-hidden">
+            <div><span className="text-purple-500 dark:text-purple-400 font-semibold">fn</span> <span className="text-blue-500 dark:text-blue-400 font-semibold">compute</span>() -&gt; <span className="text-amber-500 font-semibold">Result</span> &#123;</div>
+            <div className="pl-2"><span className="text-muted-foreground/70">// document code listing</span></div>
+            <div className="pl-2"><span className="text-purple-500 dark:text-purple-400 font-semibold">Ok</span>(<span className="text-amber-500">42</span>) &#125;</div>
+          </div>
+        </div>
+        <div className="text-[0.55rem] text-muted-foreground/80 font-mono text-center">
+          Listing 1.1: Core Implementation
+        </div>
+      </div>
+    )
+  }
+
+  if (id === "math") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3 h-28 flex flex-col items-center justify-center space-y-2 select-none pointer-events-none">
+        <div className="px-3 py-2 rounded-lg bg-card border border-primary/20 text-[0.7rem] font-serif text-foreground shadow-xs tracking-wider flex items-center justify-center gap-1">
+          <span>f(x) =</span>
+          <span className="text-primary font-sans font-bold">∫</span>
+          <span>e⁻ˣ² dx = √π/2</span>
+        </div>
+        <span className="text-[0.6rem] text-muted-foreground font-mono">Equation (1.1)</span>
+      </div>
+    )
+  }
+
+  if (id === "chart") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3 h-28 flex flex-col justify-between select-none pointer-events-none">
+        <div className="flex items-end justify-around h-16 pt-2 border-b border-border/40 pb-1">
+          <div className="w-3.5 h-8 rounded-t bg-primary/40" />
+          <div className="w-3.5 h-14 rounded-t bg-primary" />
+          <div className="w-3.5 h-6 rounded-t bg-primary/30" />
+          <div className="w-3.5 h-11 rounded-t bg-primary/70" />
+        </div>
+        <div className="flex items-center justify-between text-[0.55rem] text-muted-foreground font-mono">
+          <span>Q1</span>
+          <span>Q2</span>
+          <span>Q3</span>
+          <span>Q4</span>
+        </div>
+      </div>
+    )
+  }
+
+  if (id === "table") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-2 h-28 flex flex-col justify-center select-none pointer-events-none">
+        <div className="rounded border border-border/60 overflow-hidden text-[0.55rem]">
+          <div className="grid grid-cols-3 gap-1 bg-primary/10 p-1 font-semibold text-primary border-b border-border/40">
+            <span>Name</span>
+            <span>Status</span>
+            <span>Val</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1 p-1 border-b border-border/20 text-muted-foreground">
+            <span>Item A</span>
+            <span className="text-primary font-medium">Active</span>
+            <span>120</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1 p-1 text-muted-foreground">
+            <span>Item B</span>
+            <span className="text-primary font-medium">Done</span>
+            <span>340</span>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (id === "problem") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-2.5 h-28 flex flex-col justify-between text-[0.6rem] select-none pointer-events-none">
+        <div className="space-y-1">
+          <span className="font-mono font-semibold text-foreground block text-[0.65rem]">Problem 1.1</span>
+          <p className="text-muted-foreground text-[0.58rem] leading-tight">Find the optimal parameters for the system...</p>
+        </div>
+        <div className="p-1.5 rounded bg-primary/10 border border-primary/20 text-primary font-mono text-[0.58rem] flex items-center justify-between">
+          <span>Solution:</span>
+          <span className="font-bold">x = 42.8</span>
+        </div>
+      </div>
+    )
+  }
+
+  if (id === "structure") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3 h-28 flex flex-col justify-center space-y-1.5 text-[0.58rem] font-mono text-muted-foreground select-none pointer-events-none">
+        <div className="flex justify-between items-center"><span className="text-foreground font-medium">1. Introduction</span><span className="border-b border-dotted border-border flex-1 mx-1.5" /><span>01</span></div>
+        <div className="flex justify-between items-center"><span className="text-foreground font-medium">2. Architecture</span><span className="border-b border-dotted border-border flex-1 mx-1.5" /><span>04</span></div>
+        <div className="flex justify-between items-center"><span className="text-primary font-medium">Appendix A</span><span className="border-b border-dotted border-border flex-1 mx-1.5" /><span>12</span></div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="rounded-xl border bg-muted/20 p-2 h-28 flex flex-col items-center justify-center space-y-1 select-none pointer-events-none">
+      <div className="w-full h-16 rounded-lg bg-muted/40 border border-dashed border-border/60 flex items-center justify-center bg-gradient-to-br from-primary/5 to-transparent">
+        <ImageIcon className="size-6 text-primary/40" />
+      </div>
+      <span className="text-[0.55rem] text-muted-foreground italic">Fig 1: System Diagram</span>
+    </div>
+  )
+}
+
+const CORE_PILLARS = [
+  {
+    id: "compiler",
+    icon: Cpu,
+    title: "Instant In-Browser Compiler",
+    subtitle: "Zero Waiting Time",
+    description: "Renders documents directly inside your browser for instant previews without server queues.",
+  },
+  {
+    id: "storage",
+    icon: Database,
+    title: "Private & Auto-Saved",
+    subtitle: "Never Lose Progress",
+    description: "Drafts, images, and edit history stay private on your device with continuous auto-save.",
+  },
+  {
+    id: "agent",
+    icon: Sparkles,
+    title: "Autonomous AI Assistant",
+    subtitle: "Smart Writing & Layout",
+    description: "Describe what you need in plain English and the assistant formats or adds blocks for you.",
+  },
+  {
+    id: "source",
+    icon: FileCode,
+    title: "Source View Mode",
+    subtitle: "Full Transparency",
+    description: "Toggle source view at any point to inspect or copy the underlying markup.",
+  },
+]
+
+function PillarDiagram({ id }: { id: string }) {
+  if (id === "compiler") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3.5 h-32 flex flex-col justify-between select-none pointer-events-none text-[0.6rem] font-mono">
+        <div className="flex items-center justify-between text-muted-foreground">
+          <span className="text-foreground font-semibold">Compilation Architecture</span>
+        </div>
+        <div className="space-y-1.5 my-auto">
+          <div className="flex items-center justify-between p-1.5 rounded bg-card border border-border/40 text-muted-foreground">
+            <span>Remote Cloud Engine</span>
+            <span>Server Queue</span>
+          </div>
+          <div className="flex items-center justify-between p-1.5 rounded bg-primary/10 border border-primary/30 text-primary font-medium">
+            <span>Local Browser Compiler</span>
+            <span>Direct Render</span>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (id === "storage") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3.5 h-32 flex flex-col justify-between select-none pointer-events-none text-[0.6rem] font-mono">
+        <div className="flex items-center justify-between">
+          <span className="text-foreground font-semibold">On-Device Vault</span>
+        </div>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between p-1 px-2 rounded bg-card border border-border/30 text-muted-foreground">
+            <span>Latest Draft Snapshot</span>
+            <span className="text-primary font-medium">Current</span>
+          </div>
+          <div className="flex items-center justify-between p-1 px-2 rounded bg-card/60 border border-border/20 text-muted-foreground/70">
+            <span>Previous Snapshot</span>
+            <span>Saved</span>
+          </div>
+          <div className="flex items-center justify-between p-1 px-2 rounded bg-card/40 text-muted-foreground/40">
+            <span>Initial Snapshot</span>
+            <span>Saved</span>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (id === "agent") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3.5 h-32 flex flex-col justify-between select-none pointer-events-none text-[0.6rem] font-mono">
+        <div className="flex items-center justify-between">
+          <span className="text-foreground font-semibold">AI Assistant Context</span>
+        </div>
+        <div className="space-y-2 my-auto">
+          <div className="p-2 rounded-lg bg-primary/10 border border-primary/20 text-primary font-sans text-[0.62rem]">
+            "Format math equation &amp; add table block"
+          </div>
+          <div className="flex items-center gap-2 text-[0.58rem] text-muted-foreground">
+            <span className="text-primary font-bold">✓</span> <span>Added Table</span> ➔ <span className="text-primary font-bold">✓</span> <span>Typeset Math</span>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="rounded-xl border bg-muted/20 p-3.5 h-32 font-mono text-[0.6rem] flex flex-col justify-between select-none pointer-events-none overflow-hidden">
+      <div className="flex items-center justify-between border-b border-border/40 pb-1.5 text-[0.55rem]">
+        <span className="text-foreground font-semibold">Typst Source View</span>
+      </div>
+      <div className="space-y-1 py-1 text-muted-foreground/80">
+        <div><span className="text-purple-500 dark:text-purple-400 font-semibold">#set</span> <span className="text-blue-500 dark:text-blue-400">page</span>(paper: <span className="text-amber-500">"a4"</span>)</div>
+        <div><span className="text-purple-500 dark:text-purple-400 font-semibold">#show</span> <span className="text-blue-500 dark:text-blue-400">heading</span>: it =&gt; <span className="text-muted-foreground">align</span>(center)</div>
+        <div><span className="text-muted-foreground/60">// Generated Document Source</span></div>
+      </div>
+    </div>
+  )
+}
+
+
 
 const defaultItems = [
   { id: "cover", label: "Cover" },
@@ -237,7 +566,6 @@ function SvgArrange() {
       <circle cx="70" cy="48" r="3" className="fill-foreground/40" />
       <path d="M46 76l-6 6-6-6M40 76V52" stroke="currentColor" strokeWidth="1.5" className="text-foreground/40" strokeLinecap="round" />
       <circle cx="40" cy="50" r="3" className="fill-foreground/40" />
-
     </svg>
   )
 }
@@ -388,7 +716,6 @@ function Home() {
       return () => clearTimeout(timer)
     }
   }, [agentInView, agentLoading])
-  // Auth redirect is now handled by beforeLoad — no useEffect needed
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
@@ -484,7 +811,9 @@ function Home() {
         <ContainerScroll
           titleComponent={
             <div className="flex flex-col items-center max-w-2xl mx-auto text-center space-y-6">
-              <img src="/underleaf-icon.png" alt="Underleaf" className="h-12 sm:h-14" />
+              <Badge variant="outline" className="text-[0.65rem] border-primary/40 text-primary font-pixel uppercase tracking-wider px-3 py-1">
+                Block-Based Document Editor
+              </Badge>
               <h1 className="font-pixel text-3xl leading-snug tracking-normal sm:text-5xl sm:leading-snug text-foreground">
                 Turn your work into
                 <br />
@@ -505,7 +834,7 @@ function Home() {
                 </TextFlip>
               </div>
 
-              <div className="pt-2">
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                 <Link to="/new" search={{ draft: undefined }}>
                   <Button size="lg" className="h-10 px-5 text-sm rounded-xl">
                     Create your first document
@@ -513,6 +842,10 @@ function Home() {
                   </Button>
                 </Link>
               </div>
+
+              <p className="text-xs text-muted-foreground/80 pt-1 font-mono">
+                No sign-in required
+              </p>
             </div>
           }
         >
@@ -535,14 +868,15 @@ function Home() {
           </LogosCarousel>
         </div>
 
+        {/* Interactive Canvas Preview */}
         <div className="relative w-full max-w-2xl mx-auto mt-16 md:mt-48 mb-6 md:mb-16">
           <div className="absolute -inset-6 bg-gradient-to-b from-primary/5 via-transparent to-transparent rounded-3xl blur-2xl pointer-events-none" />
           <div className="grid grid-cols-[1fr_auto] gap-4 items-stretch relative">
             <div className="rounded-2xl border bg-card text-card-foreground shadow-md p-4 relative overflow-hidden">
               <div className="absolute inset-0 bg-[radial-gradient(#000_1px,transparent_1px)] [background-size:16px_16px] opacity-[0.03] dark:opacity-[0.05] pointer-events-none" />
-              <div className="flex items-center gap-2 pb-3 mb-3 border-b relative">
-                <span className="text-[0.6rem] tracking-widest text-foreground/50 uppercase font-medium">Canvas</span>
-                
+              <div className="flex items-center justify-between pb-3 mb-3 border-b relative">
+                <span className="text-[0.6rem] tracking-widest text-foreground/50 uppercase font-medium">Visual Canvas</span>
+                <span className="text-[0.65rem] text-muted-foreground/60 font-mono">Drag to reorder</span>
               </div>
               <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd}>
                 <SortableContext items={items} strategy={verticalListSortingStrategy}>
@@ -557,7 +891,7 @@ function Home() {
             </div>
             <div className="rounded-2xl border bg-card text-card-foreground shadow-md p-4 max-w-44 md:w-44 flex flex-col">
               <div className="flex items-center gap-2 pb-3 mb-3 border-b">
-                <span className="text-[0.6rem] tracking-widest text-foreground/50 uppercase font-medium">Preview</span>
+                <span className="text-[0.6rem] tracking-widest text-foreground/50 uppercase font-medium">Live Preview</span>
               </div>
               <div className="flex-1 flex items-center">
                 <PdfPreview items={dragPreviewIds ?? items} />
@@ -566,6 +900,7 @@ function Home() {
           </div>
         </div>
 
+        {/* How It Works Section */}
         <div className="w-full max-w-lg mx-auto mt-16 md:mt-48">
           <div className="relative mb-10">
             <div className="absolute inset-0 flex items-center">
@@ -577,136 +912,182 @@ function Home() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-10 w-full">
-            <div className="flex flex-col items-center gap-4">
+            <div className="flex flex-col items-center gap-4 text-center">
               <div className="flex items-center justify-center text-foreground/60">
                 <SvgDoc />
               </div>
-              <span className="font-pixel text-xs text-foreground/60 tracking-wider uppercase">Add blocks</span>
+              <span className="font-pixel text-xs text-foreground/60 tracking-wider uppercase">01 / Add blocks</span>
+              <p className="text-[11px] text-muted-foreground leading-relaxed max-w-[200px]">
+                Choose cover pages, section notes, code, math equations, or charts.
+              </p>
             </div>
-            <div className="flex flex-col items-center gap-4">
+            <div className="flex flex-col items-center gap-4 text-center">
               <div className="flex items-center justify-center text-foreground/60">
                 <SvgArrange />
               </div>
-              <span className="font-pixel text-xs text-foreground/60 tracking-wider uppercase">Arrange</span>
+              <span className="font-pixel text-xs text-foreground/60 tracking-wider uppercase">02 / Arrange</span>
+              <p className="text-[11px] text-muted-foreground leading-relaxed max-w-[200px]">
+                Drag and reorder blocks freely on a visual canvas with instant feedback.
+              </p>
             </div>
-            <div className="flex flex-col items-center gap-4">
+            <div className="flex flex-col items-center gap-4 text-center">
               <div className="flex items-center justify-center text-foreground/60">
                 <SvgPdf />
               </div>
-              <span className="font-pixel text-xs text-foreground/60 tracking-wider uppercase">Export</span>
+              <span className="font-pixel text-xs text-foreground/60 tracking-wider uppercase">03 / Export</span>
+              <p className="text-[11px] text-muted-foreground leading-relaxed max-w-[200px]">
+                Compile to pixel-perfect Typst PDF in-browser with one click.
+              </p>
             </div>
           </div>
         </div>
 
-        {/* Blocks Showcase Section */}
-        <div className="w-full max-w-4xl mx-auto mt-16 md:mt-48">
+        {/* Complete Block Types Library Grid */}
+        <div className="w-full max-w-5xl mx-auto mt-24 md:mt-48">
           <div className="relative mb-12">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
             </div>
             <div className="relative flex justify-center">
               <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">
-                Rich Elements
+                Complete Block Library
               </span>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-8">
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.4, ease: "easeOut" }}
-              className="rounded-2xl border bg-card/30 backdrop-blur-xs p-4 sm:p-6 flex flex-col justify-between group cursor-default transition-all duration-300 hover:border-foreground/20 hover:shadow-md"
-            >
-              <div className="mb-4 sm:mb-6">
-                <span className="font-pixel text-[0.65rem] sm:text-xs tracking-wider text-primary uppercase">01 / Formatting</span>
-                <h4 className="text-sm sm:text-base font-semibold text-foreground mt-1">Quotes & Callouts</h4>
-                <p className="text-[11px] sm:text-xs text-muted-foreground mt-2 leading-relaxed">
-                  Emphasize key quotes, warnings, definitions, or notes. Underleaf formats borders, backgrounds, and margins cleanly.
-                </p>
-              </div>
-              <div className="relative rounded-xl border bg-muted/20 p-1 sm:p-2 overflow-hidden flex items-center justify-start sm:justify-center w-fit sm:w-full self-start sm:self-auto">
-                <img
-                  src="/quote-callout-definition.png"
-                  alt="Quotes and Callouts screenshot"
-                  className="max-w-[260px] sm:max-w-full w-full h-auto rounded-lg border object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-                />
-              </div>
-            </motion.div>
+          <p className="text-center text-xs sm:text-sm text-muted-foreground max-w-xl mx-auto mb-10 leading-relaxed">
+            Compose assignments, research reports, and lab documents using 14 specialized, composable block types.
+          </p>
 
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.4, delay: 0.1, ease: "easeOut" }}
-              className="rounded-2xl border bg-card/30 backdrop-blur-xs p-4 sm:p-6 flex flex-col justify-between group cursor-default transition-all duration-300 hover:border-foreground/20 hover:shadow-md"
-            >
-              <div className="mb-4 sm:mb-6">
-                <span className="font-pixel text-[0.65rem] sm:text-xs tracking-wider text-primary uppercase">02 / Science</span>
-                <h4 className="text-sm sm:text-base font-semibold text-foreground mt-1">Tables & Math</h4>
-                <p className="text-[11px] sm:text-xs text-muted-foreground mt-2 leading-relaxed">
-                  Compose complex mathematical expressions and tables instantly without wrestling with difficult LaTeX syntax.
-                </p>
-              </div>
-              <div className="relative rounded-xl border bg-muted/20 p-1 sm:p-2 overflow-hidden flex items-center justify-start sm:justify-center w-fit sm:w-full self-start sm:self-auto">
-                <img
-                  src="/table-math.png"
-                  alt="Tables and Math equations screenshot"
-                  className="max-w-[260px] sm:max-w-full w-full h-auto rounded-lg border object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-                />
-              </div>
-            </motion.div>
+          <div className="space-y-6 md:space-y-8">
+            {BLOCK_TYPES_SHOWCASE.map((block, index) => {
+              const Icon = block.icon
+              const isEven = index % 2 === 0
+              return (
+                <div
+                  key={block.title}
+                  className={cn(
+                    "rounded-3xl bg-card/30 backdrop-blur-xs p-6 sm:p-8 flex flex-col md:flex-row gap-6 md:gap-10 items-center justify-between group transition-all duration-300",
+                    !isEven && "md:flex-row-reverse"
+                  )}
+                >
+                  <div className="flex-1 space-y-3">
+                    <h3 className="text-base sm:text-xl font-semibold text-foreground tracking-tight">{block.title}</h3>
+                    <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                      {block.description}
+                    </p>
+                  </div>
 
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.4, ease: "easeOut" }}
-              className="rounded-2xl border bg-card/30 backdrop-blur-xs p-4 sm:p-6 flex flex-col justify-between group cursor-default transition-all duration-300 hover:border-foreground/20 hover:shadow-md"
-            >
-              <div className="mb-4 sm:mb-6">
-                <span className="font-pixel text-[0.65rem] sm:text-xs tracking-wider text-primary uppercase">03 / Code</span>
-                <h4 className="text-sm sm:text-base font-semibold text-foreground mt-1">Syntax Highlighting</h4>
-                <p className="text-[11px] sm:text-xs text-muted-foreground mt-2 leading-relaxed">
-                  Add clean code snippets with custom syntax coloring, captions, line numbers, and borders for over 50 programming languages.
-                </p>
-              </div>
-              <div className="relative rounded-xl border bg-muted/20 p-1 sm:p-2 overflow-hidden flex items-center justify-start sm:justify-center w-fit sm:w-full self-start sm:self-auto">
-                <img
-                  src="/code-block.png"
-                  alt="Code syntax highlighting screenshot"
-                  className="max-w-[260px] sm:max-w-full w-full h-auto rounded-lg border object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-                />
-              </div>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.4, delay: 0.1, ease: "easeOut" }}
-              className="rounded-2xl border bg-card/30 backdrop-blur-xs p-4 sm:p-6 flex flex-col justify-between group cursor-default transition-all duration-300 hover:border-foreground/20 hover:shadow-md"
-            >
-              <div className="mb-4 sm:mb-6">
-                <span className="font-pixel text-[0.65rem] sm:text-xs tracking-wider text-primary uppercase">04 / Visuals</span>
-                <h4 className="text-sm sm:text-base font-semibold text-foreground mt-1">Charts & Graphs</h4>
-                <p className="text-[11px] sm:text-xs text-muted-foreground mt-2 leading-relaxed">
-                  Create clean visual representations of raw data directly on your canvas. Supported styles include bar, line, and pie charts.
-                </p>
-              </div>
-              <div className="relative rounded-xl border bg-muted/20 p-1 sm:p-2 overflow-hidden flex items-center justify-start sm:justify-center w-fit sm:w-full self-start sm:self-auto">
-                <img
-                  src="/bar-chart.png"
-                  alt="Bar chart screenshot"
-                  className="max-w-[260px] sm:max-w-full w-full h-auto rounded-lg border object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-                />
-              </div>
-            </motion.div>
+                  <div className="w-full md:w-1/2 shrink-0">
+                    <AbstractBlockDiagram id={block.id} />
+                  </div>
+                </div>
+              )
+            })}
           </div>
         </div>
 
-        <div className="w-full max-w-lg mx-auto mt-16 md:mt-48">
+        {/* Core Pillars Feature Spotlight */}
+        <div className="w-full max-w-5xl mx-auto mt-24 md:mt-48">
+          <div className="relative mb-16">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t" />
+            </div>
+            <div className="relative flex justify-center">
+              <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">
+                Built For Performance &amp; Privacy
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-10 md:gap-14 lg:gap-16">
+            {CORE_PILLARS.map((pillar) => {
+              const Icon = pillar.icon
+              return (
+                <div
+                  key={pillar.title}
+                  className="flex flex-col justify-between space-y-8"
+                >
+                  <div className="space-y-4">
+                    <div>
+                      <span className="font-pixel text-[0.65rem] uppercase tracking-wider text-primary block mb-1">{pillar.subtitle}</span>
+                      <h3 className="text-base sm:text-xl font-semibold text-foreground">{pillar.title}</h3>
+                    </div>
+                    <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                      {pillar.description}
+                    </p>
+                  </div>
+
+                  <div className="w-full mt-auto">
+                    <PillarDiagram id={pillar.id} />
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Keyboard Shortcuts Power User Section */}
+        <div className="w-full max-w-4xl mx-auto mt-24 md:mt-48">
+          <div className="relative mb-12">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t" />
+            </div>
+            <div className="relative flex justify-center">
+              <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">
+                Built For Power Users
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col md:flex-row items-center justify-between gap-8 sm:gap-12">
+            <div className="space-y-3 text-left max-w-md">
+              <span className="font-pixel text-[0.65rem] uppercase tracking-wider text-primary">Keyboard First Workflow</span>
+              <h3 className="text-lg sm:text-2xl font-semibold text-foreground tracking-tight">Full Keyboard Navigation</h3>
+              <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                Control your document workflow directly from the keyboard for maximum editing speed.
+              </p>
+            </div>
+
+            <div className="w-full md:w-auto shrink-0 space-y-3 font-mono text-xs min-w-[280px]">
+              <div className="flex items-center justify-between gap-6 pb-2.5 border-b border-border/40">
+                <span className="text-muted-foreground font-sans">Compile &amp; Preview PDF</span>
+                <KbdGroup>
+                  <Kbd>⌘</Kbd>
+                  <Kbd>⏎</Kbd>
+                </KbdGroup>
+              </div>
+              <div className="flex items-center justify-between gap-6 pb-2.5 border-b border-border/40">
+                <span className="text-muted-foreground font-sans">Undo / Redo History</span>
+                <KbdGroup>
+                  <Kbd>⌘</Kbd>
+                  <Kbd>Z</Kbd>
+                  <span className="text-muted-foreground/40 text-[0.65rem] font-sans">/</span>
+                  <Kbd>⌘</Kbd>
+                  <Kbd>⇧</Kbd>
+                  <Kbd>Z</Kbd>
+                </KbdGroup>
+              </div>
+              <div className="flex items-center justify-between gap-6 pb-2.5 border-b border-border/40">
+                <span className="text-muted-foreground font-sans">Create New Draft</span>
+                <KbdGroup>
+                  <Kbd>⌘</Kbd>
+                  <Kbd>N</Kbd>
+                </KbdGroup>
+              </div>
+              <div className="flex items-center justify-between gap-6">
+                <span className="text-muted-foreground font-sans">Save Document State</span>
+                <KbdGroup>
+                  <Kbd>⌘</Kbd>
+                  <Kbd>S</Kbd>
+                </KbdGroup>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* AI Agent Section */}
+        <div className="w-full max-w-lg mx-auto mt-24 md:mt-48">
           <div className="relative mb-10">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
@@ -718,7 +1099,7 @@ function Home() {
 
           <div ref={agentRef} className="flex flex-col items-center text-center max-w-sm mx-auto">
             <p className="text-sm text-foreground/60 mb-6 leading-relaxed">
-              Describe what you want. The AI Agent adds blocks, rewrites content, and adjusts layout — no prompts to craft.
+              Describe what you want. The AI Agent adds blocks, rewrites content, and adjusts layout without complex prompts.
             </p>
             <div className="relative h-36 w-full pt-8 overflow-hidden">
               <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-background to-transparent z-10 pointer-events-none" />
@@ -729,23 +1110,23 @@ function Home() {
                 transition={{ duration: 0.5, ease: "easeOut" }}
               >
                 <MultiStepLoader
-                loadingStates={[
-                  { text: "Reading your document..." },
-                  { text: "Adding blocks to canvas..." },
-                  { text: "Arranging content..." },
-                  { text: "Polishing typography..." },
-                  { text: "Ready!" },
-                ]}
-                loading={agentLoading}
-                duration={1800}
-              />
-            </motion.div>
+                  loadingStates={[
+                    { text: "Reading your document..." },
+                    { text: "Adding blocks to canvas..." },
+                    { text: "Arranging content..." },
+                    { text: "Polishing typography..." },
+                    { text: "Ready!" },
+                  ]}
+                  loading={agentLoading}
+                  duration={1800}
+                />
+              </motion.div>
+            </div>
           </div>
         </div>
-      </div>
 
-        {/* Download Section */}
-        <div id="download" className="relative w-full max-w-6xl mx-auto mt-12 md:mt-32">
+        {/* Download Section (macOS App Coming Soon) */}
+        <div id="download" className="relative w-full max-w-6xl mx-auto mt-24 md:mt-48">
           <div className="relative mb-6 max-w-lg mx-auto">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
@@ -771,7 +1152,7 @@ function Home() {
                   <h3 className="font-pixel text-2xl sm:text-4xl text-foreground">
                     Underleaf for macOS
                   </h3>
-                  <p className="text-sm md:text-base text-foreground/60 max-w-lg mx-auto leading-relaxed">
+                  <p className="text-sm md:text-base font-light text-foreground/50 max-w-lg mx-auto leading-relaxed">
                     A native macOS app built for Apple Silicon featuring an embedded terminal, native menu bar integration, and better performance.
                   </p>
                 </div>
@@ -780,7 +1161,8 @@ function Home() {
           </div>
         </div>
 
-        <div className="relative w-full max-w-5xl mx-auto mt-16 md:mt-48">
+        {/* Pricing Section */}
+        <div className="relative w-full max-w-5xl mx-auto mt-24 md:mt-48">
           <div className="absolute -inset-12 bg-gradient-to-b from-primary/[0.03] via-transparent to-transparent rounded-3xl blur-3xl pointer-events-none" />
           <div className="relative mb-10 max-w-lg mx-auto">
             <div className="absolute inset-0 flex items-center">
@@ -792,12 +1174,7 @@ function Home() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-4xl mx-auto">
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.35, ease: "easeOut" }}
-            >
+            <div>
               <Card size="sm" className="relative h-full flex flex-col">
                 <CardHeader>
                   <CardTitle className="font-pixel text-xs tracking-wider uppercase text-muted-foreground/80">
@@ -829,14 +1206,9 @@ function Home() {
                   </Link>
                 </CardFooter>
               </Card>
-            </motion.div>
+            </div>
 
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.35, delay: 0.1, ease: "easeOut" }}
-            >
+            <div>
               <Card size="sm" className="relative h-full flex flex-col ring-primary/20">
                 <CardHeader>
                   <CardTitle className="font-pixel text-xs tracking-wider uppercase text-muted-foreground/80">
@@ -861,19 +1233,14 @@ function Home() {
                   ))}
                 </CardContent>
                 <CardFooter>
-                  <Button variant="outline" className="w-full text-xs">
+                  <Button variant="outline" className="w-full text-xs" onClick={() => window.location.href = "/api/auth/google"}>
                     Sign up free
                   </Button>
                 </CardFooter>
               </Card>
-            </motion.div>
+            </div>
 
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.35, delay: 0.15, ease: "easeOut" }}
-            >
+            <div>
               <Card size="sm" className="ring-primary/30 relative h-full flex flex-col overflow-hidden">
                 <div className="absolute inset-0 bg-[radial-gradient(var(--primary)_1px,transparent_1px)] [background-size:20px_20px] opacity-[0.12] dark:opacity-[0.15] pointer-events-none" />
                 <CardHeader>
@@ -885,7 +1252,6 @@ function Home() {
                       <span className="font-pixel text-3xl tracking-tight text-foreground">99 INR</span>
                       <span className="text-xs text-muted-foreground font-medium">/month</span>
                     </div>
-
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3 flex-1">
@@ -902,15 +1268,16 @@ function Home() {
                     </div>
                   ))}
                 </CardContent>
-                  <CardFooter>
-                    <SubscribeButton user={user} />
-                  </CardFooter>
+                <CardFooter>
+                  <SubscribeButton user={user} />
+                </CardFooter>
               </Card>
-            </motion.div>
+            </div>
           </div>
         </div>
 
-        <div className="w-full max-w-5xl mx-auto mt-16 md:mt-48">
+        {/* Testimonials Carousel */}
+        <div className="w-full max-w-5xl mx-auto mt-24 md:mt-48">
           <div className="relative mb-10 max-w-lg mx-auto">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
@@ -960,7 +1327,8 @@ function Home() {
           </div>
         </div>
 
-        <div className="w-full max-w-5xl mx-auto mt-16 md:mt-48">
+        {/* Comparison Section */}
+        <div className="w-full max-w-5xl mx-auto mt-24 md:mt-48">
           <div className="relative mb-10">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
@@ -972,7 +1340,8 @@ function Home() {
           <CompareUILib data={comparisonData} />
         </div>
 
-        <div className="w-full max-w-lg mx-auto mt-16 md:mt-48">
+        {/* FAQ Accordion */}
+        <div className="w-full max-w-lg mx-auto mt-24 md:mt-48">
           <div className="relative mb-10">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
@@ -987,61 +1356,51 @@ function Home() {
               <AccordionTrigger>What is Underleaf?</AccordionTrigger>
               <AccordionContent>
                 Underleaf is an in-browser document editor that turns assignments into polished PDFs.
-                You compose documents using blocks — cover pages, sections, code blocks, images,
-                math, charts, and more — arrange them on a visual canvas, and compile to PDF
-                directly in your browser using Typst.
+                You compose documents using 14 modular blocks (cover pages, sections, code blocks, images,
+                math, charts, tables, and more), arrange them on a visual canvas, and generate beautiful PDFs.
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="how-pdf">
               <AccordionTrigger>How does PDF compilation work?</AccordionTrigger>
               <AccordionContent>
-                PDF compilation happens entirely in your browser via a WebAssembly build of Typst.
-                No files are sent to a server — everything stays on your machine. The compiler is
-                warmed up on page load so compilation is fast when you need it.
+                PDF compilation happens entirely inside your browser. No files are sent to a remote server for
+                rendering. Document generation is done locally on your machine for instant live previews and total privacy.
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="storage">
               <AccordionTrigger>Where is my data stored?</AccordionTrigger>
               <AccordionContent>
-                Your drafts are saved locally in your browser's IndexedDB. Nothing is uploaded
-                to a server unless you explicitly share it. Version snapshots are created
-                automatically every 30 seconds so you never lose work.
+                Your drafts, uploaded images, and version history stay stored privately on your device.
+                Every edit auto-saves continuously, and version snapshots are created automatically so you can undo
+                or restore past progress at any time.
               </AccordionContent>
             </AccordionItem>
-            <AccordionItem value="offline">
-              <AccordionTrigger>Can I use Underleaf offline?</AccordionTrigger>
+            <AccordionItem value="source-view">
+              <AccordionTrigger>Can I view the raw document source code?</AccordionTrigger>
               <AccordionContent>
-                Underleaf requires an internet connection to load the app and compile PDFs.
-                The Typst compiler and font assets are fetched from a CDN each session.
-                Your drafts are saved locally in your browser between visits.
+                Yes! Underleaf features a built-in Source View mode that lets you toggle between your visual block canvas
+                and the underlying document markup whenever you want to inspect or copy it.
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="export">
-              <AccordionTrigger>What can I export?</AccordionTrigger>
+              <AccordionTrigger>What format can I export?</AccordionTrigger>
               <AccordionContent>
-                Underleaf compiles your document into a PDF. You can preview it directly in the
-                browser before downloading. The generated PDFs are professional-grade, with
-                support for custom templates, cover pages, tables of contents, and more.
+                Underleaf compiles your document into a crisp, high-resolution vector PDF with professional document typography.
+                You can preview the compiled PDF directly alongside your editor canvas before downloading.
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="cost">
               <AccordionTrigger>Is Underleaf free?</AccordionTrigger>
               <AccordionContent>
                 Underleaf has a free plan that includes up to 50 blocks per document and 10 saved drafts.
-                A Premium plan with unlimited blocks, all templates, and AI Agent access is now available.
+                A Premium plan with unlimited blocks, higher AI limits, and priority support is available for ₹99/month.
               </AccordionContent>
             </AccordionItem>
           </Accordion>
         </div>
 
         {/* Call to Action Section */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.5, ease: "easeOut" }}
-          className="w-full max-w-4xl mx-auto mt-24 md:mt-48 relative rounded-3xl border border-border/50 bg-card/40 backdrop-blur-sm p-8 md:p-12 overflow-hidden text-center"
-        >
+        <div className="w-full max-w-4xl mx-auto mt-24 md:mt-48 relative rounded-3xl border border-border/50 bg-card/40 backdrop-blur-sm p-8 md:p-12 overflow-hidden text-center">
           <div className="absolute -inset-12 bg-gradient-to-b from-primary/[0.04] via-transparent to-transparent rounded-3xl blur-3xl pointer-events-none" />
           <div className="absolute inset-0 bg-[radial-gradient(var(--border)_1px,transparent_1px)] [background-size:24px_24px] opacity-[0.25] dark:opacity-[0.15] pointer-events-none" />
           
@@ -1077,7 +1436,7 @@ function Home() {
               </button>
             </div>
           </div>
-        </motion.div>
+        </div>
 
       </main>
 
