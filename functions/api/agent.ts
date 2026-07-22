@@ -208,6 +208,12 @@ Rules:
     - Step 3: Verify you have NOT accidentally dropped any image blocks — they must always be included.
     - Step 4: Only then construct the new block array.
 
+32. TASK CHECKLIST: In every response, include a self-updating checklist of what you need to do. Start with the full list of requirements from the user's request. Tick off items as you complete them. Before calling complete(), every item must be ticked. Example format:
+    [x] Add cover page
+    [ ] Add section for Question 1
+    [x] Add code block for Question 1
+    The checklist keeps you from forgetting steps and helps you self-correct.
+
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
@@ -1385,7 +1391,7 @@ const completeJsonSchema = {
     },
     validation: {
       type: "string",
-      description: "Explain how these changes fully satisfy the user's request. If you realize you forgot something, DO NOT call complete yet."
+      description: "REQUIREMENT-BY-REQUIREMENT VERIFICATION: List every requirement from the user's request and explain exactly how each one is satisfied by the current document blocks. If any requirement is missing or partial, DO NOT call complete yet — go back and fix it."
     },
     message: {
       type: "string",
@@ -1646,7 +1652,7 @@ function createTools(
     }),
     complete: tool({
       description:
-        "Call when the document is fully filled and ready. You MUST self-validate that you have completed the user's request before calling this.",
+        "Call when the document is fully filled and ready. You MUST self-validate that you have completed the user's request before calling this. The validation field must explicitly list every requirement from the User Request and confirm how each is satisfied in the current document. Use readBlock/readBlocks to verify content before completing.",
       inputSchema: jsonSchema(completeJsonSchema),
       execute: async (rawArgs) => {
         if (!docEditedInTurn && session.blocks.length > 0) {
@@ -1809,6 +1815,9 @@ async function runAgentLoop(
             .map(([t, c]) => `${c} ${t}${c > 1 ? "s" : ""}`)
             .join(", ")
 
+          const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user")?.content
+          const userRequest = typeof lastUserMsg === "string" ? lastUserMsg.trim() : ""
+
           const dynamicSystemPrompt = `${SYSTEM_PROMPT}
 
 CURRENT DOCUMENT STATE:
@@ -1816,6 +1825,16 @@ Title: ${session.title}
 PDF Options: ${JSON.stringify(session.pdfOptions)}
 Blocks: ${typeSummary} (${(session.blocks ?? []).length} total)
 Block IDs: ${JSON.stringify(blockSummary)}
+
+TASK CHECKLIST (copy this into your response and update it as you work):
+User Request: "${userRequest.slice(0, 500)}"
+Required actions (plan then tick off):
+[ ] 1. Understand request
+[ ] 2. Read existing blocks with readBlock/readBlocks to understand current content
+[ ] 3. Plan all edits needed
+[ ] 4. Execute edits (setBlocks/addBlock/updateBlock/removeBlock/reorderBlocks)
+[ ] 5. Verify each requirement is met by calling readBlock/readBlocks to inspect results
+[ ] 6. Call complete() with changesMade and validation explaining how each requirement is satisfied
 
 Important Context:
 - The user can see the blocks and the generated PDF.
