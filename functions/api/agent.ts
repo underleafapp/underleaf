@@ -191,7 +191,12 @@ Rules:
       6. Image / Output blocks for Question 2 (e.g. fig2, output2)
       ...and so on for all questions!
     - NEVER dump all problem blocks together in one group and all figures/outputs in another group at the end!
-    - Place any Introduction or Summary section at the VERY TOP or VERY START of the document, NEVER at the bottom!`
+    - Place any Introduction or Summary section at the VERY TOP or VERY START of the document, NEVER at the bottom!
+
+30. INCREMENTAL DIFF-BASED EDITS OVER FULL REPLACEMENT:
+    - ALWAYS prefer granular, diff-based operations (`updateBlock`, `addBlock`, `removeBlock`, `reorderBlocks`) when working on an existing document.
+    - Modifying specific blocks with `updateBlock` or inserting new blocks with `addBlock` is vastly safer, preserves user-uploaded content (images, formulas, custom text), generates clear, readable UI diffs for user review, and prevents token limit errors.
+    - Use `setBlocks` ONLY when creating a brand new document from scratch (0 blocks) or initializing a template.`
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
