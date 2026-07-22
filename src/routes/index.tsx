@@ -13,7 +13,6 @@ import {
   Sparkles,
   Cpu,
   Database,
-  Keyboard,
   FileText,
   Layers,
   Code2,
@@ -22,9 +21,6 @@ import {
   BookOpen,
   Table,
   FileCode,
-  ShieldCheck,
-  Clock,
-  SlidersHorizontal,
   Plus,
   CheckSquare,
   Layout,
@@ -42,7 +38,7 @@ import { Marker, MarkerIcon, MarkerContent } from "@/components/ui/marker"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { ContainerScroll } from "@/components/ui/container-scroll-animation"
-import { MacbookScroll, Keypad } from "@/components/ui/macbook-scroll"
+import { MacbookScroll } from "@/components/ui/macbook-scroll"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import {
   Card,
@@ -1025,7 +1021,6 @@ function Home() {
 
           <div className="space-y-6 md:space-y-8">
             {BLOCK_TYPES_SHOWCASE.map((block, index) => {
-              const Icon = block.icon
               const isEven = index % 2 === 0
               return (
                 <div
@@ -1066,7 +1061,6 @@ function Home() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-10 md:gap-14 lg:gap-16">
             {CORE_PILLARS.map((pillar) => {
-              const Icon = pillar.icon
               return (
                 <div
                   key={pillar.title}

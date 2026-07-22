@@ -5,114 +5,114 @@ import type { PdfOptions } from "@/lib/api"
 const hexColor = z.string().regex(/^(#[0-9a-fA-F]{3,6}|)$/, "Must be a valid hex color")
 
 export const CoverBlockSchema = z.object({
-  title: z.string(),
-  author: z.string(),
-  subject: z.string(),
-  date: z.string(),
-  college: z.string(),
-  registrationNumber: z.string(),
-  lines: z.array(z.object({ label: z.string(), value: z.string() })),
+  title: z.string().default(""),
+  author: z.string().default(""),
+  subject: z.string().default(""),
+  date: z.string().default(""),
+  college: z.string().default(""),
+  registrationNumber: z.string().default(""),
+  lines: z.array(z.object({ label: z.string().default(""), value: z.string().default("") })).default([]),
   variant: z.string().optional(),
 }).passthrough()
 
 export const SectionBlockSchema = z.object({
-  heading: z.string(),
-  content: z.string(),
+  heading: z.string().default(""),
+  content: z.string().default(""),
   variant: z.string().optional(),
-  level: z.number().int().min(1).max(6).optional(),
-  alignment: z.enum(["left", "center", "right"]).optional(),
+  level: z.coerce.number().int().min(1).max(6).optional().default(1),
+  alignment: z.enum(["left", "center", "right"]).optional().default("left"),
 }).passthrough()
 
 export const CodeBlockSchema = z.object({
-  language: z.string(),
-  code: z.string(),
-  caption: z.string(),
+  language: z.string().default("python"),
+  code: z.string().default(""),
+  caption: z.string().default(""),
   variant: z.string().optional(),
 }).passthrough()
 
 export const ImageBlockSchema = z.object({
   file: z.custom<File | null>().nullable().optional(),
-  preview: z.string(),
-  caption: z.string(),
-  width: z.string(),
-  alignment: z.enum(["left", "center", "right"]).optional(),
-  borderRadius: z.number().min(0).max(50).optional(),
+  preview: z.string().default(""),
+  caption: z.string().default(""),
+  width: z.string().default("100%"),
+  alignment: z.enum(["left", "center", "right"]).optional().default("center"),
+  borderRadius: z.coerce.number().min(0).max(50).optional().default(0),
 }).passthrough()
 
 export const StoredImageBlockSchema = z.object({
-  caption: z.string(),
-  width: z.string(),
-  alignment: z.enum(["left", "center", "right"]).optional(),
-  borderRadius: z.number().min(0).max(50).optional(),
+  caption: z.string().default(""),
+  width: z.string().default("100%"),
+  alignment: z.enum(["left", "center", "right"]).optional().default("center"),
+  borderRadius: z.coerce.number().min(0).max(50).optional().default(0),
 }).passthrough()
 
 export const ProblemBlockSchema = z.object({
-  number: z.number(),
-  question: z.string(),
-  solution: z.string(),
+  number: z.coerce.number().default(1),
+  question: z.string().default(""),
+  solution: z.string().default(""),
   variant: z.string().optional(),
 }).passthrough()
 
 export const TableBlockSchema = z.object({
-  caption: z.string(),
-  headers: z.array(z.string()),
-  rows: z.array(z.array(z.string())),
+  caption: z.string().default(""),
+  headers: z.array(z.string()).default([]),
+  rows: z.array(z.array(z.string())).default([]),
   showHeader: z.boolean().optional(),
   variant: z.string().optional(),
 }).passthrough()
 
 export const TocBlockSchema = z.object({
-  title: z.string(),
+  title: z.string().default("Table of Contents"),
 }).passthrough()
 
 export const AppendixBlockSchema = z.object({
-  title: z.string(),
-  content: z.string(),
+  title: z.string().default(""),
+  content: z.string().default(""),
 }).passthrough()
 
 export const HrBlockSchema = z.object({
-  variant: z.string().optional(),
+  variant: z.string().optional().default(""),
 }).passthrough()
 
 export const PageBreakBlockSchema = z.object({}).passthrough()
 
 export const MathBlockSchema = z.object({
-  equation: z.string(),
-  isBlock: z.boolean(),
-  caption: z.string(),
+  equation: z.string().default(""),
+  isBlock: z.coerce.boolean().default(true),
+  caption: z.string().default(""),
 }).passthrough()
 
 export const BarChartBlockSchema = z.object({
-  title: z.string(),
-  labels: z.array(z.string()),
-  datasets: z.array(z.object({ label: z.string(), data: z.array(z.number()) })),
-  caption: z.string(),
+  title: z.string().default(""),
+  labels: z.array(z.string()).default([]),
+  datasets: z.array(z.object({ label: z.string().default(""), data: z.array(z.coerce.number()).default([]) })).default([]),
+  caption: z.string().default(""),
   colors: z.array(z.string()).default([]),
-  alignment: z.enum(["left", "center", "right"]).optional(),
-  barBorderRadius: z.number().optional(),
-  showValues: z.boolean().optional(),
+  alignment: z.enum(["left", "center", "right"]).optional().default("center"),
+  barBorderRadius: z.coerce.number().optional().default(0),
+  showValues: z.coerce.boolean().optional().default(false),
 }).passthrough()
 
 export const CalloutVariantEnum = z.enum(["info", "warning", "tip", "danger", "note"])
 
 export const CalloutBlockSchema = z.object({
-  content: z.string(),
+  content: z.string().default(""),
   variant: CalloutVariantEnum.default("info"),
 }).passthrough()
 
 export const BlockquoteVariantEnum = z.enum(["bordered", "minimal"])
 
 export const BlockquoteBlockSchema = z.object({
-  quote: z.string(),
-  citation: z.string().optional(),
+  quote: z.string().default(""),
+  citation: z.string().optional().default(""),
   variant: BlockquoteVariantEnum.default("bordered"),
 }).passthrough()
 
 export const DefinitionVariantEnum = z.enum(["inline", "card"])
 
 export const DefinitionBlockSchema = z.object({
-  term: z.string(),
-  definition: z.string(),
+  term: z.string().default(""),
+  definition: z.string().default(""),
   variant: DefinitionVariantEnum.default("inline"),
 }).passthrough()
 
@@ -304,8 +304,17 @@ function isImageByExtension(file: File): boolean {
   return ext ? IMAGE_EXTENSIONS.has(ext) : false
 }
 
+const ALLOWED_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "image/svg+xml",
+])
+
 export function isImageFile(file: File): boolean {
-  return file.type.startsWith("image/") || isImageByExtension(file)
+  return ALLOWED_IMAGE_TYPES.has(file.type) || isImageByExtension(file)
 }
 
 export function validateImageFile(file: File): string | null {
