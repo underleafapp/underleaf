@@ -1,0 +1,76 @@
+import { getSessionUser } from "../utils/auth"
+import { getCorsHeaders, json } from "../utils/cors"
+import { isRateLimited } from "../utils/rate-limit"
+import type { Logger } from "../utils/logger"
+
+interface Env {
+  DB: D1Database
+  AGENT_SESSIONS: KVNamespace
+}
+
+export const onRequestOptions: PagesFunction<Env> = async (context) => {
+  return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
+}
+
+export const onRequestGet: PagesFunction<Env> = async (context) => {
+  const logger = context.data.logger as Logger
+  const { env, request } = context
+  const cors = getCorsHeaders(request.headers.get("Origin"))
+
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+  const { limited } = await isRateLimited(env.AGENT_SESSIONS, ip, 60, 60, "templates")
+  if (limited) return json({ error: "Too many requests" }, 429, cors)
+
+  const sessionUser = await getSessionUser(request, env).catch(() => null)
+  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
+  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+
+  try {
+    const raw = await env.AGENT_SESSIONS.get(`templates:${userId}`, "json")
+    const templates = Array.isArray(raw) ? raw : []
+    return json({ templates }, 200, cors)
+  } catch (err) {
+    logger.error("Failed to list templates", { error: err instanceof Error ? err.message : String(err) })
+    return json({ error: "Internal server error" }, 500, cors)
+  }
+}
+
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  const logger = context.data.logger as Logger
+  const { env, request } = context
+  const cors = getCorsHeaders(request.headers.get("Origin"))
+
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+  const { limited } = await isRateLimited(env.AGENT_SESSIONS, ip, 30, 60, "templates")
+  if (limited) return json({ error: "Too many requests" }, 429, cors)
+
+  const sessionUser = await getSessionUser(request, env).catch(() => null)
+  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
+  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+
+  try {
+    const body = await request.json() as Record<string, unknown>
+    if (!body.id || !body.name) {
+      return json({ error: "Missing required fields: id, name" }, 400, cors)
+    }
+
+    const raw = await env.AGENT_SESSIONS.get(`templates:${userId}`, "json")
+    const templates = Array.isArray(raw) ? raw : []
+
+    const existingIndex = templates.findIndex((t: any) => t.id === body.id)
+    const template = { ...body, category: "custom", updatedAt: Date.now() }
+
+    if (existingIndex >= 0) {
+      templates[existingIndex] = template
+    } else {
+      templates.push(template)
+    }
+
+    await env.AGENT_SESSIONS.put(`templates:${userId}`, JSON.stringify(templates))
+
+    return json({ template }, 200, cors)
+  } catch (err) {
+    logger.error("Failed to save template", { error: err instanceof Error ? err.message : String(err) })
+    return json({ error: "Internal server error" }, 500, cors)
+  }
+}

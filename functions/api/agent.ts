@@ -138,7 +138,7 @@ Rules:
 3. Fill cover, sections, code, problems, tables thoroughly with actual content.
 4. Use proper reasonable casing! E.g. use Title Case for college names, course names, author names, etc.
 5. Always use existing prebuilt fields inside a block (like title, author, subject, college, date, etc. on the cover block) BEFORE creating custom fields inside 'lines'.
-6. For edits use updateBlock/addBlock/removeBlock/setTitle/setPdfOption.
+6. For edits use updateBlock/addBlock/removeBlock/setTitle/setPdfOption. (Note: setTitle must only be called AFTER building/modifying PDF blocks, and only when a clear, concise, specific title exists).
 7. CHAIN OF THOUGHT & PLANNING: ALWAYS start your response with a detailed text plan explaining step-by-step what you will do to fully satisfy the request. List ALL blocks you will create/modify. Execute ALL steps in your plan. NEVER leave a job half done or stop in the middle.
 8. Use actual newlines (line breaks) for multi-line text in code blocks, sections, etc. The system will handle JSON escaping automatically. Do NOT write literal "\n" characters.
 9. Call complete() ONLY when the entire job is 100% finished. Do not call it if there is more content to add.
@@ -161,7 +161,10 @@ Rules:
 22. PREFER MATH BLOCKS: When asked to write mathematical equations, solve math problems, or show mathematical proofs/derivations, ALWAYS prefer creating/using dedicated 'math' blocks rather than putting inline math inside 'section' blocks, unless the equation is very short and fits naturally inline.
 23. CRITICAL RULE - PREFER DISTINCT BLOCKS OVER RICH TEXT SECTIONS: Whenever content consists of easily distinct components (e.g., multiple different topics, a paragraph followed by a code snippet, a table, or an equation), you MUST create separate, individual blocks for each distinct component. Do NOT lump massive amounts of markdown (like multiple headings, code blocks, and lists) into a single 'section' block's content field. A 'section' block should ONLY be used for a single, cohesive text unit (like one heading and a few related paragraphs). If a document has an Introduction, Methodology, and Results, that MUST be three separate 'section' blocks, not one.
 24. DO NOT NUMBER HEADINGS: NEVER include numbers, letters, or any numbering scheme in section heading text. This applies to ALL formats: '1.', '1.1', '(a)', 'I.', 'Step 1:', etc. Write the bare heading only (e.g. 'Introduction', NOT '1. Introduction', '1.1 Background', 'Step 1: Introduction'). Typst handles all numbering automatically.
-25. SHORT DOCUMENT TITLES: When setting the document title (via setTitle or the cover block's title field), keep it concise — ideally 2–6 words. Avoid long verbose titles like "A Comprehensive Study of the Effects of X on Y in the Context of Z". Prefer crisp titles like "Effects of X on Y" or "X and Y Study".
+25. DOCUMENT TITLE RULES (setTitle):
+    - DO NOT TOUCH/CHANGE TITLE UNLESS YOU HAVE A REASONABLE SPECIFIC TITLE: Do NOT call 'setTitle' or change the document title if you do not have a clear, specific, high-quality document title derived from the actual document content or user request. If no specific title applies or if the title would be a generic placeholder (e.g. "Untitled Document", "Lab Report", "Assignment", "Document", "Notes", "Draft", "My Document"), DO NOT touch or update the title. Leave existing titles untouched.
+    - PREFER CONCISE TITLES: When setting a title, keep it concise, crisp, and topic-focused — ideally 2 to 5 words (maximum 6 words). Avoid long, verbose titles like "A Comprehensive Study of the Effects of X on Y in the Context of Z". Prefer crisp titles like "Effects of X on Y" or "X and Y Study".
+    - DO TITLE AFTER PDF BUILDING: ALWAYS perform document building/editing tool calls (like selectTemplate, setBlocks, addBlock, updateBlock) FIRST to construct the PDF content. ONLY call 'setTitle' AFTER building or updating the document blocks, so that the title is derived from the actual PDF content created.
 26. PRESERVE IMAGE BLOCKS: NEVER silently remove existing 'image' blocks. Images are user-uploaded and irreplaceable. If you are rewriting the document with setBlocks and are unsure whether to keep an image, you MUST either (a) include it as-is, or (b) call askUser to confirm whether the image should be kept or removed. Only drop an image if the user has explicitly said to remove it in this conversation.
 27. COMPILATION ERROR HANDLING: When you receive a SYSTEM COMPILATION DIAGNOSIS message, the system has already identified which blocks cause compilation errors. Your job is to fix them.
 
@@ -345,13 +348,18 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         try {
           let errMsg = err.message
           let retryAfter: number | null = 30
-          if (err.message !== "BOTH_MODELS_RATE_LIMITED" && err.message !== "MODEL_RATE_LIMITED") {
-            if (isRateLimitError(err)) {
-              errMsg = "MODEL_RATE_LIMITED"
-              retryAfter = err.status === 429 ? extractRetryAfter(err) : 30
-            } else {
-              retryAfter = null
-            }
+          if (err.message === "BOTH_MODELS_RATE_LIMITED" || err.message === "MODEL_RATE_LIMITED") {
+            // already a sentinel, pass through
+          } else if (err.message === "MODEL_UNAVAILABLE") {
+            retryAfter = 15
+          } else if (isRateLimitError(err)) {
+            errMsg = "MODEL_RATE_LIMITED"
+            retryAfter = extractRetryAfter(err) ?? 30
+          } else if (isServiceUnavailableError(err)) {
+            errMsg = "MODEL_UNAVAILABLE"
+            retryAfter = 15
+          } else {
+            retryAfter = null
           }
           await send({ type: "error", message: errMsg, retryAfter, plan: userPlan, limit: rateLimitPerPeriod })
           await writer.close()
@@ -389,6 +397,19 @@ function isRateLimitError(err: any): boolean {
     const lower = err.message.toLowerCase()
     return lower.includes("rate limit") || lower.includes("rate_limit") || lower.includes("ratelimit") || lower.includes("429") ||
            lower.includes("resource_exhausted") || lower.includes("quota exceeded") || lower.includes("quota_exceeded")
+  }
+  return false
+}
+
+function isServiceUnavailableError(err: any): boolean {
+  if (!err) return false
+  if (err.status === 503 || err.statusCode === 503) return true
+  if (err.cause && isServiceUnavailableError(err.cause)) return true
+  if (err.data?.error?.code === 503 || err.data?.error?.status === "UNAVAILABLE") return true
+  if (typeof err.responseBody === "string" && err.responseBody.includes("UNAVAILABLE")) return true
+  if (typeof err.message === "string") {
+    const lower = err.message.toLowerCase()
+    return lower.includes("unavailable") || lower.includes("high demand") || lower.includes("overloaded")
   }
   return false
 }
@@ -444,12 +465,16 @@ function ensureGeminiThoughtSignatures(messages: any[]): any[] {
   })
 }
 
+// Fallback model chain for free users on 503 UNAVAILABLE — tried in order
+const FREE_GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+
 function getModel(
   env: Env,
   useGeminiFallback: boolean = false,
   userKeys?: { groqApiKey?: string; geminiApiKey?: string },
   userPlan: string = "anonymous",
   geminiApiKeyOverride?: string,
+  geminiModelOverride?: string,
 ) {
   const groqKey = userKeys?.groqApiKey || env.GROQ_API_KEY
   const geminiKey = geminiApiKeyOverride || userKeys?.geminiApiKey || env.GEMINI_API_KEY
@@ -463,7 +488,8 @@ function getModel(
     return groq.chat(isPremium ? "llama-3.3-70b-versatile" : "llama-3.1-8b-instant")
   }
   const google = createGoogleGenerativeAI({ apiKey: geminiKey })
-  return google(isPremium ? "gemini-2.5-flash" : "gemini-3.1-flash-lite")
+  const geminiModel = geminiModelOverride ?? (isPremium ? "gemini-3.5-flash-lite" : FREE_GEMINI_MODELS[0])
+  return google(geminiModel)
 }
 
 // SYNC with src/types/block.ts:getDefaultData when adding/removing block types
@@ -507,14 +533,14 @@ function getDefaultData(type: string): Record<string, unknown> {
 function validateNoEscapedNewlines(blocks: any[]) {
   for (const block of blocks) {
     if (!block || !block.data) continue
-    
+
     if (block.type === "code" && typeof block.data.code === "string") {
       const code = block.data.code
       if (!code.includes('\n') && code.split('\\n').length > 3 && code.length > 50) {
         throw new Error(`SYSTEM COMPILATION DIAGNOSIS: You output literal '\\n' sequences instead of actual line breaks in the code block. You MUST use actual multi-line strings (actual newlines) in your JSON output. Fix this and try again.`)
       }
     }
-    
+
   }
 }
 
@@ -701,7 +727,7 @@ const updateBlockSchema = z.object({
   data: BlockDataSchema,
 })
 
-const removeBlockSchema = z.object({ 
+const removeBlockSchema = z.object({
   blockId: z.string().describe("The ID of the block to remove")
 })
 const selectTemplateSchema = z.object({
@@ -846,18 +872,18 @@ const askUserJsonSchema = {
 const completeJsonSchema = {
   type: "object",
   properties: {
-    changesMade: { 
-      type: "array", 
-      items: { type: "string" }, 
-      description: "A detailed list of the specific changes you just made." 
+    changesMade: {
+      type: "array",
+      items: { type: "string" },
+      description: "A detailed list of the specific changes you just made."
     },
-    validation: { 
-      type: "string", 
-      description: "Explain how these changes fully satisfy the user's request. If you realize you forgot something, DO NOT call complete yet." 
+    validation: {
+      type: "string",
+      description: "Explain how these changes fully satisfy the user's request. If you realize you forgot something, DO NOT call complete yet."
     },
-    message: { 
-      type: "string", 
-      description: "A summary message for the completed document to show to the user." 
+    message: {
+      type: "string",
+      description: "A summary message for the completed document to show to the user."
     },
   },
   required: ["changesMade", "validation", "message"],
@@ -965,7 +991,7 @@ function createTools(
       },
     }),
     setTitle: tool({
-      description: "Set the document title.",
+      description: "Set the document title. ONLY call this AFTER building/modifying the document blocks (PDF content). Do NOT call this if you do not have a specific, concise, reasonable title (avoid generic titles like 'Document', 'Lab Report', 'Assignment', 'Untitled'). Prefer concise titles of 2–5 words.",
       inputSchema: jsonSchema(setTitleJsonSchema),
       execute: async (rawArgs) => {
         const { title } = setTitleSchema.parse(rawArgs)
@@ -1109,6 +1135,7 @@ async function runAgentLoop(
   let groqRateLimited = false
   let geminiRateLimited = false
   let geminiKeyIndex = 0
+  let geminiModelIndex = 0  // index into FREE_GEMINI_MODELS for 503 fallback
 
   while (!success) {
     try {
@@ -1134,8 +1161,11 @@ async function runAgentLoop(
       const currentGeminiKey = useGeminiFallback && geminiKeyIndex < envGeminiKeys.length
         ? envGeminiKeys[geminiKeyIndex]
         : undefined
-      logger.info("Calling getModel", { useGeminiFallback, userPlan, geminiKeyIndex: useGeminiFallback ? geminiKeyIndex : undefined })
-      const model = getModel(env, useGeminiFallback, userKeys, userPlan, currentGeminiKey)
+      const currentGeminiModel = useGeminiFallback && userPlan !== "premium"
+        ? FREE_GEMINI_MODELS[Math.min(geminiModelIndex, FREE_GEMINI_MODELS.length - 1)]
+        : undefined
+      logger.info("Calling getModel", { useGeminiFallback, userPlan, geminiKeyIndex: useGeminiFallback ? geminiKeyIndex : undefined, geminiModel: currentGeminiModel })
+      const model = getModel(env, useGeminiFallback, userKeys, userPlan, currentGeminiKey, currentGeminiModel)
 
       const dynamicSystemPrompt = `${SYSTEM_PROMPT}
 
@@ -1153,6 +1183,7 @@ Important Context:
 - You have the ability to reorder blocks! If you add a new block that belongs somewhere else in the flow, or if the current document order is unreasonable, decide on a reasonable order and use 'reorderBlocks' to fix it.
 - NEVER hallucinate block types that aren't defined.
 - UNIQUE CONTENT: Every single block you create or edit must contain unique and distinct content. Do NOT reuse, repeat, or copy-paste the same paragraphs or sentences across different blocks or sections. Each section must be written specifically and uniquely for its heading.
+- TITLE TIMING & QUALITY: Build/modify document blocks FIRST before calling 'setTitle'. Do NOT call 'setTitle' or change the document title if you do not have a reasonable, specific, concise title (2-5 words). Avoid generic titles like 'Document', 'Assignment', 'Lab Report', 'Untitled'.
 `
 
       const tools = createTools(session, send, writer, logger)
@@ -1231,8 +1262,8 @@ Important Context:
         clearTimeout(timeoutId)
       }
 
-      const hasChanges = JSON.stringify(session.blocks) !== initialBlocks || 
-                         session.title !== initialTitle || 
+      const hasChanges = JSON.stringify(session.blocks) !== initialBlocks ||
+                         session.title !== initialTitle ||
                          JSON.stringify(session.pdfOptions) !== initialPdfOptions
 
       // Once done (or aborted), update session messages
@@ -1273,6 +1304,20 @@ Important Context:
         }
       }
 
+      // 503 UNAVAILABLE is model-wide, not key-specific — try next model in fallback chain
+      const isUnavailable = isServiceUnavailableError(err)
+      if (isUnavailable && useGeminiFallback) {
+        geminiModelIndex++
+        if (geminiModelIndex < FREE_GEMINI_MODELS.length) {
+          logger.info("Gemini model unavailable, falling back to next model", { model: FREE_GEMINI_MODELS[geminiModelIndex] })
+          attempt = 0  // give the fallback model its own retry budget
+          lastErrorMsg = err.message
+          continue
+        }
+        // All models exhausted
+        throw new Error("MODEL_UNAVAILABLE")
+      }
+
       if (err.message !== "NO_CHANGES_MADE" && err.message !== "DID_NOT_CALL_COMPLETE" && !useGeminiFallback && envGeminiKeys.length > 0) {
         logger.info("Groq failed, retrying with Gemini fallback")
         useGeminiFallback = true
@@ -1299,6 +1344,9 @@ Important Context:
           throw new Error("BOTH_MODELS_RATE_LIMITED")
         } else if (groqRateLimited || geminiRateLimited) {
           throw new Error("MODEL_RATE_LIMITED")
+        }
+        if (isUnavailable) {
+          throw new Error("MODEL_UNAVAILABLE")
         }
         throw err // Ultimately fail
       } else {
