@@ -991,8 +991,9 @@ function createTools(
       inputSchema: jsonSchema(setBlocksJsonSchema),
       execute: async (rawArgs) => {
         try {
-          const { blocks } = setBlocksSchema.parse(rawArgs)
-          const result = executeTool("setBlocks", { blocks }, session)
+          const parsed = setBlocksSchema.parse(rawArgs)
+          // Use raw (un-Zod-defaulted) blocks for field validation
+          const result = executeTool("setBlocks", { blocks: rawArgs.blocks ?? [] }, session)
           await send({ type: "tool_call", name: "setBlocks", args: rawArgs })
           await send({ type: "state_update", ...result })
           return result
@@ -1007,8 +1008,10 @@ function createTools(
       inputSchema: jsonSchema(addBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
-          const { type, data } = addBlockSchema.parse(rawArgs)
-          const result = executeTool("addBlock", { type, data, disabled: rawArgs.disabled }, session)
+          const parsed = addBlockSchema.parse(rawArgs)
+          // Use raw (un-Zod-defaulted) data for field validation,
+          // otherwise BlockDataSchema fills defaults for ALL block types
+          const result = executeTool("addBlock", { type: parsed.type, data: rawArgs.data ?? {}, disabled: rawArgs.disabled }, session)
           await send({
             type: "tool_call",
             name: "addBlock",
@@ -1027,8 +1030,9 @@ function createTools(
       inputSchema: jsonSchema(updateBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
-          const { blockId, data } = updateBlockSchema.parse(rawArgs)
-          const result = executeTool("updateBlock", { blockId, data, disabled: rawArgs.disabled }, session)
+          const parsed = updateBlockSchema.parse(rawArgs)
+          // Use raw (un-Zod-defaulted) data for field validation
+          const result = executeTool("updateBlock", { blockId: parsed.blockId, data: rawArgs.data ?? {}, disabled: rawArgs.disabled }, session)
           await send({
             type: "tool_call",
             name: "updateBlock",
