@@ -17,7 +17,7 @@ function CheckoutHandler() {
     const status = params.get("checkout")
 
     if (status === "success") {
-      toast.success("Welcome to Premium!")
+      toast.success("Welcome to Premium! Your 7-day trial has started.")
 
       // Poll for up to 30s until the webhook has updated the user's plan
       let attempts = 0
@@ -42,7 +42,7 @@ function CheckoutHandler() {
       }
       poll()
     } else if (status === "cancelled") {
-      toast.info("Upgrade cancelled. You can try again anytime.")
+      toast.info("Trial cancelled. You can try again anytime.")
       const url = new URL(window.location.href)
       url.searchParams.delete("checkout")
       window.history.replaceState({}, "", url.toString())

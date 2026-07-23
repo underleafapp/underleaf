@@ -89,7 +89,7 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
           ) : (
             <DropdownMenuItem onClick={() => setShowUpgrade(true)}>
               <Sparkles className="size-4" />
-              Upgrade to Premium
+              Start free trial
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
@@ -102,9 +102,9 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
       <Dialog open={showUpgrade} onOpenChange={setShowUpgrade}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Upgrade to Premium</DialogTitle>
+            <DialogTitle>Start your 7-day free trial</DialogTitle>
             <DialogDescription>
-              Choose a plan that works for you. Cancel anytime.
+              Try Premium free for 7 days. Cancel anytime.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3 py-4">
@@ -115,9 +115,9 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
               onClick={() => handleUpgrade("monthly")}
               disabled={loading !== null}
             >
-              <span className="font-medium">Monthly</span>
+              <span className="font-medium">Start free trial</span>
               <span className="text-muted-foreground">
-                {loading === "monthly" ? <Loader2 className="size-4 animate-spin" /> : "₹99/mo"}
+                {loading === "monthly" ? <Loader2 className="size-4 animate-spin" /> : "7 days free, then ₹99/mo"}
               </span>
             </Button>
           </div>
