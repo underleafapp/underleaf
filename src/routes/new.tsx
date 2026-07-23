@@ -1147,6 +1147,7 @@ function NewAssignment() {
   const handleOpenVersionHistory = useCallback(() => {
     setVersionHistoryOpen(true)
     loadVersions()
+    Analytics.versionHistoryOpened()
   }, [loadVersions])
 
   const handleOpenFile = useCallback(async () => {
@@ -1801,6 +1802,7 @@ function NewAssignment() {
                   onClick={() => {
                     restoreVersion(v)
                     setRestoredVersionId(v.id)
+                    Analytics.versionRestored(versions.length)
                     toast.success(`Restored version from ${new Date(v.timestamp).toLocaleString()}`)
                   }}
                   className={cn(
