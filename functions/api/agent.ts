@@ -244,20 +244,38 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 
   if (!body.geminiApiKey && !body.openAiApiKey) {
-    const rateLimitPerPeriod = userPlan === "premium" ? 60 : userPlan === "free" ? 20 : 8
     const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-    const { limited, retryAfter } = await isRateLimited(env.AGENT_SESSIONS, ip, rateLimitPerPeriod, 60, "ai")
-    if (limited) {
+
+    const perMinuteLimit = userPlan === "premium" ? 60 : userPlan === "free" ? 10 : 3
+    const { limited: minuteLimited, retryAfter } = await isRateLimited(env.AGENT_SESSIONS, ip, perMinuteLimit, 60, "ai")
+    if (minuteLimited) {
       return new Response(JSON.stringify({
         error: "Rate limit exceeded",
         retryAfter,
         plan: userPlan,
-        limit: rateLimitPerPeriod,
+        limit: perMinuteLimit,
       }), {
         status: 429,
         headers: {
           "Content-Type": "application/json",
           "Retry-After": String(retryAfter ?? 60),
+          ...corsHeaders,
+        },
+      })
+    }
+
+    const dailyLimit = userPlan === "premium" ? 100 : userPlan === "free" ? 60 : 20
+    const { limited: dailyLimited } = await isRateLimited(env.AGENT_SESSIONS, ip, dailyLimit, 86400, "ai-daily")
+    if (dailyLimited) {
+      return new Response(JSON.stringify({
+        error: "Rate limit exceeded",
+        retryAfter: null,
+        plan: userPlan,
+        limit: dailyLimit,
+      }), {
+        status: 429,
+        headers: {
+          "Content-Type": "application/json",
           ...corsHeaders,
         },
       })
