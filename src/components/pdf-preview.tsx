@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react"
 import {
   FileText, AlertCircle, Play, Download, ZoomIn, ZoomOut,
-  Loader2, Sparkles,
+  Loader2, Sparkles, RotateCcw,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -182,27 +182,43 @@ export function PdfPreview({
                   ))}
                 </div>
               )}
-              {onFixWithAi && !isCompiling && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={onFixWithAi}
-                  disabled={isAiFixing}
-                  className="mt-2 border-amber-500/30 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400 dark:hover:bg-amber-500/20"
-                >
-                  {isAiFixing ? (
-                    <>
-                      <Loader2 className="size-3.5 animate-spin" data-icon="inline-start" />
-                      Fixing with AI...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="size-3.5" data-icon="inline-start" />
-                      Fix with AI
-                    </>
-                  )}
-                </Button>
-              )}
+              <div className="mt-2 flex items-center gap-2">
+                {onCompile && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={onCompile}
+                    disabled={isCompiling}
+                  >
+                    {isCompiling ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <RotateCcw className="size-3.5" />
+                    )}
+                  </Button>
+                )}
+                {onFixWithAi && !isCompiling && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={onFixWithAi}
+                    disabled={isAiFixing}
+                    className="border-amber-500/30 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400 dark:hover:bg-amber-500/20"
+                  >
+                    {isAiFixing ? (
+                      <>
+                        <Loader2 className="size-3.5 animate-spin" data-icon="inline-start" />
+                        Fixing with AI...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="size-3.5" data-icon="inline-start" />
+                        Fix with AI
+                      </>
+                    )}
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
         ) : pdfUrl ? (
