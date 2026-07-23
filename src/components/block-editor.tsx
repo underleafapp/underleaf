@@ -413,6 +413,10 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
       <Field>
         <FieldLabel>Code</FieldLabel>
         <FieldContent>
+          <InlineAiActions
+            text={d.code}
+            onResult={(newCode) => onUpdate(block.id, { code: newCode })}
+          />
           <div className="w-full min-h-[120px] rounded-lg border border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30 overflow-hidden relative group">
             <button
               onClick={handleCopy}
@@ -475,15 +479,19 @@ const INLINE_AI_ACTIONS = [
 function InlineAiActions({ text, onResult }: { text: string; onResult: (newText: string) => void }) {
   const [loading, setLoading] = useState<string | null>(null)
   const [proposedChange, setProposedChange] = useState<{ original: string; proposed: string } | null>(null)
+  const [customPrompt, setCustomPrompt] = useState("")
+  const [showCustomInput, setShowCustomInput] = useState(false)
 
-  const handleAction = useCallback(async (action: string) => {
+  const handleAction = useCallback(async (action: string, prompt?: string) => {
     if (!text.trim()) return
     setLoading(action)
     try {
+      const body: Record<string, string> = { text, action }
+      if (action === "custom" && prompt) body.prompt = prompt
       const res = await fetch(getApiUrl("/api/inline-ai"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, action }),
+        body: JSON.stringify(body),
       })
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: "AI request failed" }))
@@ -516,6 +524,13 @@ function InlineAiActions({ text, onResult }: { text: string; onResult: (newText:
     setProposedChange(null)
   }, [])
 
+  const handleCustomSubmit = useCallback(() => {
+    if (!customPrompt.trim()) return
+    handleAction("custom", customPrompt.trim())
+    setCustomPrompt("")
+    setShowCustomInput(false)
+  }, [customPrompt, handleAction])
+
   if (!text.trim() && !proposedChange) return null
 
   return (
@@ -538,7 +553,50 @@ function InlineAiActions({ text, onResult }: { text: string; onResult: (newText:
             {action.label}
           </Button>
         ))}
+        <Button
+          variant="outline"
+          size="xs"
+          onClick={() => setShowCustomInput(!showCustomInput)}
+          disabled={loading !== null || proposedChange !== null}
+          className="text-xs"
+        >
+          <Sparkles className="size-3" data-icon="inline-start" />
+          Custom
+        </Button>
       </div>
+      {showCustomInput && (
+        <div className="flex items-center gap-2">
+          <input
+            value={customPrompt}
+            onChange={(e) => setCustomPrompt(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && customPrompt.trim()) {
+                handleAction("custom", customPrompt.trim())
+                setCustomPrompt("")
+                setShowCustomInput(false)
+              }
+            }}
+            placeholder="Describe what you want..."
+            className="flex-1 h-8 rounded-md border border-input bg-transparent px-2 text-xs font-mono outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            autoFocus
+          />
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={() => {
+              if (customPrompt.trim()) {
+                handleAction("custom", customPrompt.trim())
+                setCustomPrompt("")
+                setShowCustomInput(false)
+              }
+            }}
+            disabled={loading !== null || !customPrompt.trim()}
+          >
+            {loading === "custom" ? <Loader2 className="size-3 animate-spin" /> : <Sparkles className="size-3" />}
+            Go
+          </Button>
+        </div>
+      )}
       {proposedChange && (
         <InlineAiDiffReview
           original={proposedChange.original}
