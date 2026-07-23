@@ -184,6 +184,7 @@ function NewAssignment() {
   const [chatSearch, setChatSearch] = useState("")
   const [renamingSession, setRenamingSession] = useState<{ id: string; title: string } | null>(null)
   const [renameInput, setRenameInput] = useState("")
+  const [openDropdownId, setOpenDropdownId] = useState<string | null>(null)
   const skipAutoSelectRef = useRef(false)
 
   const agentSessionIdRef = useRef(agentSessionId)
@@ -1644,8 +1645,11 @@ function NewAssignment() {
   }, [draftId, effectiveUserId, agentSessionId, setAgentSessionId])
 
   const handleRenameSession = useCallback((session: { id: string; title?: string }) => {
-    setRenamingSession({ id: session.id, title: session.title || "Untitled Chat" })
-    setRenameInput(session.title || "Untitled Chat")
+    setOpenDropdownId(null)
+    setTimeout(() => {
+      setRenamingSession({ id: session.id, title: session.title || "Untitled Chat" })
+      setRenameInput(session.title || "Untitled Chat")
+    }, 50)
   }, [])
 
   const handleConfirmRename = useCallback(async () => {
@@ -1935,27 +1939,29 @@ function NewAssignment() {
                         )}
                       >
                         <span className="text-sm truncate flex-1 min-w-0">{s.title || "Untitled Chat"}</span>
-                        {s.updatedAt && (
-                          <span className="text-[11px] text-muted-foreground/70 shrink-0 group-hover:hidden">
-                            {formatConciseDistance(s.updatedAt)}
-                          </span>
-                        )}
-                        <DropdownMenu>
-                          <DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className="hidden group-hover:flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all shrink-0">
-                            <Ellipsis className="size-3.5" />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-36" onClick={(e) => e.stopPropagation()}>
-                            <DropdownMenuItem onSelect={() => { handleRenameSession(s) }}>
-                              <Pencil className="size-3.5 mr-2" />
-                              Rename
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem onSelect={() => { handleDeleteSession(s) }} className="text-destructive focus:text-destructive">
-                              <Trash2 className="size-3.5 mr-2" />
-                              Delete
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                        <div className="relative shrink-0">
+                          {s.updatedAt && (
+                            <span className={cn("text-[11px] text-muted-foreground/70 whitespace-nowrap transition-opacity", openDropdownId === s.id ? "opacity-0" : "group-hover:opacity-0")}>
+                              {formatConciseDistance(s.updatedAt)}
+                            </span>
+                          )}
+                          <DropdownMenu onOpenChange={(open) => { setOpenDropdownId(open ? s.id : null) }}>
+                            <DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className={cn("absolute top-1/2 -translate-y-1/2 right-0 flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all", openDropdownId === s.id ? "opacity-100" : "opacity-0 group-hover:opacity-100")}>
+                              <Ellipsis className="size-3.5" />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-36">
+                              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleRenameSession(s) }}>
+                                <Pencil className="size-3.5 mr-2" />
+                                Rename
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleDeleteSession(s) }} className="text-destructive focus:text-destructive">
+                                <Trash2 className="size-3.5 mr-2" />
+                                Delete
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
                       </div>
                     )
                   })
@@ -2791,7 +2797,7 @@ function NewAssignment() {
       </main>
       </Tabs>
 
-        <div className="hidden xl:flex flex-col shrink-0 w-[520px] mb-3">
+        <div className="hidden xl:flex flex-col shrink-0 w-[480px] mb-3">
           <div className="flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden">
           <PdfPreview
             pdfUrl={pdfUrl}
