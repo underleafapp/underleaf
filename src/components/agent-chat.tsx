@@ -1,8 +1,9 @@
 import { useState, useRef, useCallback, useEffect } from "react"
-import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, ChevronUp, Key, Minimize2, Play, RotateCcw, ListTodo } from "lucide-react"
+import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, Square, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, ChevronUp, Key, Minimize2, Play, RotateCcw, ListTodo } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
+import { ShimmeringText } from "@/components/shimmering-text"
 import type { Block } from "@/types/block"
 import { defaultPdfOptions, type PdfOptions } from "@/lib/api"
 import type { SessionListItem } from "@/types/session"
@@ -278,16 +279,61 @@ function getToolStepDescription(entry: ChatEntry): string {
   }
 }
 
+interface ParsedChecklistItem {
+  id: string
+  text: string
+  completed: boolean
+  inProgress?: boolean
+}
+
+function parseChecklistFromText(text: string): ParsedChecklistItem[] {
+  if (!text) return []
+  const items: ParsedChecklistItem[] = []
+  const lines = text.split("\n")
+  for (const line of lines) {
+    const match = line.match(/^\s*(?:-\s*)?\[([\sxX/])\]\s*(.+)$/)
+    if (match) {
+      const state = match[1].toLowerCase()
+      const itemText = match[2].trim().replace(/^\d+\.\s*/, "")
+      const lower = itemText.toLowerCase()
+      if (itemText && !lower.startsWith("task checklist") && !lower.startsWith("user request:") && !lower.startsWith("required actions")) {
+        items.push({
+          id: `item-${items.length}-${itemText.slice(0, 12)}`,
+          text: itemText,
+          completed: state === "x",
+          inProgress: state === "/",
+        })
+      }
+    }
+  }
+  return items
+}
+
 function TaskChecklistCard({
+  latestMessageContent,
   entries,
   isThinking,
+  hasPendingChanges,
 }: {
+  latestMessageContent?: string
   entries: ChatEntry[]
   isThinking: boolean
+  hasPendingChanges: boolean
 }) {
   const [isExpanded, setIsExpanded] = useState(true)
 
-  if (!isThinking) return null
+  const parsedItems = parseChecklistFromText(latestMessageContent || "")
+
+  const items: ParsedChecklistItem[] = parsedItems.length > 0
+    ? parsedItems
+    : entries.map((e) => ({
+        id: e.id,
+        text: getToolStepDescription(e),
+        completed: true,
+      }))
+
+  if (!isThinking && !hasPendingChanges) return null
+  if (items.length === 0 && !isThinking) return null
 
   return (
     <div className="mx-3 mb-2 rounded-xl border border-border/70 bg-card p-3 text-xs shadow-xs transition-all animate-in fade-in slide-in-from-bottom-1 duration-200">
@@ -307,34 +353,30 @@ function TaskChecklistCard({
       </div>
 
       {isExpanded && (
-        <div className="mt-2.5 flex flex-col gap-2 pt-2 border-t border-border/40 max-h-48 overflow-y-auto pr-1">
-          {entries.map((entry, idx) => {
-            const isLast = idx === entries.length - 1
-            const isStepActive = isThinking && isLast
-            const desc = getToolStepDescription(entry)
-
-            return (
-              <Marker key={entry.id} className="text-xs">
-                <MarkerIcon>
-                  {isStepActive ? (
-                    <Loader2 className="size-3.5 text-primary animate-spin" />
-                  ) : (
-                    <CheckSquare className="size-3.5 text-foreground" />
-                  )}
-                </MarkerIcon>
-                <MarkerContent className={cn("text-xs", !isStepActive ? "line-through text-muted-foreground" : "text-foreground/90 font-medium")}>
-                  {desc}
-                </MarkerContent>
-              </Marker>
-            )
-          })}
-          {entries.length === 0 && (
+        <div className="mt-2.5 flex flex-col gap-2 pt-2 border-t border-border/40 max-h-48 overflow-y-auto [scrollbar-gutter:stable] pr-1">
+          {items.map((item) => (
+            <Marker key={item.id} className="text-xs">
+              <MarkerIcon>
+                {item.completed ? (
+                  <CheckSquare className="size-3.5 shrink-0 text-foreground" />
+                ) : item.inProgress ? (
+                  <Loader2 className="size-3.5 shrink-0 text-primary animate-spin" />
+                ) : (
+                  <Square className="size-3.5 shrink-0 text-muted-foreground/40" />
+                )}
+              </MarkerIcon>
+              <MarkerContent className={cn("text-xs", item.completed ? "line-through text-muted-foreground" : "text-foreground/90 font-normal")}>
+                {item.text}
+              </MarkerContent>
+            </Marker>
+          ))}
+          {isThinking && parsedItems.length === 0 && (
             <Marker className="text-xs">
               <MarkerIcon>
-                <Loader2 className="size-3.5 text-primary animate-spin" />
+                <Loader2 className="size-3.5 shrink-0 text-primary animate-spin" />
               </MarkerIcon>
-              <MarkerContent className="text-xs italic text-muted-foreground">
-                Planning next step...
+              <MarkerContent className="text-xs text-muted-foreground font-normal">
+                <ShimmeringText text="Planning next step..." className="[--color:var(--muted-foreground)] [--shimmering-color:var(--foreground)]" />
               </MarkerContent>
             </Marker>
           )}
@@ -413,12 +455,12 @@ export function AgentChat({
     type: "kv" | "model" | "both_models"
     retryAfter: number | null
   }>({ open: false, type: "kv", retryAfter: null })
-  const { geminiApiKey } = useApiKeys()
-  const apiKeysRef = useRef({ geminiApiKey: null as string | null })
+  const { geminiApiKey, openAiApiKey } = useApiKeys()
+  const apiKeysRef = useRef({ geminiApiKey: null as string | null, openAiApiKey: null as string | null })
 
   useEffect(() => {
-    apiKeysRef.current = { geminiApiKey }
-  }, [geminiApiKey])
+    apiKeysRef.current = { geminiApiKey, openAiApiKey }
+  }, [geminiApiKey, openAiApiKey])
 
   useEffect(() => {
     latestBlocksRef.current = blocks
@@ -789,6 +831,7 @@ export function AgentChat({
             pdfOptions: latestPdfOptionsRef.current,
             blockDefaults,
             geminiApiKey: apiKeysRef.current.geminiApiKey || undefined,
+            openAiApiKey: apiKeysRef.current.openAiApiKey || undefined,
           }),
           signal: controller.signal,
         })
@@ -1026,6 +1069,7 @@ export function AgentChat({
                                       errMsg.includes("429")
 
                 if (isBothRateLimited || isRateLimited) {
+                  setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
                   setStatus("idle")
                   setRateLimitDialog({
                     open: true,
@@ -1082,9 +1126,11 @@ export function AgentChat({
               },
             ])
           } else if (err.message === "BOTH_MODELS_RATE_LIMITED") {
+            setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
             setRateLimitDialog({ open: true, type: "both_models", retryAfter: 30 })
             setStatus("idle")
           } else if (err.message === "MODEL_RATE_LIMITED" || err.message === "RATE_LIMIT_EXCEEDED" || err.message.includes("429") || err.message.includes("Rate limit")) {
+            setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
             setRateLimitDialog({ open: true, type: "model", retryAfter: 30 })
             setStatus("idle")
           } else if (err.message === "MODEL_UNAVAILABLE") {
@@ -1305,6 +1351,24 @@ export function AgentChat({
     return recent.filter((e) => e.type === "tool_call")
   })()
 
+  const latestAssistantMessageContent = (() => {
+    let lastUserIdx = -1
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (entries[i].type === "message" && entries[i].role === "user") {
+        lastUserIdx = i
+        break
+      }
+    }
+    if (lastUserIdx >= 0) {
+      for (let i = entries.length - 1; i > lastUserIdx; i--) {
+        if (entries[i].type === "message" && entries[i].role === "assistant") {
+          return entries[i].content || ""
+        }
+      }
+    }
+    return ""
+  })()
+
 
 
   const chatContent = (
@@ -1458,11 +1522,13 @@ export function AgentChat({
         </div>
       ) : (
         <div className="flex flex-col shrink-0">
-          {status === "thinking" && (
+          {(status === "thinking" || pendingChanges.length > 0) && (
             <div className="pt-2 border-t">
               <TaskChecklistCard
+                latestMessageContent={latestAssistantMessageContent}
                 entries={currentTurnToolEntries}
                 isThinking={status === "thinking"}
+                hasPendingChanges={pendingChanges.length > 0}
               />
             </div>
           )}
