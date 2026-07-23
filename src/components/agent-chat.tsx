@@ -343,7 +343,7 @@ function TaskChecklistCard({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 font-medium text-foreground select-none">
           <ListTodo className="size-3.5 text-primary" />
-          <span>Task Checklist</span>
+          <span>- [ ] {items.filter(i => i.completed).length} of {items.length} todos completed</span>
         </div>
         <Button
           variant="ghost"
