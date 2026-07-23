@@ -1188,7 +1188,7 @@ export function AgentChat({
             }
             return updated
           })
-          loadHistory(effectiveUserId)
+          loadHistory()
         }
       }
 

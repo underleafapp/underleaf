@@ -524,13 +524,6 @@ function InlineAiActions({ text, onResult }: { text: string; onResult: (newText:
     setProposedChange(null)
   }, [])
 
-  const handleCustomSubmit = useCallback(() => {
-    if (!customPrompt.trim()) return
-    handleAction("custom", customPrompt.trim())
-    setCustomPrompt("")
-    setShowCustomInput(false)
-  }, [customPrompt, handleAction])
-
   if (!text.trim() && !proposedChange) return null
 
   return (
