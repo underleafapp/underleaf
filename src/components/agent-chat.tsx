@@ -4,6 +4,9 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
 import { ShimmeringText } from "@/components/shimmering-text"
+import { TextFlip } from "@/components/text-flip"
+import { motion } from "motion/react"
+import { Marquee, MarqueeContent, MarqueeFade, MarqueeItem } from "@/components/kibo-ui/marquee"
 import type { Block } from "@/types/block"
 import { defaultPdfOptions, type PdfOptions } from "@/lib/api"
 import type { SessionListItem } from "@/types/session"
@@ -1437,12 +1440,84 @@ export function AgentChat({
               className="p-4"
             >
               {entries.length === 0 && (
-                <div className="flex flex-col items-center justify-center text-center text-muted-foreground text-sm py-8 px-3">
-                  <Sparkles className="size-8 mb-2 opacity-50" />
-                  <p>Paste your document prompt below</p>
-                  <p className="text-xs mt-1">
-                    I&apos;ll help you fill out the PDF
+                <div className="flex flex-col items-center justify-center text-center py-8 px-6 min-h-[260px]">
+                  <Sparkles className="size-8 mb-3 opacity-50" />
+                  <p className="text-sm font-medium text-foreground mb-3">
+                    What can I help you with?
                   </p>
+                  <div className="text-xs text-muted-foreground h-5">
+                    <TextFlip
+                      as={motion.span}
+                      interval={3}
+                      transition={{ duration: 0.25, ease: "easeInOut" }}
+                    >
+                      <span>Be specific about what you need</span>
+                      <span>Include examples for accuracy</span>
+                      <span>Describe the tone and format</span>
+                      <span>Break complex requests into steps</span>
+                      <span>Mention your audience or purpose</span>
+                    </TextFlip>
+                  </div>
+                  <Marquee className="mt-5">
+                    <MarqueeFade side="left" />
+                    <MarqueeContent speed={40}>
+                      <MarqueeItem>
+                        <button
+                          onClick={() => sendMessage("Create a cover page with title 'My Document'")}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                        >
+                          <FileText className="size-3" />
+                          Create a cover page
+                        </button>
+                      </MarqueeItem>
+                      <MarqueeItem>
+                        <button
+                          onClick={() => sendMessage("Add a code block with Python")}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                        >
+                          <SquarePen className="size-3" />
+                          Add a code block
+                        </button>
+                      </MarqueeItem>
+                      <MarqueeItem>
+                        <button
+                          onClick={() => sendMessage("Insert a table with 3 columns and 4 rows")}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                        >
+                          <Layout className="size-3" />
+                          Insert a table
+                        </button>
+                      </MarqueeItem>
+                      <MarqueeItem>
+                        <button
+                          onClick={() => sendMessage("Write a report about climate change with sections")}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                        >
+                          <FileText className="size-3" />
+                          Write a full document
+                        </button>
+                      </MarqueeItem>
+                      <MarqueeItem>
+                        <button
+                          onClick={() => sendMessage("Add a math equation")}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                        >
+                          <FileText className="size-3" />
+                          Add math
+                        </button>
+                      </MarqueeItem>
+                      <MarqueeItem>
+                        <button
+                          onClick={() => sendMessage("Add a callout with a warning")}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                        >
+                          <FileText className="size-3" />
+                          Add a callout
+                        </button>
+                      </MarqueeItem>
+                    </MarqueeContent>
+                    <MarqueeFade side="right" />
+                  </Marquee>
                 </div>
               )}
 
