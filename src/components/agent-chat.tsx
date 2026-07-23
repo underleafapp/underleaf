@@ -329,7 +329,7 @@ function TaskChecklistCard({
         completed: true,
       }))
 
-  if (items.length === 0 && !isThinking) return null
+  if (!isThinking || items.length === 0) return null
 
 
 
@@ -1346,9 +1346,18 @@ export function AgentChat({
   })()
 
   const latestAssistantMessageContent = (() => {
+    let lastUserIdx = -1
     for (let i = entries.length - 1; i >= 0; i--) {
-      if (entries[i].type === "message" && entries[i].role === "assistant") {
-        return entries[i].content || ""
+      if (entries[i].type === "message" && entries[i].role === "user") {
+        lastUserIdx = i
+        break
+      }
+    }
+    if (lastUserIdx >= 0) {
+      for (let i = entries.length - 1; i > lastUserIdx; i--) {
+        if (entries[i].type === "message" && entries[i].role === "assistant") {
+          return entries[i].content || ""
+        }
       }
     }
     return ""
@@ -1504,12 +1513,16 @@ export function AgentChat({
           />
         </div>
       ) : (
-        <div className="flex flex-col border-t shrink-0 pt-2">
-          <TaskChecklistCard
-            latestMessageContent={latestAssistantMessageContent}
-            entries={currentTurnToolEntries}
-            isThinking={status === "thinking"}
-          />
+        <div className="flex flex-col shrink-0">
+          {status === "thinking" && (
+            <div className="pt-2 border-t">
+              <TaskChecklistCard
+                latestMessageContent={latestAssistantMessageContent}
+                entries={currentTurnToolEntries}
+                isThinking={status === "thinking"}
+              />
+            </div>
+          )}
           <ChatInput
             onSend={sendMessage}
             onAbort={status !== "idle" ? handleAbort : undefined}
