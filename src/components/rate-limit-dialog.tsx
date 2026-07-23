@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
+import { createCheckoutSession } from "@/lib/payments"
 
 interface RateLimitDialogProps {
   open: boolean
@@ -50,10 +51,10 @@ function getMessages(plan: string, type: string, hasApiKeys: boolean) {
   if (plan === "free") {
     return {
       title: "Rate Limit Reached",
-      description: "You've hit the request limit. Subscribe to increase your limit, or bring your own API key to bypass limits entirely.",
+      description: "You've hit the request limit. Start a free trial for higher limits, or bring your own API key to bypass limits entirely.",
       retryLabel: "Retry",
       showCtas: true,
-      ctaLabel: "Subscribe",
+      ctaLabel: "Start free trial",
       ctaIcon: Sparkles,
       secondaryCtaLabel: "Use your own key",
       secondaryCtaIcon: Key,
@@ -113,9 +114,13 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, ha
       return
     }
     setSubscribing(true)
-    await new Promise((r) => setTimeout(r, 600))
-    toast.info("Subscriptions are coming soon!")
-    setSubscribing(false)
+    try {
+      const url = await createCheckoutSession("monthly")
+      window.location.href = url
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to start checkout")
+      setSubscribing(false)
+    }
   }
 
   const handleConfigureKeys = () => {

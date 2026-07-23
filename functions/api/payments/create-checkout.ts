@@ -71,7 +71,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       return_url: `${frontendUrl}/new?checkout=success`,
       cancel_url: `${frontendUrl}/new?checkout=cancelled`,
       subscription_data: {
-        trial_period_days: 0,
+        trial_period_days: 7,
       },
       metadata: { user_id: user.id },
     }),

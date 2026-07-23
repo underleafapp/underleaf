@@ -2755,7 +2755,7 @@ function NewAssignment() {
       <Dialog open={showUpgradeDialog !== null} onOpenChange={(open: boolean) => { if (!open) setShowUpgradeDialog(null); else if (showUpgradeDialog) Analytics.upgradeDialogViewed(showUpgradeDialog) }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Upgrade to Premium</DialogTitle>
+            <DialogTitle>Start your 7-day free trial</DialogTitle>
             <DialogDescription>
               {showUpgradeDialog === "blocks"
                 ? "You've reached the block limit for your current plan. Upgrade to Premium for unlimited blocks."
@@ -2792,7 +2792,7 @@ function NewAssignment() {
               }}
             >
               <Sparkles className="size-4" />
-              Upgrade to Premium — ₹99/month
+              Start 7-day free trial
             </Button>
           </div>
           {!user && (

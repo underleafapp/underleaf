@@ -27,15 +27,15 @@ describe("RateLimitDialog", () => {
     expect(screen.queryByRole("button", { name: /log in/i })).not.toBeInTheDocument()
   })
 
-  it("shows Subscribe for free users", () => {
+  it("shows Start free trial for free users", () => {
     render(<RateLimitDialog {...defaultProps} plan="free" />)
-    expect(screen.getByRole("button", { name: /subscribe/i })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /start free trial/i })).toBeInTheDocument()
   })
 
   it("shows no CTAs for premium users", () => {
     render(<RateLimitDialog {...defaultProps} plan="premium" />)
     expect(screen.queryByRole("button", { name: /log in/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /subscribe/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /start free trial/i })).not.toBeInTheDocument()
   })
 
   it("shows retry button for anonymous users", () => {
