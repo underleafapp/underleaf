@@ -12,6 +12,7 @@ interface SessionListItem {
   id: string
   title: string
   updatedAt: number
+  draftId?: string
 }
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
@@ -58,9 +59,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       const data = results[i] as Record<string, unknown> | null
       if (data) {
         sessions.push({
-          id: (data.id as string) || keys[i].name.replace(`${userId}::`, ""),
+          id: (data.id as string) || "",
           title: (data.title as string) || "Untitled Session",
           updatedAt: (data.updatedAt as number) || 0,
+          draftId: data.draftId as string | undefined,
         })
       }
     }

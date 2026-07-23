@@ -29,6 +29,7 @@ interface SessionMessagePart {
 
 interface Session {
   id: string
+  draftId?: string
   messages: Array<{
     role: "user" | "assistant" | "tool"
     content: string | SessionMessagePart[]
@@ -39,6 +40,10 @@ interface Session {
   blockDefaults?: Record<string, Record<string, unknown>>
   status: "active" | "waiting" | "complete"
   updatedAt: number
+}
+
+function buildSessionKey(userId: string, draftId: string | undefined, sessionId: string): string {
+  return draftId ? `${userId}::${draftId}::${sessionId}` : `${userId}::${sessionId}`
 }
 
 const TEMPLATES: Record<string, {
@@ -258,6 +263,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         : []
     const body = (await request.json()) as {
       sessionId?: string
+      draftId?: string
       message: string
       blocks?: unknown[]
       title?: string
@@ -316,7 +322,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     let session: Session
     if (body.sessionId) {
-      const stored = await env.AGENT_SESSIONS.get(userId + "::" + body.sessionId, "json")
+      let stored: unknown = null
+      const draftKey = body.draftId ? buildSessionKey(userId, body.draftId, body.sessionId) : null
+      if (draftKey) {
+        stored = await env.AGENT_SESSIONS.get(draftKey, "json")
+      }
+      if (!stored) {
+        stored = await env.AGENT_SESSIONS.get(userId + "::" + body.sessionId, "json")
+      }
       if (!stored) {
         return new Response(JSON.stringify({ error: "Session not found" }), {
           status: 404,
@@ -324,6 +337,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         })
       }
       session = stored as Session
+      // Tag session with draftId if accessed through a draft context,
+      // so it appears in per-draft session listings going forward.
+      if (body.draftId && !session.draftId) {
+        session.draftId = body.draftId
+      }
       logger.info("[SESSION RESTORED]", {
         sessionId: body.sessionId,
         existingBlocks: (session.blocks ?? []).length,
@@ -344,6 +362,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       const title = extractCleanTitle(body.message, body.title)
       session = {
         id: crypto.randomUUID(),
+        draftId: body.draftId,
         messages: [],
         blocks: body.blocks ?? [],
         title,
@@ -366,6 +385,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       })
     }
 
+    const sessionKey = buildSessionKey(userId, session.draftId, session.id)
+
     if (body.sessionId) {
       const lastMsg = session.messages[session.messages.length - 2]
       if (lastMsg?.role === "assistant") {
@@ -382,7 +403,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (typeof body.message === "string" && body.message.startsWith("SYSTEM: COMPILATION RESULT:")) {
       session.status = "waiting"
       session.updatedAt = Date.now()
-      await saveSession(env.AGENT_SESSIONS, userId + "::" + session.id, session, logger)
+      await saveSession(env.AGENT_SESSIONS, sessionKey, session, logger)
       return new Response(JSON.stringify({ status: "ok" }), {
         headers: { "Content-Type": "application/json", ...corsHeaders },
       })
@@ -1851,6 +1872,7 @@ async function runAgentLoop(
     messageCount: session.messages.length,
     userPlan,
   })
+  const sessionKey = buildSessionKey(userId, session.draftId, session.id)
   const initialBlocks = JSON.stringify(session.blocks)
   const initialTitle = session.title
   const initialPdfOptions = JSON.stringify(session.pdfOptions)
@@ -2067,7 +2089,7 @@ async function runAgentLoop(
           // Periodic save after each successful step to avoid losing progress
           if (loopStep % 3 === 0) {
             session.updatedAt = Date.now()
-            await saveSession(env.AGENT_SESSIONS, userId + "::" + session.id, session, logger).catch(() => {})
+            await saveSession(env.AGENT_SESSIONS, sessionKey, session, logger).catch(() => {})
           }
         }
       } finally {
@@ -2097,7 +2119,7 @@ async function runAgentLoop(
       }
 
       session.updatedAt = Date.now()
-      await saveSession(env.AGENT_SESSIONS, userId + "::" + session.id, session, logger)
+      await saveSession(env.AGENT_SESSIONS, sessionKey, session, logger)
       await pruneSessions(env.AGENT_SESSIONS, userId, userPlan)
 
       if (!writer.locked) {
@@ -2149,7 +2171,7 @@ async function runAgentLoop(
         if (err.message === "NO_CHANGES_MADE" || err.message === "DID_NOT_CALL_COMPLETE" || err.message.startsWith("SYSTEM ERROR:")) {
           session.status = "waiting"
           session.updatedAt = Date.now()
-          await saveSession(env.AGENT_SESSIONS, userId + "::" + session.id, session, logger)
+          await saveSession(env.AGENT_SESSIONS, sessionKey, session, logger)
           await pruneSessions(env.AGENT_SESSIONS, userId, userPlan)
           if (!writer.locked) {
             await writer.close().catch(() => {});
