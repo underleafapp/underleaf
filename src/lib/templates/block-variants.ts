@@ -258,16 +258,20 @@ export function renderEducation(
   if (!school) return ""
 
   const lines: string[] = []
+  const left: string[] = [`#text(weight: "bold", size: 11pt)[${escapeTypst(school)}]`]
+  if (degree) left.push(`#text(size: 10pt, fill: luma(120))[${escapeTypst(degree)}${field ? ", " + escapeTypst(field) : ""}]`)
+
   lines.push(`#grid(
   columns: (1fr, auto),
   align(left)[
-    #text(weight: "bold", size: 11pt)[${escapeTypst(school)}]
+    #stack(dir: ttb, spacing: 1pt)[
+      ${left.join("\n      ")}
+    ]
   ],
   align(right)[
     #text(size: 9pt, fill: luma(100))[${escapeTypst(startDate || "")}${endDate ? " -- " + escapeTypst(endDate) : ""}]
   ],
 )`)
-  if (degree) lines.push(`#text(size: 10pt)[${escapeTypst(degree)}${field ? ", " + escapeTypst(field) : ""}]`)
   if (gpa) lines.push(`#text(size: 9pt)[GPA: ${escapeTypst(gpa)}]`)
   if (honors) lines.push(`#text(size: 9pt)[${escapeTypst(honors)}]`)
   if (relevantCoursework) lines.push(`#text(size: 9pt, fill: luma(120))[Relevant Coursework: ${escapeTypst(relevantCoursework)}]`)
