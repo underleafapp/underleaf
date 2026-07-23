@@ -1069,7 +1069,7 @@ function executeTool(
         throw new Error("patchBlockContent failed: targetText '" + targetText + "' was not found in block '" + blockId + "'. Current content of field '" + (existingField || "content") + "' is: \"" + previewVal + "\"")
       }
 
-      data[targetField] = (data[targetField] as string).replace(targetText, replacementText)
+      data[targetField] = (data[targetField] as string).replaceAll(targetText, replacementText)
       session.blocks[index] = { ...block, data }
       return { blocks: session.blocks }
     }
