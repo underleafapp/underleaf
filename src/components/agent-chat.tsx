@@ -1448,7 +1448,7 @@ export function AgentChat({
           <MessageScrollerViewport>
             <MessageScrollerContent
               aria-busy={status === "thinking" || undefined}
-              className="p-4"
+              className={cn("px-4 pb-4", entries.length > 0 && "pt-12")}
             >
               {entries.length === 0 && (
                 <div className="flex flex-col items-center justify-center text-center py-8 px-6 min-h-[260px] mt-24">
