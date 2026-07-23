@@ -133,7 +133,7 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
     return (
       <iframe
         src={`${pdfUrl}#toolbar=0`}
-        className="w-full h-full border-none"
+        className="w-full h-full border-none rounded-2xl"
         title="PDF Preview"
       />
     )
@@ -164,7 +164,7 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
                 ? Array.from(new Array(Math.min(numPages, 3)), (_, i) => (
                     <div
                       key={i}
-                      className="w-full rounded-lg bg-muted/50"
+                      className="w-full rounded-2xl bg-muted/50"
                       style={{ height: i === 0 ? 240 : 160 }}
                     />
                   ))
@@ -180,7 +180,7 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
           className="flex flex-col items-center gap-4 py-4"
         >
           {docLoaded && Array.from(new Array(numPages || 0), (_, index) => (
-            <div key={`page_${index + 1}`} className="shadow-md bg-white rounded-lg overflow-hidden">
+            <div key={`page_${index + 1}`} className="shadow-md bg-white rounded-2xl overflow-hidden">
               <Page
                 pageNumber={index + 1}
                 width={containerWidth ? (containerWidth - 32) * committedScale : undefined}
