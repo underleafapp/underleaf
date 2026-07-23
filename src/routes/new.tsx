@@ -19,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Download, Plus, Book, LogIn, Check, Trash2, Sparkles, LayoutTemplate } from "lucide-react"
+import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Download, Plus, Book, LogIn, Check, Trash2, Sparkles, LayoutTemplate, MessageSquare } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -144,13 +144,67 @@ function MobileAuthButton({ showUpgrade }: { showUpgrade?: boolean }) {
   )
 }
 
+function formatConciseDistance(dateInput: Date | string | number): string {
+  const date = new Date(dateInput)
+  const now = new Date()
+  const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000)
+
+  if (isNaN(diffInSeconds) || diffInSeconds < 45) return "now"
+  
+  const diffInMinutes = Math.floor(diffInSeconds / 60)
+  if (diffInMinutes < 60) return `${diffInMinutes}m`
+  
+  const diffInHours = Math.floor(diffInMinutes / 60)
+  if (diffInHours < 24) return `${diffInHours}h`
+  
+  const diffInDays = Math.floor(diffInHours / 24)
+  if (diffInDays < 7) return `${diffInDays}d`
+
+  const diffInWeeks = Math.floor(diffInDays / 7)
+  if (diffInWeeks < 4) return `${diffInWeeks}w`
+
+  const diffInMonths = Math.floor(diffInDays / 30)
+  if (diffInMonths < 12) return `${diffInMonths}mo`
+
+  const diffInYears = Math.floor(diffInDays / 365)
+  return `${diffInYears}y`
+}
+
 function NewAssignment() {
   const { draft: requestedDraftId, upgrade } = Route.useSearch()
   const showUpgrade = upgrade === "1"
   const navigate = useNavigate()
-  const { user } = useAuth()
+  const { user, effectiveUserId } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
   const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
+
+  const [leftSidebarTab, setLeftSidebarTab] = useState<"blocks" | "history">("blocks")
+  const [chatSessions, setChatSessions] = useState<{ id: string; title: string; updatedAt?: string | number }[]>([])
+  const [isLoadingChatSessions, setIsLoadingChatSessions] = useState(false)
+  const [chatSearch, setChatSearch] = useState("")
+
+  const loadChatSessions = useCallback(async () => {
+    setIsLoadingChatSessions(true)
+    try {
+      const res = await fetch(getApiUrl("/api/sessions"), {
+        headers: { "x-user-id": effectiveUserId },
+      })
+      if (res.ok) {
+        const sessions = await res.json()
+        setChatSessions(sessions)
+        if (sessions.length > 0 && (!agentSessionId || !sessions.some((s: any) => s.id === agentSessionId))) {
+          setAgentSessionId(sessions[0].id)
+        }
+      }
+    } catch {}
+    setIsLoadingChatSessions(false)
+  }, [effectiveUserId, agentSessionId, setAgentSessionId])
+
+  useEffect(() => {
+    if (leftSidebarTab === "history") {
+      loadChatSessions()
+    }
+  }, [leftSidebarTab, loadChatSessions])
 
   const { blockDefaults, saveBlockDefault, clearBlockDefault } = useUserDefaults()
 
@@ -1533,7 +1587,7 @@ function NewAssignment() {
   }
 
   return (
-    <div className={cn("flex flex-col h-dvh overflow-hidden overscroll-none", isTauriEnv() && "pt-0")}>
+    <div className={cn("flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card", isTauriEnv() && "pt-0")}>
       <input
         ref={underleafInputRef}
         type="file"
@@ -1575,6 +1629,8 @@ function NewAssignment() {
       />
       {!isTauriEnv() && (
         <EditorMenubar
+          title={title}
+          onTitleChange={setTitle}
           recentDrafts={recentDrafts}
           canUndo={canUndo}
           canRedo={canRedo}
@@ -1613,6 +1669,8 @@ function NewAssignment() {
           onEnforceMandatoryChange={(show) => { Analytics.pdfOptionChanged("enforceMandatory", show); setPdfOptions((p) => ({ ...p, enforceMandatory: show })) }}
           onMarginChange={(margin) => { Analytics.pdfOptionChanged("margin", margin); setPdfOptions((p) => ({ ...p, margin: margin as any })) }}
           onPaperSizeChange={(paperSize) => { Analytics.pdfOptionChanged("paperSize", paperSize); setPdfOptions((p) => ({ ...p, paperSize: paperSize as any })) }}
+          pinchToResize={pdfOptions.pinchToResize ?? false}
+          onPinchToResizeChange={(show) => { Analytics.pdfOptionChanged("pinchToResize", show); setPdfOptions((p) => ({ ...p, pinchToResize: show })) }}
           onAddBlock={addBlock}
         quickActions={[
           { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
@@ -1637,13 +1695,13 @@ function NewAssignment() {
         />
       )}
       <div className="flex flex-1 min-h-0 relative">
-        <div className="hidden md:flex flex-col shrink-0 w-80">
-          <div className={cn("flex flex-col flex-1 min-h-0 bg-background/70 backdrop-blur-xl overflow-x-clip relative transition-opacity duration-200", isDraggingFile && "opacity-50")}>
+        <div className="hidden md:flex flex-col shrink-0 w-80 mb-3">
+          <div className={cn("flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden relative transition-opacity duration-200", isDraggingFile && "opacity-50")}>
             <AnimatePresence>
               {showBlocksOverlay && (
                 <motion.div
                   key="blocks-updating-overlay"
-                  className="absolute inset-0 z-20 bg-background"
+                  className="absolute inset-0 z-20 bg-transparent rounded-2xl overflow-hidden pointer-events-none"
                   initial={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.3, ease: "easeOut" }}
@@ -1660,144 +1718,171 @@ function NewAssignment() {
                 </motion.div>
               )}
             </AnimatePresence>
-            <div className="p-4 border-b border-border/50 space-y-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <DropdownMenu>
-                <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
-                  <ChevronDown className="size-4 text-muted-foreground" />
-                </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-56">
-                    {recentDrafts.map((d) => (
-                      <div key={d.id} className="group flex items-center">
-                        <DropdownMenuItem onClick={() => switchDraft(d.id)} className="flex-1 min-w-0">
-                          <span className="truncate">{d.title}</span>
-                        </DropdownMenuItem>
-                        <button
-                          className="flex items-center justify-center size-6 rounded-sm opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all shrink-0 mr-1"
-                          onClick={(e) => { e.stopPropagation(); deleteDraft(d.id) }}
-                          title="Delete draft"
-                        >
-                          <Trash2 className="size-3" />
-                        </button>
-                      </div>
-                    ))}
-                    {recentDrafts.length > 0 && <DropdownMenuSeparator />}
-                  <DropdownMenuItem onClick={() => handleNewDraft()}>
-                    <Plus className="size-4" />
-                    New draft
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={openTemplatePicker}>
-                    <LayoutTemplate className="size-4" />
-                    New from template
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            <Input
-              value={title}
-              onChange={(e) => setTitle(e.target.value.slice(0, 100))}
-              placeholder="Document title"
-              className="text-lg font-semibold border-none bg-input/30 dark:bg-background/70 h-auto p-0 shadow-none min-w-0 flex-1 hover:underline decoration-muted-foreground/30 underline-offset-4"
-            />
-            {!selectionMode && (
-              <DropdownMenu>
-                <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
-                  <Ellipsis className="size-4 text-muted-foreground" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuItem onClick={() => { setSelectionMode(true); setCheckedBlocks(new Set()) }}>
-                    Select blocks
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={handleSaveAsTemplate}>
-                    <Book className="size-4" />
-                    Save as Template
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </div>
-            {selectionMode && (
-              <div className="flex items-center gap-1">
-                <Button variant="default" size="icon-xs" onClick={() => { setSelectionMode(false); setCheckedBlocks(new Set()) }} title="Done">
-                  <Check className="size-3.5" />
-                </Button>
-                <Button variant="outline" size="xs" onClick={() => {
-                  if (checkedBlocks.size === blocks.length) {
-                    setCheckedBlocks(new Set())
-                  } else {
-                    setCheckedBlocks(new Set(blocks.map((b) => b.id)))
-                  }
-                }}>
-                  {checkedBlocks.size === blocks.length ? "Deselect All" : "Select All"}
-                </Button>
-                {checkedBlocks.size >= 1 && (
-                  <>
-                    <Button variant="destructive" size="icon-xs" onClick={deleteCheckedBlocks} title="Delete">
-                      <Trash2 className="size-3.5" />
-                    </Button>
-                    <Button variant="ghost" size="icon-xs" onClick={() => setCheckedBlocks(new Set())} title="Clear">
-                      <X className="size-3.5" />
-                    </Button>
-                  </>
-                )}
-              </div>
-            )}
+
+
+          {/* Left Sidebar Tabs */}
+          <div className="px-3 pt-2 pb-1">
+            <Tabs value={leftSidebarTab} onValueChange={(v) => setLeftSidebarTab(v as "blocks" | "history")}>
+              <TabsList variant="line" className="w-full grid grid-cols-2 h-7">
+                <TabsTrigger value="blocks" className="text-xs px-2">
+                  Blocks
+                </TabsTrigger>
+                <TabsTrigger value="history" className="text-xs px-2">
+                  Chats
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
           </div>
 
-          <div className="px-3 pt-1 pb-0.5">
-            <div className="relative">
-              <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
-              <Input
-                value={blockSearch}
-                onChange={(e) => setBlockSearch(e.target.value)}
-                placeholder="Search blocks..."
-                className="h-7 pl-7 text-xs rounded-md bg-input/30"
-              />
-              {blockSearch && (
-                <button
-                  onClick={() => setBlockSearch("")}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded text-muted-foreground hover:text-foreground"
-                >
-                  <X className="size-3" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
-            {blocks.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
-                <Book className="size-10 opacity-40" />
-                <p className="text-sm">No blocks yet</p>
-                <p className="text-xs max-w-48">Add a cover page, section, or any block to get started — or start from a template</p>
-                <div className="grid grid-cols-3 gap-2 mt-1">
-                  {(["cover", "section", "code", "image", "contact", "experience"] as const).map((type) => {
-                    const Icon = icons[type]
-                    return (
-                      <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
-                        <Icon className="size-3.5" />
-                        {type === "cover" ? "Cover" : type.charAt(0).toUpperCase() + type.slice(1)}
-                      </Button>
-                    )
-                  })}
+          {leftSidebarTab === "blocks" ? (
+            <>
+              <div className="px-3 pt-2 pb-0.5">
+                <div className="relative">
+                  <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+                  <Input
+                    value={blockSearch}
+                    onChange={(e) => setBlockSearch(e.target.value)}
+                    placeholder="Search blocks..."
+                    className="h-7 pl-7 text-xs rounded-md bg-input/30 dark:bg-neutral-800/80 dark:border-neutral-700/60"
+                  />
+                  {blockSearch && (
+                    <button
+                      onClick={() => setBlockSearch("")}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  )}
                 </div>
               </div>
-            ) : (
-              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
-                <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
-                  {renderBlockList(blockSearch ? blocks.filter((b) => matchesSearch(b, blockSearch)) : blocks)}
-                </SortableContext>
-                <DragOverlay>
-                  {activeId ? (
-                    <DragOverlayContent blockId={activeId} blocks={blocks} />
-                  ) : null}
-                </DragOverlay>
-              </DndContext>
-            )}
-          </div>
+
+              <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
+                {blocks.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
+                    <Book className="size-10 opacity-40" />
+                    <p className="text-sm">No blocks yet</p>
+                    <p className="text-xs max-w-48">Add a cover page, section, or any block to get started — or start from a template</p>
+                    <div className="grid grid-cols-3 gap-2 mt-1">
+                      {(["cover", "section", "code", "image", "contact", "experience"] as const).map((type) => {
+                        const Icon = icons[type]
+                        return (
+                          <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
+                            <Icon className="size-3.5" />
+                            {type === "cover" ? "Cover" : type.charAt(0).toUpperCase() + type.slice(1)}
+                          </Button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
+                    <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
+                      {renderBlockList(blockSearch ? blocks.filter((b) => matchesSearch(b, blockSearch)) : blocks)}
+                    </SortableContext>
+                    <DragOverlay>
+                      {activeId ? (
+                        <DragOverlayContent blockId={activeId} blocks={blocks} />
+                      ) : null}
+                    </DragOverlay>
+                  </DndContext>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="px-3 pt-2 pb-0.5">
+                <div className="relative">
+                  <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+                  <Input
+                    value={chatSearch}
+                    onChange={(e) => setChatSearch(e.target.value)}
+                    placeholder="Search chats..."
+                    className="h-7 pl-7 text-xs rounded-md bg-input/30 dark:bg-neutral-800/80 dark:border-neutral-700/60"
+                  />
+                  {chatSearch && (
+                    <button
+                      onClick={() => setChatSearch("")}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+                {isLoadingChatSessions ? (
+                  <p className="text-xs text-muted-foreground text-center py-8">Loading history...</p>
+                ) : chatSessions.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-2 px-4 py-8">
+                    <MessageSquare className="size-8 opacity-40" />
+                    <p className="text-sm font-medium">No chat history</p>
+                    <p className="text-xs max-w-48">Start a new AI chat conversation to get help with your document</p>
+                  </div>
+                ) : (
+                  (chatSearch ? chatSessions.filter(s => (s.title || "").toLowerCase().includes(chatSearch.toLowerCase())) : chatSessions).map((s) => {
+                    const isSelected = agentSessionId === s.id
+                    return (
+                      <div
+                        key={s.id}
+                        onClick={() => {
+                          setAgentSessionId(s.id)
+                          setCenterTab("agent")
+                        }}
+                        className={cn(
+                          "group flex items-center justify-between px-3 py-2 rounded-lg transition-colors cursor-pointer text-left select-none gap-2",
+                          isSelected
+                            ? "bg-neutral-200/80 dark:bg-neutral-800 text-foreground font-medium"
+                            : "text-muted-foreground hover:text-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
+                        )}
+                      >
+                        <span className="text-sm truncate flex-1 min-w-0">{s.title || "Untitled Chat"}</span>
+                        {s.updatedAt && (
+                          <span className="text-[11px] text-muted-foreground/70 shrink-0 group-hover:hidden">
+                            {formatConciseDistance(s.updatedAt)}
+                          </span>
+                        )}
+                        <button
+                          className="hidden group-hover:flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all shrink-0"
+                          onClick={async (e) => {
+                            e.stopPropagation()
+                            try {
+                              await fetch(getApiUrl(`/api/sessions/${s.id}`), {
+                                method: "DELETE",
+                                headers: { "x-user-id": effectiveUserId },
+                              })
+                            } catch {}
+                            setChatSessions((prev) => prev.filter((item) => item.id !== s.id))
+                            if (agentSessionId === s.id) setAgentSessionId(null)
+                          }}
+                          title="Delete chat"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            </>
+          )}
 
           <div className="p-3 pb-4 border-t shrink-0">
-            <BlockPickerPopover onAddBlock={addBlock} />
+            {leftSidebarTab === "blocks" ? (
+              <BlockPickerPopover onAddBlock={addBlock} />
+            ) : (
+              <Button
+                className="w-full h-9 rounded-full px-4 text-xs font-medium gap-1.5 transition-all duration-200 bg-primary text-primary-foreground hover:bg-primary/90 border-none shadow-xs shrink-0 cursor-pointer active:scale-[0.98]"
+                onClick={() => {
+                  setAgentSessionId(null)
+                  setCenterTab("agent")
+                  loadChatSessions()
+                }}
+              >
+                <Plus className="size-4" />
+                New Chat
+              </Button>
+            )}
           </div>
           </div>
 
@@ -2195,7 +2280,37 @@ function NewAssignment() {
         </SheetContent>
       </Sheet>
 
-      <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative dark:bg-card bg-muted rounded-2xl mb-3">
+      <Tabs value={centerTab} onValueChange={(v) => { 
+        setCenterTab(v as "editor" | "agent"); 
+        if (v === "agent") setHasUnviewedAgentMessage(false);
+        if (v === "editor") setHasUnviewedEditorSelection(false);
+      }} className="flex-1 flex flex-col min-w-0 min-h-0 gap-1.5">
+        {pdfOptions.showAgentTab && (
+          <div className="hidden md:flex items-center justify-center shrink-0 py-1">
+            <TabsList className="h-11 rounded-full p-0 bg-neutral-200/90 dark:bg-neutral-800/90 border border-border/60 shadow-xs inline-flex items-center overflow-hidden">
+              <TabsTrigger
+                value="editor"
+                className="h-full rounded-full px-6 text-sm font-normal transition-all duration-200 text-muted-foreground hover:text-foreground border-none relative cursor-pointer select-none data-[selected]:bg-background data-[selected]:text-foreground data-[selected]:shadow-sm data-[active]:bg-background data-[active]:text-foreground data-[active]:shadow-sm data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm dark:data-[selected]:bg-neutral-700 dark:data-[selected]:text-white dark:data-[selected]:shadow-md dark:data-[active]:bg-neutral-700 dark:data-[active]:text-white dark:data-[state=active]:bg-neutral-700 dark:data-[state=active]:text-white"
+              >
+                Editor
+                {hasUnviewedEditorSelection && centerTab !== "editor" && (
+                  <span className="absolute top-2.5 right-3 size-1.5 rounded-full bg-yellow-400 ring-1 ring-background" />
+                )}
+              </TabsTrigger>
+              <TabsTrigger
+                value="agent"
+                className="h-full rounded-full px-6 text-sm font-normal transition-all duration-200 text-muted-foreground hover:text-foreground border-none relative cursor-pointer select-none data-[selected]:bg-background data-[selected]:text-foreground data-[selected]:shadow-sm data-[active]:bg-background data-[active]:text-foreground data-[active]:shadow-sm data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm dark:data-[selected]:bg-neutral-700 dark:data-[selected]:text-white dark:data-[selected]:shadow-md dark:data-[active]:bg-neutral-700 dark:data-[active]:text-white dark:data-[state=active]:bg-neutral-700 dark:data-[state=active]:text-white"
+              >
+                AI Agent
+                {hasUnviewedAgentMessage && agentStatus !== "thinking" && centerTab !== "agent" && (
+                  <span className="absolute top-2.5 right-3 size-1.5 rounded-full bg-yellow-400 ring-1 ring-background" />
+                )}
+              </TabsTrigger>
+            </TabsList>
+          </div>
+        )}
+
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-2xl mb-3">
 
         {/* Mobile toolbar */}
         <div className="flex md:hidden items-center gap-2 px-3 py-2 border-b shrink-0">
@@ -2430,29 +2545,8 @@ function NewAssignment() {
           </div>
         </div>
 
-        <Tabs value={centerTab} onValueChange={(v) => { 
-          setCenterTab(v as "editor" | "agent"); 
-          if (v === "agent") setHasUnviewedAgentMessage(false);
-          if (v === "editor") setHasUnviewedEditorSelection(false);
-        }} className="flex flex-col flex-1 min-h-0 gap-0">
-          <div className={cn("hidden md:flex items-center gap-2 px-4 border-b border-border/50 shrink-0 min-h-[36px]", !pdfOptions.showAgentTab && "md:hidden")}>
-            <TabsList variant="line" className="h-7">
-              <TabsTrigger value="editor" className="text-xs px-2 relative">
-                Editor
-                {hasUnviewedEditorSelection && centerTab !== "editor" && (
-                  <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
-                )}
-              </TabsTrigger>
-              {pdfOptions.showAgentTab && (
-                <TabsTrigger value="agent" className="text-xs px-2 relative">
-                  AI Agent
-                  {hasUnviewedAgentMessage && agentStatus !== "thinking" && centerTab !== "agent" && (
-                    <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
-                  )}
-                </TabsTrigger>
-              )}
-            </TabsList>
-            <div className="xl:hidden ml-auto -mr-2">
+          <div className="hidden md:flex xl:hidden items-center justify-end px-4 py-1.5 border-b border-border/50 shrink-0">
+            <div className="-mr-2">
               <Sheet open={previewOpen} onOpenChange={(open) => { setPreviewOpen(open); if (open) { Analytics.previewOpened(); setHasUnviewedCompile(false) } else { Analytics.previewClosed() } }}>
                 <SheetTrigger render={<Button variant="ghost" size="sm" className="relative text-xs gap-1.5" data-cuelume-press />}>
                   <FileText className="size-3.5" />
@@ -2553,12 +2647,11 @@ function NewAssignment() {
               />
             </TabsContent>
           )}
-        </Tabs>
-
       </main>
+      </Tabs>
 
-        <div className="hidden xl:flex flex-col shrink-0 w-[520px]">
-        <div className="flex flex-col flex-1 min-h-0 bg-background/70 backdrop-blur-xl overflow-x-clip">
+        <div className="hidden xl:flex flex-col shrink-0 w-[520px] mb-3">
+        <div className="flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden">
           <PdfPreview
             pdfUrl={pdfUrl}
             isCompiling={compile.isPending || agentStatus === "thinking"}
@@ -2573,6 +2666,7 @@ function NewAssignment() {
             title={title}
             diagnostics={compileDiagnostics}
             elapsedMs={compileElapsedMs}
+            pinchToResize={pdfOptions.pinchToResize ?? false}
           />
         </div>
       </div>

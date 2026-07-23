@@ -39,7 +39,7 @@ function BlockPickerPopover({ onAddBlock }: BlockPickerPopoverProps) {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
-          <Button variant="default" size="sm" className="w-full gap-1.5 h-9">
+          <Button className="w-full h-9 rounded-full px-4 text-xs font-medium gap-1.5 transition-all duration-200 bg-primary text-primary-foreground hover:bg-primary/90 border-none shadow-xs shrink-0 cursor-pointer active:scale-[0.98]">
             <Plus className="size-4" />
             Add Block
           </Button>
