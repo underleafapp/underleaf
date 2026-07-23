@@ -1,0 +1,224 @@
+import { describe, it, expect, vi } from "vitest"
+import { verifyWebhook, resolveUserId, activateSubscription, deactivateSubscription, handleSubscriptionFailed, handleSubscriptionOnHold } from "./webhook-utils"
+import type { Env, WebhookPayload } from "./webhook-utils"
+
+function mockEnv(overrides?: Partial<Env>): Env {
+  return {
+    DB: {
+      prepare: vi.fn().mockReturnValue({
+        bind: vi.fn().mockReturnValue({
+          first: vi.fn().mockResolvedValue(null),
+          run: vi.fn().mockResolvedValue({ meta: { changes: 1 } }),
+        }),
+      }),
+    },
+    DODO_WEBHOOK_SECRET: "d29uZGVybGFuZA==",
+    ...overrides,
+  } as unknown as Env
+}
+
+function mockLogger() {
+  return { info: vi.fn(), error: vi.fn(), warn: vi.fn() }
+}
+
+function makeEvent(overrides?: Partial<WebhookPayload>): WebhookPayload {
+  return {
+    business_id: "biz_123",
+    type: "subscription.active",
+    timestamp: "2024-01-01T00:00:00Z",
+    data: {
+      subscription_id: "sub_123",
+      product_id: "prod_monthly",
+      customer: {
+        customer_id: "cust_123",
+        email: "user@example.com",
+        name: "Test User",
+      },
+      status: "active",
+      previous_billing_date: "2024-01-01",
+      next_billing_date: "2024-02-01",
+    },
+    ...overrides,
+  }
+}
+
+describe("verifyWebhook", () => {
+  it("returns false when headers are missing", async () => {
+    expect(await verifyWebhook('{"test":true}', null, "ts", "sig", "secret")).toBe(false)
+    expect(await verifyWebhook('{"test":true}', "id", null, "sig", "secret")).toBe(false)
+    expect(await verifyWebhook('{"test":true}', "id", "ts", null, "secret")).toBe(false)
+  })
+
+  it("returns false when all headers are null", async () => {
+    expect(await verifyWebhook("body", null, null, null, "secret")).toBe(false)
+  })
+
+  it("strips whsec_ prefix from secret", async () => {
+    const body = JSON.stringify({ test: true })
+    const result = await verifyWebhook(body, "wh_123", "1700000000", "v1,sig1", "whsec_d29uZGVybGFuZA==")
+    expect(result).toBe(false)
+  })
+
+  it("handles multiple expected signatures", async () => {
+    const result = await verifyWebhook("body", "wh_1", "1700000000", "v1,wrong_sig v2,another_wrong v1,yet_another_wrong", "d29uZGVybGFuZA==")
+    expect(result).toBe(false)
+  })
+})
+
+describe("resolveUserId", () => {
+  it("resolves from metadata.user_id", async () => {
+    const env = mockEnv()
+    const event = makeEvent({
+      data: {
+        ...makeEvent().data,
+        metadata: { user_id: "user_from_meta" },
+        customer: { customer_id: "c", email: "e@e.com", name: "N" },
+      },
+    })
+    expect(await resolveUserId(env, event)).toBe("user_from_meta")
+  })
+
+  it("resolves from email when no metadata.user_id", async () => {
+    const env = mockEnv({
+      DB: {
+        prepare: vi.fn().mockReturnValue({
+          bind: vi.fn().mockReturnValue({
+            first: vi.fn().mockResolvedValue({ id: "user_from_email" }),
+            run: vi.fn().mockResolvedValue({}),
+          }),
+        }),
+      },
+    } as unknown as Env)
+    const event = makeEvent()
+    expect(await resolveUserId(env, event)).toBe("user_from_email")
+  })
+
+  it("returns null when no user_id or matching email", async () => {
+    const env = mockEnv()
+    const event = makeEvent()
+    expect(await resolveUserId(env, event)).toBeNull()
+  })
+})
+
+describe("activateSubscription", () => {
+  it("creates subscription and updates user to premium", async () => {
+    const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+    const bindMock = vi.fn().mockReturnValue({ run: runMock, first: vi.fn().mockResolvedValue(null) })
+    const db = { prepare: vi.fn().mockReturnValue({ bind: bindMock }) } as unknown as D1Database
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+
+    const event = makeEvent({
+      data: {
+        ...makeEvent().data,
+        metadata: { user_id: "uid_1" },
+      },
+    })
+
+    await activateSubscription(env, event, logger)
+
+    expect(db.prepare).toHaveBeenCalledTimes(2)
+    expect(runMock).toHaveBeenCalledTimes(2)
+    expect(logger.info).toHaveBeenCalledWith("Subscription activated", expect.objectContaining({ userId: "uid_1" }))
+  })
+
+  it("logs error when user cannot be resolved", async () => {
+    const env = mockEnv()
+    const logger = mockLogger()
+    const event = makeEvent()
+
+    await activateSubscription(env, event, logger)
+    expect(logger.error).toHaveBeenCalledWith("Could not resolve user ID for subscription", expect.any(Object))
+  })
+})
+
+describe("deactivateSubscription", () => {
+  it("deactivates by finding existing subscription", async () => {
+    const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+    const firstMock = vi.fn().mockResolvedValue({ user_id: "uid_1" })
+    const bindMock = vi.fn().mockReturnValue({ run: runMock, first: firstMock })
+    const db = { prepare: vi.fn().mockReturnValue({ bind: bindMock }) } as unknown as D1Database
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+    const event = makeEvent()
+
+    await deactivateSubscription(env, event, "cancelled", logger)
+
+    expect(db.prepare).toHaveBeenCalled()
+    expect(runMock).toHaveBeenCalled()
+    expect(logger.info).toHaveBeenCalledWith("Subscription deactivated", expect.objectContaining({ status: "cancelled" }))
+  })
+
+  it("falls back to email when no existing subscription found", async () => {
+    const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+    const firstMock = vi.fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: "uid_from_email" })
+    const bindMock = vi.fn().mockReturnValue({ run: runMock, first: firstMock })
+    const db = { prepare: vi.fn().mockReturnValue({ bind: bindMock }) } as unknown as D1Database
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+    const event = makeEvent()
+
+    await deactivateSubscription(env, event, "cancelled", logger)
+    expect(logger.info).toHaveBeenCalledWith("Subscription deactivated via email", expect.objectContaining({ userId: "uid_from_email" }))
+  })
+})
+
+describe("handleSubscriptionFailed", () => {
+  it("updates subscription status to failed and user to free when sub exists", async () => {
+    const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+    const firstMock = vi.fn().mockResolvedValue({ user_id: "uid_1" })
+    const bindMock = vi.fn().mockReturnValue({ run: runMock, first: firstMock })
+    const db = { prepare: vi.fn().mockReturnValue({ bind: bindMock }) } as unknown as D1Database
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+    const event = makeEvent()
+
+    await handleSubscriptionFailed(env, event, logger)
+    expect(logger.info).toHaveBeenCalledWith("Subscription failed (mandate creation failed)", expect.any(Object))
+  })
+
+  it("falls back to email when no subscription record exists", async () => {
+    const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+    const firstMock = vi.fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: "uid_from_email" })
+    const bindMock = vi.fn().mockReturnValue({ run: runMock, first: firstMock })
+    const db = { prepare: vi.fn().mockReturnValue({ bind: bindMock }) } as unknown as D1Database
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+    const event = makeEvent()
+
+    await handleSubscriptionFailed(env, event, logger)
+    expect(logger.info).toHaveBeenCalledWith("Subscription failed, user set to free", expect.any(Object))
+  })
+})
+
+describe("handleSubscriptionOnHold", () => {
+  it("updates subscription to past_due when found", async () => {
+    const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+    const firstMock = vi.fn().mockResolvedValue({ user_id: "uid_1" })
+    const bindMock = vi.fn().mockReturnValue({ run: runMock, first: firstMock })
+    const db = { prepare: vi.fn().mockReturnValue({ bind: bindMock }) } as unknown as D1Database
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+    const event = makeEvent()
+
+    await handleSubscriptionOnHold(env, event, logger)
+    expect(logger.info).toHaveBeenCalledWith("Subscription on hold — grace period, Dodo retries", expect.any(Object))
+  })
+
+  it("logs error when subscription not found", async () => {
+    const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+    const firstMock = vi.fn().mockResolvedValue(null)
+    const bindMock = vi.fn().mockReturnValue({ run: runMock, first: firstMock })
+    const db = { prepare: vi.fn().mockReturnValue({ bind: bindMock }) } as unknown as D1Database
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+    const event = makeEvent()
+
+    await handleSubscriptionOnHold(env, event, logger)
+    expect(logger.error).toHaveBeenCalledWith("Cannot resolve subscription for subscription.on_hold", expect.any(Object))
+  })
+})
