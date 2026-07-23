@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react"
 import { genDraftId } from "@/lib/utils"
+import { Analytics } from "@/lib/analytics"
 import { toast } from "sonner"
 import type { Block } from "@/types/block"
 import type { TemplateDefinition } from "@/types/template"
@@ -247,6 +248,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     setPdfOptions(snapshot.pdfOptions)
     setTemplate(snapshot.template)
     updateUndoButtons()
+    Analytics.undo()
   }, [updateUndoButtons, setPdfOptions])
 
   const redo = useCallback(() => {
@@ -266,6 +268,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     setPdfOptions(snapshot.pdfOptions)
     setTemplate(snapshot.template)
     updateUndoButtons()
+    Analytics.redo()
   }, [updateUndoButtons, setPdfOptions])
 
   const loadVersions = useCallback(async () => {
@@ -342,6 +345,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     setAgentSessionId(null)
     
     await storage.save(newDraftId, newTitle, mergedOptions, defaultBlocks, newSelectedId, tid, undefined, maxDrafts)
+    Analytics.draftCreated(tid)
 
     if (!isTauriEnv()) {
       const metas = await storage.list()
@@ -352,6 +356,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   const deleteDraft = useCallback(async (id: string) => {
     const storage = getStorage()
     await storage.delete(id)
+    Analytics.draftDeleted()
 
     if (id === currentRef.current.draftId) {
       undoStack.current = []

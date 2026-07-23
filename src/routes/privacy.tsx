@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { ArrowLeft, Shield, Database, Globe, Lock, FileCode, Bot, Server } from "lucide-react"
+import { ArrowLeft, Shield, Database, Globe, Lock, FileCode, Bot, Server, BarChart3 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 
@@ -109,8 +109,41 @@ function PrivacyPage() {
             <p className="text-sm text-muted-foreground leading-relaxed mt-3">
               Core Web Vitals (page load performance metrics such as Largest Contentful Paint and Cumulative Layout Shift) are collected anonymously to monitor application performance. This data is aggregated and cannot be linked to individual users.
             </p>
+          </section>
+
+          <Separator />
+
+          <section>
+            <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
+              <BarChart3 className="size-4 text-primary" />
+              Product Analytics
+            </h2>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Underleaf uses <strong className="text-foreground font-medium">PostHog</strong> (posthog.com), a product analytics platform, to understand how the application is used and to guide product improvements. The following data is collected:
+            </p>
+            <div className="space-y-2 text-sm text-muted-foreground mt-3">
+              <div className="flex items-start gap-2">
+                <span className="text-muted-foreground/40 mt-1 shrink-0">{"\u2022"}</span>
+                <span>Page views and feature usage (which block types are used, compilation events, exports, AI agent interactions)</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <span className="text-muted-foreground/40 mt-1 shrink-0">{"\u2022"}</span>
+                <span>Session recordings of UI interactions (text content and inputs are masked — document text is never recorded)</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <span className="text-muted-foreground/40 mt-1 shrink-0">{"\u2022"}</span>
+                <span>Anonymous user ID (a random UUID stored in your browser — no personal identifiers)</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <span className="text-muted-foreground/40 mt-1 shrink-0">{"\u2022"}</span>
+                <span>Browser version, device type, and approximate location (country-level only, from IP)</span>
+              </div>
+            </div>
             <p className="text-sm text-muted-foreground leading-relaxed mt-3">
-              The application does not include advertising trackers, social media pixels, session recording, or behavioral analytics. No data is sold or shared for marketing purposes.
+              This data is used solely to improve the product. It is never sold or shared for marketing purposes. You can opt out at any time by calling <code className="text-xs bg-muted px-1 py-0.5 rounded">posthog.opt_out_capturing()</code> in the browser console.
+            </p>
+            <p className="text-sm text-muted-foreground leading-relaxed mt-3">
+              The application does not include advertising trackers or social media pixels. No data is sold or shared for marketing purposes.
             </p>
           </section>
 

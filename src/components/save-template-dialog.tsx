@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { toast } from "sonner"
 import { saveCustomTemplate } from "@/lib/template-storage"
+import { Analytics } from "@/lib/analytics"
 import type { Block, StyleDefaults } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 import type { InitialBlock } from "@/types/template"
@@ -109,6 +110,7 @@ export function SaveTemplateDialog({ open, onOpenChange, blocks, pdfOptions, doc
         styleDefaults: Object.keys(styleDefaults).length > 0 ? styleDefaults : undefined,
       })
 
+      Analytics.templateSaved(name.trim())
       toast.success(`Template "${name.trim()}" saved`)
       onOpenChange(false)
       setName("")
