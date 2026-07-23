@@ -11,7 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as NewRouteImport } from './routes/new'
-import { Route as DocumentsRouteImport } from './routes/documents'
+import { Route as HomeRouteImport } from './routes/home'
 import { Route as Compare07RouteImport } from './routes/compare-07'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as HelpIndexRouteImport } from './routes/help/index'
@@ -27,9 +27,9 @@ const NewRoute = NewRouteImport.update({
   path: '/new',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DocumentsRoute = DocumentsRouteImport.update({
-  id: '/documents',
-  path: '/documents',
+const HomeRoute = HomeRouteImport.update({
+  id: '/home',
+  path: '/home',
   getParentRoute: () => rootRouteImport,
 } as any)
 const Compare07Route = Compare07RouteImport.update({
@@ -56,7 +56,7 @@ const HelpTopicRoute = HelpTopicRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/compare-07': typeof Compare07Route
-  '/documents': typeof DocumentsRoute
+  '/home': typeof HomeRoute
   '/new': typeof NewRoute
   '/privacy': typeof PrivacyRoute
   '/help/$topic': typeof HelpTopicRoute
@@ -65,7 +65,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/compare-07': typeof Compare07Route
-  '/documents': typeof DocumentsRoute
+  '/home': typeof HomeRoute
   '/new': typeof NewRoute
   '/privacy': typeof PrivacyRoute
   '/help/$topic': typeof HelpTopicRoute
@@ -75,7 +75,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/compare-07': typeof Compare07Route
-  '/documents': typeof DocumentsRoute
+  '/home': typeof HomeRoute
   '/new': typeof NewRoute
   '/privacy': typeof PrivacyRoute
   '/help/$topic': typeof HelpTopicRoute
@@ -86,7 +86,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/compare-07'
-    | '/documents'
+    | '/home'
     | '/new'
     | '/privacy'
     | '/help/$topic'
@@ -95,7 +95,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/compare-07'
-    | '/documents'
+    | '/home'
     | '/new'
     | '/privacy'
     | '/help/$topic'
@@ -104,7 +104,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/compare-07'
-    | '/documents'
+    | '/home'
     | '/new'
     | '/privacy'
     | '/help/$topic'
@@ -114,7 +114,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   Compare07Route: typeof Compare07Route
-  DocumentsRoute: typeof DocumentsRoute
+  HomeRoute: typeof HomeRoute
   NewRoute: typeof NewRoute
   PrivacyRoute: typeof PrivacyRoute
   HelpTopicRoute: typeof HelpTopicRoute
@@ -137,11 +137,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NewRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/documents': {
-      id: '/documents'
-      path: '/documents'
-      fullPath: '/documents'
-      preLoaderRoute: typeof DocumentsRouteImport
+    '/home': {
+      id: '/home'
+      path: '/home'
+      fullPath: '/home'
+      preLoaderRoute: typeof HomeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/compare-07': {
@@ -178,7 +178,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   Compare07Route: Compare07Route,
-  DocumentsRoute: DocumentsRoute,
+  HomeRoute: HomeRoute,
   NewRoute: NewRoute,
   PrivacyRoute: PrivacyRoute,
   HelpTopicRoute: HelpTopicRoute,

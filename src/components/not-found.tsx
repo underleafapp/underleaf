@@ -1,0 +1,31 @@
+import { Link } from "@tanstack/react-router"
+import { ArrowLeft } from "lucide-react"
+import { Button } from "@/components/ui/button"
+
+export function NotFoundPage() {
+  return (
+    <div className="flex flex-col items-center justify-center min-h-[70vh] p-6">
+      <div className="flex flex-col items-center gap-6 max-w-md text-center">
+        <div className="flex flex-col items-center gap-1">
+          <span className="font-pixel text-[8rem] leading-none tracking-tighter text-foreground/10 select-none">
+            404
+          </span>
+          <span className="text-xs font-pixel uppercase tracking-widest text-muted-foreground">
+            Page not found
+          </span>
+        </div>
+
+        <p className="text-sm text-muted-foreground leading-relaxed whitespace-nowrap">
+          The page you're looking for doesn't exist or has been moved.
+        </p>
+
+        <Link to="/">
+          <Button variant="outline" size="sm">
+            <ArrowLeft data-icon="inline-start" />
+            Go home
+          </Button>
+        </Link>
+      </div>
+    </div>
+  )
+}

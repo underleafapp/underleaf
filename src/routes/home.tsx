@@ -2,32 +2,24 @@ import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router"
 import { useState, useEffect, useCallback, useRef } from "react"
 import {
   Plus,
-  FileText,
-  Search,
   Upload,
   Trash2,
-  Book,
-  Code2,
-  FilePenLine,
-  LayoutTemplate,
-  Sun,
-  Moon,
-  Monitor,
-  LogIn,
   ChevronDown,
+  Ellipsis,
+  Pencil,
+  Copy,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
-import { Skeleton } from "@/components/ui/skeleton"
-import { useAuth } from "@/lib/auth"
+import { Card } from "@/components/ui/card"
+import { AppSidebar } from "@/components/app-sidebar"
 import {
   loadDraftMetas,
   deleteDraft,
+  renameDraft,
+  duplicateDraft,
   type DraftMeta,
 } from "@/lib/draft-storage"
-import { cn } from "@/lib/utils"
 import { genDraftId } from "@/lib/utils"
 import { getStorage, importFromUnderleafFile } from "@/lib/storage-adapter"
 import { createDefaultBlocks, getTemplate, getBuiltInTemplates } from "@/lib/template-registry"
@@ -55,11 +47,10 @@ import { extractDocx } from "@/lib/docx-extract"
 import { validatePdfFile, validateDocxFile, isImageFile } from "@/lib/validation"
 import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { Analytics } from "@/lib/analytics"
-import { useTheme } from "@/lib/theme-provider"
 import type { Block } from "@/types/block"
 import type { TemplateDefinition } from "@/types/template"
 
-export const Route = createFileRoute("/documents")({
+export const Route = createFileRoute("/home")({
   beforeLoad: () => {
     if (isTauri()) {
       throw redirect({ to: "/new", search: { draft: undefined } })
@@ -88,22 +79,13 @@ function formatTimeAgo(dateInput: Date | string | number): string {
   return `${Math.floor(diffDay / 365)}y ago`
 }
 
-const CATEGORY_ICONS: Record<string, typeof Book> = {
-  blank: FilePenLine,
-  academic: Book,
-  report: FileText,
-  technical: Code2,
-}
-
 function DocumentsPage() {
   const navigate = useNavigate()
-  const { user, signOut } = useAuth()
-  const { theme, setTheme } = useTheme()
   const [drafts, setDrafts] = useState<DraftMeta[]>([])
-  const [loading, setLoading] = useState(true)
-  const [sidebarSearch, setSidebarSearch] = useState("")
   const [dragOver, setDragOver] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
+  const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null)
+  const [renameTitle, setRenameTitle] = useState("")
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dragCounterRef = useRef(0)
 
@@ -113,14 +95,18 @@ function DocumentsPage() {
       setDrafts(metas)
     } catch {
       toast.error("Failed to load drafts")
-    } finally {
-      setLoading(false)
     }
   }, [])
 
   useEffect(() => {
     loadDrafts()
   }, [loadDrafts])
+
+  useEffect(() => {
+    if (renameTarget) {
+      setRenameTitle(renameTarget.title)
+    }
+  }, [renameTarget])
 
   const handleNewDraft = useCallback(
     async (template?: string | TemplateDefinition) => {
@@ -163,6 +149,26 @@ function DocumentsPage() {
         toast.error("Failed to delete document")
       }
       setDeleteTarget(null)
+    },
+    [],
+  )
+
+  const handleRenameDraft = useCallback(
+    async (id: string, newTitle: string) => {
+      if (!newTitle.trim()) {
+        toast.error("Title cannot be empty")
+        return
+      }
+      try {
+        await renameDraft(id, newTitle.trim())
+        setDrafts((prev) =>
+          prev.map((d) => (d.id === id ? { ...d, title: newTitle.trim() } : d))
+        )
+        toast.success("Document renamed")
+      } catch {
+        toast.error("Failed to rename document")
+      }
+      setRenameTarget(null)
     },
     [],
   )
@@ -400,130 +406,7 @@ function DocumentsPage() {
       />
 
       <div className="flex flex-1 min-h-0 relative">
-        <aside className="hidden md:flex flex-col shrink-0 w-80 bg-muted dark:bg-card">
-          <div className="flex items-center gap-2 px-4 h-12 shrink-0 border-b border-border/40">
-            <img src="/underleaf-icon.png" alt="Underleaf" className="h-5" />
-            <span className="text-sm font-medium tracking-tight">Underleaf</span>
-          </div>
-
-          <div className="px-3 pt-3 pb-2 shrink-0">
-            <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
-              <Input
-                value={sidebarSearch}
-                onChange={(e) => setSidebarSearch(e.target.value)}
-                placeholder="Search drafts..."
-                className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
-              />
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto space-y-0.5 px-2 pt-1">
-            {loading ? (
-              <div className="space-y-2 px-3 pt-2">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="flex items-center gap-3 px-3 py-2.5">
-                    <Skeleton className="size-8 rounded-lg shrink-0" />
-                    <div className="flex-1 space-y-1.5 min-w-0">
-                      <Skeleton className="h-3 w-3/4" />
-                      <Skeleton className="h-2.5 w-1/2" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              (sidebarSearch
-                ? drafts.filter((d) =>
-                    d.title.toLowerCase().includes(sidebarSearch.toLowerCase())
-                  )
-                : drafts
-              ).map((draft) => (
-                <div
-                  key={draft.id}
-                  onClick={() => handleOpenDraft(draft.id)}
-                  className="group flex items-center gap-3 px-5 py-3 rounded-lg transition-colors cursor-pointer text-left hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
-                >
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">{draft.title}</p>
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground/70">
-                      <span>{draft.blockCount} block{draft.blockCount !== 1 ? "s" : ""}</span>
-                      <span>&middot;</span>
-                      <span>{formatTimeAgo(draft.updatedAt)}</span>
-                    </div>
-                  </div>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      setDeleteTarget(draft.id)
-                    }}
-                    className="size-6 rounded-md flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all shrink-0"
-                    title="Delete draft"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-
-          <div className="shrink-0 border-t border-border/40 p-3">
-            {user ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger className="w-full flex items-center gap-3 px-1 py-1.5 rounded-lg hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 cursor-pointer transition-colors group text-left">
-                  <Avatar className="size-8 shrink-0">
-                    {user.avatar_url ? (
-                      <AvatarImage src={user.avatar_url} alt={user.name ?? user.email} />
-                    ) : (
-                      <AvatarFallback className="text-xs">
-                        {(user.name ?? user.email).charAt(0).toUpperCase()}
-                      </AvatarFallback>
-                    )}
-                  </Avatar>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">{user.name ?? "User"}</p>
-                    <p className="text-xs text-muted-foreground/70 truncate">{user.email}</p>
-                  </div>
-                  <ChevronDown className="size-4 text-muted-foreground/40 shrink-0" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" side="right" className="w-48">
-                  <div className="px-2 py-1.5 text-xs text-muted-foreground font-medium">Theme</div>
-                  {([
-                    { value: "light", label: "Light", icon: Sun },
-                    { value: "dark", label: "Dark", icon: Moon },
-                    { value: "system", label: "System", icon: Monitor },
-                  ] as const).map(({ value, label, icon: Icon }) => (
-                    <DropdownMenuItem key={value} onClick={() => setTheme(value)} className="gap-2">
-                      <Icon className={cn("size-4", theme === value && "text-primary")} />
-                      <span className={cn(theme === value && "font-medium")}>{label}</span>
-                      {theme === value && <span className="ml-auto text-primary">✓</span>}
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onClick={async () => {
-                      await signOut()
-                      window.location.reload()
-                    }}
-                    className="gap-2 text-destructive focus:text-destructive"
-                  >
-                    <LogIn className="size-4 rotate-180" />
-                    Sign out
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1.5 text-xs w-full"
-                onClick={() => (window.location.href = "/api/auth/google")}
-              >
-                <LogIn className="size-3.5" />
-                Sign in
-              </Button>
-            )}
-          </div>
-        </aside>
+        <AppSidebar />
 
         <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-2xl mb-3 mr-3 mt-3">
           <div className="flex items-center justify-between px-6 py-3 shrink-0 border-b border-border/50">
@@ -537,15 +420,9 @@ function DocumentsPage() {
             </div>
             <div className="flex items-center gap-2">
               <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="gap-1 text-xs rounded-full h-8.5"
-                  >
-                    Import
-                    <ChevronDown className="size-3" />
-                  </Button>
+                <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors focus:outline-none data-open:bg-accent data-open:text-accent-foreground">
+                  Import
+                  <ChevronDown className="size-3" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-44">
                   <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".underleaf"; input.click() } }}>
@@ -582,10 +459,10 @@ function DocumentsPage() {
                       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
                       .slice(0, 3)
                       .map((draft) => (
-                        <button
+                        <div
                           key={draft.id}
                           onClick={() => handleOpenDraft(draft.id)}
-                          className="flex w-full items-center gap-3 px-4 py-2.5 rounded-lg text-left transition-colors hover:bg-neutral-200/40 dark:hover:bg-neutral-800/40"
+                          className="group flex w-full items-center gap-3 px-4 py-2.5 rounded-lg cursor-pointer text-left transition-colors hover:bg-neutral-200/40 dark:hover:bg-neutral-800/40"
                         >
                           <div className="flex-1 min-w-0">
                             <div className="text-sm font-medium truncate">{draft.title}</div>
@@ -595,7 +472,55 @@ function DocumentsPage() {
                               <span>{formatTimeAgo(draft.updatedAt)}</span>
                             </div>
                           </div>
-                        </button>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger
+                              onClick={(e) => e.stopPropagation()}
+                              className="size-6 rounded-md flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-all shrink-0 focus:outline-none data-open:opacity-100"
+                            >
+                              <Ellipsis className="size-3.5" />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" side="bottom" className="w-40">
+                              <DropdownMenuItem
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setRenameTarget({ id: draft.id, title: draft.title })
+                                }}
+                                className="gap-2"
+                              >
+                                <Pencil className="size-3.5" />
+                                Rename
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={async (e) => {
+                                  e.stopPropagation()
+                                  try {
+                                    await duplicateDraft(draft.id)
+                                    toast.success("Document duplicated")
+                                    await loadDrafts()
+                                  } catch {
+                                    toast.error("Failed to duplicate document")
+                                  }
+                                }}
+                                className="gap-2"
+                              >
+                                <Copy className="size-3.5" />
+                                Duplicate
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setDeleteTarget(draft.id)
+                                }}
+                                className="gap-2"
+                              >
+                                <Trash2 className="size-3.5" />
+                                Delete
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
                       ))}
                   </div>
                 </div>
@@ -642,6 +567,42 @@ function DocumentsPage() {
             >
               <Trash2 data-icon="inline-start" />
               Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!renameTarget} onOpenChange={(open) => { if (!open) setRenameTarget(null) }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Rename document</DialogTitle>
+            <DialogDescription>
+              Enter a new name for this document.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="px-6 pb-4">
+            <Input
+              value={renameTitle}
+              onChange={(e) => setRenameTitle(e.target.value)}
+              placeholder="Document title"
+              className="w-full"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && renameTarget) {
+                  handleRenameDraft(renameTarget.id, renameTitle)
+                }
+              }}
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRenameTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => renameTarget && handleRenameDraft(renameTarget.id, renameTitle)}
+            >
+              <Pencil data-icon="inline-start" />
+              Rename
             </Button>
           </DialogFooter>
         </DialogContent>

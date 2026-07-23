@@ -651,7 +651,7 @@ function Home() {
 
   useEffect(() => {
     if (user) {
-      navigate({ to: "/documents" })
+      navigate({ to: "/home" })
     }
   }, [user, navigate])
 
