@@ -1504,18 +1504,24 @@ export function AgentChat({
           />
         </div>
       ) : (
-        <div className="flex flex-col border-t shrink-0 pt-2">
-          <TaskChecklistCard
-            latestMessageContent={latestAssistantMessageContent}
-            entries={currentTurnToolEntries}
-            isThinking={status === "thinking"}
-          />
-          <ChatInput
-            onSend={sendMessage}
-            onAbort={status !== "idle" ? handleAbort : undefined}
-            disabled={status !== "idle"}
-            placeholder="Paste document or ask for edits..."
-          />
+        <div className="flex flex-col shrink-0">
+          {status === "thinking" && (
+            <div className="pt-2">
+              <TaskChecklistCard
+                latestMessageContent={latestAssistantMessageContent}
+                entries={currentTurnToolEntries}
+                isThinking={status === "thinking"}
+              />
+            </div>
+          )}
+          <div className="border-t">
+            <ChatInput
+              onSend={sendMessage}
+              onAbort={status !== "idle" ? handleAbort : undefined}
+              disabled={status !== "idle"}
+              placeholder="Paste document or ask for edits..."
+            />
+          </div>
         </div>
       )}
     </>
