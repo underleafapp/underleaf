@@ -15,7 +15,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, TriangleAlert, Quote, BookOpen, User, Briefcase, GraduationCap, Wrench, FolderGit2, Play, Download, History, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2, Upload, LayoutTemplate } from "lucide-react"
+import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, TriangleAlert, Quote, BookOpen, User, Briefcase, GraduationCap, FolderGit2, Play, Download, History, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2, Upload, LayoutTemplate } from "lucide-react"
 import {
   Menubar,
   MenubarContent,
@@ -88,7 +88,6 @@ const blockIcon: Record<BlockType, typeof FileText> = {
   contact: User,
   experience: Briefcase,
   education: GraduationCap,
-  skills: Wrench,
   project: FolderGit2,
 }
 
@@ -113,6 +112,13 @@ const contentBlocks: { type: BlockType; label: string }[] = [
   { type: "definition", label: "Definition" },
 ]
 
+const resumeBlocks: { type: BlockType; label: string }[] = [
+  { type: "contact", label: "Contact" },
+  { type: "experience", label: "Experience" },
+  { type: "education", label: "Education" },
+  { type: "project", label: "Project" },
+]
+
 interface QuickAction {
   id: string
   icon: ReactNode
@@ -127,7 +133,6 @@ interface EditorMenubarProps {
   recentDrafts: DraftMeta[]
   canUndo: boolean
   canRedo: boolean
-  showBlockToolbar: boolean
   showSourceTab: boolean
   showAgentTab: boolean
   pageNumbers: boolean
@@ -151,7 +156,6 @@ interface EditorMenubarProps {
   onImportDocx: () => void
   onExportUnderleaf: () => void
   onOpenVersionHistory: () => void
-  onShowBlockToolbarChange: (show: boolean) => void
   onShowSourceTabChange: (show: boolean) => void
   onShowAgentTabChange: (show: boolean) => void
   onPageNumbersChange: (show: boolean) => void
@@ -281,7 +285,6 @@ export function EditorMenubar({
   recentDrafts,
   canUndo,
   canRedo,
-  showBlockToolbar,
   showSourceTab,
   showAgentTab,
   pageNumbers,
@@ -305,7 +308,6 @@ export function EditorMenubar({
   onImportDocx,
   onExportUnderleaf,
   onOpenVersionHistory,
-  onShowBlockToolbarChange,
   onShowSourceTabChange,
   onShowAgentTabChange,
   onPageNumbersChange,
@@ -557,9 +559,6 @@ export function EditorMenubar({
             </MenubarRadioGroup>
           </MenubarGroup>
           <MenubarSeparator />
-          <MenubarCheckboxItem checked={showBlockToolbar} onCheckedChange={onShowBlockToolbarChange}>
-            Show Blocks Toolbar
-          </MenubarCheckboxItem>
           <MenubarCheckboxItem checked={showSourceTab} onCheckedChange={onShowSourceTabChange}>
             Show Source Tab
           </MenubarCheckboxItem>
@@ -623,6 +622,47 @@ export function EditorMenubar({
       </MenubarMenu>
 
       <MenubarMenu>
+        <MenubarTrigger data-cuelume-hover="tick">Insert</MenubarTrigger>
+        <MenubarContent>
+          <MenubarGroup>
+            {structureBlocks.map((b) => {
+              const Icon = blockIcon[b.type]
+              return (
+                <MenubarItem key={b.type} onClick={() => onAddBlock(b.type)}>
+                  <Icon className="size-4" />
+                  {b.label}
+                </MenubarItem>
+              )
+            })}
+          </MenubarGroup>
+          <MenubarSeparator />
+          <MenubarGroup>
+            {contentBlocks.map((b) => {
+              const Icon = blockIcon[b.type]
+              return (
+                <MenubarItem key={b.type} onClick={() => onAddBlock(b.type)}>
+                  <Icon className="size-4" />
+                  {b.label}
+                </MenubarItem>
+              )
+            })}
+          </MenubarGroup>
+          <MenubarSeparator />
+          <MenubarGroup>
+            {resumeBlocks.map((b) => {
+              const Icon = blockIcon[b.type]
+              return (
+                <MenubarItem key={b.type} onClick={() => onAddBlock(b.type)}>
+                  <Icon className="size-4" />
+                  {b.label}
+                </MenubarItem>
+              )
+            })}
+          </MenubarGroup>
+        </MenubarContent>
+      </MenubarMenu>
+
+      <MenubarMenu>
         <MenubarTrigger data-cuelume-hover="tick">Document</MenubarTrigger>
         <MenubarContent className="min-w-56">
           <MenubarCheckboxItem checked={pageNumbers} onCheckedChange={onPageNumbersChange}>
@@ -662,35 +702,6 @@ export function EditorMenubar({
             </MenubarSubContent>
           </MenubarSub>
 
-        </MenubarContent>
-      </MenubarMenu>
-
-      <MenubarMenu>
-        <MenubarTrigger data-cuelume-hover="tick">Insert</MenubarTrigger>
-        <MenubarContent>
-          <MenubarGroup>
-            {structureBlocks.map((b) => {
-              const Icon = blockIcon[b.type]
-              return (
-                <MenubarItem key={b.type} onClick={() => onAddBlock(b.type)}>
-                  <Icon className="size-4" />
-                  {b.label}
-                </MenubarItem>
-              )
-            })}
-          </MenubarGroup>
-          <MenubarSeparator />
-          <MenubarGroup>
-            {contentBlocks.map((b) => {
-              const Icon = blockIcon[b.type]
-              return (
-                <MenubarItem key={b.type} onClick={() => onAddBlock(b.type)}>
-                  <Icon className="size-4" />
-                  {b.label}
-                </MenubarItem>
-              )
-            })}
-          </MenubarGroup>
         </MenubarContent>
       </MenubarMenu>
 

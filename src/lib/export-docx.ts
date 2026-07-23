@@ -816,7 +816,6 @@ const docxRenderers: DocxRendererMap = {
   contact: () => [],
   experience: () => [],
   education: () => [],
-  skills: () => [],
   project: () => [],
 }
 

@@ -195,9 +195,6 @@ function MarkdownContent({ content, isStreaming }: { content: string; isStreamin
       <ReactMarkdown remarkPlugins={[remarkGfm]}>
         {cleaned}
       </ReactMarkdown>
-      {isStreaming && (
-        <span className="inline-block w-1.5 h-3.5 ml-1 rounded-sm bg-primary/70 animate-pulse align-middle" />
-      )}
     </div>
   )
 }

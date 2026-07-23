@@ -17,7 +17,6 @@ export type BlockType =
   | "contact"
   | "experience"
   | "education"
-  | "skills"
   | "project"
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6
@@ -183,11 +182,6 @@ export interface EducationBlockData {
   relevantCoursework: string
 }
 
-export interface SkillsBlockData {
-  groups: { name: string; skills: string[] }[]
-  layout: "tags" | "list" | "columns"
-}
-
 export interface ProjectBlockData {
   name: string
   role: string
@@ -218,7 +212,6 @@ export type BlockData =
   | ContactBlockData
   | ExperienceBlockData
   | EducationBlockData
-  | SkillsBlockData
   | ProjectBlockData
 
 export interface Block {
@@ -249,7 +242,6 @@ export function getDefaultBlockName(type: BlockType): string {
     contact: "Contact",
     experience: "Experience",
     education: "Education",
-    skills: "Skills",
     project: "Project",
   }
   return names[type]
@@ -293,8 +285,6 @@ export function getDefaultData(type: BlockType): Block["data"] {
       return { company: "", location: "", role: "", startDate: "", endDate: "", isCurrent: false, description: "", bullets: [""], technologies: [] }
     case "education":
       return { school: "", degree: "", field: "", startDate: "", endDate: "", gpa: "", honors: "", relevantCoursework: "" }
-    case "skills":
-      return { groups: [{ name: "", skills: [""] }], layout: "tags" }
     case "project":
       return { name: "", role: "", url: "", description: "", technologies: [], bullets: [""], startDate: "", endDate: "" }
   }

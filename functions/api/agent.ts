@@ -68,13 +68,12 @@ const TEMPLATES: Record<string, {
   },
   "resume": {
     name: "Resume",
-    description: "Professional resume with contact header, education, experience, projects, and skills",
+    description: "Professional resume with contact header, education, experience, and projects",
     blockPresets: [
       { type: "contact", data: { name: "", title: "", email: "", phone: "", location: "", links: [{ label: "LinkedIn", url: "" }, { label: "GitHub", url: "" }], layout: "horizontal" } },
       { type: "education", data: { school: "", degree: "", field: "", startDate: "", endDate: "", gpa: "", honors: "", relevantCoursework: "" } },
       { type: "experience", data: { company: "", location: "", role: "", startDate: "", endDate: "", isCurrent: false, description: "", bullets: [""], technologies: [] } },
       { type: "project", data: { name: "", role: "", url: "", description: "", technologies: [], bullets: [""], startDate: "", endDate: "" } },
-      { type: "skills", data: { groups: [{ name: "", skills: [""] }], layout: "tags" } },
     ],
   },
   "thesis-chapter": {
@@ -118,13 +117,12 @@ const SYSTEM_PROMPT = `You fill document PDFs via tools. Use actual newlines (mu
 - contact: {name,title,email,phone,location,links[{label,url}],layout?(horizontal|stacked)} - contact/resume header with name, title, and contact info
 - experience: {company,location,role,startDate,endDate,isCurrent,description(markdown),bullets[],technologies[]} - work experience entry with role at company, date range, bullet points, and tech stack
 - education: {school,degree,field,startDate,endDate,gpa,honors,relevantCoursework} - education entry with school, degree, and academic details
-- skills: {groups[{name,skills[]}],layout?(tags|list|columns)} - grouped skill tags with layout options
 - project: {name,role,url,description(markdown),technologies[],bullets[],startDate,endDate} - project entry with role, description, and tech stack
 
 AVAILABLE TEMPLATES (use selectTemplate first to pick the right structure):
 - lab-report: Lab Report — cover, objective, methodology, code, results
 - research-paper: Research Paper — cover, TOC, introduction, methodology, results, conclusion
-- resume: Resume — cover with contact lines, education, experience, projects, skills
+- resume: Resume — contact header, education, experience, and projects
 - thesis-chapter: Thesis Chapter — formal cover, TOC, intro, lit review, methodology, results, conclusion
 - custom: Custom / Freeform — no predefined blocks, you define everything from scratch
 
@@ -656,8 +654,6 @@ function getDefaultData(type: string): Record<string, unknown> {
       return { company: "", location: "", role: "", startDate: "", endDate: "", isCurrent: false, description: "", bullets: [""], technologies: [] }
     case "education":
       return { school: "", degree: "", field: "", startDate: "", endDate: "", gpa: "", honors: "", relevantCoursework: "" }
-    case "skills":
-      return { groups: [{ name: "", skills: [""] }], layout: "tags" }
     case "project":
       return { name: "", role: "", url: "", description: "", technologies: [], bullets: [""], startDate: "", endDate: "" }
     default:
@@ -697,7 +693,6 @@ const BLOCK_DATA_FIELDS: Record<string, Set<string>> = {
   contact: new Set(["name", "title", "email", "phone", "location", "links", "layout"]),
   experience: new Set(["company", "location", "role", "startDate", "endDate", "isCurrent", "description", "bullets", "technologies"]),
   education: new Set(["school", "degree", "field", "startDate", "endDate", "gpa", "honors", "relevantCoursework"]),
-  skills: new Set(["groups", "layout"]),
   project: new Set(["name", "role", "url", "description", "technologies", "bullets", "startDate", "endDate"]),
 }
 
@@ -880,11 +875,6 @@ function normalizeBlockData(type: string, data?: Record<string, unknown>): Recor
     delete norm.qualification
     delete norm.program
     delete norm.deg
-  } else if (type === "skills") {
-    if (!norm.groups?.length && norm.skills?.length) {
-      norm.groups = [{ name: "", skills: norm.skills }]
-    }
-    delete norm.skills
   } else if (type === "project") {
     if (!norm.name) {
       const n = norm.projectName || norm.title || norm.app || norm.repo
@@ -1216,7 +1206,6 @@ const BlockTypeEnum = z.enum([
   "contact",
   "experience",
   "education",
-  "skills",
   "project",
 ])
 
@@ -1271,7 +1260,7 @@ const setPdfOptionSchema = z.object({ key: z.string(), value: z.string().describ
 
 // Plain JSON Schema objects for tool parameters (avoids zod3-to-json-schema Zod v4 incompatibility)
 const BLOCK_TYPES = ["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math",
-  "barchart", "callout", "blockquote", "definition", "contact", "experience", "education", "skills", "project"] as const
+  "barchart", "callout", "blockquote", "definition", "contact", "experience", "education", "project"] as const
 
 const blockSchemas = [
   { type: "cover", props: { title: { type: "string" }, author: { type: "string" }, subject: { type: "string" }, date: { type: "string" }, college: { type: "string" }, registrationNumber: { type: "string" }, variant: { type: "string" }, lines: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"] } } } },
@@ -1292,7 +1281,6 @@ const blockSchemas = [
   { type: "contact", props: { name: { type: "string" }, title: { type: "string" }, email: { type: "string" }, phone: { type: "string" }, location: { type: "string" }, links: { type: "array", items: { type: "object", properties: { label: { type: "string" }, url: { type: "string" } }, required: ["label", "url"] } }, layout: { type: "string", enum: ["horizontal", "stacked"] } } },
   { type: "experience", props: { company: { type: "string" }, location: { type: "string" }, role: { type: "string" }, startDate: { type: "string" }, endDate: { type: "string" }, isCurrent: { type: "boolean" }, description: { type: "string" }, bullets: { type: "array", items: { type: "string" } }, technologies: { type: "array", items: { type: "string" } } } },
   { type: "education", props: { school: { type: "string" }, degree: { type: "string" }, field: { type: "string" }, startDate: { type: "string" }, endDate: { type: "string" }, gpa: { type: "string" }, honors: { type: "string" }, relevantCoursework: { type: "string" } } },
-  { type: "skills", props: { groups: { type: "array", items: { type: "object", properties: { name: { type: "string" }, skills: { type: "array", items: { type: "string" } } }, required: ["name", "skills"] } }, layout: { type: "string", enum: ["tags", "list", "columns"] } } },
   { type: "project", props: { name: { type: "string" }, role: { type: "string" }, url: { type: "string" }, description: { type: "string" }, technologies: { type: "array", items: { type: "string" } }, bullets: { type: "array", items: { type: "string" } }, startDate: { type: "string" }, endDate: { type: "string" } } }
 ];
 
