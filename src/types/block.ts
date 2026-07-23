@@ -14,6 +14,11 @@ export type BlockType =
   | "callout"
   | "blockquote"
   | "definition"
+  | "contact"
+  | "experience"
+  | "education"
+  | "skills"
+  | "project"
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6
 
@@ -143,6 +148,57 @@ export interface BlockquoteBlockData {
   variant?: BlockquoteVariant
 }
 
+export type ContactLayout = "horizontal" | "stacked"
+
+export interface ContactBlockData {
+  name: string
+  title: string
+  email: string
+  phone: string
+  location: string
+  links: { label: string; url: string }[]
+  layout?: ContactLayout
+}
+
+export interface ExperienceBlockData {
+  company: string
+  location: string
+  role: string
+  startDate: string
+  endDate: string
+  isCurrent: boolean
+  description: string
+  bullets: string[]
+  technologies: string[]
+}
+
+export interface EducationBlockData {
+  school: string
+  degree: string
+  field: string
+  startDate: string
+  endDate: string
+  gpa: string
+  honors: string
+  relevantCoursework: string
+}
+
+export interface SkillsBlockData {
+  groups: { name: string; skills: string[] }[]
+  layout: "tags" | "list" | "columns"
+}
+
+export interface ProjectBlockData {
+  name: string
+  role: string
+  url: string
+  description: string
+  technologies: string[]
+  bullets: string[]
+  startDate: string
+  endDate: string
+}
+
 export type BlockData =
   | CoverBlockData
   | SectionBlockData
@@ -159,6 +215,11 @@ export type BlockData =
   | CalloutBlockData
   | BlockquoteBlockData
   | DefinitionBlockData
+  | ContactBlockData
+  | ExperienceBlockData
+  | EducationBlockData
+  | SkillsBlockData
+  | ProjectBlockData
 
 export interface Block {
   id: string
@@ -185,6 +246,11 @@ export function getDefaultBlockName(type: BlockType): string {
     callout: "Callout",
     blockquote: "Block Quote",
     definition: "Definition",
+    contact: "Contact",
+    experience: "Experience",
+    education: "Education",
+    skills: "Skills",
+    project: "Project",
   }
   return names[type]
 }
@@ -221,6 +287,16 @@ export function getDefaultData(type: BlockType): Block["data"] {
       return { quote: "", citation: "", variant: "bordered" }
     case "definition":
       return { term: "", definition: "", variant: "inline" }
+    case "contact":
+      return { name: "", title: "", email: "", phone: "", location: "", links: [], layout: "horizontal" }
+    case "experience":
+      return { company: "", location: "", role: "", startDate: "", endDate: "", isCurrent: false, description: "", bullets: [""], technologies: [] }
+    case "education":
+      return { school: "", degree: "", field: "", startDate: "", endDate: "", gpa: "", honors: "", relevantCoursework: "" }
+    case "skills":
+      return { groups: [{ name: "", skills: [""] }], layout: "tags" }
+    case "project":
+      return { name: "", role: "", url: "", description: "", technologies: [], bullets: [""], startDate: "", endDate: "" }
   }
 }
 

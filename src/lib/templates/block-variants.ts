@@ -176,4 +176,158 @@ export function renderBlockquote(
   return result
 }
 
+export function renderContact(data: { name: string; title: string; email: string; phone: string; location: string; links: { label: string; url: string }[]; layout?: string }): string {
+  const { name, title, email, phone, location, links } = data
+  if (!name && !title && !email && !phone && !location && !links?.length) return ""
+
+  const contactLines: string[] = []
+  if (email) contactLines.push(escapeTypst(email))
+  if (phone) contactLines.push(escapeTypst(phone))
+  if (location) contactLines.push(escapeTypst(location))
+  for (const link of links || []) {
+    if (link.url) {
+      contactLines.push(`#link("${link.url}")[${escapeTypst(link.label || link.url)}]`)
+    }
+  }
+
+  const infoBlock = contactLines.length > 0
+    ? `#text(size: 9pt, fill: luma(100))[${contactLines.join("  \\  ")}]`
+    : ""
+
+  if (data.layout === "stacked") {
+    return `#align(center)[
+  #text(size: 24pt, weight: "bold")[${escapeTypst(name || "")}]
+  ${title ? `#text(size: 12pt)[${escapeTypst(title)}]` : ""}
+  ${infoBlock ? `#v(4pt)\n  ${infoBlock}` : ""}
+]
+#v(0.5em)`
+  }
+
+  const left: string[] = [`#text(size: 20pt, weight: "bold")[${escapeTypst(name || "")}]`]
+  if (title) left.push(`#text(size: 11pt, fill: luma(120))[${escapeTypst(title)}]`)
+
+  return `#grid(
+  columns: (1fr, 1fr),
+  align(left)[
+    ${left.join("\n    ")}
+  ],
+  ${contactLines.length > 0 ? `align(right)[
+    #text(size: 8.5pt)[${contactLines.join("\n    \\\n    ")}]
+  ]` : `align(right)[]`},
+)
+#v(0.5em)`
+}
+
+export function renderExperience(
+  data: { company: string; location: string; role: string; startDate: string; endDate: string; isCurrent: boolean; description: string; bullets: string[]; technologies: string[] },
+): string {
+  const { company, location, role, startDate, endDate, isCurrent, description, bullets, technologies } = data
+  if (!company && !role) return ""
+
+  const lines: string[] = []
+  lines.push(`#grid(
+  columns: (1fr, auto),
+  align(left)[
+    #text(weight: "bold", size: 11pt)[${escapeTypst(role || "")}]${company ? `#h(4pt)#text(size: 10pt, fill: luma(120))[${escapeTypst("at " + company)}]` : ""}
+  ],
+  align(right)[
+    #text(size: 9pt, fill: luma(100))[${escapeTypst(startDate || "")}${endDate || isCurrent ? " -- " + (isCurrent ? "Present" : escapeTypst(endDate)) : ""}]${location ? `#h(4pt)#text(size: 9pt, fill: luma(100))[${escapeTypst(location)}]` : ""}
+  ],
+)`)
+  if (description) {
+    lines.push(renderMarkdown(description))
+  }
+  if (bullets?.length > 0 && bullets[0]) {
+    for (const b of bullets) {
+      if (b.trim()) {
+        lines.push(`- ${b}`)
+      }
+    }
+  }
+  if (technologies?.length > 0) {
+    lines.push(`#text(size: 8.5pt, fill: luma(130))[${technologies.map((t) => escapeTypst(t)).join("  \\  ")}]`)
+  }
+
+  return lines.join("\n")
+}
+
+export function renderEducation(
+  data: { school: string; degree: string; field: string; startDate: string; endDate: string; gpa: string; honors: string; relevantCoursework: string },
+): string {
+  const { school, degree, field, startDate, endDate, gpa, honors, relevantCoursework } = data
+  if (!school) return ""
+
+  const lines: string[] = []
+  lines.push(`#grid(
+  columns: (1fr, auto),
+  align(left)[
+    #text(weight: "bold", size: 11pt)[${escapeTypst(school)}]
+    ${degree ? `#h(4pt)#text(size: 10pt, fill: luma(120))[${escapeTypst(degree)}${field ? ", " + escapeTypst(field) : ""}]` : ""}
+  ],
+  align(right)[
+    #text(size: 9pt, fill: luma(100))[${escapeTypst(startDate || "")}${endDate ? " -- " + escapeTypst(endDate) : ""}]
+  ],
+)`)
+  if (gpa) lines.push(`#text(size: 9pt)[GPA: ${escapeTypst(gpa)}]`)
+  if (honors) lines.push(`#text(size: 9pt)[${escapeTypst(honors)}]`)
+  if (relevantCoursework) lines.push(`#text(size: 9pt, fill: luma(120))[Relevant Coursework: ${escapeTypst(relevantCoursework)}]`)
+
+  return lines.join("\n")
+}
+
+export function renderSkills(
+  data: { groups: { name: string; skills: string[] }[]; layout?: string },
+): string {
+  const { groups } = data
+  if (!groups?.length) return ""
+
+  const parts: string[] = []
+  for (const g of groups) {
+    if (!g.name && !g.skills?.length) continue
+    const skills = g.skills?.filter(Boolean) || []
+    const skillStr = skills.length > 0
+      ? skills.map((s) => `#text(size: 9pt)[${escapeTypst(s)}]`).join("  \\  ")
+      : ""
+    if (g.name) {
+      parts.push(`#text(weight: "bold", size: 10pt)[${escapeTypst(g.name)}:]  ${skillStr}`)
+    } else if (skillStr) {
+      parts.push(skillStr)
+    }
+  }
+  return parts.join("\n")
+}
+
+export function renderProject(
+  data: { name: string; role: string; url: string; description: string; technologies: string[]; bullets: string[]; startDate: string; endDate: string },
+): string {
+  const { name, role, url, description, technologies, bullets, startDate, endDate } = data
+  if (!name) return ""
+
+  const lines: string[] = []
+  const titleParts: string[] = [`#text(weight: "bold", size: 11pt)[${escapeTypst(name)}]`]
+  if (role) titleParts.push(`#text(size: 10pt, fill: luma(120))[${escapeTypst(role)}]`)
+  if (url) titleParts.push(`#link("${url}")[${escapeTypst(url.replace(/^https?:\/\//, ""))}]`)
+
+  lines.push(`#grid(
+  columns: (1fr, auto),
+  align(left)[
+    ${titleParts.join("\n    ")}
+  ],
+  align(right)[
+    #text(size: 9pt, fill: luma(100))[${escapeTypst(startDate || "")}${endDate ? " -- " + escapeTypst(endDate) : ""}]
+  ],
+)`)
+  if (description) lines.push(renderMarkdown(description))
+  if (bullets?.length > 0 && bullets[0]) {
+    for (const b of bullets) {
+      if (b.trim()) lines.push(`    - ${b}`)
+    }
+  }
+  if (technologies?.length > 0) {
+    lines.push(`#text(size: 8.5pt, fill: luma(130))[${technologies.map((t) => escapeTypst(t)).join("  \\  ")}]`)
+  }
+
+  return lines.join("\n")
+}
+
 

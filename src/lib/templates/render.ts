@@ -1,6 +1,6 @@
 import { renderMarkdown, convertLatexToTypstMath } from "./markdown"
 import { renderCover } from "./cover-styles"
-import { renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote, renderDefinition } from "./block-variants"
+import { renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote, renderDefinition, renderContact, renderExperience, renderEducation, renderSkills, renderProject } from "./block-variants"
 import { escapeTypst, typstStr } from "./escape-typst"
 import type { TypstRendererMap } from "./renderer"
 import type { StyleDefaults } from "@/types/block"
@@ -235,6 +235,11 @@ const renderers: TypstRendererMap = {
   callout: (data, opts) => renderCallout({ ...data, variant: data.variant ?? opts?.styleDefaults?.callout }),
   blockquote: (data, opts) => renderBlockquote({ ...data, variant: data.variant ?? opts?.styleDefaults?.blockquote }),
   definition: (data, opts) => renderDefinition({ ...data, variant: data.variant ?? opts?.styleDefaults?.definition }),
+  contact: (data) => renderContact(data),
+  experience: (data) => renderExperience(data),
+  education: (data) => renderEducation(data),
+  skills: (data) => renderSkills(data),
+  project: (data) => renderProject(data),
 }
 
 function renderPageSetup(title: string, opts: PdfOptions): string {

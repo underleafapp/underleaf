@@ -14,7 +14,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, TriangleAlert, Quote, BookOpen, Play, Download, History, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2, Upload, LayoutTemplate } from "lucide-react"
+import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, TriangleAlert, Quote, BookOpen, User, Briefcase, GraduationCap, Wrench, FolderGit2, Play, Download, History, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2, Upload, LayoutTemplate } from "lucide-react"
 import {
   Menubar,
   MenubarContent,
@@ -84,6 +84,11 @@ const blockIcon: Record<BlockType, typeof FileText> = {
   callout: TriangleAlert,
   blockquote: Quote,
   definition: BookOpen,
+  contact: User,
+  experience: Briefcase,
+  education: GraduationCap,
+  skills: Wrench,
+  project: FolderGit2,
 }
 
 const structureBlocks: { type: BlockType; label: string }[] = [

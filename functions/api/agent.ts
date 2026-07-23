@@ -1958,7 +1958,16 @@ async function runAgentLoop(
         if (!hasChanges) {
           throw new Error("NO_CHANGES_MADE")
         } else {
-          throw new Error("DID_NOT_CALL_COMPLETE")
+          logger.info("Agent made changes but did not call complete(). Auto-completing turn.")
+          session.status = "complete"
+          await send({
+            type: "complete",
+            message: "Document updated!",
+            sessionId: session.id,
+            blocks: session.blocks,
+            title: session.title,
+            pdfOptions: session.pdfOptions,
+          }).catch(() => {})
         }
       }
 
