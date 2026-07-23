@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react"
-import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, Square, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, ChevronUp, Key, Minimize2, Play, RotateCcw, ListTodo } from "lucide-react"
+import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, ChevronUp, Key, Minimize2, Play, RotateCcw, ListTodo } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
@@ -278,60 +278,16 @@ function getToolStepDescription(entry: ChatEntry): string {
   }
 }
 
-interface ParsedChecklistItem {
-  id: string
-  text: string
-  completed: boolean
-  inProgress?: boolean
-}
-
-function parseChecklistFromText(text: string): ParsedChecklistItem[] {
-  if (!text) return []
-  const items: ParsedChecklistItem[] = []
-  const lines = text.split("\n")
-  for (const line of lines) {
-    const match = line.match(/^\s*(?:-\s*)?\[([\sxX/])\]\s*(.+)$/)
-    if (match) {
-      const state = match[1].toLowerCase()
-      const itemText = match[2].trim().replace(/^\d+\.\s*/, "")
-      const lower = itemText.toLowerCase()
-      if (itemText && !lower.startsWith("task checklist") && !lower.startsWith("user request:") && !lower.startsWith("required actions")) {
-        items.push({
-          id: `item-${items.length}-${itemText.slice(0, 12)}`,
-          text: itemText,
-          completed: state === "x",
-          inProgress: state === "/",
-        })
-      }
-    }
-  }
-  return items
-}
-
 function TaskChecklistCard({
-  latestMessageContent,
   entries,
   isThinking,
 }: {
-  latestMessageContent?: string
   entries: ChatEntry[]
   isThinking: boolean
 }) {
   const [isExpanded, setIsExpanded] = useState(true)
 
-  const parsedItems = parseChecklistFromText(latestMessageContent || "")
-
-  const items: ParsedChecklistItem[] = parsedItems.length > 0
-    ? parsedItems
-    : entries.map((e) => ({
-        id: e.id,
-        text: getToolStepDescription(e),
-        completed: true,
-      }))
-
-  if (!isThinking || items.length === 0) return null
-
-
+  if (!isThinking) return null
 
   return (
     <div className="mx-3 mb-2 rounded-xl border border-border/70 bg-card p-3 text-xs shadow-xs transition-all animate-in fade-in slide-in-from-bottom-1 duration-200">
@@ -352,29 +308,33 @@ function TaskChecklistCard({
 
       {isExpanded && (
         <div className="mt-2.5 flex flex-col gap-2 pt-2 border-t border-border/40 max-h-48 overflow-y-auto pr-1">
-          {items.map((item) => (
-            <Marker key={item.id} className="text-xs">
-              <MarkerIcon>
-                {item.completed ? (
-                  <CheckSquare className="size-3.5 text-foreground" />
-                ) : item.inProgress ? (
-                  <Loader2 className="size-3.5 text-primary animate-spin" />
-                ) : (
-                  <Square className="size-3.5 text-muted-foreground/40" />
-                )}
-              </MarkerIcon>
-              <MarkerContent className={cn("text-xs", item.completed ? "line-through text-muted-foreground" : "text-foreground/90 font-normal")}>
-                {item.text}
-              </MarkerContent>
-            </Marker>
-          ))}
-          {isThinking && parsedItems.length === 0 && (
+          {entries.map((entry, idx) => {
+            const isLast = idx === entries.length - 1
+            const isStepActive = isThinking && isLast
+            const desc = getToolStepDescription(entry)
+
+            return (
+              <Marker key={entry.id} className="text-xs">
+                <MarkerIcon>
+                  {isStepActive ? (
+                    <Loader2 className="size-3.5 text-primary animate-spin" />
+                  ) : (
+                    <CheckSquare className="size-3.5 text-foreground" />
+                  )}
+                </MarkerIcon>
+                <MarkerContent className={cn("text-xs", !isStepActive ? "line-through text-muted-foreground" : "text-foreground/90 font-medium")}>
+                  {desc}
+                </MarkerContent>
+              </Marker>
+            )
+          })}
+          {entries.length === 0 && (
             <Marker className="text-xs">
               <MarkerIcon>
                 <Loader2 className="size-3.5 text-primary animate-spin" />
               </MarkerIcon>
               <MarkerContent className="text-xs italic text-muted-foreground">
-                Executing next step...
+                Planning next step...
               </MarkerContent>
             </Marker>
           )}
@@ -1345,23 +1305,7 @@ export function AgentChat({
     return recent.filter((e) => e.type === "tool_call")
   })()
 
-  const latestAssistantMessageContent = (() => {
-    let lastUserIdx = -1
-    for (let i = entries.length - 1; i >= 0; i--) {
-      if (entries[i].type === "message" && entries[i].role === "user") {
-        lastUserIdx = i
-        break
-      }
-    }
-    if (lastUserIdx >= 0) {
-      for (let i = entries.length - 1; i > lastUserIdx; i--) {
-        if (entries[i].type === "message" && entries[i].role === "assistant") {
-          return entries[i].content || ""
-        }
-      }
-    }
-    return ""
-  })()
+
 
   const chatContent = (
     <>
@@ -1517,7 +1461,6 @@ export function AgentChat({
           {status === "thinking" && (
             <div className="pt-2 border-t">
               <TaskChecklistCard
-                latestMessageContent={latestAssistantMessageContent}
                 entries={currentTurnToolEntries}
                 isThinking={status === "thinking"}
               />
