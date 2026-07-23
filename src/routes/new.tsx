@@ -841,6 +841,8 @@ function NewAssignment() {
       setShowDraftLimitDialog(true)
       return
     }
+    const tid = typeof templateOrId === "object" ? templateOrId.id : templateOrId || "blank"
+    Analytics.templateChanged(tid)
     createNewDraft(templateOrId)
   }, [user, recentDrafts, createNewDraft])
 
@@ -1570,7 +1572,7 @@ function NewAssignment() {
           onOpenVersionHistory={handleOpenVersionHistory}
           onShowBlockToolbarChange={setShowBlockToolbar}
           onShowSourceTabChange={(show) => { Analytics.sourceViewToggled(show); setPdfOptions((p) => ({ ...p, showSourceTab: show })) }}
-          onShowAgentTabChange={(show) => setPdfOptions((p) => ({ ...p, showAgentTab: show }))}
+          onShowAgentTabChange={(show) => { Analytics.pdfOptionChanged("showAgentTab", show); setPdfOptions((p) => ({ ...p, showAgentTab: show })) }}
           onPageNumbersChange={(show) => { Analytics.pdfOptionChanged("pageNumbers", show); setPdfOptions((p) => ({ ...p, pageNumbers: show })) }}
           onHeaderChange={(show) => { Analytics.pdfOptionChanged("header", show); setPdfOptions((p) => ({ ...p, header: show })) }}
           onFooterChange={(show) => { Analytics.pdfOptionChanged("footer", show); setPdfOptions((p) => ({ ...p, footer: show })) }}
@@ -1578,9 +1580,9 @@ function NewAssignment() {
           enforceMandatory={pdfOptions.enforceMandatory ?? false}
           margin={pdfOptions.margin ?? "normal"}
           paperSize={pdfOptions.paperSize ?? "a4"}
-          onEnforceMandatoryChange={(show) => setPdfOptions((p) => ({ ...p, enforceMandatory: show }))}
-          onMarginChange={(margin) => setPdfOptions((p) => ({ ...p, margin: margin as any }))}
-          onPaperSizeChange={(paperSize) => setPdfOptions((p) => ({ ...p, paperSize: paperSize as any }))}
+          onEnforceMandatoryChange={(show) => { Analytics.pdfOptionChanged("enforceMandatory", show); setPdfOptions((p) => ({ ...p, enforceMandatory: show })) }}
+          onMarginChange={(margin) => { Analytics.pdfOptionChanged("margin", margin); setPdfOptions((p) => ({ ...p, margin: margin as any })) }}
+          onPaperSizeChange={(paperSize) => { Analytics.pdfOptionChanged("paperSize", paperSize); setPdfOptions((p) => ({ ...p, paperSize: paperSize as any })) }}
           onAddBlock={addBlock}
         quickActions={[
           { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
@@ -2130,7 +2132,7 @@ function NewAssignment() {
               <Label>Accent Color</Label>
               <ColorPicker
                 value={pdfOptions.accentColor || ""}
-                onChange={(v) => setPdfOptions((p) => ({ ...p, accentColor: v }))}
+                onChange={(v) => { Analytics.pdfOptionChanged("accentColor", v || "none"); setPdfOptions((p) => ({ ...p, accentColor: v })) }}
               />
             </div>
             <div className="md:hidden flex items-center justify-between">
