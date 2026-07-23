@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react"
-import { Timer, LogIn, Sparkles, RefreshCw } from "lucide-react"
+import { Timer, LogIn, Sparkles, Key, RefreshCw } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -18,9 +18,11 @@ interface RateLimitDialogProps {
   plan: string
   retryAfter?: number | null
   type: "kv" | "model" | "both_models"
+  hasApiKeys?: boolean
+  onConfigureApiKeys?: () => void
 }
 
-function getMessages(plan: string, type: string) {
+function getMessages(plan: string, type: string, hasApiKeys: boolean) {
   if (type === "both_models") {
     return {
       title: "All AI Models Unavailable",
@@ -37,27 +39,39 @@ function getMessages(plan: string, type: string) {
       showCtas: false,
     }
   }
+  if (hasApiKeys) {
+    return {
+      title: "Rate Limit Reached",
+      description: "Your API key's rate limit has been reached. Please wait a moment before retrying.",
+      retryLabel: "Try again",
+      showCtas: false,
+    }
+  }
   if (plan === "free") {
     return {
       title: "Rate Limit Reached",
-      description: "You've hit the request limit. Subscribe to increase your limit, or wait before retrying.",
+      description: "You've hit the request limit. Subscribe to increase your limit, or bring your own API key to bypass limits entirely.",
       retryLabel: "Retry",
       showCtas: true,
       ctaLabel: "Subscribe",
       ctaIcon: Sparkles,
+      secondaryCtaLabel: "Use your own key",
+      secondaryCtaIcon: Key,
     }
   }
   return {
     title: "Rate Limit Reached",
-    description: "You've hit the request limit. Log in to increase your limit, or wait before retrying.",
+    description: "You've hit the request limit. Log in to increase your limit, or bring your own API key to bypass limits entirely.",
     retryLabel: "Retry",
     showCtas: true,
     ctaLabel: "Log in",
     ctaIcon: LogIn,
+    secondaryCtaLabel: "Use your own key",
+    secondaryCtaIcon: Key,
   }
 }
 
-export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type }: RateLimitDialogProps) {
+export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, hasApiKeys = false, onConfigureApiKeys }: RateLimitDialogProps) {
   const [countdown, setCountdown] = useState(retryAfter ?? 0)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const [subscribing, setSubscribing] = useState(false)
@@ -88,8 +102,10 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type }: 
     }
   }, [countdown])
 
-  const messages = getMessages(plan, type)
+  const messages = getMessages(plan, type, hasApiKeys)
   const CtaIcon = messages.ctaIcon
+  const SecondaryCtaIcon = "secondaryCtaIcon" in messages ? (messages as any).secondaryCtaIcon : null
+  const secondaryCtaLabel = "secondaryCtaLabel" in messages ? (messages as any).secondaryCtaLabel : null
 
   const handleCta = async () => {
     if (plan === "anonymous") {
@@ -100,6 +116,11 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type }: 
     await new Promise((r) => setTimeout(r, 600))
     toast.info("Subscriptions are coming soon!")
     setSubscribing(false)
+  }
+
+  const handleConfigureKeys = () => {
+    onOpenChange(false)
+    onConfigureApiKeys?.()
   }
 
   return (
@@ -120,6 +141,16 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type }: 
         )}
 
         <DialogFooter>
+          {secondaryCtaLabel && SecondaryCtaIcon && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleConfigureKeys}
+            >
+              <SecondaryCtaIcon data-icon="inline-start" />
+              {secondaryCtaLabel}
+            </Button>
+          )}
           {messages.showCtas && CtaIcon && (
             <Button
               variant="outline"

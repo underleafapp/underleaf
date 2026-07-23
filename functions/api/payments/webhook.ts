@@ -157,7 +157,7 @@ async function deactivateSubscription(env: Env, event: WebhookPayload, subStatus
   }
 }
 
-async function handlePaymentFailed(env: Env, event: WebhookPayload, logger: Logger): Promise<void> {
+async function handleSubscriptionFailed(env: Env, event: WebhookPayload, logger: Logger): Promise<void> {
   const dodoSubId = event.data.subscription_id
   const now = Date.now()
 
@@ -166,14 +166,45 @@ async function handlePaymentFailed(env: Env, event: WebhookPayload, logger: Logg
   ).bind(dodoSubId).first<{ user_id: string }>()
 
   if (sub) {
-    // Mark subscription as past_due but DO NOT downgrade plan — Dodo retries
+    await env.DB.prepare(
+      "UPDATE subscriptions SET status = 'failed', updated_at = ? WHERE dodo_subscription_id = ?"
+    ).bind(now, dodoSubId).run()
+
+    await env.DB.prepare(
+      "UPDATE users SET plan = 'free', updated_at = ? WHERE id = ?"
+    ).bind(now, sub.user_id).run()
+
+    logger.info("Subscription failed (mandate creation failed)", { userId: sub.user_id, subscriptionId: dodoSubId })
+  } else {
+    const userId = await resolveUserId(env, event)
+    if (userId) {
+      await env.DB.prepare(
+        "UPDATE users SET plan = 'free', updated_at = ? WHERE id = ?"
+      ).bind(now, userId).run()
+
+      logger.info("Subscription failed, user set to free", { userId, subscriptionId: dodoSubId })
+    } else {
+      logger.error("Cannot resolve user for subscription.failed", { subscriptionId: dodoSubId })
+    }
+  }
+}
+
+async function handleSubscriptionOnHold(env: Env, event: WebhookPayload, logger: Logger): Promise<void> {
+  const dodoSubId = event.data.subscription_id
+  const now = Date.now()
+
+  const sub = await env.DB.prepare(
+    "SELECT user_id FROM subscriptions WHERE dodo_subscription_id = ?"
+  ).bind(dodoSubId).first<{ user_id: string }>()
+
+  if (sub) {
     await env.DB.prepare(
       "UPDATE subscriptions SET status = 'past_due', updated_at = ? WHERE dodo_subscription_id = ?"
     ).bind(now, dodoSubId).run()
 
-    logger.info("Subscription payment failed (grace period)", { userId: sub.user_id, subscriptionId: dodoSubId })
+    logger.info("Subscription on hold — grace period, Dodo retries", { userId: sub.user_id, subscriptionId: dodoSubId })
   } else {
-    logger.error("Cannot resolve subscription for payment_failed", { subscriptionId: dodoSubId })
+    logger.error("Cannot resolve subscription for subscription.on_hold", { subscriptionId: dodoSubId })
   }
 }
 
@@ -226,8 +257,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       case "subscription.expired":
         await deactivateSubscription(env, event, "cancelled", logger)
         break
-      case "subscription.payment_failed":
-        await handlePaymentFailed(env, event, logger)
+      case "subscription.failed":
+        await handleSubscriptionFailed(env, event, logger)
+        break
+      case "subscription.on_hold":
+        await handleSubscriptionOnHold(env, event, logger)
         break
       default:
         logger.info("Unhandled webhook event", { type: event.type })

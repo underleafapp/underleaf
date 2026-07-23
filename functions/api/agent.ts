@@ -231,23 +231,37 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     userPlan = "anonymous"
   }
 
-  const rateLimitPerPeriod = userPlan === "premium" ? 60 : userPlan === "free" ? 20 : 8
-  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const { limited, retryAfter } = await isRateLimited(env.AGENT_SESSIONS, ip, rateLimitPerPeriod, 60, "ai")
-  if (limited) {
-    return new Response(JSON.stringify({
-      error: "Rate limit exceeded",
-      retryAfter,
-      plan: userPlan,
-      limit: rateLimitPerPeriod,
-    }), {
-      status: 429,
-      headers: {
-        "Content-Type": "application/json",
-        "Retry-After": String(retryAfter ?? 60),
-        ...corsHeaders,
-      },
-    })
+  const body = (await request.json()) as {
+    sessionId?: string
+    draftId?: string
+    message: string
+    blocks?: unknown[]
+    title?: string
+    pdfOptions?: Record<string, unknown>
+    blockDefaults?: Record<string, Record<string, unknown>>
+    geminiApiKey?: string
+    openAiApiKey?: string
+  }
+
+  if (!body.geminiApiKey && !body.openAiApiKey) {
+    const rateLimitPerPeriod = userPlan === "premium" ? 60 : userPlan === "free" ? 20 : 8
+    const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+    const { limited, retryAfter } = await isRateLimited(env.AGENT_SESSIONS, ip, rateLimitPerPeriod, 60, "ai")
+    if (limited) {
+      return new Response(JSON.stringify({
+        error: "Rate limit exceeded",
+        retryAfter,
+        plan: userPlan,
+        limit: rateLimitPerPeriod,
+      }), {
+        status: 429,
+        headers: {
+          "Content-Type": "application/json",
+          "Retry-After": String(retryAfter ?? 60),
+          ...corsHeaders,
+        },
+      })
+    }
   }
 
   try {
@@ -261,17 +275,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       : env.OPENAI_API_KEY
         ? [env.OPENAI_API_KEY]
         : []
-    const body = (await request.json()) as {
-      sessionId?: string
-      draftId?: string
-      message: string
-      blocks?: unknown[]
-      title?: string
-      pdfOptions?: Record<string, unknown>
-      blockDefaults?: Record<string, Record<string, unknown>>
-      geminiApiKey?: string
-      openAiApiKey?: string
-    }
     logger.info("[REQUEST]", {
       geminiKeyCount: geminiApiKeys.length,
       openAiKeyCount: openAiApiKeys.length,
