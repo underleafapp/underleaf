@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react"
-import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, Square, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, ChevronUp, Key, Minimize2, Play, RotateCcw, ListTodo, Check } from "lucide-react"
+import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, Square, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, ChevronUp, Key, Minimize2, Play, RotateCcw, ListTodo } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
@@ -331,9 +331,7 @@ function TaskChecklistCard({
 
   if (items.length === 0 && !isThinking) return null
 
-  const completedCount = items.filter((i) => i.completed).length
-  const totalCount = items.length + (isThinking && parsedItems.length === 0 ? 1 : 0)
-  const isAllDone = completedCount === totalCount && totalCount > 0
+
 
   return (
     <div className="mx-3 mb-2 rounded-xl border border-border/70 bg-card p-3 text-xs shadow-xs transition-all animate-in fade-in slide-in-from-bottom-1 duration-200">
@@ -341,26 +339,6 @@ function TaskChecklistCard({
         <div className="flex items-center gap-2 font-medium text-foreground select-none">
           <ListTodo className="size-3.5 text-primary" />
           <span>Task Checklist</span>
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border transition-all duration-300 select-none",
-              isAllDone
-                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                : "bg-primary/10 text-primary border-primary/20"
-            )}
-          >
-            {isAllDone ? (
-              <>
-                <Check className="size-3" />
-                <span>{completedCount} of {totalCount} done</span>
-              </>
-            ) : (
-              <>
-                <span className="size-1.5 rounded-full bg-primary animate-pulse" />
-                <span>{completedCount} of {totalCount} done</span>
-              </>
-            )}
-          </span>
         </div>
         <Button
           variant="ghost"
