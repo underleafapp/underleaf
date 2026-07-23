@@ -40,6 +40,7 @@ import {
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
+import { Analytics } from "@/lib/analytics"
 import { useAuth } from "@/lib/auth"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { AccountSettings } from "@/components/account-settings"
@@ -466,6 +467,7 @@ function NewAssignment() {
       const preview = URL.createObjectURL(file)
       const imgName = file.name.replace(/\.[^.]+$/, "")
       newBlocks.push({ id, type: "image" as const, data: { file, preview, caption: "", width: "100%" }, name: imgName })
+      Analytics.imageUploaded()
     }
 
     if (newBlocks.length === 0) {
@@ -509,7 +511,8 @@ function NewAssignment() {
       result.splice(newIdx, 0, removed)
       return result
     })
-  }, [pushUndo])
+    Analytics.blockReordered(blocks.length)
+  }, [pushUndo, blocks.length])
 
   const updateBlock = useCallback((id: string, data: Record<string, unknown>) => {
     setBlocks((prev) => updateBlockData(prev, id, data))
@@ -529,10 +532,12 @@ function NewAssignment() {
 
   const removeBlock = useCallback((id: string) => {
     pushUndo()
+    const block = blocks.find(b => b.id === id)
     setSelectedId((prev) => prev === id ? null : prev)
     setCheckedBlocks((prev) => { const next = new Set(prev); next.delete(id); return next })
     setBlocks((prev) => removeBlockById(prev, id))
-  }, [pushUndo])
+    if (block) Analytics.blockRemoved(block.type, blocks.length - 1)
+  }, [blocks, pushUndo])
 
   const deleteCheckedBlocks = useCallback(() => {
     pushUndo()
@@ -577,6 +582,7 @@ function NewAssignment() {
       return result
     })
     setSelectedId(newId)
+    Analytics.blockAdded(block.type, blocks.length + 1)
   }, [blocks, pushUndo])
 
   const addBlock = useCallback((type: BlockType) => {
@@ -587,6 +593,7 @@ function NewAssignment() {
     const data = defaults ? { ...getDefaultData(type), ...defaults } : getDefaultData(type)
     setBlocks((prev) => [...prev, { id, type, data, name: getDefaultBlockName(type) }])
     setSelectedId(id)
+    Analytics.blockAdded(type, blocks.length + 1)
   }, [blocks, blockDefaults, pushUndo])
 
   const toggleBlockDisabled = useCallback((id: string) => {
@@ -706,8 +713,11 @@ function NewAssignment() {
       toast.error("Document title is required")
       return
     }
+    Analytics.compileStarted()
     try {
+      const start = performance.now()
       await compilePdf()
+      Analytics.compileSucceeded(performance.now() - start)
       if (!previewOpen) {
         setHasUnviewedCompile(true)
       }
@@ -718,6 +728,8 @@ function NewAssignment() {
       }
       const message = err instanceof CompileError ? err.message : (err?.message || "Compilation failed")
       const details = err instanceof CompileError && err.details ? err.details : undefined
+
+      Analytics.compileFailed(err instanceof CompileError ? err.constructor.name : "Unknown")
 
       try {
         const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
@@ -860,8 +872,12 @@ function NewAssignment() {
       toast.error("Document title is required")
       return
     }
+    Analytics.compileStarted()
     try {
+      const start = performance.now()
       const url = await compilePdf()
+      Analytics.compileSucceeded(performance.now() - start)
+      Analytics.exportPdf()
       const a = document.createElement("a")
       a.href = url
       a.download = `${title.replace(/\s+/g, "_")}.pdf`
@@ -873,6 +889,8 @@ function NewAssignment() {
       }
       const message = err instanceof CompileError ? err.message : (err?.message || "Compilation failed")
       const details = err instanceof CompileError && err.details ? err.details : undefined
+
+      Analytics.compileFailed(err instanceof CompileError ? err.constructor.name : "Unknown")
 
       try {
         const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
@@ -921,17 +939,21 @@ function NewAssignment() {
       toast.error("Document title is required")
       return
     }
+    Analytics.compileStarted()
     try {
       const blob = await exportDocx.mutateAsync({ title, blocks, pdfOptions })
+      Analytics.compileSucceeded(0)
+      Analytics.exportDocx()
       const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
-      a.href = url
       a.download = `${title.replace(/\s+/g, "_")}.docx`
+      a.href = url
       a.click()
       URL.revokeObjectURL(url)
       toast.success("Word document downloaded")
     } catch (err: any) {
       toast.error(err?.message || "Word export failed")
+      Analytics.compileFailed("ExportError")
     }
   }, [title, blocks, pdfOptions, exportDocx, validateBlocksFn])
 
