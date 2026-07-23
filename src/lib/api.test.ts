@@ -5,7 +5,7 @@ describe("defaultPdfOptions", () => {
   it("has all required defaults", () => {
     expect(defaultPdfOptions.pageNumbers).toBe(true)
     expect(defaultPdfOptions.pageNumberStart).toBe(1)
-    expect(defaultPdfOptions.header).toBe(true)
+    expect(defaultPdfOptions.header).toBe(false)
     expect(defaultPdfOptions.footer).toBe(true)
     expect(defaultPdfOptions.syntaxHighlighting).toBe(true)
     expect(defaultPdfOptions.margin).toBe("normal")
@@ -24,7 +24,7 @@ describe("getTypstSource", () => {
   it("generates source with page setup", () => {
     const result = getTypstSource("My Doc", [])
     expect(result).toContain("#set page(")
-    expect(result).toContain("My Doc")
+    expect(result).toContain("header: none")
   })
 
   it("skips disabled blocks", () => {

@@ -1,5 +1,6 @@
 import { useState, useCallback, useMemo, type ReactNode } from "react"
 import { modDisplay } from "@/lib/platform"
+import { Analytics } from "@/lib/analytics"
 import {
   DndContext,
   PointerSensor,
@@ -247,7 +248,7 @@ function AuthToolbarButton() {
     return (
       <Tooltip>
         <TooltipTrigger>
-          <Button variant="ghost" size="icon-sm" onClick={() => window.location.href = "/api/auth/google"}>
+          <Button variant="ghost" size="icon-sm" onClick={() => { Analytics.signInClicked("menubar"); window.location.href = "/api/auth/google" }}>
             <LogIn className="size-4" />
           </Button>
         </TooltipTrigger>

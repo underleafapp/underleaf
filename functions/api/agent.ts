@@ -68,13 +68,13 @@ const TEMPLATES: Record<string, {
   },
   "resume": {
     name: "Resume",
-    description: "Professional resume with cover, education, experience, projects, and skills",
+    description: "Professional resume with contact header, education, experience, projects, and skills",
     blockPresets: [
-      { type: "cover", data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [{ label: "Email", value: "" }, { label: "Phone", value: "" }, { label: "LinkedIn", value: "" }, { label: "GitHub", value: "" }] } },
-      { type: "section", data: { heading: "Education", content: "" } },
-      { type: "section", data: { heading: "Experience", content: "" } },
-      { type: "section", data: { heading: "Projects", content: "" } },
-      { type: "section", data: { heading: "Skills", content: "" } },
+      { type: "contact", data: { name: "", title: "", email: "", phone: "", location: "", links: [{ label: "LinkedIn", url: "" }, { label: "GitHub", url: "" }], layout: "horizontal" } },
+      { type: "education", data: { school: "", degree: "", field: "", startDate: "", endDate: "", gpa: "", honors: "", relevantCoursework: "" } },
+      { type: "experience", data: { company: "", location: "", role: "", startDate: "", endDate: "", isCurrent: false, description: "", bullets: [""], technologies: [] } },
+      { type: "project", data: { name: "", role: "", url: "", description: "", technologies: [], bullets: [""], startDate: "", endDate: "" } },
+      { type: "skills", data: { groups: [{ name: "", skills: [""] }], layout: "tags" } },
     ],
   },
   "thesis-chapter": {
@@ -115,6 +115,11 @@ const SYSTEM_PROMPT = `You fill document PDFs via tools. Use actual newlines (mu
 - callout: {content(markdown),variant?(info|warning|tip|danger|note)} - highlighted notice/callout box
 - blockquote: {quote(markdown),citation?,variant?(bordered|minimal)} - block quote with optional citation
 - definition: {term,definition(markdown),variant?(inline|card)} - term-definition pair for glossaries and key concepts
+- contact: {name,title,email,phone,location,links[{label,url}],layout?(horizontal|stacked)} - contact/resume header with name, title, and contact info
+- experience: {company,location,role,startDate,endDate,isCurrent,description(markdown),bullets[],technologies[]} - work experience entry with role at company, date range, bullet points, and tech stack
+- education: {school,degree,field,startDate,endDate,gpa,honors,relevantCoursework} - education entry with school, degree, and academic details
+- skills: {groups[{name,skills[]}],layout?(tags|list|columns)} - grouped skill tags with layout options
+- project: {name,role,url,description(markdown),technologies[],bullets[],startDate,endDate} - project entry with role, description, and tech stack
 
 AVAILABLE TEMPLATES (use selectTemplate first to pick the right structure):
 - lab-report: Lab Report — cover, objective, methodology, code, results
@@ -180,7 +185,7 @@ function extractCleanTitle(userMessage?: string, fallbackTitle?: string): string
 
   let text = userMessage.trim()
   text = text.replace(/--- From:[^-\n]+---/gi, "").trim()
-  text = text.replace(/^\x60{3}[\s\S]*?\x60{3}/g, "").trim()
+  text = text.replace(/\x60{3}[\s\S]*?\x60{3}/g, "").trim()
   text = text.replace(/^(do all of these|please|create a|write a|make a|generate a|build a|help with)\s+/i, "").trim()
 
   const lines = text.split("\n").map(l => l.trim()).filter(Boolean)
@@ -340,8 +345,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     if (session.messages.length > MAX_MESSAGES) {
       const removed = session.messages.length - MAX_MESSAGES
-      session.messages.splice(0, removed)
-      session.messages.push({
+      session.messages.splice(1, removed)
+      session.messages.splice(1, 0, {
         role: "user",
         content: "SYSTEM: The oldest " + removed + " messages in this conversation were trimmed to stay within the " + MAX_MESSAGES + "-message limit. Earlier context may be lost."
       })
@@ -645,6 +650,16 @@ function getDefaultData(type: string): Record<string, unknown> {
       return { quote: "", citation: "", variant: "bordered" }
     case "definition":
       return { term: "", definition: "", variant: "inline" }
+    case "contact":
+      return { name: "", title: "", email: "", phone: "", location: "", links: [], layout: "horizontal" }
+    case "experience":
+      return { company: "", location: "", role: "", startDate: "", endDate: "", isCurrent: false, description: "", bullets: [""], technologies: [] }
+    case "education":
+      return { school: "", degree: "", field: "", startDate: "", endDate: "", gpa: "", honors: "", relevantCoursework: "" }
+    case "skills":
+      return { groups: [{ name: "", skills: [""] }], layout: "tags" }
+    case "project":
+      return { name: "", role: "", url: "", description: "", technologies: [], bullets: [""], startDate: "", endDate: "" }
     default:
       return {}
   }
@@ -679,6 +694,11 @@ const BLOCK_DATA_FIELDS: Record<string, Set<string>> = {
   callout: new Set(["content", "variant"]),
   blockquote: new Set(["quote", "citation", "variant"]),
   definition: new Set(["term", "definition", "variant"]),
+  contact: new Set(["name", "title", "email", "phone", "location", "links", "layout"]),
+  experience: new Set(["company", "location", "role", "startDate", "endDate", "isCurrent", "description", "bullets", "technologies"]),
+  education: new Set(["school", "degree", "field", "startDate", "endDate", "gpa", "honors", "relevantCoursework"]),
+  skills: new Set(["groups", "layout"]),
+  project: new Set(["name", "role", "url", "description", "technologies", "bullets", "startDate", "endDate"]),
 }
 
 function normalizeBlockData(type: string, data?: Record<string, unknown>): Record<string, unknown> {
@@ -810,6 +830,75 @@ function normalizeBlockData(type: string, data?: Record<string, unknown>): Recor
       const t = norm.heading || norm.name
       if (t) norm.title = String(t)
     }
+  } else if (type === "contact") {
+    if (!norm.name) {
+      const n = norm.fullName || norm.person || norm.displayName || norm.author
+      if (n) norm.name = String(n)
+    }
+    delete norm.fullName
+    delete norm.person
+    delete norm.displayName
+  } else if (type === "experience") {
+    if (!norm.company) {
+      const c = norm.organization || norm.employer || norm.workplace || norm.org || norm.companyName
+      if (c) norm.company = String(c)
+    }
+    delete norm.organization
+    delete norm.employer
+    delete norm.workplace
+    delete norm.org
+    delete norm.companyName
+
+    if (!norm.role) {
+      const r = norm.position || norm.title || norm.jobTitle || norm.job
+      if (r) norm.role = String(r)
+    }
+    delete norm.position
+    delete norm.jobTitle
+    delete norm.job
+
+    if (norm.description && !norm.bullets?.length) {
+      const desc = String(norm.description)
+      const lines = desc.split("\n").filter(Boolean)
+      if (lines.length > 1) norm.bullets = lines
+    }
+  } else if (type === "education") {
+    if (!norm.school) {
+      const s = norm.institution || norm.university || norm.college || norm.schoolName
+      if (s) norm.school = String(s)
+    }
+    delete norm.institution
+    delete norm.university
+    delete norm.college
+    delete norm.schoolName
+
+    if (!norm.degree) {
+      const d = norm.major || norm.qualification || norm.program || norm.deg
+      if (d) norm.degree = String(d)
+    }
+    delete norm.major
+    delete norm.qualification
+    delete norm.program
+    delete norm.deg
+  } else if (type === "skills") {
+    if (!norm.groups?.length && norm.skills?.length) {
+      norm.groups = [{ name: "", skills: norm.skills }]
+    }
+    delete norm.skills
+  } else if (type === "project") {
+    if (!norm.name) {
+      const n = norm.projectName || norm.title || norm.app || norm.repo
+      if (n) norm.name = String(n)
+    }
+    delete norm.projectName
+    delete norm.app
+    delete norm.repo
+
+    if (norm.description && !norm.bullets?.length) {
+      const desc = String(norm.description)
+      const lines = desc.split("\n").filter(Boolean)
+      if (lines.length > 1) norm.bullets = lines
+    }
   }
 
   return sanitizeBlockDataFields(type, norm)
@@ -859,9 +948,6 @@ function executeTool(
           let matchIdx = bId ? unassignedImages.findIndex((img: any) => img.id === bId) : -1
           if (matchIdx === -1 && bName) {
             matchIdx = unassignedImages.findIndex((img: any) => img.name === bName)
-          }
-          if (matchIdx === -1 && unassignedImages.length > 0) {
-            matchIdx = 0
           }
 
           if (matchIdx !== -1) {
@@ -939,6 +1025,9 @@ function executeTool(
           updated.splice(insertIdx, 0, newBlock)
           session.blocks = updated
           return { blocks: session.blocks }
+        } else {
+          const availableIds = session.blocks.map((b) => "'" + (b as Record<string, unknown>).id + "'").join(", ")
+          throw new Error("insertBlock failed: targetBlockId '" + targetBlockId + "' not found! Available IDs: " + availableIds + ".")
         }
       }
 
@@ -977,7 +1066,7 @@ function executeTool(
         throw new Error("patchBlockContent failed: targetText '" + targetText + "' was not found in block '" + blockId + "'. Current content of field '" + (existingField || "content") + "' is: \"" + previewVal + "\"")
       }
 
-      data[targetField] = (data[targetField] as string).replace(targetText, replacementText)
+      data[targetField] = (data[targetField] as string).replaceAll(targetText, replacementText)
       session.blocks[index] = { ...block, data }
       return { blocks: session.blocks }
     }
@@ -1124,6 +1213,11 @@ const BlockTypeEnum = z.enum([
   "callout",
   "blockquote",
   "definition",
+  "contact",
+  "experience",
+  "education",
+  "skills",
+  "project",
 ])
 
 const BlockDataSchema = z.record(z.string(), z.unknown()).default({})
@@ -1177,7 +1271,7 @@ const setPdfOptionSchema = z.object({ key: z.string(), value: z.string().describ
 
 // Plain JSON Schema objects for tool parameters (avoids zod3-to-json-schema Zod v4 incompatibility)
 const BLOCK_TYPES = ["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math",
-  "barchart", "callout", "blockquote", "definition"] as const
+  "barchart", "callout", "blockquote", "definition", "contact", "experience", "education", "skills", "project"] as const
 
 const blockSchemas = [
   { type: "cover", props: { title: { type: "string" }, author: { type: "string" }, subject: { type: "string" }, date: { type: "string" }, college: { type: "string" }, registrationNumber: { type: "string" }, variant: { type: "string" }, lines: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"] } } } },
@@ -1194,7 +1288,12 @@ const blockSchemas = [
   { type: "barchart", props: { title: { type: "string" }, labels: { type: "array", items: { type: "string" } }, datasets: { type: "array", items: { type: "object", properties: { label: { type: "string" }, data: { type: "array", items: { type: "number" } } }, required: ["label", "data"] } }, caption: { type: "string" }, colors: { type: "array", items: { type: "string" } }, alignment: { type: "string", enum: ["left", "center", "right"] }, barBorderRadius: { type: "number" }, showValues: { type: "boolean" } } },
   { type: "callout", props: { content: { type: "string" }, variant: { type: "string", enum: ["info", "warning", "tip", "danger", "note"] } } },
   { type: "blockquote", props: { quote: { type: "string" }, citation: { type: "string" }, variant: { type: "string", enum: ["bordered", "minimal"] } } },
-  { type: "definition", props: { term: { type: "string" }, definition: { type: "string" }, variant: { type: "string", enum: ["inline", "card"] } } }
+  { type: "definition", props: { term: { type: "string" }, definition: { type: "string" }, variant: { type: "string", enum: ["inline", "card"] } } },
+  { type: "contact", props: { name: { type: "string" }, title: { type: "string" }, email: { type: "string" }, phone: { type: "string" }, location: { type: "string" }, links: { type: "array", items: { type: "object", properties: { label: { type: "string" }, url: { type: "string" } }, required: ["label", "url"] } }, layout: { type: "string", enum: ["horizontal", "stacked"] } } },
+  { type: "experience", props: { company: { type: "string" }, location: { type: "string" }, role: { type: "string" }, startDate: { type: "string" }, endDate: { type: "string" }, isCurrent: { type: "boolean" }, description: { type: "string" }, bullets: { type: "array", items: { type: "string" } }, technologies: { type: "array", items: { type: "string" } } } },
+  { type: "education", props: { school: { type: "string" }, degree: { type: "string" }, field: { type: "string" }, startDate: { type: "string" }, endDate: { type: "string" }, gpa: { type: "string" }, honors: { type: "string" }, relevantCoursework: { type: "string" } } },
+  { type: "skills", props: { groups: { type: "array", items: { type: "object", properties: { name: { type: "string" }, skills: { type: "array", items: { type: "string" } } }, required: ["name", "skills"] } }, layout: { type: "string", enum: ["tags", "list", "columns"] } } },
+  { type: "project", props: { name: { type: "string" }, role: { type: "string" }, url: { type: "string" }, description: { type: "string" }, technologies: { type: "array", items: { type: "string" } }, bullets: { type: "array", items: { type: "string" } }, startDate: { type: "string" }, endDate: { type: "string" } } }
 ];
 
 const typedBlockAnyOf = blockSchemas.map(b => ({
@@ -2060,8 +2159,8 @@ async function saveSession(
 
   if (size > 900 * 1024) {
     const toRemove = Math.ceil(session.messages.length / 4)
-    session.messages.splice(0, toRemove)
-    session.messages.push({
+    session.messages.splice(1, toRemove)
+    session.messages.splice(1, 0, {
       role: "user",
       content: "SYSTEM: The oldest " + toRemove + " messages were trimmed because the conversation exceeded storage limits. Earlier context may be lost."
     })

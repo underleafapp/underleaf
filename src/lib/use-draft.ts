@@ -309,6 +309,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     setAgentSessionId(draft.agentSessionId ?? null)
     const metas = await storage.list()
     setRecentDrafts(metas)
+    Analytics.draftSwitched()
   }, [updateUndoButtons])
 
   const createNewDraft = useCallback(async (templateOrId?: string | TemplateDefinition) => {
