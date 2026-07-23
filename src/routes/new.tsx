@@ -1630,6 +1630,44 @@ function NewAssignment() {
     }
   }, [])
 
+  const handleDeleteSession = useCallback(async (session: { id: string; title?: string }) => {
+    try {
+      const delUrl = draftId ? `/api/sessions/${session.id}?draftId=${draftId}` : `/api/sessions/${session.id}`
+      await fetch(getApiUrl(delUrl), {
+        method: "DELETE",
+        headers: { "x-user-id": effectiveUserId },
+      })
+    } catch {}
+    setChatSessions((prev) => prev.filter((item) => item.id !== session.id))
+    if (agentSessionId === session.id) setAgentSessionId(null)
+    deleteCachedChatSession(session.id)
+  }, [draftId, effectiveUserId, agentSessionId, setAgentSessionId])
+
+  const handleRenameSession = useCallback((session: { id: string; title?: string }) => {
+    setRenamingSession({ id: session.id, title: session.title || "Untitled Chat" })
+    setRenameInput(session.title || "Untitled Chat")
+  }, [])
+
+  const handleConfirmRename = useCallback(async () => {
+    if (!renamingSession) return
+    const title = renameInput.trim()
+    if (!title) return
+
+    const url = draftId ? `/api/sessions/${renamingSession.id}?draftId=${draftId}` : `/api/sessions/${renamingSession.id}`
+    try {
+      const res = await fetch(getApiUrl(url), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "x-user-id": effectiveUserId },
+        body: JSON.stringify({ title }),
+      })
+      if (!res.ok) return
+      const updated = await res.json()
+      setChatSessions((prev) => prev.map((s) => (s.id === renamingSession.id ? { id: s.id, title: updated.title, updatedAt: updated.updatedAt } : s)))
+    } catch {}
+    setRenamingSession(null)
+    setRenameInput("")
+  }, [renamingSession, renameInput, draftId, effectiveUserId])
+
   if (!isLoaded) {
     return (
       <div className="flex h-dvh items-center justify-center">
@@ -1902,24 +1940,22 @@ function NewAssignment() {
                             {formatConciseDistance(s.updatedAt)}
                           </span>
                         )}
-                        <button
-                          className="hidden group-hover:flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all shrink-0"
-                          onClick={async (e) => {
-                            e.stopPropagation()
-                            try {
-                              const delUrl = draftId ? `/api/sessions/${s.id}?draftId=${draftId}` : `/api/sessions/${s.id}`
-                              await fetch(getApiUrl(delUrl), {
-                                method: "DELETE",
-                                headers: { "x-user-id": effectiveUserId },
-                              })
-                            } catch {}
-                            setChatSessions((prev) => prev.filter((item) => item.id !== s.id))
-                            if (agentSessionId === s.id) setAgentSessionId(null)
-                          }}
-                          title="Delete chat"
-                        >
-                          <Trash2 className="size-3.5" />
-                        </button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className="hidden group-hover:flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all shrink-0">
+                            <Ellipsis className="size-3.5" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-36" onClick={(e) => e.stopPropagation()}>
+                            <DropdownMenuItem onSelect={() => { handleRenameSession(s) }}>
+                              <Pencil className="size-3.5 mr-2" />
+                              Rename
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onSelect={() => { handleDeleteSession(s) }} className="text-destructive focus:text-destructive">
+                              <Trash2 className="size-3.5 mr-2" />
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
                     )
                   })
@@ -1947,6 +1983,34 @@ function NewAssignment() {
             )}
           </div>
           </div>
+
+          <Dialog open={renamingSession !== null} onOpenChange={(open) => { if (!open) { setRenamingSession(null); setRenameInput("") } }}>
+            <DialogContent className="sm:max-w-sm">
+              <DialogHeader>
+                <DialogTitle>Rename Chat</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4 pt-2">
+                <Input
+                  value={renameInput}
+                  onChange={(e) => setRenameInput(e.target.value)}
+                  placeholder="Chat name"
+                  autoFocus
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") handleConfirmRename()
+                    if (e.key === "Escape") { setRenamingSession(null); setRenameInput("") }
+                  }}
+                />
+                <div className="flex justify-end gap-2">
+                  <Button variant="outline" size="sm" onClick={() => { setRenamingSession(null); setRenameInput("") }}>
+                    Cancel
+                  </Button>
+                  <Button size="sm" onClick={handleConfirmRename}>
+                    Save
+                  </Button>
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>
 
         </div>
 
