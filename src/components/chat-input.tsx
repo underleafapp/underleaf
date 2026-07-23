@@ -285,7 +285,7 @@ export function ChatInput({
       onDragOver={handleDragOver}
       onDrop={handleDrop}
       className={cn(
-        "p-3 shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)] transition-all",
+        "p-3 shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)] transition-all bg-muted rounded-xl",
         isDragging && "ring-2 ring-primary/50 bg-primary/5",
       )}
     >
@@ -334,9 +334,9 @@ export function ChatInput({
           disabled={disabled}
           rows={3}
           className={cn(
-            "min-h-[80px] max-h-[300px] resize-none pr-[94px] pb-10",
-            isNearLimit && "border-amber-500/50",
-            isRecording && "border-red-500/50",
+            "min-h-[80px] max-h-[300px] resize-none pr-[94px] pb-10 border-none shadow-none",
+            isNearLimit && "ring-1 ring-amber-500/50",
+            isRecording && "ring-1 ring-red-500/50",
           )}
         />
         {isNearLimit && (
