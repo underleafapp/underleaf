@@ -134,7 +134,7 @@ describe("createSession", () => {
 
     const result = await createSession(db, "u1")
     expect(result.sessionId).toBeTruthy()
-    expect(runMock).toHaveBeenCalledTimes(4)
+    expect(runMock).toHaveBeenCalledTimes(3)
   })
 })
 

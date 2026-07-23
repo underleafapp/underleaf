@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useState, useRef, useCallback, useEffect, useMemo } from "react"
 import { useDraft } from "@/lib/use-draft"
-import { getMaxDrafts } from "@/lib/draft-storage"
+import { getMaxDrafts, deleteCachedChatSession } from "@/lib/draft-storage"
 import {
   DndContext,
   DragOverlay,
@@ -19,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Download, Plus, Book, LogIn, Check, Trash2, Sparkles, LayoutTemplate, MessageSquare } from "lucide-react"
+import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Download, Plus, Book, LogIn, Check, Trash2, Sparkles, LayoutTemplate, MessageSquare, Pencil } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -182,6 +182,8 @@ function NewAssignment() {
   const [chatSessions, setChatSessions] = useState<{ id: string; title: string; updatedAt?: string | number }[]>([])
   const [isLoadingChatSessions, setIsLoadingChatSessions] = useState(false)
   const [chatSearch, setChatSearch] = useState("")
+  const [renamingSession, setRenamingSession] = useState<{ id: string; title: string } | null>(null)
+  const [renameInput, setRenameInput] = useState("")
   const skipAutoSelectRef = useRef(false)
 
   const agentSessionIdRef = useRef(agentSessionId)
