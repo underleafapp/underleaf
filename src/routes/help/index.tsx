@@ -173,7 +173,7 @@ function HelpPage() {
                   className="pl-8 h-8.5 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
                 />
               </div>
-              <Button variant="outline" size="sm" onClick={() => window.open("/new", "_self")}>
+              <Button variant="outline" size="sm" className="rounded-full h-8.5 text-xs" onClick={() => window.open("/new", "_self")}>
                 Home
               </Button>
             </div>

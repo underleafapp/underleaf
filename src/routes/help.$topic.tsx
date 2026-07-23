@@ -1,5 +1,5 @@
 import { createFileRoute, useParams, useNavigate } from "@tanstack/react-router"
-import { Search, X, ArrowLeft, ChevronRight, Book, FileText, Keyboard, HelpCircle, Lightbulb, Sun, Moon, Monitor, LogIn, ChevronDown } from "lucide-react"
+import { Search, X, ChevronRight, Book, FileText, Keyboard, HelpCircle, Lightbulb, Sun, Moon, Monitor, LogIn, ChevronDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
@@ -276,7 +276,7 @@ function HelpTopicPage() {
                   </button>
                 )}
               </div>
-              <Button variant="outline" size="sm" onClick={() => navigate({ to: "/help" })}>
+              <Button variant="outline" size="sm" className="rounded-full h-8.5 text-xs" onClick={() => navigate({ to: "/help" })}>
                 All guides
               </Button>
             </div>
