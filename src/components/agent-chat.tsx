@@ -1440,7 +1440,7 @@ export function AgentChat({
               className="p-4"
             >
               {entries.length === 0 && (
-                <div className="flex flex-col items-center justify-center text-center py-8 px-6 min-h-[260px]">
+                <div className="flex flex-col items-center justify-center text-center py-8 px-6 min-h-[260px] mt-16">
                   <Sparkles className="size-8 mb-3 opacity-50" />
                   <p className="text-sm font-medium text-foreground mb-3">
                     What can I help you with?
