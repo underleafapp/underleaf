@@ -1346,9 +1346,18 @@ export function AgentChat({
   })()
 
   const latestAssistantMessageContent = (() => {
+    let lastUserIdx = -1
     for (let i = entries.length - 1; i >= 0; i--) {
-      if (entries[i].type === "message" && entries[i].role === "assistant") {
-        return entries[i].content || ""
+      if (entries[i].type === "message" && entries[i].role === "user") {
+        lastUserIdx = i
+        break
+      }
+    }
+    if (lastUserIdx >= 0) {
+      for (let i = entries.length - 1; i > lastUserIdx; i--) {
+        if (entries[i].type === "message" && entries[i].role === "assistant") {
+          return entries[i].content || ""
+        }
       }
     }
     return ""
