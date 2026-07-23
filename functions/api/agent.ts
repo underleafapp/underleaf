@@ -949,9 +949,6 @@ function executeTool(
           if (matchIdx === -1 && bName) {
             matchIdx = unassignedImages.findIndex((img: any) => img.name === bName)
           }
-          if (matchIdx === -1 && unassignedImages.length > 0) {
-            matchIdx = 0
-          }
 
           if (matchIdx !== -1) {
             const matchedImg = unassignedImages[matchIdx] as any
