@@ -62,10 +62,10 @@ describe("ChatMessage", () => {
     expect(container.firstChild).toBeInTheDocument()
   })
 
-  it("shows streaming indicator when isStreaming is true", () => {
+  it("does not show blinking cursor indicator when isStreaming is true", () => {
     const { container } = render(<ChatMessage role="assistant" content="typing" isStreaming />)
     const spans = container.querySelectorAll("span.animate-pulse")
-    expect(spans.length).toBeGreaterThan(0)
+    expect(spans.length).toBe(0)
   })
 
   it("shows timestamp when provided", () => {

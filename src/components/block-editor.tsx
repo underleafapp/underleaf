@@ -30,7 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
-import type { Block, BlockType, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, SkillsBlockData, ProjectBlockData, Alignment, HeadingLevel } from "@/types/block"
+import type { Block, BlockType, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, Alignment, HeadingLevel } from "@/types/block"
 import { getRunner } from "@/lib/code-runners"
 import { isTauri as checkIsTauri } from "@/lib/is-tauri"
 import { getApiUrl } from "@/lib/api-url"
@@ -101,7 +101,6 @@ function BlockEditorInner(props: BlockEditorProps) {
     case "contact": return <ContactEditor {...props} />
     case "experience": return <ExperienceEditor {...props} />
     case "education": return <EducationEditor {...props} />
-    case "skills": return <SkillsEditor {...props} />
     case "project": return <ProjectEditor {...props} />
     default: return <div className="p-4 text-sm text-muted-foreground">Unknown block type</div>
   }
@@ -1407,75 +1406,6 @@ function EducationEditor({ block, onUpdate }: BlockEditorProps) {
       <Field>
         <FieldLabel>Relevant Coursework</FieldLabel>
         <FieldContent><Textarea value={d.relevantCoursework} onChange={(e) => onUpdate(block.id, { relevantCoursework: e.target.value })} placeholder="Algorithms, Data Structures, OS..." className="min-h-[60px]" onKeyDown={handleTabKey} /></FieldContent>
-      </Field>
-    </FieldGroup>
-  )
-}
-
-function SkillsEditor({ block, onUpdate }: BlockEditorProps) {
-  const d = block.data as SkillsBlockData
-  const [groups, setGroups] = useState(d.groups || [{ name: "", skills: [""] }])
-  useEffect(() => { setGroups(d.groups || [{ name: "", skills: [""] }]) }, [d.groups])
-
-  const updateGroup = (i: number, val: { name: string; skills: string[] }) => {
-    const next = groups.map((g, j) => j === i ? val : g)
-    setGroups(next)
-    onUpdate(block.id, { groups: next })
-  }
-
-  const addGroup = () => {
-    const next = [...groups, { name: "", skills: [""] }]
-    setGroups(next)
-    onUpdate(block.id, { groups: next })
-  }
-
-  const removeGroup = (i: number) => {
-    const next = groups.filter((_, j) => j !== i)
-    setGroups(next)
-    onUpdate(block.id, { groups: next })
-  }
-
-  return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Layout</FieldLabel>
-        <FieldContent>
-          <VariantPicker
-            value={d.layout || "tags"}
-            onChange={(v) => onUpdate(block.id, { layout: v })}
-            options={[
-              { value: "tags", label: "Tags", preview: <div className="flex items-center gap-1 flex-wrap justify-center"><span className="px-1 py-0.5 rounded-sm bg-muted-foreground/20 text-[8px]">JS</span><span className="px-1 py-0.5 rounded-sm bg-muted-foreground/20 text-[8px]">TS</span></div> },
-              { value: "list", label: "List", preview: <div className="flex flex-col items-start w-full px-2"><div className="text-[8px]">• JavaScript</div><div className="text-[8px]">• TypeScript</div></div> },
-              { value: "columns", label: "Columns", preview: <div className="grid grid-cols-2 gap-x-2 w-full px-2"><div className="text-[8px]">JS</div><div className="text-[8px]">TS</div></div> },
-            ]}
-          />
-        </FieldContent>
-      </Field>
-      <Field>
-        <FieldLabel>Skill Groups</FieldLabel>
-        <FieldContent>
-          {groups.map((g, i) => (
-            <div key={i} className="mb-3 p-3 rounded-lg border">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-medium">Group {i + 1}</span>
-                {groups.length > 1 && <Button variant="ghost" size="icon-xs" onClick={() => removeGroup(i)}><X /></Button>}
-              </div>
-              <Field>
-                <FieldLabel>Category</FieldLabel>
-                <FieldContent>
-                  <Input value={g.name} onChange={(e) => updateGroup(i, { ...g, name: e.target.value })} placeholder="Languages, Frameworks, Tools..." className="h-7 text-xs" />
-                </FieldContent>
-              </Field>
-              <Field>
-                <FieldLabel>Skills</FieldLabel>
-                <FieldContent>
-                  <TagsEditor tags={g.skills} onChange={(v) => updateGroup(i, { ...g, skills: v })} placeholder="Skill name" />
-                </FieldContent>
-              </Field>
-            </div>
-          ))}
-          <Button variant="outline" size="xs" onClick={addGroup}><Plus /> Add group</Button>
-        </FieldContent>
       </Field>
     </FieldGroup>
   )
