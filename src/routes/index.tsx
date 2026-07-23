@@ -128,7 +128,7 @@ const comparisonData = {
     },
     {
       name: "Pricing",
-      column1: "Free tier, Premium at ₹99/mo",
+      column1: "Free tier, Premium at ₹99/mo with 7-day free trial",
       column2: "Limited free, Pro at $15/mo",
     },
     {
@@ -627,7 +627,7 @@ function SubscribeButton({ user }: { user: ReturnType<typeof useAuth>["user"] })
       if (user) params.set("upgrade", "1")
       navigate({ to: "/new", search: { draft: undefined, upgrade: user ? "1" : undefined } })
     }}>
-      {user ? "Subscribe" : "Sign in to Subscribe"}
+      {user ? "Start free trial" : "Sign in to start free trial"}
     </Button>
   )
 }
@@ -1303,8 +1303,9 @@ function Home() {
                   </CardTitle>
                   <CardDescription className="mt-1 flex flex-col gap-1">
                     <div className="flex items-center gap-2">
-                      <span className="font-pixel text-3xl tracking-tight text-foreground">99 INR</span>
-                      <span className="text-xs text-muted-foreground font-medium">/month</span>
+                    <span className="font-pixel text-3xl tracking-tight text-foreground">99 INR</span>
+                    <span className="text-xs text-muted-foreground font-medium">/month</span>
+                    <span className="text-[10px] font-medium text-emerald-500 dark:text-emerald-400">7-day free trial</span>
                     </div>
                   </CardDescription>
                 </CardHeader>
@@ -1449,7 +1450,7 @@ function Home() {
               <AccordionContent>
                 Underleaf has a free plan with up to 50 blocks, 30 images per document, and 10 saved drafts.
                 No login needed to try with 10 images per document and 5 saved drafts.
-                Premium at ₹99/month unlocks unlimited blocks, unlimited images, DOCX export, and custom templates.
+                Premium at ₹99/month unlocks unlimited blocks, unlimited images, DOCX export, and custom templates — with a 7-day free trial.
               </AccordionContent>
             </AccordionItem>
           </Accordion>
