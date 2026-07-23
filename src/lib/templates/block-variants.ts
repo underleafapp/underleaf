@@ -262,12 +262,12 @@ export function renderEducation(
   columns: (1fr, auto),
   align(left)[
     #text(weight: "bold", size: 11pt)[${escapeTypst(school)}]
-    ${degree ? `#h(4pt)#text(size: 10pt, fill: luma(120))[${escapeTypst(degree)}${field ? ", " + escapeTypst(field) : ""}]` : ""}
   ],
   align(right)[
     #text(size: 9pt, fill: luma(100))[${escapeTypst(startDate || "")}${endDate ? " -- " + escapeTypst(endDate) : ""}]
   ],
 )`)
+  if (degree) lines.push(`#text(size: 10pt)[${escapeTypst(degree)}${field ? ", " + escapeTypst(field) : ""}]`)
   if (gpa) lines.push(`#text(size: 9pt)[GPA: ${escapeTypst(gpa)}]`)
   if (honors) lines.push(`#text(size: 9pt)[${escapeTypst(honors)}]`)
   if (relevantCoursework) lines.push(`#text(size: 9pt, fill: luma(120))[Relevant Coursework: ${escapeTypst(relevantCoursework)}]`)
