@@ -10,7 +10,7 @@ export const defaultPdfOptions: PdfOptions = {
   pageNumbers: true,
   pageNumberStart: 1,
   pageNumberOffset: 0,
-  header: true,
+  header: false,
   footer: true,
   syntaxHighlighting: true,
   figureLabels: true,

@@ -153,8 +153,8 @@ describe("renderTemplate - image", () => {
 })
 
 describe("renderTemplate - page setup header", () => {
-  it("shows title in header", () => {
-    const result = renderTemplate("My Document", [])
+  it("shows title in header when enabled", () => {
+    const result = renderTemplate("My Document", [], { header: true })
     expect(result).toContain("My Document")
   })
 })
