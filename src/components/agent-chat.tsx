@@ -1458,137 +1458,135 @@ export function AgentChat({
                       <span>Mention your audience or purpose</span>
                     </TextFlip>
                   </div>
-                  <div className="flex flex-col gap-1.5 mt-5">
-                    <Marquee>
-                      <MarqueeFade side="left" />
-                      <MarqueeContent speed={40}>
-                        <MarqueeItem>
-                          <button
-                            onClick={() => sendMessage("Create a cover page with title 'My Document'")}
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
-                          >
-                            <Layout className="size-3" />
-                            Create a cover page
-                          </button>
-                        </MarqueeItem>
-                        <MarqueeItem>
-                          <button
-                            onClick={() => sendMessage("Add a code block with Python")}
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
-                          >
-                            <SquarePen className="size-3" />
-                            Add a code block
-                          </button>
-                        </MarqueeItem>
-                        <MarqueeItem>
-                          <button
-                            onClick={() => sendMessage("Insert a table with 3 columns and 4 rows")}
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
-                          >
-                            <FileText className="size-3" />
-                            Insert a table
-                          </button>
-                        </MarqueeItem>
-                        <MarqueeItem>
-                          <button
-                            onClick={() => sendMessage("Write a report about climate change with sections")}
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
-                          >
-                            <FileText className="size-3" />
-                            Write a full document
-                          </button>
-                        </MarqueeItem>
-                        <MarqueeItem>
-                          <button
-                            onClick={() => sendMessage("Add a math equation")}
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
-                          >
-                            <Sigma className="size-3" />
-                            Add math
-                          </button>
-                        </MarqueeItem>
-                        <MarqueeItem>
-                          <button
-                            onClick={() => sendMessage("Add a callout with a warning")}
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
-                          >
-                            <TriangleAlert className="size-3" />
-                            Add a callout
-                          </button>
-                        </MarqueeItem>
-                      </MarqueeContent>
-                      <MarqueeFade side="right" />
-                    </Marquee>
-                    <Marquee>
-                      <MarqueeFade side="right" />
-                      <MarqueeContent speed={40} direction="right">
-                        <MarqueeItem>
-                          <button
-                            onClick={() => sendMessage("Add an image with a caption")}
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
-                          >
-                            <Image className="size-3" />
-                            Add an image
-                          </button>
-                        </MarqueeItem>
-                        <MarqueeItem>
-                          <button
-                            onClick={() => sendMessage("Create a bar chart showing sales data")}
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
-                          >
-                            <BarChart3 className="size-3" />
-                            Create a chart
-                          </button>
-                        </MarqueeItem>
-                        <MarqueeItem>
-                          <button
-                            onClick={() => sendMessage("Add a blockquote with a citation")}
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
-                          >
-                            <Quote className="size-3" />
-                            Add a blockquote
-                          </button>
-                        </MarqueeItem>
-                        <MarqueeItem>
-                          <button
-                            onClick={() => sendMessage("Add a definition card for a key term")}
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
-                          >
-                            <BookOpen className="size-3" />
-                            Add a definition
-                          </button>
-                        </MarqueeItem>
-                        <MarqueeItem>
-                          <button
-                            onClick={() => sendMessage("Add a problem set with 5 questions")}
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
-                          >
-                            <ListChecks className="size-3" />
-                            Add a problem set
-                          </button>
-                        </MarqueeItem>
-                        <MarqueeItem>
-                          <button
-                            onClick={() => sendMessage("Insert a table of contents")}
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
-                          >
-                            <List className="size-3" />
-                            Add table of contents
-                          </button>
-                        </MarqueeItem>
-                        <MarqueeItem>
-                          <button
-                            onClick={() => sendMessage("Add an appendix with supporting data")}
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
-                          >
-                            <FolderOpen className="size-3" />
-                            Add an appendix
-                          </button>
-                        </MarqueeItem>
-                      </MarqueeContent>
-                      <MarqueeFade side="left" />
-                    </Marquee>
-                  </div>
+                  <Marquee className="mt-5">
+                    <MarqueeFade side="left" />
+                    <MarqueeContent speed={40}>
+                      <MarqueeItem>
+                        <button
+                          onClick={() => sendMessage("Create a cover page with title 'My Document'")}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                        >
+                          <Layout className="size-3" />
+                          Create a cover page
+                        </button>
+                      </MarqueeItem>
+                      <MarqueeItem>
+                        <button
+                          onClick={() => sendMessage("Add a code block with Python")}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                        >
+                          <SquarePen className="size-3" />
+                          Add a code block
+                        </button>
+                      </MarqueeItem>
+                      <MarqueeItem>
+                        <button
+                          onClick={() => sendMessage("Insert a table with 3 columns and 4 rows")}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                        >
+                          <FileText className="size-3" />
+                          Insert a table
+                        </button>
+                      </MarqueeItem>
+                      <MarqueeItem>
+                        <button
+                          onClick={() => sendMessage("Write a report about climate change with sections")}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                        >
+                          <FileText className="size-3" />
+                          Write a full document
+                        </button>
+                      </MarqueeItem>
+                      <MarqueeItem>
+                        <button
+                          onClick={() => sendMessage("Add a math equation")}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                        >
+                          <Sigma className="size-3" />
+                          Add math
+                        </button>
+                      </MarqueeItem>
+                      <MarqueeItem>
+                        <button
+                          onClick={() => sendMessage("Add a callout with a warning")}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                        >
+                          <TriangleAlert className="size-3" />
+                          Add a callout
+                        </button>
+                      </MarqueeItem>
+                    </MarqueeContent>
+                    <MarqueeFade side="right" />
+                  </Marquee>
+                  <Marquee className="mt-1">
+                    <MarqueeFade side="right" />
+                    <MarqueeContent speed={40} direction="right">
+                      <MarqueeItem>
+                        <button
+                          onClick={() => sendMessage("Add an image with a caption")}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                        >
+                          <Image className="size-3" />
+                          Add an image
+                        </button>
+                      </MarqueeItem>
+                      <MarqueeItem>
+                        <button
+                          onClick={() => sendMessage("Create a bar chart showing sales data")}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                        >
+                          <BarChart3 className="size-3" />
+                          Create a chart
+                        </button>
+                      </MarqueeItem>
+                      <MarqueeItem>
+                        <button
+                          onClick={() => sendMessage("Add a blockquote with a citation")}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                        >
+                          <Quote className="size-3" />
+                          Add a blockquote
+                        </button>
+                      </MarqueeItem>
+                      <MarqueeItem>
+                        <button
+                          onClick={() => sendMessage("Add a definition card for a key term")}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                        >
+                          <BookOpen className="size-3" />
+                          Add a definition
+                        </button>
+                      </MarqueeItem>
+                      <MarqueeItem>
+                        <button
+                          onClick={() => sendMessage("Add a problem set with 5 questions")}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                        >
+                          <ListChecks className="size-3" />
+                          Add a problem set
+                        </button>
+                      </MarqueeItem>
+                      <MarqueeItem>
+                        <button
+                          onClick={() => sendMessage("Insert a table of contents")}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                        >
+                          <List className="size-3" />
+                          Add table of contents
+                        </button>
+                      </MarqueeItem>
+                      <MarqueeItem>
+                        <button
+                          onClick={() => sendMessage("Add an appendix with supporting data")}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                        >
+                          <FolderOpen className="size-3" />
+                          Add an appendix
+                        </button>
+                      </MarqueeItem>
+                    </MarqueeContent>
+                    <MarqueeFade side="left" />
+                  </Marquee>
                 </div>
               )}
 
