@@ -122,7 +122,7 @@ function MobileAuthButton({ showUpgrade }: { showUpgrade?: boolean }) {
   if (loading) return null
   if (!user) {
     return (
-      <Button variant="outline" size="icon-sm" onClick={() => window.location.href = "/api/auth/google"}>
+      <Button variant="outline" size="icon-sm" onClick={() => { Analytics.signInClicked("mobile"); window.location.href = "/api/auth/google" }}>
         <LogIn className="size-4" />
       </Button>
     )
@@ -839,6 +839,7 @@ function NewAssignment() {
 
   const handleNewDraft = useCallback((templateOrId?: string | TemplateDefinition) => {
     if (!user && recentDrafts.length >= getMaxDrafts("anonymous")) {
+      Analytics.draftLimitHit()
       setShowDraftLimitDialog(true)
       return
     }
@@ -853,6 +854,7 @@ function NewAssignment() {
       const raw = localStorage.getItem(key)
       const count = raw ? parseInt(raw, 10) : 0
       if (count >= 3) {
+        Analytics.downloadLimitHit()
         setShowDownloadLimitDialog(true)
         return
       }
@@ -1552,7 +1554,7 @@ function NewAssignment() {
           showSourceTab={pdfOptions.showSourceTab ?? false}
           showAgentTab={pdfOptions.showAgentTab ?? true}
           pageNumbers={pdfOptions.pageNumbers ?? true}
-          header={pdfOptions.header ?? true}
+          header={pdfOptions.header ?? false}
           footer={pdfOptions.footer ?? true}
           syntaxHighlighting={pdfOptions.syntaxHighlighting ?? true}
           compilePending={compile.isPending}
@@ -2575,7 +2577,7 @@ function NewAssignment() {
         <TerminalPanel ref={terminalRef} visible={showTerminal} onClose={() => setShowTerminal(false)} />
       )}
 
-      <Dialog open={showUpgradeDialog !== null} onOpenChange={(open: boolean) => { if (!open) setShowUpgradeDialog(null) }}>
+      <Dialog open={showUpgradeDialog !== null} onOpenChange={(open: boolean) => { if (!open) setShowUpgradeDialog(null); else if (showUpgradeDialog) Analytics.upgradeDialogViewed(showUpgradeDialog) }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Upgrade to Premium</DialogTitle>
@@ -2594,7 +2596,7 @@ function NewAssignment() {
               variant="default"
               size="lg"
               className="justify-center gap-2"
-              onClick={() => toast.info("Subscriptions are coming soon!")}
+              onClick={() => { Analytics.upgradeClicked(); toast.info("Subscriptions are coming soon!") }}
             >
               <Sparkles className="size-4" />
               Upgrade to Premium — ₹99/month
@@ -2602,7 +2604,7 @@ function NewAssignment() {
           </div>
           {!user && (
             <p className="text-xs text-muted-foreground text-center">
-              <a href="/api/auth/google" className="underline underline-offset-3 hover:text-foreground transition-colors">
+              <a href="/api/auth/google" onClick={() => Analytics.signInClicked("upgrade_dialog")} className="underline underline-offset-3 hover:text-foreground transition-colors">
                 Sign in first
               </a>
               {" "}to upgrade your plan.
@@ -2620,7 +2622,7 @@ function NewAssignment() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3 py-4">
-            <Button variant="default" size="lg" className="justify-center gap-2" onClick={() => window.location.href = "/api/auth/google"}>
+            <Button variant="default" size="lg" className="justify-center gap-2" onClick={() => { Analytics.signInClicked("download_limit"); window.location.href = "/api/auth/google" }}>
               <LogIn className="size-4" />
               Sign in with Google
             </Button>
@@ -2640,7 +2642,7 @@ function NewAssignment() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3 py-4">
-            <Button variant="default" size="lg" className="justify-center gap-2" onClick={() => window.location.href = "/api/auth/google"}>
+            <Button variant="default" size="lg" className="justify-center gap-2" onClick={() => { Analytics.signInClicked("draft_limit"); window.location.href = "/api/auth/google" }}>
               <LogIn className="size-4" />
               Sign in with Google
             </Button>
