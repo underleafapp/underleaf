@@ -1638,7 +1638,7 @@ function NewAssignment() {
       )}
       <div className="flex flex-1 min-h-0 relative">
         <div className="hidden md:flex flex-col shrink-0 w-80">
-          <div className={cn("flex flex-col flex-1 min-h-0 border-r bg-background/70 backdrop-blur-xl overflow-x-clip relative transition-opacity duration-200", isDraggingFile && "opacity-50")}>
+          <div className={cn("flex flex-col flex-1 min-h-0 bg-background/70 backdrop-blur-xl overflow-x-clip relative transition-opacity duration-200", isDraggingFile && "opacity-50")}>
             <AnimatePresence>
               {showBlocksOverlay && (
                 <motion.div
@@ -2195,7 +2195,7 @@ function NewAssignment() {
         </SheetContent>
       </Sheet>
 
-      <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative">
+      <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative dark:bg-card bg-muted rounded-2xl mb-3">
 
         {/* Mobile toolbar */}
         <div className="flex md:hidden items-center gap-2 px-3 py-2 border-b shrink-0">
@@ -2369,14 +2369,14 @@ function NewAssignment() {
             if (v === "agent") setHasUnviewedAgentMessage(false);
             if (v === "editor") setHasUnviewedEditorSelection(false);
           }} className="flex-row items-center gap-0">
-            <TabsList variant="line" className="h-7">
-              <TabsTrigger value="editor" className="text-xs px-1.5 relative">
+            <TabsList className="h-7">
+              <TabsTrigger value="editor" className="text-xs px-2 relative">
                 Editor
                 {hasUnviewedEditorSelection && centerTab !== "editor" && (
                   <span className="absolute -top-px -right-px size-1.5 rounded-full bg-yellow-400 ring-1 ring-background" />
                 )}
               </TabsTrigger>
-              <TabsTrigger value="agent" className="text-xs px-1.5 relative">
+              <TabsTrigger value="agent" className="text-xs px-2 relative">
                 AI Agent
                 {hasUnviewedAgentMessage && agentStatus !== "thinking" && centerTab !== "agent" && (
                   <span className="absolute -top-px -right-px size-1.5 rounded-full bg-yellow-400 ring-1 ring-background" />
@@ -2558,7 +2558,7 @@ function NewAssignment() {
       </main>
 
         <div className="hidden xl:flex flex-col shrink-0 w-[520px]">
-        <div className="flex flex-col flex-1 min-h-0 border-l bg-background/70 backdrop-blur-xl overflow-x-clip">
+        <div className="flex flex-col flex-1 min-h-0 bg-background/70 backdrop-blur-xl overflow-x-clip">
           <PdfPreview
             pdfUrl={pdfUrl}
             isCompiling={compile.isPending || agentStatus === "thinking"}

@@ -95,17 +95,6 @@ export function PdfPreview({
         "flex items-center gap-2 px-3 border-b border-border/50 shrink-0",
         sheet ? "min-h-[52px]" : "min-h-[36px]",
       )}>
-        <TabsList variant="line" className="h-7">
-          <TabsTrigger value="pdf" className="text-xs px-2">PDF</TabsTrigger>
-          {hasSource && <TabsTrigger value="source" className="text-xs px-2">Source</TabsTrigger>}
-          {hasLogs && (
-            <TabsTrigger value="logs" className="text-xs px-2 relative">
-              Logs
-              <span className="ml-1 text-[10px] opacity-60">{diagnostics!.length}</span>
-            </TabsTrigger>
-          )}
-        </TabsList>
-        <div className="flex-1" />
         <Button variant="ghost" size="sm" onClick={onCompile} disabled={isCompiling} className="font-medium">
           {isCompiling ? <Loader2 className="size-4 animate-spin" data-icon="inline-start" /> : <Play className="size-4" data-icon="inline-start" />}
           {isCompiling ? "Compiling..." : "Compile"}
@@ -114,7 +103,7 @@ export function PdfPreview({
           <Download className="size-3.5" />
         </Button>
         {previewTab === "pdf" && !sheet && (
-          <div className="flex items-center gap-1 mr-1">
+          <div className="flex items-center gap-1">
             <button
               onClick={zoomOut}
               disabled={zoom <= ZOOM_STEPS[0]}
@@ -140,6 +129,17 @@ export function PdfPreview({
             </button>
           </div>
         )}
+        <div className="flex-1" />
+        <TabsList variant="line" className="h-7">
+          <TabsTrigger value="pdf" className="text-xs px-2">PDF</TabsTrigger>
+          {hasSource && <TabsTrigger value="source" className="text-xs px-2">Source</TabsTrigger>}
+          {hasLogs && (
+            <TabsTrigger value="logs" className="text-xs px-2 relative">
+              Logs
+              <span className="ml-1 text-[10px] opacity-60">{diagnostics!.length}</span>
+            </TabsTrigger>
+          )}
+        </TabsList>
       </div>
 
       <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none relative overflow-hidden bg-muted/20">
@@ -187,7 +187,7 @@ export function PdfPreview({
           </div>
         ) : pdfUrl ? (
           <div className="absolute inset-0">
-            <PdfFallbackViewer pdfUrl={pdfUrl} scale={zoom} />
+            <PdfFallbackViewer pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} />
           </div>
         ) : null}
         <AnimatePresence>

@@ -419,7 +419,7 @@ export function EditorMenubar({
     : quickActions
 
   return (
-    <Menubar className="rounded-none border-x-0 border-t-0 px-2 hidden md:flex">
+    <Menubar className="rounded-none border-none px-2 hidden md:flex">
       <MenubarMenu>
         <MenubarTrigger data-cuelume-hover="tick">File</MenubarTrigger>
         <MenubarContent>
