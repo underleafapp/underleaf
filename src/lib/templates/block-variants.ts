@@ -262,7 +262,7 @@ export function renderEducation(
   columns: (1fr, auto),
   align(left)[
     #text(weight: "bold", size: 11pt)[${escapeTypst(school)}]
-    ${degree ? `#h(4pt)#text(size: 10pt, fill: luma(120))[${escapeTypst(degree)}${field ? ", " + escapeTypst(field) : ""}]` : ""}
+    ${degree ? `#linebreak()\n    #text(size: 10pt, fill: luma(120))[${escapeTypst(degree)}${field ? ", " + escapeTypst(field) : ""}]` : ""}
   ],
   align(right)[
     #text(size: 9pt, fill: luma(100))[${escapeTypst(startDate || "")}${endDate ? " -- " + escapeTypst(endDate) : ""}]
