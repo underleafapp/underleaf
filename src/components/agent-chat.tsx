@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react"
-import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, ChevronUp, Key, Minimize2, Play, RotateCcw, CheckCircle2, ListTodo } from "lucide-react"
+import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, Square, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, ChevronUp, Key, Minimize2, Play, RotateCcw, ListTodo } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
@@ -278,19 +278,61 @@ function getToolStepDescription(entry: ChatEntry): string {
   }
 }
 
+interface ParsedChecklistItem {
+  id: string
+  text: string
+  completed: boolean
+  inProgress?: boolean
+}
+
+function parseChecklistFromText(text: string): ParsedChecklistItem[] {
+  if (!text) return []
+  const items: ParsedChecklistItem[] = []
+  const lines = text.split("\n")
+  for (const line of lines) {
+    const match = line.match(/^\s*(?:-\s*)?\[([\sxX/])\]\s*(.+)$/)
+    if (match) {
+      const state = match[1].toLowerCase()
+      const itemText = match[2].trim().replace(/^\d+\.\s*/, "")
+      const lower = itemText.toLowerCase()
+      if (itemText && !lower.startsWith("task checklist") && !lower.startsWith("user request:") && !lower.startsWith("required actions")) {
+        items.push({
+          id: `item-${items.length}-${itemText.slice(0, 12)}`,
+          text: itemText,
+          completed: state === "x",
+          inProgress: state === "/",
+        })
+      }
+    }
+  }
+  return items
+}
+
 function TaskChecklistCard({
+  latestMessageContent,
   entries,
   isThinking,
 }: {
+  latestMessageContent?: string
   entries: ChatEntry[]
   isThinking: boolean
 }) {
   const [isExpanded, setIsExpanded] = useState(true)
 
-  if (entries.length === 0 && !isThinking) return null
+  const parsedItems = parseChecklistFromText(latestMessageContent || "")
 
-  const completedCount = entries.length
-  const totalCount = isThinking ? entries.length + 1 : entries.length
+  const items: ParsedChecklistItem[] = parsedItems.length > 0
+    ? parsedItems
+    : entries.map((e) => ({
+        id: e.id,
+        text: getToolStepDescription(e),
+        completed: true,
+      }))
+
+  if (items.length === 0 && !isThinking) return null
+
+  const completedCount = items.filter((i) => i.completed).length
+  const totalCount = items.length + (isThinking && parsedItems.length === 0 ? 1 : 0)
 
   return (
     <div className="mx-3 mb-2 rounded-xl border border-border/70 bg-card p-3 text-xs shadow-xs transition-all animate-in fade-in slide-in-from-bottom-1 duration-200">
@@ -313,21 +355,32 @@ function TaskChecklistCard({
       </div>
 
       {isExpanded && (
-        <div className="mt-2.5 flex flex-col gap-1.5 pt-2 border-t border-border/40 max-h-40 overflow-y-auto pr-1">
-          {entries.map((entry) => {
-            const desc = getToolStepDescription(entry)
-            return (
-              <div key={entry.id} className="flex items-center gap-2 text-foreground/90">
-                <CheckCircle2 className="size-3.5 shrink-0 text-emerald-500 dark:text-emerald-400" />
-                <span className="truncate">{desc}</span>
-              </div>
-            )
-          })}
-          {isThinking && (
-            <div className="flex items-center gap-2 text-muted-foreground font-medium">
-              <Loader2 className="size-3.5 shrink-0 text-primary animate-spin" />
-              <span className="truncate italic">Executing current step...</span>
-            </div>
+        <div className="mt-2.5 flex flex-col gap-2 pt-2 border-t border-border/40 max-h-48 overflow-y-auto pr-1">
+          {items.map((item) => (
+            <Marker key={item.id} className="text-xs">
+              <MarkerIcon>
+                {item.completed ? (
+                  <CheckSquare className="size-3.5 text-foreground" />
+                ) : item.inProgress ? (
+                  <Loader2 className="size-3.5 text-primary animate-spin" />
+                ) : (
+                  <Square className="size-3.5 text-muted-foreground/40" />
+                )}
+              </MarkerIcon>
+              <MarkerContent className={cn("text-xs", item.completed ? "line-through text-muted-foreground" : "text-foreground/90 font-normal")}>
+                {item.text}
+              </MarkerContent>
+            </Marker>
+          ))}
+          {isThinking && parsedItems.length === 0 && (
+            <Marker className="text-xs">
+              <MarkerIcon>
+                <Loader2 className="size-3.5 text-primary animate-spin" />
+              </MarkerIcon>
+              <MarkerContent className="text-xs italic text-muted-foreground">
+                Executing next step...
+              </MarkerContent>
+            </Marker>
           )}
         </div>
       )}
@@ -1296,6 +1349,15 @@ export function AgentChat({
     return recent.filter((e) => e.type === "tool_call")
   })()
 
+  const latestAssistantMessageContent = (() => {
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (entries[i].type === "message" && entries[i].role === "assistant") {
+        return entries[i].content || ""
+      }
+    }
+    return ""
+  })()
+
   const chatContent = (
     <>
       <div className="flex items-center justify-between p-3 border-b shrink-0">
@@ -1448,6 +1510,7 @@ export function AgentChat({
       ) : (
         <div className="flex flex-col border-t shrink-0 pt-2">
           <TaskChecklistCard
+            latestMessageContent={latestAssistantMessageContent}
             entries={currentTurnToolEntries}
             isThinking={status === "thinking"}
           />
