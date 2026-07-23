@@ -813,6 +813,11 @@ const docxRenderers: DocxRendererMap = {
   callout: (data) => renderCalloutBlock(data),
   blockquote: (data) => renderBlockquoteBlock(data),
   definition: (data) => renderDefinitionBlock(data),
+  contact: () => [],
+  experience: () => [],
+  education: () => [],
+  skills: () => [],
+  project: () => [],
 }
 
 function renderBlock(block: any, imageMap: Map<string, ArrayBuffer>, labels?: Partial<PdfOptions>): (Paragraph | Table)[] {

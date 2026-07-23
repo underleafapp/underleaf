@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { GripVertical, Copy, Trash2, Ellipsis, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Square, CheckSquare, EyeOff, Eye, Terminal, TriangleAlert, Quote, BookOpen } from "lucide-react"
+import { GripVertical, Copy, Trash2, Ellipsis, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Square, CheckSquare, EyeOff, Eye, Terminal, TriangleAlert, Quote, BookOpen, User, Briefcase, GraduationCap, Wrench, FolderGit2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
@@ -29,6 +29,11 @@ export const icons: Record<BlockType, typeof FileText> = {
   callout: TriangleAlert,
   blockquote: Quote,
   definition: BookOpen,
+  contact: User,
+  experience: Briefcase,
+  education: GraduationCap,
+  skills: Wrench,
+  project: FolderGit2,
 }
 
 export const labels: Record<BlockType, string> = {
@@ -47,6 +52,11 @@ export const labels: Record<BlockType, string> = {
   callout: "Callout",
   blockquote: "Block Quote",
   definition: "Definition",
+  contact: "Contact",
+  experience: "Experience",
+  education: "Education",
+  skills: "Skills",
+  project: "Project",
 }
 
 function renderRichPreview(block: Block): ReactNode {
@@ -316,6 +326,27 @@ export function getPreview(block: Block): string {
     case "definition": {
       const d = block.data as any
       return d.term ? `${d.term} — ${d.definition?.slice(0, 40) || ""}` : "New definition"
+    }
+    case "contact": {
+      const d = block.data as any
+      return d.name || d.email || "Contact info"
+    }
+    case "experience": {
+      const d = block.data as any
+      return d.role ? `${d.role} @ ${d.company}` : d.company || "New experience"
+    }
+    case "education": {
+      const d = block.data as any
+      return d.school ? `${d.degree} @ ${d.school}` : d.school || "New education"
+    }
+    case "skills": {
+      const d = block.data as any
+      const count = d.groups?.reduce((s: number, g: any) => s + (g.skills?.length || 0), 0) || 0
+      return `${d.groups?.length || 0} groups, ${count} skills`
+    }
+    case "project": {
+      const d = block.data as any
+      return d.name || "New project"
     }
     default: return "Unknown block"
   }

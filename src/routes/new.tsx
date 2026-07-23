@@ -1681,7 +1681,7 @@ function NewAssignment() {
                 <p className="text-sm">No blocks yet</p>
                 <p className="text-xs max-w-48">Add a cover page, section, or any block to get started — or start from a template</p>
                 <div className="grid grid-cols-3 gap-2 mt-1">
-                  {(["cover", "section", "code", "image", "problem", "table"] as const).map((type) => {
+                  {(["cover", "section", "code", "image", "contact", "experience"] as const).map((type) => {
                     const Icon = icons[type]
                     return (
                       <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
@@ -1708,12 +1708,12 @@ function NewAssignment() {
 
           {showBlockToolbar && (
             <div className="p-3 border-t grid grid-cols-3 gap-2">
-              {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "blockquote", "definition"] as const).map((type) => {
+              {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "blockquote", "definition", "contact", "experience", "education", "skills", "project"] as const).map((type) => {
                 const Icon = icons[type]
                 return (
                   <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
                     <Icon className="size-3.5" />
-                    {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "callout" ? "Callout" : type === "blockquote" ? "Block Quote" : type === "definition" ? "Definition" : type.charAt(0).toUpperCase() + type.slice(1)}
+                    {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "callout" ? "Callout" : type === "blockquote" ? "Block Quote" : type === "definition" ? "Definition" : type === "experience" ? "Experience" : type === "education" ? "Education" : type === "skills" ? "Skills" : type === "project" ? "Project" : type.charAt(0).toUpperCase() + type.slice(1)}
                   </Button>
                 )
               })}
@@ -2238,12 +2238,12 @@ function NewAssignment() {
                     <p className="text-sm">No blocks yet</p>
                     <p className="text-xs max-w-48">Add a cover page, section, or any block to get started</p>
                     <div className="grid grid-cols-3 gap-2 mt-1">
-{(["cover", "section", "code", "image", "problem", "table", "callout"] as const).map((type) => {
+{(["cover", "section", "code", "image", "contact", "experience"] as const).map((type) => {
                     const Icon = icons[type]
                     return (
                       <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
                         <Icon className="size-3.5" />
-                        {type === "cover" ? "Cover" : type === "callout" ? "Callout" : type.charAt(0).toUpperCase() + type.slice(1)}
+                        {type === "cover" ? "Cover" : type.charAt(0).toUpperCase() + type.slice(1)}
                       </Button>
                     )
                   })}
@@ -2264,12 +2264,12 @@ function NewAssignment() {
               </div>
               {showBlockToolbar && (
                 <div className="px-3 pt-3 pb-4 border-t grid grid-cols-3 gap-2 shrink-0">
-                  {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "blockquote", "definition"] as const).map((type) => {
+                  {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "blockquote", "definition", "contact", "experience", "education", "skills", "project"] as const).map((type) => {
                     const Icon = icons[type]
                     return (
                       <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
                         <Icon className="size-3.5" />
-                        {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "callout" ? "Callout" : type === "blockquote" ? "Block Quote" : type === "definition" ? "Definition" : type.charAt(0).toUpperCase() + type.slice(1)}
+                        {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "callout" ? "Callout" : type === "blockquote" ? "Block Quote" : type === "definition" ? "Definition" : type === "experience" ? "Experience" : type === "education" ? "Education" : type === "skills" ? "Skills" : type === "project" ? "Project" : type.charAt(0).toUpperCase() + type.slice(1)}
                       </Button>
                     )
                   })}
@@ -2443,7 +2443,7 @@ function NewAssignment() {
                 <p className="text-sm">Select a block to edit</p>
                 <p className="text-xs max-w-48">Choose a block from the sidebar or add one to get started</p>
                 <div className="grid grid-cols-3 gap-2 mt-1">
-                  {(["cover", "section", "code", "image", "problem", "table"] as const).map((type) => {
+                  {(["cover", "section", "code", "image", "contact", "experience"] as const).map((type) => {
                     const Icon = icons[type]
                     return (
                       <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>

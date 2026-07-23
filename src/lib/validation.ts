@@ -115,6 +115,59 @@ export const DefinitionBlockSchema = z.object({
   variant: DefinitionVariantEnum.default("inline"),
 }).passthrough()
 
+export const ContactLayoutEnum = z.enum(["horizontal", "stacked"])
+
+export const ContactBlockSchema = z.object({
+  name: z.string().default(""),
+  title: z.string().default(""),
+  email: z.string().default(""),
+  phone: z.string().default(""),
+  location: z.string().default(""),
+  links: z.array(z.object({ label: z.string().default(""), url: z.string().default("") })).default([]),
+  layout: ContactLayoutEnum.default("horizontal"),
+}).passthrough()
+
+export const ExperienceBlockSchema = z.object({
+  company: z.string().default(""),
+  location: z.string().default(""),
+  role: z.string().default(""),
+  startDate: z.string().default(""),
+  endDate: z.string().default(""),
+  isCurrent: z.boolean().default(false),
+  description: z.string().default(""),
+  bullets: z.array(z.string()).default([""]),
+  technologies: z.array(z.string()).default([]),
+}).passthrough()
+
+export const EducationBlockSchema = z.object({
+  school: z.string().default(""),
+  degree: z.string().default(""),
+  field: z.string().default(""),
+  startDate: z.string().default(""),
+  endDate: z.string().default(""),
+  gpa: z.string().default(""),
+  honors: z.string().default(""),
+  relevantCoursework: z.string().default(""),
+}).passthrough()
+
+export const SkillsLayoutEnum = z.enum(["tags", "list", "columns"])
+
+export const SkillsBlockSchema = z.object({
+  groups: z.array(z.object({ name: z.string().default(""), skills: z.array(z.string()).default([""]) })).default([{ name: "", skills: [""] }]),
+  layout: SkillsLayoutEnum.default("tags"),
+}).passthrough()
+
+export const ProjectBlockSchema = z.object({
+  name: z.string().default(""),
+  role: z.string().default(""),
+  url: z.string().default(""),
+  description: z.string().default(""),
+  technologies: z.array(z.string()).default([]),
+  bullets: z.array(z.string()).default([""]),
+  startDate: z.string().default(""),
+  endDate: z.string().default(""),
+}).passthrough()
+
 const commonBlockFields = {
   id: z.string(),
   name: z.string().optional(),
@@ -137,12 +190,18 @@ export const StoredBlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ ...commonBlockFields, type: z.literal("callout"), data: CalloutBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("blockquote"), data: BlockquoteBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("definition"), data: DefinitionBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("contact"), data: ContactBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("experience"), data: ExperienceBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("education"), data: EducationBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("skills"), data: SkillsBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("project"), data: ProjectBlockSchema }),
 ])
 
 export const BlockTypeEnum = z.enum([
   "cover", "section", "code", "image", "problem", "table",
   "toc", "appendix", "hr", "pagebreak", "math",
   "barchart", "callout", "blockquote", "definition",
+  "contact", "experience", "education", "skills", "project",
 ])
 
 export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
@@ -161,6 +220,11 @@ export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ ...commonBlockFields, type: z.literal("callout"), data: CalloutBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("blockquote"), data: BlockquoteBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("definition"), data: DefinitionBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("contact"), data: ContactBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("experience"), data: ExperienceBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("education"), data: EducationBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("skills"), data: SkillsBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("project"), data: ProjectBlockSchema }),
 ])
 
 export const PdfOptionsSchema = z.object({
@@ -251,7 +315,7 @@ type ValidationResult = {
   titleError?: string
 }
 
-const KNOWN_TYPES = new Set(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "callout", "blockquote", "definition"])
+const KNOWN_TYPES = new Set(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "callout", "blockquote", "definition", "contact", "experience", "education", "skills", "project"])
 
 export function validateBlocks(blocks: Block[], enforceMandatory: boolean): ValidationResult {
   const errors: Record<string, string> = {}

@@ -30,7 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
-import type { Block, BlockType, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, Alignment, HeadingLevel } from "@/types/block"
+import type { Block, BlockType, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, SkillsBlockData, ProjectBlockData, Alignment, HeadingLevel } from "@/types/block"
 import { getRunner } from "@/lib/code-runners"
 import { isTauri as checkIsTauri } from "@/lib/is-tauri"
 import { getApiUrl } from "@/lib/api-url"
@@ -98,6 +98,11 @@ function BlockEditorInner(props: BlockEditorProps) {
     case "pagebreak": return <PageBreakEditor />
     case "math": return <MathEditor {...props} />
     case "barchart": return <BarChartEditor {...props} />
+    case "contact": return <ContactEditor {...props} />
+    case "experience": return <ExperienceEditor {...props} />
+    case "education": return <EducationEditor {...props} />
+    case "skills": return <SkillsEditor {...props} />
+    case "project": return <ProjectEditor {...props} />
     default: return <div className="p-4 text-sm text-muted-foreground">Unknown block type</div>
   }
 }
@@ -1188,6 +1193,339 @@ const defaultChartColors = [
   "#EC4899",
   "#14B8A6",
 ]
+
+function LinkInput({ value, onChange, onRemove }: { value: { label: string; url: string }; onChange: (v: { label: string; url: string }) => void; onRemove: () => void }) {
+  return (
+    <div className="flex gap-2 items-center mb-1">
+      <Input className="flex-1" value={value.label} onChange={(e) => onChange({ ...value, label: e.target.value })} placeholder="Label" />
+      <Input className="flex-[2]" value={value.url} onChange={(e) => onChange({ ...value, url: e.target.value })} placeholder="https://..." />
+      <Button variant="ghost" size="icon-xs" onClick={onRemove}><X /></Button>
+    </div>
+  )
+}
+
+function BulletListEditor({ bullets, onChange }: { bullets: string[]; onChange: (v: string[]) => void }) {
+  const items = bullets?.length ? bullets : [""]
+  return (
+    <div className="space-y-1">
+      {items.map((b, i) => (
+        <div key={i} className="flex gap-2 items-start">
+          <span className="text-xs text-muted-foreground mt-1.5 shrink-0">•</span>
+          <div className="flex-1">
+          <Textarea
+            value={b}
+            onChange={(e) => {
+              const next = [...items]
+              next[i] = e.target.value
+              onChange(next)
+            }}
+            placeholder="Bullet point"
+            className="min-h-[32px] text-xs"
+            onKeyDown={handleTabKey}
+          />
+          </div>
+          <Button variant="ghost" size="icon-xs" className="mt-1 shrink-0" onClick={() => onChange(items.filter((_, j) => j !== i))}><X /></Button>
+        </div>
+      ))}
+      <Button variant="outline" size="xs" onClick={() => onChange([...items, ""])}><Plus /> Add bullet</Button>
+    </div>
+  )
+}
+
+function TagsEditor({ tags, onChange, placeholder }: { tags: string[]; onChange: (v: string[]) => void; placeholder?: string }) {
+  const items = tags?.length ? tags : [""]
+  return (
+    <div className="space-y-1">
+      {items.map((t, i) => (
+        <div key={i} className="flex gap-2 items-center">
+          <Input value={t} onChange={(e) => { const next = [...items]; next[i] = e.target.value; onChange(next) }} placeholder={placeholder || "Tag"} className="h-7 text-xs flex-1" />
+          <Button variant="ghost" size="icon-xs" onClick={() => onChange(items.filter((_, j) => j !== i))}><X /></Button>
+        </div>
+      ))}
+      <Button variant="outline" size="xs" onClick={() => onChange([...items, ""])}><Plus /> Add</Button>
+    </div>
+  )
+}
+
+function ContactEditor({ block, onUpdate }: BlockEditorProps) {
+  const d = block.data as ContactBlockData
+  const [links, setLinks] = useState(d.links || [])
+  useEffect(() => { setLinks(d.links || []) }, [d.links])
+
+  const updateLink = (i: number, val: { label: string; url: string }) => {
+    const next = links.map((l, j) => j === i ? val : l)
+    setLinks(next)
+    onUpdate(block.id, { links: next })
+  }
+
+  const addLink = () => {
+    const next = [...links, { label: "", url: "" }]
+    setLinks(next)
+    onUpdate(block.id, { links: next })
+  }
+
+  const removeLink = (i: number) => {
+    const next = links.filter((_, j) => j !== i)
+    setLinks(next)
+    onUpdate(block.id, { links: next })
+  }
+
+  return (
+    <FieldGroup>
+      <Field>
+        <FieldLabel>Layout</FieldLabel>
+        <FieldContent>
+          <VariantPicker
+            value={d.layout || "horizontal"}
+            onChange={(v) => onUpdate(block.id, { layout: v })}
+            options={[
+              { value: "horizontal", label: "Horizontal", preview: <div className="flex items-center justify-between w-full px-1"><div className="text-[10px] font-bold">Name</div><div className="text-[7px] text-muted-foreground">email</div></div> },
+              { value: "stacked", label: "Stacked", preview: <div className="flex flex-col items-center justify-center w-full"><div className="text-[10px] font-bold">Name</div><div className="text-[7px] text-muted-foreground">email</div></div> },
+            ]}
+          />
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Name</FieldLabel>
+        <FieldContent><Input value={d.name} onChange={(e) => onUpdate(block.id, { name: e.target.value })} placeholder="John Doe" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Title</FieldLabel>
+        <FieldContent><Input value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Software Engineer" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Email</FieldLabel>
+        <FieldContent><Input value={d.email} onChange={(e) => onUpdate(block.id, { email: e.target.value })} placeholder="john@example.com" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Phone</FieldLabel>
+        <FieldContent><Input value={d.phone} onChange={(e) => onUpdate(block.id, { phone: e.target.value })} placeholder="(555) 123-4567" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Location</FieldLabel>
+        <FieldContent><Input value={d.location} onChange={(e) => onUpdate(block.id, { location: e.target.value })} placeholder="San Francisco, CA" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Links</FieldLabel>
+        <FieldContent>
+          {links.map((l, i) => (
+            <LinkInput key={i} value={l} onChange={(v) => updateLink(i, v)} onRemove={() => removeLink(i)} />
+          ))}
+          <Button variant="outline" size="xs" onClick={addLink}><Plus /> Add link</Button>
+        </FieldContent>
+      </Field>
+    </FieldGroup>
+  )
+}
+
+function ExperienceEditor({ block, onUpdate }: BlockEditorProps) {
+  const d = block.data as ExperienceBlockData
+  return (
+    <FieldGroup>
+      <Field>
+        <FieldLabel>Company</FieldLabel>
+        <FieldContent><Input value={d.company} onChange={(e) => onUpdate(block.id, { company: e.target.value })} placeholder="Company name" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Location</FieldLabel>
+        <FieldContent><Input value={d.location} onChange={(e) => onUpdate(block.id, { location: e.target.value })} placeholder="City, State" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Role</FieldLabel>
+        <FieldContent><Input value={d.role} onChange={(e) => onUpdate(block.id, { role: e.target.value })} placeholder="Software Engineer" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Start Date</FieldLabel>
+        <FieldContent><Input value={d.startDate} onChange={(e) => onUpdate(block.id, { startDate: e.target.value })} placeholder="Jan 2020" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>End Date</FieldLabel>
+        <FieldContent>
+          <div className="flex items-center gap-2">
+            <Input value={d.endDate} onChange={(e) => onUpdate(block.id, { endDate: e.target.value })} placeholder="Dec 2022" disabled={d.isCurrent} className="flex-1" />
+            <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer shrink-0">
+              <input type="checkbox" checked={d.isCurrent} onChange={(e) => onUpdate(block.id, { isCurrent: e.target.checked })} className="size-3.5" />
+              Present
+            </label>
+          </div>
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Description (Markdown)</FieldLabel>
+        <FieldContent>
+          <MarkdownEditor value={d.description} onChange={(v) => onUpdate(block.id, { description: v })} placeholder="Describe your role..." />
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Bullet Points</FieldLabel>
+        <FieldContent>
+          <BulletListEditor bullets={d.bullets} onChange={(v) => onUpdate(block.id, { bullets: v })} />
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Technologies</FieldLabel>
+        <FieldContent>
+          <TagsEditor tags={d.technologies} onChange={(v) => onUpdate(block.id, { technologies: v })} placeholder="React, TypeScript..." />
+        </FieldContent>
+      </Field>
+    </FieldGroup>
+  )
+}
+
+function EducationEditor({ block, onUpdate }: BlockEditorProps) {
+  const d = block.data as EducationBlockData
+  return (
+    <FieldGroup>
+      <Field>
+        <FieldLabel>School</FieldLabel>
+        <FieldContent><Input value={d.school} onChange={(e) => onUpdate(block.id, { school: e.target.value })} placeholder="University name" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Degree</FieldLabel>
+        <FieldContent><Input value={d.degree} onChange={(e) => onUpdate(block.id, { degree: e.target.value })} placeholder="B.S." /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Field of Study</FieldLabel>
+        <FieldContent><Input value={d.field} onChange={(e) => onUpdate(block.id, { field: e.target.value })} placeholder="Computer Science" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Start Date</FieldLabel>
+        <FieldContent><Input value={d.startDate} onChange={(e) => onUpdate(block.id, { startDate: e.target.value })} placeholder="Sep 2016" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>End Date</FieldLabel>
+        <FieldContent><Input value={d.endDate} onChange={(e) => onUpdate(block.id, { endDate: e.target.value })} placeholder="Jun 2020" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>GPA</FieldLabel>
+        <FieldContent><Input value={d.gpa} onChange={(e) => onUpdate(block.id, { gpa: e.target.value })} placeholder="3.8 / 4.0" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Honors</FieldLabel>
+        <FieldContent><Input value={d.honors} onChange={(e) => onUpdate(block.id, { honors: e.target.value })} placeholder="Cum Laude, Dean's List" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Relevant Coursework</FieldLabel>
+        <FieldContent><Textarea value={d.relevantCoursework} onChange={(e) => onUpdate(block.id, { relevantCoursework: e.target.value })} placeholder="Algorithms, Data Structures, OS..." className="min-h-[60px]" onKeyDown={handleTabKey} /></FieldContent>
+      </Field>
+    </FieldGroup>
+  )
+}
+
+function SkillsEditor({ block, onUpdate }: BlockEditorProps) {
+  const d = block.data as SkillsBlockData
+  const [groups, setGroups] = useState(d.groups || [{ name: "", skills: [""] }])
+  useEffect(() => { setGroups(d.groups || [{ name: "", skills: [""] }]) }, [d.groups])
+
+  const updateGroup = (i: number, val: { name: string; skills: string[] }) => {
+    const next = groups.map((g, j) => j === i ? val : g)
+    setGroups(next)
+    onUpdate(block.id, { groups: next })
+  }
+
+  const addGroup = () => {
+    const next = [...groups, { name: "", skills: [""] }]
+    setGroups(next)
+    onUpdate(block.id, { groups: next })
+  }
+
+  const removeGroup = (i: number) => {
+    const next = groups.filter((_, j) => j !== i)
+    setGroups(next)
+    onUpdate(block.id, { groups: next })
+  }
+
+  return (
+    <FieldGroup>
+      <Field>
+        <FieldLabel>Layout</FieldLabel>
+        <FieldContent>
+          <VariantPicker
+            value={d.layout || "tags"}
+            onChange={(v) => onUpdate(block.id, { layout: v })}
+            options={[
+              { value: "tags", label: "Tags", preview: <div className="flex items-center gap-1 flex-wrap justify-center"><span className="px-1 py-0.5 rounded-sm bg-muted-foreground/20 text-[8px]">JS</span><span className="px-1 py-0.5 rounded-sm bg-muted-foreground/20 text-[8px]">TS</span></div> },
+              { value: "list", label: "List", preview: <div className="flex flex-col items-start w-full px-2"><div className="text-[8px]">• JavaScript</div><div className="text-[8px]">• TypeScript</div></div> },
+              { value: "columns", label: "Columns", preview: <div className="grid grid-cols-2 gap-x-2 w-full px-2"><div className="text-[8px]">JS</div><div className="text-[8px]">TS</div></div> },
+            ]}
+          />
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Skill Groups</FieldLabel>
+        <FieldContent>
+          {groups.map((g, i) => (
+            <div key={i} className="mb-3 p-3 rounded-lg border">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-medium">Group {i + 1}</span>
+                {groups.length > 1 && <Button variant="ghost" size="icon-xs" onClick={() => removeGroup(i)}><X /></Button>}
+              </div>
+              <Field>
+                <FieldLabel>Category</FieldLabel>
+                <FieldContent>
+                  <Input value={g.name} onChange={(e) => updateGroup(i, { ...g, name: e.target.value })} placeholder="Languages, Frameworks, Tools..." className="h-7 text-xs" />
+                </FieldContent>
+              </Field>
+              <Field>
+                <FieldLabel>Skills</FieldLabel>
+                <FieldContent>
+                  <TagsEditor tags={g.skills} onChange={(v) => updateGroup(i, { ...g, skills: v })} placeholder="Skill name" />
+                </FieldContent>
+              </Field>
+            </div>
+          ))}
+          <Button variant="outline" size="xs" onClick={addGroup}><Plus /> Add group</Button>
+        </FieldContent>
+      </Field>
+    </FieldGroup>
+  )
+}
+
+function ProjectEditor({ block, onUpdate }: BlockEditorProps) {
+  const d = block.data as ProjectBlockData
+  return (
+    <FieldGroup>
+      <Field>
+        <FieldLabel>Project Name</FieldLabel>
+        <FieldContent><Input value={d.name} onChange={(e) => onUpdate(block.id, { name: e.target.value })} placeholder="Project name" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Role</FieldLabel>
+        <FieldContent><Input value={d.role} onChange={(e) => onUpdate(block.id, { role: e.target.value })} placeholder="Lead Developer" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>URL</FieldLabel>
+        <FieldContent><Input value={d.url} onChange={(e) => onUpdate(block.id, { url: e.target.value })} placeholder="https://github.com/user/project" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Start Date</FieldLabel>
+        <FieldContent><Input value={d.startDate} onChange={(e) => onUpdate(block.id, { startDate: e.target.value })} placeholder="Jan 2021" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>End Date</FieldLabel>
+        <FieldContent><Input value={d.endDate} onChange={(e) => onUpdate(block.id, { endDate: e.target.value })} placeholder="Jun 2021" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Description (Markdown)</FieldLabel>
+        <FieldContent>
+          <MarkdownEditor value={d.description} onChange={(v) => onUpdate(block.id, { description: v })} placeholder="Describe the project..." />
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Bullet Points</FieldLabel>
+        <FieldContent>
+          <BulletListEditor bullets={d.bullets} onChange={(v) => onUpdate(block.id, { bullets: v })} />
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Technologies</FieldLabel>
+        <FieldContent>
+          <TagsEditor tags={d.technologies} onChange={(v) => onUpdate(block.id, { technologies: v })} placeholder="React, Node.js..." />
+        </FieldContent>
+      </Field>
+    </FieldGroup>
+  )
+}
 
 function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as BarChartBlockData
