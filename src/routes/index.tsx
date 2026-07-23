@@ -142,7 +142,7 @@ const comparisonData = {
     },
     {
       name: "Pricing",
-      column1: "Free plan, Premium at ₹99/mo",
+      column1: "Free tier, Premium at ₹99/mo",
       column2: "Limited free, Pro at $15/mo",
     },
     {
@@ -1244,11 +1244,11 @@ function Home() {
                 </CardHeader>
                 <CardContent className="space-y-3 flex-1">
                   {[
-                    "Up to 50 blocks per document",
+                    "Up to 50 blocks",
+                    "Up to 10 images",
                     "5 saved drafts",
                     "3 PDF downloads",
                     "AI Agent (limited)",
-                    "10 saved agent chats",
                     "No login required",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
@@ -1281,9 +1281,9 @@ function Home() {
                 <CardContent className="space-y-3 flex-1">
                   {[
                     "Everything in Anonymous",
+                    "Unlimited PDF downloads",
                     "10 saved drafts",
                     "Higher AI Agent limits",
-                    "10 saved agent chats",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
                       <Check className="mt-0.5 size-3.5 text-primary/70 shrink-0" />
@@ -1316,9 +1316,10 @@ function Home() {
                 <CardContent className="space-y-3 flex-1">
                   {[
                     "Everything in Free",
-                    "Unlimited blocks",
+                    "Unlimited blocks & images",
+                    "DOCX export",
+                    "Save as Template",
                     "Higher AI Agent limits & better model",
-                    "Unlimited agent chat history",
                     "Priority support",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
@@ -1451,8 +1452,9 @@ function Home() {
             <AccordionItem value="cost">
               <AccordionTrigger>Is Underleaf free?</AccordionTrigger>
               <AccordionContent>
-                Underleaf has a free plan that includes up to 50 blocks per document and 10 saved drafts.
-                A Premium plan with unlimited blocks, higher AI limits, and priority support is available for ₹99/month.
+                Underleaf has a free plan with up to 50 blocks, 10 images, and 5 saved drafts.
+                Signing in gets you unlimited PDF downloads and 10 saved drafts.
+                Premium at ₹99/month unlocks unlimited blocks, unlimited images, DOCX export, and custom templates.
               </AccordionContent>
             </AccordionItem>
           </Accordion>
