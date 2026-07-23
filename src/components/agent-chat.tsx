@@ -883,6 +883,10 @@ export function AgentChat({
               continue
             }
 
+            if (data.sessionId) {
+              setSessionId(data.sessionId as string)
+            }
+
             switch (data.type) {
               case "text": {
                 const content = data.content as string

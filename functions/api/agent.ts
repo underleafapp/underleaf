@@ -434,8 +434,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const writer = writable.getWriter()
     const encoder = new TextEncoder()
 
-    const send = (data: unknown) =>
-      writer.write(encoder.encode("data: " + JSON.stringify(data) + "\n\n"))
+    const send = (data: unknown) => {
+      const enriched = typeof data === "object" && data !== null
+        ? { ...(data as Record<string, unknown>), sessionId: session.id }
+        : data
+      return writer.write(encoder.encode("data: " + JSON.stringify(enriched) + "\n\n"))
+    }
 
     const userKeys = {
       geminiApiKey: body.geminiApiKey,
@@ -2068,7 +2072,7 @@ async function runAgentLoop(
             if (chunk.type === "text-delta") {
               const text = (chunk as any).textDelta || (chunk as any).text;
               if (text && session.status !== "waiting" && session.status !== "complete") {
-                await send({ type: "text", content: text }).catch(() => {})
+                await send({ type: "text", content: text, sessionId: session.id }).catch(() => {})
               }
             }
             if (chunk.type === "tool-error") {
@@ -2077,7 +2081,7 @@ async function runAgentLoop(
               logger.error("Agent tool error", { toolName, error: errMsg })
               try {
                 await send({ type: "tool_error", toolName, error: errMsg })
-                await send({ type: "text", content: "⚠️ I made a mistake while calling \"" + toolName + "\": " + errMsg + ". Let me fix that." })
+                await send({ type: "text", content: "⚠️ I made a mistake while calling \"" + toolName + "\": " + errMsg + ". Let me fix that.", sessionId: session.id })
               } catch {}
             }
             if (chunk.type === "error") {

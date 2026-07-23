@@ -1,5 +1,21 @@
-import { describe, it, expect } from "vitest"
-import { defaultPdfOptions, getTypstSource } from "./api"
+import { describe, it, expect, vi } from "vitest"
+import { defaultPdfOptions, getTypstSource, submitCompile } from "./api"
+import { CompileError } from "./typst"
+
+const { mockCompileToPdf } = vi.hoisted(() => ({
+  mockCompileToPdf: vi.fn().mockResolvedValue({
+    pdf: new Uint8Array([1, 2, 3]),
+    diagnostics: [],
+    elapsedMs: 100,
+  }),
+}))
+vi.mock("./typst", async () => {
+  const actual = await vi.importActual("./typst")
+  return {
+    ...actual as any,
+    compileToPdf: mockCompileToPdf,
+  }
+})
 
 describe("defaultPdfOptions", () => {
   it("has all required defaults", () => {
@@ -60,5 +76,92 @@ describe("getTypstSource", () => {
   it("passes pdfOptions to renderTemplate", () => {
     const result = getTypstSource("T", [], { margin: "compact" } as any)
     expect(result).toContain("1.5cm")
+  })
+
+  it("passes cover block fields through sanitizeData", () => {
+    const blocks = [{ id: "1", type: "cover", data: { title: "Doc", author: "Me" } }] as any
+    const result = getTypstSource("T", blocks)
+    expect(result).toContain("Doc")
+  })
+
+  it("throws CompileError when enforceMandatory and cover missing title", () => {
+    const blocks = [{ id: "1", type: "cover", data: { title: "", author: "" } }] as any
+    expect(() => getTypstSource("T", blocks, { enforceMandatory: true } as any)).toThrow(CompileError)
+  })
+
+  it("handles empty blocks array without error", () => {
+    expect(() => getTypstSource("Empty Doc", [])).not.toThrow()
+  })
+
+  it("includes cover block data in output", () => {
+    const blocks = [{ id: "1", type: "cover", data: { title: "Cover Title" } }] as any
+    const result = getTypstSource("T", blocks)
+    expect(result).toContain("Cover Title")
+  })
+
+  it("maps image file extension correctly", () => {
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File([""], "photo.jpeg", { type: "image/jpeg" }),
+        preview: "", caption: "C",
+      },
+    }] as any
+    const result = getTypstSource("T", blocks)
+    expect(result).toContain(".jpeg")
+  })
+})
+
+describe("submitCompile", () => {
+  it("compiles blocks successfully", async () => {
+    const blocks = [{ id: "1", type: "section", data: { heading: "Hi", content: "Content" } }] as any
+    const result = await submitCompile("Test", blocks)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+    expect(result.elapsedMs).toBe(100)
+  })
+
+  it("throws CompileError when enforceMandatory and cover missing title", async () => {
+    const blocks = [{ id: "1", type: "cover", data: { title: "", author: "" } }] as any
+    await expect(submitCompile("T", blocks, { enforceMandatory: true } as any)).rejects.toThrow(CompileError)
+  })
+
+  it("accepts AbortSignal", async () => {
+    mockCompileToPdf.mockResolvedValueOnce({
+      pdf: new Uint8Array([1, 2, 3]),
+      diagnostics: [],
+      elapsedMs: 100,
+    })
+    const controller = new AbortController()
+    const blocks = [{ id: "1", type: "section", data: { heading: "Hi", content: "Content" } }] as any
+    const result = await submitCompile("Test", blocks, undefined, controller.signal)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+  })
+
+  it("respects cancelled AbortSignal", async () => {
+    mockCompileToPdf.mockRejectedValueOnce(new DOMException("Aborted", "AbortError"))
+    const controller = new AbortController()
+    controller.abort()
+    const blocks = [{ id: "1", type: "section", data: { heading: "Hi", content: "Content" } }] as any
+    await expect(submitCompile("Test", blocks, undefined, controller.signal)).rejects.toThrow()
+  })
+
+  it("handles barchart blocks as passthrough", async () => {
+    const blocks = [{ id: "1", type: "barchart", disabled: false, data: { title: "Chart", labels: ["A"], datasets: [{ label: "S", data: [1] }] } }] as any
+    const result = await submitCompile("Test", blocks)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+  })
+
+  it("handles image blocks with file in compile path", async () => {
+    const blocks = [{ id: "1", type: "image", data: { file: new File([""], "img.png", { type: "image/png" }), caption: "Cap" } }] as any
+    const result = await submitCompile("Test", blocks)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+  })
+
+  it("handles disabled blocks in compile path", async () => {
+    const blocks = [
+      { id: "1", type: "section", disabled: true, data: { heading: "Hidden", content: "" } },
+      { id: "2", type: "section", data: { heading: "Visible", content: "" } },
+    ] as any
+    const result = await submitCompile("T", blocks)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
   })
 })

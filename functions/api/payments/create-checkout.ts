@@ -49,33 +49,54 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const baseUrl = isTest ? DODO_TEST_API : DODO_LIVE_API
   const frontendUrl = env.FRONTEND_URL || `${new URL(request.url).protocol}//${new URL(request.url).host}`
 
-  const customerParam: Record<string, string> = {}
+  const buildCheckoutBody = (customer: Record<string, string>) => ({
+    product_cart: [{ product_id: productId, quantity: 1 }],
+    customer,
+    billing_currency: "INR",
+    minimal_address: true,
+    return_url: `${frontendUrl}/new?checkout=success`,
+    cancel_url: `${frontendUrl}/new?checkout=cancelled`,
+    subscription_data: {
+      trial_period_days: 7,
+    },
+    metadata: { user_id: user.id },
+  })
+
+  const dodoFetch = (customer: Record<string, string>) =>
+    fetch(`${baseUrl}/checkouts`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${env.DODO_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(buildCheckoutBody(customer)),
+    })
+
+  let customerParam: Record<string, string>
   if (user.dodo_customer_id) {
-    customerParam.customer_id = user.dodo_customer_id
+    customerParam = { customer_id: user.dodo_customer_id }
   } else {
-    customerParam.email = user.email
-    customerParam.name = user.name ?? user.email
+    customerParam = { email: user.email, name: user.name ?? user.email }
   }
 
-  const dodoRes = await fetch(`${baseUrl}/checkouts`, {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${env.DODO_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      product_cart: [{ product_id: productId, quantity: 1 }],
-      customer: customerParam,
-      billing_currency: "INR",
-      minimal_address: true,
-      return_url: `${frontendUrl}/new?checkout=success`,
-      cancel_url: `${frontendUrl}/new?checkout=cancelled`,
-      subscription_data: {
-        trial_period_days: 7,
-      },
-      metadata: { user_id: user.id },
-    }),
-  })
+  let dodoRes = await dodoFetch(customerParam)
+
+  if (!dodoRes.ok && user.dodo_customer_id) {
+    const errText = await dodoRes.text()
+    let isStaleCustomer = false
+    try {
+      const err = JSON.parse(errText) as { code?: string; message?: string }
+      isStaleCustomer = err.code === "NOT_FOUND" && err.message?.includes("Customer")
+    } catch {
+      isStaleCustomer = false
+    }
+
+    if (isStaleCustomer) {
+      await env.DB.prepare("UPDATE users SET dodo_customer_id = NULL WHERE id = ?").bind(user.id).run()
+      customerParam = { email: user.email, name: user.name ?? user.email }
+      dodoRes = await dodoFetch(customerParam)
+    }
+  }
 
   if (!dodoRes.ok) {
     const errText = await dodoRes.text()
