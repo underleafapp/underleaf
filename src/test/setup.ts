@@ -1,10 +1,12 @@
 import "@testing-library/jest-dom/vitest"
 import { vi } from "vitest"
 
+import { webcrypto } from "crypto"
+
 Object.defineProperty(globalThis, "crypto", {
   value: {
     randomUUID: () => "00000000-0000-4000-8000-000000000000",
-    subtle: {} as SubtleCrypto,
+    subtle: webcrypto.subtle,
     getRandomValues: (arr: Uint8Array) => arr,
   },
 })
