@@ -79,23 +79,9 @@ import { MultiStepLoader } from "@/components/ui/multi-step-loader"
 import { TextFlip } from "@/components/text-flip"
 
 export const Route = createFileRoute("/")({
-  beforeLoad: async () => {
-    // Redirect Tauri users immediately — they always go to the editor
+  beforeLoad: () => {
     if (isTauri()) {
       throw redirect({ to: "/new", search: { draft: undefined } })
-    }
-
-    // Check auth before mounting: avoids flash of landing page for logged-in users
-    try {
-      const res = await fetch("/api/auth/me", { credentials: "same-origin" })
-      const data = await res.json()
-      if (data.user) {
-        throw redirect({ to: "/new", search: { draft: undefined } })
-      }
-    } catch (e) {
-      // If it's a redirect, re-throw it
-      if (e instanceof Response || (e && typeof e === "object" && "to" in e)) throw e
-      // Otherwise swallow fetch errors — let the landing page render
     }
   },
   component: Home,
@@ -661,6 +647,14 @@ const MOCK_AGENT_MESSAGES: MockEntry[] = [
 
 function Home() {
   const { user } = useAuth()
+  const navigate = useNavigate()
+
+  useEffect(() => {
+    if (user) {
+      navigate({ to: "/documents" })
+    }
+  }, [user, navigate])
+
   const [downloadOpen, setDownloadOpen] = useState(false)
   const [centerTab, setCenterTab] = useState<"editor" | "agent">("editor")
   const [mobileBlocksOpen, setMobileBlocksOpen] = useState(false)
@@ -1244,8 +1238,8 @@ function Home() {
                 </CardHeader>
                 <CardContent className="space-y-3 flex-1">
                   {[
-                    "Up to 50 blocks",
-                    "Up to 10 images",
+                    "Up to 50 blocks per document",
+                    "Up to 10 images per document",
                     "5 saved drafts",
                     "3 PDF downloads",
                     "AI Agent (limited)",
@@ -1281,6 +1275,7 @@ function Home() {
                 <CardContent className="space-y-3 flex-1">
                   {[
                     "Everything in Anonymous",
+                    "Up to 30 images per document",
                     "Unlimited PDF downloads",
                     "10 saved drafts",
                     "Higher AI Agent limits",
@@ -1452,8 +1447,8 @@ function Home() {
             <AccordionItem value="cost">
               <AccordionTrigger>Is Underleaf free?</AccordionTrigger>
               <AccordionContent>
-                Underleaf has a free plan with up to 50 blocks, 10 images, and 5 saved drafts.
-                Signing in gets you unlimited PDF downloads and 10 saved drafts.
+                Underleaf has a free plan with up to 50 blocks, 30 images per document, and 10 saved drafts.
+                No login needed to try with 10 images per document and 5 saved drafts.
                 Premium at ₹99/month unlocks unlimited blocks, unlimited images, DOCX export, and custom templates.
               </AccordionContent>
             </AccordionItem>
