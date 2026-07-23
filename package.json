@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "rm -rf dist && concurrently -n vite,wrangler \"vite\" \"wrangler pages dev\"",
     "dev:frontend": "vite",
-    "dev:api": "wrangler pages dev --remote",
+    "dev:api": "wrangler pages dev",
     "dev:desktop": "lsof -ti :5173,8788 | xargs kill -9 2>/dev/null; tauri dev",
     "build": "bun install && vite build",
     "build:desktop": "tauri build",
