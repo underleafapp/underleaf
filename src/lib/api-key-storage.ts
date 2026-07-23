@@ -63,14 +63,14 @@ async function decrypt(data: { iv: string; ciphertext: string }): Promise<string
   return new TextDecoder().decode(decrypted)
 }
 
-export async function setApiKey(provider: "gemini", key: string): Promise<void> {
+export async function setApiKey(provider: "gemini" | "openai", key: string): Promise<void> {
   const db = await openKeyDB()
   const encrypted = await encrypt(key)
   db.transaction("keys", "readwrite").objectStore("keys").put(encrypted, provider)
   db.close()
 }
 
-export async function getApiKey(provider: "gemini"): Promise<string | null> {
+export async function getApiKey(provider: "gemini" | "openai"): Promise<string | null> {
   const db = await openKeyDB()
   const stored: { iv: string; ciphertext: string } | undefined = await new Promise((resolve, reject) => {
     const req = db.transaction("keys", "readonly").objectStore("keys").get(provider)
@@ -86,12 +86,12 @@ export async function getApiKey(provider: "gemini"): Promise<string | null> {
   }
 }
 
-export async function hasApiKey(provider: "gemini"): Promise<boolean> {
+export async function hasApiKey(provider: "gemini" | "openai"): Promise<boolean> {
   const key = await getApiKey(provider)
   return key !== null && key.length > 0
 }
 
-export async function clearApiKey(provider: "gemini"): Promise<void> {
+export async function clearApiKey(provider: "gemini" | "openai"): Promise<void> {
   const db = await openKeyDB()
   db.transaction("keys", "readwrite").objectStore("keys").delete(provider)
   db.close()
@@ -104,14 +104,16 @@ export async function clearAllApiKeys(): Promise<void> {
 }
 
 export function useApiKeys() {
-  const [keys, setKeys] = useState<{ gemini: string | null }>({
+  const [keys, setKeys] = useState<{ gemini: string | null; openai: string | null }>({
     gemini: null,
+    openai: null,
   })
   const [isLoaded, setIsLoaded] = useState(false)
 
   const loadKeys = useCallback(async () => {
     const gemini = await getApiKey("gemini")
-    setKeys({ gemini })
+    const openai = await getApiKey("openai")
+    setKeys({ gemini, openai })
     setIsLoaded(true)
   }, [])
 
@@ -119,18 +121,19 @@ export function useApiKeys() {
     loadKeys()
   }, [loadKeys])
 
-  const setKey = useCallback(async (provider: "gemini", key: string) => {
+  const setKey = useCallback(async (provider: "gemini" | "openai", key: string) => {
     await setApiKey(provider, key)
     setKeys((prev) => ({ ...prev, [provider]: key }))
   }, [])
 
-  const clearKey = useCallback(async (provider: "gemini") => {
+  const clearKey = useCallback(async (provider: "gemini" | "openai") => {
     await clearApiKey(provider)
     setKeys((prev) => ({ ...prev, [provider]: null }))
   }, [])
 
   return {
     geminiApiKey: keys.gemini,
+    openAiApiKey: keys.openai,
     isLoaded,
     setKey,
     clearKey,

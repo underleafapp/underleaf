@@ -4,6 +4,7 @@ import { getCorsHeaders } from "./utils/cors"
 import { getSessionUser } from "./utils/auth"
 
 import { createGoogleGenerativeAI } from "@ai-sdk/google"
+import { createOpenAI } from "@ai-sdk/openai"
 import { z } from "zod"
 import type { Logger } from "./utils/logger"
 
@@ -13,6 +14,8 @@ interface Env {
 
   GEMINI_API_KEY?: string
   GEMINI_API_KEYS?: string
+  OPENAI_API_KEY?: string
+  OPENAI_API_KEYS?: string
 }
 
 // Shared type — mirrors src/types/session.ts
@@ -162,6 +165,7 @@ Rules:
 29. Question-based structure: Interleave sections, code, and image blocks per question sequentially. Never group all problems then all figures.
 30. Prefer incremental edits (updateBlock/addBlock/insertBlock/removeBlock) over setBlocks for existing documents. Use setBlocks only for brand new docs or template init.
 31. Before setBlocks: enumerate all existing blocks, verify no image blocks are dropped, then construct the new array.
+32. TASK CHECKLIST: Include a tailored task checklist (e.g. "- [ ] Create cover page", "- [ ] Write introduction section") at the start of your response. Update items to [x] as you complete them.
 33. INSERTING INTO EXISTING CONTENT: When the user asks to "organize by questions", "add section headings", or "add a heading before each part", you MUST use insertBlock (NOT addBlock, NOT reorderBlocks) to place each new section block at the correct position. Use insertBlock with targetBlockId set to the first block of that question/group and position: "before". You MUST call insertBlock once for EVERY section heading needed — do not stop after the first one. Plan ALL insertions upfront, then execute each one in sequence.
 34. MULTI-BLOCK OPERATIONS: When a task requires creating N new blocks (e.g. one heading per question), you MUST make N tool calls. Count them in your plan (e.g. "I will call insertBlock 4 times, once per question") and tick each one off. Never assume one call is enough for multi-block tasks.
 35. setBlocks CONTENT GUARD: NEVER call setBlocks on a document that already contains code, image, or math blocks unless you have FIRST called readBlocks() to retrieve their full data. Without reading them first, you will hallucinate their content and destroy the user's work. If the document has any code/image/math blocks, use updateBlock/addBlock/insertBlock instead of setBlocks wherever possible.
@@ -247,6 +251,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       : env.GEMINI_API_KEY
         ? [env.GEMINI_API_KEY]
         : []
+    const openAiApiKeys = typeof env.OPENAI_API_KEYS === "string"
+      ? env.OPENAI_API_KEYS.split(",").map((k) => k.trim()).filter(Boolean)
+      : env.OPENAI_API_KEY
+        ? [env.OPENAI_API_KEY]
+        : []
     const body = (await request.json()) as {
       sessionId?: string
       message: string
@@ -255,9 +264,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       pdfOptions?: Record<string, unknown>
       blockDefaults?: Record<string, Record<string, unknown>>
       geminiApiKey?: string
+      openAiApiKey?: string
     }
     logger.info("[REQUEST]", {
       geminiKeyCount: geminiApiKeys.length,
+      openAiKeyCount: openAiApiKeys.length,
       userPlan,
       userId,
       hasBlocks: !!body.blocks?.length,
@@ -289,9 +300,15 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       })
     }
 
-
     if (body.geminiApiKey && body.geminiApiKey.length < 20) {
       return new Response(JSON.stringify({ error: "Invalid Gemini API key format" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+
+    if (body.openAiApiKey && body.openAiApiKey.length < 20) {
+      return new Response(JSON.stringify({ error: "Invalid OpenAI API key format" }), {
         status: 400,
         headers: { "Content-Type": "application/json", ...corsHeaders },
       })
@@ -378,14 +395,19 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const send = (data: unknown) =>
       writer.write(encoder.encode("data: " + JSON.stringify(data) + "\n\n"))
 
-    const userKeys = { geminiApiKey: body.geminiApiKey }
+    const userKeys = {
+      geminiApiKey: body.geminiApiKey,
+      openAiApiKey: body.openAiApiKey,
+    }
+
+    let lastRateLimitRetryAfter: number | null = null
 
     context.waitUntil(
       runAgentLoop(env, session, userId, send, writer, userKeys, userPlan, logger).catch(async (err: Error) => {
         logger.error("runAgentLoop outer error", { error: err.stack || err.message || String(err) })
         try {
           let errMsg = err.message
-          let retryAfter: number | null = 30
+          let retryAfter: number | null = lastRateLimitRetryAfter ?? 30
           if (err.message === "MODEL_RATE_LIMITED") {
             // already a sentinel, pass through
           } else if (err.message === "MODEL_UNAVAILABLE") {
@@ -464,7 +486,13 @@ function extractRetryAfter(err: any): number | null {
     const val = parseInt(err.headers.get("Retry-After"), 10)
     if (!isNaN(val)) return val
   }
-  if (err.retryAfter) return err.retryAfter
+  if (err.retryAfter && typeof err.retryAfter === "number") return err.retryAfter
+  const text = typeof err.responseBody === "string" ? err.responseBody : (err.message || "")
+  const match = text.match(/retry\s*in\s*([\d.]+)\s*s/i) || text.match(/"retryDelay":\s*"([\d.]+)s?"/i)
+  if (match && match[1]) {
+    const val = Math.ceil(parseFloat(match[1]))
+    if (!isNaN(val) && val > 0) return val
+  }
   return null
 }
 
@@ -603,12 +631,18 @@ const FREE_GEMINI_MODELS = ["gemini-3.6-flash"]
 
 function getModel(
   env: Env,
-  userKeys?: { geminiApiKey?: string },
+  userKeys?: { geminiApiKey?: string; openAiApiKey?: string },
   userPlan: string = "anonymous",
-  geminiApiKeyOverride?: string,
+  apiKeyOverride?: string,
   geminiModelOverride?: string,
 ) {
-  const geminiKey = geminiApiKeyOverride || userKeys?.geminiApiKey || env.GEMINI_API_KEY
+  if (userPlan === "premium") {
+    const openAiKey = apiKeyOverride || userKeys?.openAiApiKey || env.OPENAI_API_KEY
+    const openai = createOpenAI({ apiKey: openAiKey })
+    return openai("gpt-5.4-mini")
+  }
+
+  const geminiKey = apiKeyOverride || userKeys?.geminiApiKey || env.GEMINI_API_KEY
   const google = createGoogleGenerativeAI({ apiKey: geminiKey })
   const geminiModel = geminiModelOverride ?? "gemini-3.6-flash"
   return google(geminiModel)
@@ -1805,7 +1839,7 @@ async function runAgentLoop(
   userId: string,
   send: (data: unknown) => Promise<void>,
   writer: WritableStreamDefaultWriter,
-  userKeys: { geminiApiKey?: string } | undefined,
+  userKeys: { geminiApiKey?: string; openAiApiKey?: string } | undefined,
   userPlan: string,
   logger: Logger,
 ): Promise<void> {
@@ -1822,7 +1856,7 @@ async function runAgentLoop(
   const initialPdfOptions = JSON.stringify(session.pdfOptions)
   const initialMessagesLength = session.messages.length
 
-  const maxGeminiRetries = 2
+  const maxRetries = 2
 
   const envGeminiKeys: string[] = userKeys?.geminiApiKey
     ? [userKeys.geminiApiKey]
@@ -1832,11 +1866,19 @@ async function runAgentLoop(
         ? [env.GEMINI_API_KEY]
         : []
 
+  const envOpenAIKeys: string[] = userKeys?.openAiApiKey
+    ? [userKeys.openAiApiKey]
+    : typeof env.OPENAI_API_KEYS === "string"
+      ? env.OPENAI_API_KEYS.split(",").map((k) => k.trim()).filter(Boolean)
+      : env.OPENAI_API_KEY
+        ? [env.OPENAI_API_KEY]
+        : []
+
   let attempt = 0
   let success = false
   let lastErrorMsg = ""
-  let geminiRateLimited = false
-  let geminiKeyIndex = 0
+  let modelRateLimited = false
+  let keyIndex = 0
   let geminiModelIndex = 0  // index into FREE_GEMINI_MODELS for 503 fallback
 
   while (!success) {
@@ -1860,19 +1902,18 @@ async function runAgentLoop(
         })
       }
 
-      if (envGeminiKeys.length > 0 && geminiKeyIndex >= envGeminiKeys.length) {
-        logger.info("All Gemini API keys exhausted/rate-limited", { keyCount: envGeminiKeys.length, geminiKeyIndex })
+      const activeKeys = userPlan === "premium" ? envOpenAIKeys : envGeminiKeys
+      if (activeKeys.length > 0 && keyIndex >= activeKeys.length) {
+        logger.info(`All ${userPlan === "premium" ? "OpenAI" : "Gemini"} API keys exhausted/rate-limited`, { keyCount: activeKeys.length, keyIndex })
         throw new Error("MODEL_RATE_LIMITED")
       }
 
-      const currentGeminiKey = geminiKeyIndex < envGeminiKeys.length
-        ? envGeminiKeys[geminiKeyIndex]
-        : undefined
+      const currentKey = keyIndex < activeKeys.length ? activeKeys[keyIndex] : undefined
       const currentGeminiModel = userPlan !== "premium"
         ? FREE_GEMINI_MODELS[Math.min(geminiModelIndex, FREE_GEMINI_MODELS.length - 1)]
         : undefined
-      logger.info("Calling getModel", { userPlan, geminiKeyIndex, geminiModel: currentGeminiModel })
-      const model = getModel(env, userKeys, userPlan, currentGeminiKey, currentGeminiModel)
+      logger.info("Calling getModel", { userPlan, provider: userPlan === "premium" ? "openai" : "gemini", keyIndex, geminiModel: currentGeminiModel })
+      const model = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel)
 
       const initialBlocksSnapshot = JSON.stringify(session.blocks)
       const tools = createTools(session, send, writer, logger, initialBlocksSnapshot)
@@ -1918,6 +1959,13 @@ async function runAgentLoop(
 "PDF Options: " + JSON.stringify(session.pdfOptions) + "\n" +
 "Blocks: " + typeSummary + " (" + (session.blocks ?? []).length + " total)\n" +
 "Block IDs: " + JSON.stringify(blockSummary) + "\n\n" +
+"TASK CHECKLIST (copy this into your response and tailor specific action items for this request):\n" +
+"User Request: \"" + userRequest.slice(0, 500) + "\"\n" +
+"Required actions (plan specific tasks then tick off):\n" +
+"- [ ] Inspect existing document blocks\n" +
+"- [ ] Plan specific edits for this request\n" +
+"- [ ] Execute block operations\n" +
+"- [ ] Verify requirements and call complete()\n\n" +
 "Important Context:\n" +
 "- The user can see the blocks and the generated PDF.\n" +
 "- Use the block summaries above to know which IDs exist. Use 'readBlock(id)' to inspect a block's full content before editing it. Use 'readBlocks(type: \"...\")' to find all blocks of a given type.\n" +
@@ -2063,19 +2111,26 @@ async function runAgentLoop(
         return; // If stream was intentionally closed, just exit
       }
 
+      if (err.message === "MODEL_RATE_LIMITED" || err.message === "MODEL_UNAVAILABLE") {
+        throw err
+      }
+
       if (isRateLimitError(err)) {
-        geminiKeyIndex++
-        if (geminiKeyIndex < envGeminiKeys.length) {
-          logger.info("Gemini key rate limited, rotating to next key", { keyIndex: geminiKeyIndex })
+        const delay = extractRetryAfter(err)
+        if (delay) lastRateLimitRetryAfter = delay
+        keyIndex++
+        const activeKeys = userPlan === "premium" ? envOpenAIKeys : envGeminiKeys
+        if (keyIndex < activeKeys.length) {
+          logger.info(`${userPlan === "premium" ? "OpenAI" : "Gemini"} key rate limited, rotating to next key`, { keyIndex })
           lastErrorMsg = err.message
           continue
         }
-        geminiRateLimited = true
+        modelRateLimited = true
       }
 
       // 503 UNAVAILABLE is model-wide, not key-specific — try next model in fallback chain
       const isUnavailable = isServiceUnavailableError(err)
-      if (isUnavailable) {
+      if (isUnavailable && userPlan !== "premium") {
         geminiModelIndex++
         if (geminiModelIndex < FREE_GEMINI_MODELS.length) {
           logger.info("Gemini model unavailable, falling back to next model", { model: FREE_GEMINI_MODELS[geminiModelIndex] })
@@ -2090,7 +2145,7 @@ async function runAgentLoop(
       lastErrorMsg = err.message
       attempt++
 
-      if (attempt > maxGeminiRetries) {
+      if (attempt > maxRetries) {
         if (err.message === "NO_CHANGES_MADE" || err.message === "DID_NOT_CALL_COMPLETE" || err.message.startsWith("SYSTEM ERROR:")) {
           session.status = "waiting"
           session.updatedAt = Date.now()
@@ -2102,7 +2157,7 @@ async function runAgentLoop(
           success = true
           return
         }
-        if (geminiRateLimited) {
+        if (modelRateLimited) {
           throw new Error("MODEL_RATE_LIMITED")
         }
         if (isUnavailable) {
