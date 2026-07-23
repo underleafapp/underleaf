@@ -781,6 +781,7 @@ function NewAssignment() {
 
   const handleFixWithAi = useCallback(async () => {
     if (!error) return
+    Analytics.aiFixRequested()
     setAiFixing(true)
     setProposedFixes(null)
     setGlobalFixError(null)
