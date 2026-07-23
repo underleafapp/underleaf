@@ -1172,6 +1172,7 @@ function NewAssignment() {
           case "o":
             if (!isInput) {
               e.preventDefault()
+              Analytics.keyboardShortcut("open_file")
               if (isTauriEnv()) {
                 handleOpenFile()
               } else {
@@ -1183,12 +1184,14 @@ function NewAssignment() {
             if (isCmdOrCtrl || !isInput) {
               e.preventDefault()
               if (e.shiftKey) {
+                Analytics.keyboardShortcut("save_as")
                 if (isTauriEnv()) {
                   handleSaveAs()
                 } else {
                   handleExportUnderleaf()
                 }
               } else {
+                Analytics.keyboardShortcut("save")
                 saveNow()
               }
             }
@@ -1197,8 +1200,10 @@ function NewAssignment() {
             if (isCmdOrCtrl || !isInput) {
               e.preventDefault()
               if (e.shiftKey) {
+                Analytics.keyboardShortcut("compile_and_download")
                 handleCompileAndDownload()
               } else {
+                Analytics.keyboardShortcut("compile")
                 handleCompile()
               }
             }
@@ -1206,12 +1211,14 @@ function NewAssignment() {
           case "n":
             if (!isInput) {
               e.preventDefault()
+              Analytics.keyboardShortcut("new_draft")
               handleNewDraft()
             }
             break
           case "h":
             if (!isInput) {
               e.preventDefault()
+              Analytics.keyboardShortcut("version_history")
               handleOpenVersionHistory()
             }
             break
@@ -1219,8 +1226,10 @@ function NewAssignment() {
             if (!isInput) {
               e.preventDefault()
               if (e.shiftKey) {
+                Analytics.keyboardShortcut("redo")
                 redo()
               } else {
+                Analytics.keyboardShortcut("undo")
                 undo()
               }
             }
@@ -1228,6 +1237,7 @@ function NewAssignment() {
           case "y":
             if (!isInput) {
               e.preventDefault()
+              Analytics.keyboardShortcut("redo")
               redo()
             }
             break
@@ -1235,6 +1245,7 @@ function NewAssignment() {
       } else if (!isInput) {
         if (e.key === "?") {
           e.preventDefault()
+          Analytics.keyboardShortcut("help")
           window.open("/help", "_self")
         }
       }
