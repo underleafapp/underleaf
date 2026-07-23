@@ -329,7 +329,7 @@ function TaskChecklistCard({
         completed: true,
       }))
 
-  if (items.length === 0 && !isThinking) return null
+  if (!isThinking || items.length === 0) return null
 
 
 
