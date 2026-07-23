@@ -61,6 +61,7 @@ import { getDefaultBlockName, getDefaultData } from "@/types/block"
 import { useUserDefaults } from "@/lib/user-defaults"
 import type { BlockDefaultsMap } from "@/lib/user-defaults"
 import { SortableBlock, BlockCardContent, icons, labels as blockLabels, getPreview } from "@/components/sortable-block"
+import { BlockPickerPopover } from "@/components/block-picker-popover"
 import { BlockEditor } from "@/components/block-editor"
 import { PdfPreview } from "@/components/pdf-preview"
 import { DotGridSpotlight } from "@/components/dot-grid-spotlight"
@@ -190,6 +191,19 @@ function NewAssignment() {
     return bs.length
   }
 
+  function countImages(bs: Block[]): number {
+    return bs.filter(b => b.type === "image").length
+  }
+
+  function canAddImages(current: Block[], adding: number): boolean {
+    if (userPlan === "premium") return true
+    if (countImages(current) + adding > 10) {
+      setShowUpgradeDialog("images")
+      return false
+    }
+    return true
+  }
+
   function getBlockLimit(): number {
     if (userPlan === "premium") return Infinity
     return 50
@@ -226,7 +240,6 @@ function NewAssignment() {
   const [showDownloadLimitDialog, setShowDownloadLimitDialog] = useState(false)
   const [showDraftLimitDialog, setShowDraftLimitDialog] = useState(false)
   const [blockSearch, setBlockSearch] = useState("")
-  const [showBlockToolbar, setShowBlockToolbar] = useState(true)
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
   const [restoredVersionId, setRestoredVersionId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -238,6 +251,8 @@ function NewAssignment() {
   const [compileElapsedMs, setCompileElapsedMs] = useState(0)
   const [showTerminal, setShowTerminal] = useState(false)
   const terminalRef = useRef<TerminalPanelHandle>(null)
+  const blocksRef = useRef(blocks)
+  blocksRef.current = blocks
   const underleafInputRef = useRef<HTMLInputElement>(null)
   const pdfInputRef = useRef<HTMLInputElement>(null)
   const docxInputRef = useRef<HTMLInputElement>(null)
@@ -474,6 +489,8 @@ function NewAssignment() {
       toast.error(errors[0] || "Drop code, image, PDF, Word, or .underleaf files only")
       return
     }
+    const imageCount = newBlocks.filter(b => b.type === "image").length
+    if (imageCount > 0 && !canAddImages(blocks, imageCount)) return
     pushUndo()
     setBlocks((prev) => {
       if (!canAddBlocks(prev, newBlocks.length)) return prev
@@ -566,6 +583,7 @@ function NewAssignment() {
     const block = findBlockById(blocks, id)
     if (!block) return
     if (!canAddBlocks(blocks, 1)) return
+    if (block.type === "image" && !canAddImages(blocks, 1)) return
     pushUndo()
     const newId = crypto.randomUUID() as string
     const duplicated: Block = {
@@ -587,6 +605,7 @@ function NewAssignment() {
 
   const addBlock = useCallback((type: BlockType) => {
     if (!canAddBlocks(blocks, 1)) return
+    if (type === "image" && !canAddImages(blocks, 1)) return
     pushUndo()
     const id = crypto.randomUUID()
     const defaults = blockDefaults[type as keyof BlockDefaultsMap] as Record<string, unknown> | undefined
@@ -853,7 +872,7 @@ function NewAssignment() {
       const key = "underleaf:downloadCount"
       const raw = localStorage.getItem(key)
       const count = raw ? parseInt(raw, 10) : 0
-      if (count >= 3) {
+      if (count >= 10) {
         Analytics.downloadLimitHit()
         setShowDownloadLimitDialog(true)
         return
@@ -1293,6 +1312,8 @@ function NewAssignment() {
 
       if (newBlocks.length === 0) return
 
+      if (!canAddImages(blocksRef.current, newBlocks.length)) return
+
       pushUndo()
       setBlocks((prev) => [...prev, ...newBlocks])
       setSelectedId(newBlocks[0].id)
@@ -1316,7 +1337,6 @@ function NewAssignment() {
     undo,
     redo,
     handleOpenVersionHistory,
-    setShowBlockToolbar,
     setPdfOptions,
     setTheme,
   })
@@ -1333,7 +1353,6 @@ function NewAssignment() {
     undo,
     redo,
     handleOpenVersionHistory,
-    setShowBlockToolbar,
     setPdfOptions,
     setTheme,
   }
@@ -1383,8 +1402,6 @@ function NewAssignment() {
             h.redo(); break
           case "version-history":
             h.handleOpenVersionHistory(); break
-          case "show-blocks-toolbar":
-            h.setShowBlockToolbar((p: boolean) => !p); break
           case "show-source-tab":
             h.setPdfOptions((p: any) => ({ ...p, showSourceTab: !p.showSourceTab })); break
           case "show-agent-tab":
@@ -1550,7 +1567,6 @@ function NewAssignment() {
           recentDrafts={recentDrafts}
           canUndo={canUndo}
           canRedo={canRedo}
-          showBlockToolbar={showBlockToolbar}
           showSourceTab={pdfOptions.showSourceTab ?? false}
           showAgentTab={pdfOptions.showAgentTab ?? true}
           pageNumbers={pdfOptions.pageNumbers ?? true}
@@ -1574,7 +1590,6 @@ function NewAssignment() {
           onImportDocx={handleOpenDocxFileBrowser}
           onExportUnderleaf={handleExportUnderleaf}
           onOpenVersionHistory={handleOpenVersionHistory}
-          onShowBlockToolbarChange={setShowBlockToolbar}
           onShowSourceTabChange={(show) => { Analytics.sourceViewToggled(show); setPdfOptions((p) => ({ ...p, showSourceTab: show })) }}
           onShowAgentTabChange={(show) => { Analytics.pdfOptionChanged("showAgentTab", show); setPdfOptions((p) => ({ ...p, showAgentTab: show })) }}
           onPageNumbersChange={(show) => { Analytics.pdfOptionChanged("pageNumbers", show); setPdfOptions((p) => ({ ...p, pageNumbers: show })) }}
@@ -1770,19 +1785,7 @@ function NewAssignment() {
             )}
           </div>
 
-          {showBlockToolbar && (
-            <div className="p-3 border-t grid grid-cols-3 gap-2">
-              {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "blockquote", "definition", "contact", "experience", "education", "skills", "project"] as const).map((type) => {
-                const Icon = icons[type]
-                return (
-                  <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
-                    <Icon className="size-3.5" />
-                    {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "callout" ? "Callout" : type === "blockquote" ? "Block Quote" : type === "definition" ? "Definition" : type === "experience" ? "Experience" : type === "education" ? "Education" : type === "skills" ? "Skills" : type === "project" ? "Project" : type.charAt(0).toUpperCase() + type.slice(1)}
-                  </Button>
-                )
-              })}
-            </div>
-          )}
+          <BlockPickerPopover onAddBlock={addBlock} />
           </div>
 
         </div>
@@ -2327,19 +2330,7 @@ function NewAssignment() {
                   </DndContext>
                 )}
               </div>
-              {showBlockToolbar && (
-                <div className="px-3 pt-3 pb-4 border-t grid grid-cols-3 gap-2 shrink-0">
-                  {(["cover", "section", "code", "image", "problem", "table", "barchart", "appendix", "hr", "pagebreak", "math", "toc", "callout", "blockquote", "definition", "contact", "experience", "education", "skills", "project"] as const).map((type) => {
-                    const Icon = icons[type]
-                    return (
-                      <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
-                        <Icon className="size-3.5" />
-                        {type === "toc" ? "TOC" : type === "appendix" ? "Appendix" : type === "pagebreak" ? "Page Break" : type === "hr" ? "Divider" : type === "math" ? "Math" : type === "barchart" ? "Bar Chart" : type === "callout" ? "Callout" : type === "blockquote" ? "Block Quote" : type === "definition" ? "Definition" : type === "experience" ? "Experience" : type === "education" ? "Education" : type === "skills" ? "Skills" : type === "project" ? "Project" : type.charAt(0).toUpperCase() + type.slice(1)}
-                      </Button>
-                    )
-                  })}
-                </div>
-              )}
+              <BlockPickerPopover onAddBlock={addBlock} />
             </SheetContent>
           </Sheet>
           <span className="flex-1 truncate text-sm font-medium text-center">{title || "Untitled"}</span>
@@ -2588,7 +2579,9 @@ function NewAssignment() {
                   ? "You've reached the draft limit for your current plan. Upgrade to Premium for unlimited drafts."
                   : showUpgradeDialog === "export"
                     ? "Export to Word is a Premium feature. Upgrade to unlock it."
-                    : "Upgrade to Premium for access to higher limits and better features."}
+                    : showUpgradeDialog === "images"
+                      ? "You've reached the image limit for your current plan. Sign in or upgrade to add more images."
+                      : "Upgrade to Premium for access to higher limits and better features."}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3 py-4">
