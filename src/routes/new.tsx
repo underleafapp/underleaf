@@ -996,6 +996,7 @@ function NewAssignment() {
         return
       }
       const newBlocks = result.blocks
+      Analytics.fileImported("underleaf", newBlocks.length)
       const fileName = file.name
       const summary = `${newBlocks.length} block(s) · "${result.title}"`
       openImportDialogRef.current?.({
@@ -1035,9 +1036,6 @@ function NewAssignment() {
         toast.error("No text could be extracted from this PDF")
         return
       }
-      const totalWords = result.pages.reduce((sum, p) => sum + p.text.split(/\s+/).filter(Boolean).length, 0)
-      const fileName = file.name
-      const summary = `${result.totalPages} page(s) · ~${totalWords.toLocaleString()} words extracted`
       const newBlocks: Block[] = result.pages.map((page) => ({
         id: crypto.randomUUID(),
         type: "section" as const,
@@ -1048,6 +1046,10 @@ function NewAssignment() {
           level: 1,
         },
       }))
+      Analytics.fileImported("pdf", newBlocks.length)
+      const totalWords = result.pages.reduce((sum, p) => sum + p.text.split(/\s+/).filter(Boolean).length, 0)
+      const fileName = file.name
+      const summary = `${result.totalPages} page(s) · ~${totalWords.toLocaleString()} words extracted`
       openImportDialogRef.current?.({
         fileName,
         fileType: "pdf",
@@ -1100,6 +1102,7 @@ function NewAssignment() {
           level: 1,
         },
       }))
+      Analytics.fileImported("docx", newBlocks.length)
       openImportDialogRef.current?.({
         fileName,
         fileType: "docx",
