@@ -182,6 +182,10 @@ function NewAssignment() {
   const [chatSessions, setChatSessions] = useState<{ id: string; title: string; updatedAt?: string | number }[]>([])
   const [isLoadingChatSessions, setIsLoadingChatSessions] = useState(false)
   const [chatSearch, setChatSearch] = useState("")
+  const skipAutoSelectRef = useRef(false)
+
+  const agentSessionIdRef = useRef(agentSessionId)
+  agentSessionIdRef.current = agentSessionId
 
   const loadChatSessions = useCallback(async () => {
     setIsLoadingChatSessions(true)
@@ -192,13 +196,15 @@ function NewAssignment() {
       if (res.ok) {
         const sessions = await res.json()
         setChatSessions(sessions)
-        if (sessions.length > 0 && (!agentSessionId || !sessions.some((s: any) => s.id === agentSessionId))) {
+        const currentId = agentSessionIdRef.current
+        if (!skipAutoSelectRef.current && sessions.length > 0 && (!currentId || !sessions.some((s: any) => s.id === currentId))) {
           setAgentSessionId(sessions[0].id)
         }
+        skipAutoSelectRef.current = false
       }
     } catch {}
     setIsLoadingChatSessions(false)
-  }, [effectiveUserId, agentSessionId, setAgentSessionId])
+  }, [effectiveUserId, setAgentSessionId])
 
   useEffect(() => {
     if (leftSidebarTab === "history") {
@@ -690,6 +696,21 @@ function NewAssignment() {
       else next.add(id)
       return next
     })
+  }, [])
+
+  const handleSelectAll = useCallback(() => {
+    setSelectionMode(true)
+    setCheckedBlocks(new Set(blocks.map((b) => b.id)))
+  }, [blocks])
+
+  const handleDeselectAll = useCallback(() => {
+    setCheckedBlocks(new Set())
+    setSelectionMode(false)
+  }, [])
+
+  const handleStartSelection = useCallback(() => {
+    setSelectionMode(true)
+    setCheckedBlocks(new Set())
   }, [])
 
   const validateBlocksFn = useCallback(() => {
@@ -1334,19 +1355,30 @@ function NewAssignment() {
               redo()
             }
             break
+          case "a":
+            if (!isInput) {
+              e.preventDefault()
+              Analytics.keyboardShortcut("select_all")
+              handleSelectAll()
+            }
+            break
         }
       } else if (!isInput) {
         if (e.key === "?") {
           e.preventDefault()
           Analytics.keyboardShortcut("help")
           window.open("/help", "_self")
+        } else if ((e.key === "Delete" || e.key === "Backspace") && selectionMode && checkedBlocks.size > 0) {
+          e.preventDefault()
+          Analytics.keyboardShortcut("delete_selected")
+          deleteCheckedBlocks()
         }
       }
     }
 
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
-  }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, handleNewDraft, handleOpenVersionHistory, createNewDraft, handleOpenFileBrowser, handleExportUnderleaf, handleOpenFile, handleSaveAs])
+  }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, handleNewDraft, handleOpenVersionHistory, createNewDraft, handleOpenFileBrowser, handleExportUnderleaf, handleOpenFile, handleSaveAs, handleSelectAll, selectionMode, checkedBlocks, deleteCheckedBlocks])
 
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
@@ -1404,6 +1436,10 @@ function NewAssignment() {
     handleOpenVersionHistory,
     setPdfOptions,
     setTheme,
+    handleSelectAll,
+    handleDeselectAll,
+    handleStartSelection,
+    deleteCheckedBlocks,
   })
   menuHandlersRef.current = {
     addBlock,
@@ -1420,6 +1456,10 @@ function NewAssignment() {
     handleOpenVersionHistory,
     setPdfOptions,
     setTheme,
+    handleSelectAll,
+    handleDeselectAll,
+    handleStartSelection,
+    deleteCheckedBlocks,
   }
 
   useEffect(() => {
@@ -1485,6 +1525,14 @@ function NewAssignment() {
             h.setPdfOptions((p: any) => ({ ...p, footer: !p.footer })); break
           case "syntax-highlighting":
             h.setPdfOptions((p: any) => ({ ...p, syntaxHighlighting: !p.syntaxHighlighting })); break
+          case "start-selection":
+            h.handleStartSelection(); break
+          case "select-all":
+            h.handleSelectAll(); break
+          case "deselect-all":
+            h.handleDeselectAll(); break
+          case "delete-selected":
+            h.deleteCheckedBlocks(); break
           case "help-center":
             window.open("/help", "_self"); break
           case "getting-started":
@@ -1672,6 +1720,13 @@ function NewAssignment() {
           pinchToResize={pdfOptions.pinchToResize ?? false}
           onPinchToResizeChange={(show) => { Analytics.pdfOptionChanged("pinchToResize", show); setPdfOptions((p) => ({ ...p, pinchToResize: show })) }}
           onAddBlock={addBlock}
+          selectionMode={selectionMode}
+          checkedCount={checkedBlocks.size}
+          totalCount={blocks.length}
+          onSelectAll={handleSelectAll}
+          onDeselectAll={handleDeselectAll}
+          onDeleteSelected={deleteCheckedBlocks}
+          onStartSelection={handleStartSelection}
         quickActions={[
           { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
         ]}
@@ -1720,8 +1775,49 @@ function NewAssignment() {
             </AnimatePresence>
 
 
-          {/* Left Sidebar Tabs */}
-          <div className="px-3 pt-2 pb-1">
+          {/* Search - above tabs */}
+          <div className="px-3 pt-2 pb-0.5">
+            {leftSidebarTab === "blocks" ? (
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+                <Input
+                  value={blockSearch}
+                  onChange={(e) => setBlockSearch(e.target.value)}
+                  placeholder="Search blocks..."
+                  className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                />
+                {blockSearch && (
+                  <button
+                    onClick={() => setBlockSearch("")}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+                <Input
+                  value={chatSearch}
+                  onChange={(e) => setChatSearch(e.target.value)}
+                  placeholder="Search chats..."
+                  className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                />
+                {chatSearch && (
+                  <button
+                    onClick={() => setChatSearch("")}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Left Sidebar Tabs - below search */}
+          <div className="px-3 pb-1">
             <Tabs value={leftSidebarTab} onValueChange={(v) => setLeftSidebarTab(v as "blocks" | "history")}>
               <TabsList variant="line" className="w-full grid grid-cols-2 h-7">
                 <TabsTrigger value="blocks" className="text-xs px-2">
@@ -1736,26 +1832,6 @@ function NewAssignment() {
 
           {leftSidebarTab === "blocks" ? (
             <>
-              <div className="px-3 pt-2 pb-0.5">
-                <div className="relative">
-                  <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
-                  <Input
-                    value={blockSearch}
-                    onChange={(e) => setBlockSearch(e.target.value)}
-                    placeholder="Search blocks..."
-                    className="h-7 pl-7 text-xs rounded-md bg-input/30 dark:bg-neutral-800/80 dark:border-neutral-700/60"
-                  />
-                  {blockSearch && (
-                    <button
-                      onClick={() => setBlockSearch("")}
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded text-muted-foreground hover:text-foreground"
-                    >
-                      <X className="size-3" />
-                    </button>
-                  )}
-                </div>
-              </div>
-
               <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
                 {blocks.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
@@ -1790,26 +1866,6 @@ function NewAssignment() {
             </>
           ) : (
             <>
-              <div className="px-3 pt-2 pb-0.5">
-                <div className="relative">
-                  <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
-                  <Input
-                    value={chatSearch}
-                    onChange={(e) => setChatSearch(e.target.value)}
-                    placeholder="Search chats..."
-                    className="h-7 pl-7 text-xs rounded-md bg-input/30 dark:bg-neutral-800/80 dark:border-neutral-700/60"
-                  />
-                  {chatSearch && (
-                    <button
-                      onClick={() => setChatSearch("")}
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded text-muted-foreground hover:text-foreground"
-                    >
-                      <X className="size-3" />
-                    </button>
-                  )}
-                </div>
-              </div>
-
               <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
                 {isLoadingChatSessions ? (
                   <p className="text-xs text-muted-foreground text-center py-8">Loading history...</p>
@@ -1874,6 +1930,7 @@ function NewAssignment() {
               <Button
                 className="w-full h-9 rounded-full px-4 text-xs font-medium gap-1.5 transition-all duration-200 bg-primary text-primary-foreground hover:bg-primary/90 border-none shadow-xs shrink-0 cursor-pointer active:scale-[0.98]"
                 onClick={() => {
+                  skipAutoSelectRef.current = true
                   setAgentSessionId(null)
                   setCenterTab("agent")
                   loadChatSessions()
@@ -2284,9 +2341,9 @@ function NewAssignment() {
         setCenterTab(v as "editor" | "agent"); 
         if (v === "agent") setHasUnviewedAgentMessage(false);
         if (v === "editor") setHasUnviewedEditorSelection(false);
-      }} className="flex-1 flex flex-col min-w-0 min-h-0 gap-1.5">
+      }} className="flex-1 flex flex-col min-w-0 min-h-0 relative">
         {pdfOptions.showAgentTab && (
-          <div className="hidden md:flex items-center justify-center shrink-0 py-1">
+          <div className="hidden md:flex items-center justify-center shrink-0 py-1 absolute top-3 left-0 right-0 z-10">
             <TabsList className="h-11 rounded-full p-0 bg-neutral-200/90 dark:bg-neutral-800/90 border border-border/60 shadow-xs inline-flex items-center overflow-hidden">
               <TabsTrigger
                 value="editor"
@@ -2307,10 +2364,24 @@ function NewAssignment() {
                 )}
               </TabsTrigger>
             </TabsList>
+            {centerTab === "agent" && (
+              <Button
+                variant="secondary"
+                size="icon"
+                className="absolute right-3 top-1/2 -translate-y-1/2 size-8 rounded-full bg-background dark:bg-neutral-800 shadow-md border border-border/60"
+                onClick={() => {
+                  skipAutoSelectRef.current = true
+                  setAgentSessionId(null)
+                  loadChatSessions()
+                }}
+              >
+                <Plus className="size-4" />
+              </Button>
+            )}
           </div>
         )}
 
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-2xl mb-3">
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-2xl mb-3 pt-8">
 
         {/* Mobile toolbar */}
         <div className="flex md:hidden items-center gap-2 px-3 py-2 border-b shrink-0">
@@ -2361,7 +2432,7 @@ function NewAssignment() {
                     value={title}
                     onChange={(e) => setTitle(e.target.value.slice(0, 100))}
                     placeholder="Document title"
-              className="text-lg font-semibold border-none bg-input/30 dark:bg-background/70 h-auto p-0 shadow-none min-w-0 flex-1 hover:underline decoration-muted-foreground/30 underline-offset-4"
+              className="text-lg font-semibold border-none bg-input/30 dark:bg-transparent h-auto p-0 shadow-none min-w-0 flex-1 hover:underline decoration-muted-foreground/30 underline-offset-4"
                   />
                   {!selectionMode && (
                     <DropdownMenu>
@@ -2410,17 +2481,17 @@ function NewAssignment() {
               </div>
               <div className="px-3 pt-1 pb-0.5">
                 <div className="relative">
-                  <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
                   <Input
                     value={blockSearch}
                     onChange={(e) => setBlockSearch(e.target.value)}
                     placeholder="Search blocks..."
-                    className="h-7 pl-7 text-xs rounded-md bg-input/30"
+                    className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
                   />
                   {blockSearch && (
                     <button
                       onClick={() => setBlockSearch("")}
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                     >
                       <X className="size-3" />
                     </button>
@@ -2651,7 +2722,7 @@ function NewAssignment() {
       </Tabs>
 
         <div className="hidden xl:flex flex-col shrink-0 w-[520px] mb-3">
-        <div className="flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden">
+          <div className="flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden">
           <PdfPreview
             pdfUrl={pdfUrl}
             isCompiling={compile.isPending || agentStatus === "thinking"}
