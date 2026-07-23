@@ -125,8 +125,8 @@ export function PdfPreview({
   return (
     <Tabs value={previewTab} onValueChange={(v) => setPreviewTab(v)} className="flex flex-col h-full gap-0">
       <div className={cn(
-        "flex items-center gap-2 px-3 pt-3 pb-2.5 shrink-0",
-        sheet ? "min-h-[52px]" : "min-h-[44px]",
+        "flex items-center gap-2 px-3.5 pt-1.5 pb-2.5 shrink-0",
+        sheet ? "min-h-[52px]" : "min-h-[48px]",
       )}>
         <Button
           onClick={onCompile}

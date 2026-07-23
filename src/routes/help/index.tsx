@@ -45,12 +45,12 @@ function HelpPage() {
           </div>
           <div className="flex items-center gap-2 min-w-0 flex-1 justify-end">
             <div className="relative w-full max-w-56">
-              <Search className="size-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+              <Search className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
               <Input
                 placeholder="Search guides..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="pl-7 h-7 text-xs rounded-md"
+                className="pl-8 h-8.5 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
               />
             </div>
             <Button variant="outline" size="sm" onClick={() => window.open("/new", "_self")}>
