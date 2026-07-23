@@ -130,7 +130,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     ).join("\n")
 
     const google = createGoogleGenerativeAI({ apiKey })
-    const model = google("gemini-3.6-flash")
+    const model = google("gemini-3.5-flash-lite")
 
     const prompt = `COMPILATION ERROR:
 ${error}
