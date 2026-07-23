@@ -92,7 +92,7 @@ function KeyField({
 }
 
 export function ApiKeySettings({ open, onOpenChange }: ApiKeySettingsProps) {
-  const { geminiApiKey, isLoaded, setKey, clearKey } = useApiKeys()
+  const { geminiApiKey, openAiApiKey, isLoaded, setKey, clearKey } = useApiKeys()
 
   if (!isLoaded) return null
 
@@ -113,7 +113,14 @@ export function ApiKeySettings({ open, onOpenChange }: ApiKeySettingsProps) {
 
         <div className={cn("space-y-5", !open && "hidden")}>
           <KeyField
-            label="Gemini API Key"
+            label="OpenAI API Key (Premium)"
+            placeholder="Enter your OpenAI API key (sk-...)"
+            storedKey={openAiApiKey}
+            onSave={(key) => setKey("openai", key)}
+            onClear={() => clearKey("openai")}
+          />
+          <KeyField
+            label="Gemini API Key (Free tier)"
             placeholder="Enter your Gemini API key"
             storedKey={geminiApiKey}
             onSave={(key) => setKey("gemini", key)}
