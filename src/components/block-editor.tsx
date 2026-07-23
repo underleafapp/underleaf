@@ -17,7 +17,7 @@ import "prismjs/components/prism-sql"
 import "prismjs/components/prism-json"
 import "prismjs/components/prism-yaml"
 import "prismjs/components/prism-markdown"
-import { Plus, X, AlertCircle, AlignLeft, AlignCenter, AlignRight, Sparkles, Loader2, Play, Copy, Check, ChevronDown, ChevronUp, Bookmark } from "lucide-react"
+import { Plus, X, AlertCircle, TriangleAlert, AlignLeft, AlignCenter, AlignRight, Sparkles, Loader2, Play, Copy, Check, ChevronDown, ChevronUp, Bookmark } from "lucide-react"
 
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
@@ -999,7 +999,7 @@ function CalloutEditor({ block, onUpdate }: BlockEditorProps) {
             onChange={(v) => onUpdate(block.id, { variant: v })}
             options={[
               { value: "info", label: "Info", preview: <div className="flex items-center justify-center h-full"><div className="size-5 rounded-full border-2 border-sky-500 flex items-center justify-center"><span className="text-sky-500 text-xs font-bold">i</span></div></div> },
-              { value: "warning", label: "Warning", preview: <div className="flex items-center justify-center h-full"><div className="size-0 border-x-4 border-x-transparent border-b-8 border-amber-500"></div></div> },
+              { value: "warning", label: "Warning", preview: <div className="flex items-center justify-center h-full"><TriangleAlert className="size-6 text-amber-500" /></div> },
               { value: "tip", label: "Tip", preview: <div className="flex items-center justify-center h-full"><div className="size-5 rounded-full bg-emerald-500 flex items-center justify-center"><span className="text-white text-xs font-bold">✓</span></div></div> },
               { value: "danger", label: "Danger", preview: <div className="flex items-center justify-center h-full"><div className="size-5 bg-red-500 text-white text-xs font-bold rounded flex items-center justify-center">✕</div></div> },
               { value: "note", label: "Note", preview: <div className="flex items-center justify-center h-full"><div className="w-3 h-3 bg-gray-400 rounded-sm"></div></div> },

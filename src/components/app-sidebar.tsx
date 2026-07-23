@@ -83,7 +83,7 @@ export function AppSidebar({ children }: AppSidebarProps) {
             key={to}
             onClick={() => { setSearchQuery(""); navigate({ to }) }}
             className={cn(
-              "flex w-full items-center px-3 py-2 rounded-xl transition-colors cursor-pointer text-left text-xs text-muted-foreground",
+              "flex w-full items-center px-3 py-2 rounded-xl transition-colors cursor-pointer text-left text-sm text-foreground/80",
               isActive(to)
                 ? "bg-neutral-200/60 dark:bg-neutral-800/70"
                 : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
