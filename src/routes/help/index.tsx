@@ -94,7 +94,7 @@ function HelpPage() {
                     <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
                       <div className="flex items-center gap-2">
                         <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">N</kbd>
-                        <span>New draft</span>
+                        <span>New document</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">?</kbd>

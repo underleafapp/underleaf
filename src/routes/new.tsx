@@ -1078,9 +1078,9 @@ function NewAssignment() {
       const blob = await exportToUnderleafBlob(blocks, title, pdfOptions)
       const filename = `${title.replace(/\s+/g, "_")}.underleaf`
       downloadBlob(blob, filename)
-      toast.success("Draft exported as .underleaf")
+      toast.success("Document exported as .underleaf")
     } catch (err: any) {
-      toast.error(err?.message || "Failed to export draft")
+      toast.error(err?.message || "Failed to export document")
     }
   }, [blocks, title, pdfOptions])
 
@@ -2414,7 +2414,7 @@ function NewAssignment() {
                           <button
                             className="flex items-center justify-center size-6 rounded-sm opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all shrink-0 mr-1"
                             onClick={(e) => { e.stopPropagation(); deleteDraft(d.id) }}
-                            title="Delete draft"
+                            title="Delete document"
                           >
                             <Trash2 className="size-3" />
                           </button>
@@ -2423,7 +2423,7 @@ function NewAssignment() {
                       {recentDrafts.length > 0 && <DropdownMenuSeparator />}
                       <DropdownMenuItem onClick={() => handleNewDraft()}>
                         <Plus className="size-4" />
-                        New draft
+                        New document
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => { openTemplatePicker(); setMobileBlocksOpen(false) }}>
                         <LayoutTemplate className="size-4" />
@@ -2760,7 +2760,7 @@ function NewAssignment() {
               {showUpgradeDialog === "blocks"
                 ? "You've reached the block limit for your current plan. Upgrade to Premium for unlimited blocks."
                 : showUpgradeDialog === "drafts"
-                  ? "You've reached the draft limit for your current plan. Upgrade to Premium for unlimited drafts."
+                  ? "You've reached the document limit for your current plan. Upgrade to Premium for unlimited documents."
                   : showUpgradeDialog === "export"
                     ? "Export to Word is a Premium feature. Upgrade to unlock it."
                     : showUpgradeDialog === "images"
@@ -2829,9 +2829,9 @@ function NewAssignment() {
       <Dialog open={showDraftLimitDialog} onOpenChange={setShowDraftLimitDialog}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Draft limit reached</DialogTitle>
+            <DialogTitle>Document limit reached</DialogTitle>
             <DialogDescription>
-              You've reached the maximum number of saved drafts for anonymous users. Sign in for free to save more drafts.
+              You've reached the maximum number of saved documents for anonymous users. Sign in for free to save more documents.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3 py-4">
