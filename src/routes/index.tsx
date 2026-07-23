@@ -370,7 +370,7 @@ const CORE_PILLARS = [
     icon: Database,
     title: "Private & Auto-Saved",
     subtitle: "Never Lose Progress",
-    description: "Drafts, images, and edit history stay private on your device with continuous auto-save.",
+    description: "Documents, images, and edit history stay private on your device with continuous auto-save.",
   },
   {
     id: "agent",
@@ -417,7 +417,7 @@ function PillarDiagram({ id }: { id: string }) {
         </div>
         <div className="space-y-1.5">
           <div className="flex items-center justify-between p-1 px-2 rounded bg-card border border-border/30 text-muted-foreground">
-            <span>Latest Draft Snapshot</span>
+            <span>Latest Document Snapshot</span>
             <span className="text-primary font-medium">Current</span>
           </div>
           <div className="flex items-center justify-between p-1 px-2 rounded bg-card/60 border border-border/20 text-muted-foreground/70">
@@ -1121,7 +1121,7 @@ function Home() {
                 </KbdGroup>
               </div>
               <div className="flex items-center justify-between gap-6 pb-2.5 border-b border-border/40">
-                <span className="text-muted-foreground font-sans">Create New Draft</span>
+                <span className="text-muted-foreground font-sans">Create New Document</span>
                 <KbdGroup>
                   <Kbd>⌘</Kbd>
                   <Kbd>N</Kbd>
@@ -1240,7 +1240,7 @@ function Home() {
                   {[
                     "Up to 50 blocks per document",
                     "Up to 10 images per document",
-                    "5 saved drafts",
+                    "5 saved documents",
                     "3 PDF downloads",
                     "AI Agent (limited)",
                     "No login required",
@@ -1277,7 +1277,7 @@ function Home() {
                     "Everything in Anonymous",
                     "Up to 30 images per document",
                     "Unlimited PDF downloads",
-                    "10 saved drafts",
+                    "10 saved documents",
                     "Higher AI Agent limits",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
@@ -1426,7 +1426,7 @@ function Home() {
             <AccordionItem value="storage">
               <AccordionTrigger>Where is my data stored?</AccordionTrigger>
               <AccordionContent>
-                Your drafts, uploaded images, and version history stay stored privately on your device.
+                Your documents, uploaded images, and version history stay stored privately on your device.
                 Every edit auto-saves continuously, and version snapshots are created automatically so you can undo
                 or restore past progress at any time.
               </AccordionContent>
@@ -1448,8 +1448,8 @@ function Home() {
             <AccordionItem value="cost">
               <AccordionTrigger>Is Underleaf free?</AccordionTrigger>
               <AccordionContent>
-                Underleaf has a free plan with up to 50 blocks, 30 images per document, and 10 saved drafts.
-                No login needed to try with 10 images per document and 5 saved drafts.
+                Underleaf has a free plan with up to 50 blocks, 30 images per document, and 10 saved documents.
+                No login needed to try with 10 images per document and 5 saved documents.
                 Premium at ₹99/month unlocks unlimited blocks, unlimited images, DOCX export, and custom templates — with a 7-day free trial.
               </AccordionContent>
             </AccordionItem>
