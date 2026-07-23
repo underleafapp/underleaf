@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react"
-import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, Key, Minimize2, Play, RotateCcw } from "lucide-react"
+import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, Square, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, ChevronUp, Key, Minimize2, Play, RotateCcw, ListTodo } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
@@ -232,6 +232,155 @@ function ToolCallMarker({ entry, hasBorder }: { entry: ChatEntry; hasBorder: boo
         </div>
       )}
     </Marker>
+  )
+}
+
+function getToolStepDescription(entry: ChatEntry): string {
+  const tool = entry.toolName
+  const args = entry.args as Record<string, any> | undefined
+  if (!tool) return entry.toolLabel || "Task executed"
+
+  switch (tool) {
+    case "setBlocks":
+      return "Constructed initial document structure"
+    case "addBlock": {
+      const type = args?.type ? String(args.type) : "block"
+      const heading = args?.data?.heading || args?.data?.title || args?.name
+      return heading ? `Added ${type}: "${heading}"` : `Added ${type} block`
+    }
+    case "insertBlock": {
+      const type = args?.type ? String(args.type) : "block"
+      const heading = args?.data?.heading || args?.data?.title || args?.name
+      return heading ? `Inserted ${type}: "${heading}"` : `Inserted ${type} block`
+    }
+    case "updateBlock": {
+      const heading = args?.data?.heading || args?.data?.title || args?.name
+      return heading ? `Updated "${heading}"` : "Updated block content"
+    }
+    case "patchBlockContent":
+      return "Patched block content"
+    case "removeBlock":
+      return "Removed block"
+    case "reorderBlocks":
+      return "Reordered document blocks"
+    case "setTitle":
+      return args?.title ? `Set title: "${args.title}"` : "Set document title"
+    case "setPdfOption":
+      return args?.key ? `Set PDF option: ${args.key}` : "Set PDF option"
+    case "selectTemplate":
+      return args?.templateId ? `Selected ${args.templateId} template` : "Selected template"
+    case "compileDocument":
+      return "Compiled PDF preview"
+    case "revertChanges":
+      return "Reverted document changes"
+    default:
+      return entry.toolLabel || "Executed step"
+  }
+}
+
+interface ParsedChecklistItem {
+  id: string
+  text: string
+  completed: boolean
+  inProgress?: boolean
+}
+
+function parseChecklistFromText(text: string): ParsedChecklistItem[] {
+  if (!text) return []
+  const items: ParsedChecklistItem[] = []
+  const lines = text.split("\n")
+  for (const line of lines) {
+    const match = line.match(/^\s*(?:-\s*)?\[([\sxX/])\]\s*(.+)$/)
+    if (match) {
+      const state = match[1].toLowerCase()
+      const itemText = match[2].trim().replace(/^\d+\.\s*/, "")
+      const lower = itemText.toLowerCase()
+      if (itemText && !lower.startsWith("task checklist") && !lower.startsWith("user request:") && !lower.startsWith("required actions")) {
+        items.push({
+          id: `item-${items.length}-${itemText.slice(0, 12)}`,
+          text: itemText,
+          completed: state === "x",
+          inProgress: state === "/",
+        })
+      }
+    }
+  }
+  return items
+}
+
+function TaskChecklistCard({
+  latestMessageContent,
+  entries,
+  isThinking,
+}: {
+  latestMessageContent?: string
+  entries: ChatEntry[]
+  isThinking: boolean
+}) {
+  const [isExpanded, setIsExpanded] = useState(true)
+
+  const parsedItems = parseChecklistFromText(latestMessageContent || "")
+
+  const items: ParsedChecklistItem[] = parsedItems.length > 0
+    ? parsedItems
+    : entries.map((e) => ({
+        id: e.id,
+        text: getToolStepDescription(e),
+        completed: true,
+      }))
+
+  if (!isThinking || items.length === 0) return null
+
+
+
+  return (
+    <div className="mx-3 mb-2 rounded-xl border border-border/70 bg-card p-3 text-xs shadow-xs transition-all animate-in fade-in slide-in-from-bottom-1 duration-200">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 font-medium text-foreground select-none">
+          <ListTodo className="size-3.5 text-primary" />
+          <span>Task Checklist</span>
+        </div>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          onClick={() => setIsExpanded(!isExpanded)}
+          className="h-6 w-6 text-muted-foreground hover:text-foreground"
+        >
+          {isExpanded ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+        </Button>
+      </div>
+
+      {isExpanded && (
+        <div className="mt-2.5 flex flex-col gap-2 pt-2 border-t border-border/40 max-h-48 overflow-y-auto pr-1">
+          {items.map((item) => (
+            <Marker key={item.id} className="text-xs">
+              <MarkerIcon>
+                {item.completed ? (
+                  <CheckSquare className="size-3.5 text-foreground" />
+                ) : item.inProgress ? (
+                  <Loader2 className="size-3.5 text-primary animate-spin" />
+                ) : (
+                  <Square className="size-3.5 text-muted-foreground/40" />
+                )}
+              </MarkerIcon>
+              <MarkerContent className={cn("text-xs", item.completed ? "line-through text-muted-foreground" : "text-foreground/90 font-normal")}>
+                {item.text}
+              </MarkerContent>
+            </Marker>
+          ))}
+          {isThinking && parsedItems.length === 0 && (
+            <Marker className="text-xs">
+              <MarkerIcon>
+                <Loader2 className="size-3.5 text-primary animate-spin" />
+              </MarkerIcon>
+              <MarkerContent className="text-xs italic text-muted-foreground">
+                Executing next step...
+              </MarkerContent>
+            </Marker>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -1184,6 +1333,36 @@ export function AgentChat({
     return () => window.removeEventListener("keydown", handler, { capture: true })
   }, [pendingChanges, handleAcceptChanges, handleRejectChanges, status])
 
+  const currentTurnToolEntries = (() => {
+    let lastUserIdx = -1
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (entries[i].type === "message" && entries[i].role === "user") {
+        lastUserIdx = i
+        break
+      }
+    }
+    const recent = lastUserIdx >= 0 ? entries.slice(lastUserIdx + 1) : entries
+    return recent.filter((e) => e.type === "tool_call")
+  })()
+
+  const latestAssistantMessageContent = (() => {
+    let lastUserIdx = -1
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (entries[i].type === "message" && entries[i].role === "user") {
+        lastUserIdx = i
+        break
+      }
+    }
+    if (lastUserIdx >= 0) {
+      for (let i = entries.length - 1; i > lastUserIdx; i--) {
+        if (entries[i].type === "message" && entries[i].role === "assistant") {
+          return entries[i].content || ""
+        }
+      }
+    }
+    return ""
+  })()
+
   const chatContent = (
     <>
       <div className="flex items-center justify-between p-3 border-b shrink-0">
@@ -1334,7 +1513,16 @@ export function AgentChat({
           />
         </div>
       ) : (
-        <div>
+        <div className="flex flex-col shrink-0">
+          {status === "thinking" && (
+            <div className="pt-2 border-t">
+              <TaskChecklistCard
+                latestMessageContent={latestAssistantMessageContent}
+                entries={currentTurnToolEntries}
+                isThinking={status === "thinking"}
+              />
+            </div>
+          )}
           <ChatInput
             onSend={sendMessage}
             onAbort={status !== "idle" ? handleAbort : undefined}

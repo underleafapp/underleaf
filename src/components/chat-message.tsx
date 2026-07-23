@@ -172,14 +172,20 @@ function UserMessageContent({ content }: { content: string }) {
  * - Standalone [ ] / [x] / [/] task lines that appear outside a named checklist block
  */
 export function stripAgentScaffolding(text: string): string {
-  // Remove the full TASK CHECKLIST block: starts at the header, ends after the last checkbox line
-  // Matches "TASK CHECKLIST ..." header and all lines that follow until a blank line or non-checkbox line
+  if (!text) return ""
+
+  // Remove the full TASK CHECKLIST / TASK PLAN block: starts at header, ends after the last item
   let result = text.replace(
-    /TASK CHECKLIST[^\n]*\n(?:(?:User Request:[^\n]*|Required actions[^\n]*|\[[\sx/]\][^\n]*)\n)*/gi,
+    /TASK (?:CHECKLIST|PLAN)[^\n]*\n(?:(?:User Request:[^\n]*|Required actions[^\n]*|\s*(?:[-*+]\s+)?\[[\sxX/]\][^\n]*)\n)*/gi,
     ""
   )
-  // Remove any remaining loose checkbox lines (e.g. agent repeats checklist mid-message)
-  result = result.replace(/^\s*\[[\sx/]\][^\n]*\n?/gm, "")
+
+  // Remove any loose checkbox lines (with optional -, *, + list markers)
+  result = result.replace(/^\s*(?:[-*+]\s+)?\[[\sxX/]\][^\n]*\n?/gm, "")
+
+  // Remove leftover header lines if standalone
+  result = result.replace(/^\s*(?:User Request|Required actions):[^\n]*\n?/gm, "")
+
   // Clean up excessive blank lines left behind
   result = result.replace(/\n{3,}/g, "\n\n")
   return result.trim()
