@@ -162,7 +162,6 @@ Rules:
 29. Question-based structure: Interleave sections, code, and image blocks per question sequentially. Never group all problems then all figures.
 30. Prefer incremental edits (updateBlock/addBlock/insertBlock/removeBlock) over setBlocks for existing documents. Use setBlocks only for brand new docs or template init.
 31. Before setBlocks: enumerate all existing blocks, verify no image blocks are dropped, then construct the new array.
-32. TASK CHECKLIST: Include a tailored task checklist (e.g. "- [ ] Create cover page", "- [ ] Write introduction section") at the start of your response. Update items to [x] as you complete them.
 33. INSERTING INTO EXISTING CONTENT: When the user asks to "organize by questions", "add section headings", or "add a heading before each part", you MUST use insertBlock (NOT addBlock, NOT reorderBlocks) to place each new section block at the correct position. Use insertBlock with targetBlockId set to the first block of that question/group and position: "before". You MUST call insertBlock once for EVERY section heading needed — do not stop after the first one. Plan ALL insertions upfront, then execute each one in sequence.
 34. MULTI-BLOCK OPERATIONS: When a task requires creating N new blocks (e.g. one heading per question), you MUST make N tool calls. Count them in your plan (e.g. "I will call insertBlock 4 times, once per question") and tick each one off. Never assume one call is enough for multi-block tasks.
 35. setBlocks CONTENT GUARD: NEVER call setBlocks on a document that already contains code, image, or math blocks unless you have FIRST called readBlocks() to retrieve their full data. Without reading them first, you will hallucinate their content and destroy the user's work. If the document has any code/image/math blocks, use updateBlock/addBlock/insertBlock instead of setBlocks wherever possible.
@@ -1919,13 +1918,6 @@ async function runAgentLoop(
 "PDF Options: " + JSON.stringify(session.pdfOptions) + "\n" +
 "Blocks: " + typeSummary + " (" + (session.blocks ?? []).length + " total)\n" +
 "Block IDs: " + JSON.stringify(blockSummary) + "\n\n" +
-"TASK CHECKLIST (copy this into your response and tailor specific action items for this request):\n" +
-"User Request: \"" + userRequest.slice(0, 500) + "\"\n" +
-"Required actions (plan specific tasks then tick off):\n" +
-"- [ ] Inspect existing document blocks\n" +
-"- [ ] Plan specific edits for this request\n" +
-"- [ ] Execute block operations\n" +
-"- [ ] Verify requirements and call complete()\n\n" +
 "Important Context:\n" +
 "- The user can see the blocks and the generated PDF.\n" +
 "- Use the block summaries above to know which IDs exist. Use 'readBlock(id)' to inspect a block's full content before editing it. Use 'readBlocks(type: \"...\")' to find all blocks of a given type.\n" +
