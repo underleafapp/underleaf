@@ -258,15 +258,11 @@ export function renderEducation(
   if (!school) return ""
 
   const lines: string[] = []
-  const left: string[] = [`#text(weight: "bold", size: 11pt)[${escapeTypst(school)}]`]
-  if (degree) left.push(`#text(size: 10pt, fill: luma(120))[${escapeTypst(degree)}${field ? ", " + escapeTypst(field) : ""}]`)
-
   lines.push(`#grid(
   columns: (1fr, auto),
   align(left)[
-    #stack(dir: ttb, spacing: 1pt)[
-      ${left.join("\n      ")}
-    ]
+    #text(weight: "bold", size: 11pt)[${escapeTypst(school)}]
+    ${degree ? `#linebreak()\n    #text(size: 10pt, fill: luma(120))[${escapeTypst(degree)}${field ? ", " + escapeTypst(field) : ""}]` : ""}
   ],
   align(right)[
     #text(size: 9pt, fill: luma(100))[${escapeTypst(startDate || "")}${endDate ? " -- " + escapeTypst(endDate) : ""}]
