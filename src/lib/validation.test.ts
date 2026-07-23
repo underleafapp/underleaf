@@ -4,6 +4,7 @@ import {
   SectionBlockSchema,
   CodeBlockSchema,
   ImageBlockSchema,
+  StoredImageBlockSchema,
   ProblemBlockSchema,
   TableBlockSchema,
   TocBlockSchema,
@@ -12,6 +13,9 @@ import {
   PageBreakBlockSchema,
   MathBlockSchema,
   BarChartBlockSchema,
+  CalloutBlockSchema,
+  BlockquoteBlockSchema,
+  DefinitionBlockSchema,
   BlockSchema,
   BlockTypeEnum,
   PdfOptionsSchema,
@@ -373,6 +377,180 @@ describe("validateUnderleafFile", () => {
   it("rejects non-object input", () => {
     expect(validateUnderleafFile("not an object").valid).toBe(false)
     expect(validateUnderleafFile(null).valid).toBe(false)
+  })
+})
+
+describe("StoredImageBlockSchema", () => {
+  it("accepts stored image data without file", () => {
+    expect(StoredImageBlockSchema.parse({ caption: "C", width: "50%" })).toBeDefined()
+  })
+
+  it("defaults optional fields", () => {
+    const r = StoredImageBlockSchema.parse({})
+    expect(r.caption).toBe("")
+    expect(r.width).toBe("100%")
+    expect(r.alignment).toBe("center")
+    expect(r.borderRadius).toBe(0)
+  })
+})
+
+describe("CalloutBlockSchema", () => {
+  it("accepts valid callout", () => {
+    expect(CalloutBlockSchema.parse({ content: "Note text" })).toBeDefined()
+  })
+
+  it("accepts all variants", () => {
+    for (const v of ["info", "warning", "tip", "danger", "note"]) {
+      const r = CalloutBlockSchema.parse({ content: "x", variant: v })
+      expect(r.variant).toBe(v)
+    }
+  })
+
+  it("rejects invalid variant", () => {
+    expect(() => CalloutBlockSchema.parse({ content: "x", variant: "unknown" })).toThrow()
+  })
+})
+
+describe("BlockquoteBlockSchema", () => {
+  it("accepts valid blockquote", () => {
+    expect(BlockquoteBlockSchema.parse({ quote: "Q", citation: "C" })).toBeDefined()
+  })
+
+  it("accepts bordered variant", () => {
+    const r = BlockquoteBlockSchema.parse({ quote: "Q", citation: "", variant: "bordered" })
+    expect(r.variant).toBe("bordered")
+  })
+
+  it("rejects invalid variant", () => {
+    expect(() => BlockquoteBlockSchema.parse({ quote: "Q", citation: "", variant: "unknown" })).toThrow()
+  })
+})
+
+describe("DefinitionBlockSchema", () => {
+  it("accepts valid definition", () => {
+    expect(DefinitionBlockSchema.parse({ term: "T", definition: "D" })).toBeDefined()
+  })
+
+  it("accepts card variant", () => {
+    const r = DefinitionBlockSchema.parse({ term: "T", definition: "D", variant: "card" })
+    expect(r.variant).toBe("card")
+  })
+
+  it("rejects invalid variant", () => {
+    expect(() => DefinitionBlockSchema.parse({ term: "T", definition: "D", variant: "bad" })).toThrow()
+  })
+})
+
+describe("validateBlocks edge cases", () => {
+  it("reports multiple block errors at once", () => {
+    const blocks = [
+      { id: "a", type: "section", data: { heading: 123 } },
+      { id: "b", type: "code", data: { language: ["not", "string"] } },
+    ] as any
+    const result = validateBlocks(blocks, false)
+    expect(result.valid).toBe(false)
+    expect(Object.keys(result.errors).length).toBe(2)
+  })
+
+  it("ignores disabled blocks even with enforceMandatory", () => {
+    const blocks = [
+      { id: "1", type: "cover", disabled: true, data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } },
+    ] as any
+    expect(validateBlocks(blocks, true)).toEqual({ valid: true, errors: {} })
+  })
+
+  it("validates callout blocks correctly", () => {
+    const blocks = [{ id: "1", type: "callout", data: { content: "Note" } }] as any
+    expect(validateBlocks(blocks, false)).toEqual({ valid: true, errors: {} })
+  })
+})
+
+describe("validatePdfOptions edge cases", () => {
+  it("accepts all margin values", () => {
+    for (const m of ["compact", "normal", "wide"] as const) {
+      expect(validatePdfOptions({ margin: m })).toEqual({})
+    }
+  })
+
+  it("rejects invalid margin", () => {
+    const errs = validatePdfOptions({ margin: "huge" } as any)
+    expect(Object.keys(errs).length).toBeGreaterThan(0)
+  })
+
+  it("accepts all paper sizes", () => {
+    for (const p of ["a4", "us-letter"] as const) {
+      expect(validatePdfOptions({ paperSize: p })).toEqual({})
+    }
+  })
+
+  it("rejects invalid paper size", () => {
+    const errs = validatePdfOptions({ paperSize: "a3" } as any)
+    expect(Object.keys(errs).length).toBeGreaterThan(0)
+  })
+
+  it("rejects invalid pageNumberStart < 1", () => {
+    const errs = validatePdfOptions({ pageNumberStart: 0 } as any)
+    expect(Object.keys(errs).length).toBeGreaterThan(0)
+  })
+
+  it("rejects invalid pageNumberOffset < 0", () => {
+    const errs = validatePdfOptions({ pageNumberOffset: -1 } as any)
+    expect(Object.keys(errs).length).toBeGreaterThan(0)
+  })
+})
+
+describe("validateImageFile edge cases", () => {
+  it("throws on null file (guarded by caller)", () => {
+    expect(() => (validateImageFile as any)(null)).toThrow()
+  })
+
+  it("accepts jpeg", () => {
+    const file = new File([""], "test.jpg", { type: "image/jpeg" })
+    Object.defineProperty(file, "size", { value: 5000 })
+    expect(validateImageFile(file)).toBeNull()
+  })
+
+  it("accepts webp", () => {
+    const file = new File([""], "test.webp", { type: "image/webp" })
+    Object.defineProperty(file, "size", { value: 5000 })
+    expect(validateImageFile(file)).toBeNull()
+  })
+
+  it("accepts gif", () => {
+    const file = new File([""], "test.gif", { type: "image/gif" })
+    Object.defineProperty(file, "size", { value: 1000 })
+    expect(validateImageFile(file)).toBeNull()
+  })
+
+  it("rejects invalid type by extension", () => {
+    const file = new File([""], "test.bmp", { type: "image/bmp" })
+    Object.defineProperty(file, "size", { value: 1000 })
+    const err = validateImageFile(file)
+    expect(err).toContain("Unsupported")
+  })
+})
+
+describe("validateChartData edge cases", () => {
+  it("returns error for dataset with empty data array", () => {
+    const err = validateChartData(["A"], [{ label: "S", data: [] }])
+    expect(err).toContain("must have 1 data points")
+  })
+
+  it("returns error when data points count mismatches labels count", () => {
+    const err = validateChartData(["A", "B", "C"], [{ label: "S", data: [1, 2] }])
+    expect(err).toContain("must have 3 data points")
+  })
+})
+
+describe("StoredBlockSchema", () => {
+  it("accepts stored block with name and disabled", () => {
+    const r = StoredBlockSchema.parse({ id: "1", type: "section", data: { heading: "H", content: "C" }, name: "Custom", disabled: true })
+    expect(r.name).toBe("Custom")
+    expect(r.disabled).toBe(true)
+  })
+
+  it("rejects unknown block type", () => {
+    expect(() => StoredBlockSchema.parse({ id: "1", type: "unknown", data: {} })).toThrow()
   })
 })
 
