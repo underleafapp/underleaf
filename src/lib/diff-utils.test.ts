@@ -76,6 +76,39 @@ describe("deepEqual", () => {
   it("handles empty arrays", () => {
     expect(deepEqual([], [])).toBe(true)
   })
+
+  it("handles NaN inequality (NaN !== NaN)", () => {
+    expect(deepEqual(NaN, NaN)).toBe(false)
+  })
+
+  it("treats same Date reference as equal", () => {
+    const d = new Date()
+    expect(deepEqual(d, d)).toBe(true)
+  })
+
+  it("compares arrays vs objects as false", () => {
+    expect(deepEqual([], {})).toBe(false)
+  })
+
+  it("handles objects with different key lengths", () => {
+    expect(deepEqual({ a: 1 }, { a: 1, b: 2 })).toBe(false)
+  })
+
+  it("handles objects with different keys", () => {
+    expect(deepEqual({ a: 1 }, { b: 1 })).toBe(false)
+  })
+
+  it("handles deeply nested arrays of objects", () => {
+    const a = { items: [{ x: 1, y: [1, 2] }] }
+    const b = { items: [{ x: 1, y: [1, 2] }] }
+    expect(deepEqual(a, b)).toBe(true)
+  })
+
+  it("detects deep nested array differences", () => {
+    const a = { items: [{ x: 1, y: [1, 2] }] }
+    const b = { items: [{ x: 1, y: [1, 3] }] }
+    expect(deepEqual(a, b)).toBe(false)
+  })
 })
 
 describe("computeChanges", () => {
@@ -152,5 +185,90 @@ describe("computeChanges", () => {
     const snapshot = [block]
     const current = [{ ...block, data: { ...block.data } }]
     expect(computeChanges(snapshot, current)).toEqual([])
+  })
+
+  it("handles empty snapshot and current", () => {
+    expect(computeChanges([], [])).toEqual([])
+  })
+
+  it("detects all blocks as added when snapshot is empty", () => {
+    const current = [makeBlock("1"), makeBlock("2")]
+    const changes = computeChanges([], current)
+    expect(changes.filter(c => c.operation === "added")).toHaveLength(2)
+  })
+
+  it("detects all blocks as removed when current is empty", () => {
+    const snapshot = [makeBlock("1"), makeBlock("2")]
+    const changes = computeChanges(snapshot, [])
+    expect(changes.filter(c => c.operation === "removed")).toHaveLength(2)
+  })
+
+  it("includes blockName and blockType in change records", () => {
+    const snapshot = [makeBlock("1", "code", { code: "old" })]
+    const current = [{ id: "1", type: "code", name: "My Code", data: { code: "new" } } as Block]
+    const changes = computeChanges(snapshot, current)
+    const mod = changes.find(c => c.operation === "modified")
+    expect(mod).toBeDefined()
+    expect(mod!.blockType).toBe("code")
+    expect(mod!.blockName).toBe("My Code")
+  })
+
+  it("detects reorder only when stable blocks change order", () => {
+    const snapshot = [
+      makeBlock("1", "section", { heading: "A" }),
+      makeBlock("2", "section", { heading: "B" }),
+      makeBlock("3", "section", { heading: "C" }),
+    ]
+    const current = [
+      makeBlock("3", "section", { heading: "C" }),
+      makeBlock("2", "section", { heading: "B" }),
+      makeBlock("1", "section", { heading: "A" }),
+    ]
+    const changes = computeChanges(snapshot, current)
+    expect(changes.some(c => c.operation === "reordered")).toBe(true)
+    expect(changes.filter(c => c.operation === "modified")).toHaveLength(0)
+  })
+
+  it("does not detect reorder when all blocks are new", () => {
+    const snapshot = [makeBlock("1"), makeBlock("2")]
+    const current = [makeBlock("3"), makeBlock("4")]
+    const changes = computeChanges(snapshot, current)
+    expect(changes.some(c => c.operation === "reordered")).toBe(false)
+  })
+
+  it("does not detect reorder with only one stable block", () => {
+    const snapshot = [
+      makeBlock("1", "section", { heading: "A" }),
+      makeBlock("2", "section", { heading: "Old" }),
+    ]
+    const current = [
+      makeBlock("2", "section", { heading: "New" }),
+      makeBlock("1", "section", { heading: "A" }),
+    ]
+    const changes = computeChanges(snapshot, current)
+    expect(changes.some(c => c.operation === "reordered")).toBe(false)
+  })
+
+  it("detects data change as modified on same id", () => {
+    const snapshot = [makeBlock("1", "section", { heading: "H" })]
+    const current = [makeBlock("1", "code", { code: "c" })]
+    const changes = computeChanges(snapshot, current)
+    expect(changes.some(c => c.operation === "modified")).toBe(true)
+  })
+
+  it("detects type change as modified", () => {
+    const snapshot = [makeBlock("1", "section", { heading: "H" })]
+    const current = [{ id: "1", type: "code", data: { code: "c" } } as Block]
+    const changes = computeChanges(snapshot, current)
+    expect(changes.some(c => c.operation === "modified")).toBe(true)
+  })
+
+  it("preserves before and after in modified records", () => {
+    const before = makeBlock("1", "section", { heading: "Old" })
+    const after = makeBlock("1", "section", { heading: "New" })
+    const changes = computeChanges([before], [after])
+    const mod = changes.find(c => c.operation === "modified")
+    expect(mod!.before).toEqual(before)
+    expect(mod!.after).toEqual(after)
   })
 })
