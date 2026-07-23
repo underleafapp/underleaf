@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect } from "react"
 import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, Key, Minimize2, Play, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { Analytics } from "@/lib/analytics"
 import type { Block } from "@/types/block"
 import { defaultPdfOptions, type PdfOptions } from "@/lib/api"
 import type { SessionListItem } from "@/types/session"
@@ -605,6 +606,10 @@ export function AgentChat({
     (text: string, isSystemSilent = false, preserveSnapshot = false) => {
       if (!text.trim()) return
 
+      if (!isSystemSilent) {
+        Analytics.chatMessageSent(text.length)
+      }
+
       if (!sessionId) {
         isCreatingNewSessionRef.current = true
         const truncated = text.length > 42 ? text.slice(0, 42) + "…" : text
@@ -748,6 +753,7 @@ export function AgentChat({
               case "tool_call": {
                 const name = data.name as string
                 if (name === "askUser" || name === "complete") break
+                Analytics.agentToolUsed(name)
                 setEntries((prev) => {
                   const updated = [...prev]
                   const last = updated[updated.length - 1]
