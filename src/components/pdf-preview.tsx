@@ -33,11 +33,12 @@ interface PdfPreviewProps {
   diagnostics?: TypstDiagnostic[]
   elapsedMs?: number
   sheet?: boolean
+  pinchToResize?: boolean
 }
 
 export function PdfPreview({
   pdfUrl, isCompiling, isAiFixing, compileKey, error, culprits, onCompile, onFixWithAi,
-  showSourceTab, sourceCode, title, diagnostics, elapsedMs, sheet,
+  showSourceTab, sourceCode, title, diagnostics, elapsedMs, sheet, pinchToResize,
 }: PdfPreviewProps) {
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme === "dark"
@@ -89,62 +90,81 @@ export function PdfPreview({
   const hasSource = showSourceTab && sourceCode
   const hasError = error && !isCompiling
 
+  const zoomControls = previewTab === "pdf" && !sheet && (
+    <div className="flex items-center gap-1">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        onClick={zoomOut}
+        disabled={zoom <= ZOOM_STEPS[0]}
+        title="Zoom out"
+      >
+        <ZoomOut className="size-3.5" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={zoomReset}
+        className="min-w-[44px] px-1.5 text-[11px] font-medium"
+        title="Reset zoom"
+      >
+        {Math.round(zoom * 100)}%
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        onClick={zoomIn}
+        disabled={zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
+        title="Zoom in"
+      >
+        <ZoomIn className="size-3.5" />
+      </Button>
+    </div>
+  )
+
   return (
     <Tabs value={previewTab} onValueChange={(v) => setPreviewTab(v)} className="flex flex-col h-full gap-0">
       <div className={cn(
-        "flex items-center gap-2 px-3 border-b border-border/50 shrink-0",
-        sheet ? "min-h-[52px]" : "min-h-[36px]",
+        "flex items-center gap-2 px-3 pt-3 pb-2.5 shrink-0",
+        sheet ? "min-h-[52px]" : "min-h-[44px]",
       )}>
-        <Button variant="ghost" size="sm" onClick={onCompile} disabled={isCompiling} className="font-medium">
-          {isCompiling ? <Loader2 className="size-4 animate-spin" data-icon="inline-start" /> : <Play className="size-4" data-icon="inline-start" />}
+        <Button
+          onClick={onCompile}
+          disabled={isCompiling}
+          className="h-8 rounded-full px-4 text-xs font-normal gap-1.5 transition-all duration-200 bg-neutral-200/80 hover:bg-neutral-300/80 dark:bg-neutral-800/90 dark:hover:bg-neutral-700 text-foreground dark:text-white border-none shadow-none shrink-0 cursor-pointer disabled:opacity-50 active:scale-[0.98]"
+        >
+          {isCompiling ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5 fill-current" />}
           {isCompiling ? "Compiling..." : "Compile"}
         </Button>
-        <Button variant="ghost" size="icon-xs" onClick={handleDownloadPdf} title="Download PDF" disabled={!pdfUrl}>
+        <Button
+          onClick={handleDownloadPdf}
+          title="Download PDF"
+          disabled={!pdfUrl}
+          className="size-8 rounded-full p-0 flex items-center justify-center transition-all duration-200 bg-neutral-200/80 hover:bg-neutral-300/80 dark:bg-neutral-800/90 dark:hover:bg-neutral-700 text-foreground dark:text-white border-none shadow-none shrink-0 cursor-pointer disabled:opacity-50 active:scale-[0.98]"
+        >
           <Download className="size-3.5" />
         </Button>
-        {previewTab === "pdf" && !sheet && (
-          <div className="flex items-center gap-1">
-            <button
-              onClick={zoomOut}
-              disabled={zoom <= ZOOM_STEPS[0]}
-              className="inline-flex size-6 items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors disabled:opacity-30"
-              title="Zoom out"
-            >
-              <ZoomOut className="size-3.5" />
-            </button>
-            <button
-              onClick={zoomReset}
-              className="inline-flex items-center justify-center min-w-[40px] h-6 rounded text-[11px] font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-              title="Reset zoom"
-            >
-              {Math.round(zoom * 100)}%
-            </button>
-            <button
-              onClick={zoomIn}
-              disabled={zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
-              className="inline-flex size-6 items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors disabled:opacity-30"
-              title="Zoom in"
-            >
-              <ZoomIn className="size-3.5" />
-            </button>
-          </div>
-        )}
+        {(hasSource || hasLogs) && zoomControls}
         <div className="flex-1" />
-        <TabsList variant="line" className="h-7">
-          <TabsTrigger value="pdf" className="text-xs px-2">PDF</TabsTrigger>
-          {hasSource && <TabsTrigger value="source" className="text-xs px-2">Source</TabsTrigger>}
-          {hasLogs && (
-            <TabsTrigger value="logs" className="text-xs px-2 relative">
-              Logs
-              <span className="ml-1 text-[10px] opacity-60">{diagnostics!.length}</span>
-            </TabsTrigger>
-          )}
-        </TabsList>
+        {hasSource || hasLogs ? (
+          <TabsList variant="line" className="h-7">
+            <TabsTrigger value="pdf" className="text-xs px-2">PDF</TabsTrigger>
+            {hasSource && <TabsTrigger value="source" className="text-xs px-2">Source</TabsTrigger>}
+            {hasLogs && (
+              <TabsTrigger value="logs" className="text-xs px-2 relative">
+                Logs
+                <span className="ml-1 text-[10px] opacity-60">{diagnostics!.length}</span>
+              </TabsTrigger>
+            )}
+          </TabsList>
+        ) : (
+          zoomControls
+        )}
       </div>
 
-      <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none relative overflow-hidden bg-muted/20">
+      <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none relative overflow-hidden bg-transparent pt-4">
         {hasError ? (
-          <div className="flex-1 flex items-center justify-center bg-muted/20 p-6">
+          <div className="flex-1 flex items-center justify-center bg-transparent p-6">
             <div className="flex flex-col items-center gap-3 text-destructive text-center max-w-sm">
               <AlertCircle className="size-8" />
               <p className="text-sm font-medium">Compilation failed</p>
@@ -187,14 +207,14 @@ export function PdfPreview({
           </div>
         ) : pdfUrl ? (
           <div className="absolute inset-0">
-            <PdfFallbackViewer pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} />
+            <PdfFallbackViewer pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} enablePinchToResize={pinchToResize} />
           </div>
         ) : null}
         <AnimatePresence>
           {showOverlay && (
             <motion.div
               key="compiling-overlay"
-              className="absolute inset-0 z-10 bg-background"
+              className="absolute inset-0 z-10 bg-transparent rounded-2xl overflow-hidden pointer-events-none"
               initial={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.3, ease: "easeOut" }}

@@ -285,7 +285,7 @@ export function ChatInput({
       onDragOver={handleDragOver}
       onDrop={handleDrop}
       className={cn(
-        "p-3 border-t shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)] transition-all",
+        "p-3 shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)] transition-all",
         isDragging && "ring-2 ring-primary/50 bg-primary/5",
       )}
     >
