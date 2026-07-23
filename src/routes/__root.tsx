@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react"
+import { useEffect } from "react"
 import { Outlet, createRootRoute } from "@tanstack/react-router"
 import { Toaster } from "@/components/ui/sonner"
 import { ErrorBoundary } from "@/components/error-boundary"

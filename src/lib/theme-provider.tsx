@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
+import { Analytics } from "@/lib/analytics"
 
 type Theme = "light" | "dark" | "system"
 
@@ -47,6 +48,7 @@ export function ThemeProvider({
   const setTheme = (newTheme: Theme) => {
     localStorage.setItem(storageKey, newTheme)
     setThemeState(newTheme)
+    Analytics.themeChanged(newTheme)
   }
 
   return (
