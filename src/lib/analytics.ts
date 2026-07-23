@@ -34,6 +34,9 @@ export function identifyUser(userId: string, properties?: Record<string, unknown
 }
 
 export function trackEvent(event: string, properties?: Record<string, unknown>): void {
+  if (import.meta.env.DEV) {
+    console.log(`[Analytics] ${event}`, properties ?? "")
+  }
   if (!POSTHOG_KEY) return
   posthog.capture(event, properties)
 }
@@ -71,7 +74,7 @@ export const Analytics = {
     trackEvent("compile_succeeded", { duration_ms: durationMs })
   },
 
-  compileFailed(errorType: string, durationMs: number): void {
+  compileFailed(errorType: string, durationMs?: number): void {
     trackEvent("compile_failed", { error_type: errorType, duration_ms: durationMs })
   },
 
@@ -113,5 +116,73 @@ export const Analytics = {
 
   imageUploaded(): void {
     trackEvent("image_uploaded")
+  },
+
+  themeChanged(theme: string): void {
+    trackEvent("theme_changed", { theme })
+  },
+
+  keyboardShortcut(shortcut: string): void {
+    trackEvent("keyboard_shortcut", { shortcut })
+  },
+
+  previewOpened(): void {
+    trackEvent("preview_opened")
+  },
+
+  previewClosed(): void {
+    trackEvent("preview_closed")
+  },
+
+  sourceViewToggled(enabled: boolean): void {
+    trackEvent("source_view_toggled", { enabled })
+  },
+
+  fileImported(fileType: string, blockCount: number): void {
+    trackEvent("file_imported", { file_type: fileType, block_count: blockCount })
+  },
+
+  templateChanged(templateId: string): void {
+    trackEvent("template_changed", { template_id: templateId })
+  },
+
+  pdfOptionChanged(option: string, value: unknown): void {
+    trackEvent("pdf_option_changed", { option, value: String(value) })
+  },
+
+  draftSwitched(): void {
+    trackEvent("draft_switched")
+  },
+
+  versionHistoryOpened(): void {
+    trackEvent("version_history_opened")
+  },
+
+  versionRestored(versionCount: number): void {
+    trackEvent("version_restored", { version_count: versionCount })
+  },
+
+  aiFixRequested(): void {
+    trackEvent("ai_fix_requested")
+  },
+
+  signInClicked(location: string): void {
+    trackEvent("sign_in_clicked", { location })
+  },
+
+  upgradeDialogViewed(reason: string): void {
+    trackEvent("upgrade_dialog_viewed", { reason })
+  },
+
+  upgradeClicked(): void {
+    trackEvent("upgrade_clicked")
+  },
+
+  downloadLimitHit(): void {
+    trackEvent("download_limit_hit")
+  },
+
+  draftLimitHit(): void {
+    trackEvent("draft_limit_hit")
   },
 }
