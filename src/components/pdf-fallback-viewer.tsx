@@ -14,9 +14,10 @@ interface PdfFallbackViewerProps {
   onError?: () => void
   scale?: number
   onScaleChange?: (scale: number) => void
+  enablePinchToResize?: boolean
 }
 
-export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange }: PdfFallbackViewerProps) {
+export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, enablePinchToResize = false }: PdfFallbackViewerProps) {
   const [numPages, setNumPages] = useState<number>()
   const [containerWidth, setContainerWidth] = useState<number>()
   const [loadFailed, setLoadFailed] = useState(false)
@@ -54,6 +55,7 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange }:
   }, [pdfUrl])
 
   useEffect(() => {
+    if (!enablePinchToResize) return
     const el = containerRef.current!
     function onWheel(this: HTMLElement, e: WheelEvent) {
       if (!e.ctrlKey && !e.metaKey) return
@@ -65,7 +67,7 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange }:
     }
     el.addEventListener("wheel", onWheel, { passive: false })
     return () => el.removeEventListener("wheel", onWheel)
-  }, [onScaleChange])
+  }, [onScaleChange, enablePinchToResize])
 
   function onDocumentLoadSuccess({ numPages }: { numPages: number }) {
     setNumPages(numPages)
@@ -99,6 +101,7 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange }:
   }, [])
 
   function handleTouchStart(e: React.TouchEvent) {
+    if (!enablePinchToResize) return
     if (e.touches.length === 2) {
       const dist = Math.hypot(
         e.touches[0].clientX - e.touches[1].clientX,
@@ -109,6 +112,7 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange }:
   }
 
   function handleTouchMove(e: React.TouchEvent) {
+    if (!enablePinchToResize) return
     if (e.touches.length === 2 && pinchRef.current) {
       const dist = Math.hypot(
         e.touches[0].clientX - e.touches[1].clientX,
@@ -137,7 +141,7 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange }:
 
   return (
     <div
-      className="w-full h-full overflow-y-scroll bg-muted/20"
+      className="w-full h-full overflow-y-scroll bg-transparent"
       ref={containerRef}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}

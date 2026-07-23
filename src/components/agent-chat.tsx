@@ -1373,52 +1373,50 @@ export function AgentChat({
 
   const chatContent = (
     <>
-      <div className="flex items-center justify-between p-3 border-b shrink-0">
-        <div className="flex items-center gap-1">
-          <DropdownMenu>
-            <DropdownMenuTrigger className="inline-flex items-center gap-1 hover:bg-muted p-1 rounded-md transition-colors font-medium text-sm max-w-[200px] min-w-0">
-              <span className="truncate min-w-0">{sessionName}</span>
-              <ChevronDown className="size-3 text-muted-foreground shrink-0" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56 max-h-[300px] overflow-y-auto">
-              {isLoadingHistory ? (
-                <div className="p-2 text-xs text-muted-foreground text-center">Loading...</div>
-              ) : historySessions.length === 0 ? (
-                <div className="p-2 text-xs text-muted-foreground text-center">No history found</div>
-              ) : (
-                historySessions.map(s => (
-                  <DropdownMenuItem key={s.id} onClick={() => loadSession(s.id)} className="flex flex-col items-start gap-0.5 py-2 min-w-0">
-                    <span className="truncate text-sm max-w-full min-w-0">{s.title}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {s.updatedAt ? new Date(s.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Unknown date"}
-                    </span>
-                  </DropdownMenuItem>
-                ))
+      {!embedded && (
+        <div className="flex items-center justify-between p-3 border-b shrink-0">
+          <div className="flex items-center gap-1">
+            <DropdownMenu>
+              <DropdownMenuTrigger className="inline-flex items-center gap-1 hover:bg-muted p-1 rounded-md transition-colors font-medium text-sm max-w-[200px] min-w-0">
+                <span className="truncate min-w-0">{sessionName}</span>
+                <ChevronDown className="size-3 text-muted-foreground shrink-0" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-56 max-h-[300px] overflow-y-auto">
+                {isLoadingHistory ? (
+                  <div className="p-2 text-xs text-muted-foreground text-center">Loading...</div>
+                ) : historySessions.length === 0 ? (
+                  <div className="p-2 text-xs text-muted-foreground text-center">No history found</div>
+                ) : (
+                  historySessions.map(s => (
+                    <DropdownMenuItem key={s.id} onClick={() => loadSession(s.id)} className="flex flex-col items-start gap-0.5 py-2 min-w-0">
+                      <span className="truncate text-sm max-w-full min-w-0">{s.title}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {s.updatedAt ? new Date(s.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Unknown date"}
+                      </span>
+                    </DropdownMenuItem>
+                  ))
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => setApiKeyDialogOpen(true)}
+              className={cn(
+                "text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted",
+                geminiApiKey && "text-primary"
               )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => setApiKeyDialogOpen(true)}
-            className={cn(
-              "text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted",
-              geminiApiKey && "text-primary"
-            )}
-            title="API Keys"
-          >
-            <Key className="size-4" />
-          </button>
-          <button
-            onClick={newChat}
-            className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
-            title="New chat"
-          >
-            <Plus className="size-4" />
-          </button>
-          {!embedded && (
+              title="API Keys"
+            >
+              <Key className="size-4" />
+            </button>
+            <button
+              onClick={newChat}
+              className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
+              title="New chat"
+            >
+              <Plus className="size-4" />
+            </button>
             <button
               onClick={() => setIsOpen(false)}
               className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
@@ -1426,9 +1424,9 @@ export function AgentChat({
             >
               <Minimize2 className="size-4" />
             </button>
-          )}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="flex-1 min-h-0 flex flex-col">
       <MessageScrollerProvider autoScroll>
@@ -1512,7 +1510,7 @@ export function AgentChat({
       </div>
 
       {status === "waiting" && currentQuestion ? (
-        <div className="p-3 border-t shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+48px)]">
+        <div className="p-3 shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+48px)]">
           <ChatQuestion
             question={currentQuestion.text}
             options={currentQuestion.options}
@@ -1523,7 +1521,7 @@ export function AgentChat({
       ) : (
         <div className="flex flex-col shrink-0">
           {(status === "thinking" || pendingChanges.length > 0) && (
-            <div className="pt-2 border-t">
+            <div className="pt-2">
               <TaskChecklistCard
                 latestMessageContent={latestAssistantMessageContent}
                 entries={currentTurnToolEntries}

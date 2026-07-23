@@ -185,8 +185,8 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
             size="sm"
             data-dragging={isDragging || undefined}
             className={cn(
-              "cursor-pointer transition-shadow duration-200 group/card",
-              isSelected && "ring-2 ring-primary",
+              "cursor-pointer transition-all duration-200 group/card bg-card dark:bg-neutral-800/90 dark:hover:bg-neutral-800 dark:border-neutral-700/80",
+              isSelected && "ring-2 ring-primary bg-card dark:bg-neutral-800 opacity-100",
               isDragging && "invisible",
               block.disabled && "opacity-50"
             )}

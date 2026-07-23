@@ -26,6 +26,7 @@ export interface PdfOptions {
   margin?: "compact" | "normal" | "wide"
   paperSize?: "a4" | "us-letter"
   styleDefaults?: StyleDefaults
+  pinchToResize?: boolean
 }
 
 const defaultOptions: PdfOptions = {
@@ -35,6 +36,7 @@ const defaultOptions: PdfOptions = {
   header: false,
   footer: true,
   syntaxHighlighting: true,
+  pinchToResize: false,
   figureLabels: true,
   figureLabelPrefix: "Figure",
   tableLabels: true,

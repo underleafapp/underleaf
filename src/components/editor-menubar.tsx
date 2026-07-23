@@ -33,6 +33,7 @@ import {
   MenubarCheckboxItem,
 } from "@/components/ui/menubar"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ModeToggle } from "@/components/mode-toggle"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
@@ -130,6 +131,8 @@ interface QuickAction {
 }
 
 interface EditorMenubarProps {
+  title?: string
+  onTitleChange?: (title: string) => void
   recentDrafts: DraftMeta[]
   canUndo: boolean
   canRedo: boolean
@@ -167,9 +170,11 @@ interface EditorMenubarProps {
   enforceMandatory?: boolean
   margin?: string
   paperSize?: string
+  pinchToResize?: boolean
   onEnforceMandatoryChange?: (show: boolean) => void
   onMarginChange?: (margin: string) => void
   onPaperSizeChange?: (paperSize: string) => void
+  onPinchToResizeChange?: (show: boolean) => void
 }
 
 const BUILTIN_ACTIONS = ["history", "download", "theme"] as const
@@ -282,6 +287,8 @@ function AuthToolbarButton() {
 }
 
 export function EditorMenubar({
+  title,
+  onTitleChange,
   recentDrafts,
   canUndo,
   canRedo,
@@ -319,9 +326,11 @@ export function EditorMenubar({
   enforceMandatory,
   margin = "normal",
   paperSize = "a4",
+  pinchToResize,
   onEnforceMandatoryChange,
   onMarginChange,
   onPaperSizeChange,
+  onPinchToResizeChange,
 }: EditorMenubarProps) {
   const { theme, setTheme } = useTheme()
   const [actionState, setActionState] = useState<Record<string, ActionState>>(() => loadActionState())
@@ -419,7 +428,7 @@ export function EditorMenubar({
     : quickActions
 
   return (
-    <Menubar className="rounded-none border-none px-2 hidden md:flex">
+    <Menubar className="rounded-none border-none px-2 hidden md:flex relative">
       <MenubarMenu>
         <MenubarTrigger data-cuelume-hover="tick">File</MenubarTrigger>
         <MenubarContent>
@@ -677,6 +686,9 @@ export function EditorMenubar({
           <MenubarCheckboxItem checked={syntaxHighlighting} onCheckedChange={onSyntaxHighlightingChange}>
             Syntax Highlighting
           </MenubarCheckboxItem>
+          <MenubarCheckboxItem checked={pinchToResize ?? false} onCheckedChange={onPinchToResizeChange}>
+            Pinch to Resize
+          </MenubarCheckboxItem>
           <MenubarSeparator />
           <MenubarCheckboxItem checked={enforceMandatory} onCheckedChange={onEnforceMandatoryChange}>
             Enforce Mandatory Fields
@@ -741,6 +753,15 @@ export function EditorMenubar({
           </MenubarItem>
         </MenubarContent>
       </MenubarMenu>
+
+      <div className="absolute left-[calc(50%+160px)] xl:left-[calc(50%-100px)] -translate-x-1/2 top-1/2 -translate-y-1/2 max-w-sm w-full pointer-events-auto flex justify-center z-10 transition-all duration-200">
+        <Input
+          value={title || ""}
+          onChange={(e) => onTitleChange?.(e.target.value.slice(0, 100))}
+          placeholder="Document title"
+          className="text-sm font-semibold text-center border-none bg-transparent hover:bg-muted/40 focus:bg-background focus:ring-1 focus:ring-ring/40 transition-colors h-7 px-2 py-0 shadow-none truncate max-w-xs"
+        />
+      </div>
 
       <div className="ml-auto flex items-center gap-0">
         <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragEnd={handleDragEnd}>

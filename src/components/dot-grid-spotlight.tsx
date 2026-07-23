@@ -16,19 +16,20 @@ interface DotGridSpotlightProps {
 
 export function DotGridSpotlight({
   dotColor = "rgba(255, 255, 255, 0.05)",
-  activeDotColor = "rgba(255, 255, 255, 0.1)",
-  spacing = 10,
+  activeDotColor = "rgba(255, 255, 255, 0.15)",
+  spacing = 12,
   baseRadius = 1,
-  activeRadius = 2,
-  interactionRadius = 128,
+  activeRadius = 2.5,
+  interactionRadius = 160,
   activeMaxAlpha = 1.0,
-  activeMinAlpha = 0.5,
+  activeMinAlpha = 0.4,
   ambient = false,
   className,
 }: DotGridSpotlightProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const mouse = useRef({ x: -1000, y: -1000, isActive: false })
   const ambientPos = useRef({ x: 0, y: 0 })
+  const smoothSpot = useRef({ x: -1000, y: -1000 })
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -52,14 +53,24 @@ export function DotGridSpotlight({
         const rx = Math.max(width * 0.35, 80)
         const ry = Math.max(height * 0.35, 80)
         ambientPos.current = {
-          x: cx + rx * Math.sin(elapsed * 0.6),
-          y: cy + ry * Math.sin(elapsed * 0.6 * 1.3 + 1.2),
+          x: cx + rx * Math.sin(elapsed * 0.5),
+          y: cy + ry * Math.sin(elapsed * 0.65 + 1.2),
         }
       }
 
-      const spotX = mouse.current.isActive ? mouse.current.x : (ambient ? ambientPos.current.x : -1000)
-      const spotY = mouse.current.isActive ? mouse.current.y : (ambient ? ambientPos.current.y : -1000)
+      const targetX = mouse.current.isActive ? mouse.current.x : (ambient ? ambientPos.current.x : -1000)
+      const targetY = mouse.current.isActive ? mouse.current.y : (ambient ? ambientPos.current.y : -1000)
       const spotActive = mouse.current.isActive || ambient
+
+      if (smoothSpot.current.x === -1000) {
+        smoothSpot.current = { x: targetX, y: targetY }
+      } else {
+        smoothSpot.current.x += (targetX - smoothSpot.current.x) * 0.12
+        smoothSpot.current.y += (targetY - smoothSpot.current.y) * 0.12
+      }
+
+      const spotX = smoothSpot.current.x
+      const spotY = smoothSpot.current.y
 
       const offsetX = (width % spacing) / 2
       const offsetY = (height % spacing) / 2
@@ -70,15 +81,20 @@ export function DotGridSpotlight({
           const dy = y - spotY
           const distance = Math.sqrt(dx * dx + dy * dy)
 
+          const edgeX = Math.min(x, width - x)
+          const edgeY = Math.min(y, height - y)
+          const minEdgeDist = Math.min(edgeX, edgeY)
+          const edgeFade = Math.min(1, Math.max(0, minEdgeDist / 40))
+
           let currentRadius = baseRadius
           let currentColor = dotColor
-          let currentAlpha = 1.0
+          let currentAlpha = 1.0 * edgeFade
 
           if (spotActive && distance < interactionRadius) {
-            const factor = 1 - distance / interactionRadius
+            const factor = Math.cos((distance / interactionRadius) * (Math.PI / 2))
             currentRadius = baseRadius + (activeRadius - baseRadius) * factor
             currentColor = activeDotColor
-            currentAlpha = activeMinAlpha + (activeMaxAlpha - activeMinAlpha) * factor
+            currentAlpha = (activeMinAlpha + (activeMaxAlpha - activeMinAlpha) * factor) * edgeFade
           }
 
           ctx.globalAlpha = currentAlpha
@@ -180,7 +196,7 @@ export function DotGridSpotlight({
       ref={canvasRef}
       data-ready="false"
       className={cn(
-        "pointer-events-auto absolute inset-0 block opacity-0 transition-opacity! duration-500 data-[ready=true]:opacity-100",
+        "pointer-events-auto absolute inset-0 block opacity-0 transition-opacity! duration-500 data-[ready=true]:opacity-100 rounded-2xl overflow-hidden",
         className
       )}
       onMouseMove={handleMouseMove}

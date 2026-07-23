@@ -23,6 +23,7 @@ export const defaultPdfOptions: PdfOptions = {
   enforceMandatory: false,
   showSourceTab: false,
   showAgentTab: true,
+  pinchToResize: false,
   accentColor: "",
   margin: "normal",
   paperSize: "a4",

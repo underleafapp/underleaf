@@ -11,12 +11,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/lib/auth"
 import { createCheckoutSession, createPortalSession } from "@/lib/payments"
-import { LogOut, Sparkles, Loader2 } from "lucide-react"
+import { LogOut, Sparkles, Loader2, Key } from "lucide-react"
 import { toast } from "sonner"
+import { ApiKeySettings } from "@/components/api-key-settings"
 
 export function AccountSettings({ children, defaultOpen }: { children: React.ReactNode; defaultOpen?: boolean }) {
   const { user } = useAuth()
   const [showUpgrade, setShowUpgrade] = useState(defaultOpen ?? false)
+  const [showApiKeys, setShowApiKeys] = useState(false)
   const [loading, setLoading] = useState<string | null>(null)
 
   if (!user) return null
@@ -71,6 +73,10 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
             </div>
           </div>
           <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => setShowApiKeys(true)}>
+            <Key className="size-4" />
+            API Keys
+          </DropdownMenuItem>
           {isPremium ? (
             <DropdownMenuItem onClick={handlePortal} disabled={loading === "portal"}>
               {loading === "portal" ? (
@@ -90,6 +96,8 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
           <SignOutButton />
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <ApiKeySettings open={showApiKeys} onOpenChange={setShowApiKeys} />
 
       <Dialog open={showUpgrade} onOpenChange={setShowUpgrade}>
         <DialogContent className="sm:max-w-md">
