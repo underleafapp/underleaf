@@ -34,18 +34,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  let userId: string
-  if (sessionUser) {
-    userId = sessionUser.user.id
-  } else {
-    userId = request.headers.get("x-user-id") ?? ""
-    if (!userId) {
-      return new Response(JSON.stringify({ error: "Missing x-user-id header" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json", ...cors },
-      })
-    }
+  if (!sessionUser) {
+    return new Response(JSON.stringify({ error: "Authentication required" }), {
+      status: 401,
+      headers: { "Content-Type": "application/json", ...cors },
+    })
   }
+  const userId = sessionUser.user.id
 
   try {
     const listResult = await env.AGENT_SESSIONS.list({ prefix: `${userId}::`, limit: 50 })

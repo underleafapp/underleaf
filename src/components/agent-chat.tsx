@@ -488,12 +488,12 @@ export function AgentChat({
     }
   }, [])
 
-  const loadHistory = useCallback(async (userId?: string) => {
-    const uid = userId ?? effectiveUserId
+  const loadHistory = useCallback(async () => {
+    if (!user) return
     setIsLoadingHistory(true)
     try {
       const res = await fetch(getApiUrl("/api/sessions"), {
-        headers: { "x-user-id": uid },
+        credentials: "include",
       })
       if (res.ok) {
         setHistorySessions(await res.json())
@@ -502,13 +502,13 @@ export function AgentChat({
       toast.error("Failed to load chat history")
     }
     setIsLoadingHistory(false)
-  }, [effectiveUserId])
+  }, [user])
 
   useEffect(() => {
     if (isOpen || embedded) {
-      loadHistory(effectiveUserId)
+      loadHistory()
     }
-  }, [isOpen, embedded, loadHistory, effectiveUserId])
+  }, [isOpen, embedded, loadHistory])
 
 
 
@@ -1390,7 +1390,9 @@ export function AgentChat({
                 <ChevronDown className="size-3 text-muted-foreground shrink-0" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-56 max-h-[300px] overflow-y-auto">
-                {isLoadingHistory ? (
+                {!user ? (
+                  <div className="p-2 text-xs text-muted-foreground text-center">Sign in to view chat history</div>
+                ) : isLoadingHistory ? (
                   <div className="p-2 text-xs text-muted-foreground text-center">Loading...</div>
                 ) : historySessions.length === 0 ? (
                   <div className="p-2 text-xs text-muted-foreground text-center">No history found</div>
