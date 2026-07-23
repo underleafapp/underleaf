@@ -405,6 +405,7 @@ interface AgentChatProps {
   embedded?: boolean
   sessionId?: string | null
   onSessionIdChange?: (id: string | null) => void
+  draftId?: string
   onStatusChange?: (status: "idle" | "thinking" | "waiting" | "compiling") => void
   onComplete?: (blocks: Block[], title: string, pdfOptions: PdfOptions) => Promise<{ success: boolean; error?: string }>
   onAgentAcceptChanges?: () => void
@@ -427,6 +428,7 @@ export function AgentChat({
   embedded = false,
   sessionId: propsSessionId,
   onSessionIdChange,
+  draftId,
   onStatusChange,
   onComplete,
   onAgentAcceptChanges,
@@ -460,6 +462,7 @@ export function AgentChat({
   }>({ open: false, type: "kv", retryAfter: null })
   const { geminiApiKey, openAiApiKey } = useApiKeys()
   const apiKeysRef = useRef({ geminiApiKey: null as string | null, openAiApiKey: null as string | null })
+  const modelName = userPlan === "premium" ? "GPT-5.4 Mini" : "Gemini 3.5 Flash Lite"
 
   useEffect(() => {
     apiKeysRef.current = { geminiApiKey, openAiApiKey }
@@ -547,7 +550,8 @@ export function AgentChat({
     }
 
     try {
-      const res = await fetch(getApiUrl(`/api/sessions/${id}`), {
+      const sessionUrl = draftId ? `/api/sessions/${id}?draftId=${draftId}` : `/api/sessions/${id}`
+      const res = await fetch(getApiUrl(sessionUrl), {
         headers: { "x-user-id": effectiveUserId },
       })
       if (res.ok) {
@@ -828,6 +832,7 @@ export function AgentChat({
           },
           body: JSON.stringify({
             sessionId,
+            draftId,
             message: messageToSend,
             blocks: latestBlocksRef.current,
             title: latestTitleRef.current,
@@ -1653,7 +1658,7 @@ export function AgentChat({
       </MessageScrollerProvider>
       </div>
 
-      {status === "waiting" && currentQuestion ? (
+      {status === "waiting" && currentQuestion && sessionId ? (
         <div className="p-3 shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+48px)]">
           <ChatQuestion
             question={currentQuestion.text}
@@ -1679,6 +1684,7 @@ export function AgentChat({
             onAbort={status !== "idle" ? handleAbort : undefined}
             disabled={status !== "idle"}
             placeholder="Paste document or ask for edits..."
+            modelName={modelName}
           />
         </div>
       )}

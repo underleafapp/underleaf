@@ -197,14 +197,15 @@ function NewAssignment() {
         const sessions = await res.json()
         setChatSessions(sessions)
         const currentId = agentSessionIdRef.current
-        if (!skipAutoSelectRef.current && sessions.length > 0 && (!currentId || !sessions.some((s: any) => s.id === currentId))) {
-          setAgentSessionId(sessions[0].id)
+        const draftSessions = sessions.filter((s: any) => !s.draftId || s.draftId === draftId)
+        if (!skipAutoSelectRef.current && draftSessions.length > 0 && (!currentId || !sessions.some((s: any) => s.id === currentId))) {
+          setAgentSessionId(draftSessions[0].id)
         }
         skipAutoSelectRef.current = false
       }
     } catch {}
     setIsLoadingChatSessions(false)
-  }, [effectiveUserId, setAgentSessionId])
+  }, [effectiveUserId, setAgentSessionId, draftId])
 
   useEffect(() => {
     if (leftSidebarTab === "history") {
@@ -1903,7 +1904,8 @@ function NewAssignment() {
                           onClick={async (e) => {
                             e.stopPropagation()
                             try {
-                              await fetch(getApiUrl(`/api/sessions/${s.id}`), {
+                              const delUrl = draftId ? `/api/sessions/${s.id}?draftId=${draftId}` : `/api/sessions/${s.id}`
+                              await fetch(getApiUrl(delUrl), {
                                 method: "DELETE",
                                 headers: { "x-user-id": effectiveUserId },
                               })
@@ -2697,6 +2699,7 @@ function NewAssignment() {
               <AgentChat
                 sessionId={agentSessionId}
                 onSessionIdChange={setAgentSessionId}
+                draftId={draftId}
                 blocks={blocks}
                 title={title}
                 pdfOptions={pdfOptions}
