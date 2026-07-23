@@ -2700,6 +2700,7 @@ function NewAssignment() {
         open={templatePickerOpen}
         onOpenChange={setTemplatePickerOpen}
         onSelect={(template) => {
+          Analytics.templateSelected(template.id)
           handleNewDraft(template)
         }}
         onDeleteCustom={async (template) => {
