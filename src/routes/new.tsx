@@ -259,7 +259,8 @@ function NewAssignment() {
 
   function canAddImages(current: Block[], adding: number): boolean {
     if (userPlan === "premium") return true
-    if (countImages(current) + adding > 10) {
+    const limit = userPlan === "free" ? 30 : 10
+    if (countImages(current) + adding > limit) {
       setShowUpgradeDialog("images")
       return false
     }
@@ -2763,7 +2764,9 @@ function NewAssignment() {
                   : showUpgradeDialog === "export"
                     ? "Export to Word is a Premium feature. Upgrade to unlock it."
                     : showUpgradeDialog === "images"
-                      ? "You've reached the image limit for your current plan. Sign in or upgrade to add more images."
+                      ? userPlan === "free"
+                        ? "You've reached the 30-image limit for your current plan. Upgrade to Premium for unlimited images."
+                        : "You've reached the 10-image limit. Sign in for higher limits or upgrade to Premium for unlimited images."
                       : showUpgradeDialog === "templates"
                         ? "Save as Template is a Premium feature. Upgrade to save custom templates."
                         : "Upgrade to Premium for access to higher limits and better features."}
