@@ -13,16 +13,36 @@ interface PdfFallbackViewerProps {
   pdfUrl: string
   onError?: () => void
   scale?: number
+  onScaleChange?: (scale: number) => void
 }
 
-export function PdfFallbackViewer({ pdfUrl, onError, scale = 1 }: PdfFallbackViewerProps) {
+export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange }: PdfFallbackViewerProps) {
   const [numPages, setNumPages] = useState<number>()
   const [containerWidth, setContainerWidth] = useState<number>()
   const [loadFailed, setLoadFailed] = useState(false)
   const [isBlurred, setIsBlurred] = useState(true)
   const [docLoaded, setDocLoaded] = useState(false)
+  const [committedScale, setCommittedScale] = useState(scale)
   const containerRef = useRef<HTMLDivElement>(null)
   const scrollPositionRef = useRef(0)
+  const pinchRef = useRef<{ initialDist: number; initialScale: number } | null>(null)
+  const scaleRef = useRef(scale)
+  const committedRef = useRef(scale)
+  scaleRef.current = scale
+  committedRef.current = committedScale
+
+  useEffect(() => {
+    const timer = setTimeout(() => setCommittedScale(scale), 600)
+    return () => clearTimeout(timer)
+  }, [scale])
+
+  function setRatio(ratio: number) {
+    containerRef.current?.style.setProperty("--pdf-ratio", String(ratio))
+  }
+
+  useEffect(() => {
+    setRatio(scale / committedScale)
+  }, [scale, committedScale])
 
   useEffect(() => {
     if (containerRef.current) {
@@ -32,6 +52,20 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1 }: PdfFallbackVie
     setLoadFailed(false)
     setDocLoaded(false)
   }, [pdfUrl])
+
+  useEffect(() => {
+    const el = containerRef.current!
+    function onWheel(this: HTMLElement, e: WheelEvent) {
+      if (!e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      const factor = e.deltaY > 0 ? 1 / 1.03 : 1.03
+      const next = Math.max(0.25, Math.min(5, scaleRef.current * factor))
+      el.style.setProperty("--pdf-ratio", String(next / committedRef.current))
+      onScaleChange?.(Math.round(next * 100) / 100)
+    }
+    el.addEventListener("wheel", onWheel, { passive: false })
+    return () => el.removeEventListener("wheel", onWheel)
+  }, [onScaleChange])
 
   function onDocumentLoadSuccess({ numPages }: { numPages: number }) {
     setNumPages(numPages)
@@ -64,6 +98,33 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1 }: PdfFallbackVie
     return () => observer.disconnect()
   }, [])
 
+  function handleTouchStart(e: React.TouchEvent) {
+    if (e.touches.length === 2) {
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      )
+      pinchRef.current = { initialDist: Math.max(dist, 1), initialScale: scaleRef.current }
+    }
+  }
+
+  function handleTouchMove(e: React.TouchEvent) {
+    if (e.touches.length === 2 && pinchRef.current) {
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      )
+      const ratio = Math.max(dist, 1) / pinchRef.current.initialDist
+      const newScale = Math.max(0.25, Math.min(5, Math.round(pinchRef.current.initialScale * ratio * 100) / 100))
+      containerRef.current?.style.setProperty("--pdf-ratio", String(newScale / committedRef.current))
+      onScaleChange?.(newScale)
+    }
+  }
+
+  function handleTouchEnd() {
+    pinchRef.current = null
+  }
+
   if (loadFailed) {
     return (
       <iframe
@@ -75,10 +136,17 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1 }: PdfFallbackVie
   }
 
   return (
-    <div className="w-full h-full overflow-y-scroll bg-muted/20" ref={containerRef}>
+    <div
+      className="w-full h-full overflow-y-scroll bg-muted/20"
+      ref={containerRef}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+    >
       <motion.div
         animate={{ filter: isBlurred ? "blur(8px)" : "blur(0px)", opacity: isBlurred ? 0.55 : 1 }}
         transition={{ duration: 0.5, ease: [0.25, 0.1, 0.25, 1] }}
+        style={{ transform: `scale(var(--pdf-ratio, 1))`, transformOrigin: "top center" }}
       >
         <Document
           file={pdfUrl}
@@ -111,7 +179,7 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1 }: PdfFallbackVie
             <div key={`page_${index + 1}`} className="shadow-md bg-white rounded-lg overflow-hidden">
               <Page
                 pageNumber={index + 1}
-                width={containerWidth ? (containerWidth - 32) * scale : undefined}
+                width={containerWidth ? (containerWidth - 32) * committedScale : undefined}
               />
             </div>
           ))}
