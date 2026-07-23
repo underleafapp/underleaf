@@ -67,7 +67,7 @@ export async function getSessionUser(
 
   const session = await d1Query(
     env.DB.prepare(
-      "SELECT id, user_id, created_at, expires_at FROM sessions WHERE id = ? AND expires_at > ?"
+      "SELECT id, user_id, created_at, expires_at FROM sessions WHERE id = ? AND expires_at > ? AND deleted_at IS NULL"
     ).bind(sessionId, Date.now()).first<SessionRow>()
   ).catch(() => null)
   if (!session) return null
@@ -109,17 +109,17 @@ export async function createSession(
 
   const activeCount = await d1Query(
     db.prepare(
-      "SELECT COUNT(*) as count FROM sessions WHERE user_id = ? AND expires_at > ?"
+      "SELECT COUNT(*) as count FROM sessions WHERE user_id = ? AND expires_at > ? AND deleted_at IS NULL"
     ).bind(userId, now).first<{ count: number }>()
   ).catch(() => null)
 
   if (activeCount && activeCount.count > MAX_ACTIVE_SESSIONS_PER_USER) {
     await db.prepare(
-      `DELETE FROM sessions WHERE id IN (
-        SELECT id FROM sessions WHERE user_id = ? AND expires_at > ?
+      `UPDATE sessions SET deleted_at = ? WHERE id IN (
+        SELECT id FROM sessions WHERE user_id = ? AND expires_at > ? AND deleted_at IS NULL
         ORDER BY expires_at ASC LIMIT ?
       )`
-    ).bind(userId, now, activeCount.count - MAX_ACTIVE_SESSIONS_PER_USER).run()
+    ).bind(now, userId, now, activeCount.count - MAX_ACTIVE_SESSIONS_PER_USER).run()
   }
 
   const cookie = serializeCookie(SESSION_COOKIE, sessionId, SESSION_TTL_DAYS * 24 * 60 * 60)
@@ -130,13 +130,14 @@ export async function deleteSession(
   db: D1Database,
   sessionId: string
 ): Promise<void> {
-  await db.prepare("DELETE FROM sessions WHERE id = ?").bind(sessionId).run()
+  await db.prepare("UPDATE sessions SET deleted_at = ? WHERE id = ?").bind(Date.now(), sessionId).run()
 }
 
 export async function cleanupExpiredSessions(db: D1Database): Promise<number> {
+  const now = Date.now()
   const result = await db.prepare(
-    "DELETE FROM sessions WHERE expires_at <= ?"
-  ).bind(Date.now()).run()
+    "UPDATE sessions SET deleted_at = ? WHERE expires_at <= ? AND deleted_at IS NULL"
+  ).bind(now, now).run()
   return result.meta.changes ?? 0
 }
 
