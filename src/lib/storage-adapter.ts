@@ -6,6 +6,8 @@ import {
   saveDraft as idbSaveDraft,
   loadDraft as idbLoadDraft,
   deleteDraft as idbDeleteDraft,
+  renameDraft as idbRenameDraft,
+  duplicateDraft as idbDuplicateDraft,
   loadDraftMetas as idbLoadDraftMetas,
   saveVersionSnapshot as idbSaveVersionSnapshot,
   getVersionSnapshots as idbGetVersionSnapshots,
@@ -273,6 +275,16 @@ const desktopStorage = {
     } catch {}
   },
 
+  async renameDraft(_id: string, _newTitle: string): Promise<void> {
+    // Not yet implemented for desktop
+    throw new Error("renameDraft not available in desktop mode")
+  },
+
+  async duplicateDraft(_id: string): Promise<string> {
+    // Not yet implemented for desktop
+    throw new Error("duplicateDraft not available in desktop mode")
+  },
+
   async saveVersionSnapshot(_draftId: string, _title: string, _blocks: Block[], _selectedId: string | null, _pdfOptions: PdfOptions): Promise<void> {
     // Version snapshots not yet implemented for desktop file storage
   },
@@ -335,6 +347,8 @@ const idbStorage = {
   save: idbSaveDraft,
   load: idbLoadDraft,
   delete: idbDeleteDraft,
+  renameDraft: idbRenameDraft,
+  duplicateDraft: idbDuplicateDraft,
   list: idbLoadDraftMetas,
   saveVersionSnapshot: idbSaveVersionSnapshot,
   getVersionSnapshots: idbGetVersionSnapshots,
@@ -350,6 +364,8 @@ export {
   idbSaveDraft,
   idbLoadDraft,
   idbDeleteDraft,
+  idbRenameDraft,
+  idbDuplicateDraft,
   idbLoadDraftMetas,
   idbSaveVersionSnapshot,
   idbGetVersionSnapshots,
