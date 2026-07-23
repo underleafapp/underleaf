@@ -345,8 +345,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     if (session.messages.length > MAX_MESSAGES) {
       const removed = session.messages.length - MAX_MESSAGES
-      session.messages.splice(0, removed)
-      session.messages.push({
+      session.messages.splice(1, removed)
+      session.messages.splice(1, 0, {
         role: "user",
         content: "SYSTEM: The oldest " + removed + " messages in this conversation were trimmed to stay within the " + MAX_MESSAGES + "-message limit. Earlier context may be lost."
       })
@@ -2159,8 +2159,8 @@ async function saveSession(
 
   if (size > 900 * 1024) {
     const toRemove = Math.ceil(session.messages.length / 4)
-    session.messages.splice(0, toRemove)
-    session.messages.push({
+    session.messages.splice(1, toRemove)
+    session.messages.splice(1, 0, {
       role: "user",
       content: "SYSTEM: The oldest " + toRemove + " messages were trimmed because the conversation exceeded storage limits. Earlier context may be lost."
     })
