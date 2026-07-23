@@ -799,7 +799,7 @@ export function EditorMenubar({
         </MenubarContent>
       </MenubarMenu>
 
-      <div className="absolute left-[calc(50%+160px)] xl:left-[calc(50%-100px)] -translate-x-1/2 top-1/2 -translate-y-1/2 max-w-sm w-full pointer-events-auto flex justify-center z-10 transition-all duration-200">
+      <div className="absolute left-[calc(50%+160px)] xl:left-[calc(50%-80px)] -translate-x-1/2 top-1/2 -translate-y-1/2 max-w-sm w-full pointer-events-auto flex justify-center z-10 transition-all duration-200">
         <Input
           value={title || ""}
           onChange={(e) => onTitleChange?.(e.target.value.slice(0, 100))}
