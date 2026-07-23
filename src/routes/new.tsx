@@ -1566,12 +1566,12 @@ function NewAssignment() {
           onExportUnderleaf={handleExportUnderleaf}
           onOpenVersionHistory={handleOpenVersionHistory}
           onShowBlockToolbarChange={setShowBlockToolbar}
-          onShowSourceTabChange={(show) => setPdfOptions((p) => ({ ...p, showSourceTab: show }))}
+          onShowSourceTabChange={(show) => { Analytics.sourceViewToggled(show); setPdfOptions((p) => ({ ...p, showSourceTab: show })) }}
           onShowAgentTabChange={(show) => setPdfOptions((p) => ({ ...p, showAgentTab: show }))}
-          onPageNumbersChange={(show) => setPdfOptions((p) => ({ ...p, pageNumbers: show }))}
-          onHeaderChange={(show) => setPdfOptions((p) => ({ ...p, header: show }))}
-          onFooterChange={(show) => setPdfOptions((p) => ({ ...p, footer: show }))}
-          onSyntaxHighlightingChange={(show) => setPdfOptions((p) => ({ ...p, syntaxHighlighting: show }))}
+          onPageNumbersChange={(show) => { Analytics.pdfOptionChanged("pageNumbers", show); setPdfOptions((p) => ({ ...p, pageNumbers: show })) }}
+          onHeaderChange={(show) => { Analytics.pdfOptionChanged("header", show); setPdfOptions((p) => ({ ...p, header: show })) }}
+          onFooterChange={(show) => { Analytics.pdfOptionChanged("footer", show); setPdfOptions((p) => ({ ...p, footer: show })) }}
+          onSyntaxHighlightingChange={(show) => { Analytics.pdfOptionChanged("syntaxHighlighting", show); setPdfOptions((p) => ({ ...p, syntaxHighlighting: show })) }}
           enforceMandatory={pdfOptions.enforceMandatory ?? false}
           margin={pdfOptions.margin ?? "normal"}
           paperSize={pdfOptions.paperSize ?? "a4"}
@@ -1879,7 +1879,7 @@ function NewAssignment() {
                 id="show-source"
                 role="switch"
                 aria-checked={pdfOptions.showSourceTab}
-                onClick={() => setPdfOptions((p) => ({ ...p, showSourceTab: !p.showSourceTab }))}
+                onClick={() => { Analytics.sourceViewToggled(!pdfOptions.showSourceTab); setPdfOptions((p) => ({ ...p, showSourceTab: !p.showSourceTab })) }}
                 className={cn(
                   "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
                   pdfOptions.showSourceTab ? "bg-primary" : "bg-input"
@@ -2336,7 +2336,7 @@ function NewAssignment() {
           <Button variant="outline" size="icon-sm" onClick={() => setSettingsOpen(true)} data-cuelume-press>
             <Settings2 className="size-4" />
           </Button>
-          <Button variant="outline" size="sm" onClick={() => { setPreviewOpen(true); setHasUnviewedCompile(false) }} className="relative text-xs px-2 h-8 gap-1.5 shrink-0" data-cuelume-press>
+          <Button variant="outline" size="sm" onClick={() => { Analytics.previewOpened(); setPreviewOpen(true); setHasUnviewedCompile(false) }} className="relative text-xs px-2 h-8 gap-1.5 shrink-0" data-cuelume-press>
             <FileText className="size-3.5" />
             <span>Preview</span>
             {hasUnviewedCompile && (
@@ -2437,7 +2437,7 @@ function NewAssignment() {
               )}
             </TabsList>
             <div className="xl:hidden ml-auto -mr-2">
-              <Sheet open={previewOpen} onOpenChange={(open) => { setPreviewOpen(open); if (open) setHasUnviewedCompile(false) }}>
+              <Sheet open={previewOpen} onOpenChange={(open) => { setPreviewOpen(open); if (open) { Analytics.previewOpened(); setHasUnviewedCompile(false) } else { Analytics.previewClosed() } }}>
                 <SheetTrigger render={<Button variant="ghost" size="sm" className="relative text-xs gap-1.5" data-cuelume-press />}>
                   <FileText className="size-3.5" />
                   <span>Preview</span>
@@ -2468,7 +2468,7 @@ function NewAssignment() {
           </div>
           {!pdfOptions.showAgentTab && (
             <div className="hidden md:flex xl:hidden fixed right-4 top-11 z-50">
-              <Button variant="outline" size="sm" className="rounded-lg shadow-md text-xs gap-1.5" onClick={() => setPreviewOpen(true)}>
+              <Button variant="outline" size="sm" className="rounded-lg shadow-md text-xs gap-1.5" onClick={() => { Analytics.previewOpened(); setPreviewOpen(true) }}>
                 <FileText className="size-3.5" />
                 <span>Preview</span>
                 {hasUnviewedCompile && (
