@@ -627,7 +627,7 @@ function compactMessagesForLLM(messages: any[]): any[] {
 }
 
 // Fallback model chains for free users — tried in order before giving up
-const FREE_GEMINI_MODELS = ["gemini-3.6-flash"]
+const FREE_GEMINI_MODELS = ["gemini-3.5-flash-lite"]
 
 function getModel(
   env: Env,
@@ -644,7 +644,7 @@ function getModel(
 
   const geminiKey = apiKeyOverride || userKeys?.geminiApiKey || env.GEMINI_API_KEY
   const google = createGoogleGenerativeAI({ apiKey: geminiKey })
-  const geminiModel = geminiModelOverride ?? "gemini-3.6-flash"
+  const geminiModel = geminiModelOverride ?? "gemini-3.5-flash-lite"
   return google(geminiModel)
 }
 

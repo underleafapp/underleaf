@@ -15,7 +15,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, TriangleAlert, Quote, BookOpen, User, Briefcase, GraduationCap, FolderGit2, Play, Download, History, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2, Upload, LayoutTemplate } from "lucide-react"
+import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, TriangleAlert, Quote, BookOpen, User, Briefcase, GraduationCap, FolderGit2, Play, Download, History, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2, Upload, LayoutTemplate, CheckSquare, Square, Check } from "lucide-react"
 import {
   Menubar,
   MenubarContent,
@@ -166,6 +166,13 @@ interface EditorMenubarProps {
   onFooterChange: (show: boolean) => void
   onSyntaxHighlightingChange: (show: boolean) => void
   onAddBlock: (type: BlockType) => void
+  selectionMode?: boolean
+  checkedCount?: number
+  totalCount?: number
+  onSelectAll?: () => void
+  onDeselectAll?: () => void
+  onDeleteSelected?: () => void
+  onStartSelection?: () => void
   quickActions?: QuickAction[]
   enforceMandatory?: boolean
   margin?: string
@@ -322,6 +329,13 @@ export function EditorMenubar({
   onFooterChange,
   onSyntaxHighlightingChange,
   onAddBlock,
+  selectionMode,
+  checkedCount = 0,
+  totalCount: _totalCount,
+  onSelectAll = () => {},
+  onDeselectAll = () => {},
+  onDeleteSelected = () => {},
+  onStartSelection = () => {},
   quickActions = [],
   enforceMandatory,
   margin = "normal",
@@ -554,6 +568,37 @@ export function EditorMenubar({
             Version History
             <MenubarShortcut>{modDisplay("H")}</MenubarShortcut>
           </MenubarItem>
+          <MenubarSeparator />
+          <MenubarItem onClick={onStartSelection}>
+            <Square className="size-4" />
+            Select
+          </MenubarItem>
+          <MenubarItem onClick={onSelectAll}>
+            <CheckSquare className="size-4" />
+            Select All
+            <MenubarShortcut>{modDisplay("A")}</MenubarShortcut>
+          </MenubarItem>
+          {selectionMode && (
+            <>
+              <MenubarSeparator />
+              <MenubarItem onClick={onDeselectAll}>
+                <Check className="size-4" />
+                Done
+              </MenubarItem>
+              {checkedCount > 0 && (
+                <>
+                  <MenubarItem onClick={onDeselectAll}>
+                    <Square className="size-4" />
+                    Deselect All
+                  </MenubarItem>
+                  <MenubarItem onClick={onDeleteSelected}>
+                    <Trash2 className="size-4" />
+                    Delete Selected ({checkedCount})
+                  </MenubarItem>
+                </>
+              )}
+            </>
+          )}
         </MenubarContent>
       </MenubarMenu>
 
@@ -759,7 +804,7 @@ export function EditorMenubar({
           value={title || ""}
           onChange={(e) => onTitleChange?.(e.target.value.slice(0, 100))}
           placeholder="Document title"
-          className="text-sm font-semibold text-center border-none bg-transparent hover:bg-muted/40 focus:bg-background focus:ring-1 focus:ring-ring/40 transition-colors h-7 px-2 py-0 shadow-none truncate max-w-xs"
+          className="text-sm font-semibold text-center border-none bg-transparent dark:bg-transparent hover:bg-muted/40 dark:hover:bg-transparent focus:bg-background dark:focus:bg-transparent focus:ring-1 focus:ring-ring/40 transition-colors h-7 px-2 py-0 shadow-none truncate max-w-xs"
         />
       </div>
 

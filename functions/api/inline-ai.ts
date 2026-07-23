@@ -58,7 +58,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     }
 
     const google = createGoogleGenerativeAI({ apiKey: context.env.GEMINI_API_KEY })
-    const model = google("gemini-3.6-flash")
+    const model = google("gemini-3.5-flash-lite")
 
     const result = await generateText({
       model,
