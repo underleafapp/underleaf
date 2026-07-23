@@ -38,6 +38,7 @@ interface ChatInputProps {
   onAbort?: () => void
   disabled?: boolean
   placeholder?: string
+  modelName?: string
 }
 
 export function ChatInput({
@@ -45,6 +46,7 @@ export function ChatInput({
   onAbort,
   disabled,
   placeholder = "Type a message...",
+  modelName,
 }: ChatInputProps) {
   const [input, setInput] = useState("")
   const [attachments, setAttachments] = useState<Attachment[]>([])
@@ -285,7 +287,7 @@ export function ChatInput({
       onDragOver={handleDragOver}
       onDrop={handleDrop}
       className={cn(
-        "p-3 shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)] transition-all bg-muted rounded-xl",
+        "p-3 shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)] transition-all bg-muted dark:bg-card rounded-xl shadow-sm mx-3 mb-3",
         isDragging && "ring-2 ring-primary/50 bg-primary/5",
       )}
     >
@@ -334,7 +336,7 @@ export function ChatInput({
           disabled={disabled}
           rows={3}
           className={cn(
-            "min-h-[80px] max-h-[300px] resize-none pr-[94px] pb-10 border-none shadow-none",
+            "min-h-[80px] max-h-[300px] resize-none pr-[94px] pb-10 border-none shadow-none bg-transparent dark:bg-transparent focus-visible:ring-0",
             isNearLimit && "ring-1 ring-amber-500/50",
             isRecording && "ring-1 ring-red-500/50",
           )}
@@ -342,6 +344,11 @@ export function ChatInput({
         {isNearLimit && (
           <span className="absolute right-[94px] bottom-1 text-[10px] text-amber-500 pointer-events-none leading-none">
             {charsRemaining}
+          </span>
+        )}
+        {modelName && (
+          <span className="absolute left-3 bottom-1.5 text-[10px] text-muted-foreground/60 pointer-events-none leading-none">
+            {modelName}
           </span>
         )}
         <div className="absolute right-1.5 bottom-1.5 flex items-center gap-0.5">
