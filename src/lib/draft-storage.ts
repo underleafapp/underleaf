@@ -298,6 +298,26 @@ export async function loadDraftMetas(): Promise<DraftMeta[]> {
     .sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
+export async function renameDraft(id: string, newTitle: string): Promise<void> {
+  const db = await openDB()
+  const tx = db.transaction("drafts", "readwrite")
+  const draft = await wrapRequest<StoredDraft | undefined>(tx.objectStore("drafts").get(id), "renameDraft")
+  if (!draft) { db.close(); throw new Error("Draft not found") }
+  draft.title = newTitle
+  draft.updatedAt = Date.now()
+  tx.objectStore("drafts").put(draft)
+  await wrapTransaction(tx, "renameDraft")
+  db.close()
+}
+
+export async function duplicateDraft(id: string): Promise<string> {
+  const draft = await loadDraft(id)
+  if (!draft) throw new Error("Draft not found")
+  const newId = crypto.randomUUID()
+  await saveDraft(newId, `${draft.title} (copy)`, draft.pdfOptions, draft.blocks, null, draft.template, draft.agentSessionId)
+  return newId
+}
+
 export async function deleteDraft(id: string): Promise<void> {
   const db = await openDB()
   const draft = await wrapRequest<StoredDraft | undefined>(

@@ -2,6 +2,7 @@ import { useEffect } from "react"
 import { Outlet, createRootRoute } from "@tanstack/react-router"
 import { Toaster } from "@/components/ui/sonner"
 import { ErrorBoundary } from "@/components/error-boundary"
+import { NotFoundPage } from "@/components/not-found"
 import { OfflineBanner } from "@/components/offline-banner"
 import { AuthProvider, useAuth } from "@/lib/auth"
 import { AnalyticsProvider } from "@/components/analytics-provider"
@@ -53,6 +54,7 @@ function CheckoutHandler() {
 }
 
 export const Route = createRootRoute({
+  notFoundComponent: NotFoundPage,
   component: () => {
     useEffect(() => {
       bind()
