@@ -448,7 +448,7 @@ export function EditorMenubar({
         <MenubarContent>
           <MenubarItem onClick={onNewDraft}>
             <Plus className="size-4" />
-            New Draft
+            New Document
             <MenubarShortcut>{modDisplay("N")}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={() => onNewFromTemplate?.()}>
@@ -456,10 +456,10 @@ export function EditorMenubar({
             New from Template…
           </MenubarItem>
           <MenubarSub>
-            <MenubarSubTrigger>Open Draft…</MenubarSubTrigger>
+            <MenubarSubTrigger>Open Document…</MenubarSubTrigger>
             <MenubarSubContent>
               {recentDrafts.length === 0 ? (
-                <MenubarItem disabled>No recent drafts</MenubarItem>
+                <MenubarItem disabled>No recent documents</MenubarItem>
               ) : (
                 recentDrafts.slice(0, 10).map((d) => (
                   <div key={d.id} className="group flex items-center rounded-md focus:bg-accent focus:text-accent-foreground has-[>.delete-btn]:focus:bg-transparent">
@@ -469,7 +469,7 @@ export function EditorMenubar({
                     <button
                       className="delete-btn flex items-center justify-center size-7 rounded-md opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all shrink-0 mr-0.5"
                       onClick={(e) => { e.stopPropagation(); onDeleteDraft(d.id) }}
-                      title="Delete draft"
+                      title="Delete document"
                     >
                       <Trash2 className="size-3.5" />
                     </button>

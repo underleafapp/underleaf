@@ -161,7 +161,7 @@ function PrivacyPage() {
                   <h2 className="text-lg font-semibold mb-3">Your Rights & Control</h2>
                   <div className="space-y-3 text-sm text-muted-foreground leading-relaxed">
                     <p>
-                      <strong className="text-foreground font-medium">Complete control.</strong> Your documents are stored in your browser — you own them. Delete drafts individually from the landing page, or clear browser storage to remove everything.
+                      <strong className="text-foreground font-medium">Complete control.</strong> Your documents are stored in your browser — you own them. Delete documents individually from the landing page, or clear browser storage to remove everything.
                     </p>
                     <p>
                       <strong className="text-foreground font-medium">No account required.</strong> Underleaf has no user accounts or sign-up. The anonymous user ID used for AI sessions is a random UUID generated on first use and stored in localStorage — it cannot be linked to your identity.

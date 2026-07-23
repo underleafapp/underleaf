@@ -26,7 +26,7 @@ function wrapRequest<T>(req: IDBRequest<T>, _context: string): Promise<T> {
     req.onerror = () => {
       const error = req.error
       if (isQuotaError(error)) {
-        reject(new StorageError("Storage quota exceeded. Try clearing old drafts.", error))
+        reject(new StorageError("Storage quota exceeded. Try clearing old documents.", error))
       } else {
         reject(new StorageError(`Database error: ${error?.message || "Unknown error"}`, error))
       }
@@ -40,7 +40,7 @@ function wrapTransaction(tx: IDBTransaction, _context: string): Promise<void> {
     tx.onerror = () => {
       const error = tx.error
       if (isQuotaError(error)) {
-        reject(new StorageError("Storage quota exceeded. Try clearing old drafts.", error))
+        reject(new StorageError("Storage quota exceeded. Try clearing old documents.", error))
       } else {
         reject(new StorageError(`Transaction error${_context ? ` (${_context})` : ""}: ${error?.message || "Unknown error"}`, error))
       }

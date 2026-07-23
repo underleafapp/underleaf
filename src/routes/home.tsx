@@ -94,7 +94,7 @@ function DocumentsPage() {
       const metas = await loadDraftMetas()
       setDrafts(metas)
     } catch {
-      toast.error("Failed to load drafts")
+      toast.error("Failed to load documents")
     }
   }, [])
 
