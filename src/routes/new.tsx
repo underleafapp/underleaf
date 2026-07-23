@@ -1785,7 +1785,9 @@ function NewAssignment() {
             )}
           </div>
 
-          <BlockPickerPopover onAddBlock={addBlock} />
+          <div className="p-3 pb-4 border-t shrink-0">
+            <BlockPickerPopover onAddBlock={addBlock} />
+          </div>
           </div>
 
         </div>
@@ -2330,7 +2332,9 @@ function NewAssignment() {
                   </DndContext>
                 )}
               </div>
-              <BlockPickerPopover onAddBlock={addBlock} />
+              <div className="px-3 pt-3 pb-4 border-t shrink-0">
+                <BlockPickerPopover onAddBlock={addBlock} />
+              </div>
             </SheetContent>
           </Sheet>
           <span className="flex-1 truncate text-sm font-medium text-center">{title || "Untitled"}</span>

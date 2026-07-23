@@ -1,6 +1,6 @@
 import { renderMarkdown, convertLatexToTypstMath } from "./markdown"
 import { renderCover } from "./cover-styles"
-import { renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote, renderDefinition, renderContact, renderExperience, renderEducation, renderSkills, renderProject } from "./block-variants"
+import { renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote, renderDefinition, renderContact, renderExperience, renderEducation, renderProject } from "./block-variants"
 import { escapeTypst, typstStr } from "./escape-typst"
 import type { TypstRendererMap } from "./renderer"
 import type { StyleDefaults } from "@/types/block"
@@ -238,7 +238,6 @@ const renderers: TypstRendererMap = {
   contact: (data) => renderContact(data),
   experience: (data) => renderExperience(data),
   education: (data) => renderEducation(data),
-  skills: (data) => renderSkills(data),
   project: (data) => renderProject(data),
 }
 

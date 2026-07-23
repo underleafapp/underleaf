@@ -180,41 +180,25 @@ export function renderContact(data: { name: string; title: string; email: string
   const { name, title, email, phone, location, links } = data
   if (!name && !title && !email && !phone && !location && !links?.length) return ""
 
-  const contactLines: string[] = []
-  if (email) contactLines.push(escapeTypst(email))
-  if (phone) contactLines.push(escapeTypst(phone))
-  if (location) contactLines.push(escapeTypst(location))
+  const items: string[] = []
+  if (title) items.push(escapeTypst(title))
+  if (email) items.push(escapeTypst(email))
+  if (phone) items.push(escapeTypst(phone))
+  if (location) items.push(escapeTypst(location))
   for (const link of links || []) {
     if (link.url) {
-      contactLines.push(`#link("${link.url}")[${escapeTypst(link.label || link.url)}]`)
+      items.push(`#link("${link.url}")[${escapeTypst(link.label || link.url)}]`)
     }
   }
 
-  const infoBlock = contactLines.length > 0
-    ? `#text(size: 9pt, fill: luma(100))[${contactLines.join("  \\  ")}]`
+  const infoLine = items.length > 0
+    ? `#text(size: 9pt)[${items.join("  ·  ")}]`
     : ""
 
-  if (data.layout === "stacked") {
-    return `#align(center)[
+  return `#align(center)[
   #text(size: 24pt, weight: "bold")[${escapeTypst(name || "")}]
-  ${title ? `#text(size: 12pt)[${escapeTypst(title)}]` : ""}
-  ${infoBlock ? `#v(4pt)\n  ${infoBlock}` : ""}
+  ${infoLine ? `#v(2pt)\n  ${infoLine}` : ""}
 ]
-#v(0.5em)`
-  }
-
-  const left: string[] = [`#text(size: 20pt, weight: "bold")[${escapeTypst(name || "")}]`]
-  if (title) left.push(`#text(size: 11pt, fill: luma(120))[${escapeTypst(title)}]`)
-
-  return `#grid(
-  columns: (1fr, 1fr),
-  align(left)[
-    ${left.join("\n    ")}
-  ],
-  ${contactLines.length > 0 ? `align(right)[
-    #text(size: 8.5pt)[${contactLines.join("\n    \\\n    ")}]
-  ]` : `align(right)[]`},
-)
 #v(0.5em)`
 }
 
@@ -273,28 +257,6 @@ export function renderEducation(
   if (relevantCoursework) lines.push(`#text(size: 9pt, fill: luma(120))[Relevant Coursework: ${escapeTypst(relevantCoursework)}]`)
 
   return lines.join("\n")
-}
-
-export function renderSkills(
-  data: { groups: { name: string; skills: string[] }[]; layout?: string },
-): string {
-  const { groups } = data
-  if (!groups?.length) return ""
-
-  const parts: string[] = []
-  for (const g of groups) {
-    if (!g.name && !g.skills?.length) continue
-    const skills = g.skills?.filter(Boolean) || []
-    const skillStr = skills.length > 0
-      ? skills.map((s) => `#text(size: 9pt)[${escapeTypst(s)}]`).join("  \\  ")
-      : ""
-    if (g.name) {
-      parts.push(`#text(weight: "bold", size: 10pt)[${escapeTypst(g.name)}:]  ${skillStr}`)
-    } else if (skillStr) {
-      parts.push(skillStr)
-    }
-  }
-  return parts.join("\n")
 }
 
 export function renderProject(

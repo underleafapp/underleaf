@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { GripVertical, Copy, Trash2, Ellipsis, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Square, CheckSquare, EyeOff, Eye, Terminal, TriangleAlert, Quote, BookOpen, User, Briefcase, GraduationCap, Wrench, FolderGit2 } from "lucide-react"
+import { GripVertical, Copy, Trash2, Ellipsis, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Square, CheckSquare, EyeOff, Eye, Terminal, TriangleAlert, Quote, BookOpen, User, Briefcase, GraduationCap, FolderGit2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
@@ -32,7 +32,6 @@ export const icons: Record<BlockType, typeof FileText> = {
   contact: User,
   experience: Briefcase,
   education: GraduationCap,
-  skills: Wrench,
   project: FolderGit2,
 }
 
@@ -55,7 +54,6 @@ export const labels: Record<BlockType, string> = {
   contact: "Contact",
   experience: "Experience",
   education: "Education",
-  skills: "Skills",
   project: "Project",
 }
 
@@ -338,11 +336,6 @@ export function getPreview(block: Block): string {
     case "education": {
       const d = block.data as any
       return d.school ? `${d.degree} @ ${d.school}` : d.school || "New education"
-    }
-    case "skills": {
-      const d = block.data as any
-      const count = d.groups?.reduce((s: number, g: any) => s + (g.skills?.length || 0), 0) || 0
-      return `${d.groups?.length || 0} groups, ${count} skills`
     }
     case "project": {
       const d = block.data as any
