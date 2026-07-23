@@ -252,8 +252,8 @@ export function PdfPreview({
             <div className="flex flex-col items-center gap-3 text-muted-foreground">
               <FileText className="size-10" />
               <p className="text-sm text-center">Click to preview your PDF</p>
-              <Button variant="outline" onClick={onCompile} className="font-medium">
-                <FileText className="size-4" />
+              <Button variant="default" size="sm" onClick={onCompile} className="rounded-full">
+                <Play className="size-3.5 fill-current" />
                 Generate PDF
               </Button>
             </div>

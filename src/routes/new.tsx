@@ -1885,12 +1885,12 @@ function NewAssignment() {
                     <p className="text-sm">No blocks yet</p>
                     <p className="text-xs max-w-48">Add a cover page, section, or any block to get started — or start from a template</p>
                     <div className="grid grid-cols-3 gap-2 mt-1">
-                      {(["cover", "section", "code", "image", "contact", "experience"] as const).map((type) => {
+                      {(["cover", "section", "code", "image", "toc", "table"] as const).map((type) => {
                         const Icon = icons[type]
                         return (
-                          <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
+                          <Button key={type} variant="secondary" size="xs" className="rounded-full" onClick={() => addBlock(type)}>
                             <Icon className="size-3.5" />
-                            {type === "cover" ? "Cover" : type.charAt(0).toUpperCase() + type.slice(1)}
+                            {type === "cover" ? "Cover" : type === "toc" ? "TOC" : type.charAt(0).toUpperCase() + type.slice(1)}
                           </Button>
                         )
                       })}
@@ -1975,7 +1975,8 @@ function NewAssignment() {
               <BlockPickerPopover onAddBlock={addBlock} />
             ) : (
               <Button
-                className="w-full h-9 rounded-full px-4 text-xs font-medium gap-1.5 transition-all duration-200 bg-primary text-primary-foreground hover:bg-primary/90 border-none shadow-xs shrink-0 cursor-pointer active:scale-[0.98]"
+                variant="default"
+                className="w-full rounded-full text-xs font-medium gap-1.5 shrink-0 active:scale-[0.98]"
                 onClick={() => {
                   skipAutoSelectRef.current = true
                   setAgentSessionId(null)
@@ -2580,12 +2581,12 @@ function NewAssignment() {
                     <p className="text-sm">No blocks yet</p>
                     <p className="text-xs max-w-48">Add a cover page, section, or any block to get started</p>
                     <div className="grid grid-cols-3 gap-2 mt-1">
-{(["cover", "section", "code", "image", "contact", "experience"] as const).map((type) => {
+{(["cover", "section", "code", "image", "toc", "table"] as const).map((type) => {
                     const Icon = icons[type]
                     return (
-                      <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
+                      <Button key={type} variant="secondary" size="xs" className="rounded-full" onClick={() => addBlock(type)}>
                         <Icon className="size-3.5" />
-                        {type === "cover" ? "Cover" : type.charAt(0).toUpperCase() + type.slice(1)}
+                        {type === "cover" ? "Cover" : type === "toc" ? "TOC" : type.charAt(0).toUpperCase() + type.slice(1)}
                       </Button>
                     )
                   })}
@@ -2754,12 +2755,12 @@ function NewAssignment() {
                 <p className="text-sm">Select a block to edit</p>
                 <p className="text-xs max-w-48">Choose a block from the sidebar or add one to get started</p>
                 <div className="grid grid-cols-3 gap-2 mt-1">
-                  {(["cover", "section", "code", "image", "contact", "experience"] as const).map((type) => {
+                  {(["cover", "section", "code", "image", "toc", "table"] as const).map((type) => {
                     const Icon = icons[type]
                     return (
-                      <Button key={type} variant="outline" size="xs" onClick={() => addBlock(type)}>
+                      <Button key={type} variant="secondary" size="xs" className="rounded-full" onClick={() => addBlock(type)}>
                         <Icon className="size-3.5" />
-                        {type === "cover" ? "Cover" : type.charAt(0).toUpperCase() + type.slice(1)}
+                        {type === "cover" ? "Cover" : type === "toc" ? "TOC" : type.charAt(0).toUpperCase() + type.slice(1)}
                       </Button>
                     )
                   })}
