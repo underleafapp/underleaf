@@ -1246,6 +1246,7 @@ function Home() {
                   {[
                     "Up to 50 blocks per document",
                     "5 saved drafts",
+                    "3 PDF downloads",
                     "AI Agent (limited)",
                     "10 saved agent chats",
                     "No login required",

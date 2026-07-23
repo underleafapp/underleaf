@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useState, useRef, useCallback, useEffect, useMemo } from "react"
 import { useDraft } from "@/lib/use-draft"
+import { getMaxDrafts } from "@/lib/draft-storage"
 import {
   DndContext,
   DragOverlay,
@@ -221,6 +222,8 @@ function NewAssignment() {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [isDraggingFile, setIsDraggingFile] = useState(false)
   const [showUpgradeDialog, setShowUpgradeDialog] = useState<string | null>(null)
+  const [showDownloadLimitDialog, setShowDownloadLimitDialog] = useState(false)
+  const [showDraftLimitDialog, setShowDraftLimitDialog] = useState(false)
   const [blockSearch, setBlockSearch] = useState("")
   const [showBlockToolbar, setShowBlockToolbar] = useState(true)
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
@@ -821,7 +824,26 @@ function NewAssignment() {
     setGlobalFixError(null)
   }, [])
 
+  const handleNewDraft = useCallback((templateOrId?: string | TemplateDefinition) => {
+    if (!user && recentDrafts.length >= getMaxDrafts("anonymous")) {
+      setShowDraftLimitDialog(true)
+      return
+    }
+    createNewDraft(templateOrId)
+  }, [user, recentDrafts, createNewDraft])
+
   const handleCompileAndDownload = useCallback(async () => {
+    if (!user) {
+      const key = "underleaf:downloadCount"
+      const raw = localStorage.getItem(key)
+      const count = raw ? parseInt(raw, 10) : 0
+      if (count >= 3) {
+        setShowDownloadLimitDialog(true)
+        return
+      }
+      localStorage.setItem(key, String(count + 1))
+    }
+
     setCompileKey((k) => k + 1)
     const check = validateBlocksFn()
     if (!check.valid) {
@@ -871,7 +893,7 @@ function NewAssignment() {
         setCulprits(null)
       }
     }
-  }, [compilePdf, title, validateBlocksFn, pdfOptions, blocks])
+  }, [compilePdf, title, validateBlocksFn, pdfOptions, blocks, user])
 
   const handleRunCodeBlock = useCallback(async (blockId: string, code: string, language: string, args: string) => {
     if (!isTauriEnv()) return
@@ -1162,7 +1184,7 @@ function NewAssignment() {
           case "n":
             if (!isInput) {
               e.preventDefault()
-              createNewDraft()
+              handleNewDraft()
             }
             break
           case "h":
@@ -1198,7 +1220,7 @@ function NewAssignment() {
 
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
-  }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, handleOpenVersionHistory, createNewDraft, handleOpenFileBrowser, handleExportUnderleaf, handleOpenFile, handleSaveAs])
+  }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, handleNewDraft, handleOpenVersionHistory, createNewDraft, handleOpenFileBrowser, handleExportUnderleaf, handleOpenFile, handleSaveAs])
 
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
@@ -1494,7 +1516,7 @@ function NewAssignment() {
           footer={pdfOptions.footer ?? true}
           syntaxHighlighting={pdfOptions.syntaxHighlighting ?? true}
           compilePending={compile.isPending}
-          onNewDraft={createNewDraft}
+          onNewDraft={handleNewDraft}
           onNewFromTemplate={openTemplatePicker}
           onSaveAsTemplate={() => setSaveTemplateOpen(true)}
           onOpenDraft={switchDraft}
@@ -1592,7 +1614,7 @@ function NewAssignment() {
                       </div>
                     ))}
                     {recentDrafts.length > 0 && <DropdownMenuSeparator />}
-                  <DropdownMenuItem onClick={() => createNewDraft()}>
+                  <DropdownMenuItem onClick={() => handleNewDraft()}>
                     <Plus className="size-4" />
                     New draft
                   </DropdownMenuItem>
@@ -2151,7 +2173,7 @@ function NewAssignment() {
                         </div>
                       ))}
                       {recentDrafts.length > 0 && <DropdownMenuSeparator />}
-                      <DropdownMenuItem onClick={() => createNewDraft()}>
+                      <DropdownMenuItem onClick={() => handleNewDraft()}>
                         <Plus className="size-4" />
                         New draft
                       </DropdownMenuItem>
@@ -2548,6 +2570,46 @@ function NewAssignment() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={showDownloadLimitDialog} onOpenChange={setShowDownloadLimitDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Sign in to keep downloading</DialogTitle>
+            <DialogDescription>
+              You've hit the anonymous download limit. Sign in for free to download unlimited documents and unlock more features.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3 py-4">
+            <Button variant="default" size="lg" className="justify-center gap-2" onClick={() => window.location.href = "/api/auth/google"}>
+              <LogIn className="size-4" />
+              Sign in with Google
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground text-center">
+            Your documents are saved locally — sign in any time to keep them.
+          </p>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showDraftLimitDialog} onOpenChange={setShowDraftLimitDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Draft limit reached</DialogTitle>
+            <DialogDescription>
+              You've reached the maximum number of saved drafts for anonymous users. Sign in for free to save more drafts.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3 py-4">
+            <Button variant="default" size="lg" className="justify-center gap-2" onClick={() => window.location.href = "/api/auth/google"}>
+              <LogIn className="size-4" />
+              Sign in with Google
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground text-center">
+            Your documents are saved locally — sign in any time to keep them.
+          </p>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={proposedFixes !== null && proposedFixes.length > 0} onOpenChange={(open: boolean) => { if (!open) setProposedFixes(null) }}>
         <DialogContent className="sm:max-w-lg max-h-[80vh] flex flex-col">
           <DialogHeader>
@@ -2616,7 +2678,7 @@ function NewAssignment() {
         open={templatePickerOpen}
         onOpenChange={setTemplatePickerOpen}
         onSelect={(template) => {
-          createNewDraft(template)
+          handleNewDraft(template)
         }}
         onDeleteCustom={async (template) => {
           await deleteCustomTemplate(template.id)
