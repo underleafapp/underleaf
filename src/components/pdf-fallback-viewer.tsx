@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react"
+import { useState, useRef, useEffect, useCallback } from "react"
 import { Document, Page, pdfjs } from "react-pdf"
 import { AlertCircle } from "lucide-react"
 import { motion } from "motion/react"
@@ -45,14 +45,25 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
     setRatio(scale / committedScale)
   }, [scale, committedScale])
 
-  useEffect(() => {
+  const handleScroll = useCallback(() => {
     if (containerRef.current) {
       scrollPositionRef.current = containerRef.current.scrollTop
+    }
+  }, [])
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (el) {
+      scrollPositionRef.current = el.scrollTop
+      el.addEventListener("scroll", handleScroll, { passive: true })
     }
     setIsBlurred(true)
     setLoadFailed(false)
     setDocLoaded(false)
-  }, [pdfUrl])
+    return () => {
+      if (el) el.removeEventListener("scroll", handleScroll)
+    }
+  }, [pdfUrl, handleScroll])
 
   useEffect(() => {
     if (!enablePinchToResize) return
