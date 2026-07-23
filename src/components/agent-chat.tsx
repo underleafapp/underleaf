@@ -1739,6 +1739,8 @@ export function AgentChat({
         plan={userPlan}
         retryAfter={rateLimitDialog.retryAfter}
         type={rateLimitDialog.type}
+        hasApiKeys={!!(geminiApiKey || openAiApiKey)}
+        onConfigureApiKeys={() => setApiKeyDialogOpen(true)}
       />
     </>
   )
