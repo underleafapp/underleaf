@@ -231,14 +231,7 @@ export function ChatInput({
         transcript +
         (interimTranscript ? (transcript ? " " : "") + interimTranscript : "")
       if (fullTranscript) {
-        setInput((prev) => {
-          if (prev.endsWith(fullTranscript)) return prev
-          const combined =
-            prev + (prev && !prev.endsWith(" ") ? " " : "") + fullTranscript
-          return combined.length <= MAX_CHARS
-            ? combined
-            : combined.slice(0, MAX_CHARS)
-        })
+        setInput(fullTranscript.length <= MAX_CHARS ? fullTranscript : fullTranscript.slice(0, MAX_CHARS))
       }
     }
   }, [isRecording, transcript, interimTranscript])

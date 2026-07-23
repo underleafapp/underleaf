@@ -17,7 +17,7 @@ function PrivacyPage() {
             <h1 className="text-lg font-semibold tracking-tight">Privacy Policy</h1>
           </div>
           <div className="flex-1 overflow-y-auto">
-            <div className="px-4 md:px-8 py-12">
+            <div className="max-w-2xl px-4 md:px-8 py-12">
               <div className="space-y-10">
                 <div>
                   <p className="text-sm text-muted-foreground leading-relaxed">
