@@ -10,6 +10,7 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/lib/auth"
+import { createCheckoutSession, createPortalSession } from "@/lib/payments"
 import { LogOut, Sparkles, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -22,16 +23,24 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
 
   const handleUpgrade = async (plan: "monthly" | "quarterly") => {
     setLoading(plan)
-    await new Promise((r) => setTimeout(r, 600))
-    toast.info("Subscriptions are coming soon!")
-    setLoading(null)
+    try {
+      const url = await createCheckoutSession(plan)
+      window.location.href = url
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to start checkout")
+      setLoading(null)
+    }
   }
 
   const handlePortal = async () => {
     setLoading("portal")
-    await new Promise((r) => setTimeout(r, 600))
-    toast.info("Subscriptions are coming soon!")
-    setLoading(null)
+    try {
+      const url = await createPortalSession()
+      window.location.href = url
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to open subscription management")
+      setLoading(null)
+    }
   }
 
   const isPremium = user.plan === "premium"
@@ -103,19 +112,7 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
                 {loading === "monthly" ? <Loader2 className="size-4 animate-spin" /> : "₹99/mo"}
               </span>
             </Button>
-            <Button
-              variant="outline"
-              size="lg"
-              className="justify-between opacity-60"
-              disabled
-            >
-              <span className="font-medium">Quarterly</span>
-              <span className="text-muted-foreground">Coming soon</span>
-            </Button>
           </div>
-          <p className="text-xs text-muted-foreground text-center">
-            Subscriptions are not yet available. Stay tuned!
-          </p>
         </DialogContent>
       </Dialog>
     </>

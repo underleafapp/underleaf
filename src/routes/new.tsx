@@ -72,6 +72,7 @@ import { useCompile, useExportDocx } from "@/lib/use-compile"
 import { toast } from "sonner"
 import { getTypstSource, type PdfOptions } from "@/lib/api"
 import { getApiUrl } from "@/lib/api-url"
+import { createCheckoutSession } from "@/lib/payments"
 import { getStorage, desktopOpenFile, desktopSaveAs, isTauriEnv, exportToUnderleafBlob, downloadBlob, importFromUnderleafFile } from "@/lib/storage-adapter"
 
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -243,6 +244,14 @@ function NewAssignment() {
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
   const [restoredVersionId, setRestoredVersionId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+
+  const handleSaveAsTemplate = useCallback(() => {
+    if (userPlan !== "premium") {
+      setShowUpgradeDialog("templates")
+      return
+    }
+    setSaveTemplateOpen(true)
+  }, [userPlan])
   const [compileKey, setCompileKey] = useState(0)
   const [aiFixing, setAiFixing] = useState(false)
   const [proposedFixes, setProposedFixes] = useState<Array<{ blockId: string; updatedData: Record<string, unknown>; explanation: string }> | null>(null)
@@ -678,6 +687,7 @@ function NewAssignment() {
   }, [title, blocks, pdfOptions, compile, draftId, selectedId])
 
   const handleAgentComplete = useCallback(async (latestBlocks: Block[], latestTitle: string, latestPdfOptions: PdfOptions) => {
+    setCompileKey((k) => k + 1)
     compileAbortControllerRef.current?.abort()
     const controller = new AbortController()
     compileAbortControllerRef.current = controller
@@ -773,6 +783,7 @@ function NewAssignment() {
 
   const handleAgentRejectChanges = useCallback((revertedBlocks: Block[], revertedTitle: string, revertedPdfOptions: PdfOptions) => {
     pushUndo()
+    setCompileKey((k) => k + 1)
     compileAbortControllerRef.current?.abort()
     const controller = new AbortController()
     compileAbortControllerRef.current = controller
@@ -1576,7 +1587,7 @@ function NewAssignment() {
           compilePending={compile.isPending}
           onNewDraft={handleNewDraft}
           onNewFromTemplate={openTemplatePicker}
-          onSaveAsTemplate={() => setSaveTemplateOpen(true)}
+          onSaveAsTemplate={handleSaveAsTemplate}
           onOpenDraft={switchDraft}
           onDeleteDraft={deleteDraft}
           onSave={saveNow}
@@ -1697,7 +1708,7 @@ function NewAssignment() {
                     Select blocks
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => setSaveTemplateOpen(true)}>
+                  <DropdownMenuItem onClick={handleSaveAsTemplate}>
                     <Book className="size-4" />
                     Save as Template
                   </DropdownMenuItem>
@@ -2247,7 +2258,7 @@ function NewAssignment() {
                           Select blocks
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={() => { setSaveTemplateOpen(true); setMobileBlocksOpen(false) }}>
+                        <DropdownMenuItem onClick={() => { handleSaveAsTemplate(); setMobileBlocksOpen(false) }}>
                           <Book className="size-4" />
                           Save as Template
                         </DropdownMenuItem>
@@ -2585,7 +2596,9 @@ function NewAssignment() {
                     ? "Export to Word is a Premium feature. Upgrade to unlock it."
                     : showUpgradeDialog === "images"
                       ? "You've reached the image limit for your current plan. Sign in or upgrade to add more images."
-                      : "Upgrade to Premium for access to higher limits and better features."}
+                      : showUpgradeDialog === "templates"
+                        ? "Save as Template is a Premium feature. Upgrade to save custom templates."
+                        : "Upgrade to Premium for access to higher limits and better features."}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3 py-4">
@@ -2593,7 +2606,19 @@ function NewAssignment() {
               variant="default"
               size="lg"
               className="justify-center gap-2"
-              onClick={() => { Analytics.upgradeClicked(); toast.info("Subscriptions are coming soon!") }}
+              onClick={async () => {
+                Analytics.upgradeClicked()
+                if (!user) {
+                  window.location.href = "/api/auth/google"
+                  return
+                }
+                try {
+                  const url = await createCheckoutSession("monthly")
+                  window.location.href = url
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Failed to start checkout")
+                }
+              }}
             >
               <Sparkles className="size-4" />
               Upgrade to Premium — ₹99/month
