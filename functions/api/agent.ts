@@ -210,6 +210,20 @@ function extractCleanTitle(userMessage?: string, fallbackTitle?: string): string
   return "Untitled Document"
 }
 
+type TaskComplexity = "simple" | "complex"
+
+function classifyTask(message: string, blockCount: number): TaskComplexity {
+  const trimmed = message.trim().toLowerCase()
+  if (blockCount === 0 && trimmed.length > 30) return "complex"
+  const creationKeywords = ["create ", "write ", "generate ", "make ", "build ", "new document", "report about", "essay about", "paper about", "lab report", "full document", "complete document", "outline", "template", "thesis", "resume", "cover page"]
+  if (creationKeywords.some(k => trimmed.includes(k))) return "complex"
+  if (trimmed.length > 200) return "complex"
+  const editKeywords = ["fix ", "typo", "spelling", "grammar", "change ", "update ", "rename", "reorder", "move ", "delete ", "remove ", "capitalize", "format", "edit ", "add a ", "add an ", "add some", "rewrite"]
+  if (editKeywords.some(k => trimmed.includes(k))) return "simple"
+  if (trimmed.length < 100) return "simple"
+  return "complex"
+}
+
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const logger = context.data.logger as Logger
   const { request, env } = context
@@ -283,6 +297,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       budgetRemaining = status.totalRemaining
     }
   }
+
+  const taskComplexity = classifyTask(body.message, body.blocks?.length ?? 0)
 
   try {
     const geminiApiKeys = typeof env.GEMINI_API_KEYS === "string"
@@ -453,7 +469,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     let lastRateLimitRetryAfter: number | null = null
 
     context.waitUntil(
-      runAgentLoop(env, session, userId, send, writer, userKeys, userPlan, logger, useOpenAI, budgetRemaining).catch(async (err: Error) => {
+      runAgentLoop(env, session, userId, send, writer, userKeys, userPlan, logger, useOpenAI, budgetRemaining, taskComplexity, didReserve).catch(async (err: Error) => {
         // Release token reservation on failure
         if (didReserve) {
           await settleBudget(env, userPlan, 50_000, 0).catch(() => {})
@@ -690,11 +706,12 @@ function getModel(
   apiKeyOverride?: string,
   geminiModelOverride?: string,
   useOpenAI?: boolean,
+  useCheapModel?: boolean,
 ) {
   if (useOpenAI) {
     const openAiKey = apiKeyOverride || userKeys?.openAiApiKey || env.OPENAI_API_KEY
     const openai = createOpenAI({ apiKey: openAiKey })
-    return openai("gpt-5.4-mini")
+    return openai(useCheapModel ? "gpt-5.4-nano" : "gpt-5.4-mini")
   }
 
   const geminiKey = apiKeyOverride || userKeys?.geminiApiKey || env.GEMINI_API_KEY
@@ -1899,6 +1916,8 @@ async function runAgentLoop(
   logger: Logger,
   useOpenAI: boolean,
   budgetRemaining: number = 0,
+  taskComplexity: TaskComplexity = "simple",
+  didReserve: boolean = false,
 ): Promise<void> {
   logger.info("[AGENT START]", {
     sessionId: session.id,
@@ -1977,7 +1996,12 @@ async function runAgentLoop(
         ? undefined
         : FREE_GEMINI_MODELS[Math.min(geminiModelIndex, FREE_GEMINI_MODELS.length - 1)]
       logger.info("Calling getModel", { userPlan, provider: useOpenAI ? "openai" : "gemini", keyIndex, geminiModel: currentGeminiModel })
-      const model = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel, useOpenAI)
+
+      const modelName = useOpenAI
+        ? (taskComplexity === "simple" ? "gpt-5.4-nano" : "gpt-5.4-mini")
+        : "gemini-3.5-flash-lite"
+
+      const model = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel, useOpenAI, taskComplexity === "simple")
 
       const initialBlocksSnapshot = JSON.stringify(session.blocks)
       const tools = createTools(session, send, writer, logger, initialBlocksSnapshot)
@@ -1988,8 +2012,9 @@ async function runAgentLoop(
       // Send model info for the chat input badge
       send({
         type: "model_info",
-        model: useOpenAI ? "gpt-5.4-mini" : "gemini-3.5-flash-lite",
+        model: modelName,
         budget_remaining: budgetRemaining,
+        complexity: taskComplexity,
       }).catch(() => {})
 
       let totalTokensUsed = 0
@@ -2156,7 +2181,7 @@ async function runAgentLoop(
         const status = await getBudgetStatus(env)
         send({
           type: "model_info",
-          model: "gpt-5.4-mini",
+          model: modelName,
           budget_remaining: status.totalRemaining,
         }).catch(() => {})
       }
