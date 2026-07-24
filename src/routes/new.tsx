@@ -2765,6 +2765,15 @@ function NewAssignment() {
                     )
                   })}
                 </div>
+                <div className="relative flex items-center gap-2 w-full max-w-48 my-1">
+                  <Separator className="flex-1" />
+                  <span className="text-xs text-muted-foreground">or</span>
+                  <Separator className="flex-1" />
+                </div>
+                <Button variant="secondary" size="xs" className="rounded-full gap-1.5" onClick={openTemplatePicker}>
+                  <SquaresFourIcon className="size-3.5" />
+                  Start from template
+                </Button>
               </div>
             )}
           </TabsContent>
