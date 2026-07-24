@@ -10,7 +10,7 @@ import { Analytics } from "@/lib/analytics"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ShimmeringText } from "@/components/shimmering-text"
 import { TextFlip } from "@/components/text-flip"
-import { motion } from "motion/react"
+import { AnimatePresence, motion } from "motion/react"
 import { Marquee, MarqueeContent, MarqueeFade, MarqueeItem } from "@/components/kibo-ui/marquee"
 import type { Block } from "@/types/block"
 import { defaultPdfOptions, type PdfOptions } from "@/lib/api"
@@ -543,7 +543,7 @@ export function AgentChat({
 
     function loaded() {
       if (loadingTimeoutRef.current) {
-      if (loadingTimeoutRef.current) clearTimeout(loadingTimeoutRef.current)
+        clearTimeout(loadingTimeoutRef.current)
         loadingTimeoutRef.current = null
       }
       setIsLoadingChat(false)
@@ -1466,9 +1466,18 @@ export function AgentChat({
               aria-busy={status === "thinking" || undefined}
               className={cn("px-4 pb-4", entries.length > 0 && "pt-12")}
             >
+              <AnimatePresence>
+              <motion.div
+                key={sessionId || "new"}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                className="flex flex-col gap-6"
+              >
               {entries.length === 0 && (
                 isLoadingChat ? (
-                  <div className="space-y-6 pt-8 px-2 max-w-full animate-in fade-in duration-200">
+                  <div className="space-y-6 pt-8 px-2 max-w-full">
                     <div className="flex justify-end">
                       <Skeleton className="h-9 rounded-2xl w-48 bg-primary/10" />
                     </div>
@@ -1692,6 +1701,9 @@ export function AgentChat({
                   />
                 </MessageScrollerItem>
               )}
+
+              </motion.div>
+              </AnimatePresence>
 
             </MessageScrollerContent>
           </MessageScrollerViewport>
