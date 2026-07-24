@@ -167,7 +167,7 @@ const SYSTEM_PROMPT = `You fill document PDFs via tools. Use actual newlines (mu
 - cover: {title,author,registrationNumber,subject,college,date,lines[{label,value}],variant?(centered|minimal|academic)}
 - section: {heading,content(markdown — supports bold, italic, inline code, fenced code blocks, ordered/unordered lists, links, blockquotes, inline $...$ and $$...$$ math, headings),variant?(plain|decorative),alignment?(left|center|right),level?(1-6)}
 - code: {language(python|js|ts|java|cpp|c|go|rust|bash|sql|html|css),code,variant?(default|minimal|bordered|terminal)}
-- image: {caption?,width?,alignment?(left|center|right),borderRadius?(0-50)}
+- image: {caption?,description?,ocrText?,width?,alignment?(left|center|right),borderRadius?(0-50)} - image with visual AI description and extracted OCR text
 - problem: {number,question,solution,variant?(standard|compact|boxed)}
 - table: {caption?,headers[],rows[][],showHeader?,variant?(default|minimal)}
 - toc: {title} - auto-generated table of contents
@@ -213,7 +213,7 @@ Rules:
 19. NEVER number headings manually. Typst handles numbering. Write bare heading text (e.g. 'Introduction', not '1. Introduction').
 20. Use level:1 (h1) for top-level section headings. Use deeper levels (2-6) only when a section is nested inside another section (e.g. a subsection within a chapter).
 21. setTitle: Only call AFTER building blocks. Use a crisp 2-5 word professional title. Avoid generic placeholders, raw prompt text, or attachment headers. Leave it if unsure.
-22. PRESERVE IMAGE BLOCKS: NEVER silently remove image blocks. Include them as-is, or use askUser to confirm removal. Only drop if user explicitly says "remove image".
+22. PRESERVE & DESCRIBE IMAGES: NEVER silently remove image blocks. Use readBlocks() to access data.description and data.ocrText which contain visual AI summaries and extracted text from the image. You can write relevant section text, explanations, or headings introducing or analyzing these images directly based on data.description and data.ocrText.
 23. SYSTEM ERROR HANDLING:
     A. Image omission error: Call setBlocks again INCLUDING all missing images. Enumerate every block before calling.
     B. Compilation error: The error message identifies the culprit block. Fix the specific issue: check Typst math syntax (frac/sum/alpha not LaTeX), unescaped special chars (#$%&), empty math blocks, text in math blocks, or bar chart/table data issues.
