@@ -19,6 +19,13 @@ function toGoogleThinkingLevel(effort: string): "minimal" | "low" | "medium" | "
   }
 }
 
+function isReasoningModel(modelName?: string, reasoningEffort?: string): boolean {
+  if (reasoningEffort) return true
+  if (!modelName) return false
+  const name = modelName.toLowerCase()
+  return name.startsWith("o1") || name.startsWith("o3") || name.includes("reasoning")
+}
+
 function makeProviderOptions(useOpenAI: boolean, reasoningEffort?: string) {
   if (useOpenAI) {
     return reasoningEffort
@@ -2193,7 +2200,7 @@ async function runAgentLoop(
               messages: [
                 { role: "user", content: `Current blocks: ${JSON.stringify(planBlockSummary)}\n\nUser request: "${planUserRequest}"` }
               ],
-              temperature: 0.1,
+              temperature: isReasoningModel(explicitModelName || currentGeminiModel, reasoningEffort) ? undefined : 0.1,
               maxTokens: 1500,
               abortSignal: timeoutController.signal,
               providerOptions: makeProviderOptions(useOpenAI, reasoningEffort),
@@ -2281,7 +2288,7 @@ async function runAgentLoop(
             messages: preparedMessages as any,
             tools: tools as any,
             toolChoice: "auto",
-            temperature: 0.2,
+            temperature: isReasoningModel(explicitModelName || currentGeminiModel, reasoningEffort) ? undefined : 0.2,
             maxRetries: 0,
             abortSignal: timeoutController.signal,
             providerOptions: makeProviderOptions(useOpenAI, reasoningEffort),
