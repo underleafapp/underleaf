@@ -198,10 +198,10 @@ Rules:
 4. Use proper reasonable casing! E.g. use Title Case for college names, course names, author names, etc.
 5. Always use existing prebuilt fields inside a block (like title, author, subject, college, date, etc. on the cover block) BEFORE creating custom fields inside 'lines'.
 6. For edits use updateBlock/addBlock/removeBlock/setTitle/setPdfOption. (Note: setTitle must only be called AFTER building/modifying PDF blocks, and only when a clear, concise, specific title exists).
-7. PLAN THEN EXECUTE: Start every response with a text plan of all steps. List ALL blocks you will create/modify. Then call askUser to present your plan and get approval before executing any changes. Once the user approves, execute every planned step. NEVER leave the job half done — if the user approves, you MUST execute every planned step.
+7. PLAN THEN EXECUTE: Start every new proposal with a text plan of all steps. List ALL blocks you will create/modify. Then call askUser to present your plan and get approval before executing any changes. CRITICAL: If the user has ALREADY approved the plan in a previous message (e.g. 'do it', 'yes', 'proceed', 'apply', or selecting 'Yes, proceed'), DO NOT call askUser again — immediately execute all planned document tools. NEVER leave the job half done — if the user approves, you MUST execute every planned step.
 8. Call complete() ONLY when 100% finished.
 9. Vague greeting, ambiguous request, or unclear intent? Call askUser for specifics. Never guess.
-10. Every response must include tool calls after planning. No text-only responses.
+10. When executing document modifications, include tool calls. For conversational replies, general questions, or simple user confirmations, text-only responses are allowed.
 11. askUser: prefer 2-5 concrete clickable options.
 12. Use updateBlock only when the user refers to a SPECIFIC existing block (e.g. "fix the intro", "update the code block"). When the user says "add a X section" or "add a Y block", always use addBlock/insertBlock — never overwrite an existing block of the same type.
 13. PLAN > EXECUTE > VALIDATE cycle: Plan steps, execute tools, then before complete() validate every requirement is met. If not, loop back.
@@ -227,7 +227,7 @@ Rules:
 30. setBlocks CONTENT GUARD: NEVER call setBlocks on a document that already contains code, image, or math blocks unless you have FIRST called readBlocks() to retrieve their full data. Without reading them first, you will hallucinate their content and destroy the user's work. If the document has any code/image/math blocks, use updateBlock/addBlock/insertBlock instead of setBlocks wherever possible.
 31. ATTACHED DOCUMENT CONTENT: If the user's message contains extracted text from an attachment (PDF, file, etc.), use that content directly to fill blocks — do NOT call askUser to ask what is in the document. The content is already there; read and use it.
 32. BEFORE reorderBlocks: Always call readBlocks() first (with no filter) to get the complete list of ALL block IDs including hr, pagebreak, image, and other easily-overlooked blocks. reorderBlocks requires every single block ID — omitting even one will cause an error.
-33. ASK BEFORE ACTING: Before making ANY changes to the document (addBlock, insertBlock, updateBlock, removeBlock, reorderBlocks, setBlocks, setTitle, setPdfOption), you MUST first call askUser to present your detailed plan. Describe exactly which blocks you will add, modify, remove, or reorder — include their types, headings, and key content. Set options to ["Yes, proceed", "No, modify the plan"]. Wait for the user to approve before executing any document-modifying tools. Once the user selects "Yes, proceed", immediately execute every planned step — do NOT ask again. If the user selects "No, modify the plan", revise your plan and ask again.
+33. ASK BEFORE ACTING: Before making ANY changes to the document for a new request, call askUser to present your detailed plan. Describe exactly which blocks you will add, modify, remove, or reorder — include their types, headings, and key content. Set options to ["Yes, proceed", "No, modify the plan"]. Wait for the user to approve before executing any document-modifying tools. Once the user selects "Yes, proceed" or says "do it"/"yes", immediately execute every planned step — do NOT ask again. If the user selects "No, modify the plan", revise your plan and ask again.
 34. CONVERSATIONAL VS. DOCUMENT REQUESTS: Not every user message requires document changes. If the user asks a general question, asks about you or your capabilities, makes small talk, or gives feedback, respond in text only — do NOT call any document-modifying tools, do NOT propose changes via askUser, do NOT plan document edits. Only plan or propose document changes when the user explicitly asks to create, edit, or modify document content.`
 
 const PLANNING_SYSTEM_PROMPT = `You are a document planning assistant for a block-based document editor called Underleaf.
@@ -400,14 +400,46 @@ Conversation context: ${context.slice(0, 3000)}`,
 
 type TaskComplexity = "simple" | "complex"
 
-function classifyTask(message: string, blockCount: number): TaskComplexity {
+function classifyTask(
+  message: string,
+  blockCount: number,
+  pastMessages?: any[]
+): TaskComplexity {
   const trimmed = message.trim().toLowerCase()
+
+  // 1. Short follow-up / approval commands ("do it", "yes", "proceed", "go ahead")
+  const shortApprovals = ["do it", "do this", "yes", "proceed", "go ahead", "make changes", "apply", "sure", "do the assignment", "make the changes", "ok", "okay"]
+  const isShortApproval = trimmed.length < 25 && shortApprovals.some(a => trimmed.includes(a))
+  if (isShortApproval && Array.isArray(pastMessages) && pastMessages.length > 0) {
+    const lastRealUserMsg = [...pastMessages].reverse().find(m => m.role === "user" && typeof m.content === "string" && !m.content.startsWith("SYSTEM"))?.content
+    if (typeof lastRealUserMsg === "string" && lastRealUserMsg.length > 30) {
+      return "complex"
+    }
+  }
+
+  // 2. Attachments / Image OCR / Attachment presence
+  if (trimmed.includes("data:image/") || trimmed.includes("[image") || trimmed.includes("[file") || trimmed.includes("attachment")) {
+    return "complex"
+  }
+
+  // 3. New Document Generation
   if (blockCount === 0 && trimmed.length > 30) return "complex"
-  const creationKeywords = ["create ", "write ", "generate ", "make ", "build ", "new document", "report about", "essay about", "paper about", "lab report", "full document", "complete document", "outline", "template", "thesis", "resume", "cover page"]
+
+  // 4. Creation keywords
+  const creationKeywords = ["create ", "write ", "generate ", "make ", "build ", "new document", "report about", "essay about", "paper about", "lab report", "full document", "complete document", "outline", "template", "thesis", "resume", "cover page", "assignment"]
   if (creationKeywords.some(k => trimmed.includes(k))) return "complex"
+
+  // 5. Multi-block restructuring keywords
+  const multiBlockKeywords = ["all questions", "every section", "each question", "format all", "restructure", "organize by", "heading for each", "for every", "every problem", "all problems"]
+  if (multiBlockKeywords.some(k => trimmed.includes(k))) return "complex"
+
+  // 6. Long prompts
   if (trimmed.length > 200) return "complex"
+
+  // 7. Single edit keywords for quick minor updates
   const editKeywords = ["fix ", "typo", "spelling", "grammar", "change ", "update ", "rename", "reorder", "move ", "delete ", "remove ", "capitalize", "format", "edit ", "add a ", "add an ", "add some", "rewrite"]
   if (editKeywords.some(k => trimmed.includes(k))) return "simple"
+
   if (trimmed.length < 100) return "simple"
   return "complex"
 }
@@ -684,6 +716,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       geminiApiKey: body.geminiApiKey,
       openAiApiKey: body.openAiApiKey,
     }
+
+    const taskComplexity = classifyTask(body.message, (session.blocks ?? []).length, session.messages)
 
     let lastRateLimitRetryAfter: number | null = null
 
