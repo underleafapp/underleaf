@@ -907,6 +907,53 @@ function ensureGeminiThoughtSignatures(messages: any[]): any[] {
   })
 }
 
+/**
+ * AI SDK v7 response.messages may include internal fields (id, providerMetadata, etc.)
+ * that the SDK rejects on re-input. Strip everything except standard CoreMessage fields.
+ */
+function cleanResponseMessages(messages: any[]): any[] {
+  return messages.map((msg) => {
+    if (!msg || typeof msg !== "object") return msg
+    const clean: Record<string, unknown> = { role: msg.role }
+    if (msg.role === "tool") {
+      if (Array.isArray(msg.content)) {
+        clean.content = msg.content.map((part: any) => {
+          if (!part || typeof part !== "object") return part
+          return {
+            type: "tool-result",
+            toolCallId: part.toolCallId || part.id || "",
+            toolName: part.toolName || part.name || "unknown",
+            args: part.args || {},
+            result: part.result ?? part.response ?? null,
+          }
+        })
+      } else if (typeof msg.content === "string") {
+        clean.content = msg.content
+      }
+    } else if (msg.role === "assistant") {
+      if (Array.isArray(msg.content)) {
+        clean.content = msg.content.map((part: any) => {
+          if (!part || typeof part !== "object") return part
+          const cleanPart: Record<string, unknown> = { type: part.type }
+          if (part.type === "tool-call" || part.type === "functionCall") {
+            cleanPart.toolCallId = part.toolCallId || part.id || ""
+            cleanPart.toolName = part.toolName || part.name || ""
+            cleanPart.args = part.args || {}
+          } else if (part.type === "text") {
+            cleanPart.text = part.text || ""
+          }
+          return cleanPart
+        })
+      } else if (typeof msg.content === "string") {
+        clean.content = msg.content
+      }
+    } else if (msg.role === "user") {
+      clean.content = typeof msg.content === "string" ? msg.content : msg.content
+    }
+    return clean
+  })
+}
+
 function sanitizeMessagesForLLM(messages: any[]): any[] {
   const len = messages.length
   return messages.map((msg, idx) => {
@@ -1121,8 +1168,13 @@ function repairToolCallPairing(messages: any[]): any[] {
         if (!knownResultCallIds.has(tcId)) {
           repaired.push({
             role: "tool",
-            tool_call_id: tcId,
-            content: "[Tool execution completed or trimmed from context]",
+            content: [{
+              type: "tool-result",
+              toolCallId: tcId,
+              toolName: "unknown",
+              args: {},
+              result: "[Tool execution completed or trimmed from context]",
+            }],
           })
           knownResultCallIds.add(tcId)
         }
@@ -2681,7 +2733,7 @@ async function runAgentLoop(
             model: modelName,
             complexity: taskComplexity,
           })
-          const newMessages = response.messages
+          const newMessages = cleanResponseMessages(response.messages)
           for (const msg of newMessages) {
             session.messages.push(msg)
             currentMessages.push(msg)
