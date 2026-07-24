@@ -881,12 +881,24 @@ function compactMessagesForLLM(messages: any[]): any[] {
     return messages
   }
 
-  // Keep the first user message (initial document goal) and the last 4 messages (recent context)
-  const KEEP_RECENT = 4
-  const firstMsg = messages[0]
-  const recentMessages = messages.slice(-KEEP_RECENT)
+  // Find a safe start index for recent messages so we don't break assistant tool-call / tool-result pairs
+  let recentStartIndex = Math.max(1, messages.length - 4)
 
-  const middleMessages = messages.slice(1, -KEEP_RECENT)
+  // If recentStartIndex lands on a tool response or tool-result message, back up to include its preceding assistant message
+  while (recentStartIndex > 1) {
+    const msg = messages[recentStartIndex]
+    const isToolMsg = msg?.role === "tool" || (Array.isArray(msg?.content) && msg.content.some((p: any) => p?.type === "tool-result" || p?.type === "functionResponse"))
+    if (isToolMsg) {
+      recentStartIndex--
+    } else {
+      break
+    }
+  }
+
+  const firstMsg = messages[0]
+  const recentMessages = messages.slice(recentStartIndex)
+  const middleMessages = messages.slice(1, recentStartIndex)
+
   if (middleMessages.length === 0) {
     return messages
   }
@@ -913,6 +925,70 @@ function compactMessagesForLLM(messages: any[]): any[] {
   }
 
   return [firstMsg, compactedSummary, ...recentMessages]
+}
+
+function repairToolCallPairing(messages: any[]): any[] {
+  if (!Array.isArray(messages) || messages.length === 0) return messages
+
+  const knownToolCallIds = new Set<string>()
+
+  // Pass 1: Collect all valid tool call IDs declared in assistant messages
+  for (const msg of messages) {
+    if (!msg || typeof msg !== "object") continue
+    if (msg.role === "assistant") {
+      if (Array.isArray(msg.tool_calls)) {
+        for (const tc of msg.tool_calls) {
+          if (tc?.id) knownToolCallIds.add(tc.id)
+        }
+      }
+      if (Array.isArray(msg.content)) {
+        for (const part of msg.content) {
+          if (part && typeof part === "object") {
+            const tcId = part.toolCallId || part.id || part.call_id
+            if ((part.type === "tool-call" || part.type === "functionCall") && tcId) {
+              knownToolCallIds.add(tcId)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Pass 2: Filter tool result messages and parts whose call IDs were pruned
+  const repaired: any[] = []
+  for (const msg of messages) {
+    if (!msg || typeof msg !== "object") continue
+
+    if (msg.role === "tool") {
+      const tcId = msg.tool_call_id || msg.toolCallId
+      if (tcId && !knownToolCallIds.has(tcId)) {
+        continue
+      }
+    }
+
+    if (Array.isArray(msg.content)) {
+      const filteredParts = msg.content.filter((part: any) => {
+        if (!part || typeof part !== "object") return true
+        if (part.type === "tool-result" || part.type === "functionResponse") {
+          const tcId = part.toolCallId || part.id || part.call_id
+          if (tcId && !knownToolCallIds.has(tcId)) {
+            return false
+          }
+        }
+        return true
+      })
+
+      if (filteredParts.length === 0 && msg.role === "tool") {
+        continue
+      }
+
+      repaired.push({ ...msg, content: filteredParts })
+    } else {
+      repaired.push(msg)
+    }
+  }
+
+  return repaired
 }
 
 // Fallback model chains for free users — tried in order before giving up
@@ -2294,7 +2370,8 @@ async function runAgentLoop(
 
           const sanitizedMessages = sanitizeMessagesForLLM(currentMessages)
           const compactedMessages = compactMessagesForLLM(sanitizedMessages)
-          const preparedMessages = ensureGeminiThoughtSignatures(compactedMessages)
+          const repairedMessages = repairToolCallPairing(compactedMessages)
+          const preparedMessages = ensureGeminiThoughtSignatures(repairedMessages)
 
           logger.info("[STEP " + loopStep + " PROMPT]", {
             title: session.title,
