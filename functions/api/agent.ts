@@ -571,7 +571,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     explicitModelName = modelPreference
   }
 
-  const taskComplexity = classifyTask(body.message, body.blocks?.length ?? 0)
+  // Note: definitive taskComplexity is computed below after the session is loaded (uses session.blocks.length + message history)
 
   try {
     logger.info("[REQUEST]", {
@@ -1144,6 +1144,17 @@ function validateNoEscapedNewlines(blocks: any[]) {
   }
 }
 
+function validateBlocksForEscapedNewlines(name: string, rawArgs: Record<string, unknown> | null | undefined) {
+  if (name === "addBlock" || name === "insertBlock") {
+    validateNoEscapedNewlines([rawArgs])
+  } else if (name === "updateBlock") {
+    validateNoEscapedNewlines([{ type: "code", data: rawArgs?.data }])
+  } else if (name === "setBlocks") {
+    const blocks = rawArgs?.blocks as any[] | undefined
+    if (blocks) validateNoEscapedNewlines(blocks)
+  }
+}
+
 const BLOCK_DATA_FIELDS: Record<string, Set<string>> = {
   cover: new Set(["title", "author", "registrationNumber", "subject", "college", "date", "lines", "variant"]),
   section: new Set(["heading", "content", "variant", "alignment", "level"]),
@@ -1384,8 +1395,7 @@ function executeTool(
   const args = rawArgs || {}
 
   // Validate any incoming block data to catch remaining LLM JSON newline encoding errors
-  if (name === "addBlock") validateNoEscapedNewlines([args])
-  if (name === "updateBlock") validateNoEscapedNewlines([{ type: "code", data: args.data }])
+  validateBlocksForEscapedNewlines(name, rawArgs)
 
   switch (name) {
     case "setBlocks": {
@@ -1526,7 +1536,9 @@ function executeTool(
         throw new Error("patchBlockContent failed: targetText '" + targetText + "' was not found in block '" + blockId + "'. Current content of field '" + (existingField || "content") + "' is: \"" + previewVal + "\"")
       }
 
-      data[targetField] = (data[targetField] as string).replaceAll(targetText, replacementText)
+      // Replace only the first occurrence — replaceAll risks clobbering repeated variable names in code
+      const idx = (data[targetField] as string).indexOf(targetText)
+      data[targetField] = (data[targetField] as string).slice(0, idx) + replacementText + (data[targetField] as string).slice(idx + targetText.length)
       session.blocks[index] = { ...block, data }
       return { blocks: session.blocks }
     }
@@ -2170,28 +2182,27 @@ function createTools(
       description: "Finalize with self-validation.",
       inputSchema: jsonSchema(completeJsonSchema),
       execute: async (rawArgs) => {
-        if (!docEditedInTurn && session.blocks.length > 0) {
-          const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM")))?.content
-          const userText = typeof lastUserMsg === "string" ? lastUserMsg.trim() : ""
-          const isGreetingOrQuery = (text: string): boolean => {
-            const t = text.trim().toLowerCase()
-            if (!t) return true
-            const greetings = ["hi", "hello", "hey", "yo", "hallo", "good morning", "good afternoon", "good evening", "howdy", "what's up", "sup", "help"]
-            if (greetings.includes(t) || greetings.some((g) => t.startsWith(g + " ") || t.startsWith(g + "!") || t.startsWith(g + "."))) {
-              return true
-            }
-            const affirmations = ["thanks", "thank you", "looks good", "ok", "okay", "perfect", "great", "awesome", "sure", "yes", "no", "nice", "done", "got it"]
-            if (affirmations.some((a) => t.includes(a))) {
-              return true
-            }
-            if (t.endsWith("?") || t.startsWith("what") || t.startsWith("why") || t.startsWith("how") || t.startsWith("can you") || t.startsWith("is ")) {
-              return true
-            }
-            return false
+        const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM")))?.content
+        const userText = typeof lastUserMsg === "string" ? lastUserMsg.trim() : ""
+        const isGreetingOrQuery = (text: string): boolean => {
+          const t = text.trim().toLowerCase()
+          if (!t) return true
+          const greetings = ["hi", "hello", "hey", "yo", "hallo", "good morning", "good afternoon", "good evening", "howdy", "what's up", "sup", "help"]
+          if (greetings.includes(t) || greetings.some((g) => t.startsWith(g + " ") || t.startsWith(g + "!") || t.startsWith(g + "."))) {
+            return true
           }
-          if (userText && !isGreetingOrQuery(userText)) {
-            throw new Error("SYSTEM ERROR: You called 'complete' without executing any document editing tools (setBlocks, addBlock, updateBlock, reorderBlocks) in this turn. The user requested: \"" + userText + "\". First use readBlock/readBlocks to inspect the current document, then call the necessary editing tool(s) to fulfill the request.")
+          const affirmations = ["thanks", "thank you", "looks good", "ok", "okay", "perfect", "great", "awesome", "sure", "yes", "no", "nice", "done", "got it"]
+          if (affirmations.some((a) => t.includes(a))) {
+            return true
           }
+          if (t.endsWith("?") || t.startsWith("what") || t.startsWith("why") || t.startsWith("how") || t.startsWith("can you") || t.startsWith("is ")) {
+            return true
+          }
+          return false
+        }
+        // Guard fires whether blocks exist or not — an empty doc is still a missed request
+        if (!docEditedInTurn && userText && !isGreetingOrQuery(userText)) {
+          throw new Error("SYSTEM ERROR: You called 'complete' without executing any document editing tools (setBlocks, addBlock, updateBlock, reorderBlocks) in this turn. The user requested: \"" + userText + "\". First use readBlock/readBlocks to inspect the current document, then call the necessary editing tool(s) to fulfill the request.")
         }
         // Validate no image blocks were silently dropped
         const initialImages: { id: string; name?: string }[] = JSON.parse(initialBlocks).filter((b: any) => b?.type === "image")
