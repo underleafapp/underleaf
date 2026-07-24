@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect } from "react"
 import {
   Sheet,
   SheetContent,
+  SheetTitle,
 } from "@/components/ui/sheet"
 import { SpinnerGapIcon, SpinnerIcon, SparkleIcon, PlusIcon, CheckSquareIcon, NotePencilIcon, TrashIcon, ArrowsDownUpIcon, FileTextIcon, SlidersHorizontalIcon, LayoutIcon, CaretDownIcon, KeyIcon, ArrowsInIcon, PlayIcon, ArrowCounterClockwiseIcon, SigmaIcon, WarningIcon, ImageIcon, ChartBarHorizontalIcon, QuotesIcon, BookOpenIcon, ListChecksIcon, ListIcon, FolderOpenIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
@@ -1605,6 +1606,7 @@ export function AgentChat({
       ) : (
         <Sheet open={isOpen} onOpenChange={setIsOpen}>
           <SheetContent side="bottom" className="h-[80vh] max-h-[600px] p-0 flex flex-col pb-[env(safe-area-inset-bottom)]" showCloseButton={false}>
+            <SheetTitle className="sr-only">AI Document Assistant</SheetTitle>
             {chatContent}
           </SheetContent>
         </Sheet>

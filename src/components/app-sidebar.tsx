@@ -72,6 +72,7 @@ export function AppSidebar({ children }: AppSidebarProps) {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search..."
+            aria-label="Search documents and guides"
             className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
           />
         </div>
@@ -186,7 +187,7 @@ export function AppSidebar({ children }: AppSidebarProps) {
             className="gap-1.5 text-xs w-full h-10"
             onClick={() => (window.location.href = "/api/auth/google")}
           >
-            <SignInIcon className="size-4" />
+            <SignInIcon data-icon="inline-start" className="size-4" />
             Sign in
           </Button>
         )}
