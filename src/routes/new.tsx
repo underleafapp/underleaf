@@ -1819,7 +1819,7 @@ function NewAssignment() {
           ]}
         />
       )}
-      <div className="flex flex-1 min-h-0 relative pt-2">
+      <div className="flex flex-1 min-h-0 relative md:pt-2">
         <div className="hidden md:flex flex-col shrink-0 w-80 mb-3">
           <div className={cn("flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden relative transition-opacity duration-200", isDraggingFile && "opacity-50")}>
             <AnimatePresence>
