@@ -2534,7 +2534,6 @@ function NewAssignment() {
         {/* Mobile toolbar */}
         <div className="flex md:hidden items-center justify-between px-3 py-2 border-none shrink-0 relative min-h-[44px]">
           <div className="flex items-center gap-1 z-20">
-            <MobileAuthButton showUpgrade={showUpgrade} />
             <Sheet open={mobileBlocksOpen} onOpenChange={(open) => { setMobileBlocksOpen(open); if (open) setHasUnviewedBlocks(false) }}>
               <SheetTrigger render={<Button variant="secondary" size="icon-sm" className="relative rounded-full" data-cuelume-press />}>
                 <ListIcon className="size-4" />
@@ -2739,6 +2738,7 @@ function NewAssignment() {
                 </Dialog>
               </SheetContent>
             </Sheet>
+            <MobileAuthButton showUpgrade={showUpgrade} />
           </div>
 
           <div className="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 z-10 max-w-[40%] text-center pointer-events-none">

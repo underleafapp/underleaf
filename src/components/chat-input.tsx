@@ -374,38 +374,40 @@ export function ChatInput({
           ))}
         </AttachmentGroup>
       )}
-      <div className="relative w-full">
-        {isRecording && (
-          <span className="absolute left-3 top-3 size-1.5 rounded-full bg-red-500 animate-pulse z-10" />
-        )}
-        <Textarea
-          ref={textareaRef}
-          value={input}
-          onChange={(e) => {
-            if (e.target.value.length <= MAX_CHARS) setInput(e.target.value)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault()
-              handleSubmit()
-            }
-          }}
-          placeholder={isRecording ? "Listening..." : placeholder}
-          disabled={disabled}
-          rows={3}
-          className={cn(
-            "min-h-[80px] max-h-[300px] resize-none pr-[94px] pb-10 border-none shadow-none bg-transparent dark:bg-transparent focus-visible:ring-0",
-            isNearLimit && "ring-1 ring-amber-500/50",
-            isRecording && "ring-1 ring-red-500/50",
+      <div className="flex flex-col w-full">
+        <div className="relative">
+          {isRecording && (
+            <span className="absolute left-3 top-3 size-1.5 rounded-full bg-red-500 animate-pulse z-10" />
           )}
-        />
-        {isNearLimit && (
-          <span className="absolute right-[94px] bottom-1 text-[10px] text-amber-500 pointer-events-none leading-none">
-            {charsRemaining}
-          </span>
-        )}
-        <div className="absolute inset-x-2 bottom-1.5 flex items-center justify-between z-10 pointer-events-none">
-          <div className="pointer-events-auto flex items-center translate-y-[2px]">
+          <Textarea
+            ref={textareaRef}
+            value={input}
+            onChange={(e) => {
+              if (e.target.value.length <= MAX_CHARS) setInput(e.target.value)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault()
+                handleSubmit()
+              }
+            }}
+            placeholder={isRecording ? "Listening..." : placeholder}
+            disabled={disabled}
+            rows={2}
+            className={cn(
+              "min-h-[56px] max-h-[300px] resize-none border-none shadow-none bg-transparent dark:bg-transparent focus-visible:ring-0",
+              isNearLimit && "ring-1 ring-amber-500/50",
+              isRecording && "ring-1 ring-red-500/50",
+            )}
+          />
+          {isNearLimit && (
+            <span className="absolute right-3 bottom-1 text-[10px] text-amber-500 pointer-events-none leading-none">
+              {charsRemaining}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center justify-between px-1 pt-1 z-10">
+          <div className="flex items-center">
             {modelName && (() => {
               const encodeValue = (m: string, e: string) => m === "auto" ? "auto" : `${m}|${e}`
               const decodeValue = (v: string) => {
@@ -550,7 +552,7 @@ export function ChatInput({
               )
             })()}
           </div>
-          <div className="pointer-events-auto flex items-center gap-0.5">
+          <div className="flex items-center gap-0.5">
             <Tooltip>
               <TooltipTrigger
                 render={
