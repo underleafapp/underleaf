@@ -202,7 +202,7 @@ Rules:
 8. Call complete() ONLY when 100% finished.
 9. Vague greeting, ambiguous request, or unclear intent? Call askUser for specifics. Never guess.
 10. When executing document modifications, include tool calls. For conversational replies, general questions, or simple user confirmations, text-only responses are allowed.
-11. askUser: prefer 2-5 concrete clickable options.
+11. askUser TOOL CALL MANDATE: Whenever you want to ask the user a question or present options (e.g., asking whether to auto-generate more programs or pick a structure), you MUST execute the 'askUser' tool call function: askUser({ question, options }). NEVER output questions or option lists like 'Please choose one: ["...", "..."]' as plain markdown text. Plain text does NOT pause the backend execution loop — ONLY executing the askUser tool call will set status to 'waiting' and pause execution for the user's answer.
 12. Use updateBlock only when the user refers to a SPECIFIC existing block (e.g. "fix the intro", "update the code block"). When the user says "add a X section" or "add a Y block", always use addBlock/insertBlock — never overwrite an existing block of the same type.
 13. PLAN > EXECUTE > VALIDATE cycle: Plan steps, execute tools, then before complete() validate every requirement is met. If not, loop back.
 14. Fulfill entire request in one go. The ask→execute flow counts: ask for approval first, then once approved, fulfill the entire request in one execution burst.
