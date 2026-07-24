@@ -911,21 +911,37 @@ function ensureGeminiThoughtSignatures(messages: any[]): any[] {
  * AI SDK v7 response.messages may include internal fields (id, providerMetadata, etc.)
  * that the SDK rejects on re-input. Strip everything except standard CoreMessage fields.
  */
+/**
+ * AI SDK v7 response.messages returns messages in the standardized ModelMessage format.
+ * The schema uses `input` (not `args`) for tool-call parts and `output` (not `result`)
+ * for tool-result parts. `output` must follow the outputSchema discriminated union:
+ *   { type: "text", value: string } | { type: "json", value: unknown } | ...
+ *
+ * This function cleans up any SDK-internal fields while preserving the correct schema.
+ */
 function cleanResponseMessages(messages: any[]): any[] {
   return messages.map((msg) => {
     if (!msg || typeof msg !== "object") return msg
     const clean: Record<string, unknown> = { role: msg.role }
+
     if (msg.role === "tool") {
       if (Array.isArray(msg.content)) {
         clean.content = msg.content.map((part: any) => {
           if (!part || typeof part !== "object") return part
-          return {
+          const cleanPart: Record<string, unknown> = {
             type: "tool-result",
             toolCallId: part.toolCallId || part.id || "",
             toolName: part.toolName || part.name || "unknown",
-            args: part.args || {},
-            result: part.result ?? part.response ?? null,
           }
+          if (part.output) {
+            cleanPart.output = part.output
+          } else {
+            cleanPart.output = {
+              type: "json",
+              value: part.result ?? part.response ?? null,
+            }
+          }
+          return cleanPart
         })
       } else if (typeof msg.content === "string") {
         clean.content = msg.content
@@ -934,15 +950,40 @@ function cleanResponseMessages(messages: any[]): any[] {
       if (Array.isArray(msg.content)) {
         clean.content = msg.content.map((part: any) => {
           if (!part || typeof part !== "object") return part
-          const cleanPart: Record<string, unknown> = { type: part.type }
           if (part.type === "tool-call" || part.type === "functionCall") {
-            cleanPart.toolCallId = part.toolCallId || part.id || ""
-            cleanPart.toolName = part.toolName || part.name || ""
-            cleanPart.args = part.args || {}
-          } else if (part.type === "text") {
-            cleanPart.text = part.text || ""
+            const cleanPart: Record<string, unknown> = {
+              type: "tool-call",
+              toolCallId: part.toolCallId || part.id || "",
+              toolName: part.toolName || part.name || "",
+            }
+            if (part.input !== undefined) {
+              cleanPart.input = part.input
+            } else {
+              cleanPart.input = part.args ?? {}
+            }
+            return cleanPart
           }
-          return cleanPart
+          if (part.type === "text") {
+            return {
+              type: "text",
+              text: part.text || "",
+            }
+          }
+          if (part.type === "reasoning") {
+            return {
+              type: "reasoning",
+              text: part.text || "",
+            }
+          }
+          if (part.type === "file") {
+            return {
+              type: "file",
+              data: part.data ?? "",
+              mediaType: part.mediaType ?? "application/octet-stream",
+              ...(part.filename ? { filename: part.filename } : {}),
+            }
+          }
+          return { type: part.type, text: part.text ?? "" }
         })
       } else if (typeof msg.content === "string") {
         clean.content = msg.content
@@ -954,7 +995,7 @@ function cleanResponseMessages(messages: any[]): any[] {
           if (!part || typeof part !== "object") continue
           if (part.type === "text" && typeof part.text === "string") {
             textParts.push(part.text)
-          } else if (part.type === "image" || part.type === "file") {
+          } else {
             textParts.push("[attachment]")
           }
         }
@@ -1005,20 +1046,22 @@ function sanitizeMessagesForLLM(messages: any[]): any[] {
 
         if ((part.type === "tool-call" || part.type === "functionCall") && isPastTurn) {
           const toolName = part.toolName || part.name
-          if (toolName === "setBlocks" && part.args?.blocks) {
+          const blocks = part.input?.blocks || part.args?.blocks
+          if (toolName === "setBlocks" && blocks) {
             return {
               ...part,
-              args: { reasoning: part.args.reasoning, blocksCount: part.args.blocks.length, note: "blocks array omitted in past history to conserve tokens" },
+              input: { blocksCount: blocks.length, note: "blocks array omitted in past history to conserve tokens" },
             }
           }
         }
 
         if ((part.type === "tool-result" || part.type === "functionResponse") && isPastTurn) {
           const toolName = part.toolName || part.name
-          if (part.result?.blocks && Array.isArray(part.result.blocks)) {
+          const blocks = part.output?.value?.blocks || part.result?.blocks
+          if (blocks && Array.isArray(blocks)) {
             return {
               ...part,
-              result: { blocksCount: part.result.blocks.length, status: "updated" },
+              output: { type: "json", value: { blocksCount: blocks.length, status: "updated" } },
             }
           }
         }
@@ -1201,8 +1244,7 @@ function repairToolCallPairing(messages: any[]): any[] {
               type: "tool-result",
               toolCallId: tcId,
               toolName: "unknown",
-              args: {},
-              result: "[Tool execution completed or trimmed from context]",
+              output: { type: "text", value: "[Tool execution completed or trimmed from context]" },
             }],
           })
           knownResultCallIds.add(tcId)
