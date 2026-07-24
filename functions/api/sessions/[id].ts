@@ -204,13 +204,16 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
       })
     }
 
+    const now = Date.now()
     const updated = {
       ...found.data,
       title,
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
     }
 
-    await env.AGENT_SESSIONS.put(found.key, JSON.stringify(updated))
+    await env.AGENT_SESSIONS.put(found.key, JSON.stringify(updated), {
+      metadata: { updatedAt: now },
+    })
     logger.info("Session renamed", { sessionId: id, userId, title })
 
     return new Response(JSON.stringify(updated), {
