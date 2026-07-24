@@ -26,6 +26,23 @@ export async function ocrImage(file: File): Promise<string> {
   return data.text.trim()
 }
 
+export async function serverOcrImage(file: File): Promise<string | null> {
+  try {
+    const formData = new FormData()
+    formData.append("file", file)
+    const res = await fetch("/api/ocr", {
+      method: "POST",
+      body: formData,
+      credentials: "same-origin",
+    })
+    if (!res.ok) return null
+    const data = await res.json() as { text?: string }
+    return typeof data.text === "string" ? data.text.trim() || null : null
+  } catch {
+    return null
+  }
+}
+
 async function ocrPdfPage(page: unknown, scale = 2): Promise<string> {
   const pdfPage = page as { getViewport: (opts: { scale: number }) => { width: number; height: number }; render: (opts: { canvasContext: CanvasRenderingContext2D; viewport: { width: number; height: number } }) => { promise: Promise<void> } }
   const viewport = pdfPage.getViewport({ scale })
