@@ -331,6 +331,38 @@ export function generateAccomplishmentSummary(session: { messages?: any[]; title
   return session.title || "Untitled Chat"
 }
 
+export async function generateAiSessionSummary(
+  env: Env,
+  userKeys: { geminiApiKey?: string } | undefined,
+  session: { messages?: any[]; title?: string }
+): Promise<string> {
+  const fallback = generateAccomplishmentSummary(session)
+  try {
+    const geminiKey = userKeys?.geminiApiKey || env.GEMINI_API_KEY || (typeof env.GEMINI_API_KEYS === "string" ? env.GEMINI_API_KEYS.split(",")[0]?.trim() : undefined)
+    if (!geminiKey) return fallback
+
+    const google = createGoogleGenerativeAI({ apiKey: geminiKey })
+    const model = google("gemini-3.5-flash-lite")
+
+    const recentMsgs = (session.messages || []).slice(-6)
+    const context = JSON.stringify(recentMsgs)
+
+    const result = await generateText({
+      model,
+      prompt: `Summarize what was accomplished in this document editing conversation in 3 to 6 words.
+Do NOT use quotes or punctuation at the end. Focus strictly on the edits/actions performed (e.g., "Added bar chart & formatted citations", "Fixed TOC & created cover page", "Inserted table & python code").
+Conversation context: ${context.slice(0, 3000)}`,
+      maxTokens: 25,
+      temperature: 0.2,
+    })
+
+    const clean = result.text.trim().replace(/^["']|["']$/g, "").trim()
+    return clean || fallback
+  } catch {
+    return fallback
+  }
+}
+
 type TaskComplexity = "simple" | "complex"
 
 function classifyTask(message: string, blockCount: number): TaskComplexity {
@@ -1996,7 +2028,7 @@ function createTools(
         }
 
         const message = rawArgs?.message ?? "Document completed!"
-        const sessionTitle = generateAccomplishmentSummary(session)
+        const sessionTitle = await generateAiSessionSummary(env, userKeys, session)
         session.title = sessionTitle
         logger.info("[COMPLETE]", {
           validation: rawArgs?.validation,
@@ -2375,7 +2407,7 @@ async function runAgentLoop(
         }
       }
 
-      session.title = generateAccomplishmentSummary(session)
+      session.title = await generateAiSessionSummary(env, userKeys, session)
       session.updatedAt = Date.now()
       await saveSession(env.AGENT_SESSIONS, sessionKey, session, logger)
       await pruneSessions(env.AGENT_SESSIONS, userId, userPlan)
