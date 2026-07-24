@@ -7,7 +7,6 @@ import {
   CheckIcon,
   DotsSixVerticalIcon,
   SignInIcon,
-  UserIcon,
   TerminalIcon,
   LightningIcon,
   SparkleIcon,
@@ -31,7 +30,6 @@ import {
 import { motion } from "motion/react"
 
 import { useAuth } from "@/lib/auth"
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Marker, MarkerIcon, MarkerContent } from "@/components/ui/marker"
@@ -79,9 +77,20 @@ import { MultiStepLoader } from "@/components/ui/multi-step-loader"
 import { TextFlip } from "@/components/text-flip"
 
 export const Route = createFileRoute("/")({
-  beforeLoad: () => {
+  beforeLoad: async () => {
     if (isTauri()) {
       throw redirect({ to: "/new", search: { draft: undefined } })
+    }
+    try {
+      const res = await fetch("/api/auth/me", { credentials: "same-origin" })
+      const data = await res.json()
+      if (data?.user) {
+        throw redirect({ to: "/home" })
+      }
+    } catch (err) {
+      if (err && typeof err === "object" && "to" in err) {
+        throw err
+      }
     }
   },
   component: Home,
@@ -136,11 +145,7 @@ const comparisonData = {
       column1: "Autonomous block & layout assistant",
       column2: "Basic text completion",
     },
-    {
-      name: "Offline Mode",
-      column1: "Works without internet",
-      column2: "Requires internet connection",
-    },
+
     {
       name: "Privacy",
       column1: "Local storage with auto versioning",
@@ -647,20 +652,13 @@ const MOCK_AGENT_MESSAGES: MockEntry[] = [
 
 function Home() {
   const { user } = useAuth()
-  const navigate = useNavigate()
-
-  useEffect(() => {
-    if (user) {
-      navigate({ to: "/home" })
-    }
-  }, [user, navigate])
-
   const [downloadOpen, setDownloadOpen] = useState(false)
   const [centerTab, setCenterTab] = useState<"editor" | "agent">("editor")
   const [mobileBlocksOpen, setMobileBlocksOpen] = useState(false)
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false)
   const [agentInView, setAgentInView] = useState(false)
   const [agentLoading, setAgentLoading] = useState(false)
+
   const agentRef = useCallback((node: HTMLDivElement | null) => {
     if (!node) return
     const observer = new IntersectionObserver(
@@ -707,29 +705,13 @@ function Home() {
             <ArrowUpRightIcon className="size-3.5" />
           </Link>
           <span className="text-foreground/20">|</span>
-          {user ? (
-            <Link
-              to="/new"
-              search={{ draft: undefined }}
-              className="inline-flex items-center text-sm text-foreground/50 hover:text-foreground transition-colors"
-            >
-              <Avatar size="sm">
-                {user.avatar_url ? (
-                  <AvatarImage src={user.avatar_url} alt={user.name ?? user.email} />
-                ) : (
-                  <AvatarFallback><UserIcon className="size-3" /></AvatarFallback>
-                )}
-              </Avatar>
-            </Link>
-          ) : (
-            <button
-              onClick={() => window.location.href = "/api/auth/google"}
-              className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
-            >
-              <SignInIcon className="size-3.5" />
-              Sign in
-            </button>
-          )}
+          <button
+            onClick={() => window.location.href = "/api/auth/google"}
+            className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
+          >
+            <SignInIcon className="size-3.5" />
+            Sign in
+          </button>
         </div>
       </nav>
 
@@ -1242,7 +1224,7 @@ function Home() {
                     "Up to 10 images per document",
                     "5 saved documents",
                     "3 PDF downloads",
-                    "AI Agent (limited)",
+                    "Limited basic AI Agent usage",
                     "No login required",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
@@ -1276,9 +1258,10 @@ function Home() {
                   {[
                     "Everything in Anonymous",
                     "Up to 30 images per document",
-                    "Unlimited PDF downloads",
                     "10 saved documents",
-                    "Higher AI Agent limits",
+                    "Unlimited PDF downloads",
+                    "4x higher AI Agent usage",
+                    "Access to intelligent OpenAI models",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
                       <CheckIcon className="mt-0.5 size-3.5 text-primary/70 shrink-0" />
@@ -1305,7 +1288,7 @@ function Home() {
                     <div className="flex items-center gap-2">
                     <span className="font-pixel text-3xl tracking-tight text-foreground">99 INR</span>
                     <span className="text-xs text-muted-foreground font-medium">/month</span>
-                    <span className="text-[10px] font-medium text-emerald-500 dark:text-emerald-400">7-day free trial</span>
+                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-600 dark:text-orange-400 dark:bg-orange-500/15 border-none inline-flex items-center shrink-0">7-day free trial</span>
                     </div>
                   </CardDescription>
                 </CardHeader>
@@ -1313,9 +1296,9 @@ function Home() {
                   {[
                     "Everything in Free",
                     "Unlimited blocks & images",
-                    "DOCX export",
-                    "Save as Template",
-                    "Higher AI Agent limits & better model",
+                    "5x higher daily AI Agent usage",
+                    "BYOK to access the most powerful AI models",
+                    "DOCX export & Custom Templates",
                     "Priority support",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
