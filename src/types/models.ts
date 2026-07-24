@@ -119,7 +119,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     provider: "google",
     supportsReasoning: true,
     reasoningEffortOptions: ["low", "medium", "high"],
-    defaultReasoningEffort: "low",
+    defaultReasoningEffort: "medium",
     serverKeyAvailable: true,
   },
 }
