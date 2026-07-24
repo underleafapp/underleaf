@@ -509,19 +509,24 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   let didReserve = false
   let budgetRemaining = 0
 
-  const modelPreference = body.modelPreference ?? "auto"
-  const reasoningEffort = body.reasoningEffort
-  let forceCheapModel = false
-  let explicitModelName: string | undefined
+  const geminiApiKeys = typeof env.GEMINI_API_KEYS === "string"
+    ? env.GEMINI_API_KEYS.split(",").map((k) => k.trim()).filter(Boolean)
+    : env.GEMINI_API_KEY
+      ? [env.GEMINI_API_KEY]
+      : []
+  const openAiApiKeys = typeof env.OPENAI_API_KEYS === "string"
+    ? env.OPENAI_API_KEYS.split(",").map((k) => k.trim()).filter(Boolean)
+    : env.OPENAI_API_KEY
+      ? [env.OPENAI_API_KEY]
+      : []
 
-  const OPENAI_MODELS = ["gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.4", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "o3", "o3-mini", "o4-mini"]
-  const GOOGLE_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash-lite"]
+  const hasServerOpenAIKey = openAiApiKeys.length > 0 || hasUserOpenAIKey
 
   if (modelPreference === "auto") {
-    // Default routing
+    // Default routing: use OpenAI if key is available and budget allows
     if (hasUserOpenAIKey) {
       useOpenAI = true
-    } else if (!hasUserGeminiKey && userPlan !== "anonymous") {
+    } else if (hasServerOpenAIKey && !hasUserGeminiKey && userPlan !== "anonymous") {
       didReserve = await reserveBudget(env, userPlan, userId)
       useOpenAI = didReserve
       if (useOpenAI) {
@@ -534,7 +539,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     explicitModelName = modelPreference
     if (hasUserOpenAIKey) {
       useOpenAI = true
-    } else if (userPlan !== "anonymous") {
+    } else if (hasServerOpenAIKey && userPlan !== "anonymous") {
       didReserve = await reserveBudget(env, userPlan, userId)
       useOpenAI = didReserve
       if (useOpenAI) {
@@ -550,16 +555,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const taskComplexity = classifyTask(body.message, body.blocks?.length ?? 0)
 
   try {
-    const geminiApiKeys = typeof env.GEMINI_API_KEYS === "string"
-      ? env.GEMINI_API_KEYS.split(",").map((k) => k.trim()).filter(Boolean)
-      : env.GEMINI_API_KEY
-        ? [env.GEMINI_API_KEY]
-        : []
-    const openAiApiKeys = typeof env.OPENAI_API_KEYS === "string"
-      ? env.OPENAI_API_KEYS.split(",").map((k) => k.trim()).filter(Boolean)
-      : env.OPENAI_API_KEY
-        ? [env.OPENAI_API_KEY]
-        : []
     logger.info("[REQUEST]", {
       geminiKeyCount: geminiApiKeys.length,
       openAiKeyCount: openAiApiKeys.length,
@@ -621,12 +616,22 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         stored = await env.AGENT_SESSIONS.get(userId + "::" + body.sessionId, "json")
       }
       if (!stored) {
-        return new Response(JSON.stringify({ error: "Session not found" }), {
-          status: 404,
-          headers: { "Content-Type": "application/json", ...corsHeaders },
-        })
+        logger.info("[SESSION NOT FOUND IN KV, INITIALIZING FRESH]", { sessionId: body.sessionId })
+        const title = extractCleanTitle(body.message)
+        session = {
+          id: body.sessionId,
+          draftId: body.draftId,
+          messages: [],
+          blocks: body.blocks ?? [],
+          title,
+          pdfOptions: body.pdfOptions ?? {},
+          blockDefaults: body.blockDefaults,
+          status: "active",
+          updatedAt: Date.now(),
+        }
+      } else {
+        session = stored as Session
       }
-      session = stored as Session
       // Tag session with draftId if accessed through a draft context,
       // so it appears in per-draft session listings going forward.
       if (body.draftId && !session.draftId) {
@@ -2279,7 +2284,14 @@ async function runAgentLoop(
       }
 
       if (useOpenAI && keyIndex >= envOpenAIKeys.length) {
-        logger.info("All OpenAI API keys exhausted/rate-limited", { keyIndex })
+        if (envGeminiKeys.length > 0) {
+          logger.info("OpenAI keys exhausted or missing. Falling back to Gemini provider.", { keyIndex })
+          useOpenAI = false
+          keyIndex = 0
+          attempt = 0
+          continue
+        }
+        logger.info("All OpenAI API keys exhausted/rate-limited and no Gemini keys available", { keyIndex })
         throw new Error("MODEL_RATE_LIMITED")
       }
       if (!useOpenAI && keyIndex >= envGeminiKeys.length) {
@@ -2576,6 +2588,14 @@ async function runAgentLoop(
         const activeKeys = useOpenAI ? envOpenAIKeys : envGeminiKeys
         if (keyIndex < activeKeys.length) {
           logger.info(`${useOpenAI ? "OpenAI" : "Gemini"} key rate limited, rotating to next key`, { keyIndex })
+          lastErrorMsg = err.message
+          continue
+        }
+        if (useOpenAI && envGeminiKeys.length > 0) {
+          logger.info("OpenAI provider rate limited on all keys. Falling back to Gemini.", { keyIndex })
+          useOpenAI = false
+          keyIndex = 0
+          attempt = 0
           lastErrorMsg = err.message
           continue
         }
