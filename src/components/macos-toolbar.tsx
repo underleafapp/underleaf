@@ -2,7 +2,7 @@ import { type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ModeToggle } from "@/components/mode-toggle"
-import { ClockCounterClockwiseIcon, SpinnerGapIcon, PlayIcon, DownloadIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, TerminalIcon } from "@phosphor-icons/react"
+import { ClockCounterClockwiseIcon, SpinnerGapIcon, PlayIcon, DownloadSimpleIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, TerminalIcon } from "@phosphor-icons/react"
 import { modDisplay } from "@/lib/platform"
 
 interface MacosToolbarProps {
@@ -77,7 +77,7 @@ export function MacosToolbar({
           <TooltipTrigger
             render={
               <Button variant="ghost" size="icon-sm" onClick={onCompile} disabled={compilePending} aria-label={compilePending ? "Compiling" : "Compile PDF"} data-cuelume-press>
-                {compilePending ? <SpinnerGapIcon className="size-4 animate-spin" /> : <PlayIcon className="size-4" />}
+                {compilePending ? <SpinnerGapIcon className="size-4 animate-spin" /> : <PlayIcon weight="regular" className="size-4" />}
               </Button>
             }
           />
@@ -87,7 +87,7 @@ export function MacosToolbar({
           <TooltipTrigger
             render={
               <Button variant="ghost" size="icon-sm" onClick={onDownload} disabled={compilePending} aria-label="Download PDF" data-cuelume-press>
-                <DownloadIcon className="size-4" />
+                <DownloadSimpleIcon weight="regular" className="size-4" />
               </Button>
             }
           />

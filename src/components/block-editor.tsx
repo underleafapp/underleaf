@@ -17,7 +17,7 @@ import "prismjs/components/prism-sql"
 import "prismjs/components/prism-json"
 import "prismjs/components/prism-yaml"
 import "prismjs/components/prism-markdown"
-import { PlusCircleIcon, XIcon, WarningCircleIcon, WarningIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SparkleIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon } from "@phosphor-icons/react"
+import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SparkleIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon } from "@phosphor-icons/react"
 
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
@@ -239,7 +239,7 @@ function CoverEditor({ block, onUpdate, enforceMandatory, onSaveBlockDefaults, o
               <Button variant="ghost" size="icon-xs" onClick={() => removeLine(i)}><XIcon /></Button>
             </div>
           ))}
-          <Button variant="outline" size="xs" onClick={addLine} className="mt-1"><PlusCircleIcon /> Add line</Button>
+          <Button variant="outline" size="xs" onClick={addLine} className="mt-1"><PlusIcon weight="regular" /> Add line</Button>
         </FieldContent>
       </Field>
     </FieldGroup>
@@ -389,7 +389,7 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
                   disabled={running}
                   className="gap-1 shrink-0"
                 >
-                  {running ? <SpinnerGapIcon className="size-3 animate-spin" /> : <PlayIcon className="size-3" />}
+                  {running ? <SpinnerGapIcon className="size-3 animate-spin" /> : <PlayIcon weight="regular" className="size-3" />}
                   {running ? "Running" : "Run"}
                 </Button>
                 <div className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -1277,7 +1277,7 @@ function BulletListEditor({ bullets, onChange }: { bullets: string[]; onChange: 
           <Button variant="ghost" size="icon-xs" className="mt-1 shrink-0" onClick={() => onChange(items.filter((_, j) => j !== i))}><XIcon /></Button>
         </div>
       ))}
-      <Button variant="outline" size="xs" onClick={() => onChange([...items, ""])}><PlusCircleIcon /> Add bullet</Button>
+      <Button variant="outline" size="xs" onClick={() => onChange([...items, ""])}><PlusIcon weight="regular" /> Add bullet</Button>
     </div>
   )
 }
@@ -1292,7 +1292,7 @@ function TagsEditor({ tags, onChange, placeholder }: { tags: string[]; onChange:
           <Button variant="ghost" size="icon-xs" onClick={() => onChange(items.filter((_, j) => j !== i))}><XIcon /></Button>
         </div>
       ))}
-      <Button variant="outline" size="xs" onClick={() => onChange([...items, ""])}><PlusCircleIcon /> Add</Button>
+      <Button variant="outline" size="xs" onClick={() => onChange([...items, ""])}><PlusIcon weight="regular" /> Add</Button>
     </div>
   )
 }
@@ -1361,7 +1361,7 @@ function ContactEditor({ block, onUpdate }: BlockEditorProps) {
           {links.map((l, i) => (
             <LinkInput key={i} value={l} onChange={(v) => updateLink(i, v)} onRemove={() => removeLink(i)} />
           ))}
-          <Button variant="outline" size="xs" onClick={addLink}><PlusCircleIcon /> Add link</Button>
+          <Button variant="outline" size="xs" onClick={addLink}><PlusIcon weight="regular" /> Add link</Button>
         </FieldContent>
       </Field>
     </FieldGroup>
@@ -1671,7 +1671,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
                 barBorderRadius: 1,
                 showValues: false,
               })
-            }}><PlusCircleIcon className="size-3" /> Sample</Button>
+            }}><PlusIcon weight="regular" className="size-3" /> Sample</Button>
           </div>
         </FieldContent>
       </Field>
@@ -1681,10 +1681,10 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
             <span>Data Table</span>
             <div className="flex items-center gap-1">
               <Button variant="outline" size="xs" onClick={addLabel}>
-                <PlusCircleIcon className="size-3" /> Label
+                <PlusIcon weight="regular" className="size-3" /> Label
               </Button>
               <Button variant="outline" size="xs" onClick={addDataset}>
-                <PlusCircleIcon className="size-3" /> Series
+                <PlusIcon weight="regular" className="size-3" /> Series
               </Button>
             </div>
           </div>

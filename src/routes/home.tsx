@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router"
 import { useState, useEffect, useCallback, useRef } from "react"
 import {
-  PlusCircleIcon,
+  PlusIcon,
   UploadIcon,
   TrashIcon,
   CaretDownIcon,
@@ -441,7 +441,7 @@ function DocumentsPage() {
                 className="gap-1.5 text-xs rounded-full h-8.5"
                 onClick={() => handleNewDraft()}
               >
-                <PlusCircleIcon className="size-3.5" />
+                <PlusIcon weight="regular" className="size-3.5" />
                 New document
               </Button>
             </div>
@@ -477,7 +477,7 @@ function DocumentsPage() {
                               onClick={(e) => e.stopPropagation()}
                               className="size-6 rounded-md flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-all shrink-0 focus:outline-none data-open:opacity-100"
                             >
-                              <DotsThreeIcon className="size-3.5" />
+                              <DotsThreeIcon weight="regular" className="size-3.5" />
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" side="bottom" className="w-40">
                               <DropdownMenuItem

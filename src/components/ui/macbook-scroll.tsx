@@ -241,7 +241,7 @@ export const Keypad = ({ ios }: { ios?: boolean }) => {
           <span className="mt-1 inline-block">F7</span>
         </KBtn>
         <KBtn>
-          <PlayIcon className="h-[6px] w-[6px]" />
+          <PlayIcon weight="regular" className="h-[6px] w-[6px]" />
           <span className="mt-1 inline-block">F8</span>
         </KBtn>
         <KBtn>
