@@ -383,206 +383,208 @@ export function ChatInput({
             {charsRemaining}
           </span>
         )}
-        {modelName && (() => {
-          const encodeValue = (m: string, e: string) => m === "auto" ? "auto" : `${m}|${e}`
-          const decodeValue = (v: string) => {
-            const parts = v.split("|")
-            return { model: parts[0] as ModelPreference, effort: parts[1] as ReasoningEffort | undefined }
-          }
-          const compositeValue = encodeValue(
-            modelPreference ?? "auto",
-            reasoningEffort,
-          )
-          const selectedInfo = modelPreference !== "auto" ? MODEL_REGISTRY[modelPreference as ModelId] : null
-          const label = modelPreference === "auto"
-            ? "Auto"
-            : selectedInfo?.supportsReasoning
-              ? `${selectedInfo.name} · ${reasoningEffort.charAt(0).toUpperCase() + reasoningEffort.slice(1)}`
-              : selectedInfo?.name ?? modelPreference
+        <div className="absolute inset-x-2 bottom-1.5 flex items-center justify-between z-10 pointer-events-none">
+          <div className="pointer-events-auto flex items-center">
+            {modelName && (() => {
+              const encodeValue = (m: string, e: string) => m === "auto" ? "auto" : `${m}|${e}`
+              const decodeValue = (v: string) => {
+                const parts = v.split("|")
+                return { model: parts[0] as ModelPreference, effort: parts[1] as ReasoningEffort | undefined }
+              }
+              const compositeValue = encodeValue(
+                modelPreference ?? "auto",
+                reasoningEffort,
+              )
+              const selectedInfo = modelPreference !== "auto" ? MODEL_REGISTRY[modelPreference as ModelId] : null
+              const label = modelPreference === "auto"
+                ? "Auto"
+                : selectedInfo?.supportsReasoning
+                  ? `${selectedInfo.name} · ${reasoningEffort.charAt(0).toUpperCase() + reasoningEffort.slice(1)}`
+                  : selectedInfo?.name ?? modelPreference
 
-          return (
-            <div className="absolute left-3 bottom-0.5 leading-none">
-              <DropdownMenu>
-                <DropdownMenuTrigger className="h-auto border-none bg-transparent p-0 text-[10px] text-muted-foreground/60 hover:text-muted-foreground/90 transition-colors shadow-none gap-0.5 cursor-pointer outline-none flex items-center">
-                  {label}
-                  <CaretDownIcon className="size-2.5" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent side="top" sideOffset={4} align="start" className="min-w-56">
-                  <DropdownMenuRadioGroup value={compositeValue} onValueChange={(v) => {
-                    if (!v) return
-                    const { model, effort } = decodeValue(v)
-                    onModelChange?.(model)
-                    if (effort) onReasoningEffortChange?.(effort)
-                  }}>
-                    <DropdownMenuRadioItem value="auto">Auto</DropdownMenuRadioItem>
-                  </DropdownMenuRadioGroup>
-                  {(() => {
-                    const available = getAvailableModels(userPlan ?? "anonymous", hasOpenAiKey ?? false, hasGeminiKey ?? false)
-                    const openAiModels = available.filter((m) => m.provider === "openai")
-                    const googleModels = available.filter((m) => m.provider === "google")
+              return (
+                <DropdownMenu>
+                  <DropdownMenuTrigger className="h-7 border-none bg-transparent px-2 text-xs font-normal text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shadow-none gap-1 cursor-pointer outline-none flex items-center rounded-md">
+                    <span>{label}</span>
+                    <CaretDownIcon className="size-3 text-muted-foreground shrink-0" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent side="top" sideOffset={4} align="start" className="min-w-56">
+                    <DropdownMenuRadioGroup value={compositeValue} onValueChange={(v) => {
+                      if (!v) return
+                      const { model, effort } = decodeValue(v)
+                      onModelChange?.(model)
+                      if (effort) onReasoningEffortChange?.(effort)
+                    }}>
+                      <DropdownMenuRadioItem value="auto">Auto</DropdownMenuRadioItem>
+                    </DropdownMenuRadioGroup>
+                    {(() => {
+                      const available = getAvailableModels(userPlan ?? "anonymous", hasOpenAiKey ?? false, hasGeminiKey ?? false)
+                      const openAiModels = available.filter((m) => m.provider === "openai")
+                      const googleModels = available.filter((m) => m.provider === "google")
 
-                    return (
-                      <>
-                        {openAiModels.length > 0 && (
-                          <>
-                            <DropdownMenuSeparator />
-                            {openAiModels.map((m) => {
-                              if ((m as AvailableModel).locked) {
-                                return (
-                                  <DropdownMenuItem key={m.id} className="opacity-50 data-[popup-open]:opacity-50 data-focused:bg-accent/30" onClick={() => onAuthRequired?.()}>
-                                    <div className="flex flex-col gap-px">
-                                      <span>{m.name}</span>
-                                      <span className="text-muted-foreground text-xs font-normal">Sign in to use</span>
-                                    </div>
-                                  </DropdownMenuItem>
+                      return (
+                        <>
+                          {openAiModels.length > 0 && (
+                            <>
+                              <DropdownMenuSeparator />
+                              {openAiModels.map((m) => {
+                                if ((m as AvailableModel).locked) {
+                                  return (
+                                    <DropdownMenuItem key={m.id} className="opacity-50 data-[popup-open]:opacity-50 data-focused:bg-accent/30" onClick={() => onAuthRequired?.()}>
+                                      <div className="flex flex-col gap-px">
+                                        <span>{m.name}</span>
+                                        <span className="text-muted-foreground text-xs font-normal">Sign in to use</span>
+                                      </div>
+                                    </DropdownMenuItem>
+                                  )
+                                }
+                                return m.supportsReasoning ? (
+                                  <DropdownMenuSub key={m.id}>
+                                    <DropdownMenuSubTrigger>
+                                      {m.name}
+                                    </DropdownMenuSubTrigger>
+                                    <DropdownMenuSubContent>
+                                      <DropdownMenuRadioGroup value={compositeValue} onValueChange={(v) => {
+                                        if (!v) return
+                                        const { model, effort } = decodeValue(v)
+                                        onModelChange?.(model)
+                                        if (effort) onReasoningEffortChange?.(effort)
+                                      }}>
+                                        {(m.reasoningEffortOptions ?? []).map((e) => (
+                                          <DropdownMenuRadioItem key={e} value={`${m.id}|${e}`}>
+                                            {e.charAt(0).toUpperCase() + e.slice(1)}
+                                          </DropdownMenuRadioItem>
+                                        ))}
+                                      </DropdownMenuRadioGroup>
+                                    </DropdownMenuSubContent>
+                                  </DropdownMenuSub>
+                                ) : (
+                                  <DropdownMenuRadioGroup value={compositeValue} onValueChange={(v) => {
+                                    if (!v) return
+                                    const { model, effort } = decodeValue(v)
+                                    onModelChange?.(model)
+                                    if (effort) onReasoningEffortChange?.(effort)
+                                  }}>
+                                    <DropdownMenuRadioItem key={m.id} value={m.id}>
+                                      {m.name}
+                                    </DropdownMenuRadioItem>
+                                  </DropdownMenuRadioGroup>
                                 )
-                              }
-                              return m.supportsReasoning ? (
-                                <DropdownMenuSub key={m.id}>
-                                  <DropdownMenuSubTrigger>
-                                    {m.name}
-                                  </DropdownMenuSubTrigger>
-                                  <DropdownMenuSubContent>
-                                    <DropdownMenuRadioGroup value={compositeValue} onValueChange={(v) => {
-                                      if (!v) return
-                                      const { model, effort } = decodeValue(v)
-                                      onModelChange?.(model)
-                                      if (effort) onReasoningEffortChange?.(effort)
-                                    }}>
-                                      {(m.reasoningEffortOptions ?? []).map((e) => (
-                                        <DropdownMenuRadioItem key={e} value={`${m.id}|${e}`}>
-                                          {e.charAt(0).toUpperCase() + e.slice(1)}
-                                        </DropdownMenuRadioItem>
-                                      ))}
-                                    </DropdownMenuRadioGroup>
-                                  </DropdownMenuSubContent>
-                                </DropdownMenuSub>
-                              ) : (
-                                <DropdownMenuRadioGroup value={compositeValue} onValueChange={(v) => {
+                              })}
+                            </>
+                          )}
+                          {googleModels.length > 0 && (
+                            <>
+                              <DropdownMenuSeparator />
+                              {googleModels.map((m) => (
+                                <DropdownMenuRadioGroup key={m.id} value={compositeValue} onValueChange={(v) => {
                                   if (!v) return
                                   const { model, effort } = decodeValue(v)
                                   onModelChange?.(model)
                                   if (effort) onReasoningEffortChange?.(effort)
                                 }}>
-                                  <DropdownMenuRadioItem key={m.id} value={m.id}>
+                                  <DropdownMenuRadioItem value={m.id}>
                                     {m.name}
                                   </DropdownMenuRadioItem>
                                 </DropdownMenuRadioGroup>
-                              )
-                            })}
-                          </>
-                        )}
-                        {googleModels.length > 0 && (
-                          <>
-                            <DropdownMenuSeparator />
-                            {googleModels.map((m) => (
-                              <DropdownMenuRadioGroup key={m.id} value={compositeValue} onValueChange={(v) => {
-                                if (!v) return
-                                const { model, effort } = decodeValue(v)
-                                onModelChange?.(model)
-                                if (effort) onReasoningEffortChange?.(effort)
-                              }}>
-                                <DropdownMenuRadioItem value={m.id}>
-                                  {m.name}
-                                </DropdownMenuRadioItem>
-                              </DropdownMenuRadioGroup>
-                            ))}
-                          </>
-                        )}
-                      </>
-                    )
-                  })()}
-                  {userPlan === "anonymous" && !hasOpenAiKey && (
-                    <div className="px-1.5 py-1.5 text-[10px] text-muted-foreground/60 border-t border-border/40 mt-1 leading-tight">
-                      Current model shares rate limits with all users. Sign in for dedicated capacity
-                    </div>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          )
-        })()}
-        <div className="absolute right-1.5 bottom-1.5 flex items-center gap-0.5">
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={disabled}
-                  className="flex items-center justify-center size-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                >
-                  <PaperclipIcon className="size-3.5" />
-                </button>
-              }
-            />
-            <TooltipContent side="top">Attach image, PDF, or DOCX</TooltipContent>
-          </Tooltip>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept={FILE_ACCEPT}
-            multiple
-            className="hidden"
-            onChange={handleFileChange}
-          />
-          {isSupported && (
+                              ))}
+                            </>
+                          )}
+                        </>
+                      )
+                    })()}
+                    {userPlan === "anonymous" && !hasOpenAiKey && (
+                      <div className="px-1.5 py-1.5 text-[10px] text-muted-foreground/60 border-t border-border/40 mt-1 leading-tight">
+                        Current model shares rate limits with all users. Sign in for dedicated capacity
+                      </div>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )
+            })()}
+          </div>
+          <div className="pointer-events-auto flex items-center gap-0.5">
             <Tooltip>
               <TooltipTrigger
                 render={
                   <button
                     type="button"
-                    onClick={toggleRecording}
-                    disabled={disabled && !isRecording}
-                    className={cn(
-                      "flex items-center justify-center size-7 rounded-md transition-colors",
-                      isRecording
-                        ? "text-red-500 hover:text-red-600"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted",
-                      speechError === "not-allowed" && "text-destructive",
-                    )}
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={disabled}
+                    className="flex items-center justify-center size-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
                   >
-                    {isRecording ? (
-                      <SquareIcon className="size-3.5 fill-current" />
-                    ) : (
-                      <MicrophoneIcon className="size-3.5" />
-                    )}
+                    <PaperclipIcon className="size-3.5" />
                   </button>
                 }
               />
-              <TooltipContent side="top">
-                {speechError === "not-allowed"
-                  ? "Microphone access denied"
-                  : isRecording
-                    ? "Stop recording"
-                    : "Voice dictation"}
-              </TooltipContent>
+              <TooltipContent side="top">Attach image, PDF, or DOCX</TooltipContent>
             </Tooltip>
-          )}
-          {onAbort ? (
-            <button
-              type="button"
-              onClick={onAbort}
-              className="flex items-center justify-center h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground transition-colors"
-              title="Stop"
-            >
-              <SquareIcon className="size-3.5 fill-current" />
-            </button>
-          ) : (
-            <Button
-              type="submit"
-              size="sm"
-              disabled={!input.trim() && attachments.filter((a) => a.status === "done").length === 0 || disabled}
-              className="h-7 w-7 p-0 shrink-0"
-              aria-label="Send message"
-            >
-              {disabled ? (
-                <SpinnerGapIcon className="size-3 animate-spin" />
-              ) : (
-                <ArrowUpIcon className="size-3.5" />
-              )}
-            </Button>
-          )}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={FILE_ACCEPT}
+              multiple
+              className="hidden"
+              onChange={handleFileChange}
+            />
+            {isSupported && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <button
+                      type="button"
+                      onClick={toggleRecording}
+                      disabled={disabled && !isRecording}
+                      className={cn(
+                        "flex items-center justify-center size-7 rounded-md transition-colors",
+                        isRecording
+                          ? "text-red-500 hover:text-red-600"
+                          : "text-muted-foreground hover:text-foreground hover:bg-muted",
+                        speechError === "not-allowed" && "text-destructive",
+                      )}
+                    >
+                      {isRecording ? (
+                        <SquareIcon className="size-3.5 fill-current" />
+                      ) : (
+                        <MicrophoneIcon className="size-3.5" />
+                      )}
+                    </button>
+                  }
+                />
+                <TooltipContent side="top">
+                  {speechError === "not-allowed"
+                    ? "Microphone access denied"
+                    : isRecording
+                      ? "Stop recording"
+                      : "Voice dictation"}
+                </TooltipContent>
+              </Tooltip>
+            )}
+            {onAbort ? (
+              <button
+                type="button"
+                onClick={onAbort}
+                className="flex items-center justify-center h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground transition-colors"
+                title="Stop"
+              >
+                <SquareIcon className="size-3.5 fill-current" />
+              </button>
+            ) : (
+              <Button
+                type="submit"
+                size="sm"
+                disabled={!input.trim() && attachments.filter((a) => a.status === "done").length === 0 || disabled}
+                className="h-7 w-7 p-0 shrink-0"
+                aria-label="Send message"
+              >
+                {disabled ? (
+                  <SpinnerGapIcon className="size-3 animate-spin" />
+                ) : (
+                  <ArrowUpIcon className="size-3.5" />
+                )}
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </form>

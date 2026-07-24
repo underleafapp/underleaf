@@ -51,18 +51,18 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
     <>
       <DropdownMenu>
         <DropdownMenuTrigger>{children}</DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          <div className="flex items-center gap-3 px-1.5 py-2">
-            <Avatar size="default">
+        <DropdownMenuContent align="end" className="w-64 p-1.5">
+          <div className="flex items-center gap-3 px-2.5 py-2.5 pr-4">
+            <Avatar size="default" className="shrink-0">
               {user.avatar_url ? (
                 <AvatarImage src={user.avatar_url} alt={user.name ?? user.email} />
               ) : (
                 <AvatarFallback>{user.email.charAt(0).toUpperCase()}</AvatarFallback>
               )}
             </Avatar>
-            <div className="flex flex-col gap-0">
-              <span className="font-medium text-sm">{user.name ?? "User"}</span>
-              <span className="text-xs text-muted-foreground">{user.email}</span>
+            <div className="flex flex-col gap-0.5 min-w-0 flex-1 pr-2">
+              <span className="font-medium text-sm truncate">{user.name ?? "User"}</span>
+              <span className="text-xs text-muted-foreground truncate">{user.email}</span>
               <span className="text-[11px] text-muted-foreground capitalize">
                 {isPremium ? (
                   <span className="text-amber-500 font-medium">Premium</span>

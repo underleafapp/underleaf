@@ -19,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { MagnifyingGlassIcon, SlidersIcon, SunIcon, MoonIcon, MonitorIcon, CaretDownIcon, ListIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, SignInIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, CheckSquareIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, SlidersIcon, SunIcon, MoonIcon, MonitorIcon, ListIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, SignInIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, CheckSquareIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -45,7 +45,6 @@ import { useAuth } from "@/lib/auth"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { AccountSettings } from "@/components/account-settings"
 import { useTheme } from "@/lib/theme-provider"
-import { ModeToggle } from "@/components/mode-toggle"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -2024,7 +2023,7 @@ function NewAssignment() {
 
       <Sheet open={versionHistoryOpen} onOpenChange={(open) => { setVersionHistoryOpen(open); if (open) { loadVersions(); setRestoredVersionId(null) } }}>
         <SheetContent side="right" className="w-80 p-0 flex flex-col">
-          <SheetHeader className="p-4 pb-3 border-b">
+          <SheetHeader className="p-4 pb-3 border-none">
             <SheetTitle>Version History</SheetTitle>
             <SheetDescription>
               {versions.length} saved version{versions.length !== 1 ? "s" : ""}
@@ -2044,16 +2043,18 @@ function NewAssignment() {
                     toast.success(`Restored version from ${new Date(v.timestamp).toLocaleString()}`)
                   }}
                   className={cn(
-                    "w-full text-left p-3 rounded-xl border hover:bg-muted/50 transition-all active:scale-[0.98]",
-                    restoredVersionId === v.id && "border-primary ring-1 ring-primary bg-primary/5"
+                    "w-full text-left p-3.5 rounded-2xl border-none bg-neutral-100/80 hover:bg-neutral-200/70 dark:bg-neutral-800/60 dark:hover:bg-neutral-800 transition-all cursor-pointer select-none active:scale-[0.98]",
+                    restoredVersionId === v.id && "bg-zinc-200 dark:bg-neutral-700/90"
                   )}
                 >
-                  <p className="text-sm font-medium truncate">{v.title}</p>
-                  <div className="flex items-center gap-2 mt-1.5">
-                    <ClockIcon className="size-3.5 text-muted-foreground shrink-0" />
-                    <span className="text-xs text-muted-foreground">{new Date(v.timestamp).toLocaleString()}</span>
+                  <p className="text-sm font-medium truncate">{v.title || "Untitled Document"}</p>
+                  <div className="flex items-center justify-between gap-2 mt-1.5 text-muted-foreground">
+                    <div className="flex items-center gap-1.5 min-w-0 truncate">
+                      <ClockIcon className="size-3.5 shrink-0" />
+                      <span className="text-xs truncate">{new Date(v.timestamp).toLocaleString()}</span>
+                    </div>
+                    <span className="text-xs shrink-0 text-muted-foreground/80 font-normal">{v.blockCount} block{v.blockCount !== 1 ? "s" : ""}</span>
                   </div>
-                  <p className="text-xs text-muted-foreground mt-1">{v.blockCount} block{v.blockCount !== 1 ? "s" : ""}</p>
                 </button>
               ))
             )}
@@ -2468,235 +2469,259 @@ function NewAssignment() {
                 )}
               </TabsTrigger>
             </TabsList>
-            {centerTab === "agent" && (
+            <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2 z-20">
               <Button
                 variant="secondary"
-                size="icon"
-                className="absolute right-3 top-1/2 -translate-y-1/2 size-8 rounded-full bg-background dark:bg-neutral-800 shadow-md border border-border/60"
+                size="sm"
                 onClick={() => {
-                  skipAutoSelectRef.current = true
-                  setAgentSessionId(null)
-                  loadChatSessions()
+                  Analytics.previewOpened()
+                  setPreviewOpen(true)
+                  setHasUnviewedCompile(false)
                 }}
+                className="hidden md:inline-flex xl:hidden relative rounded-full h-8 px-3 text-xs font-medium gap-1.5 bg-background dark:bg-neutral-800 border border-border/60 shadow-md transition-all duration-200 cursor-pointer select-none text-foreground"
+                data-cuelume-press
               >
-                <PlusIcon weight="regular" className="size-4" />
+                <FileTextIcon className="size-3.5 text-foreground/80" />
+                <span>Preview</span>
+                {hasUnviewedCompile && (
+                  <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-yellow-400 ring-2 ring-background animate-pulse" />
+                )}
               </Button>
-            )}
+              {centerTab === "agent" && (
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  className="size-8 rounded-full bg-background dark:bg-neutral-800 shadow-md border border-border/60"
+                  onClick={() => {
+                    skipAutoSelectRef.current = true
+                    setAgentSessionId(null)
+                    loadChatSessions()
+                  }}
+                >
+                  <PlusIcon weight="regular" className="size-4" />
+                </Button>
+              )}
+            </div>
           </div>
         )}
 
         <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background md:rounded-2xl md:mb-3 md:pt-8">
 
         {/* Mobile toolbar */}
-        <div className="flex md:hidden items-center gap-2 px-3 py-2 border-b shrink-0">
-          <div className="flex items-center gap-1">
+        <div className="flex md:hidden items-center justify-between px-3 py-2 border-none shrink-0 relative min-h-[44px]">
+          <div className="flex items-center gap-1 z-20">
             <MobileAuthButton showUpgrade={showUpgrade} />
-          </div>
-          <Sheet open={mobileBlocksOpen} onOpenChange={(open) => { setMobileBlocksOpen(open); if (open) setHasUnviewedBlocks(false) }}>
-            <SheetTrigger render={<Button variant="secondary" size="icon-sm" className="relative rounded-full" data-cuelume-press />}>
-              <ListIcon className="size-4" />
-              {hasUnviewedBlocks && (
-                <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background animate-pulse" />
-              )}
-            </SheetTrigger>
-            <SheetContent side="left" className="p-0 flex flex-col pl-[env(safe-area-inset-left)]" showCloseButton={false}>
-              <div className="flex flex-col flex-1 min-h-0">
-                <div className="px-3 pt-3 pb-0.5">
-                  {leftSidebarTab === "blocks" ? (
-                    <div className="relative">
-                      <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
-                      <Input
-                        value={blockSearch}
-                        onChange={(e) => setBlockSearch(e.target.value)}
-                        placeholder="Search blocks..."
-                        className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
-                      />
-                      {blockSearch && (
-                        <button
-                          onClick={() => setBlockSearch("")}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
-                        >
-                          <XIcon className="size-3" />
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="relative">
-                      <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
-                      <Input
-                        value={chatSearch}
-                        onChange={(e) => setChatSearch(e.target.value)}
-                        placeholder="Search chats..."
-                        className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
-                      />
-                      {chatSearch && (
-                        <button
-                          onClick={() => setChatSearch("")}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
-                        >
-                          <XIcon className="size-3" />
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                <div className="px-3 pb-1">
-                  <Tabs value={leftSidebarTab} onValueChange={(v) => setLeftSidebarTab(v as "blocks" | "history")}>
-                    <TabsList variant="line" className="w-full grid grid-cols-2 h-7">
-                      <TabsTrigger value="blocks" className="text-xs px-2">Blocks</TabsTrigger>
-                      <TabsTrigger value="history" className="text-xs px-2">Chats</TabsTrigger>
-                    </TabsList>
-                  </Tabs>
-                </div>
-
-                {leftSidebarTab === "blocks" ? (
-                  <>
-                    <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
-                      {blocks.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4 py-8">
-                          <BookIcon className="size-10 opacity-40" />
-                          <p className="text-sm">No blocks yet</p>
-                          <p className="text-xs max-w-48">Add a cover page, section, or any block to get started</p>
-                          <div className="grid grid-cols-3 gap-2 mt-1">
-                            {(["cover", "section", "code", "image", "toc", "table"] as const).map((type) => {
-                              const Icon = icons[type]
-                              return (
-                                <Button key={type} variant="secondary" size="xs" className="rounded-full" onClick={() => addBlock(type)}>
-                                  <Icon className="size-3.5" />
-                                  {type === "cover" ? "Cover" : type === "toc" ? "TOC" : type.charAt(0).toUpperCase() + type.slice(1)}
-                                </Button>
-                              )
-                            })}
-                          </div>
-                        </div>
-                      ) : (
-                        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
-                          <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
-                            {renderBlockList(blockSearch ? blocks.filter((b) => matchesSearch(b, blockSearch)) : blocks)}
-                          </SortableContext>
-                          <DragOverlay>
-                            {activeId ? (
-                              <DragOverlayContent blockId={activeId} blocks={blocks} />
-                            ) : null}
-                          </DragOverlay>
-                        </DndContext>
-                      )}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
-                      {isLoadingChatSessions ? (
-                        <p className="text-xs text-muted-foreground text-center py-8">Loading history...</p>
-                      ) : chatSessions.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-2 px-4 py-8">
-                          <ChatTextIcon className="size-8 opacity-40" />
-                          <p className="text-sm font-medium">No chat history</p>
-                          <p className="text-xs max-w-48">Start a new AI chat conversation to get help with your document</p>
-                        </div>
-                      ) : (
-                        (chatSearch ? chatSessions.filter(s => (s.title || "").toLowerCase().includes(chatSearch.toLowerCase())) : chatSessions).map((s) => {
-                          const isSelected = agentSessionId === s.id
-                          return (
-                            <div
-                              key={s.id}
-                              onClick={() => {
-                                setAgentSessionId(s.id)
-                                setCenterTab("agent")
-                                setMobileBlocksOpen(false)
-                              }}
-                              className={cn(
-                                "group flex items-center justify-between px-3 py-2 rounded-lg transition-colors cursor-pointer text-left select-none gap-2",
-                                isSelected
-                                  ? "bg-neutral-200/80 dark:bg-neutral-800 text-foreground font-medium"
-                                  : "text-muted-foreground hover:text-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
-                              )}
-                            >
-                              <span className="text-sm truncate flex-1 min-w-0">{s.title || "Untitled Chat"}</span>
-                              <div className="relative shrink-0">
-                                {s.updatedAt && (
-                                  <span className={cn("text-[11px] text-muted-foreground/70 whitespace-nowrap transition-opacity", openDropdownId === s.id ? "opacity-0" : "group-hover:opacity-0")}>
-                                    {formatConciseDistance(s.updatedAt)}
-                                  </span>
-                                )}
-                                <DropdownMenu onOpenChange={(open) => { setOpenDropdownId(open ? s.id : null) }}>
-                                  <DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className={cn("absolute top-1/2 -translate-y-1/2 right-0 flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all", openDropdownId === s.id ? "opacity-100" : "opacity-0 group-hover:opacity-100")}>
-                                    <DotsThreeIcon weight="regular" className="size-3.5" />
-                                  </DropdownMenuTrigger>
-                                  <DropdownMenuContent align="end" className="w-36">
-                                    <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleRenameSession(s) }}>
-                                      <PencilIcon className="size-3.5 mr-2" />
-                                      Rename
-                                    </DropdownMenuItem>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleDeleteSession(s) }} className="text-destructive focus:text-destructive">
-                                      <TrashIcon className="size-3.5 mr-2" />
-                                      Delete
-                                    </DropdownMenuItem>
-                                  </DropdownMenuContent>
-                                </DropdownMenu>
-                              </div>
-                            </div>
-                          )
-                        })
-                      )}
-                    </div>
-                  </>
+            <Sheet open={mobileBlocksOpen} onOpenChange={(open) => { setMobileBlocksOpen(open); if (open) setHasUnviewedBlocks(false) }}>
+              <SheetTrigger render={<Button variant="secondary" size="icon-sm" className="relative rounded-full" data-cuelume-press />}>
+                <ListIcon className="size-4" />
+                {hasUnviewedBlocks && (
+                  <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background animate-pulse" />
                 )}
-
-                <div className="px-3 pt-3 pb-4 shrink-0">
-                  {leftSidebarTab === "blocks" ? (
-                    <BlockPickerPopover onAddBlock={addBlock} />
-                  ) : (
-                    <Button
-                      variant="default"
-                       className="w-full rounded-full text-xs font-medium gap-1.5 shrink-0 active:scale-[0.98] h-9"
-                      onClick={() => {
-                        skipAutoSelectRef.current = true
-                        setAgentSessionId(null)
-                        setCenterTab("agent")
-                        loadChatSessions()
-                        setMobileBlocksOpen(false)
-                      }}
-                    >
-                      <PlusIcon weight="regular" className="size-4" />
-                      New Chat
-                    </Button>
-                  )}
-                </div>
-              </div>
-
-              <Dialog open={renamingSession !== null} onOpenChange={(open) => { if (!open) { setRenamingSession(null); setRenameInput("") } }}>
-                <DialogContent className="sm:max-w-sm">
-                  <DialogHeader>
-                    <DialogTitle>Rename Chat</DialogTitle>
-                  </DialogHeader>
-                  <div className="space-y-4 pt-2">
-                    <Input
-                      value={renameInput}
-                      onChange={(e) => setRenameInput(e.target.value)}
-                      placeholder="Chat name"
-                      autoFocus
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") handleConfirmRename()
-                        if (e.key === "Escape") { setRenamingSession(null); setRenameInput("") }
-                      }}
-                    />
-                    <div className="flex justify-end gap-2">
-                      <Button variant="outline" size="sm" onClick={() => { setRenamingSession(null); setRenameInput("") }}>
-                        Cancel
-                      </Button>
-                      <Button size="sm" onClick={handleConfirmRename}>
-                        Save
-                      </Button>
-                    </div>
+              </SheetTrigger>
+              <SheetContent side="left" className="p-0 flex flex-col pl-[env(safe-area-inset-left)]" showCloseButton={false}>
+                <div className="flex flex-col flex-1 min-h-0">
+                  <div className="px-3 pt-3 pb-0.5">
+                    {leftSidebarTab === "blocks" ? (
+                      <div className="relative">
+                        <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+                        <Input
+                          value={blockSearch}
+                          onChange={(e) => setBlockSearch(e.target.value)}
+                          placeholder="Search blocks..."
+                          className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                        />
+                        {blockSearch && (
+                          <button
+                            onClick={() => setBlockSearch("")}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+                          >
+                            <XIcon className="size-3" />
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="relative">
+                        <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+                        <Input
+                          value={chatSearch}
+                          onChange={(e) => setChatSearch(e.target.value)}
+                          placeholder="Search chats..."
+                          className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                        />
+                        {chatSearch && (
+                          <button
+                            onClick={() => setChatSearch("")}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+                          >
+                            <XIcon className="size-3" />
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
-                </DialogContent>
-              </Dialog>
-            </SheetContent>
-          </Sheet>
-          <span className="flex-1 truncate text-sm font-medium text-center">{title || "Untitled"}</span>
+
+                  <div className="px-3 pb-1">
+                    <Tabs value={leftSidebarTab} onValueChange={(v) => setLeftSidebarTab(v as "blocks" | "history")}>
+                      <TabsList variant="line" className="w-full grid grid-cols-2 h-7">
+                        <TabsTrigger value="blocks" className="text-xs px-2">Blocks</TabsTrigger>
+                        <TabsTrigger value="history" className="text-xs px-2">Chats</TabsTrigger>
+                      </TabsList>
+                    </Tabs>
+                  </div>
+
+                  {leftSidebarTab === "blocks" ? (
+                    <>
+                      <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
+                        {blocks.length === 0 ? (
+                          <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4 py-8">
+                            <BookIcon className="size-10 opacity-40" />
+                            <p className="text-sm">No blocks yet</p>
+                            <p className="text-xs max-w-48">Add a cover page, section, or any block to get started</p>
+                            <div className="grid grid-cols-3 gap-2 mt-1">
+                              {(["cover", "section", "code", "image", "toc", "table"] as const).map((type) => {
+                                const Icon = icons[type]
+                                return (
+                                  <Button key={type} variant="secondary" size="xs" className="rounded-full" onClick={() => addBlock(type)}>
+                                    <Icon className="size-3.5" />
+                                    {type === "cover" ? "Cover" : type === "toc" ? "TOC" : type.charAt(0).toUpperCase() + type.slice(1)}
+                                  </Button>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        ) : (
+                          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
+                            <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
+                              {renderBlockList(blockSearch ? blocks.filter((b) => matchesSearch(b, blockSearch)) : blocks)}
+                            </SortableContext>
+                            <DragOverlay>
+                              {activeId ? (
+                                <DragOverlayContent blockId={activeId} blocks={blocks} />
+                              ) : null}
+                            </DragOverlay>
+                          </DndContext>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+                        {isLoadingChatSessions ? (
+                          <p className="text-xs text-muted-foreground text-center py-8">Loading history...</p>
+                        ) : chatSessions.length === 0 ? (
+                          <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-2 px-4 py-8">
+                            <ChatTextIcon className="size-8 opacity-40" />
+                            <p className="text-sm font-medium">No chat history</p>
+                            <p className="text-xs max-w-48">Start a new AI chat conversation to get help with your document</p>
+                          </div>
+                        ) : (
+                          (chatSearch ? chatSessions.filter(s => (s.title || "").toLowerCase().includes(chatSearch.toLowerCase())) : chatSessions).map((s) => {
+                            const isSelected = agentSessionId === s.id
+                            return (
+                              <div
+                                key={s.id}
+                                onClick={() => {
+                                  setAgentSessionId(s.id)
+                                  setCenterTab("agent")
+                                  setMobileBlocksOpen(false)
+                                }}
+                                className={cn(
+                                  "group flex items-center justify-between px-3 py-2 rounded-lg transition-colors cursor-pointer text-left select-none gap-2",
+                                  isSelected
+                                    ? "bg-neutral-200/80 dark:bg-neutral-800 text-foreground font-medium"
+                                    : "text-muted-foreground hover:text-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
+                                )}
+                              >
+                                <span className="text-sm truncate flex-1 min-w-0">{s.title || "Untitled Chat"}</span>
+                                <div className="relative shrink-0">
+                                  {s.updatedAt && (
+                                    <span className={cn("text-[11px] text-muted-foreground/70 whitespace-nowrap transition-opacity", openDropdownId === s.id ? "opacity-0" : "group-hover:opacity-0")}>
+                                      {formatConciseDistance(s.updatedAt)}
+                                    </span>
+                                  )}
+                                  <DropdownMenu onOpenChange={(open) => { setOpenDropdownId(open ? s.id : null) }}>
+                                    <DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className={cn("absolute top-1/2 -translate-y-1/2 right-0 flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all", openDropdownId === s.id ? "opacity-100" : "opacity-0 group-hover:opacity-100")}>
+                                      <DotsThreeIcon weight="regular" className="size-3.5" />
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" className="w-36">
+                                      <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleRenameSession(s) }}>
+                                        <PencilIcon className="size-3.5 mr-2" />
+                                        Rename
+                                      </DropdownMenuItem>
+                                      <DropdownMenuSeparator />
+                                      <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleDeleteSession(s) }} className="text-destructive focus:text-destructive">
+                                        <TrashIcon className="size-3.5 mr-2" />
+                                        Delete
+                                      </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
+                                </div>
+                              </div>
+                            )
+                          })
+                        )}
+                      </div>
+                    </>
+                  )}
+
+                  <div className="px-3 pt-3 pb-4 shrink-0">
+                    {leftSidebarTab === "blocks" ? (
+                      <BlockPickerPopover onAddBlock={addBlock} />
+                    ) : (
+                      <Button
+                        variant="default"
+                         className="w-full rounded-full text-xs font-medium gap-1.5 shrink-0 active:scale-[0.98] h-9"
+                        onClick={() => {
+                          skipAutoSelectRef.current = true
+                          setAgentSessionId(null)
+                          setCenterTab("agent")
+                          loadChatSessions()
+                          setMobileBlocksOpen(false)
+                        }}
+                      >
+                        <PlusIcon weight="regular" className="size-4" />
+                        New Chat
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                <Dialog open={renamingSession !== null} onOpenChange={(open) => { if (!open) { setRenamingSession(null); setRenameInput("") } }}>
+                  <DialogContent className="sm:max-w-sm">
+                    <DialogHeader>
+                      <DialogTitle>Rename Chat</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-4 pt-2">
+                      <Input
+                        value={renameInput}
+                        onChange={(e) => setRenameInput(e.target.value)}
+                        placeholder="Chat name"
+                        autoFocus
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") handleConfirmRename()
+                          if (e.key === "Escape") { setRenamingSession(null); setRenameInput("") }
+                        }}
+                      />
+                      <div className="flex justify-end gap-2">
+                        <Button variant="outline" size="sm" onClick={() => { setRenamingSession(null); setRenameInput("") }}>
+                          Cancel
+                        </Button>
+                        <Button size="sm" onClick={handleConfirmRename}>
+                          Save
+                        </Button>
+                      </div>
+                    </div>
+                  </DialogContent>
+                </Dialog>
+              </SheetContent>
+            </Sheet>
+          </div>
+
+          <div className="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 z-10 max-w-[40%] text-center pointer-events-none">
+            <span className="block truncate text-sm font-medium text-foreground">{title || "Untitled"}</span>
+          </div>
+
+          <div className="flex items-center gap-1.5 z-20 ml-auto">
           <Button variant="secondary" size="icon-sm" className="rounded-full" onClick={() => setSettingsOpen(true)} data-cuelume-press>
             <SlidersIcon className="size-4" />
           </Button>
@@ -2735,80 +2760,106 @@ function NewAssignment() {
               )}
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={openTemplatePicker}>
-                <SquaresFourIcon className="size-4" />
+                <SquaresFourIcon className="size-4" weight="regular" />
                 Templates
               </DropdownMenuItem>
               <DropdownMenuItem onClick={handleSaveAsTemplate}>
-                <BookIcon className="size-4" />
+                <BookIcon className="size-4" weight="regular" />
                 Save as Template
               </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <SunIcon className="size-4 dark:hidden" weight="regular" />
+                  <MoonIcon className="size-4 hidden dark:block" weight="regular" />
+                  <span>Theme</span>
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="w-40">
+                  <DropdownMenuItem onClick={() => setTheme("light")}>
+                    <SunIcon className="size-4" weight="regular" />
+                    <span>Light</span>
+                    {theme === "light" && <CheckIcon className="size-4 ml-auto" weight="regular" />}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setTheme("dark")}>
+                    <MoonIcon className="size-4" weight="regular" />
+                    <span>Dark</span>
+                    {theme === "dark" && <CheckIcon className="size-4 ml-auto" weight="regular" />}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setTheme("system")}>
+                    <MonitorIcon className="size-4" weight="regular" />
+                    <span>System</span>
+                    {theme === "system" && <CheckIcon className="size-4 ml-auto" weight="regular" />}
+                  </DropdownMenuItem>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button variant="secondary" size="sm" onClick={() => { Analytics.previewOpened(); setPreviewOpen(true); setHasUnviewedCompile(false) }} className="relative rounded-full text-xs px-2 h-8 gap-1.5 shrink-0" data-cuelume-press>
-            <FileTextIcon className="size-3.5" />
-            <span>Preview</span>
-            {hasUnviewedCompile && (
-              <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
-            )}
-          </Button>
         </div>
+      </div>
 
         {/* Mobile quick actions */}
-        <div className="md:hidden flex items-center gap-1 px-3 py-1.5 border-b overflow-x-auto">
-          {pdfOptions.showAgentTab && (
-          <Tabs value={centerTab} onValueChange={(v) => { 
-            setCenterTab(v as "editor" | "agent"); 
-            if (v === "agent") setHasUnviewedAgentMessage(false);
-            if (v === "editor") setHasUnviewedEditorSelection(false);
-          }} className="flex-row items-center gap-0">
-            <TabsList className="h-9 rounded-full p-0 bg-neutral-200/50 dark:bg-neutral-800/60 border-none shadow-none inline-flex items-center overflow-hidden relative">
-              <TabsTrigger
-                value="editor"
-                className="!h-full py-0 rounded-full px-4 text-xs font-medium text-muted-foreground hover:text-foreground !border-none !border-transparent dark:!border-transparent dark:data-active:!border-transparent dark:data-[state=active]:!border-transparent data-active:!border-transparent shadow-none !shadow-none relative cursor-pointer select-none !bg-transparent data-[active]:!bg-transparent data-[state=active]:!bg-transparent data-[selected]:!bg-transparent dark:data-[active]:!bg-transparent dark:data-[state=active]:!bg-transparent dark:data-[selected]:!bg-transparent data-[selected]:text-foreground dark:data-[selected]:text-white z-10 transition-colors duration-300 ease-in-out"
-              >
-                {centerTab === "editor" && (
-                  <motion.div
-                    layoutId="centerTabActivePill-mobile"
-                    className="absolute inset-0 rounded-full bg-zinc-300 dark:bg-neutral-700 -z-10 transition-colors duration-300 ease-in-out"
-                    transition={{ type: "spring", stiffness: 420, damping: 26 }}
-                  />
-                )}
-                <span className="relative z-10 transition-colors duration-300 ease-in-out">Editor</span>
-                {hasUnviewedEditorSelection && centerTab !== "editor" && (
-                  <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-yellow-400 ring-1 ring-background z-20" />
-                )}
-              </TabsTrigger>
-              <TabsTrigger
-                value="agent"
-                className="!h-full py-0 rounded-full px-4 text-xs font-medium text-muted-foreground hover:text-foreground !border-none !border-transparent dark:!border-transparent dark:data-active:!border-transparent dark:data-[state=active]:!border-transparent data-active:!border-transparent shadow-none !shadow-none relative cursor-pointer select-none !bg-transparent data-[active]:!bg-transparent data-[state=active]:!bg-transparent data-[selected]:!bg-transparent dark:data-[active]:!bg-transparent dark:data-[state=active]:!bg-transparent dark:data-[selected]:!bg-transparent data-[selected]:text-cyan-950 dark:data-[selected]:text-cyan-100 z-10 transition-colors duration-300 ease-in-out"
-              >
-                {centerTab === "agent" && (
-                  <motion.div
-                    layoutId="centerTabActivePill-mobile"
-                    className="absolute inset-0 rounded-full bg-cyan-100 dark:bg-cyan-950 -z-10 transition-colors duration-300 ease-in-out"
-                    transition={{ type: "spring", stiffness: 420, damping: 26 }}
-                  />
-                )}
-                <span className="relative z-10 transition-colors duration-300 ease-in-out">AI Agent</span>
-                {hasUnviewedAgentMessage && agentStatus !== "thinking" && centerTab !== "agent" && (
-                  <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-yellow-400 ring-1 ring-background z-20" />
-                )}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-          )}
-          <div className="ml-auto flex items-center gap-1">
-            <ModeToggle />
-            <Button variant="ghost" size="icon-sm" onClick={handleOpenVersionHistory} data-cuelume-press>
+        <div className="md:hidden flex items-center justify-between gap-1 px-3 py-1.5 border-none relative min-h-[40px]">
+          <div className="shrink-0 flex items-center gap-1 z-20">
+            <Button variant="ghost" size="icon-sm" onClick={handleOpenVersionHistory} data-cuelume-press title="Version history">
               <ClockCounterClockwiseIcon className="size-4" />
             </Button>
-            <div className="w-px h-5 bg-border" />
+          </div>
+          {pdfOptions.showAgentTab && (
+            <div className="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 z-10">
+              <Tabs value={centerTab} onValueChange={(v) => { 
+                setCenterTab(v as "editor" | "agent"); 
+                if (v === "agent") setHasUnviewedAgentMessage(false);
+                if (v === "editor") setHasUnviewedEditorSelection(false);
+              }} className="flex-row items-center gap-0">
+                <TabsList className="h-9 rounded-full p-0 bg-neutral-200/50 dark:bg-neutral-800/60 border-none shadow-none inline-flex items-center overflow-hidden relative">
+                  <TabsTrigger
+                    value="editor"
+                    className="!h-full py-0 rounded-full px-4 text-xs font-medium text-muted-foreground hover:text-foreground !border-none !border-transparent dark:!border-transparent dark:data-active:!border-transparent dark:data-[state=active]:!border-transparent data-active:!border-transparent shadow-none !shadow-none relative cursor-pointer select-none !bg-transparent data-[active]:!bg-transparent data-[state=active]:!bg-transparent data-[selected]:!bg-transparent dark:data-[active]:!bg-transparent dark:data-[state=active]:!bg-transparent dark:data-[selected]:!bg-transparent data-[selected]:text-foreground dark:data-[selected]:text-white z-10 transition-colors duration-300 ease-in-out"
+                  >
+                    {centerTab === "editor" && (
+                      <motion.div
+                        layoutId="centerTabActivePill-mobile"
+                        className="absolute inset-0 rounded-full bg-zinc-300 dark:bg-neutral-700 -z-10 transition-colors duration-300 ease-in-out"
+                        transition={{ type: "spring", stiffness: 420, damping: 26 }}
+                      />
+                    )}
+                    <span className="relative z-10 transition-colors duration-300 ease-in-out">Editor</span>
+                    {hasUnviewedEditorSelection && centerTab !== "editor" && (
+                      <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-yellow-400 ring-1 ring-background z-20" />
+                    )}
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="agent"
+                    className="!h-full py-0 rounded-full px-4 text-xs font-medium text-muted-foreground hover:text-foreground !border-none !border-transparent dark:!border-transparent dark:data-active:!border-transparent dark:data-[state=active]:!border-transparent data-active:!border-transparent shadow-none !shadow-none relative cursor-pointer select-none !bg-transparent data-[active]:!bg-transparent data-[state=active]:!bg-transparent data-[selected]:!bg-transparent dark:data-[active]:!bg-transparent dark:data-[state=active]:!bg-transparent dark:data-[selected]:!bg-transparent data-[selected]:text-cyan-950 dark:data-[selected]:text-cyan-100 z-10 transition-colors duration-300 ease-in-out"
+                  >
+                    {centerTab === "agent" && (
+                      <motion.div
+                        layoutId="centerTabActivePill-mobile"
+                        className="absolute inset-0 rounded-full bg-cyan-100 dark:bg-cyan-950 -z-10 transition-colors duration-300 ease-in-out"
+                        transition={{ type: "spring", stiffness: 420, damping: 26 }}
+                      />
+                    )}
+                    <span className="relative z-10 transition-colors duration-300 ease-in-out">AI Agent</span>
+                    {hasUnviewedAgentMessage && agentStatus !== "thinking" && centerTab !== "agent" && (
+                      <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-yellow-400 ring-1 ring-background z-20" />
+                    )}
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
+          )}
+          <div className="ml-auto shrink-0 flex items-center gap-1.5 z-20">
+            <Button variant="secondary" size="sm" onClick={() => { Analytics.previewOpened(); setPreviewOpen(true); setHasUnviewedCompile(false) }} className="relative rounded-full text-xs px-2.5 h-8 gap-1.5 shrink-0" data-cuelume-press>
+              <FileTextIcon className="size-3.5" />
+              <span>Preview</span>
+              {hasUnviewedCompile && (
+                <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background animate-pulse" />
+              )}
+            </Button>
             <DropdownMenu>
               <DropdownMenuTrigger render={
-                <Button variant="secondary" size="sm" disabled={compile.isPending} data-cuelume-press className="rounded-full gap-1 px-2 h-8">
+                <Button variant="secondary" size="icon-sm" disabled={compile.isPending} data-cuelume-press className="rounded-full">
                   <DownloadSimpleIcon weight="regular" className="size-4" />
-                  <span className="text-xs">Download</span>
-                  <CaretDownIcon className="size-3 text-muted-foreground" />
                 </Button>
               } />
               <DropdownMenuContent align="end" className="w-52">
@@ -2842,28 +2893,7 @@ function NewAssignment() {
           </div>
         </div>
 
-          <div className="hidden md:flex xl:hidden items-center justify-end px-4 py-1.5 border-b border-border/50 shrink-0">
-            <div className="-mr-2">
-              <Button variant="ghost" size="sm" className="relative text-xs gap-1.5" onClick={() => { Analytics.previewOpened(); setPreviewOpen(true); setHasUnviewedCompile(false) }} data-cuelume-press>
-                <FileTextIcon className="size-3.5" />
-                <span>Preview</span>
-                {hasUnviewedCompile && (
-                  <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
-                )}
-              </Button>
-            </div>
-          </div>
-          {!pdfOptions.showAgentTab && (
-            <div className="hidden md:flex xl:hidden fixed right-4 top-11 z-50">
-              <Button variant="secondary" size="sm" className="rounded-full shadow-md text-xs gap-1.5" onClick={() => { Analytics.previewOpened(); setPreviewOpen(true) }}>
-                <FileTextIcon className="size-3.5" />
-                <span>Preview</span>
-                {hasUnviewedCompile && (
-                  <span className="absolute -top-0.5 -right-0.5 size-3 rounded-full bg-yellow-400 ring-2 ring-background" />
-                )}
-              </Button>
-            </div>
-          )}
+
           <TabsContent value="editor" keepMounted className="flex-1 flex flex-col min-h-0 outline-none overflow-y-auto p-4 md:p-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom)+48px)] transition-opacity duration-200 data-[state=inactive]:hidden data-[state=active]:animate-in data-[state=active]:fade-in-50">
             {selected ? (
               <div>
