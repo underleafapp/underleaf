@@ -1238,9 +1238,11 @@ function Home() {
                 </CardHeader>
                 <CardContent className="space-y-3 flex-1">
                   {[
-                    "Base block & document limit",
-                    "Basic image support",
-                    "Standard AI Agent capacity",
+                    "Up to 50 blocks per document",
+                    "Up to 10 images per document",
+                    "5 saved documents",
+                    "3 PDF downloads",
+                    "Limited basic AI Agent usage",
                     "No login required",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
@@ -1273,11 +1275,11 @@ function Home() {
                 <CardContent className="space-y-3 flex-1">
                   {[
                     "Everything in Anonymous",
-                    "3x more images per document",
-                    "2x higher document storage",
-                    "4x higher AI Agent rate limits",
-                    "Access to OpenAI server models",
+                    "Up to 30 images per document",
+                    "10 saved documents",
                     "Unlimited PDF downloads",
+                    "4x higher AI Agent usage",
+                    "Access to intelligent OpenAI models",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
                       <CheckIcon className="mt-0.5 size-3.5 text-primary/70 shrink-0" />
@@ -1304,7 +1306,7 @@ function Home() {
                     <div className="flex items-center gap-2">
                     <span className="font-pixel text-3xl tracking-tight text-foreground">99 INR</span>
                     <span className="text-xs text-muted-foreground font-medium">/month</span>
-                    <span className="text-[10px] font-medium text-emerald-500 dark:text-emerald-400">7-day free trial</span>
+                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-600 dark:text-orange-400 dark:bg-orange-500/15 border-none inline-flex items-center shrink-0">7-day free trial</span>
                     </div>
                   </CardDescription>
                 </CardHeader>
@@ -1312,8 +1314,8 @@ function Home() {
                   {[
                     "Everything in Free",
                     "Unlimited blocks & images",
-                    "5x higher daily AI Agent token limits",
-                    "3x higher per-minute rate limits",
+                    "5x higher daily AI Agent usage",
+                    "BYOK to access the most powerful AI models",
                     "DOCX export & Custom Templates",
                     "Priority support",
                   ].map((feature) => (
