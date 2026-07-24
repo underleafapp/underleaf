@@ -30,6 +30,8 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
+import { enrichImageBlock } from "@/lib/ocr"
+import { useAuth } from "@/lib/auth"
 import type { Block, BlockType, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, Alignment, HeadingLevel } from "@/types/block"
 import { getRunner } from "@/lib/code-runners"
 import { isTauri as checkIsTauri } from "@/lib/is-tauri"
@@ -667,6 +669,17 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
   const d = block.data as ImageBlockData
   const [fileError, setFileError] = useState<string | null>(null)
   const [isDragOver, setIsDragOver] = useState(false)
+  const auth = useAuth()
+  const isAuthenticated = Boolean(auth?.user && auth.user.plan !== "anonymous")
+
+  const processFile = useCallback((f: File) => {
+    onUpdate(block.id, { file: f, preview: URL.createObjectURL(f) })
+    enrichImageBlock(f, isAuthenticated).then((meta) => {
+      if (meta.description || meta.ocrText) {
+        onUpdate(block.id, meta)
+      }
+    }).catch(() => {})
+  }, [block.id, onUpdate, isAuthenticated])
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]
@@ -677,7 +690,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
       return
     }
     setFileError(null)
-    onUpdate(block.id, { file: f, preview: URL.createObjectURL(f) })
+    processFile(f)
     if (onNameChange && (!block.name || block.name === getDefaultBlockName("image"))) {
       const name = f.name.replace(/\.[^.]+$/, "")
       onNameChange(block.id, name)
@@ -708,7 +721,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
       return
     }
     setFileError(null)
-    onUpdate(block.id, { file: f, preview: URL.createObjectURL(f) })
+    processFile(f)
   }
 
   return (
