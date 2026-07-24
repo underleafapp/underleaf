@@ -7,7 +7,6 @@ import {
   CheckIcon,
   DotsSixVerticalIcon,
   SignInIcon,
-  UserIcon,
   TerminalIcon,
   LightningIcon,
   SparkleIcon,
@@ -31,7 +30,6 @@ import {
 import { motion } from "motion/react"
 
 import { useAuth } from "@/lib/auth"
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Marker, MarkerIcon, MarkerContent } from "@/components/ui/marker"
@@ -79,9 +77,20 @@ import { MultiStepLoader } from "@/components/ui/multi-step-loader"
 import { TextFlip } from "@/components/text-flip"
 
 export const Route = createFileRoute("/")({
-  beforeLoad: () => {
+  beforeLoad: async () => {
     if (isTauri()) {
       throw redirect({ to: "/new", search: { draft: undefined } })
+    }
+    try {
+      const res = await fetch("/api/auth/me", { credentials: "same-origin" })
+      const data = await res.json()
+      if (data?.user) {
+        throw redirect({ to: "/home" })
+      }
+    } catch (err) {
+      if (err && typeof err === "object" && "to" in err) {
+        throw err
+      }
     }
   },
   component: Home,
@@ -643,20 +652,13 @@ const MOCK_AGENT_MESSAGES: MockEntry[] = [
 
 function Home() {
   const { user } = useAuth()
-  const navigate = useNavigate()
-
-  useEffect(() => {
-    if (user) {
-      navigate({ to: "/home" })
-    }
-  }, [user, navigate])
-
   const [downloadOpen, setDownloadOpen] = useState(false)
   const [centerTab, setCenterTab] = useState<"editor" | "agent">("editor")
   const [mobileBlocksOpen, setMobileBlocksOpen] = useState(false)
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false)
   const [agentInView, setAgentInView] = useState(false)
   const [agentLoading, setAgentLoading] = useState(false)
+
   const agentRef = useCallback((node: HTMLDivElement | null) => {
     if (!node) return
     const observer = new IntersectionObserver(
@@ -703,29 +705,13 @@ function Home() {
             <ArrowUpRightIcon className="size-3.5" />
           </Link>
           <span className="text-foreground/20">|</span>
-          {user ? (
-            <Link
-              to="/new"
-              search={{ draft: undefined }}
-              className="inline-flex items-center text-sm text-foreground/50 hover:text-foreground transition-colors"
-            >
-              <Avatar size="sm">
-                {user.avatar_url ? (
-                  <AvatarImage src={user.avatar_url} alt={user.name ?? user.email} />
-                ) : (
-                  <AvatarFallback><UserIcon className="size-3" /></AvatarFallback>
-                )}
-              </Avatar>
-            </Link>
-          ) : (
-            <button
-              onClick={() => window.location.href = "/api/auth/google"}
-              className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
-            >
-              <SignInIcon className="size-3.5" />
-              Sign in
-            </button>
-          )}
+          <button
+            onClick={() => window.location.href = "/api/auth/google"}
+            className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
+          >
+            <SignInIcon className="size-3.5" />
+            Sign in
+          </button>
         </div>
       </nav>
 
