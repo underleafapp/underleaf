@@ -8,6 +8,7 @@ const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
     name: "Blank Document",
     description: "Start from scratch with an empty document.",
     category: "blank",
+    icon: "file-text",
     initialBlocks: [],
     pdfDefaults: {
       margin: "normal",
@@ -21,6 +22,7 @@ const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
     name: "Academic Report",
     description: "Formal report with cover page, table of contents, and section headings.",
     category: "academic",
+    icon: "book",
     initialBlocks: [
       { type: "cover", overrides: { title: "Report Title", author: "", subject: "", date: "", college: "", registrationNumber: "", variant: "academic" } },
       { type: "toc" },
@@ -44,6 +46,7 @@ const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
     name: "Technical Documentation",
     description: "Documentation-style layout with code blocks, callouts, and definitions.",
     category: "technical",
+    icon: "code",
     initialBlocks: [
       { type: "cover", overrides: { title: "Technical Document", variant: "minimal" } },
       { type: "toc" },
@@ -72,6 +75,7 @@ const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
     name: "Simple Essay",
     description: "Clean, minimal layout for essays and short-form writing.",
     category: "academic",
+    icon: "note-pencil",
     initialBlocks: [
       { type: "cover", overrides: { title: "Essay Title", variant: "minimal" } },
       { type: "section", name: "Body", overrides: { heading: "", content: "Write your essay here…", level: 1 } },
@@ -92,6 +96,7 @@ const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
     name: "Lab Report",
     description: "Structured lab report with problem statements, tables, and sections.",
     category: "academic",
+    icon: "flask",
     initialBlocks: [
       { type: "cover", overrides: { title: "Lab Report", variant: "academic" } },
       { type: "section", name: "Objective", overrides: { heading: "Objective", content: "State the objective of the experiment.", level: 1 } },

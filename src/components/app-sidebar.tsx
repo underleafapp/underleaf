@@ -1,5 +1,5 @@
 import { useNavigate, useLocation } from "@tanstack/react-router"
-import { MagnifyingGlassIcon, SunIcon, MoonIcon, MonitorIcon, SignInIcon, CaretDownIcon, QuestionIcon, FileTextIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, SunIcon, MoonIcon, MonitorIcon, SignInIcon, CaretDownIcon, QuestionIcon, FileTextIcon, HouseSimpleIcon, ShieldIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
@@ -23,9 +23,9 @@ interface AppSidebarProps {
 }
 
 const NAV_ITEMS = [
-  { to: "/home" as const, label: "Home" },
-  { to: "/help" as const, label: "Help Center" },
-  { to: "/privacy" as const, label: "Privacy" },
+  { to: "/home" as const, label: "Home", icon: HouseSimpleIcon },
+  { to: "/help" as const, label: "Help Center", icon: QuestionIcon },
+  { to: "/privacy" as const, label: "Privacy", icon: ShieldIcon },
 ]
 
 export function AppSidebar({ children }: AppSidebarProps) {
@@ -78,17 +78,18 @@ export function AppSidebar({ children }: AppSidebarProps) {
       </div>
 
       <div className="px-3 pb-1 shrink-0 space-y-0.5">
-        {NAV_ITEMS.map(({ to, label }) => (
+        {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
           <button
             key={to}
             onClick={() => { setSearchQuery(""); navigate({ to }) }}
             className={cn(
-              "flex w-full items-center px-3 py-2 rounded-xl transition-colors cursor-pointer text-left text-sm text-foreground/80",
+              "flex w-full items-center gap-2.5 px-3 py-2 rounded-xl transition-colors cursor-pointer text-left text-sm text-foreground/80",
               isActive(to)
                 ? "bg-neutral-200/60 dark:bg-neutral-800/70"
                 : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
             )}
           >
+            <Icon className="size-4 shrink-0" />
             <span>{label}</span>
           </button>
         ))}
@@ -182,10 +183,10 @@ export function AppSidebar({ children }: AppSidebarProps) {
           <Button
             variant="outline"
             size="sm"
-            className="gap-1.5 text-xs w-full"
+            className="gap-1.5 text-xs w-full h-10"
             onClick={() => (window.location.href = "/api/auth/google")}
           >
-            <SignInIcon className="size-3.5" />
+            <SignInIcon className="size-4" />
             Sign in
           </Button>
         )}

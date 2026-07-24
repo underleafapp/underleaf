@@ -829,7 +829,7 @@ function Home() {
                     { icon: ChartBarHorizontalIcon, label: "Chart" },
                     { icon: StackSimpleIcon, label: "Appendix" },
                   ].map((b) => (
-                    <div key={b.label} className="flex items-center gap-2 p-2 rounded-md hover:bg-muted/40 transition-colors shrink-0">
+                    <div key={b.label} className="flex items-center gap-2 p-2 rounded-md hover:bg-neutral-200/50 dark:hover:bg-neutral-700/50 transition-colors shrink-0">
                       <DotsSixVerticalIcon weight="regular" className="size-3 text-muted-foreground/20 shrink-0" />
                       <b.icon className="size-3.5 text-muted-foreground/40" />
                       <span className="text-[0.65rem] text-muted-foreground/60 whitespace-nowrap">{b.label}</span>
@@ -837,7 +837,7 @@ function Home() {
                   ))}
                 </div>
                 <div className="pt-1 border-t border-border/20 hidden sm:block">
-                  <div className="flex items-center justify-center gap-1 p-1.5 rounded-md hover:bg-muted/40 transition-colors cursor-default">
+                  <div className="flex items-center justify-center gap-1 p-1.5 rounded-md hover:bg-neutral-200/50 dark:hover:bg-neutral-700/50 transition-colors cursor-default">
                     <PlusIcon weight="regular" className="size-3 text-muted-foreground/40" />
                     <span className="text-[0.6rem] text-muted-foreground/40">New Block</span>
                   </div>
@@ -847,7 +847,7 @@ function Home() {
                 <div className="flex items-center px-4 border-b border-border/40 shrink-0 min-h-[36px]">
                   <div className="flex sm:hidden items-center gap-1">
                     <Sheet open={mobileBlocksOpen} onOpenChange={setMobileBlocksOpen}>
-                      <SheetTrigger render={<button className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors" />}>
+                      <SheetTrigger render={<button className="inline-flex items-center justify-center size-7 rounded-md hover:bg-neutral-200/70 dark:hover:bg-neutral-700/70 transition-colors" />}>
                         <ListIcon className="size-4 text-muted-foreground/60" />
                       </SheetTrigger>
                       <SheetContent side="left" className="p-0 flex flex-col" showCloseButton={false}>
@@ -866,7 +866,7 @@ function Home() {
                               { icon: ChartBarHorizontalIcon, label: "Chart" },
                               { icon: StackSimpleIcon, label: "Appendix" },
                             ].map((b) => (
-                              <div key={b.label} className="flex items-center gap-2 p-2 rounded-md hover:bg-muted/40 transition-colors">
+                              <div key={b.label} className="flex items-center gap-2 p-2 rounded-md hover:bg-neutral-200/50 dark:hover:bg-neutral-700/50 transition-colors">
                                 <DotsSixVerticalIcon weight="regular" className="size-3 text-muted-foreground/20 shrink-0" />
                                 <b.icon className="size-3.5 text-muted-foreground/40" />
                                 <span className="text-[0.65rem] text-muted-foreground/60">{b.label}</span>
@@ -883,7 +883,7 @@ function Home() {
                   </div>
                   <div className="flex sm:hidden items-center gap-1">
                     <Sheet open={mobilePreviewOpen} onOpenChange={setMobilePreviewOpen}>
-                      <SheetTrigger render={<button className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors" />}>
+                      <SheetTrigger render={<button className="inline-flex items-center justify-center size-7 rounded-md hover:bg-neutral-200/70 dark:hover:bg-neutral-700/70 transition-colors" />}>
                         <FileTextIcon className="size-4 text-muted-foreground/60" />
                       </SheetTrigger>
                       <SheetContent side="right" className="p-0 flex flex-col" showCloseButton={false}>
