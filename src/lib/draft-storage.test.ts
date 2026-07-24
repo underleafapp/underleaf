@@ -197,7 +197,6 @@ describe("draft-storage", () => {
         entries: [{ id: "1", type: "message" as const, role: "user" as const, content: "hello" }],
         sessionName: "Test Chat",
         status: "idle",
-        currentQuestion: null,
       }
       await cacheChatSession("session-1", data)
       const cached = await getCachedChatSession("session-1")
@@ -217,7 +216,6 @@ describe("draft-storage", () => {
         entries: [],
         sessionName: "Test",
         status: "idle",
-        currentQuestion: null,
       })
       await deleteCachedChatSession("session-2")
       const cached = await getCachedChatSession("session-2")
@@ -229,13 +227,11 @@ describe("draft-storage", () => {
         entries: [{ id: "1", type: "message" as const, role: "user" as const, content: "first" }],
         sessionName: "First",
         status: "idle",
-        currentQuestion: null,
       })
       await cacheChatSession("session-3", {
         entries: [{ id: "2", type: "message" as const, role: "assistant" as const, content: "second" }],
         sessionName: "Second",
         status: "idle",
-        currentQuestion: null,
       })
       const cached = await getCachedChatSession("session-3")
       expect(cached!.entries).toHaveLength(1)
@@ -248,13 +244,11 @@ describe("draft-storage", () => {
         entries: [{ id: "a1", type: "message" as const, role: "user" as const, content: "from A" }],
         sessionName: "Session A",
         status: "idle",
-        currentQuestion: null,
       })
       await cacheChatSession("multi-b", {
         entries: [{ id: "b1", type: "message" as const, role: "user" as const, content: "from B" }],
         sessionName: "Session B",
         status: "idle",
-        currentQuestion: null,
       })
       const a = await getCachedChatSession("multi-a")
       const b = await getCachedChatSession("multi-b")
@@ -425,7 +419,6 @@ describe("draft-storage", () => {
         entries: [],
         sessionName: "Old",
         status: "idle",
-        currentQuestion: null,
         updatedAt: oldTimestamp,
       })
       await new Promise<void>((resolve) => { tx.oncomplete = () => resolve() })
@@ -444,7 +437,6 @@ describe("draft-storage", () => {
         entries: [],
         sessionName: "Fresh",
         status: "idle",
-        currentQuestion: null,
         updatedAt: recentTimestamp,
       })
       await new Promise<void>((resolve) => { tx.oncomplete = () => resolve() })

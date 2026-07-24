@@ -33,6 +33,7 @@ function KeyField({
 }) {
   const [input, setInput] = useState("")
   const [show, setShow] = useState(false)
+  const inputId = `api-key-${label.toLowerCase().replace(/\s+/g, "-")}`
 
   useEffect(() => {
     setInput(storedKey || "")
@@ -45,7 +46,7 @@ function KeyField({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <Label>{label}</Label>
+        <Label htmlFor={inputId}>{label}</Label>
         {hasStored && (
           <span className="flex items-center gap-1 text-xs text-emerald-500">
             <CheckCircleIcon className="size-3" />
@@ -61,12 +62,14 @@ function KeyField({
             onChange={(e) => setInput(e.target.value)}
             placeholder={placeholder}
             className="pr-8"
+            id={inputId}
           />
           <button
             type="button"
             onClick={() => setShow(!show)}
             className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
             tabIndex={-1}
+            aria-label={show ? "Hide key" : "Show key"}
           >
             {show ? <EyeSlashIcon className="size-4" /> : <EyeIcon className="size-4" />}
           </button>

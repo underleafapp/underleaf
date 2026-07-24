@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect } from "react"
 import {
   Sheet,
   SheetContent,
+  SheetTitle,
 } from "@/components/ui/sheet"
 import { SpinnerGapIcon, SpinnerIcon, SparkleIcon, PlusIcon, CheckSquareIcon, NotePencilIcon, TrashIcon, ArrowsDownUpIcon, FileTextIcon, SlidersHorizontalIcon, LayoutIcon, CaretDownIcon, KeyIcon, ArrowsInIcon, PlayIcon, ArrowCounterClockwiseIcon, SigmaIcon, WarningIcon, ImageIcon, ChartBarHorizontalIcon, QuotesIcon, BookOpenIcon, ListChecksIcon, ListIcon, FolderOpenIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
@@ -49,12 +50,6 @@ import { RateLimitDialog } from "@/components/rate-limit-dialog"
 import { isTauri } from "@/lib/is-tauri"
 
 type ToolCallName = "setBlocks" | "addBlock" | "insertBlock" | "updateBlock" | "patchBlockContent" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument" | "revertChanges" | "readBlocks"
-
-interface QuestionData {
-  text: string
-  options?: string[]
-  allowCustom?: boolean
-}
 
 interface ChatEntry {
   id: string
@@ -305,7 +300,6 @@ export function AgentChat({
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
   const [isLoadingChat, setIsLoadingChat] = useState(false)
   const loadingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [currentQuestion, setCurrentQuestion] = useState<QuestionData | null>(null)
   const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false)
   const [signInDialogOpen, setSignInDialogOpen] = useState(false)
   const [signInFeature, setSignInFeature] = useState<string>("OpenAI models")
@@ -810,7 +804,6 @@ export function AgentChat({
               case "question": {
                 const q = data.question as string
                 setSessionId(data.sessionId as string)
-                setCurrentQuestion({ text: q })
                 setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
                 setStatus("waiting")
                 setEntries((prev) => {
@@ -838,13 +831,15 @@ export function AgentChat({
                   setSessionName(truncated)
                 }
                 loadHistory()
-                const finalBlocks = (data.blocks as Block[]) || blocks
-                const finalTitle = (data.title as string) || title
-                const finalPdfOptions = (data.pdfOptions as PdfOptions) || pdfOptions
+                const finalBlocks = (data.blocks as Block[]) || latestBlocksRef.current
+                const finalTitle = (data.title as string) || latestTitleRef.current
+                const finalPdfOptions = (data.pdfOptions as PdfOptions) || latestPdfOptionsRef.current
 
                 let mergedFinalBlocks = finalBlocks
                 if (data.blocks) {
                   applyAgentBlocks(finalBlocks)
+                  mergedFinalBlocks = latestBlocksRef.current
+                } else {
                   mergedFinalBlocks = latestBlocksRef.current
                 }
                 if (data.title) onTitleChange(finalTitle)
@@ -1060,7 +1055,6 @@ export function AgentChat({
                 entries: updated,
                 sessionName,
                 status: pendingCompileRef.current ? "compiling" : "idle",
-                currentQuestion: null,
               }).catch(() => {})
             }
             return updated
@@ -1073,16 +1067,33 @@ export function AgentChat({
       if (gen === generationRef.current && pendingCompileRef.current) {
         pendingCompileRef.current = false
         try {
-          const { submitCompile } = await import("@/lib/api")
-          await submitCompile(
-            latestTitleRef.current,
-            latestBlocksRef.current,
-            latestPdfOptionsRef.current,
-          )
-          // Compilation succeeded — show diff of agent's changes
+          let compileSuccess = false
+          let compileErr = ""
+          if (onComplete) {
+            const res = await onComplete(
+              latestBlocksRef.current,
+              latestTitleRef.current,
+              latestPdfOptionsRef.current,
+            )
+            compileSuccess = res.success
+            compileErr = res.error || "Compilation failed"
+          } else {
+            const { submitCompile } = await import("@/lib/api")
+            await submitCompile(
+              latestTitleRef.current,
+              latestBlocksRef.current,
+              latestPdfOptionsRef.current,
+            )
+            compileSuccess = true
+          }
+          // Show diff of agent's changes
           setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
           setStatus("idle")
-           sendMessage(`SYSTEM: COMPILATION RESULT: SUCCESS\nThe document compiled successfully with no errors.`, true, true)
+          if (compileSuccess) {
+            sendMessage(`SYSTEM: COMPILATION RESULT: SUCCESS\nThe document compiled successfully with no errors.`, true, true)
+          } else {
+            sendMessage(`SYSTEM: COMPILATION RESULT: ERROR\n${compileErr}`, true, true)
+          }
         } catch (err: unknown) {
           const errorMessage = err instanceof Error ? err.message : "Unknown compilation error"
           let fullError = errorMessage
@@ -1095,7 +1106,7 @@ export function AgentChat({
           // Show diff even on compilation error
           setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
           setStatus("idle")
-           sendMessage(`SYSTEM: COMPILATION RESULT: ERROR\n${fullError}`, true, true)
+          sendMessage(`SYSTEM: COMPILATION RESULT: ERROR\n${fullError}`, true, true)
         }
       } else if (gen === generationRef.current && !text.startsWith("SYSTEM") && onComplete) {
         // Auto-compile after agent turn if changes were made
@@ -1541,14 +1552,11 @@ export function AgentChat({
       </div>
 
       <div className="flex flex-col shrink-0">
-        {status === "waiting" && currentQuestion && (
-          <p className="px-4 pt-3 pb-1 text-sm text-foreground">{currentQuestion.text}</p>
-        )}
         <ChatInput
           onSend={sendMessage}
           onAbort={status !== "idle" ? handleAbort : undefined}
           disabled={status !== "idle" && status !== "waiting"}
-          placeholder={status === "waiting" ? "Type your answer..." : "Paste document or ask for edits..."}
+          placeholder="Paste document or ask for edits..."
           modelName={modelName}
           modelPreference={modelPreference}
           onModelChange={(model) => {
@@ -1598,6 +1606,7 @@ export function AgentChat({
       ) : (
         <Sheet open={isOpen} onOpenChange={setIsOpen}>
           <SheetContent side="bottom" className="h-[80vh] max-h-[600px] p-0 flex flex-col pb-[env(safe-area-inset-bottom)]" showCloseButton={false}>
+            <SheetTitle className="sr-only">AI Document Assistant</SheetTitle>
             {chatContent}
           </SheetContent>
         </Sheet>

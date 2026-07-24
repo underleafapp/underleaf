@@ -5,6 +5,7 @@ import { RouterProvider, createRouter } from "@tanstack/react-router"
 import { IconContext } from "@phosphor-icons/react"
 import { routeTree } from "./routeTree.gen"
 import { ThemeProvider } from "@/lib/theme-provider"
+import { ThemeShortcut } from "@/lib/theme-shortcut"
 import { installGlobalErrorHandlers } from "@/lib/report-error"
 import { reportWebVitals } from "@/lib/web-vitals"
 import "./index.css"
@@ -57,6 +58,7 @@ createRoot(document.getElementById("root")!).render(
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
           <RouterProvider router={router} />
+          <ThemeShortcut />
         </ThemeProvider>
       </QueryClientProvider>
     </IconContext.Provider>

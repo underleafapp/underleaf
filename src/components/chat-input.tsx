@@ -394,6 +394,7 @@ export function ChatInput({
             placeholder={isRecording ? "Listening..." : placeholder}
             disabled={disabled}
             rows={2}
+            aria-required="true"
             className={cn(
               "min-h-[56px] max-h-[300px] resize-none border-none shadow-none bg-transparent dark:bg-transparent focus-visible:ring-0",
               isNearLimit && "ring-1 ring-amber-500/50",
@@ -427,7 +428,7 @@ export function ChatInput({
 
               return (
                 <DropdownMenu>
-                  <DropdownMenuTrigger className="h-7 border-none bg-transparent px-2 text-xs font-normal text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shadow-none gap-1 cursor-pointer outline-none flex items-center rounded-md">
+                  <DropdownMenuTrigger className="h-7 border-none bg-transparent px-2 text-xs font-normal text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shadow-none gap-1 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/50 flex items-center rounded-md">
                     <span>{label}</span>
                     <CaretDownIcon className="size-3 text-muted-foreground shrink-0" />
                   </DropdownMenuTrigger>

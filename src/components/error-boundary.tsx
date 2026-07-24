@@ -12,6 +12,16 @@ interface ErrorBoundaryState {
   error: Error | null
 }
 
+interface ErrorBoundaryProps {
+  children: ReactNode
+  onReset?: () => void
+}
+
+interface ErrorBoundaryState {
+  hasError: boolean
+  error: Error | null
+}
+
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   constructor(props: ErrorBoundaryProps) {
     super(props)
@@ -24,6 +34,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     reportError(error, errorInfo.componentStack ?? undefined)
+  }
+
+  handleRetry = () => {
+    this.setState({ hasError: false, error: null })
   }
 
   render() {
@@ -55,17 +69,26 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               </details>
             )}
 
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                this.setState({ hasError: false, error: null })
-                window.location.reload()
-              }}
-            >
-              <ArrowsClockwiseIcon data-icon="inline-start" />
-              Reload page
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  this.handleRetry()
+                  this.props.onReset?.()
+                }}
+              >
+                <ArrowsClockwiseIcon data-icon="inline-start" />
+                Try again
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => window.location.reload()}
+              >
+                Reload page
+              </Button>
+            </div>
           </div>
         </div>
       )

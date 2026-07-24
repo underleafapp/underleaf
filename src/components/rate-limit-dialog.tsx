@@ -131,7 +131,7 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, ha
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false}>
+      <DialogContent className="sm:max-w-md" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{messages.title}</DialogTitle>
           <DialogDescription>
@@ -151,12 +151,13 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, ha
           </div>
         )}
 
-        <DialogFooter>
+        <DialogFooter className="flex flex-col sm:flex-row gap-2 sm:flex-wrap sm:justify-end">
           {secondaryCtaLabel && SecondaryCtaIcon && (
             <Button
               variant="outline"
               size="sm"
               onClick={handleConfigureKeys}
+              className="w-full sm:w-auto"
             >
               <SecondaryCtaIcon data-icon="inline-start" />
               {secondaryCtaLabel}
@@ -165,15 +166,17 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, ha
           {messages.showCtas && CtaIcon && (
             <Button
               variant="outline"
+              size="sm"
               onClick={handleCta}
               disabled={subscribing}
+              className="w-full sm:w-auto"
             >
               <CtaIcon data-icon="inline-start" />
               {subscribing ? "Opening…" : messages.ctaLabel}
             </Button>
           )}
           <DialogClose render={
-            <Button variant={countdownActive ? "outline" : "default"} disabled={countdownActive}>
+            <Button variant={countdownActive ? "outline" : "default"} size="sm" disabled={countdownActive} className="w-full sm:w-auto">
               <ArrowsClockwiseIcon data-icon="inline-start" />
               {messages.retryLabel}
               {countdownActive && ` (${countdown}s)`}

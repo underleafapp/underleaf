@@ -64,50 +64,56 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     imageData = arrayBufferToBase64(bytes)
   }
 
-  const apiKey = env.GEMINI_API_KEY || env.GEMINI_API_KEYS?.split(",")[0]
-  if (!apiKey) {
+  const apiKeys = typeof env.GEMINI_API_KEYS === "string"
+    ? env.GEMINI_API_KEYS.split(",").map((k) => k.trim()).filter(Boolean)
+    : env.GEMINI_API_KEY
+      ? [env.GEMINI_API_KEY]
+      : []
+
+  if (apiKeys.length === 0) {
     return json({ error: "Server configuration error" }, 500, cors)
   }
 
-  try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: "Extract all text if present, otherwise briefly describe the image. Be concise." },
-                { inline_data: { mime_type: mimeType, data: imageData } },
-              ],
-            },
-          ],
-        }),
-      },
-    )
+  let lastError = ""
+  for (const apiKey of apiKeys) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${apiKey}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  { text: "Extract all text if present, otherwise briefly describe the image. Be concise." },
+                  { inline_data: { mime_type: mimeType, data: imageData } },
+                ],
+              },
+            ],
+          }),
+        },
+      )
 
-    if (!res.ok) {
-      const text = await res.text()
-      return json({ error: "OCR service error", detail: text }, 502, cors)
+      if (!res.ok) {
+        lastError = await res.text()
+        continue
+      }
+
+      const data = await res.json() as {
+        candidates?: Array<{
+          content?: {
+            parts?: Array<{ text?: string }>
+          }
+        }>
+      }
+
+      const extracted = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? ""
+      return json({ text: extracted }, 200, cors)
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err)
     }
-
-    const data = await res.json() as {
-      candidates?: Array<{
-        content?: {
-          parts?: Array<{ text?: string }>
-        }
-      }>
-    }
-
-    const extracted = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? ""
-    if (!extracted) {
-      return json({ text: "" }, 200, cors)
-    }
-
-    return json({ text: extracted }, 200, cors)
-  } catch (err) {
-    return json({ error: "OCR failed", detail: err instanceof Error ? err.message : String(err) }, 500, cors)
   }
+
+  return json({ error: "OCR service error", detail: lastError }, 502, cors)
 }
