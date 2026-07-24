@@ -231,32 +231,104 @@ export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
 
-function extractCleanTitle(userMessage?: string, fallbackTitle?: string): string {
-  if (fallbackTitle && fallbackTitle !== "Untitled Document" && fallbackTitle.trim()) {
-    return fallbackTitle.trim()
-  }
+export function extractCleanTitle(userMessage?: string): string {
   if (!userMessage?.trim()) {
-    return "Untitled Document"
+    return "Untitled Chat"
   }
 
   let text = userMessage.trim()
   text = text.replace(/--- From:[^-\n]+---/gi, "").trim()
   text = text.replace(/\x60{3}[\s\S]*?\x60{3}/g, "").trim()
-  text = text.replace(/^(do all of these|please|create a|write a|make a|generate a|build a|help with)\s+/i, "").trim()
+  text = text.replace(/^(do all of these|please|create a|write a|make a|generate a|build a|help with|can you|i want to|add a|add)\s+/i, "").trim()
 
   const lines = text.split("\n").map(l => l.trim()).filter(Boolean)
   const firstLine = lines[0] || ""
 
   if (firstLine && firstLine.length <= 60 && !firstLine.includes("{") && !firstLine.includes("}") && !firstLine.includes("[")) {
-    return firstLine.replace(/^(document|assignment|report|lab report):\s*/i, "").trim()
+    const cleaned = firstLine.replace(/^(document|assignment|report|lab report):\s*/i, "").trim()
+    if (cleaned) {
+      return cleaned.charAt(0).toUpperCase() + cleaned.slice(1)
+    }
   }
 
   if (firstLine) {
     const words = firstLine.split(/\s+/).slice(0, 5).join(" ")
-    return words.length < firstLine.length ? words + "…" : words
+    const summary = words.length < firstLine.length ? words + "…" : words
+    return summary.charAt(0).toUpperCase() + summary.slice(1)
   }
 
-  return "Untitled Document"
+  return "Untitled Chat"
+}
+
+export function generateAccomplishmentSummary(session: { messages?: any[]; title?: string }): string {
+  const actions: string[] = []
+  const seenActions = new Set<string>()
+
+  function addAction(action: string) {
+    if (!seenActions.has(action)) {
+      seenActions.add(action)
+      actions.push(action)
+    }
+  }
+
+  for (const msg of session.messages || []) {
+    if (!msg) continue
+    const parts = Array.isArray(msg.content) ? msg.content : [msg]
+    for (const part of parts) {
+      if (!part) continue
+      const isTool = part.type === "tool-call" || part.type === "tool_call" || Boolean(part.toolName)
+      if (isTool) {
+        const toolName = part.toolName || part.name
+        const args = (part.args || part.parameters || {}) as Record<string, any>
+
+        if (toolName === "addBlock" || toolName === "insertBlock") {
+          const blockType = args.type || args.block?.type
+          if (blockType === "barchart") addAction("Added bar chart")
+          else if (blockType === "cover") addAction("Created cover page")
+          else if (blockType === "toc") addAction("Formatted TOC")
+          else if (blockType === "table") addAction("Inserted table")
+          else if (blockType === "math") addAction("Added math equation")
+          else if (blockType === "code") addAction("Added code block")
+          else if (blockType === "callout") addAction("Added callout")
+          else if (blockType === "blockquote") addAction("Added quote")
+          else if (blockType === "definition") addAction("Added definition")
+          else if (blockType === "appendix") addAction("Added appendix")
+          else if (blockType === "section") addAction("Added section")
+          else if (blockType) addAction(`Added ${blockType}`)
+        } else if (toolName === "updateBlock" || toolName === "patchBlockContent") {
+          const blockType = args.type || args.block?.type
+          if (blockType === "toc") addAction("Fixed TOC formatting")
+          else if (blockType === "barchart") addAction("Updated bar chart")
+          else if (blockType === "table") addAction("Formatted table")
+          else if (blockType === "section") addAction("Updated section content")
+          else addAction("Updated document content")
+        } else if (toolName === "reorderBlocks") {
+          addAction("Reordered sections")
+        } else if (toolName === "removeBlock") {
+          addAction("Removed block")
+        } else if (toolName === "setTitle") {
+          addAction("Set document title")
+        } else if (toolName === "setPdfOption") {
+          addAction("Configured page layout")
+        } else if (toolName === "selectTemplate") {
+          addAction("Applied template")
+        }
+      }
+    }
+  }
+
+  if (actions.length > 0) {
+    if (actions.length === 1) return actions[0]
+    if (actions.length === 2) return `${actions[0]} & ${actions[1].toLowerCase()}`
+    return `${actions[0]}, ${actions[1].toLowerCase()} & ${actions.length - 2} more`
+  }
+
+  const lastUserMsg = [...(session.messages || [])].reverse().find(m => m.role === "user" && typeof m.content === "string" && !m.content.startsWith("SYSTEM"))
+  if (lastUserMsg && typeof lastUserMsg.content === "string") {
+    return extractCleanTitle(lastUserMsg.content)
+  }
+
+  return session.title || "Untitled Chat"
 }
 
 type TaskComplexity = "simple" | "complex"
@@ -473,12 +545,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       // SYSTEM status messages carry the pre-agent blocks snapshot — don't overwrite.
       if (!body.message.startsWith("SYSTEM")) {
         if (body.blocks !== undefined) session.blocks = body.blocks
-        if (body.title !== undefined) session.title = body.title
+        if (!session.title || session.title === "Untitled Document") {
+          session.title = extractCleanTitle(body.message)
+        }
         if (body.pdfOptions !== undefined) session.pdfOptions = body.pdfOptions
         if (body.blockDefaults !== undefined) session.blockDefaults = body.blockDefaults
       }
     } else {
-      const title = extractCleanTitle(body.message, body.title)
+      const title = extractCleanTitle(body.message)
       session = {
         id: crypto.randomUUID(),
         draftId: body.draftId,
@@ -1922,11 +1996,14 @@ function createTools(
         }
 
         const message = rawArgs?.message ?? "Document completed!"
+        const sessionTitle = generateAccomplishmentSummary(session)
+        session.title = sessionTitle
         logger.info("[COMPLETE]", {
           validation: rawArgs?.validation,
           blockCount: (session.blocks ?? []).length,
           blockOrder: summarizeBlocks(session.blocks ?? []),
           title: session.title,
+          sessionTitle,
         })
         session.status = "complete"
         await send({
@@ -1935,6 +2012,7 @@ function createTools(
           sessionId: session.id,
           blocks: session.blocks,
           title: session.title,
+          sessionTitle,
           pdfOptions: session.pdfOptions,
           args: rawArgs,
         })
@@ -2297,6 +2375,7 @@ async function runAgentLoop(
         }
       }
 
+      session.title = generateAccomplishmentSummary(session)
       session.updatedAt = Date.now()
       await saveSession(env.AGENT_SESSIONS, sessionKey, session, logger)
       await pruneSessions(env.AGENT_SESSIONS, userId, userPlan)

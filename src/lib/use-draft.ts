@@ -76,7 +76,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
           setBlocks(draft.blocks)
           setSelectedId(draft.selectedId ?? draft.blocks[0]?.id ?? null)
           setPdfOptions(draft.pdfOptions)
-          setAgentSessionId(draft.agentSessionId ?? null)
+          setAgentSessionId(null)
         } else {
           const newId = genDraftId()
           lastLoadedIdRef.current = newId
