@@ -26,6 +26,34 @@ function isReasoningModel(modelName?: string, reasoningEffort?: string): boolean
   return name.startsWith("o1") || name.startsWith("o3") || name.includes("reasoning")
 }
 
+function formatBlockSummary(blocks: any[]): any[] {
+  return (blocks ?? []).map((b: any) => {
+    if (!b || typeof b !== "object") return b
+    const type = b.type
+    const data = b.data || {}
+    let label: string | undefined
+    if (type === "section") label = data.heading
+    else if (type === "code") label = data.language ? `${data.language} block` : undefined
+    else if (type === "problem") label = data.number ? `Question ${data.number}` : (data.question ? String(data.question).slice(0, 35) : undefined)
+    else if (type === "cover") label = data.title
+    else if (type === "table") label = data.caption || "Table"
+    else if (type === "barchart") label = data.title || "Chart"
+    else if (type === "callout") label = data.variant ? `${data.variant} callout` : undefined
+    else if (type === "definition") label = data.term
+    else if (type === "appendix") label = data.title
+    else if (type === "toc") label = data.title || "Table of Contents"
+    else if (b.name) label = b.name
+
+    const cleanLabel = label ? (label.length > 40 ? label.slice(0, 40) + "…" : label) : undefined
+    return {
+      id: b.id,
+      type: b.type,
+      ...(cleanLabel ? { title: cleanLabel } : {}),
+      ...(b.disabled ? { disabled: true } : {}),
+    }
+  })
+}
+
 function makeProviderOptions(useOpenAI: boolean, reasoningEffort?: string) {
   if (useOpenAI) {
     return reasoningEffort
@@ -1471,7 +1499,7 @@ function executeTool(
       const block = session.blocks.find((b) => (b as Record<string, unknown>).id === id)
       if (!block) {
         const availableIds = session.blocks.map((b) => "'" + (b as Record<string, unknown>).id + "'").join(", ")
-        throw new Error("Block with id '" + id + "' not found. Available IDs: " + availableIds + ".")
+        throw new Error("Block with id '" + id + "' not found. Available IDs: " + availableIds + ". Do NOT guess block IDs. Call readBlocks() to inspect all document blocks in a single call.")
       }
       const bAny = block as any
       const { data, ...rest } = bAny
@@ -2188,10 +2216,7 @@ async function runAgentLoop(
         if (taskComplexity === "complex") {
           try {
             const planningModel = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel, useOpenAI, true, explicitModelName)
-            const planBlockSummary = (session.blocks ?? []).map((b: any) => {
-              if (!b || typeof b !== "object") return b
-              return { id: b.id, type: b.type, name: b.name, disabled: b.disabled }
-            })
+            const planBlockSummary = formatBlockSummary(session.blocks ?? [])
         const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM")))?.content
             const planUserRequest = typeof lastUserMsg === "string" ? lastUserMsg.trim() : ""
             const planResult = await generateText({
@@ -2218,11 +2243,8 @@ async function runAgentLoop(
           loopStep++;
           logger.info("Agent loop step " + loopStep)
 
-          // Show compact block summaries (id + type + name only) instead of full data
-          const blockSummary = (session.blocks ?? []).map((b: any) => {
-            if (!b || typeof b !== "object") return b
-            return { id: b.id, type: b.type, name: b.name, disabled: b.disabled }
-          })
+          // Show compact block summaries (id + type + title) instead of full data
+          const blockSummary = formatBlockSummary(session.blocks ?? [])
 
           const blockTypeCounts: Record<string, number> = {}
           for (const b of session.blocks ?? []) {
@@ -2255,7 +2277,8 @@ async function runAgentLoop(
 "- [ ] Verify requirements and call complete()\n\n" +
 "Important Context:\n" +
 "- The user can see the blocks and the generated PDF.\n" +
-"- Use the block summaries above to know which IDs exist. Use 'readBlock(id)' to inspect a block's full content before editing it. Use 'readBlocks(type: \"...\")' to find all blocks of a given type.\n" +
+"- Use the block summaries above to know which IDs exist and what content/title they hold. Use 'readBlocks()' with no filter to inspect all blocks at once, or 'readBlock(id)' to inspect a single block.\n" +
+"- BATCH READING: Do NOT call 'readBlock' repeatedly in a loop for multiple blocks. Always call 'readBlocks()' to inspect multiple blocks in a single tool call.\n" +
 "- If you need to know what content is in a block, call 'readBlock' or 'readBlocks' first before editing.\n" +
 "- CRITICAL: Before calling setBlocks on an existing document, ALWAYS call readBlock/readBlocks first to get the full data of any existing blocks (especially code blocks) that you need to preserve. Otherwise you will lose content.\n" +
 "- setBlocks CONTENT GUARD: If the document already has code, image, or math blocks, do NOT use setBlocks at all — use addBlock/insertBlock/updateBlock/removeBlock instead. setBlocks will cause you to hallucinate their content.\n" +
