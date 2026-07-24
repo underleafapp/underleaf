@@ -43,6 +43,9 @@ jobs:
           jq ".version = \"0.1.${{ github.run_number }}\"" src-tauri/tauri.conf.json > tmp && mv tmp src-tauri/tauri.conf.json
 
       - name: Build frontend
+        env:
+          VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
+          VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
         run: bun run build
 
       - name: Build macOS app

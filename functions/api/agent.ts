@@ -343,10 +343,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (hasUserOpenAIKey) {
       useOpenAI = true
     } else if (!hasUserGeminiKey && userPlan !== "anonymous") {
-      didReserve = await reserveBudget(env, userPlan)
+      didReserve = await reserveBudget(env, userPlan, userId)
       useOpenAI = didReserve
       if (useOpenAI) {
-        const status = await getBudgetStatus(env)
+        const status = await getBudgetStatus(env, userId, userPlan)
         budgetRemaining = status.totalRemaining
       }
     }
@@ -356,10 +356,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (hasUserOpenAIKey) {
       useOpenAI = true
     } else if (userPlan !== "anonymous") {
-      didReserve = await reserveBudget(env, userPlan)
+      didReserve = await reserveBudget(env, userPlan, userId)
       useOpenAI = didReserve
       if (useOpenAI) {
-        const status = await getBudgetStatus(env)
+        const status = await getBudgetStatus(env, userId, userPlan)
         budgetRemaining = status.totalRemaining
       }
     }
@@ -542,7 +542,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       runAgentLoop(env, session, userId, send, writer, userKeys, userPlan, logger, useOpenAI, budgetRemaining, taskComplexity, didReserve, forceCheapModel, explicitModelName, reasoningEffort).catch(async (err: Error) => {
         // Release token reservation on failure
         if (didReserve) {
-          await settleBudget(env, userPlan, 50_000, 0).catch(() => {})
+          await settleBudget(env, userPlan, userId, 50_000, 0).catch(() => {})
         }
         logger.error("runAgentLoop outer error", { error: err.stack || err.message || String(err) })
         try {
@@ -2249,12 +2249,12 @@ async function runAgentLoop(
 
       // Settle budget: replace the estimated reservation with actual token usage
       if (useOpenAI && didReserve) {
-        await settleBudget(env, userPlan, 50_000, totalTokensUsed)
-        const status = await getBudgetStatus(env)
+        await settleBudget(env, userPlan, userId, 50_000, totalTokensUsed)
+        const status = await getBudgetStatus(env, userId, userPlan)
         send({
           type: "model_info",
           model: modelName,
-          budget_remaining: status.totalRemaining,
+          budget_remaining: status.userRemaining,
         }).catch(() => {})
       }
 
