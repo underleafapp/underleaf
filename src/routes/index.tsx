@@ -136,11 +136,7 @@ const comparisonData = {
       column1: "Autonomous block & layout assistant",
       column2: "Basic text completion",
     },
-    {
-      name: "Offline Mode",
-      column1: "Works without internet",
-      column2: "Requires internet connection",
-    },
+
     {
       name: "Privacy",
       column1: "Local storage with auto versioning",

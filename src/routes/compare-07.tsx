@@ -45,11 +45,7 @@ const comparisonData = {
       column1: "Clean, beautiful PDFs with great typography",
       column2: "PDF only",
     },
-    {
-      name: "Working Offline",
-      column1: "Saves to your browser. Works without internet",
-      column2: "Requires internet to use",
-    },
+
     {
       name: "Collaboration",
       column1: "Coming soon — local-first with cloud sync on the way",
