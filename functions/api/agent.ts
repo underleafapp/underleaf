@@ -948,7 +948,20 @@ function cleanResponseMessages(messages: any[]): any[] {
         clean.content = msg.content
       }
     } else if (msg.role === "user") {
-      clean.content = typeof msg.content === "string" ? msg.content : msg.content
+      if (Array.isArray(msg.content)) {
+        const textParts: string[] = []
+        for (const part of msg.content) {
+          if (!part || typeof part !== "object") continue
+          if (part.type === "text" && typeof part.text === "string") {
+            textParts.push(part.text)
+          } else if (part.type === "image" || part.type === "file") {
+            textParts.push("[attachment]")
+          }
+        }
+        clean.content = textParts.join("\n") || "[empty message]"
+      } else {
+        clean.content = typeof msg.content === "string" ? msg.content : String(msg.content ?? "")
+      }
     }
     return clean
   })
@@ -969,8 +982,24 @@ function sanitizeMessagesForLLM(messages: any[]): any[] {
       return { ...msg, content }
     }
 
-    // Sanitize array content (tool calls & results)
+    // Sanitize array content (tool calls, results, and user content with images/files)
     if (Array.isArray(msg.content)) {
+      // User messages with image/file content parts — flatten to text-only to
+      // avoid SDK schema validation errors (binary data becomes undefined after JSON roundtrip)
+      if (msg.role === "user") {
+        const textParts: string[] = []
+        for (const part of msg.content) {
+          if (!part || typeof part !== "object") continue
+          if (part.type === "text" && typeof part.text === "string") {
+            textParts.push(part.text)
+          } else if (part.type === "image" || part.type === "file") {
+            textParts.push("[attachment]")
+          }
+        }
+        const combined = textParts.join("\n") || "[empty message]"
+        return { ...msg, content: combined }
+      }
+
       const sanitizedParts = msg.content.map((part: any) => {
         if (!part || typeof part !== "object") return part
 
