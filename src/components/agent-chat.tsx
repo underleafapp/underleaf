@@ -50,12 +50,6 @@ import { isTauri } from "@/lib/is-tauri"
 
 type ToolCallName = "setBlocks" | "addBlock" | "insertBlock" | "updateBlock" | "patchBlockContent" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument" | "revertChanges" | "readBlocks"
 
-interface QuestionData {
-  text: string
-  options?: string[]
-  allowCustom?: boolean
-}
-
 interface ChatEntry {
   id: string
   type: "message" | "tool_call" | "marker"
@@ -305,7 +299,6 @@ export function AgentChat({
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
   const [isLoadingChat, setIsLoadingChat] = useState(false)
   const loadingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [currentQuestion, setCurrentQuestion] = useState<QuestionData | null>(null)
   const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false)
   const [signInDialogOpen, setSignInDialogOpen] = useState(false)
   const [signInFeature, setSignInFeature] = useState<string>("OpenAI models")
@@ -810,7 +803,6 @@ export function AgentChat({
               case "question": {
                 const q = data.question as string
                 setSessionId(data.sessionId as string)
-                setCurrentQuestion({ text: q })
                 setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
                 setStatus("waiting")
                 setEntries((prev) => {
@@ -1060,7 +1052,6 @@ export function AgentChat({
                 entries: updated,
                 sessionName,
                 status: pendingCompileRef.current ? "compiling" : "idle",
-                currentQuestion: null,
               }).catch(() => {})
             }
             return updated
@@ -1541,14 +1532,11 @@ export function AgentChat({
       </div>
 
       <div className="flex flex-col shrink-0">
-        {status === "waiting" && currentQuestion && (
-          <p className="px-4 pt-3 pb-1 text-sm text-foreground">{currentQuestion.text}</p>
-        )}
         <ChatInput
           onSend={sendMessage}
           onAbort={status !== "idle" ? handleAbort : undefined}
           disabled={status !== "idle" && status !== "waiting"}
-          placeholder={status === "waiting" ? "Type your answer..." : "Paste document or ask for edits..."}
+          placeholder="Paste document or ask for edits..."
           modelName={modelName}
           modelPreference={modelPreference}
           onModelChange={(model) => {
