@@ -582,7 +582,7 @@ export function EditorMenubar({
             <>
               <MenubarSeparator />
               <MenubarItem onClick={onDeselectAll}>
-                <CheckIcon className="size-4" />
+                <CheckIcon weight="regular" className="size-4" />
                 Done
               </MenubarItem>
               {checkedCount > 0 && (

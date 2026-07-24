@@ -40,7 +40,7 @@ export function SourceView({ source, title }: SourceViewProps) {
   const lines = source.split("\n")
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 bg-muted/20 border rounded-lg m-4 overflow-hidden">
+    <div className="flex-1 flex flex-col min-h-0 bg-muted/20 border rounded-lg md:m-4 mx-2 my-3 overflow-hidden">
       <div className="flex items-center justify-between px-3 py-2 border-b bg-muted/40 shrink-0">
         <span className="text-xs font-semibold text-muted-foreground font-mono">
           {title || "Untitled"}.typ
@@ -64,7 +64,7 @@ export function SourceView({ source, title }: SourceViewProps) {
           </Button>
         </div>
       </div>
-      <div className="flex-1 overflow-auto p-4 font-mono text-xs text-foreground/85 select-text selection:bg-primary/20 bg-background leading-relaxed">
+      <div className="flex-1 overflow-auto p-2 md:p-4 font-mono text-xs text-foreground/85 select-text selection:bg-primary/20 bg-background leading-relaxed">
         <table className="border-collapse w-full">
           <tbody>
             {lines.map((line, idx) => (

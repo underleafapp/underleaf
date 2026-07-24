@@ -90,7 +90,7 @@ export function PdfPreview({
   const hasSource = showSourceTab && sourceCode
   const hasError = error && !isCompiling
 
-  const zoomControls = previewTab === "pdf" && !sheet && (
+  const zoomControls = previewTab === "pdf" && (
     <div className="flex items-center gap-1">
       <Button
         variant="ghost"
@@ -223,7 +223,7 @@ export function PdfPreview({
           </div>
         ) : pdfUrl ? (
           <div className="absolute inset-0">
-            <PdfFallbackViewer pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} enablePinchToResize={pinchToResize} />
+            <PdfFallbackViewer pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} enablePinchToResize={pinchToResize ?? true} />
           </div>
         ) : null}
         <AnimatePresence>

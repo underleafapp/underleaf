@@ -60,6 +60,7 @@ function KeyField({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder={placeholder}
+            className="pr-8"
           />
           <button
             type="button"
@@ -94,8 +95,6 @@ function KeyField({
 export function ApiKeySettings({ open, onOpenChange }: ApiKeySettingsProps) {
   const { geminiApiKey, openAiApiKey, isLoaded, setKey, clearKey } = useApiKeys()
 
-  if (!isLoaded) return null
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -111,22 +110,28 @@ export function ApiKeySettings({ open, onOpenChange }: ApiKeySettingsProps) {
           </DialogDescription>
         </DialogHeader>
 
-        <div className={cn("space-y-5", !open && "hidden")}>
-          <KeyField
-            label="OpenAI API Key (Premium)"
+        {!isLoaded ? (
+          <div className="flex items-center justify-center py-6 text-sm text-muted-foreground">
+            Loading...
+          </div>
+        ) : (
+          <div className={cn("space-y-5", !open && "hidden")}>
+            <KeyField
+            label="OpenAI API Key"
             placeholder="Enter your OpenAI API key (sk-...)"
             storedKey={openAiApiKey}
             onSave={(key) => setKey("openai", key)}
             onClear={() => clearKey("openai")}
           />
           <KeyField
-            label="Gemini API Key (Free tier)"
+            label="Gemini API Key"
             placeholder="Enter your Gemini API key"
-            storedKey={geminiApiKey}
-            onSave={(key) => setKey("gemini", key)}
-            onClear={() => clearKey("gemini")}
-          />
-        </div>
+              storedKey={geminiApiKey}
+              onSave={(key) => setKey("gemini", key)}
+              onClear={() => clearKey("gemini")}
+            />
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   )

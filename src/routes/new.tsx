@@ -2434,23 +2434,37 @@ function NewAssignment() {
       }} className="flex-1 flex flex-col min-w-0 min-h-0 relative">
         {pdfOptions.showAgentTab && (
           <div className="hidden md:flex items-center justify-center shrink-0 py-1 absolute top-3 left-0 right-0 z-10">
-            <TabsList className="h-11 rounded-full p-0 bg-neutral-200/90 dark:bg-neutral-800/90 border border-border/60 shadow-xs inline-flex items-center overflow-hidden">
+            <TabsList className="h-11 rounded-full p-0 bg-neutral-200/50 dark:bg-neutral-800/60 border-none shadow-none inline-flex items-center overflow-hidden relative">
               <TabsTrigger
                 value="editor"
-                className="h-full rounded-full px-6 text-sm font-normal transition-all duration-200 text-muted-foreground hover:text-foreground border-none relative cursor-pointer select-none data-[selected]:bg-background data-[selected]:text-foreground data-[selected]:shadow-sm data-[active]:bg-background data-[active]:text-foreground data-[active]:shadow-sm data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm dark:data-[selected]:bg-neutral-700 dark:data-[selected]:text-white dark:data-[selected]:shadow-md dark:data-[active]:bg-neutral-700 dark:data-[active]:text-white dark:data-[state=active]:bg-neutral-700 dark:data-[state=active]:text-white"
+                className="!h-full py-0 rounded-full px-6 text-sm font-normal text-muted-foreground hover:text-foreground !border-none !border-transparent dark:!border-transparent dark:data-active:!border-transparent dark:data-[state=active]:!border-transparent data-active:!border-transparent shadow-none !shadow-none relative cursor-pointer select-none !bg-transparent data-[active]:!bg-transparent data-[state=active]:!bg-transparent data-[selected]:!bg-transparent dark:data-[active]:!bg-transparent dark:data-[state=active]:!bg-transparent dark:data-[selected]:!bg-transparent data-[selected]:text-foreground dark:data-[selected]:text-white z-10 transition-colors duration-300 ease-in-out"
               >
-                Editor
+                {centerTab === "editor" && (
+                  <motion.div
+                    layoutId="centerTabActivePill-desktop"
+                    className="absolute inset-0 rounded-full bg-zinc-300 dark:bg-neutral-700 -z-10 transition-colors duration-300 ease-in-out"
+                    transition={{ type: "spring", stiffness: 420, damping: 26 }}
+                  />
+                )}
+                <span className="relative z-10 transition-colors duration-300 ease-in-out">Editor</span>
                 {hasUnviewedEditorSelection && centerTab !== "editor" && (
-                  <span className="absolute top-2.5 right-3 size-1.5 rounded-full bg-yellow-400 ring-1 ring-background" />
+                  <span className="absolute top-2.5 right-3 size-1.5 rounded-full bg-yellow-400 ring-1 ring-background z-20" />
                 )}
               </TabsTrigger>
               <TabsTrigger
                 value="agent"
-                className="h-full rounded-full px-6 text-sm font-normal transition-all duration-200 text-muted-foreground hover:text-foreground border-none relative cursor-pointer select-none data-[selected]:bg-background data-[selected]:text-foreground data-[selected]:shadow-sm data-[active]:bg-background data-[active]:text-foreground data-[active]:shadow-sm data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm dark:data-[selected]:bg-neutral-700 dark:data-[selected]:text-white dark:data-[selected]:shadow-md dark:data-[active]:bg-neutral-700 dark:data-[active]:text-white dark:data-[state=active]:bg-neutral-700 dark:data-[state=active]:text-white"
+                className="!h-full py-0 rounded-full px-6 text-sm font-normal text-muted-foreground hover:text-foreground !border-none !border-transparent dark:!border-transparent dark:data-active:!border-transparent dark:data-[state=active]:!border-transparent data-active:!border-transparent shadow-none !shadow-none relative cursor-pointer select-none !bg-transparent data-[active]:!bg-transparent data-[state=active]:!bg-transparent data-[selected]:!bg-transparent dark:data-[active]:!bg-transparent dark:data-[state=active]:!bg-transparent dark:data-[selected]:!bg-transparent data-[selected]:text-cyan-950 dark:data-[selected]:text-cyan-100 z-10 transition-colors duration-300 ease-in-out"
               >
-                AI Agent
+                {centerTab === "agent" && (
+                  <motion.div
+                    layoutId="centerTabActivePill-desktop"
+                    className="absolute inset-0 rounded-full bg-cyan-100 dark:bg-cyan-950 -z-10 transition-colors duration-300 ease-in-out"
+                    transition={{ type: "spring", stiffness: 420, damping: 26 }}
+                  />
+                )}
+                <span className="relative z-10 transition-colors duration-300 ease-in-out">AI Agent</span>
                 {hasUnviewedAgentMessage && agentStatus !== "thinking" && centerTab !== "agent" && (
-                  <span className="absolute top-2.5 right-3 size-1.5 rounded-full bg-yellow-400 ring-1 ring-background" />
+                  <span className="absolute top-2.5 right-3 size-1.5 rounded-full bg-yellow-400 ring-1 ring-background z-20" />
                 )}
               </TabsTrigger>
             </TabsList>
@@ -2747,23 +2761,37 @@ function NewAssignment() {
             if (v === "agent") setHasUnviewedAgentMessage(false);
             if (v === "editor") setHasUnviewedEditorSelection(false);
           }} className="flex-row items-center gap-0">
-            <TabsList className="h-8 rounded-full p-0.5 bg-neutral-200/90 dark:bg-neutral-800/90 border border-border/60">
+            <TabsList className="h-9 rounded-full p-0 bg-neutral-200/50 dark:bg-neutral-800/60 border-none shadow-none inline-flex items-center overflow-hidden relative">
               <TabsTrigger
                 value="editor"
-                className="h-full rounded-full px-3.5 text-xs font-normal transition-all duration-200 text-muted-foreground hover:text-foreground border-none relative cursor-pointer select-none data-[selected]:bg-background data-[selected]:text-foreground data-[selected]:shadow-sm data-[active]:bg-background data-[active]:text-foreground data-[active]:shadow-sm data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm dark:data-[selected]:bg-neutral-700 dark:data-[selected]:text-white dark:data-[active]:bg-neutral-700 dark:data-[active]:text-white dark:data-[state=active]:bg-neutral-700 dark:data-[state=active]:text-white"
+                className="!h-full py-0 rounded-full px-4 text-xs font-medium text-muted-foreground hover:text-foreground !border-none !border-transparent dark:!border-transparent dark:data-active:!border-transparent dark:data-[state=active]:!border-transparent data-active:!border-transparent shadow-none !shadow-none relative cursor-pointer select-none !bg-transparent data-[active]:!bg-transparent data-[state=active]:!bg-transparent data-[selected]:!bg-transparent dark:data-[active]:!bg-transparent dark:data-[state=active]:!bg-transparent dark:data-[selected]:!bg-transparent data-[selected]:text-foreground dark:data-[selected]:text-white z-10 transition-colors duration-300 ease-in-out"
               >
-                Editor
+                {centerTab === "editor" && (
+                  <motion.div
+                    layoutId="centerTabActivePill-mobile"
+                    className="absolute inset-0 rounded-full bg-zinc-300 dark:bg-neutral-700 -z-10 transition-colors duration-300 ease-in-out"
+                    transition={{ type: "spring", stiffness: 420, damping: 26 }}
+                  />
+                )}
+                <span className="relative z-10 transition-colors duration-300 ease-in-out">Editor</span>
                 {hasUnviewedEditorSelection && centerTab !== "editor" && (
-                  <span className="absolute -top-px -right-px size-1.5 rounded-full bg-yellow-400 ring-1 ring-background" />
+                  <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-yellow-400 ring-1 ring-background z-20" />
                 )}
               </TabsTrigger>
               <TabsTrigger
                 value="agent"
-                className="h-full rounded-full px-3.5 text-xs font-normal transition-all duration-200 text-muted-foreground hover:text-foreground border-none relative cursor-pointer select-none data-[selected]:bg-background data-[selected]:text-foreground data-[selected]:shadow-sm data-[active]:bg-background data-[active]:text-foreground data-[active]:shadow-sm data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm dark:data-[selected]:bg-neutral-700 dark:data-[selected]:text-white dark:data-[active]:bg-neutral-700 dark:data-[active]:text-white dark:data-[state=active]:bg-neutral-700 dark:data-[state=active]:text-white"
+                className="!h-full py-0 rounded-full px-4 text-xs font-medium text-muted-foreground hover:text-foreground !border-none !border-transparent dark:!border-transparent dark:data-active:!border-transparent dark:data-[state=active]:!border-transparent data-active:!border-transparent shadow-none !shadow-none relative cursor-pointer select-none !bg-transparent data-[active]:!bg-transparent data-[state=active]:!bg-transparent data-[selected]:!bg-transparent dark:data-[active]:!bg-transparent dark:data-[state=active]:!bg-transparent dark:data-[selected]:!bg-transparent data-[selected]:text-cyan-950 dark:data-[selected]:text-cyan-100 z-10 transition-colors duration-300 ease-in-out"
               >
-                AI Agent
+                {centerTab === "agent" && (
+                  <motion.div
+                    layoutId="centerTabActivePill-mobile"
+                    className="absolute inset-0 rounded-full bg-cyan-100 dark:bg-cyan-950 -z-10 transition-colors duration-300 ease-in-out"
+                    transition={{ type: "spring", stiffness: 420, damping: 26 }}
+                  />
+                )}
+                <span className="relative z-10 transition-colors duration-300 ease-in-out">AI Agent</span>
                 {hasUnviewedAgentMessage && agentStatus !== "thinking" && centerTab !== "agent" && (
-                  <span className="absolute -top-px -right-px size-1.5 rounded-full bg-yellow-400 ring-1 ring-background" />
+                  <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-yellow-400 ring-1 ring-background z-20" />
                 )}
               </TabsTrigger>
             </TabsList>
@@ -2836,7 +2864,7 @@ function NewAssignment() {
               </Button>
             </div>
           )}
-          <TabsContent value="editor" className="flex-1 flex flex-col min-h-0 outline-none overflow-y-auto p-4 md:p-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom)+48px)]">
+          <TabsContent value="editor" keepMounted className="flex-1 flex flex-col min-h-0 outline-none overflow-y-auto p-4 md:p-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom)+48px)] transition-opacity duration-200 data-[state=inactive]:hidden data-[state=active]:animate-in data-[state=active]:fade-in-50">
             {selected ? (
               <div>
                 <BlockEditor
@@ -2880,7 +2908,7 @@ function NewAssignment() {
             )}
           </TabsContent>
           {pdfOptions.showAgentTab && (
-            <TabsContent value="agent" keepMounted className="flex-1 flex flex-col min-h-0 outline-none">
+            <TabsContent value="agent" keepMounted className="flex-1 flex flex-col min-h-0 outline-none transition-opacity duration-200 data-[state=inactive]:hidden data-[state=active]:animate-in data-[state=active]:fade-in-50">
               <AgentChat
                 sessionId={agentSessionId}
                 onSessionIdChange={setAgentSessionId}

@@ -1,5 +1,20 @@
 import { useState, useRef, useCallback, useEffect } from "react"
-import { ArrowUpIcon, SpinnerGapIcon, MicrophoneIcon, PaperclipIcon, SquareIcon, XIcon, FileTextIcon, ImageIcon, FileIcon } from "@phosphor-icons/react"
+import { useMediaQuery } from "@/lib/use-media-query"
+import { ArrowUpIcon, SpinnerGapIcon, MicrophoneIcon, PaperclipIcon, SquareIcon, XIcon, FileTextIcon, ImageIcon, FileIcon, CaretDownIcon } from "@phosphor-icons/react"
+import type { ModelPreference, ModelId, ReasoningEffort } from "@/types/models"
+import { MODEL_REGISTRY, getAvailableModels, type AvailableModel } from "@/types/models"
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -39,6 +54,14 @@ interface ChatInputProps {
   disabled?: boolean
   placeholder?: string
   modelName?: string
+  modelPreference?: ModelPreference
+  onModelChange?: (preference: ModelPreference) => void
+  reasoningEffort?: ReasoningEffort
+  onReasoningEffortChange?: (effort: ReasoningEffort) => void
+  userPlan?: string
+  hasOpenAiKey?: boolean
+  hasGeminiKey?: boolean
+  onAuthRequired?: () => void
 }
 
 export function ChatInput({
@@ -47,6 +70,14 @@ export function ChatInput({
   disabled,
   placeholder = "Type a message...",
   modelName,
+  modelPreference = "auto",
+  onModelChange,
+  reasoningEffort = "medium",
+  onReasoningEffortChange,
+  userPlan,
+  hasOpenAiKey,
+  hasGeminiKey,
+  onAuthRequired,
 }: ChatInputProps) {
   const [input, setInput] = useState("")
   const [attachments, setAttachments] = useState<Attachment[]>([])
@@ -62,8 +93,20 @@ export function ChatInput({
     resetTranscript,
   } = useSpeechRecognition()
 
+  const isMobile = useMediaQuery("(max-width: 767px)")
+  const [keyboardHeight, setKeyboardHeight] = useState(0)
   const [isDragging, setIsDragging] = useState(false)
   const dragCounter = useRef(0)
+
+  useEffect(() => {
+    if (!isMobile || !window.visualViewport) return
+    const handler = () => {
+      const diff = window.innerHeight - window.visualViewport!.height
+      setKeyboardHeight(Math.max(0, diff))
+    }
+    window.visualViewport.addEventListener("resize", handler)
+    return () => window.visualViewport?.removeEventListener("resize", handler)
+  }, [isMobile])
 
   const removeAttachment = useCallback((id: string) => {
     setAttachments((prev) => prev.filter((a) => a.id !== id))
@@ -280,9 +323,10 @@ export function ChatInput({
       onDragOver={handleDragOver}
       onDrop={handleDrop}
       className={cn(
-        "p-3 shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+30px)] transition-all bg-muted dark:bg-card rounded-xl shadow-sm mx-3 mb-3",
+        "p-3 shrink-0 transition-all bg-muted dark:bg-card rounded-xl shadow-sm mx-3 mb-3",
         isDragging && "ring-2 ring-primary/50 bg-primary/5",
       )}
+      style={keyboardHeight > 0 ? { paddingBottom: `${keyboardHeight + 12}px` } : undefined}
     >
       {attachments.length > 0 && (
         <AttachmentGroup className="mb-2">
@@ -339,11 +383,125 @@ export function ChatInput({
             {charsRemaining}
           </span>
         )}
-        {modelName && (
-          <span className="absolute left-3 bottom-1.5 text-[10px] text-muted-foreground/60 pointer-events-none leading-none">
-            {modelName}
-          </span>
-        )}
+        {modelName && (() => {
+          const encodeValue = (m: string, e: string) => m === "auto" ? "auto" : `${m}|${e}`
+          const decodeValue = (v: string) => {
+            const parts = v.split("|")
+            return { model: parts[0] as ModelPreference, effort: parts[1] as ReasoningEffort | undefined }
+          }
+          const compositeValue = encodeValue(
+            modelPreference ?? "auto",
+            reasoningEffort,
+          )
+          const selectedInfo = modelPreference !== "auto" ? MODEL_REGISTRY[modelPreference as ModelId] : null
+          const label = modelPreference === "auto"
+            ? "Auto"
+            : selectedInfo?.supportsReasoning
+              ? `${selectedInfo.name} · ${reasoningEffort.charAt(0).toUpperCase() + reasoningEffort.slice(1)}`
+              : selectedInfo?.name ?? modelPreference
+
+          return (
+            <div className="absolute left-3 bottom-0.5 leading-none">
+              <DropdownMenu>
+                <DropdownMenuTrigger className="h-auto border-none bg-transparent p-0 text-[10px] text-muted-foreground/60 hover:text-muted-foreground/90 transition-colors shadow-none gap-0.5 cursor-pointer outline-none flex items-center">
+                  {label}
+                  <CaretDownIcon className="size-2.5" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" sideOffset={4} align="start" className="min-w-56">
+                  <DropdownMenuRadioGroup value={compositeValue} onValueChange={(v) => {
+                    if (!v) return
+                    const { model, effort } = decodeValue(v)
+                    onModelChange?.(model)
+                    if (effort) onReasoningEffortChange?.(effort)
+                  }}>
+                    <DropdownMenuRadioItem value="auto">Auto</DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                  {(() => {
+                    const available = getAvailableModels(userPlan ?? "anonymous", hasOpenAiKey ?? false, hasGeminiKey ?? false)
+                    const openAiModels = available.filter((m) => m.provider === "openai")
+                    const googleModels = available.filter((m) => m.provider === "google")
+
+                    return (
+                      <>
+                        {openAiModels.length > 0 && (
+                          <>
+                            <DropdownMenuSeparator />
+                            {openAiModels.map((m) => {
+                              if ((m as AvailableModel).locked) {
+                                return (
+                                  <DropdownMenuItem key={m.id} className="opacity-50 data-[popup-open]:opacity-50 data-focused:bg-accent/30" onClick={() => onAuthRequired?.()}>
+                                    <div className="flex flex-col gap-px">
+                                      <span>{m.name}</span>
+                                      <span className="text-muted-foreground text-xs font-normal">Sign in to use</span>
+                                    </div>
+                                  </DropdownMenuItem>
+                                )
+                              }
+                              return m.supportsReasoning ? (
+                                <DropdownMenuSub key={m.id}>
+                                  <DropdownMenuSubTrigger>
+                                    {m.name}
+                                  </DropdownMenuSubTrigger>
+                                  <DropdownMenuSubContent>
+                                    <DropdownMenuRadioGroup value={compositeValue} onValueChange={(v) => {
+                                      if (!v) return
+                                      const { model, effort } = decodeValue(v)
+                                      onModelChange?.(model)
+                                      if (effort) onReasoningEffortChange?.(effort)
+                                    }}>
+                                      {(m.reasoningEffortOptions ?? []).map((e) => (
+                                        <DropdownMenuRadioItem key={e} value={`${m.id}|${e}`}>
+                                          {e.charAt(0).toUpperCase() + e.slice(1)}
+                                        </DropdownMenuRadioItem>
+                                      ))}
+                                    </DropdownMenuRadioGroup>
+                                  </DropdownMenuSubContent>
+                                </DropdownMenuSub>
+                              ) : (
+                                <DropdownMenuRadioGroup value={compositeValue} onValueChange={(v) => {
+                                  if (!v) return
+                                  const { model, effort } = decodeValue(v)
+                                  onModelChange?.(model)
+                                  if (effort) onReasoningEffortChange?.(effort)
+                                }}>
+                                  <DropdownMenuRadioItem key={m.id} value={m.id}>
+                                    {m.name}
+                                  </DropdownMenuRadioItem>
+                                </DropdownMenuRadioGroup>
+                              )
+                            })}
+                          </>
+                        )}
+                        {googleModels.length > 0 && (
+                          <>
+                            <DropdownMenuSeparator />
+                            {googleModels.map((m) => (
+                              <DropdownMenuRadioGroup key={m.id} value={compositeValue} onValueChange={(v) => {
+                                if (!v) return
+                                const { model, effort } = decodeValue(v)
+                                onModelChange?.(model)
+                                if (effort) onReasoningEffortChange?.(effort)
+                              }}>
+                                <DropdownMenuRadioItem value={m.id}>
+                                  {m.name}
+                                </DropdownMenuRadioItem>
+                              </DropdownMenuRadioGroup>
+                            ))}
+                          </>
+                        )}
+                      </>
+                    )
+                  })()}
+                  {userPlan === "anonymous" && !hasOpenAiKey && (
+                    <div className="px-1.5 py-1.5 text-[10px] text-muted-foreground/60 border-t border-border/40 mt-1 leading-tight">
+                      Current model shares rate limits with all users. Sign in for dedicated capacity
+                    </div>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          )
+        })()}
         <div className="absolute right-1.5 bottom-1.5 flex items-center gap-0.5">
           <Tooltip>
             <TooltipTrigger

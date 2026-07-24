@@ -1,4 +1,8 @@
 import { useState, useRef, useCallback, useEffect } from "react"
+import {
+  Sheet,
+  SheetContent,
+} from "@/components/ui/sheet"
 import { SpinnerGapIcon, SpinnerIcon, SparkleIcon, PlusIcon, CheckSquareIcon, SquareIcon, NotePencilIcon, TrashIcon, ArrowsDownUpIcon, FileTextIcon, SlidersHorizontalIcon, LayoutIcon, CaretDownIcon, CaretUpIcon, KeyIcon, ArrowsInIcon, PlayIcon, ArrowCounterClockwiseIcon, SigmaIcon, WarningIcon, ImageIcon, ChartBarHorizontalIcon, QuotesIcon, BookOpenIcon, ListChecksIcon, ListIcon, FolderOpenIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -12,7 +16,6 @@ import { defaultPdfOptions, type PdfOptions } from "@/lib/api"
 import type { SessionListItem } from "@/types/session"
 import { ChatMessage } from "@/components/chat-message"
 import { ChatInput } from "@/components/chat-input"
-import { ChatQuestion } from "@/components/chat-question"
 import { ChangeReview } from "@/components/change-review"
 import type { ChangeRecord } from "@/components/change-diff"
 import { computeChanges } from "@/lib/diff-utils"
@@ -35,13 +38,15 @@ import {
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker"
 
 import { useApiKeys } from "@/lib/api-key-storage"
+import type { ModelPreference, ModelId, ReasoningEffort } from "@/types/models"
+import { MODEL_REGISTRY } from "@/types/models"
 import { ApiKeySettings } from "@/components/api-key-settings"
 import { getApiUrl } from "@/lib/api-url"
 import { cacheChatSession, getCachedChatSession } from "@/lib/draft-storage"
 import { RateLimitDialog } from "@/components/rate-limit-dialog"
 import { isTauri } from "@/lib/is-tauri"
 
-type ToolCallName = "setBlocks" | "addBlock" | "insertBlock" | "updateBlock" | "patchBlockContent" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument" | "revertChanges"
+type ToolCallName = "setBlocks" | "addBlock" | "insertBlock" | "updateBlock" | "patchBlockContent" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument" | "revertChanges" | "readBlocks"
 
 interface QuestionData {
   text: string
@@ -75,7 +80,7 @@ interface RawMessagePart {
 }
 
 function isSystemMessage(msg: RawMessage): boolean {
-  return typeof msg.content === "string" && msg.content.startsWith("SYSTEM:")
+  return typeof msg.content === "string" && msg.content.startsWith("SYSTEM")
 }
 
 function isTextPart(part: RawMessagePart): part is RawMessagePart & { type: "text"; text: string } {
@@ -179,6 +184,7 @@ const toolIcons: Record<ToolCallName, typeof CheckSquareIcon> = {
   selectTemplate: LayoutIcon,
   compileDocument: PlayIcon,
   revertChanges: ArrowCounterClockwiseIcon,
+  readBlocks: FileTextIcon,
 }
 
 const toolLabels: Record<ToolCallName, string> = {
@@ -194,6 +200,7 @@ const toolLabels: Record<ToolCallName, string> = {
   selectTemplate: "Selected template",
   compileDocument: "Compiled document",
   revertChanges: "Reverted proposed changes",
+  readBlocks: "Read Blocks",
 }
 
 function ThinkingIndicator() {
@@ -465,6 +472,8 @@ export function AgentChat({
   const [modelName, setModelName] = useState<string>(
     user ? "GPT-5.4 Mini" : "Gemini 3.5 Flash Lite"
   )
+  const [modelPreference, setModelPreference] = useState<ModelPreference>("auto")
+  const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>("medium")
 
   useEffect(() => {
     apiKeysRef.current = { geminiApiKey, openAiApiKey }
@@ -842,6 +851,8 @@ export function AgentChat({
             blockDefaults,
             geminiApiKey: apiKeysRef.current.geminiApiKey || undefined,
             openAiApiKey: apiKeysRef.current.openAiApiKey || undefined,
+            modelPreference,
+            reasoningEffort,
           }),
           signal: controller.signal,
         })
@@ -893,7 +904,7 @@ export function AgentChat({
               case "model_info": {
                 const model = data.model as string
                 if (model) {
-                  setModelName(model === "gpt-5.4-mini" ? "GPT-5.4 Mini" : "Gemini 3.5 Flash Lite")
+                  setModelName(MODEL_REGISTRY[model as ModelId]?.name ?? "Gemini 3.5 Flash Lite")
                 }
                 break
               }
@@ -1233,7 +1244,7 @@ export function AgentChat({
           setStatus("idle")
            sendMessage(`SYSTEM: COMPILATION RESULT: ERROR\n${fullError}`, true, true)
         }
-      } else if (gen === generationRef.current && !text.startsWith("SYSTEM:") && onComplete) {
+      } else if (gen === generationRef.current && !text.startsWith("SYSTEM") && onComplete) {
         // Auto-compile after agent turn if changes were made
         const currentPending = pendingChangesRef.current
         if (currentPending.length > 0) {
@@ -1630,7 +1641,7 @@ export function AgentChat({
                     <MessageScrollerItem
                       key={entry.id}
                       messageId={entry.id}
-                      scrollAnchor={isUser}
+                      scrollAnchor={isUser || entry.isStreaming}
                     >
                       <ChatMessage
                         role={entry.role}
@@ -1657,7 +1668,7 @@ export function AgentChat({
               )}
 
               {pendingChanges.length > 0 && (status === "idle" || status === "waiting") && (
-                <MessageScrollerItem messageId="change-review">
+                <MessageScrollerItem messageId="change-review" scrollAnchor>
                   <ChangeReview
                     changes={pendingChanges}
                     onAcceptAll={handleAcceptChanges}
@@ -1673,36 +1684,36 @@ export function AgentChat({
       </MessageScrollerProvider>
       </div>
 
-      {status === "waiting" && currentQuestion && sessionId ? (
-        <div className="p-3 shrink-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom)+48px)]">
-          <ChatQuestion
-            question={currentQuestion.text}
-            options={currentQuestion.options}
-            allowCustom={currentQuestion.allowCustom}
-            onAnswer={sendMessage}
-          />
-        </div>
-      ) : (
-        <div className="flex flex-col shrink-0">
-          {(status === "thinking" || pendingChanges.length > 0) && (
-            <div className="pt-2">
-              <TaskChecklistCard
-                latestMessageContent={latestAssistantMessageContent}
-                entries={currentTurnToolEntries}
-                isThinking={status === "thinking"}
-                hasPendingChanges={pendingChanges.length > 0}
-              />
-            </div>
-          )}
-          <ChatInput
-            onSend={sendMessage}
-            onAbort={status !== "idle" ? handleAbort : undefined}
-            disabled={status !== "idle"}
-            placeholder="Paste document or ask for edits..."
-            modelName={modelName}
-          />
-        </div>
-      )}
+      <div className="flex flex-col shrink-0">
+        {status === "waiting" && currentQuestion && (
+          <p className="px-4 pt-3 pb-1 text-sm text-foreground">{currentQuestion.text}</p>
+        )}
+        {(status === "thinking" || pendingChanges.length > 0) && (
+          <div className="pt-2">
+            <TaskChecklistCard
+              latestMessageContent={latestAssistantMessageContent}
+              entries={currentTurnToolEntries}
+              isThinking={status === "thinking"}
+              hasPendingChanges={pendingChanges.length > 0}
+            />
+          </div>
+        )}
+        <ChatInput
+          onSend={sendMessage}
+          onAbort={status !== "idle" ? handleAbort : undefined}
+          disabled={status !== "idle"}
+          placeholder={status === "waiting" ? "Type your answer..." : "Paste document or ask for edits..."}
+          modelName={modelName}
+          modelPreference={modelPreference}
+          onModelChange={setModelPreference}
+          reasoningEffort={reasoningEffort}
+          onReasoningEffortChange={setReasoningEffort}
+          userPlan={userPlan}
+          hasOpenAiKey={!!openAiApiKey}
+          hasGeminiKey={!!geminiApiKey}
+          onAuthRequired={() => { window.location.href = "/api/auth/google" }}
+        />
+      </div>
     </>
   )
 
@@ -1728,25 +1739,13 @@ export function AgentChat({
         <div className="flex flex-col flex-1 min-h-0">
           {chatContent}
         </div>
-      ) : isOpen ? (
-        <>
-          <div
-            onClick={() => setIsOpen(false)}
-            className="fixed inset-0 bg-black/40 backdrop-blur-[2px] z-40 animate-in fade-in duration-200 md:hidden"
-          />
-          <div
-            className={cn(
-            "fixed bottom-0 left-0 right-0 h-[500px] z-50",
-            "md:left-auto md:right-4 md:bottom-4 md:w-[420px] md:h-[600px]",
-            "border-t md:border md:rounded-xl bg-background shadow-2xl flex flex-col",
-            "animate-in slide-in-from-bottom-2 fade-in md:slide-in-from-right-2 md:slide-in-from-bottom-0",
-            "duration-200 ease-out",
-          )}
-        >
-          {chatContent}
-        </div>
-        </>
-      ) : null}
+      ) : (
+        <Sheet open={isOpen} onOpenChange={setIsOpen}>
+          <SheetContent side="bottom" className="h-[80vh] max-h-[600px] p-0 flex flex-col pb-[env(safe-area-inset-bottom)]" showCloseButton={false}>
+            {chatContent}
+          </SheetContent>
+        </Sheet>
+      )}
       <ApiKeySettings open={apiKeyDialogOpen} onOpenChange={setApiKeyDialogOpen} />
       <RateLimitDialog
         open={rateLimitDialog.open}

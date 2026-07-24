@@ -151,13 +151,13 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
   }
 
   return (
-    <div
-      className="w-full h-full overflow-y-scroll bg-transparent"
-      ref={containerRef}
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-    >
+      <div
+        className="w-full h-full overflow-y-scroll bg-transparent scroll-fade scroll-fade-4"
+        ref={containerRef}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+      >
       <motion.div
         animate={{ filter: isBlurred ? "blur(8px)" : "blur(0px)", opacity: isBlurred ? 0.55 : 1 }}
         transition={{ duration: 0.5, ease: [0.25, 0.1, 0.25, 1] }}

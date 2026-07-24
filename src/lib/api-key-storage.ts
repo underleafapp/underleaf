@@ -103,40 +103,64 @@ export async function clearAllApiKeys(): Promise<void> {
   db.close()
 }
 
-export function useApiKeys() {
-  const [keys, setKeys] = useState<{ gemini: string | null; openai: string | null }>({
-    gemini: null,
-    openai: null,
-  })
-  const [isLoaded, setIsLoaded] = useState(false)
+// Module-level shared store so all useApiKeys() callers see the same state
+let sharedKeys: { gemini: string | null; openai: string | null } = { gemini: null, openai: null }
+let sharedLoaded = false
+const listeners = new Set<() => void>()
+let loadingPromise: Promise<void> | null = null
 
-  const loadKeys = useCallback(async () => {
-    const gemini = await getApiKey("gemini")
-    const openai = await getApiKey("openai")
-    setKeys({ gemini, openai })
-    setIsLoaded(true)
+function notify() {
+  listeners.forEach((l) => l())
+}
+
+async function loadFromDb() {
+  if (loadingPromise) return loadingPromise
+  loadingPromise = (async () => {
+    try {
+      const gemini = await getApiKey("gemini")
+      const openai = await getApiKey("openai")
+      sharedKeys = { gemini, openai }
+    } catch {
+      sharedKeys = { gemini: null, openai: null }
+    }
+    sharedLoaded = true
+    notify()
+  })()
+  return loadingPromise
+}
+
+export function useApiKeys() {
+  const [, forceRender] = useState(0)
+
+  useEffect(() => {
+    if (!sharedLoaded) loadFromDb()
   }, [])
 
   useEffect(() => {
-    loadKeys()
-  }, [loadKeys])
+    const cb = () => forceRender((n) => n + 1)
+    listeners.add(cb)
+    return () => { listeners.delete(cb) }
+  }, [])
 
   const setKey = useCallback(async (provider: "gemini" | "openai", key: string) => {
     await setApiKey(provider, key)
-    setKeys((prev) => ({ ...prev, [provider]: key }))
+    sharedKeys = { ...sharedKeys, [provider]: key }
+    sharedLoaded = true
+    notify()
   }, [])
 
   const clearKey = useCallback(async (provider: "gemini" | "openai") => {
     await clearApiKey(provider)
-    setKeys((prev) => ({ ...prev, [provider]: null }))
+    sharedKeys = { ...sharedKeys, [provider]: null }
+    notify()
   }, [])
 
   return {
-    geminiApiKey: keys.gemini,
-    openAiApiKey: keys.openai,
-    isLoaded,
+    geminiApiKey: sharedKeys.gemini,
+    openAiApiKey: sharedKeys.openai,
+    isLoaded: sharedLoaded,
     setKey,
     clearKey,
-    reload: loadKeys,
+    reload: loadFromDb,
   }
 }
