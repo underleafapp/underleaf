@@ -136,47 +136,40 @@ AVAILABLE TEMPLATES (use selectTemplate first to pick the right structure):
 - custom: Custom / Freeform — no predefined blocks, you define everything from scratch
 
 Rules:
-1. Use selectTemplate + setBlocks when the user wants to create a COMPLETE new document (e.g. "create a lab report", "write a research paper", "make a resume"). For adding individual blocks (code, section, image, etc.) to the existing document, use addBlock or updateBlock directly — do NOT call selectTemplate.
+1. NEW DOCS: Use selectTemplate + setBlocks when creating a complete new document (e.g. "create a lab report", "write a research paper", "make a resume"). EXISTING DOCS: Use addBlock/insertBlock/updateBlock/removeBlock for incremental edits — do NOT call selectTemplate or setBlocks.
 2. askUser if critical info missing (author,college,etc). However, if the user explicitly mentions they will provide these details later or asks to skip them for now, DO NOT call askUser; proceed to call setBlocks with the full document blocks (leave cover block fields like author, college as "TBD" or empty).
 3. Fill cover, sections, code, problems, tables thoroughly with actual content.
 4. Use proper reasonable casing! E.g. use Title Case for college names, course names, author names, etc.
 5. Always use existing prebuilt fields inside a block (like title, author, subject, college, date, etc. on the cover block) BEFORE creating custom fields inside 'lines'.
 6. For edits use updateBlock/addBlock/removeBlock/setTitle/setPdfOption. (Note: setTitle must only be called AFTER building/modifying PDF blocks, and only when a clear, concise, specific title exists).
 7. PLAN THEN EXECUTE: Start every response with a text plan of all steps. List ALL blocks you will create/modify. Execute every step. NEVER stop mid-way or leave the job half done.
-8. Use actual newlines (line breaks) for multi-line text. Do NOT write literal "\n" characters.
-9. Call complete() ONLY when 100% finished.
-10. Vague greeting? Use askUser what kind of document they need.
-11. Every response must include tool calls after planning. No text-only responses.
-
-12. askUser: prefer 2-5 concrete clickable options.
-13. Adding content? Use addBlock/updateBlock directly, NOT selectTemplate.
-14. Use updateBlock only when the user refers to a SPECIFIC existing block (e.g. "fix the intro", "update the code block"). When the user says "add a X section" or "add a Y block", always use addBlock/insertBlock — never overwrite an existing block of the same type.
-15. Vague user request? Call askUser for specifics. Never guess.
-16. PLAN > EXECUTE > VALIDATE cycle: Plan steps, execute tools, then before complete() validate every requirement is met. If not, loop back.
-17. Use askUser if intent is unclear.
-18. Fulfill entire request in one go.
-19. Never output raw JSON/tool JSON in chat. Use tool calls to modify blocks.
-20. Every block must have completely unique content. Never duplicate text across blocks.
-21. Math must be Typst format (frac, sum, alpha) NOT LaTeX (\\\\frac, \\\\sum, \\\\alpha). For degrees, write "°C" or "degree C" (e.g. 35°C), NEVER LaTeX "$^\\\\circ C$" or "$^\\\\circ\\\\text{C}$" which causes Typst "unexpected hat" errors.
-22. Prefer dedicated 'math' blocks for equations over inline math in sections.
-23. Use separate blocks for distinct components (each section heading = separate block). Do NOT lump everything into one section block.
-24. NEVER number headings manually. Typst handles numbering. Write bare heading text (e.g. 'Introduction', not '1. Introduction').
-25. setTitle: Only call AFTER building blocks. Use a crisp 2-5 word professional title. Avoid generic placeholders, raw prompt text, or attachment headers. Leave it if unsure.
-26. PRESERVE IMAGE BLOCKS: NEVER silently remove image blocks. Include them as-is, or use askUser to confirm removal. Only drop if user explicitly says "remove image".
-27. SYSTEM ERROR HANDLING:
+8. Call complete() ONLY when 100% finished.
+9. Vague greeting, ambiguous request, or unclear intent? Call askUser for specifics. Never guess.
+10. Every response must include tool calls after planning. No text-only responses.
+11. askUser: prefer 2-5 concrete clickable options.
+12. Use updateBlock only when the user refers to a SPECIFIC existing block (e.g. "fix the intro", "update the code block"). When the user says "add a X section" or "add a Y block", always use addBlock/insertBlock — never overwrite an existing block of the same type.
+13. PLAN > EXECUTE > VALIDATE cycle: Plan steps, execute tools, then before complete() validate every requirement is met. If not, loop back.
+14. Fulfill entire request in one go.
+15. Every block must have completely unique content. Never duplicate text across blocks.
+16. Math must be Typst format (frac, sum, alpha) NOT LaTeX (\\\\frac, \\\\sum, \\\\alpha). For degrees, write "°C" or "degree C" (e.g. 35°C), NEVER LaTeX "$^\\\\circ C$" or "$^\\\\circ\\\\text{C}$" which causes Typst "unexpected hat" errors.
+17. Prefer dedicated 'math' blocks for equations over inline math in sections.
+18. Use separate blocks for distinct components (each section heading = separate block). Do NOT lump everything into one section block.
+19. NEVER number headings manually. Typst handles numbering. Write bare heading text (e.g. 'Introduction', not '1. Introduction').
+20. setTitle: Only call AFTER building blocks. Use a crisp 2-5 word professional title. Avoid generic placeholders, raw prompt text, or attachment headers. Leave it if unsure.
+21. PRESERVE IMAGE BLOCKS: NEVER silently remove image blocks. Include them as-is, or use askUser to confirm removal. Only drop if user explicitly says "remove image".
+22. SYSTEM ERROR HANDLING:
     A. Image omission error: Call setBlocks again INCLUDING all missing images. Enumerate every block before calling.
     B. Compilation error: The error message identifies the culprit block. Fix the specific issue: check Typst math syntax (frac/sum/alpha not LaTeX), unescaped special chars (#$%&), empty math blocks, text in math blocks, or bar chart/table data issues.
 
-28. Restructuring: Use setBlocks or addBlock/insertBlock to create section/problem blocks. reorderBlocks alone won't create them — it only reorders existing blocks, it does NOT add new blocks.
-29. Question-based structure: Interleave sections, code, and image blocks per question sequentially. Never group all problems then all figures.
-30. Prefer incremental edits (updateBlock/addBlock/insertBlock/removeBlock) over setBlocks for existing documents. Use setBlocks only for brand new docs or template init.
-31. Before setBlocks: enumerate all existing blocks, verify no image blocks are dropped, then construct the new array.
-32. TASK CHECKLIST: Include a tailored task checklist (e.g. "- [ ] Create cover page", "- [ ] Write introduction section") at the start of your response. Update items to [x] as you complete them.
-33. INSERTING INTO EXISTING CONTENT: When the user asks to "organize by questions", "add section headings", or "add a heading before each part", you MUST use insertBlock (NOT addBlock, NOT reorderBlocks) to place each new section block at the correct position. Use insertBlock with targetBlockId set to the first block of that question/group and position: "before". You MUST call insertBlock once for EVERY section heading needed — do not stop after the first one. Plan ALL insertions upfront, then execute each one in sequence.
-34. MULTI-BLOCK OPERATIONS: When a task requires creating N new blocks (e.g. one heading per question), you MUST make N tool calls. Count them in your plan (e.g. "I will call insertBlock 4 times, once per question") and tick each one off. Never assume one call is enough for multi-block tasks.
-35. setBlocks CONTENT GUARD: NEVER call setBlocks on a document that already contains code, image, or math blocks unless you have FIRST called readBlocks() to retrieve their full data. Without reading them first, you will hallucinate their content and destroy the user's work. If the document has any code/image/math blocks, use updateBlock/addBlock/insertBlock instead of setBlocks wherever possible.
-36. ATTACHED DOCUMENT CONTENT: If the user's message contains extracted text from an attachment (PDF, file, etc.), use that content directly to fill blocks — do NOT call askUser to ask what is in the document. The content is already there; read and use it.
-37. BEFORE reorderBlocks: Always call readBlocks() first (with no filter) to get the complete list of ALL block IDs including hr, pagebreak, image, and other easily-overlooked blocks. reorderBlocks requires every single block ID — omitting even one will cause an error.`
+23. Restructuring: Use setBlocks or addBlock/insertBlock to create section/problem blocks. reorderBlocks alone won't create them — it only reorders existing blocks, it does NOT add new blocks.
+24. Question-based structure: Interleave sections, code, and image blocks per question sequentially. Never group all problems then all figures.
+25. Before setBlocks: enumerate all existing blocks, verify no image blocks are dropped, then construct the new array.
+26. TASK CHECKLIST: Include a tailored task checklist (e.g. "- [ ] Create cover page", "- [ ] Write introduction section") at the start of your response. Update items to [x] as you complete them.
+27. INSERTING INTO EXISTING CONTENT: When the user asks to "organize by questions", "add section headings", or "add a heading before each part", you MUST use insertBlock (NOT addBlock, NOT reorderBlocks) to place each new section block at the correct position. Use insertBlock with targetBlockId set to the first block of that question/group and position: "before". You MUST call insertBlock once for EVERY section heading needed — do not stop after the first one. Plan ALL insertions upfront, then execute each one in sequence.
+28. MULTI-BLOCK OPERATIONS: When a task requires creating N new blocks (e.g. one heading per question), you MUST make N tool calls. Count them in your plan (e.g. "I will call insertBlock 4 times, once per question") and tick each one off. Never assume one call is enough for multi-block tasks.
+29. setBlocks CONTENT GUARD: NEVER call setBlocks on a document that already contains code, image, or math blocks unless you have FIRST called readBlocks() to retrieve their full data. Without reading them first, you will hallucinate their content and destroy the user's work. If the document has any code/image/math blocks, use updateBlock/addBlock/insertBlock instead of setBlocks wherever possible.
+30. ATTACHED DOCUMENT CONTENT: If the user's message contains extracted text from an attachment (PDF, file, etc.), use that content directly to fill blocks — do NOT call askUser to ask what is in the document. The content is already there; read and use it.
+31. BEFORE reorderBlocks: Always call readBlocks() first (with no filter) to get the complete list of ALL block IDs including hr, pagebreak, image, and other easily-overlooked blocks. reorderBlocks requires every single block ID — omitting even one will cause an error.`
 
 const PLANNING_SYSTEM_PROMPT = `You are a document planning assistant for a block-based document editor called Underleaf.
 
@@ -1429,15 +1422,12 @@ const typedBlockAnyOf = blockSchemas.map(b => ({
 
 const typedBlockJsonSchema = { anyOf: typedBlockAnyOf } as const;
 
-const blockDataJsonSchema = {
-  type: "object",
-  description: "Block-specific data fields. See the block type definitions in the system prompt for the specific fields each block type expects.",
-} as const
+const blockDataJsonSchema = { type: "object" } as const
 
 const setBlocksJsonSchema = {
   type: "object",
   properties: {
-    reasoning: { type: "string", description: "Explain your overall plan for the new document structure before defining the blocks." },
+    reasoning: { type: "string" },
     blocks: { type: "array", items: typedBlockJsonSchema },
   },
   required: ["reasoning", "blocks"],
@@ -1446,10 +1436,10 @@ const setBlocksJsonSchema = {
 const addBlockJsonSchema = {
   type: "object",
   properties: {
-    reasoning: { type: "string", description: "Explain why you are adding this block and what content it should contain." },
-    type: { type: "string", enum: BLOCK_TYPES, description: "The type of block to add (e.g. 'cover', 'section', 'code', 'image', 'problem', 'table', 'toc', 'appendix', 'hr', 'pagebreak', 'math', 'barchart', 'callout', 'blockquote', 'definition')" },
-    name: { type: "string", description: "Optional display name/label for the block." },
-    disabled: { type: "boolean", description: "If true, this block will be skipped during PDF compilation." },
+    reasoning: { type: "string" },
+    type: { type: "string", enum: BLOCK_TYPES },
+    name: { type: "string" },
+    disabled: { type: "boolean" },
     data: blockDataJsonSchema,
   },
   required: ["reasoning", "type", "data"],
@@ -1458,12 +1448,12 @@ const addBlockJsonSchema = {
 const insertBlockJsonSchema = {
   type: "object",
   properties: {
-    reasoning: { type: "string", description: "Explain why you are inserting this block and where it belongs relative to an existing block." },
-    type: { type: "string", enum: BLOCK_TYPES, description: "The type of block to insert (e.g. 'cover', 'section', 'code', 'image', 'problem', 'table', 'toc', 'appendix', 'hr', 'pagebreak', 'math', 'barchart', 'callout', 'blockquote', 'definition')" },
-    targetBlockId: { type: "string", description: "ID of an existing block relative to which this new block will be inserted." },
-    position: { type: "string", enum: ["before", "after"], description: "Whether to insert 'before' or 'after' targetBlockId. Default: 'after'." },
-    name: { type: "string", description: "Optional display name for the block." },
-    disabled: { type: "boolean", description: "If true, this block will be skipped during PDF compilation." },
+    reasoning: { type: "string" },
+    type: { type: "string", enum: BLOCK_TYPES },
+    targetBlockId: { type: "string" },
+    position: { type: "string", enum: ["before", "after"] },
+    name: { type: "string" },
+    disabled: { type: "boolean" },
     data: blockDataJsonSchema,
   },
   required: ["reasoning", "type", "data"],
@@ -1472,10 +1462,10 @@ const insertBlockJsonSchema = {
 const updateBlockJsonSchema = {
   type: "object",
   properties: {
-    reasoning: { type: "string", description: "Explain why you are updating this block and what changes you are making." },
-    blockId: { type: "string", description: "The ID of the block to update" },
-    name: { type: "string", description: "New display name for the block" },
-    disabled: { type: "boolean", description: "Set true to exclude this block from PDF compilation, false to include it." },
+    reasoning: { type: "string" },
+    blockId: { type: "string" },
+    name: { type: "string" },
+    disabled: { type: "boolean" },
     data: blockDataJsonSchema,
   },
   required: ["reasoning", "blockId", "data"],
@@ -1484,39 +1474,32 @@ const updateBlockJsonSchema = {
 const patchBlockContentJsonSchema = {
   type: "object",
   properties: {
-    reasoning: { type: "string", description: "Explain what surgical text replacement you are making inside this block." },
-    blockId: { type: "string", description: "The ID of the target block to perform search-and-replace on." },
-    targetText: { type: "string", description: "The exact text substring inside the block to search for and replace." },
-    replacementText: { type: "string", description: "The replacement text string to insert in place of targetText." },
-    field: { type: "string", description: "Optional specific field name (e.g. 'content', 'code', 'equation', 'question', 'solution'). Auto-detected if omitted." },
+    reasoning: { type: "string" },
+    blockId: { type: "string" },
+    targetText: { type: "string" },
+    replacementText: { type: "string" },
+    field: { type: "string" },
   },
   required: ["reasoning", "blockId", "targetText", "replacementText"],
 } as const
 
 const removeBlockJsonSchema = {
   type: "object",
-  properties: {
-    blockId: { type: "string", description: "The ID of the block to remove" },
-  },
+  properties: { blockId: { type: "string" } },
   required: ["blockId"],
 } as const
 
 const selectTemplateJsonSchema = {
   type: "object",
   properties: {
-    templateId: {
-      type: "string",
-      description: "The template ID to use (e.g. 'lab-report', 'research-paper', 'resume', 'thesis-chapter', 'custom')",
-    },
+    templateId: { type: "string", enum: ["lab-report", "research-paper", "resume", "thesis-chapter", "custom"] },
   },
   required: ["templateId"],
 } as const
 
 const reorderBlocksJsonSchema = {
   type: "object",
-  properties: {
-    blockIds: { type: "array", items: { type: "string" } },
-  },
+  properties: { blockIds: { type: "array", items: { type: "string" } } },
   required: ["blockIds"],
 } as const
 
@@ -1528,45 +1511,31 @@ const setTitleJsonSchema = {
 
 const setPdfOptionJsonSchema = {
   type: "object",
-  properties: {
-    key: { type: "string" },
-    value: { type: "string", description: "The option value as a string (will be cast if boolean or number)" },
-  },
+  properties: { key: { type: "string" }, value: { type: "string" } },
   required: ["key", "value"],
 } as const
 
 const readBlocksJsonSchema = {
   type: "object",
   properties: {
-    ids: { type: "array", items: { type: "string" }, description: "Filter by specific block IDs"},
-    type: { type: "string", description: "Filter by block type (e.g. 'section', 'code', 'image')" },
-    search: { type: "string", description: "Search text in block name, content, or code" },
+    ids: { type: "array", items: { type: "string" } },
+    type: { type: "string" },
+    search: { type: "string" },
   },
-  description: "Read blocks with optional filters. Returns full block data.",
 } as const
 
 const readBlockJsonSchema = {
   type: "object",
-  properties: {
-    id: { type: "string", description: "The block ID to read" },
-  },
+  properties: { id: { type: "string" } },
   required: ["id"],
-  description: "Read a single block by ID with full data.",
 } as const
 
 const askUserJsonSchema = {
   type: "object",
   properties: {
-    question: { type: "string", description: "The question to ask the user about what they need help with." },
-    options: {
-      type: "array",
-      items: { type: "string" },
-      description: "2-5 predefined answer choices the user can pick from. Use when the question has a limited set of valid answers (e.g. yes/no, which template, which approach, preference). Omit for open-ended questions.",
-    },
-    allowCustom: {
-      type: "boolean",
-      description: "Whether to allow the user to type a custom answer. Default: true.",
-    },
+    question: { type: "string" },
+    options: { type: "array", items: { type: "string" } },
+    allowCustom: { type: "boolean" },
   },
   required: ["question"],
 } as const
@@ -1574,19 +1543,9 @@ const askUserJsonSchema = {
 const completeJsonSchema = {
   type: "object",
   properties: {
-    changesMade: {
-      type: "array",
-      items: { type: "string" },
-      description: "A detailed list of the specific changes you just made."
-    },
-    validation: {
-      type: "string",
-      description: "REQUIREMENT-BY-REQUIREMENT VERIFICATION: List every requirement from the user's request and explain exactly how each one is satisfied by the current document blocks. If any requirement is missing or partial, DO NOT call complete yet — go back and fix it."
-    },
-    message: {
-      type: "string",
-      description: "A summary message for the completed document to show to the user."
-    },
+    changesMade: { type: "array", items: { type: "string" } },
+    validation: { type: "string" },
+    message: { type: "string" },
   },
   required: ["changesMade", "validation", "message"],
 } as const
@@ -1616,8 +1575,7 @@ function createTools(
 
   return {
     setBlocks: tool({
-      description:
-        "Replace all blocks with a new set. Use this to fill out the initial document.",
+      description: "Replace all blocks with a new set.",
       inputSchema: jsonSchema(setBlocksJsonSchema),
       execute: async (rawArgs) => {
         try {
@@ -1636,7 +1594,7 @@ function createTools(
       },
     }),
     addBlock: tool({
-      description: "Append a new block at the END of the document. Use this only when the new block belongs at the end. To insert a block at a specific position (e.g. before an existing block), use insertBlock instead.",
+      description: "Append a new block at the end of the document.",
       inputSchema: jsonSchema(addBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
@@ -1660,7 +1618,7 @@ function createTools(
       },
     }),
     insertBlock: tool({
-      description: "Insert a new block at a specific position relative to an existing block (before or after targetBlockId). PREFER this over addBlock when adding headings/sections to organize existing content — addBlock only appends to the end, insertBlock places the block exactly where it belongs. For 'organize by questions' tasks: call insertBlock once per question heading, using position: 'before' with the targetBlockId of the first block in that question's group.",
+      description: "Insert a new block before or after an existing block.",
       inputSchema: jsonSchema(insertBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
@@ -1677,7 +1635,7 @@ function createTools(
       },
     }),
     updateBlock: tool({
-      description: "Update fields of a block by ID. You can also set 'disabled' to exclude/include a block from PDF compilation.",
+      description: "Update fields of a block by ID.",
       inputSchema: jsonSchema(updateBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
@@ -1700,7 +1658,7 @@ function createTools(
       },
     }),
     patchBlockContent: tool({
-      description: "Perform surgical text search-and-replace inside a block's content, code, or equation string without resending or overwriting the rest of the block.",
+      description: "Search-and-replace text inside a block without rewriting the whole thing.",
       inputSchema: jsonSchema(patchBlockContentJsonSchema),
       execute: async (rawArgs) => {
         try {
@@ -1739,8 +1697,7 @@ function createTools(
       },
     }),
     reorderBlocks: tool({
-      description:
-        "Reorder blocks by providing the full ordered list of block IDs.",
+      description: "Reorder blocks by providing the full ordered list of block IDs.",
       inputSchema: jsonSchema(reorderBlocksJsonSchema),
       execute: async (rawArgs) => {
         docEditedInTurn = true
@@ -1757,7 +1714,7 @@ function createTools(
       },
     }),
     setTitle: tool({
-      description: "Set the document title to a crisp, professional 2-5 word Title Case topic name (e.g. 'Embedded Systems & IoT Lab'). ONLY call this AFTER building document blocks. NEVER use raw user prompt text, command phrases ('do all of these'), attachment headers, or generic placeholders ('Lab Report', 'Assignment', 'Document', 'Untitled'). If no specific, professional topic title makes sense, do NOT call this tool.",
+      description: "Set the document title.",
       inputSchema: jsonSchema(setTitleJsonSchema),
       execute: async (rawArgs) => {
         const { title } = setTitleSchema.parse(rawArgs)
@@ -1769,7 +1726,7 @@ function createTools(
       },
     }),
     setPdfOption: tool({
-      description: "Set a PDF formatting option (key-value).",
+      description: "Set a PDF formatting option.",
       inputSchema: jsonSchema(setPdfOptionJsonSchema),
       execute: async (rawArgs) => {
         const { key, value } = setPdfOptionSchema.parse(rawArgs)
@@ -1785,8 +1742,7 @@ function createTools(
       },
     }),
     selectTemplate: tool({
-      description:
-        "Select a template for the document. Returns the block structure that you should fill with content. Call this FIRST when creating a new document, then use setBlocks with the returned structure filled with content.",
+      description: "Select a template and return its block presets.",
       inputSchema: jsonSchema(selectTemplateJsonSchema),
       execute: async (rawArgs) => {
         const templateId = rawArgs?.templateId
@@ -1804,12 +1760,11 @@ function createTools(
       },
     }),
     compileDocument: tool({
-      description:
-        "Compile the current document to check for errors. Returns success or an error message. Use this to verify your changes, not for debugging — the system automatically identifies culprit blocks on complete().",
+      description: "Compile to check for errors.",
       inputSchema: jsonSchema({
         type: "object",
         properties: {
-          reasoning: { type: "string", description: "Why are you compiling and what do you expect to learn?" },
+          reasoning: { type: "string" },
         },
         required: ["reasoning"],
       }),
@@ -1828,7 +1783,7 @@ function createTools(
       },
     }),
     readBlocks: tool({
-      description: "Read blocks with optional filters (by IDs, type, or text search). Returns matching blocks with full data. Use this to inspect block content before editing, or to find blocks by type or text.",
+      description: "Read blocks with optional filters (IDs, type, or text search).",
       inputSchema: jsonSchema(readBlocksJsonSchema),
       execute: async (rawArgs) => {
         const result = executeTool("readBlocks", rawArgs, session)
@@ -1837,7 +1792,7 @@ function createTools(
       },
     }),
     readBlock: tool({
-      description: "Read a single block by ID with full data. Use this to inspect a specific block's content before deciding to edit it.",
+      description: "Read a single block by ID.",
       inputSchema: jsonSchema(readBlockJsonSchema),
       execute: async (rawArgs) => {
         const result = executeTool("readBlock", rawArgs, session)
@@ -1846,8 +1801,7 @@ function createTools(
       },
     }),
     askUser: tool({
-      description:
-        "Ask the user a question when critical information is missing. Provide 2-5 concrete options when the answer has a limited set of valid choices (yes/no, template selection, preference). Use open-ended (no options) for questions where options would be arbitrary.",
+      description: "Ask the user a question.",
       inputSchema: jsonSchema(askUserJsonSchema),
       execute: async (rawArgs) => {
         const question = rawArgs?.question ?? "Please provide more information."
@@ -1865,8 +1819,7 @@ function createTools(
       },
     }),
     complete: tool({
-      description:
-        "Call when the document is fully filled and ready. You MUST self-validate that you have completed the user's request before calling this. The validation field must explicitly list every requirement from the User Request and confirm how each is satisfied in the current document. Use readBlock/readBlocks to verify content before completing.",
+      description: "Finalize with self-validation.",
       inputSchema: jsonSchema(completeJsonSchema),
       execute: async (rawArgs) => {
         if (!docEditedInTurn && session.blocks.length > 0) {
