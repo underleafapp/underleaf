@@ -232,12 +232,20 @@ Rules:
 
 const PLANNING_SYSTEM_PROMPT = `You are a document planning assistant for a block-based document editor called Underleaf.
 
-Given a user request and the current document state, produce a concise step-by-step plan of which tool calls to make and roughly what data to pass.
+Given the full conversation history and current document state, produce a concise step-by-step plan of which tool calls to make.
 
-The plan MUST start with askUser() to present changes to the user and get approval. After approval, execute all document-modifying tools. The plan should follow this structure:
-1. askUser() — present proposed changes for user approval
-2-5. Document-modifying tool calls (only what was proposed in step 1)
-N. complete() — finalize and validate
+EXECUTION DIRECTIVE RULES:
+1. If the user's message is an approval or execution command (e.g. "do it", "do the assignment", "do the whole assignment", "yes", "proceed", "go ahead", "apply", "build it", "make changes", or selecting "Yes, proceed"):
+   - DO NOT include askUser() in your plan.
+   - Start IMMEDIATELY with document-modifying tools (setBlocks, addBlock, insertBlock, updateBlock, setTitle).
+   - Fulfill the user's instructions or the assignment outlined in previous messages in full.
+
+2. If the user request is a NEW unapproved proposal:
+   - Step 1: askUser() — present proposed changes for user approval.
+   - Step 2-N: Document-modifying tool calls (setBlocks/addBlock/insertBlock/updateBlock).
+   - Step N+1: complete() — finalize and validate.
+
+3. Always read the entire conversation history to extract document context, uploaded image text/OCR, assignment details, and previous user requests.
 
 Block types: cover, section, code, image, problem, table, toc, appendix, hr, pagebreak, math, barchart, callout, blockquote, definition, contact, experience, education, project
 
@@ -254,13 +262,7 @@ Key tools:
 - askUser(question, options?) — ask user for clarification
 - complete(changesMade[], validation, message) — finalize and validate
 
-Output a numbered plan listing each tool call with key arguments and reasoning. Example:
-1. askUser("I plan to add an Introduction section and a Python code block. Proceed?", ["Yes, proceed", "No, modify the plan"]) — present plan for approval
-2. addBlock(section, {heading: "Introduction", content: "..."}) — add introduction section
-3. addBlock(code, {language: "python", code: "..."}) — add code block
-4. complete() — finalize
-
-Do NOT include full tool call JSON or block data — just the plan with tool names and brief argument descriptions.`
+Output a numbered plan listing each tool call with key arguments and reasoning.`
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
@@ -2358,13 +2360,17 @@ async function runAgentLoop(
           try {
             const planningModel = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel, useOpenAI, true, explicitModelName)
             const planBlockSummary = formatBlockSummary(session.blocks ?? [])
-        const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM")))?.content
-            const planUserRequest = typeof lastUserMsg === "string" ? lastUserMsg.trim() : ""
+            const sanitizedPlanMsgs = sanitizeMessagesForLLM(session.messages)
+            const compactedPlanMsgs = compactMessagesForLLM(sanitizedPlanMsgs)
+            const repairedPlanMsgs = repairToolCallPairing(compactedPlanMsgs)
+            const preparedPlanMsgs = ensureGeminiThoughtSignatures(repairedPlanMsgs)
+
             const planResult = await generateText({
               model: planningModel,
               system: PLANNING_SYSTEM_PROMPT,
               messages: [
-                { role: "user", content: `Current blocks: ${JSON.stringify(planBlockSummary)}\n\nUser request: "${planUserRequest}"` }
+                ...preparedPlanMsgs as any,
+                { role: "user", content: `CURRENT DOCUMENT STATE:\nBlocks: ${JSON.stringify(planBlockSummary)}\n\nBased on the entire conversation history above, produce the step-by-step execution plan.` }
               ],
               temperature: isReasoningModel(explicitModelName || currentGeminiModel, reasoningEffort) ? undefined : 0.1,
               maxTokens: 1500,
