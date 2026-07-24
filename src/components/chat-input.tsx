@@ -404,7 +404,7 @@ export function ChatInput({
 
               return (
                 <DropdownMenu>
-                  <DropdownMenuTrigger className="h-6 border-none bg-transparent px-1.5 text-xs font-medium text-foreground/80 hover:text-foreground transition-colors shadow-none gap-1 cursor-pointer outline-none flex items-center rounded-md hover:bg-muted/60">
+                  <DropdownMenuTrigger className="h-7 border-none bg-transparent px-2 text-xs font-normal text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shadow-none gap-1 cursor-pointer outline-none flex items-center rounded-md">
                     <span>{label}</span>
                     <CaretDownIcon className="size-3 text-muted-foreground shrink-0" />
                   </DropdownMenuTrigger>
