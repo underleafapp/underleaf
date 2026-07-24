@@ -2,7 +2,6 @@ const TIER_LIMITS: Record<string, number> = {
   premium: 2_500_000,
   free: 500_000,
 }
-const SAFETY_FACTOR = 0.8
 
 function getTodayDate(): string {
   const d = new Date()
@@ -25,7 +24,7 @@ export async function checkBudget(
     "SELECT COALESCE(SUM(used_tokens), 0) as total FROM token_budget WHERE date = ?",
   ).bind(date).first<{ total: number }>()
   const totalUsed = totalRow?.total ?? 0
-  const totalLimit = Math.floor(TIER_LIMITS.premium * SAFETY_FACTOR)
+  const totalLimit = TIER_LIMITS.premium
   const totalRemaining = totalLimit - totalUsed
 
   if (totalRemaining <= 0) return { allowed: false, remaining: 0 }
@@ -35,7 +34,7 @@ export async function checkBudget(
       "SELECT used_tokens FROM token_budget WHERE date = ? AND tier = 'free'",
     ).bind(date).first<{ used_tokens: number }>()
     const freeUsed = freeRow?.used_tokens ?? 0
-    const freeLimit = Math.floor(TIER_LIMITS.free * SAFETY_FACTOR)
+    const freeLimit = TIER_LIMITS.free
     const freeRemaining = freeLimit - freeUsed
 
     if (freeRemaining <= 0) return { allowed: false, remaining: totalRemaining }
@@ -83,13 +82,13 @@ export async function getBudgetStatus(env: { DB: D1Database }) {
   }
 
   const totalUsed = tierMap["total"] ?? 0
-  const totalLimit = Math.floor(TIER_LIMITS.premium * SAFETY_FACTOR)
+  const totalLimit = TIER_LIMITS.premium
 
   return {
     totalUsed,
     totalLimit,
     totalRemaining: Math.max(0, totalLimit - totalUsed),
     freeUsed: tierMap["free"] ?? 0,
-    freeLimit: Math.floor(TIER_LIMITS.free * SAFETY_FACTOR),
+    freeLimit: TIER_LIMITS.free,
   }
 }
