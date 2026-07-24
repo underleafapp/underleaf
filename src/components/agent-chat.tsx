@@ -1549,7 +1549,7 @@ export function AgentChat({
                     </MarqueeContent>
                     <MarqueeFade side="right" />
                   </Marquee>
-                  <Marquee className="mt-1">
+                  <Marquee className="mt-2.5">
                     <MarqueeFade side="right" />
                     <MarqueeContent speed={40} direction="right">
                       <MarqueeItem>

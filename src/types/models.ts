@@ -25,6 +25,7 @@ export interface ModelInfo {
   defaultReasoningEffort?: ReasoningEffort
   serverKeyAvailable: boolean
   isCheap?: boolean
+  description?: string
 }
 
 export type ReasoningEffort = "none" | "low" | "medium" | "high" | "xhigh" | "max"
@@ -38,6 +39,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     provider: "openai",
     supportsReasoning: false,
     serverKeyAvailable: true,
+    description: "Intelligent model for complex document edits",
   },
   "gpt-5.4-nano": {
     id: "gpt-5.4-nano",
@@ -46,6 +48,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     supportsReasoning: false,
     serverKeyAvailable: true,
     isCheap: true,
+    description: "Ultra-fast model for quick block tweaks",
   },
   "gpt-5.4": {
     id: "gpt-5.4",
@@ -53,6 +56,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     provider: "openai",
     supportsReasoning: false,
     serverKeyAvailable: false,
+    description: "Flagship model for complex writing",
   },
   "gpt-5.6-sol": {
     id: "gpt-5.6-sol",
@@ -62,6 +66,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     reasoningEffortOptions: DEFAULT_REASONING_EFFORTS,
     defaultReasoningEffort: "medium",
     serverKeyAvailable: false,
+    description: "Advanced reasoning for structured docs",
   },
   "gpt-5.6-terra": {
     id: "gpt-5.6-terra",
@@ -69,6 +74,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     provider: "openai",
     supportsReasoning: false,
     serverKeyAvailable: false,
+    description: "High-speed model for creative layouts",
   },
   "gpt-5.6-luna": {
     id: "gpt-5.6-luna",
@@ -76,6 +82,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     provider: "openai",
     supportsReasoning: false,
     serverKeyAvailable: false,
+    description: "Compact model for precise edits",
   },
   "o3": {
     id: "o3",
@@ -85,6 +92,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     reasoningEffortOptions: DEFAULT_REASONING_EFFORTS,
     defaultReasoningEffort: "medium",
     serverKeyAvailable: false,
+    description: "Deep reasoning engine for STEM & math",
   },
   "o3-mini": {
     id: "o3-mini",
@@ -94,6 +102,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     reasoningEffortOptions: DEFAULT_REASONING_EFFORTS,
     defaultReasoningEffort: "medium",
     serverKeyAvailable: false,
+    description: "Fast reasoning for code & math",
   },
   "o4-mini": {
     id: "o4-mini",
@@ -103,6 +112,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     reasoningEffortOptions: DEFAULT_REASONING_EFFORTS,
     defaultReasoningEffort: "medium",
     serverKeyAvailable: false,
+    description: "Compact reasoning for rapid logic tasks",
   },
   "gemini-3.6-flash": {
     id: "gemini-3.6-flash",
@@ -112,6 +122,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     reasoningEffortOptions: ["low", "medium", "high"],
     defaultReasoningEffort: "medium",
     serverKeyAvailable: false,
+    description: "Fast multimodal model with reasoning",
   },
   "gemini-3.5-flash-lite": {
     id: "gemini-3.5-flash-lite",
@@ -121,6 +132,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     reasoningEffortOptions: ["low", "medium", "high"],
     defaultReasoningEffort: "medium",
     serverKeyAvailable: true,
+    description: "Default free model for basic edits. Shares limits with all users",
   },
 }
 

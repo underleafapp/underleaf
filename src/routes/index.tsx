@@ -1238,11 +1238,9 @@ function Home() {
                 </CardHeader>
                 <CardContent className="space-y-3 flex-1">
                   {[
-                    "Up to 50 blocks per document",
-                    "Up to 10 images per document",
-                    "5 saved documents",
-                    "3 PDF downloads",
-                    "AI Agent (limited)",
+                    "Base block & document limit",
+                    "Basic image support",
+                    "Standard AI Agent capacity",
                     "No login required",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
@@ -1275,10 +1273,11 @@ function Home() {
                 <CardContent className="space-y-3 flex-1">
                   {[
                     "Everything in Anonymous",
-                    "Up to 30 images per document",
+                    "3x more images per document",
+                    "2x higher document storage",
+                    "4x higher AI Agent rate limits",
+                    "Access to OpenAI server models",
                     "Unlimited PDF downloads",
-                    "10 saved documents",
-                    "Higher AI Agent limits",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
                       <CheckIcon className="mt-0.5 size-3.5 text-primary/70 shrink-0" />
@@ -1313,9 +1312,9 @@ function Home() {
                   {[
                     "Everything in Free",
                     "Unlimited blocks & images",
-                    "DOCX export",
-                    "Save as Template",
-                    "Higher AI Agent limits & better model",
+                    "5x higher daily AI Agent token limits",
+                    "3x higher per-minute rate limits",
+                    "DOCX export & Custom Templates",
                     "Priority support",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
