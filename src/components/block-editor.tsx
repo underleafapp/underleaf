@@ -20,7 +20,7 @@ import "prismjs/components/prism-markdown"
 import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SparkleIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon } from "@phosphor-icons/react"
 
 import { MarkdownEditor } from "@/components/markdown-editor"
-import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
+import { Field, FieldGroup, FieldLabel, FieldContent, FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
@@ -1168,11 +1168,13 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as MathBlockData
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [pdfUrl, setPdfUrl] = useState<string | null>(null)
+  const [compileError, setCompileError] = useState<string | null>(null)
   const docKeyRef = useRef(0)
 
   useEffect(() => {
     if (previewTimerRef.current) clearTimeout(previewTimerRef.current)
     if (pdfUrl) { URL.revokeObjectURL(pdfUrl); setPdfUrl(null) }
+    setCompileError(null)
     previewTimerRef.current = setTimeout(async () => {
       if (!d.equation.trim()) return
       try {
@@ -1181,8 +1183,8 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
         const url = URL.createObjectURL(blob)
         docKeyRef.current += 1
         setPdfUrl(url)
-      } catch {
-        // silent — equation may be incomplete
+      } catch (err) {
+        setCompileError(err instanceof Error ? err.message : "Equation preview failed")
       }
     }, 600)
     return () => { if (previewTimerRef.current) clearTimeout(previewTimerRef.current) }
@@ -1204,6 +1206,7 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
             className="min-h-[60px] font-mono text-sm"
             onKeyDown={handleTabKey}
           />
+          {compileError && <FieldError>{compileError}</FieldError>}
         </FieldContent>
       </Field>
       <Field>
