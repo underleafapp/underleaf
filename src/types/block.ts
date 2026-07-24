@@ -79,6 +79,8 @@ export interface ImageBlockData extends WithCaption, WithAlignment {
   preview: string
   width: string
   borderRadius?: number
+  description?: string
+  ocrText?: string
 }
 
 export interface ProblemBlockData {
