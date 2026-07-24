@@ -58,27 +58,19 @@ export function SignInDialog({
           <ul className="flex flex-col gap-2 rounded-lg border border-border/60 bg-muted/30 p-3">
             <li className="flex items-center gap-2 text-foreground/90">
               <CheckIcon className="size-4 shrink-0 text-primary" />
-              <span>
-                <strong>OpenAI Models:</strong> Access GPT-5.4 Mini & GPT-5.4 Nano for advanced document edits
-              </span>
+              <span>Access OpenAI models like GPT-5.4 Mini & GPT-5.4 Nano for advanced document edits</span>
             </li>
             <li className="flex items-center gap-2 text-foreground/90">
               <CheckIcon className="size-4 shrink-0 text-primary" />
-              <span>
-                <strong>Higher Capacity:</strong> Dedicated server limits for faster AI responses
-              </span>
+              <span>Dedicated server capacity for faster AI responses</span>
             </li>
             <li className="flex items-center gap-2 text-foreground/90">
               <CheckIcon className="size-4 shrink-0 text-primary" />
-              <span>
-                <strong>Unlimited Documents:</strong> Save & download as many drafts as you need
-              </span>
+              <span>Save and download as many documents and drafts as you need</span>
             </li>
             <li className="flex items-center gap-2 text-foreground/90">
               <CheckIcon className="size-4 shrink-0 text-primary" />
-              <span>
-                <strong>Chat History:</strong> Save and resume your AI document sessions
-              </span>
+              <span>Save and resume your AI document chat sessions anytime</span>
             </li>
           </ul>
         </div>
