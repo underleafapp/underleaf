@@ -1341,31 +1341,6 @@ export function AgentChat({
                     </TextFlip>
                   </div>
 
-                  {historySessions.length > 0 && (
-                    <div className="w-full max-w-xs mt-5 p-2.5 rounded-xl border border-border/60 bg-muted/20 text-left">
-                      <div className="flex items-center justify-between mb-2 px-1">
-                        <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
-                          <FolderOpenIcon className="size-3.5 text-primary" />
-                          Resume past conversation
-                        </span>
-                      </div>
-                      <div className="flex flex-col gap-1.5 max-h-36 overflow-y-auto">
-                        {historySessions.slice(0, 3).map((s) => (
-                          <button
-                            key={s.id}
-                            onClick={() => loadSession(s.id)}
-                            className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-background hover:bg-muted text-left text-xs transition-colors border border-border/40"
-                          >
-                            <span className="truncate font-medium text-foreground max-w-[180px]">{s.title || "Untitled Chat"}</span>
-                            <span className="text-[10px] text-muted-foreground shrink-0">
-                              {s.updatedAt ? new Date(s.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : ""}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
                   <Marquee className="mt-5">
                     <MarqueeFade side="left" />
                     <MarqueeContent speed={40}>
