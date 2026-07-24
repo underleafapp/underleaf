@@ -1,5 +1,5 @@
 import { createFileRoute, useParams, useNavigate } from "@tanstack/react-router"
-import { Search, X, ChevronRight, Book, FileText, Keyboard, HelpCircle, Lightbulb } from "lucide-react"
+import { MagnifyingGlassIcon, XIcon, CaretRightIcon, BookIcon, FileTextIcon, KeyboardIcon, QuestionIcon, LightbulbIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
@@ -16,12 +16,12 @@ export const Route = createFileRoute("/help/$topic")({
   component: HelpTopicPage,
 })
 
-const guideIcons: Record<string, typeof Book> = {
-  "getting-started": Book,
-  "block-types": FileText,
-  "keyboard-shortcuts": Keyboard,
-  tips: Lightbulb,
-  about: HelpCircle,
+const guideIcons: Record<string, typeof BookIcon> = {
+  "getting-started": BookIcon,
+  "block-types": FileTextIcon,
+  "keyboard-shortcuts": KeyboardIcon,
+  tips: LightbulbIcon,
+  about: QuestionIcon,
 }
 
 function renderBlock(block: ContentBlock, i: number): ReactNode {
@@ -157,12 +157,12 @@ function HelpTopicPage() {
               <button onClick={() => navigate({ to: "/help" })} className="hover:text-foreground shrink-0">
                 Help Center
               </button>
-              <ChevronRight className="size-3 shrink-0 mx-1" />
+              <CaretRightIcon className="size-3 shrink-0 mx-1" />
               <span className="text-foreground font-medium truncate">{content.title}</span>
             </div>
             <div className="flex items-center gap-2">
               <div className="relative w-full max-w-56">
-                <Search className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                <MagnifyingGlassIcon className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
                 <Input
                   placeholder="Search in this guide..."
                   value={searchQuery}
@@ -174,7 +174,7 @@ function HelpTopicPage() {
                     onClick={() => setSearchQuery("")}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   >
-                    <X className="size-3" />
+                    <XIcon className="size-3" />
                   </button>
                 )}
               </div>

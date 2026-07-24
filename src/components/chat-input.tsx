@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react"
-import { ArrowUp, Loader2, Mic, Paperclip, Square, X, FileText, Image, File } from "lucide-react"
+import { ArrowUpIcon, SpinnerGapIcon, MicrophoneIcon, PaperclipIcon, SquareIcon, XIcon, FileTextIcon, ImageIcon, FileIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -250,9 +250,9 @@ export function ChatInput({
 
   function fileTypeIcon(fileName: string) {
     const lower = fileName.toLowerCase()
-    if (lower.match(/\.(png|jpe?g|webp|gif|bmp|tiff?)$/)) return <Image className="size-4" />
-    if (lower.endsWith(".pdf")) return <FileText className="size-4" />
-    return <File className="size-4" />
+    if (lower.match(/\.(png|jpe?g|webp|gif|bmp|tiff?)$/)) return <ImageIcon className="size-4" />
+    if (lower.endsWith(".pdf")) return <FileTextIcon className="size-4" />
+    return <FileIcon className="size-4" />
   }
 
   function formatFileSize(bytes: number): string {
@@ -302,7 +302,7 @@ export function ChatInput({
                   aria-label={`Remove ${att.file.name}`}
                   onClick={() => removeAttachment(att.id)}
                 >
-                  <X className="size-3" />
+                  <XIcon className="size-3" />
                 </AttachmentAction>
               </AttachmentActions>
             </Attachment>
@@ -354,7 +354,7 @@ export function ChatInput({
                   disabled={disabled}
                   className="flex items-center justify-center size-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
                 >
-                  <Paperclip className="size-3.5" />
+                  <PaperclipIcon className="size-3.5" />
                 </button>
               }
             />
@@ -385,9 +385,9 @@ export function ChatInput({
                     )}
                   >
                     {isRecording ? (
-                      <Square className="size-3.5 fill-current" />
+                      <SquareIcon className="size-3.5 fill-current" />
                     ) : (
-                      <Mic className="size-3.5" />
+                      <MicrophoneIcon className="size-3.5" />
                     )}
                   </button>
                 }
@@ -408,7 +408,7 @@ export function ChatInput({
               className="flex items-center justify-center h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground transition-colors"
               title="Stop"
             >
-              <Square className="size-3.5 fill-current" />
+              <SquareIcon className="size-3.5 fill-current" />
             </button>
           ) : (
             <Button
@@ -419,9 +419,9 @@ export function ChatInput({
               aria-label="Send message"
             >
               {disabled ? (
-                <Loader2 className="size-3 animate-spin" />
+                <SpinnerGapIcon className="size-3 animate-spin" />
               ) : (
-                <ArrowUp className="size-3.5" />
+                <ArrowUpIcon className="size-3.5" />
               )}
             </Button>
           )}

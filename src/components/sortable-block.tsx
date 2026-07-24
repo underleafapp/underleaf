@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { GripVertical, Copy, Trash2, Ellipsis, Code, Image, FileText, HelpCircle, Table, Book, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, Square, CheckSquare, EyeOff, Eye, Terminal, TriangleAlert, Quote, BookOpen, User, Briefcase, GraduationCap, FolderGit2 } from "lucide-react"
+import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, ImageIcon, FileTextIcon, QuestionIcon, TableIcon, BookIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, SquareIcon, CheckSquareIcon, EyeSlashIcon, EyeIcon, TerminalIcon, WarningIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitForkIcon } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
@@ -13,26 +13,26 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { Block, BlockType } from "@/types/block"
 
-export const icons: Record<BlockType, typeof FileText> = {
-  cover: Book,
-  section: FileText,
-  code: Code,
-  image: Image,
-  problem: HelpCircle,
-  table: Table,
-  toc: List,
-  appendix: Bookmark,
-  hr: Minus,
-  pagebreak: ArrowDownToLine,
-  math: Sigma,
-  barchart: BarChart3,
-  callout: TriangleAlert,
-  blockquote: Quote,
-  definition: BookOpen,
-  contact: User,
-  experience: Briefcase,
-  education: GraduationCap,
-  project: FolderGit2,
+export const icons: Record<BlockType, typeof FileTextIcon> = {
+  cover: BookIcon,
+  section: FileTextIcon,
+  code: CodeIcon,
+  image: ImageIcon,
+  problem: QuestionIcon,
+  table: TableIcon,
+  toc: ListIcon,
+  appendix: BookmarkIcon,
+  hr: MinusIcon,
+  pagebreak: ArrowLineDownIcon,
+  math: SigmaIcon,
+  barchart: ChartBarHorizontalIcon,
+  callout: WarningIcon,
+  blockquote: QuotesIcon,
+  definition: BookOpenIcon,
+  contact: UserIcon,
+  experience: BriefcaseIcon,
+  education: GraduationCapIcon,
+  project: GitForkIcon,
 }
 
 export const labels: Record<BlockType, string> = {
@@ -105,7 +105,7 @@ function renderRichPreview(block: Block): ReactNode {
 }
 
 export function BlockCardContent({ block, nameSlot, showRichPreview }: { block: Block; nameSlot?: ReactNode; showRichPreview?: boolean }) {
-  const Icon = icons[block.type] ?? FileText
+  const Icon = icons[block.type] ?? FileTextIcon
   const displayName = block.name || labels[block.type]
   const blockLabel = labels[block.type]
   const preview = getPreview(block)
@@ -198,7 +198,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
                   onClick={(e) => { e.stopPropagation(); onToggleCheck?.() }}
                   className="shrink-0 text-muted-foreground hover:text-foreground"
                 >
-                  {isChecked ? <CheckSquare className="size-4" /> : <Square className="size-4" />}
+                  {isChecked ? <CheckSquareIcon className="size-4" /> : <SquareIcon className="size-4" />}
                 </button>
               )}
 
@@ -207,7 +207,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
                 {...listeners}
                 className="cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground transition-colors shrink-0"
               >
-                <GripVertical className="size-4" />
+                <DotsSixVerticalIcon className="size-4" />
               </button>
 
               <BlockCardContent
@@ -256,7 +256,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
                   "md:opacity-0 md:group-hover/card:opacity-100"
                 )}
               >
-                <Ellipsis className="size-4" />
+                <DotsThreeIcon className="size-4" />
               </DropdownMenuTrigger>
             </CardContent>
           </Card>
@@ -265,28 +265,28 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
         <DropdownMenuContent align="end" className="min-w-36">
           {block.type === "code" && onRunCodeBlock && (
             <DropdownMenuItem onClick={() => { const d = block.data as any; onRunCodeBlock(d.code || "", d.language || "python"); setContextMenuOpen(false) }}>
-              <Terminal className="size-4" />
+              <TerminalIcon className="size-4" />
               Run in Terminal
             </DropdownMenuItem>
           )}
           {onDuplicate && (
             <DropdownMenuItem onClick={() => { onDuplicate(); setContextMenuOpen(false) }}>
-              <Copy className="size-4" />
+              <CopyIcon className="size-4" />
               Duplicate
             </DropdownMenuItem>
           )}
           {onToggleDisabled && (
             <DropdownMenuItem onClick={() => { onToggleDisabled(); setContextMenuOpen(false) }}>
               {block.disabled
-                ? <><Eye className="size-4" /> Enable</>
-                : <><EyeOff className="size-4" /> Disable</>}
+                ? <><EyeIcon className="size-4" /> Enable</>
+                : <><EyeSlashIcon className="size-4" /> Disable</>}
             </DropdownMenuItem>
           )}
           <DropdownMenuItem
             variant="destructive"
             onClick={() => { onRemove(); setContextMenuOpen(false) }}
           >
-            <Trash2 className="size-4" />
+            <TrashIcon className="size-4" />
             Delete
           </DropdownMenuItem>
         </DropdownMenuContent>

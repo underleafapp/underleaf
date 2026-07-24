@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Copy, Check, Sparkles, ChevronDown, ChevronRight, FileText, Image, File } from "lucide-react"
+import { CopyIcon, CheckIcon, SparkleIcon, CaretDownIcon, CaretRightIcon, FileTextIcon, ImageIcon, FileIcon } from "@phosphor-icons/react"
 import { ErrorBoundary } from "@/components/error-boundary"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
@@ -97,11 +97,11 @@ function UserAttachmentCard({ filename, text }: { filename: string; text: string
       >
         <AttachmentMedia className="bg-primary-foreground/15 text-primary-foreground">
           {isImage ? (
-            <Image className="size-4 text-primary-foreground/80" />
+            <ImageIcon className="size-4 text-primary-foreground/80" />
           ) : isPdf ? (
-            <FileText className="size-4 text-primary-foreground/80" />
+            <FileTextIcon className="size-4 text-primary-foreground/80" />
           ) : (
-            <File className="size-4 text-primary-foreground/80" />
+            <FileIcon className="size-4 text-primary-foreground/80" />
           )}
         </AttachmentMedia>
         <AttachmentContent>
@@ -120,7 +120,7 @@ function UserAttachmentCard({ filename, text }: { filename: string; text: string
             onClick={() => setExpanded(!expanded)}
           >
             <span>{expanded ? "Hide text" : "View text"}</span>
-            {expanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+            {expanded ? <CaretDownIcon className="size-3" /> : <CaretRightIcon className="size-3" />}
           </Button>
         </AttachmentActions>
       </Attachment>
@@ -135,7 +135,7 @@ function UserAttachmentCard({ filename, text }: { filename: string; text: string
               onClick={handleCopy}
               title="Copy extracted text"
             >
-              {copied ? <Check className="size-3 text-emerald-500 dark:text-emerald-600" /> : <Copy className="size-3" />}
+              {copied ? <CheckIcon className="size-3 text-emerald-500 dark:text-emerald-600" /> : <CopyIcon className="size-3" />}
             </Button>
           </div>
           {text}
@@ -223,7 +223,7 @@ function CopyButton({ text }: { text: string }) {
           onClick={handleCopy}
           aria-label="Copy message"
         >
-          {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
+          {copied ? <CheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
         </Button>
       } />
       <TooltipContent side="top">{copied ? "Copied" : "Copy"}</TooltipContent>
@@ -241,12 +241,12 @@ function ThoughtProcess({ reasoning, isStreaming }: { reasoning: string; isStrea
         onClick={() => setCollapsed(!collapsed)}
         className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full bg-muted/40 hover:bg-muted/70 border border-border/40 text-muted-foreground hover:text-foreground transition-all select-none cursor-pointer focus:outline-none group/thought text-xs font-normal"
       >
-        <Sparkles className={cn("size-3.5 text-primary/70 group-hover/thought:text-primary transition-colors", isStreaming && "animate-pulse")} />
+        <SparkleIcon className={cn("size-3.5 text-primary/70 group-hover/thought:text-primary transition-colors", isStreaming && "animate-pulse")} />
         <span>{isStreaming ? "Thinking..." : "Thought process"}</span>
         {collapsed ? (
-          <ChevronRight className="size-3 text-muted-foreground/60 transition-transform" />
+          <CaretRightIcon className="size-3 text-muted-foreground/60 transition-transform" />
         ) : (
-          <ChevronDown className="size-3 text-muted-foreground/60 transition-transform" />
+          <CaretDownIcon className="size-3 text-muted-foreground/60 transition-transform" />
         )}
       </button>
       {!collapsed && (

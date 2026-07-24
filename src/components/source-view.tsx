@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react"
-import { Copy, Check, Download } from "lucide-react"
+import { CopyIcon, CheckIcon, DownloadIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
 
@@ -52,7 +52,7 @@ export function SourceView({ source, title }: SourceViewProps) {
             onClick={handleCopy}
             title="Copy Typst source code"
           >
-            {copied ? <Check className="size-3 text-emerald-500" /> : <Copy className="size-3" />}
+            {copied ? <CheckIcon className="size-3 text-emerald-500" /> : <CopyIcon className="size-3" />}
           </Button>
           <Button
             variant="outline"
@@ -60,7 +60,7 @@ export function SourceView({ source, title }: SourceViewProps) {
             onClick={handleDownload}
             title="Download .typ file"
           >
-            <Download className="size-3" />
+            <DownloadIcon className="size-3" />
           </Button>
         </div>
       </div>

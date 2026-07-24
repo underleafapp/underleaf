@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react"
-import { AlertTriangle, RefreshCw } from "lucide-react"
+import { WarningIcon, ArrowsClockwiseIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { reportError } from "@/lib/report-error"
 
@@ -32,7 +32,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         <div className="flex flex-col items-center justify-center min-h-screen bg-background p-6">
           <div className="flex flex-col items-center gap-4 max-w-md text-center">
             <div className="size-12 rounded-full bg-destructive/10 flex items-center justify-center">
-              <AlertTriangle className="size-6 text-destructive" />
+              <WarningIcon className="size-6 text-destructive" />
             </div>
             <h2 className="text-lg font-semibold">Something went wrong</h2>
             <p className="text-sm text-muted-foreground">
@@ -55,7 +55,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                 window.location.reload()
               }}
             >
-              <RefreshCw className="size-4" />
+              <ArrowsClockwiseIcon className="size-4" />
               Reload page
             </Button>
           </div>

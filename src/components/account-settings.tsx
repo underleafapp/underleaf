@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/lib/auth"
 import { createCheckoutSession, createPortalSession } from "@/lib/payments"
-import { LogOut, Sparkles, Loader2, Key } from "lucide-react"
+import { SignOutIcon, SparkleIcon, SpinnerGapIcon, KeyIcon } from "@phosphor-icons/react"
 import { toast } from "sonner"
 import { ApiKeySettings } from "@/components/api-key-settings"
 
@@ -74,21 +74,21 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
           </div>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => setShowApiKeys(true)}>
-            <Key className="size-4" />
+            <KeyIcon className="size-4" />
             API Keys
           </DropdownMenuItem>
           {isPremium ? (
             <DropdownMenuItem onClick={handlePortal} disabled={loading === "portal"}>
               {loading === "portal" ? (
-                <Loader2 className="size-4 animate-spin" />
+<SpinnerGapIcon className="size-4 animate-spin" />
               ) : (
-                <Sparkles className="size-4" />
+<SparkleIcon className="size-4" />
               )}
               Manage Subscription
             </DropdownMenuItem>
           ) : (
             <DropdownMenuItem onClick={() => setShowUpgrade(true)}>
-              <Sparkles className="size-4" />
+              <SparkleIcon className="size-4" />
               Start free trial
             </DropdownMenuItem>
           )}
@@ -117,7 +117,7 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
             >
               <span className="font-medium">Start free trial</span>
               <span className="text-muted-foreground">
-                {loading === "monthly" ? <Loader2 className="size-4 animate-spin" /> : "7 days free, then ₹99/mo"}
+                {loading === "monthly" ? <SpinnerGapIcon className="size-4 animate-spin" /> : "7 days free, then ₹99/mo"}
               </span>
             </Button>
           </div>
@@ -134,7 +134,7 @@ export function SignOutButton() {
       await signOut()
       window.location.reload()
     }}>
-      <LogOut className="size-4" />
+      <SignOutIcon className="size-4" />
       Sign out
     </DropdownMenuItem>
   )

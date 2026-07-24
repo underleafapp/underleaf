@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback } from "react"
-import { AlertCircle, AlertTriangle, InfoIcon, Copy, Check, ChevronDown, ChevronRight } from "lucide-react"
+import { WarningCircleIcon, WarningIcon, InfoIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretRightIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -11,8 +11,8 @@ interface CompileLogsProps {
 }
 
 const severityConfig = {
-  error: { icon: AlertCircle, class: "text-destructive bg-destructive/10 border-destructive/20", label: "Error" },
-  warning: { icon: AlertTriangle, class: "text-amber-500 bg-amber-500/10 border-amber-500/20", label: "Warning" },
+  error: { icon: WarningCircleIcon, class: "text-destructive bg-destructive/10 border-destructive/20", label: "Error" },
+  warning: { icon: WarningIcon, class: "text-amber-500 bg-amber-500/10 border-amber-500/20", label: "Warning" },
   info: { icon: InfoIcon, class: "text-sky-500 bg-sky-500/10 border-sky-500/20", label: "Info" },
 } as const
 
@@ -93,7 +93,7 @@ export function CompileLogs({ diagnostics, elapsedMs }: CompileLogsProps) {
         <div className="flex-1" />
         <span className="text-xs text-muted-foreground/60 mr-2">{elapsedMs}ms</span>
         <Button variant="ghost" size="icon-xs" onClick={handleCopyAll} title="Copy all logs">
-          {copied ? <Check className="size-3 text-emerald-500" /> : <Copy className="size-3" />}
+          {copied ? <CheckIcon className="size-3 text-emerald-500" /> : <CopyIcon className="size-3" />}
         </Button>
       </div>
 
@@ -121,7 +121,7 @@ export function CompileLogs({ diagnostics, elapsedMs }: CompileLogsProps) {
               >
                 {isLong && (
                   <span className="mt-0.5 shrink-0 text-muted-foreground">
-                    {isExpanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+                    {isExpanded ? <CaretDownIcon className="size-3" /> : <CaretRightIcon className="size-3" />}
                   </span>
                 )}
                 <Icon className="size-4 shrink-0 mt-0.5" />

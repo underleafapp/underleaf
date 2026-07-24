@@ -10,9 +10,9 @@ import { common, createLowlight } from "lowlight"
 import { marked } from "marked"
 import TurndownService from "turndown"
 import {
-  Bold, Italic, Underline as UnderlineIcon, Code, List, ListOrdered,
-  Heading1, Heading2, Heading3, Link,
-} from "lucide-react"
+  TextBIcon, TextItalicIcon, TextUnderlineIcon as UnderlineIcon, CodeIcon, ListIcon, ListNumbersIcon,
+  TextHOneIcon, TextHTwoIcon, TextHThreeIcon, LinkIcon,
+} from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 
 const lowlight = createLowlight(common)
@@ -77,21 +77,21 @@ function MenuBar({ editor }: { editor: Editor | null }) {
 
   return (
     <div className="flex flex-wrap items-center gap-0.5 px-1 py-1.5 border-b bg-muted/20 rounded-t-md">
-      <button type="button" onClick={() => editor.chain().focus().toggleBold().run()} className={buttonClass(editor.isActive("bold"))} title="Bold"><Bold className="size-3.5" /></button>
-      <button type="button" onClick={() => editor.chain().focus().toggleItalic().run()} className={buttonClass(editor.isActive("italic"))} title="Italic"><Italic className="size-3.5" /></button>
+      <button type="button" onClick={() => editor.chain().focus().toggleBold().run()} className={buttonClass(editor.isActive("bold"))} title="Bold"><TextBIcon className="size-3.5" /></button>
+      <button type="button" onClick={() => editor.chain().focus().toggleItalic().run()} className={buttonClass(editor.isActive("italic"))} title="Italic"><TextItalicIcon className="size-3.5" /></button>
       <button type="button" onClick={() => editor.chain().focus().toggleUnderline().run()} className={buttonClass(editor.isActive("underline"))} title="Underline"><UnderlineIcon className="size-3.5" /></button>
-      <button type="button" onClick={() => editor.chain().focus().toggleCode().run()} className={buttonClass(editor.isActive("code"))} title="Inline Code"><Code className="size-3.5" /></button>
+      <button type="button" onClick={() => editor.chain().focus().toggleCode().run()} className={buttonClass(editor.isActive("code"))} title="Inline Code"><CodeIcon className="size-3.5" /></button>
       <span className="w-px h-5 bg-border mx-0.5" />
-      <button type="button" onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} className={buttonClass(editor.isActive("heading", { level: 1 }))} title="Heading 1"><Heading1 className="size-3.5" /></button>
-      <button type="button" onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} className={buttonClass(editor.isActive("heading", { level: 2 }))} title="Heading 2"><Heading2 className="size-3.5" /></button>
-      <button type="button" onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()} className={buttonClass(editor.isActive("heading", { level: 3 }))} title="Heading 3"><Heading3 className="size-3.5" /></button>
+      <button type="button" onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} className={buttonClass(editor.isActive("heading", { level: 1 }))} title="Heading 1"><TextHOneIcon className="size-3.5" /></button>
+      <button type="button" onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} className={buttonClass(editor.isActive("heading", { level: 2 }))} title="Heading 2"><TextHTwoIcon className="size-3.5" /></button>
+      <button type="button" onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()} className={buttonClass(editor.isActive("heading", { level: 3 }))} title="Heading 3"><TextHThreeIcon className="size-3.5" /></button>
       <span className="w-px h-5 bg-border mx-0.5" />
-      <button type="button" onClick={() => editor.chain().focus().toggleBulletList().run()} className={buttonClass(editor.isActive("bulletList"))} title="Bullet List"><List className="size-3.5" /></button>
-      <button type="button" onClick={() => editor.chain().focus().toggleOrderedList().run()} className={buttonClass(editor.isActive("orderedList"))} title="Ordered List"><ListOrdered className="size-3.5" /></button>
+      <button type="button" onClick={() => editor.chain().focus().toggleBulletList().run()} className={buttonClass(editor.isActive("bulletList"))} title="Bullet List"><ListIcon className="size-3.5" /></button>
+      <button type="button" onClick={() => editor.chain().focus().toggleOrderedList().run()} className={buttonClass(editor.isActive("orderedList"))} title="Ordered List"><ListNumbersIcon className="size-3.5" /></button>
       <button type="button" onClick={() => editor.chain().focus().toggleBlockquote().run()} className={buttonClass(editor.isActive("blockquote"))} title="Blockquote"><Quote1 className="size-3.5" /></button>
-      <button type="button" onClick={() => editor.chain().focus().toggleCodeBlock().run()} className={buttonClass(editor.isActive("codeBlock"))} title="Code Block"><Code className="size-3.5" /></button>
+      <button type="button" onClick={() => editor.chain().focus().toggleCodeBlock().run()} className={buttonClass(editor.isActive("codeBlock"))} title="Code Block"><CodeIcon className="size-3.5" /></button>
       <span className="w-px h-5 bg-border mx-0.5" />
-      <button type="button" onClick={addLink} className={buttonClass(editor.isActive("link"))} title="Link"><Link className="size-3.5" /></button>
+      <button type="button" onClick={addLink} className={buttonClass(editor.isActive("link"))} title="Link"><LinkIcon className="size-3.5" /></button>
     </div>
   )
 }

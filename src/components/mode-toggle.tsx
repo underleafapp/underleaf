@@ -1,11 +1,11 @@
-import { Moon, Sun, Monitor } from "lucide-react"
+import { MoonIcon, SunIcon, MonitorIcon } from "@phosphor-icons/react"
 import { useTheme } from "@/lib/theme-provider"
 import { Button } from "@/components/ui/button"
 
 const icons = {
-  light: Sun,
-  dark: Moon,
-  system: Monitor,
+  light: SunIcon,
+  dark: MoonIcon,
+  system: MonitorIcon,
 }
 
 const labels: Record<string, string> = {
