@@ -830,13 +830,15 @@ export function AgentChat({
                   setSessionName(truncated)
                 }
                 loadHistory()
-                const finalBlocks = (data.blocks as Block[]) || blocks
-                const finalTitle = (data.title as string) || title
-                const finalPdfOptions = (data.pdfOptions as PdfOptions) || pdfOptions
+                const finalBlocks = (data.blocks as Block[]) || latestBlocksRef.current
+                const finalTitle = (data.title as string) || latestTitleRef.current
+                const finalPdfOptions = (data.pdfOptions as PdfOptions) || latestPdfOptionsRef.current
 
                 let mergedFinalBlocks = finalBlocks
                 if (data.blocks) {
                   applyAgentBlocks(finalBlocks)
+                  mergedFinalBlocks = latestBlocksRef.current
+                } else {
                   mergedFinalBlocks = latestBlocksRef.current
                 }
                 if (data.title) onTitleChange(finalTitle)
@@ -1064,16 +1066,33 @@ export function AgentChat({
       if (gen === generationRef.current && pendingCompileRef.current) {
         pendingCompileRef.current = false
         try {
-          const { submitCompile } = await import("@/lib/api")
-          await submitCompile(
-            latestTitleRef.current,
-            latestBlocksRef.current,
-            latestPdfOptionsRef.current,
-          )
-          // Compilation succeeded — show diff of agent's changes
+          let compileSuccess = false
+          let compileErr = ""
+          if (onComplete) {
+            const res = await onComplete(
+              latestBlocksRef.current,
+              latestTitleRef.current,
+              latestPdfOptionsRef.current,
+            )
+            compileSuccess = res.success
+            compileErr = res.error || "Compilation failed"
+          } else {
+            const { submitCompile } = await import("@/lib/api")
+            await submitCompile(
+              latestTitleRef.current,
+              latestBlocksRef.current,
+              latestPdfOptionsRef.current,
+            )
+            compileSuccess = true
+          }
+          // Show diff of agent's changes
           setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
           setStatus("idle")
-           sendMessage(`SYSTEM: COMPILATION RESULT: SUCCESS\nThe document compiled successfully with no errors.`, true, true)
+          if (compileSuccess) {
+            sendMessage(`SYSTEM: COMPILATION RESULT: SUCCESS\nThe document compiled successfully with no errors.`, true, true)
+          } else {
+            sendMessage(`SYSTEM: COMPILATION RESULT: ERROR\n${compileErr}`, true, true)
+          }
         } catch (err: unknown) {
           const errorMessage = err instanceof Error ? err.message : "Unknown compilation error"
           let fullError = errorMessage
@@ -1086,7 +1105,7 @@ export function AgentChat({
           // Show diff even on compilation error
           setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
           setStatus("idle")
-           sendMessage(`SYSTEM: COMPILATION RESULT: ERROR\n${fullError}`, true, true)
+          sendMessage(`SYSTEM: COMPILATION RESULT: ERROR\n${fullError}`, true, true)
         }
       } else if (gen === generationRef.current && !text.startsWith("SYSTEM") && onComplete) {
         // Auto-compile after agent turn if changes were made
