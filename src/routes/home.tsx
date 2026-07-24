@@ -8,6 +8,11 @@ import {
   DotsThreeIcon,
   PencilIcon,
   CopyIcon,
+  FileTextIcon,
+  BookIcon,
+  CodeIcon,
+  NotePencilIcon,
+  FlaskIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -377,6 +382,14 @@ function DocumentsPage() {
 
   const templates = getBuiltInTemplates()
 
+  const TEMPLATE_ICONS: Record<string, typeof FileTextIcon> = {
+    "file-text": FileTextIcon,
+    "book": BookIcon,
+    "code": CodeIcon,
+    "note-pencil": NotePencilIcon,
+    "flask": FlaskIcon,
+  }
+
   return (
     <div
       className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card"
@@ -454,7 +467,7 @@ function DocumentsPage() {
                   <div className="mb-3">
                     <h2 className="text-sm text-muted-foreground">Recent documents</h2>
                   </div>
-                  <div className="divide-y divide-border/40">
+                  <div className="flex flex-col gap-2">
                     {[...drafts]
                       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
                       .slice(0, 3)
@@ -462,8 +475,9 @@ function DocumentsPage() {
                         <div
                           key={draft.id}
                           onClick={() => handleOpenDraft(draft.id)}
-                          className="group flex w-full items-center gap-3 px-4 py-2.5 rounded-lg cursor-pointer text-left transition-colors hover:bg-neutral-200/40 dark:hover:bg-neutral-800/40"
+                          className="group flex w-full items-center gap-3 px-4 py-3 rounded-xl bg-neutral-100/70 dark:bg-neutral-800/50 hover:bg-neutral-200/60 dark:hover:bg-neutral-700/60 transition-colors cursor-pointer"
                         >
+                          <FileTextIcon className="size-5 shrink-0 mt-0.5 text-muted-foreground" />
                           <div className="flex-1 min-w-0">
                             <div className="text-sm font-medium truncate">{draft.title}</div>
                             <div className="flex items-center gap-2 text-xs text-muted-foreground/60">
@@ -528,21 +542,25 @@ function DocumentsPage() {
               <div className="mb-5">
                 <h2 className="text-sm text-muted-foreground">Start with a pre-built template</h2>
               </div>
-              <div className="divide-y divide-border/40">
-                {templates.map((template) => (
-                  <button
-                    key={template.id}
-                    onClick={() => handleNewDraft(template)}
-                    className="flex w-full items-center gap-3 px-4 py-2.5 rounded-lg text-left transition-colors hover:bg-neutral-200/40 dark:hover:bg-neutral-800/40"
-                  >
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm font-medium">{template.name}</div>
-                      <div className="text-xs text-muted-foreground/60 truncate">
-                        {template.description}
+              <div className="grid grid-cols-2 gap-3">
+                {templates.map((template) => {
+                  const TplIcon = TEMPLATE_ICONS[template.icon ?? "file-text"]
+                  return (
+                    <button
+                      key={template.id}
+                      onClick={() => handleNewDraft(template)}
+                      className="flex items-start gap-3 p-4 rounded-xl bg-neutral-100/70 dark:bg-neutral-800/50 hover:bg-neutral-200/60 dark:hover:bg-neutral-700/60 transition-colors text-left"
+                    >
+                      <TplIcon className="size-5 shrink-0 mt-0.5 text-muted-foreground" />
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium">{template.name}</div>
+                        <div className="text-xs text-muted-foreground/60 mt-0.5 line-clamp-2">
+                          {template.description}
+                        </div>
                       </div>
-                    </div>
-                  </button>
-                ))}
+                    </button>
+                  )
+                })}
               </div>
             </div>
           </div>
