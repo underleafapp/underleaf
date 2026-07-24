@@ -520,6 +520,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       ? [env.OPENAI_API_KEY]
       : []
 
+  const hasServerOpenAIKey = openAiApiKeys.length > 0 || hasUserOpenAIKey
+
   const modelPreference = body.modelPreference ?? "auto"
   const reasoningEffort = body.reasoningEffort
   let forceCheapModel = false
