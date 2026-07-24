@@ -8,6 +8,31 @@ interface Env {
   DB: D1Database
 }
 
+async function findSessionKey(
+  env: Env,
+  userId: string,
+  id: string,
+  draftId?: string | null
+): Promise<{ key: string; data: Record<string, unknown> } | null> {
+  if (draftId) {
+    const key = `${userId}::${draftId}::${id}`
+    const data = await env.AGENT_SESSIONS.get<Record<string, unknown>>(key, "json")
+    if (data) return { key, data }
+  }
+  const directKey = `${userId}::${id}`
+  const directData = await env.AGENT_SESSIONS.get<Record<string, unknown>>(directKey, "json")
+  if (directData) return { key: directKey, data: directData }
+
+  const listResult = await env.AGENT_SESSIONS.list({ prefix: `${userId}::`, limit: 100 })
+  for (const k of listResult.keys) {
+    if (k.name === directKey || k.name.endsWith(`::${id}`)) {
+      const data = await env.AGENT_SESSIONS.get<Record<string, unknown>>(k.name, "json")
+      if (data) return { key: k.name, data }
+    }
+  }
+  return null
+}
+
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
@@ -45,20 +70,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   try {
     const url = new URL(request.url)
     const draftId = url.searchParams.get("draftId")
-    let data: unknown = null
-    if (draftId) {
-      data = await env.AGENT_SESSIONS.get(`${userId}::${draftId}::${id}`, "json")
-    }
-    if (!data) {
-      data = await env.AGENT_SESSIONS.get(`${userId}::${id}`, "json")
-    }
-    if (!data) {
+    const found = await findSessionKey(env, userId, id, draftId)
+    if (!found) {
       return new Response(JSON.stringify({ error: "Session not found" }), {
         status: 404,
         headers: { "Content-Type": "application/json", ...cors },
       })
     }
-    return new Response(JSON.stringify(data), {
+    return new Response(JSON.stringify(found.data), {
       headers: { "Content-Type": "application/json", ...cors },
     })
   } catch (err: unknown) {
@@ -103,23 +122,14 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   try {
     const url = new URL(request.url)
     const draftId = url.searchParams.get("draftId")
-    const keysToDelete: string[] = []
-    if (draftId) keysToDelete.push(`${userId}::${draftId}::${id}`)
-    keysToDelete.push(`${userId}::${id}`)
-    let found = false
-    for (const key of keysToDelete) {
-      const exists = await env.AGENT_SESSIONS.get(key, "json")
-      if (exists) {
-        await env.AGENT_SESSIONS.delete(key)
-        found = true
-      }
-    }
+    const found = await findSessionKey(env, userId, id, draftId)
     if (!found) {
       return new Response(JSON.stringify({ error: "Session not found" }), {
         status: 404,
         headers: { "Content-Type": "application/json", ...cors },
       })
     }
+    await env.AGENT_SESSIONS.delete(found.key)
     logger.info("Session deleted", { sessionId: id, userId })
     return new Response(JSON.stringify({ ok: true }), {
       headers: { "Content-Type": "application/json", ...cors },
@@ -185,19 +195,9 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
 
     const url = new URL(request.url)
     const draftId = url.searchParams.get("draftId")
-    let session: unknown = null
-    let key: string | null = null
+    const found = await findSessionKey(env, userId, id, draftId)
 
-    if (draftId) {
-      key = `${userId}::${draftId}::${id}`
-      session = await env.AGENT_SESSIONS.get(key, "json")
-    }
-    if (!session) {
-      key = `${userId}::${id}`
-      session = await env.AGENT_SESSIONS.get(key, "json")
-    }
-
-    if (!session || typeof session !== "object") {
+    if (!found) {
       return new Response(JSON.stringify({ error: "Session not found" }), {
         status: 404,
         headers: { "Content-Type": "application/json", ...cors },
@@ -205,12 +205,12 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
     }
 
     const updated = {
-      ...(session as Record<string, unknown>),
+      ...found.data,
       title,
       updatedAt: new Date().toISOString(),
     }
 
-    await env.AGENT_SESSIONS.put(key!, JSON.stringify(updated))
+    await env.AGENT_SESSIONS.put(found.key, JSON.stringify(updated))
     logger.info("Session renamed", { sessionId: id, userId, title })
 
     return new Response(JSON.stringify(updated), {

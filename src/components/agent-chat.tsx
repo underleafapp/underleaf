@@ -7,9 +7,10 @@ import { SpinnerGapIcon, SpinnerIcon, SparkleIcon, PlusIcon, CheckSquareIcon, Sq
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
+import { Skeleton } from "@/components/ui/skeleton"
 import { ShimmeringText } from "@/components/shimmering-text"
 import { TextFlip } from "@/components/text-flip"
-import { motion } from "motion/react"
+import { AnimatePresence, motion } from "motion/react"
 import { Marquee, MarqueeContent, MarqueeFade, MarqueeItem } from "@/components/kibo-ui/marquee"
 import type { Block } from "@/types/block"
 import { defaultPdfOptions, type PdfOptions } from "@/lib/api"
@@ -450,6 +451,8 @@ export function AgentChat({
   const [sessionName, setSessionName] = useState("Untitled Chat 1")
   const [historySessions, setHistorySessions] = useState<SessionListItem[]>([])
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
+  const [isLoadingChat, setIsLoadingChat] = useState(false)
+  const loadingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [currentQuestion, setCurrentQuestion] = useState<QuestionData | null>(null)
   const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false)
   const [signInDialogOpen, setSignInDialogOpen] = useState(false)
@@ -492,10 +495,10 @@ export function AgentChat({
   }, [])
 
   const loadHistory = useCallback(async () => {
-    if (!user) return
     setIsLoadingHistory(true)
     try {
       const res = await fetch(getApiUrl("/api/sessions"), {
+        headers: { "x-user-id": effectiveUserId },
         credentials: "include",
       })
       if (res.ok) {
@@ -505,7 +508,7 @@ export function AgentChat({
       toast.error("Failed to load chat history")
     }
     setIsLoadingHistory(false)
-  }, [user])
+  }, [effectiveUserId])
 
   useEffect(() => {
     if (isOpen || embedded) {
@@ -536,11 +539,22 @@ export function AgentChat({
     setSessionId(id)
     setStatus("idle")
 
+    loadingTimeoutRef.current = setTimeout(() => setIsLoadingChat(true), 300)
+
+    function loaded() {
+      if (loadingTimeoutRef.current) {
+        clearTimeout(loadingTimeoutRef.current)
+        loadingTimeoutRef.current = null
+      }
+      setIsLoadingChat(false)
+    }
+
     // Try local cache first for instant display
     try {
       const cached = await getCachedChatSession(id)
       if (cached && cached.entries.length > 0) {
         setEntries(cached.entries as ChatEntry[])
+        loaded()
         if (cached.sessionName) setSessionName(cached.sessionName)
           if (cached.status === "waiting") {
             setStatus("waiting")
@@ -559,6 +573,7 @@ export function AgentChat({
         const data = await res.json()
         const { entries: newEntries } = reconstructEntries(data.messages || [], nextEntryId)
         setEntries(newEntries)
+        loaded()
         if (data.title) {
           const truncated = (data.title as string).length > 42 ? (data.title as string).slice(0, 42) + "…" : data.title as string
           setSessionName(truncated)
@@ -573,18 +588,19 @@ export function AgentChat({
           status: data.status as string || "idle",
         }).catch(() => {})
       } else if (res.status === 404) {
-        // Session was pruned — create a new one
-        setSessionId(null)
+        loaded()
         setStatus("idle")
         setEntries([{
           id: nextEntryId(),
           type: "message",
           role: "assistant",
-          content: "This chat session is no longer available (it may have been cleaned up). Starting a new session."
+          content: "This chat session is no longer available (it may have been cleaned up)."
         }])
       }
-    } catch {}
-  }, [setSessionId, effectiveUserId])
+    } catch {
+      loaded()
+    }
+  }, [setSessionId, effectiveUserId, draftId])
 
   const loadedSessionIdRef = useRef<string | null>(null)
   const isCreatingNewSessionRef = useRef(false)
@@ -601,6 +617,8 @@ export function AgentChat({
       loadedSessionIdRef.current = null
       setEntries([])
       setStatus("idle")
+      if (loadingTimeoutRef.current) clearTimeout(loadingTimeoutRef.current)
+      setIsLoadingChat(false)
     }
   }, [sessionId, loadSession])
 
@@ -1400,7 +1418,7 @@ export function AgentChat({
                   <div className="p-2 text-xs text-muted-foreground text-center">No history found</div>
                 ) : (
                   historySessions.map(s => (
-                    <DropdownMenuItem key={s.id} onClick={() => loadSession(s.id)} className="flex flex-col items-start gap-0.5 py-2 min-w-0">
+                    <DropdownMenuItem key={s.id} onClick={() => setSessionId(s.id)} className="flex flex-col items-start gap-0.5 py-2 min-w-0">
                       <span className="truncate text-sm max-w-full min-w-0">{s.title}</span>
                       <span className="text-xs text-muted-foreground">
                         {s.updatedAt ? new Date(s.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Unknown date"}
@@ -1448,7 +1466,35 @@ export function AgentChat({
               aria-busy={status === "thinking" || undefined}
               className={cn("px-4 pb-4", entries.length > 0 && "pt-12")}
             >
+              <AnimatePresence>
+              <motion.div
+                key={sessionId || "new"}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                className="flex flex-col gap-6"
+              >
               {entries.length === 0 && (
+                isLoadingChat ? (
+                  <div className="space-y-6 pt-8 px-2 max-w-full">
+                    <div className="flex justify-end">
+                      <Skeleton className="h-9 rounded-2xl w-48 bg-primary/10" />
+                    </div>
+                    <div className="space-y-2.5 max-w-[85%]">
+                      <Skeleton className="h-4 w-3/4" />
+                      <Skeleton className="h-4 w-full" />
+                      <Skeleton className="h-4 w-1/2" />
+                    </div>
+                    <div className="flex justify-end pt-2">
+                      <Skeleton className="h-9 rounded-2xl w-60 bg-primary/10" />
+                    </div>
+                    <div className="space-y-2.5 max-w-[85%]">
+                      <Skeleton className="h-4 w-5/6" />
+                      <Skeleton className="h-4 w-2/3" />
+                    </div>
+                  </div>
+                ) : (
                 <div className="flex flex-col items-center justify-center text-center py-8 px-6 min-h-[260px] mt-24">
                   <SparkleIcon className="size-8 mb-3 opacity-50" />
                   <p className="text-sm font-medium text-foreground mb-3">
@@ -1597,7 +1643,8 @@ export function AgentChat({
                     <MarqueeFade side="left" />
                   </Marquee>
                 </div>
-              )}
+              )
+            )}
 
               {entries.map((entry, index) => {
                 if (entry.type === "tool_call") {
@@ -1654,6 +1701,9 @@ export function AgentChat({
                   />
                 </MessageScrollerItem>
               )}
+
+              </motion.div>
+              </AnimatePresence>
 
             </MessageScrollerContent>
           </MessageScrollerViewport>
