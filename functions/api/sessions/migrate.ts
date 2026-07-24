@@ -62,7 +62,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       if (!value) break
 
       // Write to the authenticated key first
-      await env.AGENT_SESSIONS.put(newKey, JSON.stringify(value))
+      await env.AGENT_SESSIONS.put(newKey, JSON.stringify(value), {
+        metadata: { updatedAt: value.updatedAt ?? Date.now() },
+      })
 
       // Delete the anonymous key
       await env.AGENT_SESSIONS.delete(key.name)

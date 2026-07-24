@@ -435,7 +435,7 @@ export async function getCachedChatSession(sessionId: string): Promise<CachedCha
   )
   db.close()
   if (!cached) return null
-  if (Date.now() - cached.updatedAt > CHAT_CACHE_TTL) {
+  if (Date.now() - cached.updatedAt > CHAT_CACHE_TTL && (typeof navigator === "undefined" || navigator.onLine)) {
     deleteCachedChatSession(sessionId).catch(() => {})
     return null
   }

@@ -48,26 +48,32 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    const listResult = await env.AGENT_SESSIONS.list({ prefix: `${userId}::`, limit: 50 })
-    const sessions: SessionListItem[] = []
+    const listResult = await env.AGENT_SESSIONS.list({ prefix: `${userId}::`, limit: 100 })
+    const sessionMap = new Map<string, SessionListItem>()
 
-    const keys = listResult.keys.slice(0, 20)
-    const fetches = keys.map(k => env.AGENT_SESSIONS.get(k.name, "json"))
+    const fetches = listResult.keys.map(k => env.AGENT_SESSIONS.get(k.name, "json"))
     const results = await Promise.all(fetches)
 
-    for (let i = 0; i < keys.length; i++) {
+    for (let i = 0; i < listResult.keys.length; i++) {
       const data = results[i] as Record<string, unknown> | null
-      if (data) {
-        sessions.push({
-          id: (data.id as string) || "",
+      if (data && data.id) {
+        const id = String(data.id)
+        const updatedAt = typeof data.updatedAt === "number" ? data.updatedAt : (typeof data.updatedAt === "string" ? new Date(data.updatedAt).getTime() : 0)
+        const item: SessionListItem = {
+          id,
           title: (data.title as string) || "Untitled Session",
-          updatedAt: (data.updatedAt as number) || 0,
+          updatedAt,
           draftId: data.draftId as string | undefined,
-        })
+        }
+
+        const existing = sessionMap.get(id)
+        if (!existing || item.updatedAt > existing.updatedAt) {
+          sessionMap.set(id, item)
+        }
       }
     }
 
-    sessions.sort((a, b) => b.updatedAt - a.updatedAt)
+    const sessions = Array.from(sessionMap.values()).sort((a, b) => b.updatedAt - a.updatedAt)
 
     return new Response(JSON.stringify(sessions), {
       headers: { "Content-Type": "application/json", ...cors },
