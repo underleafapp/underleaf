@@ -403,24 +403,17 @@ export async function getGlobalVersionMetas(): Promise<{ id: string; draftId: st
 
 const CHAT_CACHE_TTL = 24 * 60 * 60 * 1000 // 24 hours
 
-interface CachedChatQuestion {
-  text: string
-  options?: string[]
-  allowCustom?: boolean
-}
-
 interface CachedChatData {
   sessionId: string
   entries: unknown[]
   sessionName: string
   status: string
-  currentQuestion?: CachedChatQuestion | null
   updatedAt: number
 }
 
 export async function cacheChatSession(
   sessionId: string,
-  data: { entries: unknown[]; sessionName: string; status: string; currentQuestion?: CachedChatQuestion | null },
+  data: { entries: unknown[]; sessionName: string; status: string },
 ): Promise<void> {
   const db = await openDB()
   const tx = db.transaction("chat-cache", "readwrite")

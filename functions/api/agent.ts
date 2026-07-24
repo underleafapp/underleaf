@@ -19,6 +19,41 @@ function toGoogleThinkingLevel(effort: string): "minimal" | "low" | "medium" | "
   }
 }
 
+function isReasoningModel(modelName?: string, reasoningEffort?: string): boolean {
+  if (reasoningEffort) return true
+  if (!modelName) return false
+  const name = modelName.toLowerCase()
+  return name.startsWith("o1") || name.startsWith("o3") || name.includes("reasoning")
+}
+
+function formatBlockSummary(blocks: any[]): any[] {
+  return (blocks ?? []).map((b: any) => {
+    if (!b || typeof b !== "object") return b
+    const type = b.type
+    const data = b.data || {}
+    let label: string | undefined
+    if (type === "section") label = data.heading
+    else if (type === "code") label = data.language ? `${data.language} block` : undefined
+    else if (type === "problem") label = data.number ? `Question ${data.number}` : (data.question ? String(data.question).slice(0, 35) : undefined)
+    else if (type === "cover") label = data.title
+    else if (type === "table") label = data.caption || "Table"
+    else if (type === "barchart") label = data.title || "Chart"
+    else if (type === "callout") label = data.variant ? `${data.variant} callout` : undefined
+    else if (type === "definition") label = data.term
+    else if (type === "appendix") label = data.title
+    else if (type === "toc") label = data.title || "Table of Contents"
+    else if (b.name) label = b.name
+
+    const cleanLabel = label ? (label.length > 40 ? label.slice(0, 40) + "…" : label) : undefined
+    return {
+      id: b.id,
+      type: b.type,
+      ...(cleanLabel ? { title: cleanLabel } : {}),
+      ...(b.disabled ? { disabled: true } : {}),
+    }
+  })
+}
+
 function makeProviderOptions(useOpenAI: boolean, reasoningEffort?: string) {
   if (useOpenAI) {
     return reasoningEffort
@@ -163,11 +198,11 @@ Rules:
 4. Use proper reasonable casing! E.g. use Title Case for college names, course names, author names, etc.
 5. Always use existing prebuilt fields inside a block (like title, author, subject, college, date, etc. on the cover block) BEFORE creating custom fields inside 'lines'.
 6. For edits use updateBlock/addBlock/removeBlock/setTitle/setPdfOption. (Note: setTitle must only be called AFTER building/modifying PDF blocks, and only when a clear, concise, specific title exists).
-7. PLAN THEN EXECUTE: Start every response with a text plan of all steps. List ALL blocks you will create/modify. Then call askUser to present your plan and get approval before executing any changes. Once the user approves, execute every planned step. NEVER leave the job half done — if the user approves, you MUST execute every planned step.
+7. PLAN THEN EXECUTE: Start every new proposal with a text plan of all steps. List ALL blocks you will create/modify. Then call askUser to present your plan and get approval before executing any changes. CRITICAL: If the user has ALREADY approved the plan in a previous message (e.g. 'do it', 'yes', 'proceed', 'apply', or selecting 'Yes, proceed'), DO NOT call askUser again — immediately execute all planned document tools. NEVER leave the job half done — if the user approves, you MUST execute every planned step.
 8. Call complete() ONLY when 100% finished.
 9. Vague greeting, ambiguous request, or unclear intent? Call askUser for specifics. Never guess.
-10. Every response must include tool calls after planning. No text-only responses.
-11. askUser: prefer 2-5 concrete clickable options.
+10. When executing document modifications, include tool calls. For conversational replies, general questions, or simple user confirmations, text-only responses are allowed.
+11. askUser TOOL CALL MANDATE: Whenever you want to ask the user a question or present options (e.g., asking whether to auto-generate more programs or pick a structure), you MUST execute the 'askUser' tool call function: askUser({ question, options }). NEVER output questions or option lists like 'Please choose one: ["...", "..."]' as plain markdown text. Plain text does NOT pause the backend execution loop — ONLY executing the askUser tool call will set status to 'waiting' and pause execution for the user's answer.
 12. Use updateBlock only when the user refers to a SPECIFIC existing block (e.g. "fix the intro", "update the code block"). When the user says "add a X section" or "add a Y block", always use addBlock/insertBlock — never overwrite an existing block of the same type.
 13. PLAN > EXECUTE > VALIDATE cycle: Plan steps, execute tools, then before complete() validate every requirement is met. If not, loop back.
 14. Fulfill entire request in one go. The ask→execute flow counts: ask for approval first, then once approved, fulfill the entire request in one execution burst.
@@ -192,17 +227,25 @@ Rules:
 30. setBlocks CONTENT GUARD: NEVER call setBlocks on a document that already contains code, image, or math blocks unless you have FIRST called readBlocks() to retrieve their full data. Without reading them first, you will hallucinate their content and destroy the user's work. If the document has any code/image/math blocks, use updateBlock/addBlock/insertBlock instead of setBlocks wherever possible.
 31. ATTACHED DOCUMENT CONTENT: If the user's message contains extracted text from an attachment (PDF, file, etc.), use that content directly to fill blocks — do NOT call askUser to ask what is in the document. The content is already there; read and use it.
 32. BEFORE reorderBlocks: Always call readBlocks() first (with no filter) to get the complete list of ALL block IDs including hr, pagebreak, image, and other easily-overlooked blocks. reorderBlocks requires every single block ID — omitting even one will cause an error.
-33. ASK BEFORE ACTING: Before making ANY changes to the document (addBlock, insertBlock, updateBlock, removeBlock, reorderBlocks, setBlocks, setTitle, setPdfOption), you MUST first call askUser to present your detailed plan. Describe exactly which blocks you will add, modify, remove, or reorder — include their types, headings, and key content. Set options to ["Yes, proceed", "No, modify the plan"]. Wait for the user to approve before executing any document-modifying tools. Once the user selects "Yes, proceed", immediately execute every planned step — do NOT ask again. If the user selects "No, modify the plan", revise your plan and ask again.
+33. ASK BEFORE ACTING: Before making ANY changes to the document for a new request, call askUser to present your detailed plan. Describe exactly which blocks you will add, modify, remove, or reorder — include their types, headings, and key content. Set options to ["Yes, proceed", "No, modify the plan"]. Wait for the user to approve before executing any document-modifying tools. Once the user selects "Yes, proceed" or says "do it"/"yes", immediately execute every planned step — do NOT ask again. If the user selects "No, modify the plan", revise your plan and ask again.
 34. CONVERSATIONAL VS. DOCUMENT REQUESTS: Not every user message requires document changes. If the user asks a general question, asks about you or your capabilities, makes small talk, or gives feedback, respond in text only — do NOT call any document-modifying tools, do NOT propose changes via askUser, do NOT plan document edits. Only plan or propose document changes when the user explicitly asks to create, edit, or modify document content.`
 
 const PLANNING_SYSTEM_PROMPT = `You are a document planning assistant for a block-based document editor called Underleaf.
 
-Given a user request and the current document state, produce a concise step-by-step plan of which tool calls to make and roughly what data to pass.
+Given the full conversation history and current document state, produce a concise step-by-step plan of which tool calls to make.
 
-The plan MUST start with askUser() to present changes to the user and get approval. After approval, execute all document-modifying tools. The plan should follow this structure:
-1. askUser() — present proposed changes for user approval
-2-5. Document-modifying tool calls (only what was proposed in step 1)
-N. complete() — finalize and validate
+EXECUTION DIRECTIVE RULES:
+1. If the user's message is an approval or execution command (e.g. "do it", "do the assignment", "do the whole assignment", "yes", "proceed", "go ahead", "apply", "build it", "make changes", or selecting "Yes, proceed"):
+   - DO NOT include askUser() in your plan.
+   - Start IMMEDIATELY with document-modifying tools (setBlocks, addBlock, insertBlock, updateBlock, setTitle).
+   - Fulfill the user's instructions or the assignment outlined in previous messages in full.
+
+2. If the user request is a NEW unapproved proposal:
+   - Step 1: askUser() — present proposed changes for user approval.
+   - Step 2-N: Document-modifying tool calls (setBlocks/addBlock/insertBlock/updateBlock).
+   - Step N+1: complete() — finalize and validate.
+
+3. Always read the entire conversation history to extract document context, uploaded image text/OCR, assignment details, and previous user requests.
 
 Block types: cover, section, code, image, problem, table, toc, appendix, hr, pagebreak, math, barchart, callout, blockquote, definition, contact, experience, education, project
 
@@ -219,13 +262,7 @@ Key tools:
 - askUser(question, options?) — ask user for clarification
 - complete(changesMade[], validation, message) — finalize and validate
 
-Output a numbered plan listing each tool call with key arguments and reasoning. Example:
-1. askUser("I plan to add an Introduction section and a Python code block. Proceed?", ["Yes, proceed", "No, modify the plan"]) — present plan for approval
-2. addBlock(section, {heading: "Introduction", content: "..."}) — add introduction section
-3. addBlock(code, {language: "python", code: "..."}) — add code block
-4. complete() — finalize
-
-Do NOT include full tool call JSON or block data — just the plan with tool names and brief argument descriptions.`
+Output a numbered plan listing each tool call with key arguments and reasoning.`
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
@@ -365,16 +402,57 @@ Conversation context: ${context.slice(0, 3000)}`,
 
 type TaskComplexity = "simple" | "complex"
 
-function classifyTask(message: string, blockCount: number): TaskComplexity {
+function classifyTask(
+  message: string,
+  blockCount: number,
+  pastMessages?: any[]
+): TaskComplexity {
   const trimmed = message.trim().toLowerCase()
-  if (blockCount === 0 && trimmed.length > 30) return "complex"
-  const creationKeywords = ["create ", "write ", "generate ", "make ", "build ", "new document", "report about", "essay about", "paper about", "lab report", "full document", "complete document", "outline", "template", "thesis", "resume", "cover page"]
-  if (creationKeywords.some(k => trimmed.includes(k))) return "complex"
-  if (trimmed.length > 200) return "complex"
-  const editKeywords = ["fix ", "typo", "spelling", "grammar", "change ", "update ", "rename", "reorder", "move ", "delete ", "remove ", "capitalize", "format", "edit ", "add a ", "add an ", "add some", "rewrite"]
-  if (editKeywords.some(k => trimmed.includes(k))) return "simple"
-  if (trimmed.length < 100) return "simple"
-  return "complex"
+
+  // 1. Pure conversational or general Q&A (no document action intent) -> simple (nano)
+  const isGreetingOrGeneralQA = (text: string): boolean => {
+    const greetings = ["hi", "hello", "hey", "yo", "hallo", "good morning", "good afternoon", "good evening", "howdy", "what's up", "sup", "help", "thanks", "thank you"]
+    if (greetings.includes(text) || greetings.some(g => text.startsWith(g + " ") || text.startsWith(g + "!") || text.startsWith(g + "."))) {
+      return true
+    }
+    const isQuestion = text.endsWith("?") || text.startsWith("what is") || text.startsWith("explain ") || text.startsWith("why ") || text.startsWith("how does") || text.startsWith("who is")
+    const hasActionVerb = ["add", "create", "write", "generate", "make", "insert", "delete", "remove", "change", "update", "fix", "format", "reorder", "move", "rewrite"].some(v => text.includes(v))
+    return isQuestion && !hasActionVerb
+  }
+
+  if (isGreetingOrGeneralQA(trimmed) && trimmed.length < 120) {
+    return "simple"
+  }
+
+  // 2. Action-related commands (all document modifications favor gpt-5.4-mini)
+  const actionKeywords = [
+    "add", "insert", "create", "write", "generate", "make", "build", "update", "change", "edit",
+    "fix", "typo", "spelling", "grammar", "rename", "reorder", "move", "delete", "remove",
+    "capitalize", "format", "rewrite", "organize", "replace", "style", "clean", "structure",
+    "cover", "page", "section", "heading", "title", "code", "table", "chart", "toc", "appendix",
+    "math", "equation", "callout", "definition", "quote", "margin", "font", "header", "footer",
+    "assignment", "report", "essay", "paper", "lab report", "thesis", "resume", "document", "draft"
+  ]
+
+  if (actionKeywords.some(k => trimmed.includes(k))) {
+    return "complex" // Favors gpt-5.4-mini
+  }
+
+  // 3. Attachments / Image OCR / Attachment presence
+  if (trimmed.includes("data:image/") || trimmed.includes("[image") || trimmed.includes("[file") || trimmed.includes("attachment")) {
+    return "complex" // Favors gpt-5.4-mini
+  }
+
+  // 4. Short approvals & follow-ups ("do it", "yes", "proceed", "go ahead")
+  const shortApprovals = ["do it", "do this", "yes", "proceed", "go ahead", "make changes", "apply", "sure", "ok", "okay"]
+  if (shortApprovals.some(a => trimmed.includes(a))) {
+    return "complex" // Favors gpt-5.4-mini
+  }
+
+  // 5. Default to complex (gpt-5.4-mini) for any substantial prompt (>50 chars)
+  if (trimmed.length > 50) return "complex"
+
+  return "simple"
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
@@ -442,6 +520,19 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   let didReserve = false
   let budgetRemaining = 0
 
+  const geminiApiKeys = typeof env.GEMINI_API_KEYS === "string"
+    ? env.GEMINI_API_KEYS.split(",").map((k) => k.trim()).filter(Boolean)
+    : env.GEMINI_API_KEY
+      ? [env.GEMINI_API_KEY]
+      : []
+  const openAiApiKeys = typeof env.OPENAI_API_KEYS === "string"
+    ? env.OPENAI_API_KEYS.split(",").map((k) => k.trim()).filter(Boolean)
+    : env.OPENAI_API_KEY
+      ? [env.OPENAI_API_KEY]
+      : []
+
+  const hasServerOpenAIKey = openAiApiKeys.length > 0 || hasUserOpenAIKey
+
   const modelPreference = body.modelPreference ?? "auto"
   const reasoningEffort = body.reasoningEffort
   let forceCheapModel = false
@@ -451,10 +542,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const GOOGLE_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash-lite"]
 
   if (modelPreference === "auto") {
-    // Default routing
+    // Default routing: use OpenAI if key is available and budget allows
     if (hasUserOpenAIKey) {
       useOpenAI = true
-    } else if (!hasUserGeminiKey && userPlan !== "anonymous") {
+    } else if (hasServerOpenAIKey && !hasUserGeminiKey && userPlan !== "anonymous") {
       didReserve = await reserveBudget(env, userPlan, userId)
       useOpenAI = didReserve
       if (useOpenAI) {
@@ -467,7 +558,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     explicitModelName = modelPreference
     if (hasUserOpenAIKey) {
       useOpenAI = true
-    } else if (userPlan !== "anonymous") {
+    } else if (hasServerOpenAIKey && userPlan !== "anonymous") {
       didReserve = await reserveBudget(env, userPlan, userId)
       useOpenAI = didReserve
       if (useOpenAI) {
@@ -483,16 +574,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const taskComplexity = classifyTask(body.message, body.blocks?.length ?? 0)
 
   try {
-    const geminiApiKeys = typeof env.GEMINI_API_KEYS === "string"
-      ? env.GEMINI_API_KEYS.split(",").map((k) => k.trim()).filter(Boolean)
-      : env.GEMINI_API_KEY
-        ? [env.GEMINI_API_KEY]
-        : []
-    const openAiApiKeys = typeof env.OPENAI_API_KEYS === "string"
-      ? env.OPENAI_API_KEYS.split(",").map((k) => k.trim()).filter(Boolean)
-      : env.OPENAI_API_KEY
-        ? [env.OPENAI_API_KEY]
-        : []
     logger.info("[REQUEST]", {
       geminiKeyCount: geminiApiKeys.length,
       openAiKeyCount: openAiApiKeys.length,
@@ -554,12 +635,22 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         stored = await env.AGENT_SESSIONS.get(userId + "::" + body.sessionId, "json")
       }
       if (!stored) {
-        return new Response(JSON.stringify({ error: "Session not found" }), {
-          status: 404,
-          headers: { "Content-Type": "application/json", ...corsHeaders },
-        })
+        logger.info("[SESSION NOT FOUND IN KV, INITIALIZING FRESH]", { sessionId: body.sessionId })
+        const title = extractCleanTitle(body.message)
+        session = {
+          id: body.sessionId,
+          draftId: body.draftId,
+          messages: [],
+          blocks: body.blocks ?? [],
+          title,
+          pdfOptions: body.pdfOptions ?? {},
+          blockDefaults: body.blockDefaults,
+          status: "active",
+          updatedAt: Date.now(),
+        }
+      } else {
+        session = stored as Session
       }
-      session = stored as Session
       // Tag session with draftId if accessed through a draft context,
       // so it appears in per-draft session listings going forward.
       if (body.draftId && !session.draftId) {
@@ -649,6 +740,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       geminiApiKey: body.geminiApiKey,
       openAiApiKey: body.openAiApiKey,
     }
+
+    const taskComplexity = classifyTask(body.message, (session.blocks ?? []).length, session.messages)
 
     let lastRateLimitRetryAfter: number | null = null
 
@@ -846,12 +939,24 @@ function compactMessagesForLLM(messages: any[]): any[] {
     return messages
   }
 
-  // Keep the first user message (initial document goal) and the last 4 messages (recent context)
-  const KEEP_RECENT = 4
-  const firstMsg = messages[0]
-  const recentMessages = messages.slice(-KEEP_RECENT)
+  // Find a safe start index for recent messages so we don't break assistant tool-call / tool-result pairs
+  let recentStartIndex = Math.max(1, messages.length - 4)
 
-  const middleMessages = messages.slice(1, -KEEP_RECENT)
+  // If recentStartIndex lands on a tool response or tool-result message, back up to include its preceding assistant message
+  while (recentStartIndex > 1) {
+    const msg = messages[recentStartIndex]
+    const isToolMsg = msg?.role === "tool" || (Array.isArray(msg?.content) && msg.content.some((p: any) => p?.type === "tool-result" || p?.type === "functionResponse"))
+    if (isToolMsg) {
+      recentStartIndex--
+    } else {
+      break
+    }
+  }
+
+  const firstMsg = messages[0]
+  const recentMessages = messages.slice(recentStartIndex)
+  const middleMessages = messages.slice(1, recentStartIndex)
+
   if (middleMessages.length === 0) {
     return messages
   }
@@ -878,6 +983,70 @@ function compactMessagesForLLM(messages: any[]): any[] {
   }
 
   return [firstMsg, compactedSummary, ...recentMessages]
+}
+
+function repairToolCallPairing(messages: any[]): any[] {
+  if (!Array.isArray(messages) || messages.length === 0) return messages
+
+  const knownToolCallIds = new Set<string>()
+
+  // Pass 1: Collect all valid tool call IDs declared in assistant messages
+  for (const msg of messages) {
+    if (!msg || typeof msg !== "object") continue
+    if (msg.role === "assistant") {
+      if (Array.isArray(msg.tool_calls)) {
+        for (const tc of msg.tool_calls) {
+          if (tc?.id) knownToolCallIds.add(tc.id)
+        }
+      }
+      if (Array.isArray(msg.content)) {
+        for (const part of msg.content) {
+          if (part && typeof part === "object") {
+            const tcId = part.toolCallId || part.id || part.call_id
+            if ((part.type === "tool-call" || part.type === "functionCall") && tcId) {
+              knownToolCallIds.add(tcId)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Pass 2: Filter tool result messages and parts whose call IDs were pruned
+  const repaired: any[] = []
+  for (const msg of messages) {
+    if (!msg || typeof msg !== "object") continue
+
+    if (msg.role === "tool") {
+      const tcId = msg.tool_call_id || msg.toolCallId
+      if (tcId && !knownToolCallIds.has(tcId)) {
+        continue
+      }
+    }
+
+    if (Array.isArray(msg.content)) {
+      const filteredParts = msg.content.filter((part: any) => {
+        if (!part || typeof part !== "object") return true
+        if (part.type === "tool-result" || part.type === "functionResponse") {
+          const tcId = part.toolCallId || part.id || part.call_id
+          if (tcId && !knownToolCallIds.has(tcId)) {
+            return false
+          }
+        }
+        return true
+      })
+
+      if (filteredParts.length === 0 && msg.role === "tool") {
+        continue
+      }
+
+      repaired.push({ ...msg, content: filteredParts })
+    } else {
+      repaired.push(msg)
+    }
+  }
+
+  return repaired
 }
 
 // Fallback model chains for free users — tried in order before giving up
@@ -1464,7 +1633,7 @@ function executeTool(
       const block = session.blocks.find((b) => (b as Record<string, unknown>).id === id)
       if (!block) {
         const availableIds = session.blocks.map((b) => "'" + (b as Record<string, unknown>).id + "'").join(", ")
-        throw new Error("Block with id '" + id + "' not found. Available IDs: " + availableIds + ".")
+        throw new Error("Block with id '" + id + "' not found. Available IDs: " + availableIds + ". Do NOT guess block IDs. Call readBlocks() to inspect all document blocks in a single call.")
       }
       const bAny = block as any
       const { data, ...rest } = bAny
@@ -1723,6 +1892,8 @@ function summarizeBlocks(blocks: any[]): string {
 const safe = (v: any, max = 500) => { const s = JSON.stringify(v); return s ? s.slice(0, max) : String(s) }
 
 function createTools(
+  env: Env,
+  userKeys: UserKeys,
   session: Session,
   send: (data: unknown) => Promise<void>,
   writer: WritableStreamDefaultWriter,
@@ -2134,7 +2305,14 @@ async function runAgentLoop(
       }
 
       if (useOpenAI && keyIndex >= envOpenAIKeys.length) {
-        logger.info("All OpenAI API keys exhausted/rate-limited", { keyIndex })
+        if (envGeminiKeys.length > 0) {
+          logger.info("OpenAI keys exhausted or missing. Falling back to Gemini provider.", { keyIndex })
+          useOpenAI = false
+          keyIndex = 0
+          attempt = 0
+          continue
+        }
+        logger.info("All OpenAI API keys exhausted/rate-limited and no Gemini keys available", { keyIndex })
         throw new Error("MODEL_RATE_LIMITED")
       }
       if (!useOpenAI && keyIndex >= envGeminiKeys.length) {
@@ -2158,7 +2336,7 @@ async function runAgentLoop(
       const model = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel, useOpenAI, useCheapModel, explicitModelName)
 
       const initialBlocksSnapshot = JSON.stringify(session.blocks)
-      const tools = createTools(session, send, writer, logger, initialBlocksSnapshot)
+      const tools = createTools(env, userKeys, session, send, writer, logger, initialBlocksSnapshot)
 
       const timeoutController = new AbortController()
       const timeoutId = setTimeout(() => timeoutController.abort(), 120000)
@@ -2181,19 +2359,20 @@ async function runAgentLoop(
         if (taskComplexity === "complex") {
           try {
             const planningModel = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel, useOpenAI, true, explicitModelName)
-            const planBlockSummary = (session.blocks ?? []).map((b: any) => {
-              if (!b || typeof b !== "object") return b
-              return { id: b.id, type: b.type, name: b.name, disabled: b.disabled }
-            })
-        const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM")))?.content
-            const planUserRequest = typeof lastUserMsg === "string" ? lastUserMsg.trim() : ""
+            const planBlockSummary = formatBlockSummary(session.blocks ?? [])
+            const sanitizedPlanMsgs = sanitizeMessagesForLLM(session.messages)
+            const compactedPlanMsgs = compactMessagesForLLM(sanitizedPlanMsgs)
+            const repairedPlanMsgs = repairToolCallPairing(compactedPlanMsgs)
+            const preparedPlanMsgs = ensureGeminiThoughtSignatures(repairedPlanMsgs)
+
             const planResult = await generateText({
               model: planningModel,
               system: PLANNING_SYSTEM_PROMPT,
               messages: [
-                { role: "user", content: `Current blocks: ${JSON.stringify(planBlockSummary)}\n\nUser request: "${planUserRequest}"` }
+                ...preparedPlanMsgs as any,
+                { role: "user", content: `CURRENT DOCUMENT STATE:\nBlocks: ${JSON.stringify(planBlockSummary)}\n\nBased on the entire conversation history above, produce the step-by-step execution plan.` }
               ],
-              temperature: 0.1,
+              temperature: isReasoningModel(explicitModelName || currentGeminiModel, reasoningEffort) ? undefined : 0.1,
               maxTokens: 1500,
               abortSignal: timeoutController.signal,
               providerOptions: makeProviderOptions(useOpenAI, reasoningEffort),
@@ -2211,11 +2390,8 @@ async function runAgentLoop(
           loopStep++;
           logger.info("Agent loop step " + loopStep)
 
-          // Show compact block summaries (id + type + name only) instead of full data
-          const blockSummary = (session.blocks ?? []).map((b: any) => {
-            if (!b || typeof b !== "object") return b
-            return { id: b.id, type: b.type, name: b.name, disabled: b.disabled }
-          })
+          // Show compact block summaries (id + type + title) instead of full data
+          const blockSummary = formatBlockSummary(session.blocks ?? [])
 
           const blockTypeCounts: Record<string, number> = {}
           for (const b of session.blocks ?? []) {
@@ -2248,7 +2424,8 @@ async function runAgentLoop(
 "- [ ] Verify requirements and call complete()\n\n" +
 "Important Context:\n" +
 "- The user can see the blocks and the generated PDF.\n" +
-"- Use the block summaries above to know which IDs exist. Use 'readBlock(id)' to inspect a block's full content before editing it. Use 'readBlocks(type: \"...\")' to find all blocks of a given type.\n" +
+"- Use the block summaries above to know which IDs exist and what content/title they hold. Use 'readBlocks()' with no filter to inspect all blocks at once, or 'readBlock(id)' to inspect a single block.\n" +
+"- BATCH READING: Do NOT call 'readBlock' repeatedly in a loop for multiple blocks. Always call 'readBlocks()' to inspect multiple blocks in a single tool call.\n" +
 "- If you need to know what content is in a block, call 'readBlock' or 'readBlocks' first before editing.\n" +
 "- CRITICAL: Before calling setBlocks on an existing document, ALWAYS call readBlock/readBlocks first to get the full data of any existing blocks (especially code blocks) that you need to preserve. Otherwise you will lose content.\n" +
 "- setBlocks CONTENT GUARD: If the document already has code, image, or math blocks, do NOT use setBlocks at all — use addBlock/insertBlock/updateBlock/removeBlock instead. setBlocks will cause you to hallucinate their content.\n" +
@@ -2264,7 +2441,8 @@ async function runAgentLoop(
 
           const sanitizedMessages = sanitizeMessagesForLLM(currentMessages)
           const compactedMessages = compactMessagesForLLM(sanitizedMessages)
-          const preparedMessages = ensureGeminiThoughtSignatures(compactedMessages)
+          const repairedMessages = repairToolCallPairing(compactedMessages)
+          const preparedMessages = ensureGeminiThoughtSignatures(repairedMessages)
 
           logger.info("[STEP " + loopStep + " PROMPT]", {
             title: session.title,
@@ -2281,7 +2459,7 @@ async function runAgentLoop(
             messages: preparedMessages as any,
             tools: tools as any,
             toolChoice: "auto",
-            temperature: 0.2,
+            temperature: isReasoningModel(explicitModelName || currentGeminiModel, reasoningEffort) ? undefined : 0.2,
             maxRetries: 0,
             abortSignal: timeoutController.signal,
             providerOptions: makeProviderOptions(useOpenAI, reasoningEffort),
@@ -2392,7 +2570,8 @@ async function runAgentLoop(
       // Once done (or aborted), update session messages
       if (session.status !== "waiting" && session.status !== "complete") {
         if (!hasChanges) {
-          throw new Error("NO_CHANGES_MADE")
+          logger.info("Agent turn completed with no document changes. Setting session status to waiting.")
+          session.status = "waiting"
         } else {
           logger.info("Agent made changes but did not call complete(). Auto-completing turn.")
           session.status = "complete"
@@ -2434,6 +2613,14 @@ async function runAgentLoop(
         const activeKeys = useOpenAI ? envOpenAIKeys : envGeminiKeys
         if (keyIndex < activeKeys.length) {
           logger.info(`${useOpenAI ? "OpenAI" : "Gemini"} key rate limited, rotating to next key`, { keyIndex })
+          lastErrorMsg = err.message
+          continue
+        }
+        if (useOpenAI && envGeminiKeys.length > 0) {
+          logger.info("OpenAI provider rate limited on all keys. Falling back to Gemini.", { keyIndex })
+          useOpenAI = false
+          keyIndex = 0
+          attempt = 0
           lastErrorMsg = err.message
           continue
         }

@@ -169,15 +169,22 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
 
   return (
     <div
+      role="button"
+      tabIndex={0}
       className="border border-input rounded-md overflow-hidden dark:bg-muted/20 cursor-text flex flex-col"
       style={{ minHeight }}
       onClick={(e) => {
-        // Focus editor when clicking container if target is not already inside ProseMirror or MenuBar
         if (editor && !editor.isFocused) {
           const target = e.target as HTMLElement
           if (!target.closest("button") && !target.closest(".ProseMirror")) {
             editor.commands.focus("end")
           }
+        }
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault()
+          editor?.commands.focus("end")
         }
       }}
     >
