@@ -20,7 +20,7 @@ import "prismjs/components/prism-markdown"
 import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SparkleIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon } from "@phosphor-icons/react"
 
 import { MarkdownEditor } from "@/components/markdown-editor"
-import { Field, FieldGroup, FieldLabel, FieldContent, FieldError } from "@/components/ui/field"
+import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
@@ -967,15 +967,14 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
                       </tr>
                     </thead>
                   )}
-                  <tbody>
+<tbody>
                     {rows.length === 0 ? (
                       <tr>
                         <td colSpan={numCols + 1} className="p-4 text-center text-xs text-muted-foreground">
                           No rows yet. Click + to add a row.
                         </td>
                       </tr>
-                    ) : (
-                      rows.map((row, ri) => (
+                    ) : rows.map((row, ri) => (
                       <tr key={ri} className="border-b last:border-b-0">
                         <td className="w-6 p-0 border-r relative">
                           <button
@@ -997,8 +996,7 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
                           </td>
                         ))}
                       </tr>
-                    ))
-                    }
+                    ))}
                   </tbody>
                 </table>
               </div>
@@ -1206,7 +1204,7 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
             className="min-h-[60px] font-mono text-sm"
             onKeyDown={handleTabKey}
           />
-          {compileError && <FieldError>{compileError}</FieldError>}
+          {compileError && <FieldError message={compileError} />}
         </FieldContent>
       </Field>
       <Field>
