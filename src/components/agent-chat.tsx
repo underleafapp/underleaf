@@ -372,8 +372,10 @@ export function AgentChat({
 
   useEffect(() => {
     const maxUntitledNum = historySessions.reduce((max, s) => {
-      const match = s.title?.match(/^Untitled Chat (\d+)$/)
-      return match ? Math.max(max, parseInt(match[1], 10)) : max
+      const match = s.title?.match(/^Untitled Chat(?:\s+(\d+))?$/i)
+      if (!match) return max
+      const num = match[1] ? parseInt(match[1], 10) : 1
+      return Math.max(max, num)
     }, 0)
     if (maxUntitledNum > untitledChatCounter.current) {
       untitledChatCounter.current = maxUntitledNum
@@ -659,9 +661,18 @@ export function AgentChat({
       }
       setStatus("thinking")
       if (!preserveSnapshot) {
-        // Auto-accept pending changes from previous run before starting fresh
+        // If user sends a prompt starting with rejection words, revert changes instead of auto-accepting
         if (pendingChangesRef.current.length > 0) {
-          onAgentAcceptChanges?.()
+          const isRejection = /^\s*(no|undo|revert|stop|cancel|wrong|bad|dont|don't|fix|reject)\b/i.test(text)
+          if (isRejection && blocksSnapshotRef.current) {
+            onAgentRejectChanges?.(
+              blocksSnapshotRef.current.blocks,
+              blocksSnapshotRef.current.title,
+              blocksSnapshotRef.current.pdfOptions
+            )
+          } else {
+            onAgentAcceptChanges?.()
+          }
         }
         setPendingChanges([])
         agentTouchedBlockIdsRef.current.clear()
@@ -755,8 +766,11 @@ export function AgentChat({
                 }
                 break
               }
-              case "text": {
+              case "text_delta": {
                 const content = data.content as string
+                if (content.startsWith("SYSTEM ERROR:") || content.startsWith("SYSTEM WARNING:")) {
+                  break
+                }
                 setEntries((prev) => {
                   const last = prev[prev.length - 1]
                   if (last?.type === "message" && last.role === "assistant") {
@@ -915,13 +929,23 @@ export function AgentChat({
                 break
               }
               case "tool_error": {
+                const errorMsg = (data.message || data.error || "Tool execution failed") as string
+                setStatus("idle")
                 setEntries((prev) => {
                   const updated = [...prev]
                   const last = updated[updated.length - 1]
                   if (last?.type === "message" && last.isStreaming) {
                     updated[updated.length - 1] = { ...last, isStreaming: false }
                   }
-                  return updated
+                  return [
+                    ...updated,
+                    {
+                      id: nextEntryId(),
+                      type: "message",
+                      role: "assistant",
+                      content: `⚠️ Tool Error: ${errorMsg}`,
+                    },
+                  ]
                 })
                 break
               }
@@ -1143,9 +1167,6 @@ export function AgentChat({
       sessionId,
       effectiveUserId,
       loadHistory,
-      blocks,
-      title,
-      pdfOptions,
       onBlocksChange,
       onTitleChange,
       onPdfOptionsChange,
@@ -1198,6 +1219,24 @@ export function AgentChat({
     setPendingChanges([])
     onAgentRejectChanges?.(result, snap.title, snap.pdfOptions)
 
+    // Sync reverted state to server KV session so reloading won't load rejected blocks
+    if (sessionId) {
+      fetch(getApiUrl(`/api/sessions/${sessionId}${draftId ? `?draftId=${draftId}` : ""}`), {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-user-id": effectiveUserId,
+          "x-user-plan": userPlan,
+        },
+        body: JSON.stringify({
+          blocks: result,
+          title: snap.title,
+          pdfOptions: snap.pdfOptions,
+          status: "complete",
+        }),
+      }).catch(() => {})
+    }
+
     // Stage the rejection feedback locally and defer notifying the agent until the user's next request
     pendingSystemMessageRef.current = "SYSTEM: USER REJECTED CHANGES. The user did not accept the proposed changes and they have been reverted. Please try a different approach."
 
@@ -1210,7 +1249,7 @@ export function AgentChat({
         toolLabel: "Reverted proposed changes",
       }
     ])
-  }, [onBlocksChange, onTitleChange, onPdfOptionsChange, onAgentRejectChanges])
+  }, [onBlocksChange, onTitleChange, onPdfOptionsChange, onAgentRejectChanges, sessionId, draftId, effectiveUserId, userPlan])
 
   useEffect(() => {
     if (pendingChanges.length === 0) return

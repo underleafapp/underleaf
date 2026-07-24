@@ -192,7 +192,7 @@ AVAILABLE TEMPLATES (use selectTemplate first to pick the right structure):
 - custom: Custom / Freeform — no predefined blocks, you define everything from scratch
 
 Rules:
-1. NEW DOCS: Use selectTemplate + setBlocks when creating a complete new document (e.g. "create a lab report", "write a research paper", "make a resume"). EXISTING DOCS: Use addBlock/insertBlock/updateBlock/removeBlock for incremental edits — do NOT call selectTemplate or setBlocks.
+1. NEW DOCS (empty document): Use selectTemplate + setBlocks when creating a complete new document (e.g. "create a lab report", "write a research paper", "make a resume"). EXISTING DOCS (document already contains blocks): Use addBlock, insertBlock, updateBlock, removeBlock, or reorderBlocks for incremental edits — do NOT call selectTemplate or setBlocks on an existing non-empty document.
 2. askUser if critical info missing (author,college,etc). However, if the user explicitly mentions they will provide these details later or asks to skip them for now, DO NOT call askUser; proceed to call setBlocks with the full document blocks (leave cover block fields like author, college as "TBD" or empty).
 3. Fill cover, sections, code, problems, tables thoroughly with actual content.
 4. Use proper reasonable casing! E.g. use Title Case for college names, course names, author names, etc.
@@ -218,13 +218,13 @@ Rules:
     A. Image omission error: Call setBlocks again INCLUDING all missing images. Enumerate every block before calling.
     B. Compilation error: The error message identifies the culprit block. Fix the specific issue: check Typst math syntax (frac/sum/alpha not LaTeX), unescaped special chars (#$%&), empty math blocks, text in math blocks, or bar chart/table data issues.
 
-24. Restructuring: Use setBlocks or addBlock/insertBlock to create section/problem blocks. reorderBlocks alone won't create them — it only reorders existing blocks, it does NOT add new blocks.
+24. Restructuring existing documents: Use insertBlock/addBlock/updateBlock/removeBlock to restructure existing content. Do NOT call setBlocks on non-empty documents containing code, image, or math blocks, as setBlocks replaces the entire document and will overwrite unread block contents.
 25. Question-based structure: Interleave sections, code, and image blocks per question sequentially. Never group all problems then all figures.
 26. Before setBlocks: enumerate all existing blocks, verify no image blocks are dropped, then construct the new array.
 27. TASK CHECKLIST: Include a tailored task checklist (e.g. "- [ ] Create cover page", "- [ ] Write introduction section") at the start of your response. Update items to [x] as you complete them.
 28. INSERTING INTO EXISTING CONTENT: When the user asks to "organize by questions", "add section headings", or "add a heading before each part", you MUST use insertBlock (NOT addBlock, NOT reorderBlocks) to place each new section block at the correct position. Use insertBlock with targetBlockId set to the first block of that question/group and position: "before". You MUST call insertBlock once for EVERY section heading needed — do not stop after the first one. Plan ALL insertions upfront, then execute each one in sequence.
 29. MULTI-BLOCK OPERATIONS: When a task requires creating N new blocks (e.g. one heading per question), you MUST make N tool calls. Count them in your plan (e.g. "I will call insertBlock 4 times, once per question") and tick each one off. Never assume one call is enough for multi-block tasks.
-30. setBlocks CONTENT GUARD: NEVER call setBlocks on a document that already contains code, image, or math blocks unless you have FIRST called readBlocks() to retrieve their full data. Without reading them first, you will hallucinate their content and destroy the user's work. If the document has any code/image/math blocks, use updateBlock/addBlock/insertBlock instead of setBlocks wherever possible.
+30. setBlocks CONTENT GUARD: setBlocks is strictly for initializing brand-new documents or full resets requested by the user. On existing non-empty documents, use insertBlock/addBlock/updateBlock/removeBlock instead.
 31. ATTACHED DOCUMENT CONTENT: If the user's message contains extracted text from an attachment (PDF, file, etc.), use that content directly to fill blocks — do NOT call askUser to ask what is in the document. The content is already there; read and use it.
 32. BEFORE reorderBlocks: Always call readBlocks() first (with no filter) to get the complete list of ALL block IDs including hr, pagebreak, image, and other easily-overlooked blocks. reorderBlocks requires every single block ID — omitting even one will cause an error.
 33. ASK BEFORE ACTING: Before making ANY changes to the document for a new request, call askUser to present your detailed plan. Describe exactly which blocks you will add, modify, remove, or reorder — include their types, headings, and key content. Set options to ["Yes, proceed", "No, modify the plan"]. Wait for the user to approve before executing any document-modifying tools. Once the user selects "Yes, proceed" or says "do it"/"yes", immediately execute every planned step — do NOT ask again. If the user selects "No, modify the plan", revise your plan and ask again.
@@ -275,13 +275,20 @@ export function extractCleanTitle(userMessage?: string): string {
 
   let text = userMessage.trim()
   text = text.replace(/--- From:[^-\n]+---/gi, "").trim()
-  text = text.replace(/\x60{3}[\s\S]*?\x60{3}/g, "").trim()
+  text = text.replace(/```[\s\S]*?```/g, "").trim()
   text = text.replace(/^(do all of these|please|create a|write a|make a|generate a|build a|help with|can you|i want to|add a|add)\s+/i, "").trim()
+
+  // Clean title extraction for long assignment pastes or prompts
+  const titleMatch = text.match(/^(?:title|assignment|subject|lab|report):\s*([^\n]+)/i)
+  if (titleMatch && titleMatch[1]?.trim()) {
+    const raw = titleMatch[1].trim()
+    if (raw.length <= 50) return raw.charAt(0).toUpperCase() + raw.slice(1)
+  }
 
   const lines = text.split("\n").map(l => l.trim()).filter(Boolean)
   const firstLine = lines[0] || ""
 
-  if (firstLine && firstLine.length <= 60 && !firstLine.includes("{") && !firstLine.includes("}") && !firstLine.includes("[")) {
+  if (firstLine && firstLine.length <= 60 && !/[{}[\]]/.test(firstLine)) {
     const cleaned = firstLine.replace(/^(document|assignment|report|lab report):\s*/i, "").trim()
     if (cleaned) {
       return cleaned.charAt(0).toUpperCase() + cleaned.slice(1)
@@ -289,8 +296,13 @@ export function extractCleanTitle(userMessage?: string): string {
   }
 
   if (firstLine) {
-    const words = firstLine.split(/\s+/).slice(0, 5).join(" ")
-    const summary = words.length < firstLine.length ? words + "…" : words
+    // Strip common clauses like "that reads a file..." and trim trailing prepositions/conjunctions
+    let promptText = firstLine.replace(/\b(that|which|to|for|with|and|by|using)\b.*$/i, "").trim()
+    if (!promptText) promptText = firstLine
+    const words = promptText.split(/\s+/).slice(0, 5)
+    let summary = words.join(" ")
+    summary = summary.replace(/\b(a|an|the|and|or|to|for|in|of|with|on|by|that|is|are)\b$/i, "").trim()
+    if (summary.length < firstLine.length) summary += "…"
     return summary.charAt(0).toUpperCase() + summary.slice(1)
   }
 
@@ -409,48 +421,41 @@ function classifyTask(
 ): TaskComplexity {
   const trimmed = message.trim().toLowerCase()
 
-  // 1. Pure conversational or general Q&A (no document action intent) -> simple (nano)
+  // 1. Pure conversational or general Q&A (no document action intent) -> simple
   const isGreetingOrGeneralQA = (text: string): boolean => {
     const greetings = ["hi", "hello", "hey", "yo", "hallo", "good morning", "good afternoon", "good evening", "howdy", "what's up", "sup", "help", "thanks", "thank you"]
     if (greetings.includes(text) || greetings.some(g => text.startsWith(g + " ") || text.startsWith(g + "!") || text.startsWith(g + "."))) {
       return true
     }
-    const isQuestion = text.endsWith("?") || text.startsWith("what is") || text.startsWith("explain ") || text.startsWith("why ") || text.startsWith("how does") || text.startsWith("who is")
-    const hasActionVerb = ["add", "create", "write", "generate", "make", "insert", "delete", "remove", "change", "update", "fix", "format", "reorder", "move", "rewrite"].some(v => text.includes(v))
+    const isQuestion = text.endsWith("?") || text.startsWith("what is") || text.startsWith("explain ") || text.startsWith("why ") || text.startsWith("how does") || text.startsWith("who is") || text.startsWith("can you explain")
+    const hasActionVerb = /\b(add|create|write|generate|make|insert|delete|remove|change|update|fix|format|reorder|move|rewrite)\b/i.test(text)
     return isQuestion && !hasActionVerb
   }
 
-  if (isGreetingOrGeneralQA(trimmed) && trimmed.length < 120) {
+  if (isGreetingOrGeneralQA(trimmed) && trimmed.length < 150) {
     return "simple"
   }
 
-  // 2. Action-related commands (all document modifications favor gpt-5.4-mini)
-  const actionKeywords = [
-    "add", "insert", "create", "write", "generate", "make", "build", "update", "change", "edit",
-    "fix", "typo", "spelling", "grammar", "rename", "reorder", "move", "delete", "remove",
-    "capitalize", "format", "rewrite", "organize", "replace", "style", "clean", "structure",
-    "cover", "page", "section", "heading", "title", "code", "table", "chart", "toc", "appendix",
-    "math", "equation", "callout", "definition", "quote", "margin", "font", "header", "footer",
-    "assignment", "report", "essay", "paper", "lab report", "thesis", "resume", "document", "draft"
-  ]
+  // 2. Action-related commands (word boundary regex prevents false positives on "discovered", "comfortable", "lifestyle", etc.)
+  const actionPattern = /\b(add|insert|create|write|generate|make|build|update|change|edit|fix|typo|spelling|grammar|rename|reorder|move|delete|remove|capitalize|format|rewrite|organize|replace|style|clean|structure|cover|page|section|heading|title|code|table|chart|toc|appendix|math|equation|callout|definition|quote|margin|font|header|footer|assignment|report|essay|paper|lab report|thesis|resume|document|draft)\b/i
 
-  if (actionKeywords.some(k => trimmed.includes(k))) {
-    return "complex" // Favors gpt-5.4-mini
+  if (actionPattern.test(trimmed)) {
+    return "complex"
   }
 
   // 3. Attachments / Image OCR / Attachment presence
   if (trimmed.includes("data:image/") || trimmed.includes("[image") || trimmed.includes("[file") || trimmed.includes("attachment")) {
-    return "complex" // Favors gpt-5.4-mini
+    return "complex"
   }
 
   // 4. Short approvals & follow-ups ("do it", "yes", "proceed", "go ahead")
   const shortApprovals = ["do it", "do this", "yes", "proceed", "go ahead", "make changes", "apply", "sure", "ok", "okay"]
   if (shortApprovals.some(a => trimmed.includes(a))) {
-    return "complex" // Favors gpt-5.4-mini
+    return "complex"
   }
 
-  // 5. Default to complex (gpt-5.4-mini) for any substantial prompt (>50 chars)
-  if (trimmed.length > 50) return "complex"
+  // 5. Default to complex for long substantial prompt (>80 chars)
+  if (trimmed.length > 80) return "complex"
 
   return "simple"
 }
@@ -715,13 +720,19 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
 
     if (body.sessionId) {
-      const lastMsg = session.messages[session.messages.length - 2]
-      if (lastMsg?.role === "assistant") {
-        const parts = Array.isArray(lastMsg.content) ? lastMsg.content : []
-        for (const part of parts) {
-          if (part.type === "tool-call" && part.toolName === "askUser") {
-            part.result = { answer: body.message, status: "answered" }
+      // Search backwards to find the most recent unanswered askUser tool call
+      for (let i = session.messages.length - 2; i >= 0; i--) {
+        const msg = session.messages[i]
+        if (msg?.role === "assistant") {
+          const parts = Array.isArray(msg.content) ? msg.content : []
+          let foundAskUser = false
+          for (const part of parts) {
+            if (part && typeof part === "object" && part.type === "tool-call" && part.toolName === "askUser" && !part.result) {
+              part.result = { answer: body.message, status: "answered" }
+              foundAskUser = true
+            }
           }
+          if (foundAskUser) break
         }
       }
     }
@@ -984,7 +995,7 @@ function compactMessagesForLLM(messages: any[], sessionBlocks?: any[]): any[] {
     }
   }
 
-  // Include a compact snapshot of code/math block content from the current session
+  // Include a rich snapshot of code/math block content from the current session
   // so the agent doesn't hallucinate content when the actual setBlocks calls are compacted away.
   const blockContentHints: string[] = []
   if (sessionBlocks) {
@@ -993,8 +1004,8 @@ function compactMessagesForLLM(messages: any[], sessionBlocks?: any[]): any[] {
       const d = (b as any).data
       if (!d) continue
       if (b.type === "code" && typeof d.code === "string" && d.code.trim()) {
-        const snippet = d.code.length > 200 ? d.code.slice(0, 200) + "..." : d.code
-        blockContentHints.push(`code block ${b.id}${b.name ? ` ("${b.name}")` : ""}: ${snippet}`)
+        const snippet = d.code.length > 1500 ? d.code.slice(0, 1500) + "... [truncated]" : d.code
+        blockContentHints.push(`code block ${b.id}${b.name ? ` ("${b.name}")` : ""}:\n${snippet}`)
       } else if (b.type === "math" && typeof d.equation === "string" && d.equation.trim()) {
         blockContentHints.push(`math block ${b.id}: equation = ${d.equation}`)
       }
@@ -1002,12 +1013,12 @@ function compactMessagesForLLM(messages: any[], sessionBlocks?: any[]): any[] {
   }
 
   const blockHintSection = blockContentHints.length > 0
-    ? " Current code/math block content (DO NOT hallucinate these — use exactly as shown): " + blockContentHints.join(" | ")
+    ? "\nCURRENT CODE/MATH BLOCK CONTENT (DO NOT overwrite or hallucinate — inspect or use readBlock if needed):\n" + blockContentHints.join("\n---\n")
     : ""
 
   const summaryText = userPrompts.length > 0
-    ? "SYSTEM CONTEXT COMPACTION: " + middleMessages.length + " past messages compacted to conserve token budget. Previous user requests executed: [" + userPrompts.join("; ") + "]. The current block IDs and types are listed in the system prompt, but block CONTENT is NOT — call readBlocks() or readBlock(id) whenever you need to inspect actual block content before editing." + blockHintSection
-    : "SYSTEM CONTEXT COMPACTION: " + middleMessages.length + " past messages compacted to conserve token budget. The current block IDs and types are listed in the system prompt, but block CONTENT is NOT — call readBlocks() or readBlock(id) whenever you need to inspect actual block content before editing." + blockHintSection
+    ? "SYSTEM CONTEXT COMPACTION: " + middleMessages.length + " past messages compacted to conserve token budget. Previous user requests executed: [" + userPrompts.join("; ") + "]. The current block IDs and types are listed in the system prompt. CRITICAL: If modifying existing code or math blocks, call readBlock(id) or readBlocks() to inspect full content before editing." + blockHintSection
+    : "SYSTEM CONTEXT COMPACTION: " + middleMessages.length + " past messages compacted to conserve token budget. The current block IDs and types are listed in the system prompt. CRITICAL: If modifying existing code or math blocks, call readBlock(id) or readBlocks() to inspect full content before editing." + blockHintSection
 
   const compactedSummary = {
     role: "user",
@@ -1021,8 +1032,9 @@ function repairToolCallPairing(messages: any[]): any[] {
   if (!Array.isArray(messages) || messages.length === 0) return messages
 
   const knownToolCallIds = new Set<string>()
+  const knownResultCallIds = new Set<string>()
 
-  // Pass 1: Collect all valid tool call IDs declared in assistant messages
+  // Pass 1: Collect all valid tool call IDs and result IDs
   for (const msg of messages) {
     if (!msg || typeof msg !== "object") continue
     if (msg.role === "assistant") {
@@ -1041,10 +1053,20 @@ function repairToolCallPairing(messages: any[]): any[] {
           }
         }
       }
+    } else if (msg.role === "tool") {
+      const tcId = msg.tool_call_id || msg.toolCallId
+      if (tcId) knownResultCallIds.add(tcId)
+    } else if (Array.isArray(msg.content)) {
+      for (const part of msg.content) {
+        if (part && typeof part === "object" && (part.type === "tool-result" || part.type === "functionResponse")) {
+          const tcId = part.toolCallId || part.id || part.call_id
+          if (tcId) knownResultCallIds.add(tcId)
+        }
+      }
     }
   }
 
-  // Pass 2: Filter tool result messages and parts whose call IDs were pruned
+  // Pass 2: Filter orphaned tool results AND supply dummy tool-results for orphaned assistant tool-calls
   const repaired: any[] = []
   for (const msg of messages) {
     if (!msg || typeof msg !== "object") continue
@@ -1075,6 +1097,36 @@ function repairToolCallPairing(messages: any[]): any[] {
       repaired.push({ ...msg, content: filteredParts })
     } else {
       repaired.push(msg)
+    }
+
+    // If an assistant message contains tool calls that lack tool results, inject dummy tool result to keep API payload valid
+    if (msg.role === "assistant") {
+      const toolCallIdsInMsg: string[] = []
+      if (Array.isArray(msg.tool_calls)) {
+        for (const tc of msg.tool_calls) {
+          if (tc?.id) toolCallIdsInMsg.push(tc.id)
+        }
+      }
+      if (Array.isArray(msg.content)) {
+        for (const part of msg.content) {
+          if (part && typeof part === "object") {
+            const tcId = part.toolCallId || part.id || part.call_id
+            if ((part.type === "tool-call" || part.type === "functionCall") && tcId) {
+              toolCallIdsInMsg.push(tcId)
+            }
+          }
+        }
+      }
+      for (const tcId of toolCallIdsInMsg) {
+        if (!knownResultCallIds.has(tcId)) {
+          repaired.push({
+            role: "tool",
+            tool_call_id: tcId,
+            content: "[Tool execution completed or trimmed from context]",
+          })
+          knownResultCallIds.add(tcId)
+        }
+      }
     }
   }
 
@@ -1437,12 +1489,26 @@ function executeTool(
           const bName = typeof b.name === "string" ? b.name.trim() : ""
 
           let matchIdx = bId ? unassignedImages.findIndex((img: any) => img.id === bId) : -1
-          if (matchIdx === -1 && bName) {
-            // Case-insensitive, whitespace-normalised name matching to handle OCR filename variations
-            const normBName = bName.toLowerCase().replace(/\s+/g, " ")
-            matchIdx = unassignedImages.findIndex((img: any) =>
-              typeof img.name === "string" && img.name.toLowerCase().replace(/\s+/g, " ") === normBName
-            )
+          if (matchIdx === -1) {
+            const cleanName = (n: string) => n.toLowerCase().replace(/\.[a-z0-9]+$/i, "").replace(/[^a-z0-9]/g, "")
+            const bClean = bName ? cleanName(bName) : ""
+            const bCap = typeof b.data?.caption === "string" ? b.data.caption.toLowerCase().trim() : ""
+
+            matchIdx = unassignedImages.findIndex((img: any) => {
+              const imgName = typeof img.name === "string" ? img.name : ""
+              const imgClean = imgName ? cleanName(imgName) : ""
+              const imgCap = typeof img.data?.caption === "string" ? img.data.caption.toLowerCase().trim() : ""
+
+              if (bClean && imgClean && (bClean === imgClean || bClean.includes(imgClean) || imgClean.includes(bClean))) return true
+              if (bCap && imgCap && bCap === imgCap) return true
+              return false
+            })
+
+            // Fallback: If only 1 existing image and 1 new image block, pair them
+            if (matchIdx === -1 && unassignedImages.length === 1) {
+              const newImageCount = processedBlocks.filter((pb) => pb.type === "image").length
+              if (newImageCount === 1) matchIdx = 0
+            }
           }
 
           if (matchIdx !== -1) {
@@ -1459,8 +1525,8 @@ function executeTool(
 
         const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM")))?.content
         const userText = typeof lastUserMsg === "string" ? lastUserMsg.toLowerCase() : ""
-        const removalWords = ["remove", "delete", "clear", "reset", "wipe", "erase", "nuke", "discard", "trash", "dump", "strip"]
-        const isExplicitRemove = removalWords.some((word) => userText.includes(word))
+        const isNegated = /\b(don'?t|do not|never|avoid|keep|save|preserve)\b/.test(userText)
+        const isExplicitRemove = !isNegated && /\b(remove|delete|drop|clear|wipe|erase|trash)\s+(the\s+)?(image|photo|picture|figure|illustration|graphic|file)s?\b/.test(userText)
 
         if (unassignedImages.length > 0) {
           if (!isExplicitRemove) {
@@ -1578,30 +1644,29 @@ function executeTool(
       const blockType = block.type as string
       const rawData = normalizeBlockData(blockType, args.data as Record<string, unknown> | undefined)
 
-      // Strip any alias fields that normalizeBlockData already consumed from the existing block data
-      // to prevent stale values from leaking when the agent used alias keys (e.g. 'title' for section heading)
       const existingData = { ...(block.data as Record<string, unknown>) }
-      const aliasesToClear = ["title", "subheading", "subject", "header", "text", "body", "description",
+      const inputData = (args.data as Record<string, unknown>) || {}
+      const aliasKeys = ["title", "subheading", "subject", "header", "text", "body", "description",
         "markdown", "details", "value", "source", "snippet", "formula", "latex", "typst", "math",
         "expression", "content", "problem", "prompt", "statement", "task", "answer", "explanation",
         "result", "message", "author", "word", "concept", "meaning", "heading", "name", "fullName",
         "person", "displayName", "organization", "employer", "workplace", "org", "companyName",
         "position", "jobTitle", "job", "institution", "university", "college", "schoolName",
         "major", "qualification", "program", "deg", "projectName", "app", "repo"]
-      for (const alias of aliasesToClear) {
-        if (alias in (args.data as Record<string, unknown> || {}) && !(alias in rawData)) {
+      for (const alias of aliasKeys) {
+        if (alias in inputData) {
           delete existingData[alias]
         }
       }
+
+      const merged = { ...existingData, ...rawData }
+      const cleanData = sanitizeBlockDataFields(blockType, merged)
 
       session.blocks[index] = {
         ...block,
         ...(args.name !== undefined ? { name: args.name as string } : {}),
         ...(args.disabled !== undefined ? { disabled: args.disabled as boolean } : {}),
-        data: {
-          ...existingData,
-          ...rawData,
-        },
+        data: cleanData,
       }
       return { blocks: session.blocks }
     }
@@ -2349,15 +2414,16 @@ async function runAgentLoop(
 
   while (!success) {
     try {
-      // Reset state for retry
-      session.blocks = JSON.parse(initialBlocks)
-      session.title = initialTitle
-      session.pdfOptions = JSON.parse(initialPdfOptions)
-      session.messages = session.messages.slice(0, initialMessagesLength)
-      session.status = "active"
-
-      // Notify client of state reset if this is a retry
+      // Reset state for retry — preserve modified blocks if edits were successfully applied
       if (attempt > 0) {
+        if (lastErrorMsg !== "DID_NOT_CALL_COMPLETE" && !docEditedInTurn) {
+          session.blocks = JSON.parse(initialBlocks)
+          session.title = initialTitle
+          session.pdfOptions = JSON.parse(initialPdfOptions)
+        }
+        session.messages = session.messages.slice(0, initialMessagesLength)
+        session.status = "active"
+
         await send({ type: "state_update", blocks: session.blocks, title: session.title, pdfOptions: session.pdfOptions })
         // Build a code/math content snapshot so the agent doesn't re-hallucinate block content
         const contentHints: string[] = []
@@ -2436,7 +2502,7 @@ async function runAgentLoop(
         let planText = ""
         if (taskComplexity === "complex") {
           try {
-            const planningModel = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel, useOpenAI, true, explicitModelName)
+            const planningModel = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel, useOpenAI, false, explicitModelName)
             const planBlockSummary = formatBlockSummary(session.blocks ?? [])
             const sanitizedPlanMsgs = sanitizeMessagesForLLM(session.messages)
             const compactedPlanMsgs = compactMessagesForLLM(sanitizedPlanMsgs, session.blocks ?? [])
