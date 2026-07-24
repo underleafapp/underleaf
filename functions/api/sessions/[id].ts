@@ -174,7 +174,7 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    let body: { title?: string }
+    let body: { title?: string; blocks?: unknown[]; pdfOptions?: Record<string, unknown>; status?: string }
     try {
       body = await request.json()
     } catch {
@@ -183,15 +183,6 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
         headers: { "Content-Type": "application/json", ...cors },
       })
     }
-
-    if (!body.title || typeof body.title !== "string" || body.title.trim().length === 0) {
-      return new Response(JSON.stringify({ error: "title is required and must be a non-empty string" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json", ...cors },
-      })
-    }
-
-    const title = body.title.trim()
 
     const url = new URL(request.url)
     const draftId = url.searchParams.get("draftId")
@@ -204,14 +195,20 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
       })
     }
 
+    const now = Date.now()
     const updated = {
       ...found.data,
-      title,
-      updatedAt: new Date().toISOString(),
+      ...(body.title && typeof body.title === "string" ? { title: body.title.trim() } : {}),
+      ...(Array.isArray(body.blocks) ? { blocks: body.blocks } : {}),
+      ...(body.pdfOptions && typeof body.pdfOptions === "object" ? { pdfOptions: body.pdfOptions } : {}),
+      ...(body.status && typeof body.status === "string" ? { status: body.status } : {}),
+      updatedAt: now,
     }
 
-    await env.AGENT_SESSIONS.put(found.key, JSON.stringify(updated))
-    logger.info("Session renamed", { sessionId: id, userId, title })
+    await env.AGENT_SESSIONS.put(found.key, JSON.stringify(updated), {
+      metadata: { updatedAt: now },
+    })
+    logger.info("Session updated", { sessionId: id, userId })
 
     return new Response(JSON.stringify(updated), {
       headers: { "Content-Type": "application/json", ...cors },

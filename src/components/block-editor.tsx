@@ -20,7 +20,7 @@ import "prismjs/components/prism-markdown"
 import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SparkleIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon } from "@phosphor-icons/react"
 
 import { MarkdownEditor } from "@/components/markdown-editor"
-import { Field, FieldGroup, FieldLabel, FieldContent, FieldError } from "@/components/ui/field"
+import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
@@ -181,7 +181,7 @@ function CoverEditor({ block, onUpdate, enforceMandatory, onSaveBlockDefaults, o
                 size="xs"
                 onClick={() => onSaveBlockDefaults?.("cover", { title: d.title, author: d.author, subject: d.subject, date: d.date, college: d.college, registrationNumber: d.registrationNumber, variant: d.variant, lines: d.lines })}
               >
-                <BookmarkIcon className="size-3.5" />
+                <BookmarkIcon className="size-3.5" data-icon="inline-start" />
                 Save as default
               </Button>
               {blockDefaultsExist && (
@@ -218,24 +218,24 @@ function CoverEditor({ block, onUpdate, enforceMandatory, onSaveBlockDefaults, o
         <FieldContent><Input id={`cover-subject-${block.id}`} value={d.subject} onChange={(e) => onUpdate(block.id, { subject: e.target.value })} placeholder="Subject" /></FieldContent>
       </Field>
       <Field>
-        <FieldLabel>Date</FieldLabel>
-        <FieldContent><Input value={d.date} onChange={(e) => onUpdate(block.id, { date: e.target.value })} placeholder="2025-01-01" /></FieldContent>
+        <FieldLabel htmlFor={`cover-date-${block.id}`}>Date</FieldLabel>
+        <FieldContent><Input id={`cover-date-${block.id}`} value={d.date} onChange={(e) => onUpdate(block.id, { date: e.target.value })} placeholder="2025-01-01" /></FieldContent>
       </Field>
       <Field>
-        <FieldLabel>College</FieldLabel>
-        <FieldContent><Input value={d.college} onChange={(e) => onUpdate(block.id, { college: e.target.value })} placeholder="University Name" /></FieldContent>
+        <FieldLabel htmlFor={`cover-college-${block.id}`}>College</FieldLabel>
+        <FieldContent><Input id={`cover-college-${block.id}`} value={d.college} onChange={(e) => onUpdate(block.id, { college: e.target.value })} placeholder="University Name" /></FieldContent>
       </Field>
       <Field>
-        <FieldLabel>Reg. No.</FieldLabel>
-        <FieldContent><Input value={d.registrationNumber} onChange={(e) => onUpdate(block.id, { registrationNumber: e.target.value })} placeholder="Registration Number" /></FieldContent>
+        <FieldLabel htmlFor={`cover-regno-${block.id}`}>Reg. No.</FieldLabel>
+        <FieldContent><Input id={`cover-regno-${block.id}`} value={d.registrationNumber} onChange={(e) => onUpdate(block.id, { registrationNumber: e.target.value })} placeholder="Registration Number" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Custom Lines</FieldLabel>
         <FieldContent>
           {lines.map((l, i) => (
             <div key={i} className="flex gap-2 items-center mb-1">
-              <Input className="flex-[2]" value={l.label} onChange={(e) => updateLine(i, "label", e.target.value)} placeholder="Label" />
-              <Input className="flex-[3]" value={l.value} onChange={(e) => updateLine(i, "value", e.target.value)} placeholder="Value" />
+              <Input className="flex-[2]" value={l.label} onChange={(e) => updateLine(i, "label", e.target.value)} placeholder="Label" aria-label={`Custom line ${i + 1} label`} />
+              <Input className="flex-[3]" value={l.value} onChange={(e) => updateLine(i, "value", e.target.value)} placeholder="Value" aria-label={`Custom line ${i + 1} value`} />
               <Button variant="ghost" size="icon-xs" onClick={() => removeLine(i)} aria-label="Remove line"><XIcon /></Button>
             </div>
           ))}
@@ -724,7 +724,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
             {d.preview ? (
               <div className={cn("relative", isDragOver && "opacity-70")}>
                 <img src={d.preview} alt="preview" className="max-h-48 rounded-lg object-contain border" />
-                <Button variant="ghost" size="icon-xs" className="absolute top-1 right-1" onClick={() => onUpdate(block.id, { file: null, preview: "" })}><XIcon /></Button>
+                <Button variant="ghost" size="icon-xs" className="absolute top-1 right-1" onClick={() => onUpdate(block.id, { file: null, preview: "" })} aria-label="Remove image"><XIcon /></Button>
                 {isDragOver && (
                   <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/60">
                     <span className="text-sm font-medium">Drop to replace</span>
@@ -760,7 +760,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
       </Field>
       <Field>
         <FieldLabel>Width</FieldLabel>
-        <FieldContent><Slider value={parseInt(d.width || "100")} onValueChange={(v) => onUpdate(block.id, { width: `${v}%` })} /></FieldContent>
+        <FieldContent><Slider value={parseInt(d.width || "100")} onValueChange={(v) => onUpdate(block.id, { width: `${v}%` })} aria-label="Image width" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Rounded</FieldLabel>
@@ -967,15 +967,14 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
                       </tr>
                     </thead>
                   )}
-                  <tbody>
+<tbody>
                     {rows.length === 0 ? (
                       <tr>
                         <td colSpan={numCols + 1} className="p-4 text-center text-xs text-muted-foreground">
                           No rows yet. Click + to add a row.
                         </td>
                       </tr>
-                    ) : (
-                      rows.map((row, ri) => (
+                    ) : rows.map((row, ri) => (
                       <tr key={ri} className="border-b last:border-b-0">
                         <td className="w-6 p-0 border-r relative">
                           <button
@@ -997,8 +996,7 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
                           </td>
                         ))}
                       </tr>
-                    ))
-                    }
+                    ))}
                   </tbody>
                 </table>
               </div>
@@ -1206,7 +1204,7 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
             className="min-h-[60px] font-mono text-sm"
             onKeyDown={handleTabKey}
           />
-          {compileError && <FieldError>{compileError}</FieldError>}
+          {compileError && <FieldError message={compileError} />}
         </FieldContent>
       </Field>
       <Field>
