@@ -30,7 +30,7 @@ import {
 } from "@/components/ui/attachment"
 import { useSpeechRecognition } from "@/lib/use-speech-recognition"
 import { cn } from "@/lib/utils"
-import { extractFileText } from "@/lib/ocr"
+import { extractFileText, serverOcrImage } from "@/lib/ocr"
 import { isImageFile } from "@/lib/validation"
 
 const MAX_CHARS = 100000
@@ -41,6 +41,7 @@ interface Attachment {
   status: "pending" | "processing" | "done" | "error"
   text: string
   error?: string
+  note?: string
 }
 
 const FILE_ACCEPT = ".pdf,.docx,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff"
@@ -117,9 +118,25 @@ export function ChatInput({
       prev.map((a) => (a.id === attachment.id ? { ...a, status: "processing" } : a)),
     )
     try {
-      const text = await extractFileText(attachment.file)
+      let text: string
+      let note: string | undefined
+
+      if (userPlan !== "anonymous" && isImageFile(attachment.file)) {
+        const serverText = await serverOcrImage(attachment.file)
+        if (serverText !== null) {
+          text = serverText
+        } else {
+          text = await extractFileText(attachment.file)
+          note = "Used local OCR (server unavailable)"
+        }
+      } else {
+        text = await extractFileText(attachment.file)
+      }
+
       setAttachments((prev) =>
-        prev.map((a) => (a.id === attachment.id ? { ...a, status: "done", text } : a)),
+        prev.map((a) =>
+          a.id === attachment.id ? { ...a, status: "done", text, note } : a,
+        ),
       )
     } catch (err) {
       setAttachments((prev) =>
@@ -130,7 +147,7 @@ export function ChatInput({
         ),
       )
     }
-  }, [])
+  }, [userPlan])
 
   const addFiles = useCallback(
     (files: File[]) => {
@@ -338,7 +355,11 @@ export function ChatInput({
               <AttachmentContent>
                 <AttachmentTitle>{att.file.name}</AttachmentTitle>
                 <AttachmentDescription>
-                  {att.status === "error" ? att.error : `${fileTypeLabel(att.file.name)} · ${formatFileSize(att.file.size)}`}
+                  {att.status === "error"
+                    ? att.error
+                    : att.note
+                      ? `${fileTypeLabel(att.file.name)} · ${formatFileSize(att.file.size)} · ${att.note}`
+                      : `${fileTypeLabel(att.file.name)} · ${formatFileSize(att.file.size)}`}
                 </AttachmentDescription>
               </AttachmentContent>
               <AttachmentActions>

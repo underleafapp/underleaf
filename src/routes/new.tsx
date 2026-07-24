@@ -505,7 +505,12 @@ function NewAssignment() {
         },
         onAppend: () => {
           pushUndo()
-          setBlocks((prev) => [...prev, ...newBlocks])
+          setBlocks((prev) => {
+            if (!canAddBlocks(prev, newBlocks.length)) return prev
+            const imageCount = newBlocks.filter(b => b.type === "image").length
+            if (imageCount > 0 && !canAddImages(prev, imageCount)) return prev
+            return [...prev, ...newBlocks]
+          })
           setSelectedId(newBlocks[0]?.id)
           toast.success(`Appended ${newBlocks.length} block(s) from "${fileName}"`)
         },
@@ -574,7 +579,7 @@ function NewAssignment() {
     if (errors.length > 0) {
       toast.error(`${errors.length} file(s) skipped: ${errors[0]}`)
     }
-  }, [pushUndo])
+  }, [pushUndo, blocks, userPlan])
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
     setActiveId(event.active.id.toString())
@@ -1127,7 +1132,12 @@ function NewAssignment() {
         },
         onAppend: () => {
           pushUndo()
-          setBlocks((prev) => [...prev, ...newBlocks])
+          setBlocks((prev) => {
+            if (!canAddBlocks(prev, newBlocks.length)) return prev
+            const imageCount = newBlocks.filter(b => b.type === "image").length
+            if (imageCount > 0 && !canAddImages(prev, imageCount)) return prev
+            return [...prev, ...newBlocks]
+          })
           setSelectedId(newBlocks[0]?.id)
           toast.success(`Appended ${newBlocks.length} block(s) from "${fileName}"`)
         },
@@ -1178,9 +1188,14 @@ function NewAssignment() {
         },
         onAppend: () => {
           pushUndo()
-          setBlocks((prev) => [...prev, ...newBlocks])
+          setBlocks((prev) => {
+            if (!canAddBlocks(prev, newBlocks.length)) return prev
+            const imageCount = newBlocks.filter(b => b.type === "image").length
+            if (imageCount > 0 && !canAddImages(prev, imageCount)) return prev
+            return [...prev, ...newBlocks]
+          })
           setSelectedId(newBlocks[0]?.id)
-          toast.success(`Appended ${newBlocks.length} page(s) from "${fileName}"`)
+          toast.success(`Appended ${newBlocks.length} section(s) from "${fileName}"`)
         },
       })
     } catch (err: any) {
@@ -1231,7 +1246,12 @@ function NewAssignment() {
         },
         onAppend: () => {
           pushUndo()
-          setBlocks((prev) => [...prev, ...newBlocks])
+          setBlocks((prev) => {
+            if (!canAddBlocks(prev, newBlocks.length)) return prev
+            const imageCount = newBlocks.filter(b => b.type === "image").length
+            if (imageCount > 0 && !canAddImages(prev, imageCount)) return prev
+            return [...prev, ...newBlocks]
+          })
           setSelectedId(newBlocks[0]?.id)
           toast.success(`Appended ${newBlocks.length} section(s) from "${fileName}"`)
         },
@@ -2949,7 +2969,10 @@ function NewAssignment() {
                 blockDefaults={blockDefaults}
                 onBlocksChange={(newBlocks) => {
                   setBlocks((prev) => {
-                    if (!canAddBlocks(prev, Math.max(0, countBlocks(newBlocks) - countBlocks(prev)))) return prev
+                    const addedBlocks = Math.max(0, countBlocks(newBlocks) - countBlocks(prev))
+                    if (!canAddBlocks(prev, addedBlocks)) return prev
+                    const addedImages = countImages(newBlocks) - countImages(prev)
+                    if (addedImages > 0 && !canAddImages(prev, addedImages)) return prev
                     return newBlocks
                   })
                 }}
