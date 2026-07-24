@@ -79,7 +79,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
           contents: [
             {
               parts: [
-                { text: "Extract all text from this image. Return only the extracted text, nothing else." },
+                { text: "Extract all text if present, otherwise briefly describe the image. Be concise." },
                 { inline_data: { mime_type: mimeType, data: imageData } },
               ],
             },

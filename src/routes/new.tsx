@@ -88,6 +88,7 @@ import { ImportDialog } from "@/components/import-dialog"
 import { extractTextFromPdf } from "@/lib/pdf-extract"
 import { extractDocx } from "@/lib/docx-extract"
 import { loadCustomTemplates, deleteCustomTemplate, setUseRemoteStorage, migrateLocalTemplates } from "@/lib/template-storage"
+import { setSyncEnabled, loginSync, migrateLocalDrafts } from "@/lib/draft-sync"
 import type { TemplateDefinition } from "@/types/template"
 
 export const Route = createFileRoute("/new")({
@@ -432,8 +433,11 @@ function NewAssignment() {
     if (!isLoaded) return
     const isAuth = user !== null
     setUseRemoteStorage(isAuth)
+    setSyncEnabled(isAuth)
     if (isAuth) {
       migrateLocalTemplates().catch(() => {})
+      migrateLocalDrafts().catch(() => {})
+      loginSync().catch(() => {})
     }
   }, [user, isLoaded])
 
@@ -2820,8 +2824,8 @@ function NewAssignment() {
         {/* Mobile quick actions */}
         <div className="md:hidden flex items-center justify-between gap-1 px-3 py-1.5 border-none relative min-h-[40px]">
           <div className="shrink-0 flex items-center gap-1 z-20">
-            <Button variant="ghost" size="icon-sm" onClick={handleOpenVersionHistory} data-cuelume-press title="Version history">
-              <ClockCounterClockwiseIcon className="size-4" />
+            <Button variant="secondary" size="sm" className="rounded-full size-8 p-0 shrink-0" onClick={handleOpenVersionHistory} data-cuelume-press title="Version history">
+              <ClockCounterClockwiseIcon className="size-3.5" />
             </Button>
           </div>
           {pdfOptions.showAgentTab && (
@@ -2869,9 +2873,24 @@ function NewAssignment() {
             </div>
           )}
           <div className="ml-auto shrink-0 flex items-center gap-1.5 z-20">
-            <Button variant="secondary" size="sm" onClick={() => { Analytics.previewOpened(); setPreviewOpen(true); setHasUnviewedCompile(false) }} className="relative rounded-full text-xs px-2.5 h-8 gap-1.5 shrink-0" data-cuelume-press>
+            <div className="md:hidden">
+              {centerTab === "agent" && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="rounded-full size-8 p-0 shrink-0"
+                  onClick={() => {
+                    skipAutoSelectRef.current = true
+                    setAgentSessionId(null)
+                    loadChatSessions()
+                  }}
+                >
+                  <PlusIcon weight="regular" className="size-4" />
+                </Button>
+              )}
+            </div>
+            <Button variant="secondary" size="sm" onClick={() => { Analytics.previewOpened(); setPreviewOpen(true); setHasUnviewedCompile(false) }} className="relative rounded-full size-8 p-0 shrink-0" data-cuelume-press>
               <FileTextIcon className="size-3.5" />
-              <span>Preview</span>
               {hasUnviewedCompile && (
                 <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background animate-pulse" />
               )}
@@ -2987,6 +3006,7 @@ function NewAssignment() {
               />
             </TabsContent>
           )}
+          
       </main>
       </Tabs>
 

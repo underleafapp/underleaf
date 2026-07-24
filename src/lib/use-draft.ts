@@ -10,6 +10,7 @@ import { getStorage, isTauriEnv } from "./storage-adapter"
 import type { DraftMeta, VersionSnapshot } from "./draft-storage"
 import { isDataCloneError, getMaxDrafts } from "./draft-storage"
 import { createDefaultBlocks, getTemplate } from "./template-registry"
+import { scheduleAutoSync, deleteDraftFromCloud } from "./draft-sync"
 
 const MAX_UNDO = 50
 
@@ -111,6 +112,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       try {
         await storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined, maxDrafts)
         await storage.saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
+        scheduleAutoSync(draftId)
         setSaveStatus("saved")
         return
       } catch (err) {
@@ -162,6 +164,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
               lastVersionTimeRef.current = now
               await storage.saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
             }
+            scheduleAutoSync(draftId)
             setSaveStatus("saved")
             return
           } catch (err) {
@@ -357,6 +360,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   const deleteDraft = useCallback(async (id: string) => {
     const storage = getStorage()
     await storage.delete(id)
+    deleteDraftFromCloud(id).catch(() => {})
     Analytics.draftDeleted()
 
     if (id === currentRef.current.draftId) {
