@@ -632,7 +632,7 @@ function InlineAiDiffReview({
             onClick={onReject}
             className="rounded-r-none border-r-0"
           >
-            <XIcon className="size-3" />
+            <XIcon weight="regular" className="size-3" />
             Undo
           </Button>
           <div className="w-px self-stretch bg-border" />
@@ -642,7 +642,7 @@ function InlineAiDiffReview({
             onClick={onAccept}
             className="rounded-l-none bg-green-500/10 text-green-600 hover:bg-green-500/20 dark:bg-green-500/20 dark:text-green-400 dark:hover:bg-green-500/30 border-green-500/20"
           >
-            <CheckIcon className="size-3" />
+            <CheckIcon weight="regular" className="size-3" />
             Keep
           </Button>
         </div>
