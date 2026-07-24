@@ -3,12 +3,12 @@ import {
   Sheet,
   SheetContent,
 } from "@/components/ui/sheet"
-import { SpinnerGapIcon, SpinnerIcon, SparkleIcon, PlusIcon, CheckSquareIcon, SquareIcon, NotePencilIcon, TrashIcon, ArrowsDownUpIcon, FileTextIcon, SlidersHorizontalIcon, LayoutIcon, CaretDownIcon, CaretUpIcon, KeyIcon, ArrowsInIcon, PlayIcon, ArrowCounterClockwiseIcon, SigmaIcon, WarningIcon, ImageIcon, ChartBarHorizontalIcon, QuotesIcon, BookOpenIcon, ListChecksIcon, ListIcon, FolderOpenIcon } from "@phosphor-icons/react"
+import { SpinnerGapIcon, SpinnerIcon, SparkleIcon, PlusIcon, CheckSquareIcon, NotePencilIcon, TrashIcon, ArrowsDownUpIcon, FileTextIcon, SlidersHorizontalIcon, LayoutIcon, CaretDownIcon, KeyIcon, ArrowsInIcon, PlayIcon, ArrowCounterClockwiseIcon, SigmaIcon, WarningIcon, ImageIcon, ChartBarHorizontalIcon, QuotesIcon, BookOpenIcon, ListChecksIcon, ListIcon, FolderOpenIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ShimmeringText } from "@/components/shimmering-text"
+
 import { TextFlip } from "@/components/text-flip"
 import { AnimatePresence, motion } from "motion/react"
 import { Marquee, MarqueeContent, MarqueeFade, MarqueeItem } from "@/components/kibo-ui/marquee"
@@ -237,155 +237,7 @@ function ToolCallMarker({ entry, hasBorder }: { entry: ChatEntry; hasBorder: boo
   )
 }
 
-function getToolStepDescription(entry: ChatEntry): string {
-  const tool = entry.toolName
-  const args = entry.args as Record<string, any> | undefined
-  if (!tool) return entry.toolLabel || "Task executed"
 
-  switch (tool) {
-    case "setBlocks":
-      return "Constructed initial document structure"
-    case "addBlock": {
-      const type = args?.type ? String(args.type) : "block"
-      const heading = args?.data?.heading || args?.data?.title || args?.name
-      return heading ? `Added ${type}: "${heading}"` : `Added ${type} block`
-    }
-    case "insertBlock": {
-      const type = args?.type ? String(args.type) : "block"
-      const heading = args?.data?.heading || args?.data?.title || args?.name
-      return heading ? `Inserted ${type}: "${heading}"` : `Inserted ${type} block`
-    }
-    case "updateBlock": {
-      const heading = args?.data?.heading || args?.data?.title || args?.name
-      return heading ? `Updated "${heading}"` : "Updated block content"
-    }
-    case "patchBlockContent":
-      return "Patched block content"
-    case "removeBlock":
-      return "Removed block"
-    case "reorderBlocks":
-      return "Reordered document blocks"
-    case "setTitle":
-      return args?.title ? `Set title: "${args.title}"` : "Set document title"
-    case "setPdfOption":
-      return args?.key ? `Set PDF option: ${args.key}` : "Set PDF option"
-    case "selectTemplate":
-      return args?.templateId ? `Selected ${args.templateId} template` : "Selected template"
-    case "compileDocument":
-      return "Compiled PDF preview"
-    case "revertChanges":
-      return "Reverted document changes"
-    default:
-      return entry.toolLabel || "Executed step"
-  }
-}
-
-interface ParsedChecklistItem {
-  id: string
-  text: string
-  completed: boolean
-  inProgress?: boolean
-}
-
-function parseChecklistFromText(text: string): ParsedChecklistItem[] {
-  if (!text) return []
-  const items: ParsedChecklistItem[] = []
-  const lines = text.split("\n")
-  for (const line of lines) {
-    const match = line.match(/^\s*(?:-\s*)?\[([\sxX/])\]\s*(.+)$/)
-    if (match) {
-      const state = match[1].toLowerCase()
-      const itemText = match[2].trim().replace(/^\d+\.\s*/, "")
-      const lower = itemText.toLowerCase()
-      if (itemText && !lower.startsWith("task checklist") && !lower.startsWith("user request:") && !lower.startsWith("required actions")) {
-        items.push({
-          id: `item-${items.length}-${itemText.slice(0, 12)}`,
-          text: itemText,
-          completed: state === "x",
-          inProgress: state === "/",
-        })
-      }
-    }
-  }
-  return items
-}
-
-function TaskChecklistCard({
-  latestMessageContent,
-  entries,
-  isThinking,
-  hasPendingChanges,
-}: {
-  latestMessageContent?: string
-  entries: ChatEntry[]
-  isThinking: boolean
-  hasPendingChanges: boolean
-}) {
-  const [isExpanded, setIsExpanded] = useState(true)
-
-  const parsedItems = parseChecklistFromText(latestMessageContent || "")
-
-  const items: ParsedChecklistItem[] = parsedItems.length > 0
-    ? parsedItems
-    : entries.map((e) => ({
-        id: e.id,
-        text: getToolStepDescription(e),
-        completed: true,
-      }))
-
-  if (!isThinking && !hasPendingChanges) return null
-  if (items.length === 0 && !isThinking) return null
-
-  return (
-    <div className="mx-3 mb-2 rounded-xl border border-border/70 bg-card p-3 text-xs shadow-xs transition-all animate-in fade-in slide-in-from-bottom-1 duration-200">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 font-medium text-foreground select-none">
-          <CheckSquareIcon className="size-3.5 text-primary" />
-          <span>- [ ] {items.filter(i => i.completed).length} of {items.length} todos completed</span>
-        </div>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          onClick={() => setIsExpanded(!isExpanded)}
-          className="h-6 w-6 text-muted-foreground hover:text-foreground"
-        >
-          {isExpanded ? <CaretUpIcon className="size-3.5" /> : <CaretDownIcon className="size-3.5" />}
-        </Button>
-      </div>
-
-      {isExpanded && (
-        <div className="mt-2.5 flex flex-col gap-2 pt-2 border-t border-border/40 max-h-48 overflow-y-auto [scrollbar-gutter:stable] pr-1">
-          {items.map((item) => (
-            <Marker key={item.id} className="text-xs">
-              <MarkerIcon>
-                {item.completed ? (
-                  <CheckSquareIcon className="size-3.5 shrink-0 text-foreground" />
-                ) : item.inProgress ? (
-                  <SpinnerGapIcon className="size-3.5 shrink-0 text-primary animate-spin" />
-                ) : (
-                  <SquareIcon className="size-3.5 shrink-0 text-muted-foreground/40" />
-                )}
-              </MarkerIcon>
-              <MarkerContent className={cn("text-xs", item.completed ? "line-through text-muted-foreground" : "text-foreground/90 font-normal")}>
-                {item.text}
-              </MarkerContent>
-            </Marker>
-          ))}
-          {isThinking && parsedItems.length === 0 && (
-            <Marker className="text-xs">
-              <MarkerIcon>
-                <SpinnerGapIcon className="size-3.5 shrink-0 text-primary animate-spin" />
-              </MarkerIcon>
-              <MarkerContent className="text-xs text-muted-foreground font-normal">
-                <ShimmeringText text="Planning next step..." className="[--color:var(--muted-foreground)] [--shimmering-color:var(--foreground)]" />
-              </MarkerContent>
-            </Marker>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
 
 interface AgentChatProps {
   blocks: Block[]
@@ -1367,36 +1219,6 @@ export function AgentChat({
     return () => window.removeEventListener("keydown", handler, { capture: true })
   }, [pendingChanges, handleAcceptChanges, handleRejectChanges, status])
 
-  const currentTurnToolEntries = (() => {
-    let lastUserIdx = -1
-    for (let i = entries.length - 1; i >= 0; i--) {
-      if (entries[i].type === "message" && entries[i].role === "user") {
-        lastUserIdx = i
-        break
-      }
-    }
-    const recent = lastUserIdx >= 0 ? entries.slice(lastUserIdx + 1) : entries
-    return recent.filter((e) => e.type === "tool_call")
-  })()
-
-  const latestAssistantMessageContent = (() => {
-    let lastUserIdx = -1
-    for (let i = entries.length - 1; i >= 0; i--) {
-      if (entries[i].type === "message" && entries[i].role === "user") {
-        lastUserIdx = i
-        break
-      }
-    }
-    if (lastUserIdx >= 0) {
-      for (let i = entries.length - 1; i > lastUserIdx; i--) {
-        if (entries[i].type === "message" && entries[i].role === "assistant") {
-          return entries[i].content || ""
-        }
-      }
-    }
-    return ""
-  })()
-
 
 
   const chatContent = (
@@ -1715,16 +1537,6 @@ export function AgentChat({
       <div className="flex flex-col shrink-0">
         {status === "waiting" && currentQuestion && (
           <p className="px-4 pt-3 pb-1 text-sm text-foreground">{currentQuestion.text}</p>
-        )}
-        {(status === "thinking" || pendingChanges.length > 0) && (
-          <div className="pt-2">
-            <TaskChecklistCard
-              latestMessageContent={latestAssistantMessageContent}
-              entries={currentTurnToolEntries}
-              isThinking={status === "thinking"}
-              hasPendingChanges={pendingChanges.length > 0}
-            />
-          </div>
         )}
         <ChatInput
           onSend={sendMessage}
