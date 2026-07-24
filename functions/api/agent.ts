@@ -945,7 +945,7 @@ function sanitizeMessagesForLLM(messages: any[]): any[] {
   })
 }
 
-function compactMessagesForLLM(messages: any[]): any[] {
+function compactMessagesForLLM(messages: any[], sessionBlocks?: any[]): any[] {
   if (!Array.isArray(messages) || messages.length <= 6) {
     return messages
   }
@@ -984,9 +984,30 @@ function compactMessagesForLLM(messages: any[]): any[] {
     }
   }
 
+  // Include a compact snapshot of code/math block content from the current session
+  // so the agent doesn't hallucinate content when the actual setBlocks calls are compacted away.
+  const blockContentHints: string[] = []
+  if (sessionBlocks) {
+    for (const b of sessionBlocks) {
+      if (!b || typeof b !== "object") continue
+      const d = (b as any).data
+      if (!d) continue
+      if (b.type === "code" && typeof d.code === "string" && d.code.trim()) {
+        const snippet = d.code.length > 200 ? d.code.slice(0, 200) + "..." : d.code
+        blockContentHints.push(`code block ${b.id}${b.name ? ` ("${b.name}")` : ""}: ${snippet}`)
+      } else if (b.type === "math" && typeof d.equation === "string" && d.equation.trim()) {
+        blockContentHints.push(`math block ${b.id}: equation = ${d.equation}`)
+      }
+    }
+  }
+
+  const blockHintSection = blockContentHints.length > 0
+    ? " Current code/math block content (DO NOT hallucinate these — use exactly as shown): " + blockContentHints.join(" | ")
+    : ""
+
   const summaryText = userPrompts.length > 0
-    ? "SYSTEM CONTEXT COMPACTION: " + middleMessages.length + " past messages compacted to conserve token budget. Previous user requests executed: [" + userPrompts.join("; ") + "]. The current block IDs and types are listed in the system prompt, but block CONTENT is NOT — call readBlocks() or readBlock(id) whenever you need to inspect actual block content before editing."
-    : "SYSTEM CONTEXT COMPACTION: " + middleMessages.length + " past messages compacted to conserve token budget. The current block IDs and types are listed in the system prompt, but block CONTENT is NOT — call readBlocks() or readBlock(id) whenever you need to inspect actual block content before editing."
+    ? "SYSTEM CONTEXT COMPACTION: " + middleMessages.length + " past messages compacted to conserve token budget. Previous user requests executed: [" + userPrompts.join("; ") + "]. The current block IDs and types are listed in the system prompt, but block CONTENT is NOT — call readBlocks() or readBlock(id) whenever you need to inspect actual block content before editing." + blockHintSection
+    : "SYSTEM CONTEXT COMPACTION: " + middleMessages.length + " past messages compacted to conserve token budget. The current block IDs and types are listed in the system prompt, but block CONTENT is NOT — call readBlocks() or readBlock(id) whenever you need to inspect actual block content before editing." + blockHintSection
 
   const compactedSummary = {
     role: "user",
@@ -1417,7 +1438,11 @@ function executeTool(
 
           let matchIdx = bId ? unassignedImages.findIndex((img: any) => img.id === bId) : -1
           if (matchIdx === -1 && bName) {
-            matchIdx = unassignedImages.findIndex((img: any) => img.name === bName)
+            // Case-insensitive, whitespace-normalised name matching to handle OCR filename variations
+            const normBName = bName.toLowerCase().replace(/\s+/g, " ")
+            matchIdx = unassignedImages.findIndex((img: any) =>
+              typeof img.name === "string" && img.name.toLowerCase().replace(/\s+/g, " ") === normBName
+            )
           }
 
           if (matchIdx !== -1) {
@@ -1552,12 +1577,29 @@ function executeTool(
       const block = session.blocks[index] as Record<string, unknown>
       const blockType = block.type as string
       const rawData = normalizeBlockData(blockType, args.data as Record<string, unknown> | undefined)
+
+      // Strip any alias fields that normalizeBlockData already consumed from the existing block data
+      // to prevent stale values from leaking when the agent used alias keys (e.g. 'title' for section heading)
+      const existingData = { ...(block.data as Record<string, unknown>) }
+      const aliasesToClear = ["title", "subheading", "subject", "header", "text", "body", "description",
+        "markdown", "details", "value", "source", "snippet", "formula", "latex", "typst", "math",
+        "expression", "content", "problem", "prompt", "statement", "task", "answer", "explanation",
+        "result", "message", "author", "word", "concept", "meaning", "heading", "name", "fullName",
+        "person", "displayName", "organization", "employer", "workplace", "org", "companyName",
+        "position", "jobTitle", "job", "institution", "university", "college", "schoolName",
+        "major", "qualification", "program", "deg", "projectName", "app", "repo"]
+      for (const alias of aliasesToClear) {
+        if (alias in (args.data as Record<string, unknown> || {}) && !(alias in rawData)) {
+          delete existingData[alias]
+        }
+      }
+
       session.blocks[index] = {
         ...block,
         ...(args.name !== undefined ? { name: args.name as string } : {}),
         ...(args.disabled !== undefined ? { disabled: args.disabled as boolean } : {}),
         data: {
-          ...(block.data as Record<string, unknown>),
+          ...existingData,
           ...rawData,
         },
       }
@@ -2317,9 +2359,23 @@ async function runAgentLoop(
       // Notify client of state reset if this is a retry
       if (attempt > 0) {
         await send({ type: "state_update", blocks: session.blocks, title: session.title, pdfOptions: session.pdfOptions })
+        // Build a code/math content snapshot so the agent doesn't re-hallucinate block content
+        const contentHints: string[] = []
+        for (const b of session.blocks ?? []) {
+          const bAny = b as any
+          if (bAny.type === "code" && typeof bAny.data?.code === "string" && bAny.data.code.trim()) {
+            const snippet = bAny.data.code.length > 150 ? bAny.data.code.slice(0, 150) + "..." : bAny.data.code
+            contentHints.push(`code block ${bAny.id}: ${snippet}`)
+          } else if (bAny.type === "math" && typeof bAny.data?.equation === "string" && bAny.data.equation.trim()) {
+            contentHints.push(`math block ${bAny.id}: ${bAny.data.equation}`)
+          }
+        }
+        const contentNote = contentHints.length > 0
+          ? "\nEXISTING BLOCK CONTENT (preserve exactly): " + contentHints.join(" | ")
+          : ""
         const warningMsg = lastErrorMsg === "DID_NOT_CALL_COMPLETE"
-          ? "SYSTEM WARNING: You made some changes but failed to call the 'complete' tool. You MUST call the 'complete' tool to validate your changes and finish your turn."
-          : "SYSTEM WARNING: You failed to make any changes to the document in the previous attempt. You MUST use tools like 'setBlocks', 'updateBlock', or 'addBlock' to make changes, or use 'askUser' if you need clarification. Do not just reply with text."
+          ? "SYSTEM WARNING: You made some changes but failed to call the 'complete' tool. You MUST call the 'complete' tool to validate your changes and finish your turn." + contentNote
+          : "SYSTEM WARNING: You failed to make any changes to the document in the previous attempt. You MUST use tools like 'setBlocks', 'updateBlock', or 'addBlock' to make changes, or use 'askUser' if you need clarification. Do not just reply with text." + contentNote
         session.messages.push({
           role: "user",
           content: warningMsg
@@ -2383,7 +2439,7 @@ async function runAgentLoop(
             const planningModel = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel, useOpenAI, true, explicitModelName)
             const planBlockSummary = formatBlockSummary(session.blocks ?? [])
             const sanitizedPlanMsgs = sanitizeMessagesForLLM(session.messages)
-            const compactedPlanMsgs = compactMessagesForLLM(sanitizedPlanMsgs)
+            const compactedPlanMsgs = compactMessagesForLLM(sanitizedPlanMsgs, session.blocks ?? [])
             const repairedPlanMsgs = repairToolCallPairing(compactedPlanMsgs)
             const preparedPlanMsgs = ensureGeminiThoughtSignatures(repairedPlanMsgs)
 
@@ -2462,7 +2518,7 @@ async function runAgentLoop(
 "- USER DEFAULTS: The user has pre-configured default values for certain block fields, shown below. When creating new blocks (especially cover blocks), use these defaults for any field the user hasn't explicitly provided. The user's defaults are:\n" + defaultsStr + (planText ? "\n\nEXECUTION PLAN (follow this plan step by step):\n" + planText : "")
 
           const sanitizedMessages = sanitizeMessagesForLLM(currentMessages)
-          const compactedMessages = compactMessagesForLLM(sanitizedMessages)
+          const compactedMessages = compactMessagesForLLM(sanitizedMessages, session.blocks ?? [])
           const repairedMessages = repairToolCallPairing(compactedMessages)
           const preparedMessages = ensureGeminiThoughtSignatures(repairedMessages)
 
