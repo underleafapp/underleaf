@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react"
-import { CopyIcon, CheckIcon, DownloadIcon } from "@phosphor-icons/react"
+import { CopyIcon, CheckIcon, DownloadSimpleIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
 
@@ -60,7 +60,7 @@ export function SourceView({ source, title }: SourceViewProps) {
             onClick={handleDownload}
             title="Download .typ file"
           >
-            <DownloadIcon className="size-3" />
+            <DownloadSimpleIcon weight="regular" className="size-3" />
           </Button>
         </div>
       </div>

@@ -1,6 +1,6 @@
 import { generateText, tool, streamText, jsonSchema } from "ai"
 import { isRateLimited } from "./utils/rate-limit"
-import { checkBudget, deductTokens, getBudgetStatus } from "./utils/budget"
+import { reserveBudget, settleBudget, getBudgetStatus } from "./utils/budget"
 import { getCorsHeaders } from "./utils/cors"
 import { getSessionUser } from "./utils/auth"
 
@@ -270,14 +270,18 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const hasUserOpenAIKey = !!body.openAiApiKey
   const hasUserGeminiKey = !!body.geminiApiKey
   let useOpenAI = false
+  let didReserve = false
   let budgetRemaining = 0
 
   if (hasUserOpenAIKey) {
     useOpenAI = true
   } else if (!hasUserGeminiKey && userPlan !== "anonymous") {
-    const budget = await checkBudget(env, userPlan)
-    useOpenAI = budget.allowed
-    budgetRemaining = budget.remaining
+    didReserve = await reserveBudget(env, userPlan)
+    useOpenAI = didReserve
+    if (useOpenAI) {
+      const status = await getBudgetStatus(env)
+      budgetRemaining = status.totalRemaining
+    }
   }
 
   try {
@@ -450,6 +454,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     context.waitUntil(
       runAgentLoop(env, session, userId, send, writer, userKeys, userPlan, logger, useOpenAI, budgetRemaining).catch(async (err: Error) => {
+        // Release token reservation on failure
+        if (didReserve) {
+          await settleBudget(env, userPlan, 50_000, 0).catch(() => {})
+        }
         logger.error("runAgentLoop outer error", { error: err.stack || err.message || String(err) })
         try {
           let errMsg = err.message
@@ -1984,9 +1992,9 @@ async function runAgentLoop(
         budget_remaining: budgetRemaining,
       }).catch(() => {})
 
+      let totalTokensUsed = 0
       try {
         let currentMessages = [...session.messages]
-        let totalTokensUsed = 0
 
         let loopStep = 0;
         const MAX_STEPS = 25;
@@ -2142,10 +2150,9 @@ async function runAgentLoop(
         clearTimeout(timeoutId)
       }
 
-      // Deduct actual token usage from the budget after a successful agent run
-      if (useOpenAI && totalTokensUsed > 0) {
-        const tier = userPlan === "premium" ? "premium" : "free"
-        await deductTokens(env, totalTokensUsed, tier)
+      // Settle budget: replace the estimated reservation with actual token usage
+      if (useOpenAI && didReserve) {
+        await settleBudget(env, userPlan, 50_000, totalTokensUsed)
         const status = await getBudgetStatus(env)
         send({
           type: "model_info",

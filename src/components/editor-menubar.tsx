@@ -15,7 +15,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { BookIcon, FileTextIcon, CodeIcon, ImageIcon, QuestionIcon, TableIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, WarningIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitBranchIcon, PlayIcon, DownloadIcon, ClockCounterClockwiseIcon, FloppyDiskIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, SunIcon, MoonIcon, MonitorIcon, PlusCircleIcon, ArrowSquareOutIcon, KeyboardIcon, ShieldIcon, LightbulbIcon, SignInIcon, TrashIcon, UploadIcon, SquaresFourIcon, CheckSquareIcon, SquareIcon, CheckIcon } from "@phosphor-icons/react"
+import { BookIcon, FileTextIcon, CodeIcon, ImageIcon, QuestionIcon, TableIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, WarningIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitBranchIcon, PlayIcon, DownloadSimpleIcon, ClockCounterClockwiseIcon, FloppyDiskIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, SunIcon, MoonIcon, MonitorIcon, PlusIcon, ArrowSquareOutIcon, KeyboardIcon, ShieldIcon, LightbulbIcon, SignInIcon, TrashIcon, UploadIcon, SquaresFourIcon, CheckSquareIcon, SquareIcon, CheckIcon } from "@phosphor-icons/react"
 import {
   Menubar,
   MenubarContent,
@@ -447,7 +447,7 @@ export function EditorMenubar({
         <MenubarTrigger data-cuelume-hover="tick">File</MenubarTrigger>
         <MenubarContent>
           <MenubarItem onClick={onNewDraft}>
-            <PlusCircleIcon className="size-4" />
+            <PlusIcon weight="regular" className="size-4" />
             New Document
             <MenubarShortcut>{modDisplay("N")}</MenubarShortcut>
           </MenubarItem>
@@ -516,23 +516,23 @@ export function EditorMenubar({
           </MenubarSub>
           <MenubarSeparator />
           <MenubarItem onClick={onCompile}>
-            <PlayIcon className="size-4" />
+            <PlayIcon weight="regular" className="size-4" />
             Compile PDF
             <MenubarShortcut>{modDisplay("⏎")}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={onDownload}>
-            <DownloadIcon className="size-4" />
+            <DownloadSimpleIcon weight="regular" className="size-4" />
             Download PDF
             <MenubarShortcut>{modDisplay("⇧⏎")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSub>
             <MenubarSubTrigger>
-              <DownloadIcon className="size-4" />
+              <DownloadSimpleIcon weight="regular" className="size-4" />
               Export…
             </MenubarSubTrigger>
             <MenubarSubContent>
               <MenubarItem onClick={onExportUnderleaf}>
-                <DownloadIcon className="size-4" />
+                <DownloadSimpleIcon weight="regular" className="size-4" />
                 Export as .underleaf
               </MenubarItem>
               <MenubarSeparator />
@@ -838,7 +838,7 @@ export function EditorMenubar({
                 label = "Version History"
                 onClick = onOpenVersionHistory
               } else if (id === "download") {
-                icon = <DownloadIcon className="size-4" />
+                icon = <DownloadSimpleIcon className="size-4" />
                 label = compilePending ? "Compiling..." : `Download PDF (${modDisplay("⇧⏎")})`
                 onClick = onDownload
                 disabled = compilePending

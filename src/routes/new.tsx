@@ -19,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { MagnifyingGlassIcon, SlidersIcon, SunIcon, MoonIcon, MonitorIcon, CaretDownIcon, ListIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadIcon, PlusCircleIcon, BookIcon, SignInIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, SlidersIcon, SunIcon, MoonIcon, MonitorIcon, CaretDownIcon, ListIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, SignInIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -111,7 +111,7 @@ function DragOverlayContent({ blockId, blocks }: { blockId: string; blocks: Bloc
   return (
     <Card size="sm" className="shadow-xl opacity-90">
       <CardContent className="flex items-center gap-2">
-        <DotsSixVerticalIcon className="size-4 text-muted-foreground shrink-0" />
+        <DotsSixVerticalIcon weight="regular" className="size-4 text-muted-foreground shrink-0" />
         <BlockCardContent block={block} showRichPreview />
       </CardContent>
     </Card>
@@ -1947,7 +1947,7 @@ function NewAssignment() {
                           )}
                           <DropdownMenu onOpenChange={(open) => { setOpenDropdownId(open ? s.id : null) }}>
                             <DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className={cn("absolute top-1/2 -translate-y-1/2 right-0 flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all", openDropdownId === s.id ? "opacity-100" : "opacity-0 group-hover:opacity-100")}>
-                              <DotsThreeIcon className="size-3.5" />
+                              <DotsThreeIcon weight="regular" className="size-3.5" />
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-36">
                               <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleRenameSession(s) }}>
@@ -1984,7 +1984,7 @@ function NewAssignment() {
                   loadChatSessions()
                 }}
               >
-                <PlusCircleIcon className="size-4" />
+                <PlusIcon weight="regular" className="size-4" />
                 New Chat
               </Button>
             )}
@@ -2451,7 +2451,7 @@ function NewAssignment() {
                   loadChatSessions()
                 }}
               >
-                <PlusCircleIcon className="size-4" />
+                <PlusIcon weight="regular" className="size-4" />
               </Button>
             )}
           </div>
@@ -2495,7 +2495,7 @@ function NewAssignment() {
                       ))}
                       {recentDrafts.length > 0 && <DropdownMenuSeparator />}
                       <DropdownMenuItem onClick={() => handleNewDraft()}>
-                        <PlusCircleIcon className="size-4" />
+                        <PlusIcon weight="regular" className="size-4" />
                         New document
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => { openTemplatePicker(); setMobileBlocksOpen(false) }}>
@@ -2513,7 +2513,7 @@ function NewAssignment() {
                   {!selectionMode && (
                     <DropdownMenu>
                       <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
-                        <DotsThreeIcon className="size-4 text-muted-foreground" />
+                        <DotsThreeIcon weight="regular" className="size-4 text-muted-foreground" />
                       </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-56">
                         <DropdownMenuItem onClick={() => { setSelectionMode(true); setCheckedBlocks(new Set()) }}>
@@ -2656,14 +2656,14 @@ function NewAssignment() {
             <DropdownMenu>
               <DropdownMenuTrigger render={
                 <Button variant="outline" size="sm" disabled={compile.isPending} data-cuelume-press className="gap-1 px-2 h-8">
-                  <DownloadIcon className="size-4" />
+                  <DownloadSimpleIcon weight="regular" className="size-4" />
                   <span className="text-xs hidden md:inline">Download</span>
                   <CaretDownIcon className="size-3 text-muted-foreground" />
                 </Button>
               } />
               <DropdownMenuContent align="end" className="w-52">
                 <DropdownMenuItem onClick={handleCompileAndDownload} disabled={compile.isPending}>
-                  <DownloadIcon className="size-4" />
+                  <DownloadSimpleIcon weight="regular" className="size-4" />
                   <span>Download PDF</span>
                 </DropdownMenuItem>
                 <DropdownMenuSub>
@@ -2673,7 +2673,7 @@ function NewAssignment() {
                   </DropdownMenuSubTrigger>
                   <DropdownMenuSubContent className="w-56">
                     <DropdownMenuItem onClick={handleExportUnderleaf}>
-                      <DownloadIcon className="size-4" />
+                      <DownloadSimpleIcon weight="regular" className="size-4" />
                       Export as .underleaf
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
