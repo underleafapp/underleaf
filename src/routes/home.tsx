@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router"
 import { useState, useEffect, useCallback, useRef } from "react"
 import {
-  PlusIcon,
+  PlusCircleIcon,
   UploadIcon,
   TrashIcon,
   CaretDownIcon,
@@ -441,7 +441,7 @@ function DocumentsPage() {
                 className="gap-1.5 text-xs rounded-full h-8.5"
                 onClick={() => handleNewDraft()}
               >
-                <PlusIcon className="size-3.5" />
+                <PlusCircleIcon className="size-3.5" />
                 New document
               </Button>
             </div>

@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react"
-import { SpinnerGapIcon, SpinnerIcon, SparkleIcon, PlusIcon, CheckSquareIcon, SquareIcon, NotePencilIcon, TrashIcon, ArrowsDownUpIcon, FileTextIcon, SlidersHorizontalIcon, LayoutIcon, CaretDownIcon, CaretUpIcon, KeyIcon, ArrowsInIcon, PlayIcon, ArrowCounterClockwiseIcon, SigmaIcon, WarningIcon, ImageIcon, ChartBarHorizontalIcon, QuotesIcon, BookOpenIcon, ListChecksIcon, ListIcon, FolderOpenIcon } from "@phosphor-icons/react"
+import { SpinnerGapIcon, SpinnerIcon, SparkleIcon, PlusCircleIcon, CheckSquareIcon, SquareIcon, NotePencilIcon, TrashIcon, ArrowsDownUpIcon, FileTextIcon, SlidersHorizontalIcon, LayoutIcon, CaretDownIcon, CaretUpIcon, KeyIcon, ArrowsInIcon, PlayIcon, ArrowCounterClockwiseIcon, SigmaIcon, WarningIcon, ImageIcon, ChartBarHorizontalIcon, QuotesIcon, BookOpenIcon, ListChecksIcon, ListIcon, FolderOpenIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
@@ -168,8 +168,8 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
 
 const toolIcons: Record<ToolCallName, typeof CheckSquareIcon> = {
   setBlocks: CheckSquareIcon,
-  addBlock: PlusIcon,
-  insertBlock: PlusIcon,
+  addBlock: PlusCircleIcon,
+  insertBlock: PlusCircleIcon,
   updateBlock: NotePencilIcon,
   patchBlockContent: NotePencilIcon,
   removeBlock: TrashIcon,
@@ -1429,7 +1429,7 @@ export function AgentChat({
               className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
               title="New chat"
             >
-              <PlusIcon className="size-4" />
+              <PlusCircleIcon className="size-4" />
             </button>
             <button
               onClick={() => setIsOpen(false)}
