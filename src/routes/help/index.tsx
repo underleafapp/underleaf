@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { Search, ArrowRight, Book, FileText, Keyboard, HelpCircle, Lightbulb } from "lucide-react"
+import { MagnifyingGlassIcon, ArrowRightIcon, BookIcon, FileTextIcon, KeyboardIcon, QuestionIcon, LightbulbIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { AppSidebar } from "@/components/app-sidebar"
@@ -11,12 +11,12 @@ export const Route = createFileRoute("/help/")({
   component: HelpPage,
 })
 
-const guideIcons: Record<string, typeof Book> = {
-  "getting-started": Book,
-  "block-types": FileText,
-  "keyboard-shortcuts": Keyboard,
-  tips: Lightbulb,
-  about: HelpCircle,
+const guideIcons: Record<string, typeof BookIcon> = {
+  "getting-started": BookIcon,
+  "block-types": FileTextIcon,
+  "keyboard-shortcuts": KeyboardIcon,
+  tips: LightbulbIcon,
+  about: QuestionIcon,
 }
 
 function HelpPage() {
@@ -49,7 +49,7 @@ function HelpPage() {
             </div>
             <div className="flex items-center gap-2">
               <div className="relative w-full max-w-56">
-                <Search className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                <MagnifyingGlassIcon className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
                 <Input
                   placeholder="Search guides..."
                   value={query}
@@ -83,7 +83,7 @@ function HelpPage() {
                               {guide.description}
                             </div>
                           </div>
-                          <ArrowRight className="size-4 text-muted-foreground/40 shrink-0" />
+                          <ArrowRightIcon className="size-4 text-muted-foreground/40 shrink-0" />
                         </button>
                       )
                     })}

@@ -19,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Search, Settings2, Sun, Moon, Monitor, ChevronDown, List, FileText, Clock, GripVertical, X, Ellipsis, History, Download, Plus, Book, LogIn, Check, Trash2, Sparkles, LayoutTemplate, MessageSquare, Pencil } from "lucide-react"
+import { MagnifyingGlassIcon, GearSixIcon, SunIcon, MoonIcon, MonitorIcon, CaretDownIcon, ListIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadIcon, PlusIcon, BookIcon, SignInIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -111,7 +111,7 @@ function DragOverlayContent({ blockId, blocks }: { blockId: string; blocks: Bloc
   return (
     <Card size="sm" className="shadow-xl opacity-90">
       <CardContent className="flex items-center gap-2">
-        <GripVertical className="size-4 text-muted-foreground shrink-0" />
+        <DotsSixVerticalIcon className="size-4 text-muted-foreground shrink-0" />
         <BlockCardContent block={block} showRichPreview />
       </CardContent>
     </Card>
@@ -125,7 +125,7 @@ function MobileAuthButton({ showUpgrade }: { showUpgrade?: boolean }) {
   if (!user) {
     return (
       <Button variant="outline" size="icon-sm" onClick={() => { Analytics.signInClicked("mobile"); window.location.href = "/api/auth/google" }}>
-        <LogIn className="size-4" />
+        <SignInIcon className="size-4" />
       </Button>
     )
   }
@@ -1774,7 +1774,7 @@ function NewAssignment() {
           onDeleteSelected={deleteCheckedBlocks}
           onStartSelection={handleStartSelection}
         quickActions={[
-          { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
+          { id: "settings", icon: <GearSixIcon className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
         ]}
         />
       )}
@@ -1791,7 +1791,7 @@ function NewAssignment() {
           terminalActive={showTerminal}
           onToggleTerminal={() => setShowTerminal((v) => !v)}
           quickActions={[
-            { id: "settings", icon: <Settings2 className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
+            { id: "settings", icon: <GearSixIcon className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
           ]}
         />
       )}
@@ -1825,7 +1825,7 @@ function NewAssignment() {
           <div className="px-3 pt-2 pb-0.5">
             {leftSidebarTab === "blocks" ? (
               <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+                <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
                 <Input
                   value={blockSearch}
                   onChange={(e) => setBlockSearch(e.target.value)}
@@ -1837,13 +1837,13 @@ function NewAssignment() {
                     onClick={() => setBlockSearch("")}
                     className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                   >
-                    <X className="size-3" />
+                    <XIcon className="size-3" />
                   </button>
                 )}
               </div>
             ) : (
               <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+                <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
                 <Input
                   value={chatSearch}
                   onChange={(e) => setChatSearch(e.target.value)}
@@ -1855,7 +1855,7 @@ function NewAssignment() {
                     onClick={() => setChatSearch("")}
                     className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                   >
-                    <X className="size-3" />
+                    <XIcon className="size-3" />
                   </button>
                 )}
               </div>
@@ -1881,7 +1881,7 @@ function NewAssignment() {
               <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
                 {blocks.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
-                    <Book className="size-10 opacity-40" />
+                    <BookIcon className="size-10 opacity-40" />
                     <p className="text-sm">No blocks yet</p>
                     <p className="text-xs max-w-48">Add a cover page, section, or any block to get started — or start from a template</p>
                     <div className="grid grid-cols-3 gap-2 mt-1">
@@ -1917,7 +1917,7 @@ function NewAssignment() {
                   <p className="text-xs text-muted-foreground text-center py-8">Loading history...</p>
                 ) : chatSessions.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-2 px-4 py-8">
-                    <MessageSquare className="size-8 opacity-40" />
+                    <ChatTextIcon className="size-8 opacity-40" />
                     <p className="text-sm font-medium">No chat history</p>
                     <p className="text-xs max-w-48">Start a new AI chat conversation to get help with your document</p>
                   </div>
@@ -1947,16 +1947,16 @@ function NewAssignment() {
                           )}
                           <DropdownMenu onOpenChange={(open) => { setOpenDropdownId(open ? s.id : null) }}>
                             <DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className={cn("absolute top-1/2 -translate-y-1/2 right-0 flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all", openDropdownId === s.id ? "opacity-100" : "opacity-0 group-hover:opacity-100")}>
-                              <Ellipsis className="size-3.5" />
+                              <DotsThreeIcon className="size-3.5" />
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-36">
                               <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleRenameSession(s) }}>
-                                <Pencil className="size-3.5 mr-2" />
+                                <PencilIcon className="size-3.5 mr-2" />
                                 Rename
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
                               <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleDeleteSession(s) }} className="text-destructive focus:text-destructive">
-                                <Trash2 className="size-3.5 mr-2" />
+                                <TrashIcon className="size-3.5 mr-2" />
                                 Delete
                               </DropdownMenuItem>
                             </DropdownMenuContent>
@@ -1984,7 +1984,7 @@ function NewAssignment() {
                   loadChatSessions()
                 }}
               >
-                <Plus className="size-4" />
+                <PlusIcon className="size-4" />
                 New Chat
               </Button>
             )}
@@ -2049,7 +2049,7 @@ function NewAssignment() {
                 >
                   <p className="text-sm font-medium truncate">{v.title}</p>
                   <div className="flex items-center gap-2 mt-1">
-                    <Clock className="size-3 text-muted-foreground" />
+                    <ClockIcon className="size-3 text-muted-foreground" />
                     <span className="text-xs text-muted-foreground">{new Date(v.timestamp).toLocaleString()}</span>
                   </div>
                   <p className="text-xs text-muted-foreground mt-0.5">{v.blockCount} block{v.blockCount !== 1 ? "s" : ""}</p>
@@ -2074,9 +2074,9 @@ function NewAssignment() {
               <Label>Theme</Label>
               <div className="flex gap-1">
                 {([
-                  { value: "light", icon: Sun },
-                  { value: "dark", icon: Moon },
-                  { value: "system", icon: Monitor },
+                  { value: "light", icon: SunIcon },
+                  { value: "dark", icon: MoonIcon },
+                  { value: "system", icon: MonitorIcon },
                 ] as const).map(({ value, icon: Icon }) => (
                   <button
                     key={value}
@@ -2451,7 +2451,7 @@ function NewAssignment() {
                   loadChatSessions()
                 }}
               >
-                <Plus className="size-4" />
+                <PlusIcon className="size-4" />
               </Button>
             )}
           </div>
@@ -2466,7 +2466,7 @@ function NewAssignment() {
           </div>
           <Sheet open={mobileBlocksOpen} onOpenChange={(open) => { setMobileBlocksOpen(open); if (open) setHasUnviewedBlocks(false) }}>
             <SheetTrigger render={<Button variant="outline" size="icon-sm" className="relative" data-cuelume-press />}>
-              <List className="size-4" />
+              <ListIcon className="size-4" />
               {hasUnviewedBlocks && (
                 <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background animate-pulse" />
               )}
@@ -2476,7 +2476,7 @@ function NewAssignment() {
                 <div className="flex items-center gap-2 min-w-0">
                   <DropdownMenu>
                     <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
-                      <ChevronDown className="size-4 text-muted-foreground" />
+                      <CaretDownIcon className="size-4 text-muted-foreground" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" className="w-56">
                       {recentDrafts.map((d) => (
@@ -2489,17 +2489,17 @@ function NewAssignment() {
                             onClick={(e) => { e.stopPropagation(); deleteDraft(d.id) }}
                             title="Delete document"
                           >
-                            <Trash2 className="size-3" />
+                            <TrashIcon className="size-3" />
                           </button>
                         </div>
                       ))}
                       {recentDrafts.length > 0 && <DropdownMenuSeparator />}
                       <DropdownMenuItem onClick={() => handleNewDraft()}>
-                        <Plus className="size-4" />
+                        <PlusIcon className="size-4" />
                         New document
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => { openTemplatePicker(); setMobileBlocksOpen(false) }}>
-                        <LayoutTemplate className="size-4" />
+                        <SquaresFourIcon className="size-4" />
                         New from template
                       </DropdownMenuItem>
                     </DropdownMenuContent>
@@ -2513,7 +2513,7 @@ function NewAssignment() {
                   {!selectionMode && (
                     <DropdownMenu>
                       <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
-                        <Ellipsis className="size-4 text-muted-foreground" />
+                        <DotsThreeIcon className="size-4 text-muted-foreground" />
                       </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-56">
                         <DropdownMenuItem onClick={() => { setSelectionMode(true); setCheckedBlocks(new Set()) }}>
@@ -2521,7 +2521,7 @@ function NewAssignment() {
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem onClick={() => { handleSaveAsTemplate(); setMobileBlocksOpen(false) }}>
-                          <Book className="size-4" />
+                          <BookIcon className="size-4" />
                           Save as Template
                         </DropdownMenuItem>
                       </DropdownMenuContent>
@@ -2531,7 +2531,7 @@ function NewAssignment() {
                 {selectionMode && (
                   <div className="flex items-center gap-2">
                     <Button variant="default" size="icon-xs" onClick={() => { setSelectionMode(false); setCheckedBlocks(new Set()) }} title="Done">
-                      <Check className="size-3.5" />
+                      <CheckIcon className="size-3.5" />
                     </Button>
                     <Button variant="outline" size="xs" onClick={() => {
                       if (checkedBlocks.size === blocks.length) {
@@ -2545,10 +2545,10 @@ function NewAssignment() {
                     {checkedBlocks.size >= 1 && (
                       <>
                         <Button variant="destructive" size="icon-xs" onClick={deleteCheckedBlocks} title="Delete">
-                          <Trash2 className="size-3.5" />
+                          <TrashIcon className="size-3.5" />
                         </Button>
                         <Button variant="ghost" size="icon-xs" onClick={() => setCheckedBlocks(new Set())} title="Clear">
-                          <X className="size-3.5" />
+                          <XIcon className="size-3.5" />
                         </Button>
                       </>
                     )}
@@ -2557,7 +2557,7 @@ function NewAssignment() {
               </div>
               <div className="px-3 pt-1 pb-0.5">
                 <div className="relative">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+                  <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
                   <Input
                     value={blockSearch}
                     onChange={(e) => setBlockSearch(e.target.value)}
@@ -2569,7 +2569,7 @@ function NewAssignment() {
                       onClick={() => setBlockSearch("")}
                       className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                     >
-                      <X className="size-3" />
+                      <XIcon className="size-3" />
                     </button>
                   )}
                 </div>
@@ -2577,7 +2577,7 @@ function NewAssignment() {
           <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
                 {blocks.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4 py-8">
-                    <Book className="size-10 opacity-40" />
+                    <BookIcon className="size-10 opacity-40" />
                     <p className="text-sm">No blocks yet</p>
                     <p className="text-xs max-w-48">Add a cover page, section, or any block to get started</p>
                     <div className="grid grid-cols-3 gap-2 mt-1">
@@ -2612,10 +2612,10 @@ function NewAssignment() {
           </Sheet>
           <span className="flex-1 truncate text-sm font-medium text-center">{title || "Untitled"}</span>
           <Button variant="outline" size="icon-sm" onClick={() => setSettingsOpen(true)} data-cuelume-press>
-            <Settings2 className="size-4" />
+            <GearSixIcon className="size-4" />
           </Button>
           <Button variant="outline" size="sm" onClick={() => { Analytics.previewOpened(); setPreviewOpen(true); setHasUnviewedCompile(false) }} className="relative text-xs px-2 h-8 gap-1.5 shrink-0" data-cuelume-press>
-            <FileText className="size-3.5" />
+            <FileTextIcon className="size-3.5" />
             <span>Preview</span>
             {hasUnviewedCompile && (
               <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
@@ -2650,35 +2650,35 @@ function NewAssignment() {
           <div className="ml-auto flex items-center gap-1">
             <ModeToggle />
             <Button variant="ghost" size="icon-sm" onClick={handleOpenVersionHistory} data-cuelume-press>
-              <History className="size-4" />
+              <ClockCounterClockwiseIcon className="size-4" />
             </Button>
             <div className="w-px h-5 bg-border" />
             <DropdownMenu>
               <DropdownMenuTrigger render={
                 <Button variant="outline" size="sm" disabled={compile.isPending} data-cuelume-press className="gap-1 px-2 h-8">
-                  <Download className="size-4" />
+                  <DownloadIcon className="size-4" />
                   <span className="text-xs hidden md:inline">Download</span>
-                  <ChevronDown className="size-3 text-muted-foreground" />
+                  <CaretDownIcon className="size-3 text-muted-foreground" />
                 </Button>
               } />
               <DropdownMenuContent align="end" className="w-52">
                 <DropdownMenuItem onClick={handleCompileAndDownload} disabled={compile.isPending}>
-                  <Download className="size-4" />
+                  <DownloadIcon className="size-4" />
                   <span>Download PDF</span>
                 </DropdownMenuItem>
                 <DropdownMenuSub>
                   <DropdownMenuSubTrigger>
-                    <FileText className="size-4" />
+                    <FileTextIcon className="size-4" />
                     <span>Export…</span>
                   </DropdownMenuSubTrigger>
                   <DropdownMenuSubContent className="w-56">
                     <DropdownMenuItem onClick={handleExportUnderleaf}>
-                      <Download className="size-4" />
+                      <DownloadIcon className="size-4" />
                       Export as .underleaf
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={handleExportDocx}>
-                      <FileText className="size-4" />
+                      <FileTextIcon className="size-4" />
                       Export as Word
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
@@ -2696,7 +2696,7 @@ function NewAssignment() {
             <div className="-mr-2">
               <Sheet open={previewOpen} onOpenChange={(open) => { setPreviewOpen(open); if (open) { Analytics.previewOpened(); setHasUnviewedCompile(false) } else { Analytics.previewClosed() } }}>
                 <SheetTrigger render={<Button variant="ghost" size="sm" className="relative text-xs gap-1.5" data-cuelume-press />}>
-                  <FileText className="size-3.5" />
+                  <FileTextIcon className="size-3.5" />
                   <span>Preview</span>
                   {hasUnviewedCompile && (
                     <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
@@ -2726,7 +2726,7 @@ function NewAssignment() {
           {!pdfOptions.showAgentTab && (
             <div className="hidden md:flex xl:hidden fixed right-4 top-11 z-50">
               <Button variant="outline" size="sm" className="rounded-lg shadow-md text-xs gap-1.5" onClick={() => { Analytics.previewOpened(); setPreviewOpen(true) }}>
-                <FileText className="size-3.5" />
+                <FileTextIcon className="size-3.5" />
                 <span>Preview</span>
                 {hasUnviewedCompile && (
                   <span className="absolute -top-0.5 -right-0.5 size-3 rounded-full bg-yellow-400 ring-2 ring-background" />
@@ -2751,7 +2751,7 @@ function NewAssignment() {
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
-                <Book className="size-10 opacity-40" />
+                <BookIcon className="size-10 opacity-40" />
                 <p className="text-sm">Select a block to edit</p>
                 <p className="text-xs max-w-48">Choose a block from the sidebar or add one to get started</p>
                 <div className="grid grid-cols-3 gap-2 mt-1">
@@ -2864,7 +2864,7 @@ function NewAssignment() {
                 }
               }}
             >
-              <Sparkles className="size-4" />
+              <SparkleIcon className="size-4" />
               Start 7-day free trial
             </Button>
           </div>
@@ -2889,7 +2889,7 @@ function NewAssignment() {
           </DialogHeader>
           <div className="flex flex-col gap-3 py-4">
             <Button variant="default" size="lg" className="justify-center gap-2" onClick={() => { Analytics.signInClicked("download_limit"); window.location.href = "/api/auth/google" }}>
-              <LogIn className="size-4" />
+              <SignInIcon className="size-4" />
               Sign in with Google
             </Button>
           </div>
@@ -2909,7 +2909,7 @@ function NewAssignment() {
           </DialogHeader>
           <div className="flex flex-col gap-3 py-4">
             <Button variant="default" size="lg" className="justify-center gap-2" onClick={() => { Analytics.signInClicked("draft_limit"); window.location.href = "/api/auth/google" }}>
-              <LogIn className="size-4" />
+              <SignInIcon className="size-4" />
               Sign in with Google
             </Button>
           </div>
@@ -2943,11 +2943,11 @@ function NewAssignment() {
           </div>
           <div className="flex items-center justify-end gap-2 pt-2 border-t">
             <Button variant="outline" size="sm" onClick={handleRejectFixes}>
-              <X className="size-3.5" />
+              <XIcon className="size-3.5" />
               Discard
             </Button>
             <Button variant="default" size="sm" onClick={handleApplyFixes}>
-              <Check className="size-3.5" />
+              <CheckIcon className="size-3.5" />
               Apply {proposedFixes?.length} fix{proposedFixes?.length !== 1 ? "es" : ""}
             </Button>
           </div>
@@ -2967,7 +2967,7 @@ function NewAssignment() {
           </p>
           <div className="flex justify-end">
             <Button variant="outline" size="sm" onClick={() => setGlobalFixError(null)}>
-              <X className="size-3.5" />
+              <XIcon className="size-3.5" />
               Dismiss
             </Button>
           </div>
@@ -2977,7 +2977,7 @@ function NewAssignment() {
       {aiFixing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
           <div className="flex flex-col items-center gap-3">
-            <Sparkles className="size-8 animate-pulse text-amber-500" />
+            <SparkleIcon className="size-8 animate-pulse text-amber-500" />
             <p className="text-sm font-medium text-muted-foreground">AI is analyzing the error and suggesting fixes...</p>
           </div>
         </div>

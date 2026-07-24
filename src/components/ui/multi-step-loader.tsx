@@ -3,7 +3,7 @@
 import { cn } from "@/lib/utils"
 import { AnimatePresence, motion } from "motion/react"
 import { useState, useEffect } from "react"
-import { CheckCircle2, Circle } from "lucide-react"
+import { CheckCircleIcon, CircleIcon } from "@phosphor-icons/react"
 
 type LoadingState = {
   text: string
@@ -32,10 +32,10 @@ const LoaderCore = ({
           >
             <div className="shrink-0">
               {index > value && (
-                <Circle className="size-4 text-muted-foreground/30" />
+                <CircleIcon className="size-4 text-muted-foreground/30" />
               )}
               {index <= value && (
-                <CheckCircle2
+                <CheckCircleIcon
                   className={cn(
                     "size-4 text-muted-foreground/40",
                     value === index && "text-primary"

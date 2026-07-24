@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react"
-import { Loader2, LoaderCircle, Sparkles, Plus, CheckSquare, Square, SquarePen, Trash2, ArrowUpDown, FileText, SlidersHorizontal, Layout, ChevronDown, ChevronUp, Key, Minimize2, Play, RotateCcw, ListTodo, Sigma, TriangleAlert, Image, BarChart3, Quote, BookOpen, ListChecks, List, FolderOpen } from "lucide-react"
+import { SpinnerGapIcon, SpinnerIcon, SparkleIcon, PlusIcon, CheckSquareIcon, SquareIcon, NotePencilIcon, TrashIcon, ArrowsDownUpIcon, FileTextIcon, SlidersHorizontalIcon, LayoutIcon, CaretDownIcon, CaretUpIcon, KeyIcon, ArrowsInIcon, PlayIcon, ArrowCounterClockwiseIcon, SigmaIcon, WarningIcon, ImageIcon, ChartBarHorizontalIcon, QuotesIcon, BookOpenIcon, ListChecksIcon, ListIcon, FolderOpenIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
@@ -166,19 +166,19 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
   return { entries, lastQuestion, firstUserMessage }
 }
 
-const toolIcons: Record<ToolCallName, typeof CheckSquare> = {
-  setBlocks: CheckSquare,
-  addBlock: Plus,
-  insertBlock: Plus,
-  updateBlock: SquarePen,
-  patchBlockContent: SquarePen,
-  removeBlock: Trash2,
-  reorderBlocks: ArrowUpDown,
-  setTitle: FileText,
-  setPdfOption: SlidersHorizontal,
-  selectTemplate: Layout,
-  compileDocument: Play,
-  revertChanges: RotateCcw,
+const toolIcons: Record<ToolCallName, typeof CheckSquareIcon> = {
+  setBlocks: CheckSquareIcon,
+  addBlock: PlusIcon,
+  insertBlock: PlusIcon,
+  updateBlock: NotePencilIcon,
+  patchBlockContent: NotePencilIcon,
+  removeBlock: TrashIcon,
+  reorderBlocks: ArrowsDownUpIcon,
+  setTitle: FileTextIcon,
+  setPdfOption: SlidersHorizontalIcon,
+  selectTemplate: LayoutIcon,
+  compileDocument: PlayIcon,
+  revertChanges: ArrowCounterClockwiseIcon,
 }
 
 const toolLabels: Record<ToolCallName, string> = {
@@ -200,7 +200,7 @@ function ThinkingIndicator() {
   return (
     <Marker role="status">
       <MarkerIcon>
-        <LoaderCircle className="size-3 animate-spin" />
+        <SpinnerIcon className="size-3 animate-spin" />
       </MarkerIcon>
       <MarkerContent className="shimmer">Thinking...</MarkerContent>
     </Marker>
@@ -209,7 +209,7 @@ function ThinkingIndicator() {
 
 function ToolCallMarker({ entry, hasBorder }: { entry: ChatEntry; hasBorder: boolean }) {
   const [isOpen, setIsOpen] = useState(false)
-  const Icon = (entry.toolName && toolIcons[entry.toolName]) || CheckSquare
+  const Icon = (entry.toolName && toolIcons[entry.toolName]) || CheckSquareIcon
   const reasoning = entry.args?.reasoning as string | undefined
 
   return (
@@ -342,7 +342,7 @@ function TaskChecklistCard({
     <div className="mx-3 mb-2 rounded-xl border border-border/70 bg-card p-3 text-xs shadow-xs transition-all animate-in fade-in slide-in-from-bottom-1 duration-200">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 font-medium text-foreground select-none">
-          <ListTodo className="size-3.5 text-primary" />
+          <CheckSquareIcon className="size-3.5 text-primary" />
           <span>- [ ] {items.filter(i => i.completed).length} of {items.length} todos completed</span>
         </div>
         <Button
@@ -351,7 +351,7 @@ function TaskChecklistCard({
           onClick={() => setIsExpanded(!isExpanded)}
           className="h-6 w-6 text-muted-foreground hover:text-foreground"
         >
-          {isExpanded ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+          {isExpanded ? <CaretUpIcon className="size-3.5" /> : <CaretDownIcon className="size-3.5" />}
         </Button>
       </div>
 
@@ -361,11 +361,11 @@ function TaskChecklistCard({
             <Marker key={item.id} className="text-xs">
               <MarkerIcon>
                 {item.completed ? (
-                  <CheckSquare className="size-3.5 shrink-0 text-foreground" />
+                  <CheckSquareIcon className="size-3.5 shrink-0 text-foreground" />
                 ) : item.inProgress ? (
-                  <Loader2 className="size-3.5 shrink-0 text-primary animate-spin" />
+                  <SpinnerGapIcon className="size-3.5 shrink-0 text-primary animate-spin" />
                 ) : (
-                  <Square className="size-3.5 shrink-0 text-muted-foreground/40" />
+                  <SquareIcon className="size-3.5 shrink-0 text-muted-foreground/40" />
                 )}
               </MarkerIcon>
               <MarkerContent className={cn("text-xs", item.completed ? "line-through text-muted-foreground" : "text-foreground/90 font-normal")}>
@@ -376,7 +376,7 @@ function TaskChecklistCard({
           {isThinking && parsedItems.length === 0 && (
             <Marker className="text-xs">
               <MarkerIcon>
-                <Loader2 className="size-3.5 shrink-0 text-primary animate-spin" />
+                <SpinnerGapIcon className="size-3.5 shrink-0 text-primary animate-spin" />
               </MarkerIcon>
               <MarkerContent className="text-xs text-muted-foreground font-normal">
                 <ShimmeringText text="Planning next step..." className="[--color:var(--muted-foreground)] [--shimmering-color:var(--foreground)]" />
@@ -1391,7 +1391,7 @@ export function AgentChat({
             <DropdownMenu>
               <DropdownMenuTrigger className="inline-flex items-center gap-1 hover:bg-muted p-1 rounded-md transition-colors font-medium text-sm max-w-[200px] min-w-0">
                 <span className="truncate min-w-0">{sessionName}</span>
-                <ChevronDown className="size-3 text-muted-foreground shrink-0" />
+                <CaretDownIcon className="size-3 text-muted-foreground shrink-0" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-56 max-h-[300px] overflow-y-auto">
                 {!user ? (
@@ -1422,21 +1422,21 @@ export function AgentChat({
               )}
               title="API Keys"
             >
-              <Key className="size-4" />
+              <KeyIcon className="size-4" />
             </button>
             <button
               onClick={newChat}
               className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
               title="New chat"
             >
-              <Plus className="size-4" />
+              <PlusIcon className="size-4" />
             </button>
             <button
               onClick={() => setIsOpen(false)}
               className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
               title="Minimize"
             >
-              <Minimize2 className="size-4" />
+              <ArrowsInIcon className="size-4" />
             </button>
           </div>
         </div>
@@ -1452,7 +1452,7 @@ export function AgentChat({
             >
               {entries.length === 0 && (
                 <div className="flex flex-col items-center justify-center text-center py-8 px-6 min-h-[260px] mt-24">
-                  <Sparkles className="size-8 mb-3 opacity-50" />
+                  <SparkleIcon className="size-8 mb-3 opacity-50" />
                   <p className="text-sm font-medium text-foreground mb-3">
                     What can I help you with?
                   </p>
@@ -1477,7 +1477,7 @@ export function AgentChat({
                           onClick={() => sendMessage("Create a cover page with title 'My Document'")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
-                          <Layout className="size-3" />
+                          <LayoutIcon className="size-3" />
                           Create a cover page
                         </button>
                       </MarqueeItem>
@@ -1486,7 +1486,7 @@ export function AgentChat({
                           onClick={() => sendMessage("Add a code block with Python")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
-                          <SquarePen className="size-3" />
+                          <NotePencilIcon className="size-3" />
                           Add a code block
                         </button>
                       </MarqueeItem>
@@ -1495,7 +1495,7 @@ export function AgentChat({
                           onClick={() => sendMessage("Insert a table with 3 columns and 4 rows")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
-                          <FileText className="size-3" />
+                          <FileTextIcon className="size-3" />
                           Insert a table
                         </button>
                       </MarqueeItem>
@@ -1504,7 +1504,7 @@ export function AgentChat({
                           onClick={() => sendMessage("Write a report about climate change with sections")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
-                          <FileText className="size-3" />
+                          <FileTextIcon className="size-3" />
                           Write a full document
                         </button>
                       </MarqueeItem>
@@ -1513,7 +1513,7 @@ export function AgentChat({
                           onClick={() => sendMessage("Add a math equation")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
-                          <Sigma className="size-3" />
+                          <SigmaIcon className="size-3" />
                           Add math
                         </button>
                       </MarqueeItem>
@@ -1522,7 +1522,7 @@ export function AgentChat({
                           onClick={() => sendMessage("Add a callout with a warning")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
-                          <TriangleAlert className="size-3" />
+                          <WarningIcon className="size-3" />
                           Add a callout
                         </button>
                       </MarqueeItem>
@@ -1537,7 +1537,7 @@ export function AgentChat({
                           onClick={() => sendMessage("Add an image with a caption")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
-                          <Image className="size-3" />
+                          <ImageIcon className="size-3" />
                           Add an image
                         </button>
                       </MarqueeItem>
@@ -1546,7 +1546,7 @@ export function AgentChat({
                           onClick={() => sendMessage("Create a bar chart showing sales data")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
-                          <BarChart3 className="size-3" />
+                          <ChartBarHorizontalIcon className="size-3" />
                           Create a chart
                         </button>
                       </MarqueeItem>
@@ -1555,7 +1555,7 @@ export function AgentChat({
                           onClick={() => sendMessage("Add a blockquote with a citation")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
-                          <Quote className="size-3" />
+                          <QuotesIcon className="size-3" />
                           Add a blockquote
                         </button>
                       </MarqueeItem>
@@ -1564,7 +1564,7 @@ export function AgentChat({
                           onClick={() => sendMessage("Add a definition card for a key term")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
-                          <BookOpen className="size-3" />
+                          <BookOpenIcon className="size-3" />
                           Add a definition
                         </button>
                       </MarqueeItem>
@@ -1573,7 +1573,7 @@ export function AgentChat({
                           onClick={() => sendMessage("Add a problem set with 5 questions")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
-                          <ListChecks className="size-3" />
+                          <ListChecksIcon className="size-3" />
                           Add a problem set
                         </button>
                       </MarqueeItem>
@@ -1582,7 +1582,7 @@ export function AgentChat({
                           onClick={() => sendMessage("Insert a table of contents")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
-                          <List className="size-3" />
+                          <ListIcon className="size-3" />
                           Add table of contents
                         </button>
                       </MarqueeItem>
@@ -1591,7 +1591,7 @@ export function AgentChat({
                           onClick={() => sendMessage("Add an appendix with supporting data")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
-                          <FolderOpen className="size-3" />
+                          <FolderOpenIcon className="size-3" />
                           Add an appendix
                         </button>
                       </MarqueeItem>
@@ -1708,9 +1708,9 @@ export function AgentChat({
           title="AI Document Assistant"
         >
           {status === "thinking" ? (
-            <Loader2 className="size-4 animate-spin" />
+            <SpinnerGapIcon className="size-4 animate-spin" />
           ) : (
-            <Sparkles className="size-4" />
+            <SparkleIcon className="size-4" />
           )}
         </Button>
       )}

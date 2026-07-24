@@ -1,14 +1,14 @@
 import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router"
 import { useState, useEffect, useCallback, useRef } from "react"
 import {
-  Plus,
-  Upload,
-  Trash2,
-  ChevronDown,
-  Ellipsis,
-  Pencil,
-  Copy,
-} from "lucide-react"
+  PlusIcon,
+  UploadIcon,
+  TrashIcon,
+  CaretDownIcon,
+  DotsThreeIcon,
+  PencilIcon,
+  CopyIcon,
+} from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card } from "@/components/ui/card"
@@ -388,7 +388,7 @@ function DocumentsPage() {
       {dragOver && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
           <Card className="border-2 border-dashed border-primary/50 p-12 text-center shadow-lg">
-            <Upload className="size-10 mx-auto text-primary mb-3" />
+            <UploadIcon className="size-10 mx-auto text-primary mb-3" />
             <p className="text-sm font-medium">Drop your file here</p>
             <p className="text-xs text-muted-foreground mt-1">
               .underleaf, .pdf, .docx, code, or images
@@ -422,7 +422,7 @@ function DocumentsPage() {
               <DropdownMenu>
                 <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors focus:outline-none data-open:bg-accent data-open:text-accent-foreground">
                   Import
-                  <ChevronDown className="size-3" />
+                  <CaretDownIcon className="size-3" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-44">
                   <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".underleaf"; input.click() } }}>
@@ -441,7 +441,7 @@ function DocumentsPage() {
                 className="gap-1.5 text-xs rounded-full h-8.5"
                 onClick={() => handleNewDraft()}
               >
-                <Plus className="size-3.5" />
+                <PlusIcon className="size-3.5" />
                 New document
               </Button>
             </div>
@@ -477,7 +477,7 @@ function DocumentsPage() {
                               onClick={(e) => e.stopPropagation()}
                               className="size-6 rounded-md flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-all shrink-0 focus:outline-none data-open:opacity-100"
                             >
-                              <Ellipsis className="size-3.5" />
+                              <DotsThreeIcon className="size-3.5" />
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" side="bottom" className="w-40">
                               <DropdownMenuItem
@@ -487,7 +487,7 @@ function DocumentsPage() {
                                 }}
                                 className="gap-2"
                               >
-                                <Pencil className="size-3.5" />
+                                <PencilIcon className="size-3.5" />
                                 Rename
                               </DropdownMenuItem>
                               <DropdownMenuItem
@@ -503,7 +503,7 @@ function DocumentsPage() {
                                 }}
                                 className="gap-2"
                               >
-                                <Copy className="size-3.5" />
+                                <CopyIcon className="size-3.5" />
                                 Duplicate
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
@@ -515,7 +515,7 @@ function DocumentsPage() {
                                 }}
                                 className="gap-2"
                               >
-                                <Trash2 className="size-3.5" />
+                                <TrashIcon className="size-3.5" />
                                 Delete
                               </DropdownMenuItem>
                             </DropdownMenuContent>
@@ -565,7 +565,7 @@ function DocumentsPage() {
               variant="destructive"
               onClick={() => deleteTarget && handleDeleteDraft(deleteTarget)}
             >
-              <Trash2 data-icon="inline-start" />
+              <TrashIcon data-icon="inline-start" />
               Delete
             </Button>
           </DialogFooter>
@@ -601,7 +601,7 @@ function DocumentsPage() {
             <Button
               onClick={() => renameTarget && handleRenameDraft(renameTarget.id, renameTitle)}
             >
-              <Pencil data-icon="inline-start" />
+              <PencilIcon data-icon="inline-start" />
               Rename
             </Button>
           </DialogFooter>

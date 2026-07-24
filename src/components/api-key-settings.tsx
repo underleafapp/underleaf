@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react"
-import { Key, Eye, EyeOff, Trash2, CheckCircle2, Info } from "lucide-react"
+import { KeyIcon, EyeIcon, EyeSlashIcon, TrashIcon, CheckCircleIcon, InfoIcon } from "@phosphor-icons/react"
 import {
   Dialog,
   DialogContent,
@@ -48,7 +48,7 @@ function KeyField({
         <Label>{label}</Label>
         {hasStored && (
           <span className="flex items-center gap-1 text-xs text-emerald-500">
-            <CheckCircle2 className="size-3" />
+            <CheckCircleIcon className="size-3" />
             Configured
           </span>
         )}
@@ -67,7 +67,7 @@ function KeyField({
             className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
             tabIndex={-1}
           >
-            {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            {show ? <EyeSlashIcon className="size-4" /> : <EyeIcon className="size-4" />}
           </button>
         </div>
         {hasInput && isModified && (
@@ -77,13 +77,13 @@ function KeyField({
         )}
         {hasStored && (
           <Button variant="ghost" size="icon-sm" onClick={onClear} title="Remove key">
-            <Trash2 className="size-4" />
+            <TrashIcon className="size-4" />
           </Button>
         )}
       </div>
       {!hasStored && (
         <p className="flex items-center gap-1 text-xs text-muted-foreground">
-          <Info className="size-3" />
+          <InfoIcon className="size-3" />
           Not configured — will use server key
         </p>
       )}
@@ -101,7 +101,7 @@ export function ApiKeySettings({ open, onOpenChange }: ApiKeySettingsProps) {
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Key className="size-4" />
+            <KeyIcon className="size-4" />
             API Keys
           </DialogTitle>
           <DialogDescription>

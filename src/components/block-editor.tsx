@@ -17,7 +17,7 @@ import "prismjs/components/prism-sql"
 import "prismjs/components/prism-json"
 import "prismjs/components/prism-yaml"
 import "prismjs/components/prism-markdown"
-import { Plus, X, AlertCircle, TriangleAlert, AlignLeft, AlignCenter, AlignRight, Sparkles, Loader2, Play, Copy, Check, ChevronDown, ChevronUp, Bookmark } from "lucide-react"
+import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SparkleIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon } from "@phosphor-icons/react"
 
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
@@ -57,7 +57,7 @@ function FieldError({ message }: { message?: string | null }) {
   if (!message) return null
   return (
     <p className="flex items-center gap-1 mt-1 text-xs text-destructive">
-      <AlertCircle className="size-3 shrink-0" />
+      <WarningCircleIcon className="size-3 shrink-0" />
       {message}
     </p>
   )
@@ -181,12 +181,12 @@ function CoverEditor({ block, onUpdate, enforceMandatory, onSaveBlockDefaults, o
                 size="xs"
                 onClick={() => onSaveBlockDefaults?.("cover", { title: d.title, author: d.author, subject: d.subject, date: d.date, college: d.college, registrationNumber: d.registrationNumber, variant: d.variant, lines: d.lines })}
               >
-                <Bookmark className="size-3.5" />
+                <BookmarkIcon className="size-3.5" />
                 Save as default
               </Button>
               {blockDefaultsExist && (
                 <Button variant="ghost" size="xs" onClick={() => onClearBlockDefaults?.("cover")}>
-                  <X className="size-3.5" />
+                  <XIcon className="size-3.5" />
                   Clear defaults
                 </Button>
               )}
@@ -236,10 +236,10 @@ function CoverEditor({ block, onUpdate, enforceMandatory, onSaveBlockDefaults, o
             <div key={i} className="flex gap-2 items-center mb-1">
               <Input className="flex-[2]" value={l.label} onChange={(e) => updateLine(i, "label", e.target.value)} placeholder="Label" />
               <Input className="flex-[3]" value={l.value} onChange={(e) => updateLine(i, "value", e.target.value)} placeholder="Value" />
-              <Button variant="ghost" size="icon-xs" onClick={() => removeLine(i)}><X /></Button>
+              <Button variant="ghost" size="icon-xs" onClick={() => removeLine(i)}><XIcon /></Button>
             </div>
           ))}
-          <Button variant="outline" size="xs" onClick={addLine} className="mt-1"><Plus /> Add line</Button>
+          <Button variant="outline" size="xs" onClick={addLine} className="mt-1"><PlusIcon /> Add line</Button>
         </FieldContent>
       </Field>
     </FieldGroup>
@@ -389,7 +389,7 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
                   disabled={running}
                   className="gap-1 shrink-0"
                 >
-                  {running ? <Loader2 className="size-3 animate-spin" /> : <Play className="size-3" />}
+                  {running ? <SpinnerGapIcon className="size-3 animate-spin" /> : <PlayIcon className="size-3" />}
                   {running ? "Running" : "Run"}
                 </Button>
                 <div className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -422,7 +422,7 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
               onClick={handleCopy}
               className="absolute top-2 right-2 z-10 size-7 flex items-center justify-center rounded-md bg-background/80 border opacity-0 group-hover:opacity-100 transition-opacity hover:bg-accent"
             >
-              {copied ? <Check className="size-3.5 text-green-500" /> : <Copy className="size-3.5 text-muted-foreground" />}
+              {copied ? <CheckIcon className="size-3.5 text-green-500" /> : <CopyIcon className="size-3.5 text-muted-foreground" />}
             </button>
             <Editor
               value={d.code}
@@ -441,10 +441,10 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
 }
 
 function AlignmentPicker({ value, onChange, disabled }: { value?: Alignment; onChange: (v: Alignment) => void; disabled?: boolean }) {
-  const options: { value: Alignment; icon: typeof AlignLeft; label: string }[] = [
-    { value: "left", icon: AlignLeft, label: "Left" },
-    { value: "center", icon: AlignCenter, label: "Center" },
-    { value: "right", icon: AlignRight, label: "Right" },
+  const options: { value: Alignment; icon: typeof TextAlignLeftIcon; label: string }[] = [
+    { value: "left", icon: TextAlignLeftIcon, label: "Left" },
+    { value: "center", icon: TextAlignCenterIcon, label: "Center" },
+    { value: "right", icon: TextAlignRightIcon, label: "Right" },
   ]
   return (
     <div className="flex gap-1">
@@ -539,9 +539,9 @@ function InlineAiActions({ text, onResult }: { text: string; onResult: (newText:
             className="text-xs"
           >
             {loading === action.id ? (
-              <Loader2 className="size-3 animate-spin" data-icon="inline-start" />
+              <SpinnerGapIcon className="size-3 animate-spin" data-icon="inline-start" />
             ) : (
-              <Sparkles className="size-3" data-icon="inline-start" />
+              <SparkleIcon className="size-3" data-icon="inline-start" />
             )}
             {action.label}
           </Button>
@@ -553,7 +553,7 @@ function InlineAiActions({ text, onResult }: { text: string; onResult: (newText:
           disabled={loading !== null || proposedChange !== null}
           className="text-xs"
         >
-          <Sparkles className="size-3" data-icon="inline-start" />
+          <SparkleIcon className="size-3" data-icon="inline-start" />
           Custom
         </Button>
       </div>
@@ -585,7 +585,7 @@ function InlineAiActions({ text, onResult }: { text: string; onResult: (newText:
             }}
             disabled={loading !== null || !customPrompt.trim()}
           >
-            {loading === "custom" ? <Loader2 className="size-3 animate-spin" /> : <Sparkles className="size-3" />}
+            {loading === "custom" ? <SpinnerGapIcon className="size-3 animate-spin" /> : <SparkleIcon className="size-3" />}
             Go
           </Button>
         </div>
@@ -622,7 +622,7 @@ function InlineAiDiffReview({
           onClick={() => setExpanded(!expanded)}
           className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
-          {expanded ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
+          {expanded ? <CaretUpIcon className="size-3" /> : <CaretDownIcon className="size-3" />}
           AI suggested edit
         </button>
         <div className="flex items-center">
@@ -632,7 +632,7 @@ function InlineAiDiffReview({
             onClick={onReject}
             className="rounded-r-none border-r-0"
           >
-            <X className="size-3" />
+            <XIcon className="size-3" />
             Undo
           </Button>
           <div className="w-px self-stretch bg-border" />
@@ -642,7 +642,7 @@ function InlineAiDiffReview({
             onClick={onAccept}
             className="rounded-l-none bg-green-500/10 text-green-600 hover:bg-green-500/20 dark:bg-green-500/20 dark:text-green-400 dark:hover:bg-green-500/30 border-green-500/20"
           >
-            <Check className="size-3" />
+            <CheckIcon className="size-3" />
             Keep
           </Button>
         </div>
@@ -722,7 +722,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
             {d.preview ? (
               <div className={cn("relative", isDragOver && "opacity-70")}>
                 <img src={d.preview} alt="preview" className="max-h-48 rounded-lg object-contain border" />
-                <Button variant="ghost" size="icon-xs" className="absolute top-1 right-1" onClick={() => onUpdate(block.id, { file: null, preview: "" })}><X /></Button>
+                <Button variant="ghost" size="icon-xs" className="absolute top-1 right-1" onClick={() => onUpdate(block.id, { file: null, preview: "" })}><XIcon /></Button>
                 {isDragOver && (
                   <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/60">
                     <span className="text-sm font-medium">Drop to replace</span>
@@ -1050,7 +1050,7 @@ function CalloutEditor({ block, onUpdate }: BlockEditorProps) {
             onChange={(v) => onUpdate(block.id, { variant: v })}
             options={[
               { value: "info", label: "Info", preview: <div className="flex items-center justify-center h-full"><div className="size-5 rounded-full border-2 border-sky-500 flex items-center justify-center"><span className="text-sky-500 text-xs font-bold">i</span></div></div> },
-              { value: "warning", label: "Warning", preview: <div className="flex items-center justify-center h-full"><TriangleAlert className="size-6 text-amber-500" /></div> },
+              { value: "warning", label: "Warning", preview: <div className="flex items-center justify-center h-full"><WarningIcon className="size-6 text-amber-500" /></div> },
               { value: "tip", label: "Tip", preview: <div className="flex items-center justify-center h-full"><div className="size-5 rounded-full bg-emerald-500 flex items-center justify-center"><span className="text-white text-xs font-bold">✓</span></div></div> },
               { value: "danger", label: "Danger", preview: <div className="flex items-center justify-center h-full"><div className="size-5 bg-red-500 text-white text-xs font-bold rounded flex items-center justify-center">✕</div></div> },
               { value: "note", label: "Note", preview: <div className="flex items-center justify-center h-full"><div className="w-3 h-3 bg-gray-400 rounded-sm"></div></div> },
@@ -1249,7 +1249,7 @@ function LinkInput({ value, onChange, onRemove }: { value: { label: string; url:
     <div className="flex gap-2 items-center mb-1">
       <Input className="flex-1" value={value.label} onChange={(e) => onChange({ ...value, label: e.target.value })} placeholder="Label" />
       <Input className="flex-[2]" value={value.url} onChange={(e) => onChange({ ...value, url: e.target.value })} placeholder="https://..." />
-      <Button variant="ghost" size="icon-xs" onClick={onRemove}><X /></Button>
+      <Button variant="ghost" size="icon-xs" onClick={onRemove}><XIcon /></Button>
     </div>
   )
 }
@@ -1274,10 +1274,10 @@ function BulletListEditor({ bullets, onChange }: { bullets: string[]; onChange: 
             onKeyDown={handleTabKey}
           />
           </div>
-          <Button variant="ghost" size="icon-xs" className="mt-1 shrink-0" onClick={() => onChange(items.filter((_, j) => j !== i))}><X /></Button>
+          <Button variant="ghost" size="icon-xs" className="mt-1 shrink-0" onClick={() => onChange(items.filter((_, j) => j !== i))}><XIcon /></Button>
         </div>
       ))}
-      <Button variant="outline" size="xs" onClick={() => onChange([...items, ""])}><Plus /> Add bullet</Button>
+      <Button variant="outline" size="xs" onClick={() => onChange([...items, ""])}><PlusIcon /> Add bullet</Button>
     </div>
   )
 }
@@ -1289,10 +1289,10 @@ function TagsEditor({ tags, onChange, placeholder }: { tags: string[]; onChange:
       {items.map((t, i) => (
         <div key={i} className="flex gap-2 items-center">
           <Input value={t} onChange={(e) => { const next = [...items]; next[i] = e.target.value; onChange(next) }} placeholder={placeholder || "Tag"} className="h-7 text-xs flex-1" />
-          <Button variant="ghost" size="icon-xs" onClick={() => onChange(items.filter((_, j) => j !== i))}><X /></Button>
+          <Button variant="ghost" size="icon-xs" onClick={() => onChange(items.filter((_, j) => j !== i))}><XIcon /></Button>
         </div>
       ))}
-      <Button variant="outline" size="xs" onClick={() => onChange([...items, ""])}><Plus /> Add</Button>
+      <Button variant="outline" size="xs" onClick={() => onChange([...items, ""])}><PlusIcon /> Add</Button>
     </div>
   )
 }
@@ -1361,7 +1361,7 @@ function ContactEditor({ block, onUpdate }: BlockEditorProps) {
           {links.map((l, i) => (
             <LinkInput key={i} value={l} onChange={(v) => updateLink(i, v)} onRemove={() => removeLink(i)} />
           ))}
-          <Button variant="outline" size="xs" onClick={addLink}><Plus /> Add link</Button>
+          <Button variant="outline" size="xs" onClick={addLink}><PlusIcon /> Add link</Button>
         </FieldContent>
       </Field>
     </FieldGroup>
@@ -1671,7 +1671,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
                 barBorderRadius: 1,
                 showValues: false,
               })
-            }}><Plus className="size-3" /> Sample</Button>
+            }}><PlusIcon className="size-3" /> Sample</Button>
           </div>
         </FieldContent>
       </Field>
@@ -1681,10 +1681,10 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
             <span>Data Table</span>
             <div className="flex items-center gap-1">
               <Button variant="outline" size="xs" onClick={addLabel}>
-                <Plus className="size-3" /> Label
+                <PlusIcon className="size-3" /> Label
               </Button>
               <Button variant="outline" size="xs" onClick={addDataset}>
-                <Plus className="size-3" /> Series
+                <PlusIcon className="size-3" /> Series
               </Button>
             </div>
           </div>
@@ -1710,7 +1710,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
                             onClick={() => removeLabel(i)}
                             className="absolute right-1 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
                           >
-                            <X className="size-3" />
+                            <XIcon className="size-3" />
                           </button>
                         )}
                       </div>
@@ -1740,7 +1740,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
                               onClick={() => removeDataset(i)}
                               className="absolute right-1 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
                             >
-                              <X className="size-3" />
+                              <XIcon className="size-3" />
                             </button>
                           )}
                         </div>
@@ -1800,7 +1800,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
         <FieldContent>
           {chartValidationError ? (
             <p className="flex items-center gap-1 text-xs text-destructive p-3 border rounded-lg bg-muted/20">
-              <AlertCircle className="size-3 shrink-0" />
+<WarningCircleIcon className="size-3 shrink-0" />
               {chartValidationError}
             </p>
           ) : (

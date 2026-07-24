@@ -2,32 +2,32 @@ import { createFileRoute, Link, useNavigate, redirect } from "@tanstack/react-ro
 import { isTauri } from "@/lib/is-tauri"
 import { useState, useEffect, useCallback } from "react"
 import {
-  ArrowRight,
-  ArrowUpRight,
-  Check,
-  GripVertical,
-  LogIn,
-  User,
-  Terminal,
-  Zap,
-  Sparkles,
-  Cpu,
-  Database,
-  FileText,
-  Layers,
-  Code2,
-  Calculator,
-  BarChart3,
-  BookOpen,
-  Table,
-  FileCode,
-  Plus,
-  CheckSquare,
-  Layout,
-  Play,
-  List,
-  Image as ImageIcon,
-} from "lucide-react"
+  ArrowRightIcon,
+  ArrowUpRightIcon,
+  CheckIcon,
+  DotsSixVerticalIcon,
+  SignInIcon,
+  UserIcon,
+  TerminalIcon,
+  LightningIcon,
+  SparkleIcon,
+  CpuIcon,
+  DatabaseIcon,
+  FileTextIcon,
+  StackSimpleIcon,
+  CodeSimpleIcon,
+  CalculatorIcon,
+  ChartBarHorizontalIcon,
+  BookOpenIcon,
+  TableIcon,
+  FileCodeIcon,
+  PlusIcon,
+  CheckSquareIcon,
+  LayoutIcon,
+  PlayIcon,
+  ListIcon,
+  ImageIcon,
+} from "@phosphor-icons/react"
 import { motion } from "motion/react"
 
 import { useAuth } from "@/lib/auth"
@@ -157,49 +157,49 @@ const comparisonData = {
 const BLOCK_TYPES_SHOWCASE = [
   {
     id: "cover",
-    icon: BookOpen,
+    icon: BookOpenIcon,
     title: "Cover Pages",
     description: "Academic title pages with college name, subject, registration number, and design variants.",
   },
   {
     id: "section",
-    icon: FileText,
+    icon: FileTextIcon,
     title: "Rich Text & Sections",
     description: "Markdown editor with callout banners, block quotes, and structured headings.",
   },
   {
     id: "code",
-    icon: Code2,
+    icon: CodeSimpleIcon,
     title: "Syntax Highlighting",
     description: "Multi-language code snippets with line numbers and syntax color themes.",
   },
   {
     id: "math",
-    icon: Calculator,
+    icon: CalculatorIcon,
     title: "Math & Equations",
     description: "Inline and block equations rendered with publication-grade precision.",
   },
   {
     id: "chart",
-    icon: BarChart3,
+    icon: ChartBarHorizontalIcon,
     title: "Charts & Visuals",
     description: "Native Bar, Line, Pie, and Doughnut charts built into your canvas.",
   },
   {
     id: "table",
-    icon: Table,
+    icon: TableIcon,
     title: "Data Tables",
     description: "Structured data tables with custom headers, cell alignment, and captions.",
   },
   {
     id: "problem",
-    icon: FileCode,
+    icon: FileCodeIcon,
     title: "Problem & Solution",
     description: "Formatted assignment boxes with question numbers and highlighted solutions.",
   },
   {
     id: "structure",
-    icon: Layers,
+    icon: StackSimpleIcon,
     title: "TOC & Appendix",
     description: "Auto-generated Table of Contents and formatted Appendix sections.",
   },
@@ -360,28 +360,28 @@ function AbstractBlockDiagram({ id }: { id: string }) {
 const CORE_PILLARS = [
   {
     id: "compiler",
-    icon: Cpu,
+    icon: CpuIcon,
     title: "Instant In-Browser Compiler",
     subtitle: "Zero Waiting Time",
     description: "Renders documents directly inside your browser for instant previews without server queues.",
   },
   {
     id: "storage",
-    icon: Database,
+    icon: DatabaseIcon,
     title: "Private & Auto-Saved",
     subtitle: "Never Lose Progress",
     description: "Documents, images, and edit history stay private on your device with continuous auto-save.",
   },
   {
     id: "agent",
-    icon: Sparkles,
+    icon: SparkleIcon,
     title: "Autonomous AI Assistant",
     subtitle: "Smart Writing & Layout",
     description: "Describe what you need in plain English and the assistant formats or adds blocks for you.",
   },
   {
     id: "source",
-    icon: FileCode,
+    icon: FileCodeIcon,
     title: "Source View Mode",
     subtitle: "Full Transparency",
     description: "Toggle source view at any point to inspect or copy the underlying markup.",
@@ -634,14 +634,14 @@ function SubscribeButton({ user }: { user: ReturnType<typeof useAuth>["user"] })
 
 const previewItems = ["cover", "section", "screenshot", "code"]
 
-type MockEntry = { type: "message"; role: "user" | "assistant"; text: string } | { type: "marker"; tool: string; icon: typeof CheckSquare; label: string }
+type MockEntry = { type: "message"; role: "user" | "assistant"; text: string } | { type: "marker"; tool: string; icon: typeof CheckSquareIcon; label: string }
 
 const MOCK_AGENT_MESSAGES: MockEntry[] = [
   { type: "message", role: "assistant", text: "Hi! I can help you format your document. Try asking me to add a section, format some math, or change the layout." },
   { type: "message", role: "user", text: "Add a section about machine learning" },
-  { type: "marker", tool: "addBlock", icon: Plus, label: "Added block" },
-  { type: "marker", tool: "setBlocks", icon: Layout, label: "Updated document structure" },
-  { type: "marker", tool: "compileDocument", icon: Play, label: "Compiled document" },
+  { type: "marker", tool: "addBlock", icon: PlusIcon, label: "Added block" },
+  { type: "marker", tool: "setBlocks", icon: LayoutIcon, label: "Updated document structure" },
+  { type: "marker", tool: "compileDocument", icon: PlayIcon, label: "Compiled document" },
   { type: "message", role: "assistant", text: "I've added a new section titled \"Machine Learning\" with an introduction paragraph. You can edit it further in the editor." },
 ]
 
@@ -704,7 +704,7 @@ function Home() {
             className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
           >
             New document
-            <ArrowUpRight className="size-3.5" />
+            <ArrowUpRightIcon className="size-3.5" />
           </Link>
           <span className="text-foreground/20">|</span>
           {user ? (
@@ -717,7 +717,7 @@ function Home() {
                 {user.avatar_url ? (
                   <AvatarImage src={user.avatar_url} alt={user.name ?? user.email} />
                 ) : (
-                  <AvatarFallback><User className="size-3" /></AvatarFallback>
+                  <AvatarFallback><UserIcon className="size-3" /></AvatarFallback>
                 )}
               </Avatar>
             </Link>
@@ -726,7 +726,7 @@ function Home() {
               onClick={() => window.location.href = "/api/auth/google"}
               className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
             >
-              <LogIn className="size-3.5" />
+              <SignInIcon className="size-3.5" />
               Sign in
             </button>
           )}
@@ -764,7 +764,7 @@ function Home() {
                 <Link to="/new" search={{ draft: undefined }}>
                   <Button size="lg" className="h-10 px-5 text-sm rounded-xl">
                     Create your first document
-                    <ArrowRight data-icon="inline-end" />
+                    <ArrowRightIcon data-icon="inline-end" />
                   </Button>
                 </Link>
               </div>
@@ -820,17 +820,17 @@ function Home() {
                 </div>
                 <div className="flex sm:flex-col gap-1 overflow-x-auto">
                   {[
-                    { icon: BookOpen, label: "Cover" },
-                    { icon: FileText, label: "Section" },
-                    { icon: Code2, label: "Code" },
+                    { icon: BookOpenIcon, label: "Cover" },
+                    { icon: FileTextIcon, label: "Section" },
+                    { icon: CodeSimpleIcon, label: "Code" },
                     { icon: ImageIcon, label: "Image" },
-                    { icon: Calculator, label: "Math" },
-                    { icon: Table, label: "Table" },
-                    { icon: BarChart3, label: "Chart" },
-                    { icon: Layers, label: "Appendix" },
+                    { icon: CalculatorIcon, label: "Math" },
+                    { icon: TableIcon, label: "Table" },
+                    { icon: ChartBarHorizontalIcon, label: "Chart" },
+                    { icon: StackSimpleIcon, label: "Appendix" },
                   ].map((b) => (
                     <div key={b.label} className="flex items-center gap-2 p-2 rounded-md hover:bg-muted/40 transition-colors shrink-0">
-                      <GripVertical className="size-3 text-muted-foreground/20 shrink-0" />
+                      <DotsSixVerticalIcon className="size-3 text-muted-foreground/20 shrink-0" />
                       <b.icon className="size-3.5 text-muted-foreground/40" />
                       <span className="text-[0.65rem] text-muted-foreground/60 whitespace-nowrap">{b.label}</span>
                     </div>
@@ -838,7 +838,7 @@ function Home() {
                 </div>
                 <div className="pt-1 border-t border-border/20 hidden sm:block">
                   <div className="flex items-center justify-center gap-1 p-1.5 rounded-md hover:bg-muted/40 transition-colors cursor-default">
-                    <Plus className="size-3 text-muted-foreground/40" />
+                    <PlusIcon className="size-3 text-muted-foreground/40" />
                     <span className="text-[0.6rem] text-muted-foreground/40">New Block</span>
                   </div>
                 </div>
@@ -848,7 +848,7 @@ function Home() {
                   <div className="flex sm:hidden items-center gap-1">
                     <Sheet open={mobileBlocksOpen} onOpenChange={setMobileBlocksOpen}>
                       <SheetTrigger render={<button className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors" />}>
-                        <List className="size-4 text-muted-foreground/60" />
+                        <ListIcon className="size-4 text-muted-foreground/60" />
                       </SheetTrigger>
                       <SheetContent side="left" className="p-0 flex flex-col" showCloseButton={false}>
                         <div className="p-3 space-y-3 flex-1 overflow-y-auto">
@@ -857,17 +857,17 @@ function Home() {
                           </div>
                           <div className="space-y-1">
                             {[
-                              { icon: BookOpen, label: "Cover" },
-                              { icon: FileText, label: "Section" },
-                              { icon: Code2, label: "Code" },
+                              { icon: BookOpenIcon, label: "Cover" },
+                              { icon: FileTextIcon, label: "Section" },
+                              { icon: CodeSimpleIcon, label: "Code" },
                               { icon: ImageIcon, label: "Image" },
-                              { icon: Calculator, label: "Math" },
-                              { icon: Table, label: "Table" },
-                              { icon: BarChart3, label: "Chart" },
-                              { icon: Layers, label: "Appendix" },
+                              { icon: CalculatorIcon, label: "Math" },
+                              { icon: TableIcon, label: "Table" },
+                              { icon: ChartBarHorizontalIcon, label: "Chart" },
+                              { icon: StackSimpleIcon, label: "Appendix" },
                             ].map((b) => (
                               <div key={b.label} className="flex items-center gap-2 p-2 rounded-md hover:bg-muted/40 transition-colors">
-                                <GripVertical className="size-3 text-muted-foreground/20 shrink-0" />
+                                <DotsSixVerticalIcon className="size-3 text-muted-foreground/20 shrink-0" />
                                 <b.icon className="size-3.5 text-muted-foreground/40" />
                                 <span className="text-[0.65rem] text-muted-foreground/60">{b.label}</span>
                               </div>
@@ -884,7 +884,7 @@ function Home() {
                   <div className="flex sm:hidden items-center gap-1">
                     <Sheet open={mobilePreviewOpen} onOpenChange={setMobilePreviewOpen}>
                       <SheetTrigger render={<button className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors" />}>
-                        <FileText className="size-4 text-muted-foreground/60" />
+                        <FileTextIcon className="size-4 text-muted-foreground/60" />
                       </SheetTrigger>
                       <SheetContent side="right" className="p-0 flex flex-col" showCloseButton={false}>
                         <div className="p-3 flex-1 flex items-center justify-center">
@@ -896,19 +896,19 @@ function Home() {
                 </div>
                 {centerTab === "editor" ? (
                 <div className="flex flex-col items-center justify-center flex-1 text-center gap-3 p-6">
-                  <BookOpen className="size-10 text-muted-foreground/20" />
+                  <BookOpenIcon className="size-10 text-muted-foreground/20" />
                   <div className="space-y-1">
                     <p className="text-xs text-muted-foreground/40 font-medium">Select a block to edit</p>
                     <p className="text-[0.6rem] text-muted-foreground/30 max-w-40 mx-auto">Choose a block from the sidebar or add one to get started</p>
                   </div>
                   <div className="grid grid-cols-3 gap-2 mt-1">
                     {[
-                      { icon: BookOpen, label: "Cover" },
-                      { icon: FileText, label: "Section" },
-                      { icon: Code2, label: "Code" },
+                      { icon: BookOpenIcon, label: "Cover" },
+                      { icon: FileTextIcon, label: "Section" },
+                      { icon: CodeSimpleIcon, label: "Code" },
                       { icon: ImageIcon, label: "Image" },
-                      { icon: Calculator, label: "Math" },
-                      { icon: Table, label: "Table" },
+                      { icon: CalculatorIcon, label: "Math" },
+                      { icon: TableIcon, label: "Table" },
                     ].map((b) => (
                       <div key={b.label} className="flex items-center justify-center gap-1 p-1.5 rounded-md border border-border/20 bg-muted/20 text-muted-foreground/40 cursor-default pointer-events-none">
                         <b.icon className="size-3" />
@@ -1246,7 +1246,7 @@ function Home() {
                     "No login required",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
-                      <Check className="mt-0.5 size-3.5 text-muted-foreground/50 shrink-0" />
+                      <CheckIcon className="mt-0.5 size-3.5 text-muted-foreground/50 shrink-0" />
                       <span className="text-xs text-muted-foreground/80">{feature}</span>
                     </div>
                   ))}
@@ -1281,7 +1281,7 @@ function Home() {
                     "Higher AI Agent limits",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
-                      <Check className="mt-0.5 size-3.5 text-primary/70 shrink-0" />
+                      <CheckIcon className="mt-0.5 size-3.5 text-primary/70 shrink-0" />
                       <span className="text-xs text-foreground/80">{feature}</span>
                     </div>
                   ))}
@@ -1319,7 +1319,7 @@ function Home() {
                     "Priority support",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
-                      <Check className="mt-0.5 size-3.5 text-primary shrink-0" />
+                      <CheckIcon className="mt-0.5 size-3.5 text-primary shrink-0" />
                       <span className="text-xs text-foreground/80">{feature}</span>
                     </div>
                   ))}
@@ -1482,7 +1482,7 @@ function Home() {
               <Link to="/new" search={{ draft: undefined }} className="w-full sm:w-auto">
                 <Button size="lg" className="w-full sm:w-auto h-10 px-5 text-sm rounded-xl">
                   Create document
-                  <ArrowRight data-icon="inline-end" />
+                  <ArrowRightIcon data-icon="inline-end" />
                 </Button>
               </Link>
               
@@ -1491,7 +1491,7 @@ function Home() {
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 text-xs text-foreground/50 hover:text-foreground transition-colors py-2 px-4 cursor-pointer font-pixel uppercase tracking-wider"
               >
                 Desktop App
-                <ArrowUpRight className="size-3.5" />
+                <ArrowUpRightIcon className="size-3.5" />
               </button>
             </div>
           </div>
@@ -1533,15 +1533,15 @@ function Home() {
             <div className="p-4 rounded-xl border bg-muted/40">
               <div className="grid grid-cols-2 gap-2 text-[0.7rem] text-muted-foreground">
                 <div className="flex items-center gap-1.5">
-                  <Terminal className="size-3 text-primary shrink-0" />
+                  <TerminalIcon className="size-3 text-primary shrink-0" />
                   Embedded Terminal
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <Check className="size-3 text-primary shrink-0" />
+                  <CheckIcon className="size-3 text-primary shrink-0" />
                   Native Menu Bar
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <Zap className="size-3 text-primary shrink-0" />
+                  <LightningIcon className="size-3 text-primary shrink-0" />
                   Better Performance
                 </div>
                 <div className="flex items-center gap-1.5">

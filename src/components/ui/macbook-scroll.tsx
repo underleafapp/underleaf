@@ -4,24 +4,24 @@ import React, { useEffect, useRef, useState } from "react"
 import { type MotionValue, motion, useScroll, useTransform } from "motion/react"
 import { cn } from "@/lib/utils"
 import {
-  Sun,
-  Moon,
-  Table,
-  Search,
-  Mic,
-  SkipBack,
-  SkipForward,
-  Play,
-  VolumeX,
-  Volume1,
-  Volume2,
-  Globe,
-  ChevronUp,
-  ChevronLeft,
-  ChevronDown,
-  ChevronRight,
-  Command,
-} from "lucide-react"
+  SunIcon,
+  MoonIcon,
+  TableIcon,
+  MagnifyingGlassIcon,
+  MicrophoneIcon,
+  SkipBackIcon,
+  SkipForwardIcon,
+  PlayIcon,
+  SpeakerSlashIcon,
+  SpeakerLowIcon,
+  SpeakerHighIcon,
+  GlobeIcon,
+  CaretUpIcon,
+  CaretLeftIcon,
+  CaretDownIcon,
+  CaretRightIcon,
+  CommandIcon,
+} from "@phosphor-icons/react"
 
 const isIOS = () =>
   /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -213,51 +213,51 @@ export const Keypad = ({ ios }: { ios?: boolean }) => {
           esc
         </KBtn>
         <KBtn>
-          <Sun className="h-[6px] w-[6px]" />
+          <SunIcon className="h-[6px] w-[6px]" />
           <span className="mt-1 inline-block">F1</span>
         </KBtn>
         <KBtn>
-          <Sun className="h-[6px] w-[6px]" />
+          <SunIcon className="h-[6px] w-[6px]" />
           <span className="mt-1 inline-block">F2</span>
         </KBtn>
         <KBtn>
-          <Table className="h-[6px] w-[6px]" />
+          <TableIcon className="h-[6px] w-[6px]" />
           <span className="mt-1 inline-block">F3</span>
         </KBtn>
         <KBtn>
-          <Search className="h-[6px] w-[6px]" />
+          <MagnifyingGlassIcon className="h-[6px] w-[6px]" />
           <span className="mt-1 inline-block">F4</span>
         </KBtn>
         <KBtn>
-          <Mic className="h-[6px] w-[6px]" />
+          <MicrophoneIcon className="h-[6px] w-[6px]" />
           <span className="mt-1 inline-block">F5</span>
         </KBtn>
         <KBtn>
-          <Moon className="h-[6px] w-[6px]" />
+          <MoonIcon className="h-[6px] w-[6px]" />
           <span className="mt-1 inline-block">F6</span>
         </KBtn>
         <KBtn>
-          <SkipBack className="h-[6px] w-[6px]" />
+          <SkipBackIcon className="h-[6px] w-[6px]" />
           <span className="mt-1 inline-block">F7</span>
         </KBtn>
         <KBtn>
-          <Play className="h-[6px] w-[6px]" />
+          <PlayIcon className="h-[6px] w-[6px]" />
           <span className="mt-1 inline-block">F8</span>
         </KBtn>
         <KBtn>
-          <SkipForward className="h-[6px] w-[6px]" />
+          <SkipForwardIcon className="h-[6px] w-[6px]" />
           <span className="mt-1 inline-block">F9</span>
         </KBtn>
         <KBtn>
-          <VolumeX className="h-[6px] w-[6px]" />
+          <SpeakerSlashIcon className="h-[6px] w-[6px]" />
           <span className="mt-1 inline-block">F10</span>
         </KBtn>
         <KBtn>
-          <Volume1 className="h-[6px] w-[6px]" />
+          <SpeakerLowIcon className="h-[6px] w-[6px]" />
           <span className="mt-1 inline-block">F11</span>
         </KBtn>
         <KBtn>
-          <Volume2 className="h-[6px] w-[6px]" />
+          <SpeakerHighIcon className="h-[6px] w-[6px]" />
           <span className="mt-1 inline-block">F12</span>
         </KBtn>
         <KBtn>
@@ -488,12 +488,12 @@ export const Keypad = ({ ios }: { ios?: boolean }) => {
             <span className="block">fn</span>
           </div>
           <div className="flex w-full justify-start pl-1">
-            <Globe className="h-[6px] w-[6px]" />
+            <GlobeIcon className="h-[6px] w-[6px]" />
           </div>
         </KBtn>
         <KBtn className="" childrenClassName="h-full justify-between py-[4px]">
           <div className="flex w-full justify-end pr-1">
-            <ChevronUp className="h-[6px] w-[6px]" />
+            <CaretUpIcon className="h-[6px] w-[6px]" />
           </div>
           <div className="flex w-full justify-start pl-1">
             <span className="block">control</span>
@@ -512,7 +512,7 @@ export const Keypad = ({ ios }: { ios?: boolean }) => {
           childrenClassName="h-full justify-between py-[4px]"
         >
           <div className="flex w-full justify-end pr-1">
-            <Command className="h-[6px] w-[6px]" />
+            <CommandIcon className="h-[6px] w-[6px]" />
           </div>
           <div className="flex w-full justify-start pl-1">
             <span className="block">command</span>
@@ -524,7 +524,7 @@ export const Keypad = ({ ios }: { ios?: boolean }) => {
           childrenClassName="h-full justify-between py-[4px]"
         >
           <div className="flex w-full justify-start pl-1">
-            <Command className="h-[6px] w-[6px]" />
+            <CommandIcon className="h-[6px] w-[6px]" />
           </div>
           <div className="flex w-full justify-start pl-1">
             <span className="block">command</span>
@@ -540,17 +540,17 @@ export const Keypad = ({ ios }: { ios?: boolean }) => {
         </KBtn>
         <div className="mt-[2px] flex h-6 w-[4.9rem] flex-col items-center justify-end rounded-[4px] p-[0.5px]">
           <KBtn className="h-3 w-6">
-            <ChevronUp className="h-[6px] w-[6px]" />
+            <CaretUpIcon className="h-[6px] w-[6px]" />
           </KBtn>
           <div className="flex">
             <KBtn className="h-3 w-6">
-              <ChevronLeft className="h-[6px] w-[6px]" />
+              <CaretLeftIcon className="h-[6px] w-[6px]" />
             </KBtn>
             <KBtn className="h-3 w-6">
-              <ChevronDown className="h-[6px] w-[6px]" />
+              <CaretDownIcon className="h-[6px] w-[6px]" />
             </KBtn>
             <KBtn className="h-3 w-6">
-              <ChevronRight className="h-[6px] w-[6px]" />
+              <CaretRightIcon className="h-[6px] w-[6px]" />
             </KBtn>
           </div>
         </div>

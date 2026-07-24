@@ -15,7 +15,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { Book, FileText, Code, Image, HelpCircle, Table, List, Bookmark, Minus, ArrowDownToLine, Sigma, BarChart3, TriangleAlert, Quote, BookOpen, User, Briefcase, GraduationCap, FolderGit2, Play, Download, History, Save, Undo2, Redo2, Sun, Moon, Monitor, Plus, ExternalLink, Keyboard, Shield, Lightbulb, LogIn, Trash2, Upload, LayoutTemplate, CheckSquare, Square, Check } from "lucide-react"
+import { BookIcon, FileTextIcon, CodeIcon, ImageIcon, QuestionIcon, TableIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, WarningIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitBranchIcon, PlayIcon, DownloadIcon, ClockCounterClockwiseIcon, FloppyDiskIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, SunIcon, MoonIcon, MonitorIcon, PlusIcon, ArrowSquareOutIcon, KeyboardIcon, ShieldIcon, LightbulbIcon, SignInIcon, TrashIcon, UploadIcon, SquaresFourIcon, CheckSquareIcon, SquareIcon, CheckIcon } from "@phosphor-icons/react"
 import {
   Menubar,
   MenubarContent,
@@ -70,26 +70,26 @@ function saveActionOrder(order: string[]) {
   localStorage.setItem("underleaf-quick-actions-order", JSON.stringify(order))
 }
 
-const blockIcon: Record<BlockType, typeof FileText> = {
-  cover: Book,
-  section: FileText,
-  code: Code,
-  image: Image,
-  problem: HelpCircle,
-  table: Table,
-  toc: List,
-  appendix: Bookmark,
-  hr: Minus,
-  pagebreak: ArrowDownToLine,
-  math: Sigma,
-  barchart: BarChart3,
-  callout: TriangleAlert,
-  blockquote: Quote,
-  definition: BookOpen,
-  contact: User,
-  experience: Briefcase,
-  education: GraduationCap,
-  project: FolderGit2,
+const blockIcon: Record<BlockType, typeof FileTextIcon> = {
+  cover: BookIcon,
+  section: FileTextIcon,
+  code: CodeIcon,
+  image: ImageIcon,
+  problem: QuestionIcon,
+  table: TableIcon,
+  toc: ListIcon,
+  appendix: BookmarkIcon,
+  hr: MinusIcon,
+  pagebreak: ArrowLineDownIcon,
+  math: SigmaIcon,
+  barchart: ChartBarHorizontalIcon,
+  callout: WarningIcon,
+  blockquote: QuotesIcon,
+  definition: BookOpenIcon,
+  contact: UserIcon,
+  experience: BriefcaseIcon,
+  education: GraduationCapIcon,
+  project: GitBranchIcon,
 }
 
 const structureBlocks: { type: BlockType; label: string }[] = [
@@ -265,7 +265,7 @@ function AuthToolbarButton() {
       <Tooltip>
         <TooltipTrigger>
           <Button variant="ghost" size="icon-sm" onClick={() => { Analytics.signInClicked("menubar"); window.location.href = "/api/auth/google" }}>
-            <LogIn className="size-4" />
+            <SignInIcon className="size-4" />
           </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom">Sign in</TooltipContent>
@@ -447,12 +447,12 @@ export function EditorMenubar({
         <MenubarTrigger data-cuelume-hover="tick">File</MenubarTrigger>
         <MenubarContent>
           <MenubarItem onClick={onNewDraft}>
-            <Plus className="size-4" />
+            <PlusIcon className="size-4" />
             New Document
             <MenubarShortcut>{modDisplay("N")}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={() => onNewFromTemplate?.()}>
-            <LayoutTemplate className="size-4" />
+            <SquaresFourIcon className="size-4" />
             New from Template…
           </MenubarItem>
           <MenubarSub>
@@ -471,7 +471,7 @@ export function EditorMenubar({
                       onClick={(e) => { e.stopPropagation(); onDeleteDraft(d.id) }}
                       title="Delete document"
                     >
-                      <Trash2 className="size-3.5" />
+                      <TrashIcon className="size-3.5" />
                     </button>
                   </div>
                 ))
@@ -480,32 +480,32 @@ export function EditorMenubar({
           </MenubarSub>
           <MenubarSeparator />
           <MenubarItem onClick={onSave}>
-            <Save className="size-4" />
+            <FloppyDiskIcon className="size-4" />
             Save
             <MenubarShortcut>{modDisplay("S")}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={() => onSaveAsTemplate?.()}>
-            <Book className="size-4" />
+            <BookIcon className="size-4" />
             Save as Template…
           </MenubarItem>
           <MenubarSub>
             <MenubarSubTrigger>
-              <Upload className="size-4" />
+              <UploadIcon className="size-4" />
               Import…
             </MenubarSubTrigger>
             <MenubarSubContent>
               <MenubarItem onClick={onImportUnderleaf}>
-                <Upload className="size-4" />
+                <UploadIcon className="size-4" />
                 Import .underleaf
               </MenubarItem>
               <MenubarSeparator />
               <MenubarItem onClick={onImportPdf}>
-                <FileText className="size-4" />
+                <FileTextIcon className="size-4" />
                 Import PDF
               </MenubarItem>
               <MenubarSeparator />
               <MenubarItem onClick={onImportDocx}>
-                <FileText className="size-4" />
+                <FileTextIcon className="size-4" />
                 Import Word
               </MenubarItem>
               <MenubarSeparator />
@@ -516,28 +516,28 @@ export function EditorMenubar({
           </MenubarSub>
           <MenubarSeparator />
           <MenubarItem onClick={onCompile}>
-            <Play className="size-4" />
+            <PlayIcon className="size-4" />
             Compile PDF
             <MenubarShortcut>{modDisplay("⏎")}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={onDownload}>
-            <Download className="size-4" />
+            <DownloadIcon className="size-4" />
             Download PDF
             <MenubarShortcut>{modDisplay("⇧⏎")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSub>
             <MenubarSubTrigger>
-              <Download className="size-4" />
+              <DownloadIcon className="size-4" />
               Export…
             </MenubarSubTrigger>
             <MenubarSubContent>
               <MenubarItem onClick={onExportUnderleaf}>
-                <Download className="size-4" />
+                <DownloadIcon className="size-4" />
                 Export as .underleaf
               </MenubarItem>
               <MenubarSeparator />
               <MenubarItem onClick={onExportDocx}>
-                <FileText className="size-4" />
+                <FileTextIcon className="size-4" />
                 Export as Word
               </MenubarItem>
               <MenubarSeparator />
@@ -553,28 +553,28 @@ export function EditorMenubar({
         <MenubarTrigger data-cuelume-hover="tick">Edit</MenubarTrigger>
         <MenubarContent>
           <MenubarItem onClick={onUndo} disabled={!canUndo}>
-            <Undo2 className="size-4" />
+            <ArrowCounterClockwiseIcon className="size-4" />
             Undo
             <MenubarShortcut>{modDisplay("Z")}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={onRedo} disabled={!canRedo}>
-            <Redo2 className="size-4" />
+            <ArrowClockwiseIcon className="size-4" />
             Redo
             <MenubarShortcut>{modDisplay("⇧Z")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={onOpenVersionHistory}>
-            <History className="size-4" />
+            <ClockCounterClockwiseIcon className="size-4" />
             Version History
             <MenubarShortcut>{modDisplay("H")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={onStartSelection}>
-            <Square className="size-4" />
+            <SquareIcon className="size-4" />
             Select
           </MenubarItem>
           <MenubarItem onClick={onSelectAll}>
-            <CheckSquare className="size-4" />
+            <CheckSquareIcon className="size-4" />
             Select All
             <MenubarShortcut>{modDisplay("A")}</MenubarShortcut>
           </MenubarItem>
@@ -582,17 +582,17 @@ export function EditorMenubar({
             <>
               <MenubarSeparator />
               <MenubarItem onClick={onDeselectAll}>
-                <Check className="size-4" />
+                <CheckIcon className="size-4" />
                 Done
               </MenubarItem>
               {checkedCount > 0 && (
                 <>
                   <MenubarItem onClick={onDeselectAll}>
-                    <Square className="size-4" />
+                    <SquareIcon className="size-4" />
                     Deselect All
                   </MenubarItem>
                   <MenubarItem onClick={onDeleteSelected}>
-                    <Trash2 className="size-4" />
+                    <TrashIcon className="size-4" />
                     Delete Selected ({checkedCount})
                   </MenubarItem>
                 </>
@@ -607,9 +607,9 @@ export function EditorMenubar({
         <MenubarContent>
           <MenubarGroup>
             <MenubarRadioGroup value={theme} onValueChange={(v) => setTheme(v as "light" | "dark" | "system")}>
-              <MenubarRadioItem value="light"><Sun className="size-4" /> Light</MenubarRadioItem>
-              <MenubarRadioItem value="dark"><Moon className="size-4" /> Dark</MenubarRadioItem>
-              <MenubarRadioItem value="system"><Monitor className="size-4" /> System</MenubarRadioItem>
+              <MenubarRadioItem value="light"><SunIcon className="size-4" /> Light</MenubarRadioItem>
+              <MenubarRadioItem value="dark"><MoonIcon className="size-4" /> Dark</MenubarRadioItem>
+              <MenubarRadioItem value="system"><MonitorIcon className="size-4" /> System</MenubarRadioItem>
             </MenubarRadioGroup>
           </MenubarGroup>
           <MenubarSeparator />
@@ -766,34 +766,34 @@ export function EditorMenubar({
         <MenubarTrigger data-cuelume-hover="tick">Help</MenubarTrigger>
         <MenubarContent>
           <MenubarItem onClick={() => window.open("/help", "_self")}>
-            <ExternalLink className="size-4" />
+            <ArrowSquareOutIcon className="size-4" />
             Help Center
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={() => window.open("/help/getting-started", "_self")}>
-            <Book className="size-4" />
+            <BookIcon className="size-4" />
             Getting Started
           </MenubarItem>
           <MenubarItem onClick={() => window.open("/help/block-types", "_self")}>
-            <FileText className="size-4" />
+            <FileTextIcon className="size-4" />
             Block Types Guide
           </MenubarItem>
           <MenubarItem onClick={() => window.open("/help/keyboard-shortcuts", "_self")}>
-            <Keyboard className="size-4" />
+            <KeyboardIcon className="size-4" />
             Keyboard Shortcuts
           </MenubarItem>
           <MenubarItem onClick={() => window.open("/help/tips", "_self")}>
-            <Lightbulb className="size-4" />
+            <LightbulbIcon className="size-4" />
             Tips &amp; Tricks
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={() => window.open("/help/about", "_self")}>
-            <HelpCircle className="size-4" />
+            <QuestionIcon className="size-4" />
             About Underleaf
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={() => window.open("/privacy", "_self")}>
-            <Shield className="size-4" />
+            <ShieldIcon className="size-4" />
             Privacy Policy
           </MenubarItem>
         </MenubarContent>
@@ -834,11 +834,11 @@ export function EditorMenubar({
               let isActive: boolean | undefined
 
               if (id === "history") {
-                icon = <History className="size-4" />
+                icon = <ClockCounterClockwiseIcon className="size-4" />
                 label = "Version History"
                 onClick = onOpenVersionHistory
               } else if (id === "download") {
-                icon = <Download className="size-4" />
+                icon = <DownloadIcon className="size-4" />
                 label = compilePending ? "Compiling..." : `Download PDF (${modDisplay("⇧⏎")})`
                 onClick = onDownload
                 disabled = compilePending

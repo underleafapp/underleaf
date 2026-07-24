@@ -3,7 +3,7 @@ import { Terminal } from "@xterm/xterm"
 import { FitAddon } from "@xterm/addon-fit"
 import "@xterm/xterm/css/xterm.css"
 import { Button } from "@/components/ui/button"
-import { X } from "lucide-react"
+import { XIcon } from "@phosphor-icons/react"
 import { isTauri } from "@/lib/is-tauri"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/lib/theme-provider"
@@ -265,7 +265,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
           )}
           {onClose && (
             <Button variant="ghost" size="icon-xs" onClick={onClose} className="text-muted-foreground hover:text-foreground">
-              <X className="size-3.5" />
+              <XIcon className="size-3.5" />
             </Button>
           )}
         </div>
