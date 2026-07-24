@@ -19,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { MagnifyingGlassIcon, GearSixIcon, SunIcon, MoonIcon, MonitorIcon, CaretDownIcon, ListIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadIcon, PlusIcon, BookIcon, SignInIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, SlidersIcon, SunIcon, MoonIcon, MonitorIcon, CaretDownIcon, ListIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadIcon, PlusCircleIcon, BookIcon, SignInIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -1774,7 +1774,7 @@ function NewAssignment() {
           onDeleteSelected={deleteCheckedBlocks}
           onStartSelection={handleStartSelection}
         quickActions={[
-          { id: "settings", icon: <GearSixIcon className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
+          { id: "settings", icon: <SlidersIcon className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
         ]}
         />
       )}
@@ -1791,7 +1791,7 @@ function NewAssignment() {
           terminalActive={showTerminal}
           onToggleTerminal={() => setShowTerminal((v) => !v)}
           quickActions={[
-            { id: "settings", icon: <GearSixIcon className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
+            { id: "settings", icon: <SlidersIcon className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
           ]}
         />
       )}
@@ -1888,7 +1888,7 @@ function NewAssignment() {
                       {(["cover", "section", "code", "image", "toc", "table"] as const).map((type) => {
                         const Icon = icons[type]
                         return (
-                          <Button key={type} variant="secondary" size="xs" className="rounded-full" onClick={() => addBlock(type)}>
+                          <Button key={type} variant="outline" size="xs" className="rounded-full" onClick={() => addBlock(type)}>
                             <Icon className="size-3.5" />
                             {type === "cover" ? "Cover" : type === "toc" ? "TOC" : type.charAt(0).toUpperCase() + type.slice(1)}
                           </Button>
@@ -1984,7 +1984,7 @@ function NewAssignment() {
                   loadChatSessions()
                 }}
               >
-                <PlusIcon className="size-4" />
+                <PlusCircleIcon className="size-4" />
                 New Chat
               </Button>
             )}
@@ -2451,7 +2451,7 @@ function NewAssignment() {
                   loadChatSessions()
                 }}
               >
-                <PlusIcon className="size-4" />
+                <PlusCircleIcon className="size-4" />
               </Button>
             )}
           </div>
@@ -2495,7 +2495,7 @@ function NewAssignment() {
                       ))}
                       {recentDrafts.length > 0 && <DropdownMenuSeparator />}
                       <DropdownMenuItem onClick={() => handleNewDraft()}>
-                        <PlusIcon className="size-4" />
+                        <PlusCircleIcon className="size-4" />
                         New document
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => { openTemplatePicker(); setMobileBlocksOpen(false) }}>
@@ -2612,7 +2612,7 @@ function NewAssignment() {
           </Sheet>
           <span className="flex-1 truncate text-sm font-medium text-center">{title || "Untitled"}</span>
           <Button variant="outline" size="icon-sm" onClick={() => setSettingsOpen(true)} data-cuelume-press>
-            <GearSixIcon className="size-4" />
+            <SlidersIcon className="size-4" />
           </Button>
           <Button variant="outline" size="sm" onClick={() => { Analytics.previewOpened(); setPreviewOpen(true); setHasUnviewedCompile(false) }} className="relative text-xs px-2 h-8 gap-1.5 shrink-0" data-cuelume-press>
             <FileTextIcon className="size-3.5" />

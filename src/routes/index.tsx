@@ -21,7 +21,7 @@ import {
   BookOpenIcon,
   TableIcon,
   FileCodeIcon,
-  PlusIcon,
+  PlusCircleIcon,
   CheckSquareIcon,
   LayoutIcon,
   PlayIcon,
@@ -639,7 +639,7 @@ type MockEntry = { type: "message"; role: "user" | "assistant"; text: string } |
 const MOCK_AGENT_MESSAGES: MockEntry[] = [
   { type: "message", role: "assistant", text: "Hi! I can help you format your document. Try asking me to add a section, format some math, or change the layout." },
   { type: "message", role: "user", text: "Add a section about machine learning" },
-  { type: "marker", tool: "addBlock", icon: PlusIcon, label: "Added block" },
+  { type: "marker", tool: "addBlock", icon: PlusCircleIcon, label: "Added block" },
   { type: "marker", tool: "setBlocks", icon: LayoutIcon, label: "Updated document structure" },
   { type: "marker", tool: "compileDocument", icon: PlayIcon, label: "Compiled document" },
   { type: "message", role: "assistant", text: "I've added a new section titled \"Machine Learning\" with an introduction paragraph. You can edit it further in the editor." },
@@ -811,7 +811,7 @@ function Home() {
             <br />
             Or let the AI agent do it.
           </p>
-          <div className="rounded-2xl border bg-card text-card-foreground relative overflow-hidden min-h-[22rem]">
+          <div className="rounded-2xl border bg-muted dark:bg-card relative overflow-hidden min-h-[22rem]">
             <div className="absolute inset-0 bg-[radial-gradient(#000_1px,transparent_1px)] [background-size:16px_16px] opacity-[0.03] dark:opacity-[0.05] pointer-events-none" />
             <div className="flex flex-col sm:grid sm:grid-cols-[auto_1fr_auto] items-stretch relative">
               <div className="hidden sm:block w-44 border-r border-border/40 p-3 space-y-3">
@@ -838,7 +838,7 @@ function Home() {
                 </div>
                 <div className="pt-1 border-t border-border/20 hidden sm:block">
                   <div className="flex items-center justify-center gap-1 p-1.5 rounded-md hover:bg-muted/40 transition-colors cursor-default">
-                    <PlusIcon className="size-3 text-muted-foreground/40" />
+                    <PlusCircleIcon className="size-3 text-muted-foreground/40" />
                     <span className="text-[0.6rem] text-muted-foreground/40">New Block</span>
                   </div>
                 </div>

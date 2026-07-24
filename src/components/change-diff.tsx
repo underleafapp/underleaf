@@ -1,4 +1,4 @@
-import { PlusIcon, MinusIcon, ArrowsDownUpIcon } from "@phosphor-icons/react"
+import { PlusCircleIcon, MinusIcon, ArrowsDownUpIcon } from "@phosphor-icons/react"
 import type { Block, BlockType } from "@/types/block"
 
 export interface ChangeRecord {
@@ -45,7 +45,7 @@ export function ChangeDiff({ change }: { change: ChangeRecord }) {
   if (change.operation === "added") {
     return (
       <div className="flex items-start gap-2 text-sm py-1.5 px-2 rounded-md bg-green-500/10 dark:bg-green-500/20">
-        <PlusIcon className="size-4 shrink-0 mt-0.5 text-green-600 dark:text-green-400" />
+        <PlusCircleIcon className="size-4 shrink-0 mt-0.5 text-green-600 dark:text-green-400" />
         <div className="min-w-0">
           <span className="font-medium text-green-700 dark:text-green-300">{change.blockType}</span>
           <span className="text-green-700 dark:text-green-300"> — </span>
@@ -79,7 +79,7 @@ export function ChangeDiff({ change }: { change: ChangeRecord }) {
         </div>
       </div>
       <div className="flex items-start gap-2">
-        <PlusIcon className="size-4 shrink-0 mt-0.5 text-green-600 dark:text-green-400" />
+        <PlusCircleIcon className="size-4 shrink-0 mt-0.5 text-green-600 dark:text-green-400" />
         <div className="min-w-0">
           <span className="font-medium text-green-700 dark:text-green-300">{change.blockType}</span>
           <span className="text-green-700 dark:text-green-300"> — </span>

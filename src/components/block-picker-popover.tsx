@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { PlusIcon } from "@phosphor-icons/react"
+import { PlusCircleIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
@@ -40,7 +40,7 @@ function BlockPickerPopover({ onAddBlock }: BlockPickerPopoverProps) {
       <PopoverTrigger
         render={
           <Button variant="default" className="w-full rounded-full text-xs font-medium gap-1.5 shrink-0 active:scale-[0.98]">
-            <PlusIcon className="size-4" />
+            <PlusCircleIcon className="size-4" />
             Add Block
           </Button>
         }
