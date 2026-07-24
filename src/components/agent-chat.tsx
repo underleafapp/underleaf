@@ -450,6 +450,7 @@ export function AgentChat({
   const [sessionName, setSessionName] = useState("Untitled Chat 1")
   const [historySessions, setHistorySessions] = useState<SessionListItem[]>([])
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
+  const [currentQuestion, setCurrentQuestion] = useState<QuestionData | null>(null)
   const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false)
   const [signInDialogOpen, setSignInDialogOpen] = useState(false)
   const [signInFeature, setSignInFeature] = useState<string>("OpenAI models")
@@ -939,6 +940,7 @@ export function AgentChat({
               case "question": {
                 const q = data.question as string
                 setSessionId(data.sessionId as string)
+                setCurrentQuestion({ text: q })
                 setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
                 setStatus("waiting")
                 setEntries((prev) => {

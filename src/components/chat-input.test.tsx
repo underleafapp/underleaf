@@ -79,6 +79,7 @@ describe("ChatInput", () => {
         onSend={() => {}}
         userPlan="anonymous"
         hasOpenAiKey={false}
+        modelPreference="gemini-3.5-flash-lite"
         modelName="Gemini 3.5 Flash Lite"
         onAuthRequired={onAuthRequired}
       />
@@ -101,6 +102,7 @@ describe("ChatInput", () => {
         onSend={() => {}}
         userPlan="anonymous"
         hasOpenAiKey={false}
+        modelPreference="gemini-3.5-flash-lite"
         modelName="Gemini 3.5 Flash Lite"
         onAuthRequired={onAuthRequired}
       />

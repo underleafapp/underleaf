@@ -414,13 +414,13 @@ interface CachedChatData {
   entries: unknown[]
   sessionName: string
   status: string
-  currentQuestion: CachedChatQuestion | null
+  currentQuestion?: CachedChatQuestion | null
   updatedAt: number
 }
 
 export async function cacheChatSession(
   sessionId: string,
-  data: { entries: unknown[]; sessionName: string; status: string; currentQuestion: CachedChatQuestion | null },
+  data: { entries: unknown[]; sessionName: string; status: string; currentQuestion?: CachedChatQuestion | null },
 ): Promise<void> {
   const db = await openDB()
   const tx = db.transaction("chat-cache", "readwrite")
