@@ -1,5 +1,6 @@
 import { generateText, tool, streamText, jsonSchema } from "ai"
 import { isRateLimited } from "./utils/rate-limit"
+import { checkBudget, deductTokens, getBudgetStatus } from "./utils/budget"
 import { getCorsHeaders } from "./utils/cors"
 import { getSessionUser } from "./utils/auth"
 
@@ -246,7 +247,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (!body.geminiApiKey && !body.openAiApiKey) {
     const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
 
-    const perMinuteLimit = userPlan === "premium" ? 60 : userPlan === "free" ? 10 : 3
+    const perMinuteLimit = userPlan === "premium" ? 60 : userPlan === "free" ? 20 : 5
     const { limited: minuteLimited, retryAfter } = await isRateLimited(env.AGENT_SESSIONS, ip, perMinuteLimit, 60, "ai")
     if (minuteLimited) {
       return new Response(JSON.stringify({
@@ -263,23 +264,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         },
       })
     }
+  }
 
-    const dailyLimit = userPlan === "premium" ? 100 : userPlan === "free" ? 60 : 20
-    const { limited: dailyLimited } = await isRateLimited(env.AGENT_SESSIONS, ip, dailyLimit, 86400, "ai-daily")
-    if (dailyLimited) {
-      return new Response(JSON.stringify({
-        error: "Rate limit exceeded",
-        retryAfter: null,
-        plan: userPlan,
-        limit: dailyLimit,
-      }), {
-        status: 429,
-        headers: {
-          "Content-Type": "application/json",
-          ...corsHeaders,
-        },
-      })
-    }
+  // Determine if authenticated user gets OpenAI access (budget-tracked)
+  const hasUserOpenAIKey = !!body.openAiApiKey
+  const hasUserGeminiKey = !!body.geminiApiKey
+  let useOpenAI = false
+  let budgetRemaining = 0
+
+  if (hasUserOpenAIKey) {
+    useOpenAI = true
+  } else if (!hasUserGeminiKey && userPlan !== "anonymous") {
+    const budget = await checkBudget(env, userPlan)
+    useOpenAI = budget.allowed
+    budgetRemaining = budget.remaining
   }
 
   try {
@@ -298,6 +296,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       openAiKeyCount: openAiApiKeys.length,
       userPlan,
       userId,
+      useOpenAI,
+      budgetRemaining,
       hasBlocks: !!body.blocks?.length,
       blockCount: body.blocks?.length ?? 0,
       bodyTitle: body.title,
@@ -449,7 +449,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     let lastRateLimitRetryAfter: number | null = null
 
     context.waitUntil(
-      runAgentLoop(env, session, userId, send, writer, userKeys, userPlan, logger).catch(async (err: Error) => {
+      runAgentLoop(env, session, userId, send, writer, userKeys, userPlan, logger, useOpenAI, budgetRemaining).catch(async (err: Error) => {
         logger.error("runAgentLoop outer error", { error: err.stack || err.message || String(err) })
         try {
           let errMsg = err.message
@@ -467,7 +467,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           } else {
             retryAfter = null
           }
-          await send({ type: "error", message: errMsg, retryAfter, plan: userPlan, limit: rateLimitPerPeriod })
+          await send({ type: "error", message: errMsg, retryAfter, plan: userPlan, limit: 0 })
           await writer.close()
         } catch {}
       })
@@ -681,8 +681,9 @@ function getModel(
   userPlan: string = "anonymous",
   apiKeyOverride?: string,
   geminiModelOverride?: string,
+  useOpenAI?: boolean,
 ) {
-  if (userPlan === "premium") {
+  if (useOpenAI) {
     const openAiKey = apiKeyOverride || userKeys?.openAiApiKey || env.OPENAI_API_KEY
     const openai = createOpenAI({ apiKey: openAiKey })
     return openai("gpt-5.4-mini")
@@ -1888,6 +1889,8 @@ async function runAgentLoop(
   userKeys: { geminiApiKey?: string; openAiApiKey?: string } | undefined,
   userPlan: string,
   logger: Logger,
+  useOpenAI: boolean,
+  budgetRemaining: number = 0,
 ): Promise<void> {
   logger.info("[AGENT START]", {
     sessionId: session.id,
@@ -1896,6 +1899,8 @@ async function runAgentLoop(
     blockOrder: summarizeBlocks(session.blocks ?? []),
     messageCount: session.messages.length,
     userPlan,
+    useOpenAI,
+    budgetRemaining,
   })
   const sessionKey = buildSessionKey(userId, session.draftId, session.id)
   const initialBlocks = JSON.stringify(session.blocks)
@@ -1949,18 +1954,22 @@ async function runAgentLoop(
         })
       }
 
-      const activeKeys = userPlan === "premium" ? envOpenAIKeys : envGeminiKeys
-      if (activeKeys.length > 0 && keyIndex >= activeKeys.length) {
-        logger.info(`All ${userPlan === "premium" ? "OpenAI" : "Gemini"} API keys exhausted/rate-limited`, { keyCount: activeKeys.length, keyIndex })
+      if (useOpenAI && keyIndex >= envOpenAIKeys.length) {
+        logger.info("All OpenAI API keys exhausted/rate-limited", { keyIndex })
+        throw new Error("MODEL_RATE_LIMITED")
+      }
+      if (!useOpenAI && keyIndex >= envGeminiKeys.length) {
+        logger.info("All Gemini API keys exhausted/rate-limited", { keyIndex })
         throw new Error("MODEL_RATE_LIMITED")
       }
 
+      const activeKeys = useOpenAI ? envOpenAIKeys : envGeminiKeys
       const currentKey = keyIndex < activeKeys.length ? activeKeys[keyIndex] : undefined
-      const currentGeminiModel = userPlan !== "premium"
-        ? FREE_GEMINI_MODELS[Math.min(geminiModelIndex, FREE_GEMINI_MODELS.length - 1)]
-        : undefined
-      logger.info("Calling getModel", { userPlan, provider: userPlan === "premium" ? "openai" : "gemini", keyIndex, geminiModel: currentGeminiModel })
-      const model = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel)
+      const currentGeminiModel = useOpenAI
+        ? undefined
+        : FREE_GEMINI_MODELS[Math.min(geminiModelIndex, FREE_GEMINI_MODELS.length - 1)]
+      logger.info("Calling getModel", { userPlan, provider: useOpenAI ? "openai" : "gemini", keyIndex, geminiModel: currentGeminiModel })
+      const model = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel, useOpenAI)
 
       const initialBlocksSnapshot = JSON.stringify(session.blocks)
       const tools = createTools(session, send, writer, logger, initialBlocksSnapshot)
@@ -1968,8 +1977,16 @@ async function runAgentLoop(
       const timeoutController = new AbortController()
       const timeoutId = setTimeout(() => timeoutController.abort(), 120000)
 
+      // Send model info for the chat input badge
+      send({
+        type: "model_info",
+        model: useOpenAI ? "gpt-5.4-mini" : "gemini-3.5-flash-lite",
+        budget_remaining: budgetRemaining,
+      }).catch(() => {})
+
       try {
         let currentMessages = [...session.messages]
+        let totalTokensUsed = 0
 
         let loopStep = 0;
         const MAX_STEPS = 25;
@@ -2093,12 +2110,16 @@ async function runAgentLoop(
           }
 
           const response = await result.response
+          const stepUsage = await result.usage
+          totalTokensUsed += stepUsage.totalTokens
           logger.info("[STEP " + loopStep + " DONE]", {
             toolCalls: stepToolCalls.join(", "),
             blockCount: (session.blocks ?? []).length,
             blockOrder: summarizeBlocks(session.blocks ?? []),
             messageCount: response.messages.length,
             status: session.status,
+            tokensUsed: stepUsage.totalTokens,
+            totalTokensUsed,
           })
           const newMessages = response.messages
           for (const msg of newMessages) {
@@ -2119,6 +2140,18 @@ async function runAgentLoop(
         }
       } finally {
         clearTimeout(timeoutId)
+      }
+
+      // Deduct actual token usage from the budget after a successful agent run
+      if (useOpenAI && totalTokensUsed > 0) {
+        const tier = userPlan === "premium" ? "premium" : "free"
+        await deductTokens(env, totalTokensUsed, tier)
+        const status = await getBudgetStatus(env)
+        send({
+          type: "model_info",
+          model: "gpt-5.4-mini",
+          budget_remaining: status.totalRemaining,
+        }).catch(() => {})
       }
 
       const hasChanges = JSON.stringify(session.blocks) !== initialBlocks ||
@@ -2166,9 +2199,9 @@ async function runAgentLoop(
         const delay = extractRetryAfter(err)
         if (delay) lastRateLimitRetryAfter = delay
         keyIndex++
-        const activeKeys = userPlan === "premium" ? envOpenAIKeys : envGeminiKeys
+        const activeKeys = useOpenAI ? envOpenAIKeys : envGeminiKeys
         if (keyIndex < activeKeys.length) {
-          logger.info(`${userPlan === "premium" ? "OpenAI" : "Gemini"} key rate limited, rotating to next key`, { keyIndex })
+          logger.info(`${useOpenAI ? "OpenAI" : "Gemini"} key rate limited, rotating to next key`, { keyIndex })
           lastErrorMsg = err.message
           continue
         }
@@ -2177,7 +2210,7 @@ async function runAgentLoop(
 
       // 503 UNAVAILABLE is model-wide, not key-specific — try next model in fallback chain
       const isUnavailable = isServiceUnavailableError(err)
-      if (isUnavailable && userPlan !== "premium") {
+      if (isUnavailable && !useOpenAI) {
         geminiModelIndex++
         if (geminiModelIndex < FREE_GEMINI_MODELS.length) {
           logger.info("Gemini model unavailable, falling back to next model", { model: FREE_GEMINI_MODELS[geminiModelIndex] })

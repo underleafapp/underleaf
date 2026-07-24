@@ -216,7 +216,7 @@ function ToolCallMarker({ entry, hasBorder }: { entry: ChatEntry; hasBorder: boo
     <Marker variant={hasBorder ? "border" : "default"} role="status" className="flex flex-col items-start gap-1.5 w-full group/toolmarker">
       <div className="flex items-center gap-2 w-full">
         <MarkerIcon>
-          <Icon className="size-3" />
+          <Icon weight="regular" className="size-3" />
         </MarkerIcon>
         <MarkerContent className="flex-1">
           {entry.toolLabel}
@@ -462,7 +462,9 @@ export function AgentChat({
   }>({ open: false, type: "kv", retryAfter: null })
   const { geminiApiKey, openAiApiKey } = useApiKeys()
   const apiKeysRef = useRef({ geminiApiKey: null as string | null, openAiApiKey: null as string | null })
-  const modelName = userPlan === "premium" ? "GPT-5.4 Mini" : "Gemini 3.5 Flash Lite"
+  const [modelName, setModelName] = useState<string>(
+    user ? "GPT-5.4 Mini" : "Gemini 3.5 Flash Lite"
+  )
 
   useEffect(() => {
     apiKeysRef.current = { geminiApiKey, openAiApiKey }
@@ -888,6 +890,13 @@ export function AgentChat({
             }
 
             switch (data.type) {
+              case "model_info": {
+                const model = data.model as string
+                if (model) {
+                  setModelName(model === "gpt-5.4-mini" ? "GPT-5.4 Mini" : "Gemini 3.5 Flash Lite")
+                }
+                break
+              }
               case "text": {
                 const content = data.content as string
                 setEntries((prev) => {
@@ -1429,7 +1438,7 @@ export function AgentChat({
               className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
               title="New chat"
             >
-              <PlusCircleIcon className="size-4" />
+              <PlusCircleIcon weight="regular" className="size-4" />
             </button>
             <button
               onClick={() => setIsOpen(false)}
