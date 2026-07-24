@@ -21,7 +21,7 @@ import {
   BookOpenIcon,
   TableIcon,
   FileCodeIcon,
-  PlusCircleIcon,
+  PlusIcon,
   CheckSquareIcon,
   LayoutIcon,
   PlayIcon,
@@ -639,7 +639,7 @@ type MockEntry = { type: "message"; role: "user" | "assistant"; text: string } |
 const MOCK_AGENT_MESSAGES: MockEntry[] = [
   { type: "message", role: "assistant", text: "Hi! I can help you format your document. Try asking me to add a section, format some math, or change the layout." },
   { type: "message", role: "user", text: "Add a section about machine learning" },
-  { type: "marker", tool: "addBlock", icon: PlusCircleIcon, label: "Added block" },
+  { type: "marker", tool: "addBlock", icon: PlusIcon, label: "Added block" },
   { type: "marker", tool: "setBlocks", icon: LayoutIcon, label: "Updated document structure" },
   { type: "marker", tool: "compileDocument", icon: PlayIcon, label: "Compiled document" },
   { type: "message", role: "assistant", text: "I've added a new section titled \"Machine Learning\" with an introduction paragraph. You can edit it further in the editor." },
@@ -830,7 +830,7 @@ function Home() {
                     { icon: StackSimpleIcon, label: "Appendix" },
                   ].map((b) => (
                     <div key={b.label} className="flex items-center gap-2 p-2 rounded-md hover:bg-muted/40 transition-colors shrink-0">
-                      <DotsSixVerticalIcon className="size-3 text-muted-foreground/20 shrink-0" />
+                      <DotsSixVerticalIcon weight="regular" className="size-3 text-muted-foreground/20 shrink-0" />
                       <b.icon className="size-3.5 text-muted-foreground/40" />
                       <span className="text-[0.65rem] text-muted-foreground/60 whitespace-nowrap">{b.label}</span>
                     </div>
@@ -838,7 +838,7 @@ function Home() {
                 </div>
                 <div className="pt-1 border-t border-border/20 hidden sm:block">
                   <div className="flex items-center justify-center gap-1 p-1.5 rounded-md hover:bg-muted/40 transition-colors cursor-default">
-                    <PlusCircleIcon className="size-3 text-muted-foreground/40" />
+                    <PlusIcon weight="regular" className="size-3 text-muted-foreground/40" />
                     <span className="text-[0.6rem] text-muted-foreground/40">New Block</span>
                   </div>
                 </div>
@@ -867,7 +867,7 @@ function Home() {
                               { icon: StackSimpleIcon, label: "Appendix" },
                             ].map((b) => (
                               <div key={b.label} className="flex items-center gap-2 p-2 rounded-md hover:bg-muted/40 transition-colors">
-                                <DotsSixVerticalIcon className="size-3 text-muted-foreground/20 shrink-0" />
+                                <DotsSixVerticalIcon weight="regular" className="size-3 text-muted-foreground/20 shrink-0" />
                                 <b.icon className="size-3.5 text-muted-foreground/40" />
                                 <span className="text-[0.65rem] text-muted-foreground/60">{b.label}</span>
                               </div>
@@ -924,7 +924,7 @@ function Home() {
                       entry.type === "marker" ? (
                         <Marker key={i} role="status" className="px-4 py-2">
                           <MarkerIcon>
-                            <entry.icon className="size-3" />
+                            <entry.icon weight="regular" className="size-3" />
                           </MarkerIcon>
                           <MarkerContent className="text-[0.65rem]">{entry.label}</MarkerContent>
                         </Marker>

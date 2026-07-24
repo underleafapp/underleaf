@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react"
 import {
-  FileTextIcon, WarningCircleIcon, PlayIcon, DownloadIcon,   MagnifyingGlassPlusIcon,   MagnifyingGlassMinusIcon,
+  FileTextIcon, WarningCircleIcon, PlayIcon, DownloadSimpleIcon,   MagnifyingGlassPlusIcon,   MagnifyingGlassMinusIcon,
   SpinnerGapIcon, SparkleIcon, ArrowCounterClockwiseIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
@@ -133,7 +133,7 @@ export function PdfPreview({
           disabled={isCompiling}
           className="h-8 rounded-full px-4 text-xs font-normal gap-1.5 transition-all duration-200 bg-neutral-200/80 hover:bg-neutral-300/80 dark:bg-neutral-800/90 dark:hover:bg-neutral-700 text-foreground dark:text-white border-none shadow-none shrink-0 cursor-pointer disabled:opacity-50 active:scale-[0.98]"
         >
-          {isCompiling ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <PlayIcon className="size-3.5 fill-current" />}
+          {isCompiling ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <PlayIcon weight="regular" className="size-3.5 fill-current" />}
           {isCompiling ? "Compiling..." : "Compile"}
         </Button>
         <Button
@@ -142,7 +142,7 @@ export function PdfPreview({
           disabled={!pdfUrl}
           className="size-8 rounded-full p-0 flex items-center justify-center transition-all duration-200 bg-neutral-200/80 hover:bg-neutral-300/80 dark:bg-neutral-800/90 dark:hover:bg-neutral-700 text-foreground dark:text-white border-none shadow-none shrink-0 cursor-pointer disabled:opacity-50 active:scale-[0.98]"
         >
-          <DownloadIcon className="size-3.5" />
+          <DownloadSimpleIcon weight="regular" className="size-3.5" />
         </Button>
         {(hasSource || hasLogs) && zoomControls}
         <div className="flex-1" />
@@ -253,7 +253,7 @@ export function PdfPreview({
               <FileTextIcon className="size-10" />
               <p className="text-sm text-center">Click to preview your PDF</p>
               <Button variant="default" size="sm" onClick={onCompile} className="rounded-full">
-                <PlayIcon className="size-3.5 fill-current" />
+                <PlayIcon weight="regular" className="size-3.5 fill-current" />
                 Generate PDF
               </Button>
             </div>

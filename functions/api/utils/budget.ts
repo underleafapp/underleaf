@@ -1,3 +1,5 @@
+const ESTIMATED_TOKENS_PER_REQUEST = 50_000
+
 const TIER_LIMITS: Record<string, number> = {
   premium: 2_500_000,
   free: 500_000,
@@ -8,64 +10,78 @@ function getTodayDate(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 }
 
-export interface BudgetCheckResult {
-  allowed: boolean
-  remaining: number
+function estimatedForPlan(userPlan: string): number {
+  return userPlan === "premium" ? TIER_LIMITS.premium : TIER_LIMITS.free
 }
 
-export async function checkBudget(
+const RESERVE_TOTAL = `
+  INSERT INTO token_budget (date, tier, used_tokens, updated_at)
+  VALUES (?, 'total', CAST(? AS INTEGER), CAST(? AS INTEGER))
+  ON CONFLICT(date, tier) DO UPDATE
+  SET used_tokens = used_tokens + CAST(? AS INTEGER), updated_at = CAST(? AS INTEGER)
+  WHERE used_tokens + CAST(? AS INTEGER) <= CAST(? AS INTEGER)
+`
+
+const RESERVE_FREE = `
+  INSERT INTO token_budget (date, tier, used_tokens, updated_at)
+  VALUES (?, 'free', CAST(? AS INTEGER), CAST(? AS INTEGER))
+  ON CONFLICT(date, tier) DO UPDATE
+  SET used_tokens = used_tokens + CAST(? AS INTEGER), updated_at = CAST(? AS INTEGER)
+  WHERE used_tokens + CAST(? AS INTEGER) <= CAST(? AS INTEGER)
+`
+
+const SETTLE = `
+  UPDATE token_budget
+  SET used_tokens = MAX(0, used_tokens - CAST(? AS INTEGER) + CAST(? AS INTEGER)),
+      updated_at = CAST(? AS INTEGER)
+  WHERE date = ? AND tier = ?
+`
+
+export async function reserveBudget(
   env: { DB: D1Database },
   userPlan: string,
-): Promise<BudgetCheckResult> {
+  estimated?: number,
+): Promise<boolean> {
   const date = getTodayDate()
-
-  // Total used across all tiers
-  const totalRow = await env.DB.prepare(
-    "SELECT COALESCE(SUM(used_tokens), 0) as total FROM token_budget WHERE date = ?",
-  ).bind(date).first<{ total: number }>()
-  const totalUsed = totalRow?.total ?? 0
+  const now = Date.now()
+  const amount = estimated ?? ESTIMATED_TOKENS_PER_REQUEST
   const totalLimit = TIER_LIMITS.premium
-  const totalRemaining = totalLimit - totalUsed
 
-  if (totalRemaining <= 0) return { allowed: false, remaining: 0 }
+  const totalResult = await env.DB.prepare(RESERVE_TOTAL)
+    .bind(date, amount, now, amount, now, amount, totalLimit).run()
+
+  if (totalResult.meta.changes === 0) return false
 
   if (userPlan === "free") {
-    const freeRow = await env.DB.prepare(
-      "SELECT used_tokens FROM token_budget WHERE date = ? AND tier = 'free'",
-    ).bind(date).first<{ used_tokens: number }>()
-    const freeUsed = freeRow?.used_tokens ?? 0
     const freeLimit = TIER_LIMITS.free
-    const freeRemaining = freeLimit - freeUsed
+    const freeResult = await env.DB.prepare(RESERVE_FREE)
+      .bind(date, amount, now, amount, now, amount, freeLimit).run()
 
-    if (freeRemaining <= 0) return { allowed: false, remaining: totalRemaining }
-    return { allowed: true, remaining: Math.min(totalRemaining, freeRemaining) }
+    if (freeResult.meta.changes === 0) {
+      await env.DB.prepare(SETTLE)
+        .bind(amount, 0, now, date, "total").run()
+      return false
+    }
   }
 
-  return { allowed: true, remaining: totalRemaining }
+  return true
 }
 
-export async function deductTokens(
+export async function settleBudget(
   env: { DB: D1Database },
-  tokens: number,
-  tier: "premium" | "free",
+  userPlan: string,
+  estimated: number,
+  actual: number,
 ): Promise<void> {
   const date = getTodayDate()
   const now = Date.now()
 
-  await env.DB.prepare(`
-    INSERT INTO token_budget (date, tier, used_tokens, updated_at)
-    VALUES (?, 'total', ?, ?)
-    ON CONFLICT(date, tier) DO UPDATE
-    SET used_tokens = used_tokens + ?, updated_at = ?
-  `).bind(date, tokens, now, tokens, now).run()
+  await env.DB.prepare(SETTLE)
+    .bind(estimated, actual, now, date, "total").run()
 
-  if (tier === "free") {
-    await env.DB.prepare(`
-      INSERT INTO token_budget (date, tier, used_tokens, updated_at)
-      VALUES (?, 'free', ?, ?)
-      ON CONFLICT(date, tier) DO UPDATE
-      SET used_tokens = used_tokens + ?, updated_at = ?
-    `).bind(date, tokens, now, tokens, now).run()
+  if (userPlan === "free") {
+    await env.DB.prepare(SETTLE)
+      .bind(estimated, actual, now, date, "free").run()
   }
 }
 

@@ -207,7 +207,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
                 {...listeners}
                 className="cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground transition-colors shrink-0"
               >
-                <DotsSixVerticalIcon className="size-4" />
+                <DotsSixVerticalIcon weight="regular" className="size-4" />
               </button>
 
               <BlockCardContent
@@ -256,7 +256,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
                   "md:opacity-0 md:group-hover/card:opacity-100"
                 )}
               >
-                <DotsThreeIcon className="size-4" />
+                <DotsThreeIcon weight="regular" className="size-4" />
               </DropdownMenuTrigger>
             </CardContent>
           </Card>
