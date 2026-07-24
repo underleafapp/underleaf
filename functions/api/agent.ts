@@ -2044,6 +2044,7 @@ async function runAgentLoop(
       }).catch(() => {})
 
       let totalTokensUsed = 0
+      let loopStep = 0
       try {
         let currentMessages = [...session.messages]
 
@@ -2078,7 +2079,6 @@ async function runAgentLoop(
           }
         }
 
-        let loopStep = 0;
         const MAX_STEPS = 25;
 
         while (loopStep < MAX_STEPS && session.status !== "waiting" && session.status !== "complete") {
@@ -2205,14 +2205,20 @@ async function runAgentLoop(
           const response = await result.response
           const stepUsage = await result.usage
           totalTokensUsed += stepUsage.totalTokens
+          const inputTokens = stepUsage.promptTokens ?? 0
+          const outputTokens = stepUsage.completionTokens ?? 0
           logger.info("[STEP " + loopStep + " DONE]", {
             toolCalls: stepToolCalls.join(", "),
             blockCount: (session.blocks ?? []).length,
             blockOrder: summarizeBlocks(session.blocks ?? []),
             messageCount: response.messages.length,
             status: session.status,
+            inputTokens,
+            outputTokens,
             tokensUsed: stepUsage.totalTokens,
             totalTokensUsed,
+            model: modelName,
+            complexity: taskComplexity,
           })
           const newMessages = response.messages
           for (const msg of newMessages) {
@@ -2245,6 +2251,15 @@ async function runAgentLoop(
           budget_remaining: status.totalRemaining,
         }).catch(() => {})
       }
+
+      logger.info("[AGENT FINISHED]", {
+        totalTokens: totalTokensUsed,
+        steps: loopStep,
+        model: modelName,
+        complexity: taskComplexity,
+        status: session.status,
+        blockCount: (session.blocks ?? []).length,
+      })
 
       const hasChanges = JSON.stringify(session.blocks) !== initialBlocks ||
                          session.title !== initialTitle ||
