@@ -2067,6 +2067,9 @@ async function runAgentLoop(
               temperature: 0.1,
               maxTokens: 1500,
               abortSignal: timeoutController.signal,
+              providerOptions: useOpenAI ? {
+                openai: { cacheControl: { type: "ephemeral" } },
+              } : undefined,
             })
             planText = planResult.text
             logger.info("[PLAN]", { plan: planText.slice(0, 1000) })
@@ -2155,6 +2158,9 @@ async function runAgentLoop(
             temperature: 0.2,
             maxRetries: 0,
             abortSignal: timeoutController.signal,
+            providerOptions: useOpenAI ? {
+              openai: { cacheControl: { type: "ephemeral" } },
+            } : undefined,
           })
 
           let madeToolCall = false;
