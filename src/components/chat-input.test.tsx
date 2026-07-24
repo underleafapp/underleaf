@@ -70,4 +70,48 @@ describe("ChatInput", () => {
     const spinner = button.querySelector("svg.animate-spin")
     expect(spinner).toBeTruthy()
   })
+
+  it("calls onAuthRequired when locked model item is clicked", async () => {
+    const onAuthRequired = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <ChatInput
+        onSend={() => {}}
+        userPlan="anonymous"
+        hasOpenAiKey={false}
+        modelName="Gemini 3.5 Flash Lite"
+        onAuthRequired={onAuthRequired}
+      />
+    )
+
+    const modelSelector = screen.getByRole("button", { name: /gemini 3.5 flash lite/i })
+    await user.click(modelSelector)
+
+    const lockedItem = await screen.findByText("GPT-5.4 Mini")
+    await user.click(lockedItem)
+
+    expect(onAuthRequired).toHaveBeenCalled()
+  })
+
+  it("calls onAuthRequired when model menu sign-in prompt is clicked", async () => {
+    const onAuthRequired = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <ChatInput
+        onSend={() => {}}
+        userPlan="anonymous"
+        hasOpenAiKey={false}
+        modelName="Gemini 3.5 Flash Lite"
+        onAuthRequired={onAuthRequired}
+      />
+    )
+
+    const modelSelector = screen.getByRole("button", { name: /gemini 3.5 flash lite/i })
+    await user.click(modelSelector)
+
+    const signinPrompt = await screen.findByText(/Sign in/i)
+    await user.click(signinPrompt)
+
+    expect(onAuthRequired).toHaveBeenCalled()
+  })
 })

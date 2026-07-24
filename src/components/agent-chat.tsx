@@ -41,6 +41,7 @@ import { useApiKeys } from "@/lib/api-key-storage"
 import type { ModelPreference, ModelId, ReasoningEffort } from "@/types/models"
 import { MODEL_REGISTRY } from "@/types/models"
 import { ApiKeySettings } from "@/components/api-key-settings"
+import { SignInDialog } from "@/components/sign-in-dialog"
 import { getApiUrl } from "@/lib/api-url"
 import { cacheChatSession, getCachedChatSession } from "@/lib/draft-storage"
 import { RateLimitDialog } from "@/components/rate-limit-dialog"
@@ -101,21 +102,14 @@ function isCompleteToolCall(part: RawMessagePart): boolean {
 
 function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): {
   entries: ChatEntry[]
-  lastQuestion: QuestionData | null
   firstUserMessage?: string
 } {
   const entries: ChatEntry[] = []
-  let lastQuestion: QuestionData | null = null
   let firstUserMessage: string | undefined
 
   for (const msg of messages) {
     if (msg.role === "user") {
       if (isSystemMessage(msg)) continue
-      
-      if (lastQuestion) {
-        entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: lastQuestion.text })
-        lastQuestion = null
-      }
 
       const content = typeof msg.content === "string" ? msg.content : ""
       if (!firstUserMessage) firstUserMessage = content
@@ -133,12 +127,8 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
           } else if (isToolCallPart(part)) {
             const args = part.args || part.input || {}
             if (isAsUserToolCall(part)) {
-              const opts = args.options as string[] | undefined
-              lastQuestion = {
-                text: args.question as string | undefined || "Please provide more information.",
-                options: opts?.length ? opts : undefined,
-                allowCustom: args.allowCustom as boolean | undefined,
-              }
+              const qText = (args.question as string | undefined) || "Please provide more information."
+              entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: qText })
               continue
             }
             if (isCompleteToolCall(part)) {
@@ -168,7 +158,7 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
     }
   }
 
-  return { entries, lastQuestion, firstUserMessage }
+  return { entries, firstUserMessage }
 }
 
 const toolIcons: Record<ToolCallName, typeof CheckSquareIcon> = {
@@ -456,12 +446,13 @@ export function AgentChat({
   const [internalSessionId, setInternalSessionId] = useState<string | null>(null)
   const sessionId = propsSessionId !== undefined ? propsSessionId : internalSessionId
   const setSessionId = onSessionIdChange ?? setInternalSessionId
-  const [currentQuestion, setCurrentQuestion] = useState<QuestionData | null>(null)
   const untitledChatCounter = useRef(0)
   const [sessionName, setSessionName] = useState("Untitled Chat 1")
   const [historySessions, setHistorySessions] = useState<SessionListItem[]>([])
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
   const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false)
+  const [signInDialogOpen, setSignInDialogOpen] = useState(false)
+  const [signInFeature, setSignInFeature] = useState<string>("OpenAI models")
   const [rateLimitDialog, setRateLimitDialog] = useState<{
     open: boolean
     type: "kv" | "model" | "both_models"
@@ -543,7 +534,6 @@ export function AgentChat({
     setEntries([])
     setSessionId(id)
     setStatus("idle")
-    setCurrentQuestion(null)
 
     // Try local cache first for instant display
     try {
@@ -553,7 +543,6 @@ export function AgentChat({
         if (cached.sessionName) setSessionName(cached.sessionName)
           if (cached.status === "waiting") {
             setStatus("waiting")
-            if (cached.currentQuestion) setCurrentQuestion(cached.currentQuestion)
           }
       }
     } catch {
@@ -567,7 +556,7 @@ export function AgentChat({
       })
       if (res.ok) {
         const data = await res.json()
-        const { entries: newEntries, lastQuestion } = reconstructEntries(data.messages || [], nextEntryId)
+        const { entries: newEntries } = reconstructEntries(data.messages || [], nextEntryId)
         setEntries(newEntries)
         if (data.title) {
           const truncated = (data.title as string).length > 42 ? (data.title as string).slice(0, 42) + "…" : data.title as string
@@ -575,14 +564,12 @@ export function AgentChat({
         }
         if (data.status === "waiting") {
           setStatus("waiting")
-          setCurrentQuestion(lastQuestion || { text: "Please provide more information." })
         }
         // Update local cache with fresh server data
         cacheChatSession(id, {
           entries: newEntries,
           sessionName: (data.title as string) || sessionName,
           status: data.status as string || "idle",
-          currentQuestion: lastQuestion,
         }).catch(() => {})
       } else if (res.status === 404) {
         // Session was pruned — create a new one
@@ -613,7 +600,6 @@ export function AgentChat({
       loadedSessionIdRef.current = null
       setEntries([])
       setStatus("idle")
-      setCurrentQuestion(null)
     }
   }, [sessionId, loadSession])
 
@@ -656,7 +642,6 @@ export function AgentChat({
       abortRef.current = null
     }
     setStatus("idle")
-    setCurrentQuestion(null)
     pendingCompileRef.current = false
     setEntries((prev) => {
       const updated = [...prev]
@@ -675,7 +660,6 @@ export function AgentChat({
     setEntries([])
     setSessionId(null)
     setStatus("idle")
-    setCurrentQuestion(null)
     setPendingChanges([])
     untitledChatCounter.current += 1
     setSessionName(`Untitled Chat ${untitledChatCounter.current + 1}`)
@@ -795,22 +779,9 @@ export function AgentChat({
           content: text,
         }
       if (!isSystemSilent) {
-        setEntries((prev) => {
-          const updated = [...prev]
-          if (currentQuestion) {
-            updated.push({
-              id: nextEntryId(),
-              type: "message",
-              role: "assistant",
-              content: currentQuestion.text,
-            })
-          }
-          updated.push(userEntry)
-          return updated
-        })
+        setEntries((prev) => [...prev, userEntry])
       }
       setStatus("thinking")
-      setCurrentQuestion(null)
       if (!preserveSnapshot) {
         // Auto-accept pending changes from previous run before starting fresh
         if (pendingChangesRef.current.length > 0) {
@@ -967,9 +938,6 @@ export function AgentChat({
                 break
               case "question": {
                 const q = data.question as string
-                const opts = data.options as string[] | undefined
-                const custom = data.allowCustom as boolean | undefined
-                setCurrentQuestion({ text: q, options: opts?.length ? opts : undefined, allowCustom: custom })
                 setSessionId(data.sessionId as string)
                 setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
                 setStatus("waiting")
@@ -979,7 +947,15 @@ export function AgentChat({
                   if (last?.type === "message" && last.isStreaming) {
                     updated[updated.length - 1] = { ...last, isStreaming: false }
                   }
-                  return updated
+                  return [
+                    ...updated,
+                    {
+                      id: nextEntryId(),
+                      type: "message",
+                      role: "assistant",
+                      content: q,
+                    },
+                  ]
                 })
                 break
               }
@@ -1701,17 +1677,27 @@ export function AgentChat({
         <ChatInput
           onSend={sendMessage}
           onAbort={status !== "idle" ? handleAbort : undefined}
-          disabled={status !== "idle"}
+          disabled={status !== "idle" && status !== "waiting"}
           placeholder={status === "waiting" ? "Type your answer..." : "Paste document or ask for edits..."}
           modelName={modelName}
           modelPreference={modelPreference}
-          onModelChange={setModelPreference}
+          onModelChange={(model) => {
+            if (userPlan === "anonymous" && MODEL_REGISTRY[model as ModelId]?.provider === "openai" && !openAiApiKey) {
+              setSignInFeature("OpenAI models")
+              setSignInDialogOpen(true)
+              return
+            }
+            setModelPreference(model)
+          }}
           reasoningEffort={reasoningEffort}
           onReasoningEffortChange={setReasoningEffort}
           userPlan={userPlan}
           hasOpenAiKey={!!openAiApiKey}
           hasGeminiKey={!!geminiApiKey}
-          onAuthRequired={() => { window.location.href = "/api/auth/google" }}
+          onAuthRequired={() => {
+            setSignInFeature("OpenAI models")
+            setSignInDialogOpen(true)
+          }}
         />
       </div>
     </>
@@ -1755,6 +1741,12 @@ export function AgentChat({
         type={rateLimitDialog.type}
         hasApiKeys={!!(geminiApiKey || openAiApiKey)}
         onConfigureApiKeys={() => setApiKeyDialogOpen(true)}
+      />
+      <SignInDialog
+        open={signInDialogOpen}
+        onOpenChange={setSignInDialogOpen}
+        featureName={signInFeature}
+        source="agent_chat"
       />
     </>
   )

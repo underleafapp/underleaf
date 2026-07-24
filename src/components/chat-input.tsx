@@ -516,9 +516,13 @@ export function ChatInput({
                       )
                     })()}
                     {userPlan === "anonymous" && !hasOpenAiKey && (
-                      <div className="px-1.5 py-1.5 text-[10px] text-muted-foreground/60 border-t border-border/40 mt-1 leading-tight">
-                        Current model shares rate limits with all users. Sign in for dedicated capacity
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onAuthRequired?.()}
+                        className="w-full text-left px-1.5 py-1.5 text-[10px] text-muted-foreground/70 hover:text-foreground border-t border-border/40 mt-1 leading-tight transition-colors"
+                      >
+                        Current model shares rate limits with all users. <span className="underline font-medium text-primary">Sign in</span> for dedicated capacity
+                      </button>
                     )}
                   </DropdownMenuContent>
                 </DropdownMenu>
