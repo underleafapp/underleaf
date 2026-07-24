@@ -79,6 +79,7 @@ import {
   Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem,
 } from "@/components/ui/select"
 import { validateBlocks, validatePdfOptions, validateImageFile, validatePdfFile, validateDocxFile, isImageFile } from "@/lib/validation"
+import { enrichImageBlock } from "@/lib/ocr"
 import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { CompileError, type TypstDiagnostic } from "@/lib/typst"
 import type { BlockCulprit } from "@/lib/compile-diagnostics"
@@ -566,6 +567,13 @@ function NewAssignment() {
       const imgName = file.name.replace(/\.[^.]+$/, "")
       newBlocks.push({ id, type: "image" as const, data: { file, preview, caption: "", width: "100%" }, name: imgName })
       Analytics.imageUploaded()
+
+      const isAuth = Boolean(user && user.plan !== "anonymous")
+      enrichImageBlock(file, isAuth).then((meta) => {
+        if (meta.description || meta.ocrText) {
+          setBlocks((prev) => prev.map((b) => b.id === id && b.type === "image" ? { ...b, data: { ...b.data, ...meta } } as Block : b))
+        }
+      }).catch(() => {})
     }
 
     if (newBlocks.length === 0) {
@@ -1434,6 +1442,13 @@ function NewAssignment() {
         const id = crypto.randomUUID()
         const preview = URL.createObjectURL(file)
         newBlocks.push({ id, type: "image" as const, data: { file, preview, caption: "", width: "100%" }, name: "Pasted image" })
+
+        const isAuth = Boolean(user && user.plan !== "anonymous")
+        enrichImageBlock(file, isAuth).then((meta) => {
+          if (meta.description || meta.ocrText) {
+            setBlocks((prev) => prev.map((b) => b.id === id && b.type === "image" ? { ...b, data: { ...b.data, ...meta } } as Block : b))
+          }
+        }).catch(() => {})
       }
 
       if (newBlocks.length === 0) return

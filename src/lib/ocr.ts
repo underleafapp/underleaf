@@ -43,6 +43,33 @@ export async function serverOcrImage(file: File): Promise<string | null> {
   }
 }
 
+export async function enrichImageBlock(file: File, isAuthenticated: boolean): Promise<{ description?: string; ocrText?: string }> {
+  try {
+    if (isAuthenticated) {
+      const serverText = await serverOcrImage(file)
+      if (serverText) {
+        return {
+          description: serverText,
+          ocrText: serverText,
+        }
+      }
+    }
+
+    // Fallback to Tesseract.js for unauthenticated users or when server vision OCR is unavailable
+    const localText = await ocrImage(file).catch(() => "")
+    if (localText) {
+      return {
+        description: `Image contains text: "${localText.length > 150 ? localText.slice(0, 150) + "..." : localText}"`,
+        ocrText: localText,
+      }
+    }
+  } catch {
+    // Ignore OCR failures gracefully
+  }
+
+  return {}
+}
+
 async function ocrPdfPage(page: unknown, scale = 2): Promise<string> {
   const pdfPage = page as { getViewport: (opts: { scale: number }) => { width: number; height: number }; render: (opts: { canvasContext: CanvasRenderingContext2D; viewport: { width: number; height: number } }) => { promise: Promise<void> } }
   const viewport = pdfPage.getViewport({ scale })

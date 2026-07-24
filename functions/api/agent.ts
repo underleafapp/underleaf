@@ -1232,7 +1232,7 @@ const BLOCK_DATA_FIELDS: Record<string, Set<string>> = {
   cover: new Set(["title", "author", "registrationNumber", "subject", "college", "date", "lines", "variant"]),
   section: new Set(["heading", "content", "variant", "alignment", "level"]),
   code: new Set(["language", "code", "variant"]),
-  image: new Set(["caption", "width", "alignment", "borderRadius", "file", "preview"]),
+  image: new Set(["caption", "width", "alignment", "borderRadius", "file", "preview", "description", "ocrText"]),
   problem: new Set(["number", "question", "solution", "variant"]),
   table: new Set(["caption", "headers", "rows", "showHeader", "variant"]),
   toc: new Set(["title"]),
