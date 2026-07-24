@@ -833,6 +833,11 @@ export function AgentChat({
               }
               case "complete": {
                 if (data.sessionId) setSessionId(data.sessionId as string)
+                if (data.sessionTitle) {
+                  const truncated = (data.sessionTitle as string).length > 42 ? (data.sessionTitle as string).slice(0, 42) + "…" : (data.sessionTitle as string)
+                  setSessionName(truncated)
+                }
+                loadHistory()
                 const finalBlocks = (data.blocks as Block[]) || blocks
                 const finalTitle = (data.title as string) || title
                 const finalPdfOptions = (data.pdfOptions as PdfOptions) || pdfOptions
