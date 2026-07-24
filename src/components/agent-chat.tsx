@@ -105,9 +105,15 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
 
   for (const msg of messages) {
     if (msg.role === "user") {
-      if (isSystemMessage(msg)) continue
-
       const content = typeof msg.content === "string" ? msg.content : ""
+      if (isSystemMessage(msg)) {
+        if (content.includes("COMPILATION DIAGNOSIS:") || content.includes("COMPILATION RESULT: ERROR")) {
+          const cleanText = content.replace(/^SYSTEM:\s*/i, "")
+          entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: cleanText })
+        }
+        continue
+      }
+
       if (!firstUserMessage) firstUserMessage = content
       entries.push({ id: nextEntryId(), type: "message", role: "user", content })
     } else if (msg.role === "assistant") {
@@ -377,7 +383,10 @@ export function AgentChat({
     }
   }, [historySessions, sessionId])
 
+  const activeLoadSessionIdRef = useRef<string | null>(null)
+
   const loadSession = useCallback(async (id: string) => {
+    activeLoadSessionIdRef.current = id
     if (abortRef.current) {
       abortRef.current.abort()
     }
@@ -398,13 +407,14 @@ export function AgentChat({
     // Try local cache first for instant display
     try {
       const cached = await getCachedChatSession(id)
+      if (activeLoadSessionIdRef.current !== id) return
       if (cached && cached.entries.length > 0) {
         setEntries(cached.entries as ChatEntry[])
         loaded()
         if (cached.sessionName) setSessionName(cached.sessionName)
-          if (cached.status === "waiting") {
-            setStatus("waiting")
-          }
+        if (cached.status === "waiting") {
+          setStatus("waiting")
+        }
       }
     } catch {
       // Cache miss or error — will fetch from server
@@ -415,6 +425,7 @@ export function AgentChat({
       const res = await fetch(getApiUrl(sessionUrl), {
         headers: { "x-user-id": effectiveUserId },
       })
+      if (activeLoadSessionIdRef.current !== id) return
       if (res.ok) {
         const data = await res.json()
         const { entries: newEntries } = reconstructEntries(data.messages || [], nextEntryId)
