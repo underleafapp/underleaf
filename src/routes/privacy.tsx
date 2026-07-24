@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { Database, Globe, Lock, FileCode, Bot, Server, BarChart3 } from "lucide-react"
+import { DatabaseIcon, GlobeIcon, LockIcon, FileCodeIcon, RobotIcon, HardDrivesIcon, ChartBarHorizontalIcon } from "@phosphor-icons/react"
 import { Separator } from "@/components/ui/separator"
 import { AppSidebar } from "@/components/app-sidebar"
 
@@ -29,7 +29,7 @@ function PrivacyPage() {
 
                 <section>
                   <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
-                    <Database className="size-4 text-primary" />
+                    <DatabaseIcon className="size-4 text-primary" />
                     Document Storage
                   </h2>
                   <p className="text-sm text-muted-foreground leading-relaxed">
@@ -41,7 +41,7 @@ function PrivacyPage() {
 
                 <section>
                   <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
-                    <Bot className="size-4 text-primary" />
+                    <RobotIcon className="size-4 text-primary" />
                     AI Agent
                   </h2>
                   <p className="text-sm text-muted-foreground leading-relaxed">
@@ -69,7 +69,7 @@ function PrivacyPage() {
 
                 <section>
                   <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
-                    <Server className="size-4 text-primary" />
+                    <HardDrivesIcon className="size-4 text-primary" />
                     Chat Session Storage (Cloudflare KV)
                   </h2>
                   <p className="text-sm text-muted-foreground leading-relaxed">
@@ -84,7 +84,7 @@ function PrivacyPage() {
 
                 <section>
                   <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
-                    <Globe className="size-4 text-primary" />
+                    <GlobeIcon className="size-4 text-primary" />
                     Network & App Loading
                   </h2>
                   <p className="text-sm text-muted-foreground leading-relaxed">
@@ -96,7 +96,7 @@ function PrivacyPage() {
 
                 <section>
                   <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
-                    <Lock className="size-4 text-primary" />
+                    <LockIcon className="size-4 text-primary" />
                     Error Monitoring & Performance
                   </h2>
                   <p className="text-sm text-muted-foreground leading-relaxed">
@@ -111,7 +111,7 @@ function PrivacyPage() {
 
                 <section>
                   <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
-                    <BarChart3 className="size-4 text-primary" />
+                    <ChartBarHorizontalIcon className="size-4 text-primary" />
                     Product Analytics
                   </h2>
                   <p className="text-sm text-muted-foreground leading-relaxed">
@@ -147,7 +147,7 @@ function PrivacyPage() {
 
                 <section>
                   <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
-                    <FileCode className="size-4 text-primary" />
+                    <FileCodeIcon className="size-4 text-primary" />
                     Rate Limiting
                   </h2>
                   <p className="text-sm text-muted-foreground leading-relaxed">

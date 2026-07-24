@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react"
 import { Document, Page, pdfjs } from "react-pdf"
-import { AlertCircle } from "lucide-react"
+import { WarningCircleIcon } from "@phosphor-icons/react"
 import { motion } from "motion/react"
 
 
@@ -184,7 +184,7 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
           }
           error={
             <div className="flex-1 flex flex-col items-center justify-center p-8 gap-3 text-destructive text-center h-full min-h-[50vh]">
-              <AlertCircle className="size-8" />
+              <WarningCircleIcon className="size-8" />
               <p className="text-sm font-medium">Failed to load preview</p>
             </div>
           }

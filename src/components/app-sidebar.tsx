@@ -1,5 +1,5 @@
 import { useNavigate, useLocation } from "@tanstack/react-router"
-import { Search, Sun, Moon, Monitor, LogIn, ChevronDown, HelpCircle, FileText } from "lucide-react"
+import { MagnifyingGlassIcon, SunIcon, MoonIcon, MonitorIcon, SignInIcon, CaretDownIcon, QuestionIcon, FileTextIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
@@ -67,7 +67,7 @@ export function AppSidebar({ children }: AppSidebarProps) {
 
       <div className="px-3 pt-3 pb-2 shrink-0">
         <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+          <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -106,7 +106,7 @@ export function AppSidebar({ children }: AppSidebarProps) {
                     onClick={() => { setSearchQuery(""); navigate({ to: "/new", search: { draft: d.id } }) }}
                     className="flex w-full items-center gap-2 px-3 py-2 rounded-lg text-left text-sm hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors"
                   >
-                    <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+                    <FileTextIcon className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="truncate">{d.title}</span>
                   </button>
                 ))}
@@ -121,7 +121,7 @@ export function AppSidebar({ children }: AppSidebarProps) {
                     onClick={() => { setSearchQuery(""); navigate({ to: "/help/$topic", params: { topic: g.slug } }) }}
                     className="flex w-full items-center gap-2 px-3 py-2 rounded-lg text-left text-sm hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors"
                   >
-                    <HelpCircle className="size-3.5 shrink-0 text-muted-foreground" />
+                    <QuestionIcon className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="truncate">{g.title}</span>
                   </button>
                 ))}
@@ -150,14 +150,14 @@ export function AppSidebar({ children }: AppSidebarProps) {
                 <p className="text-sm font-medium truncate">{user.name ?? "User"}</p>
                 <p className="text-xs text-muted-foreground/70 truncate">{user.email}</p>
               </div>
-              <ChevronDown className="size-4 text-muted-foreground/40 shrink-0" />
+              <CaretDownIcon className="size-4 text-muted-foreground/40 shrink-0" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" side="right" className="w-48">
               <div className="px-2 py-1.5 text-xs text-muted-foreground font-medium">Theme</div>
               {([
-                { value: "light" as const, label: "Light", icon: Sun },
-                { value: "dark" as const, label: "Dark", icon: Moon },
-                { value: "system" as const, label: "System", icon: Monitor },
+                { value: "light" as const, label: "Light", icon: SunIcon },
+                { value: "dark" as const, label: "Dark", icon: MoonIcon },
+                { value: "system" as const, label: "System", icon: MonitorIcon },
               ]).map(({ value, label, icon: Icon }) => (
                 <DropdownMenuItem key={value} onClick={() => setTheme(value)} className="gap-2">
                   <Icon className={cn("size-4", theme === value && "text-primary")} />
@@ -173,7 +173,7 @@ export function AppSidebar({ children }: AppSidebarProps) {
                 }}
                 className="gap-2 text-destructive focus:text-destructive"
               >
-                <LogIn className="size-4 rotate-180" />
+                <SignInIcon className="size-4 rotate-180" />
                 Sign out
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -185,7 +185,7 @@ export function AppSidebar({ children }: AppSidebarProps) {
             className="gap-1.5 text-xs w-full"
             onClick={() => (window.location.href = "/api/auth/google")}
           >
-            <LogIn className="size-3.5" />
+            <SignInIcon className="size-3.5" />
             Sign in
           </Button>
         )}

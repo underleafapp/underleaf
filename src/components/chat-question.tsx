@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Send, CornerDownLeft } from "lucide-react"
+import { PaperPlaneRightIcon, ArrowBendDownLeftIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
@@ -89,7 +89,7 @@ export function ChatQuestion({ question, options, allowCustom = true, onAnswer }
                     onClick={handleCustomSubmit}
                     disabled={!input.trim()}
                   >
-                    <CornerDownLeft className="size-3" />
+                    <ArrowBendDownLeftIcon className="size-3" />
                   </Button>
                 </div>
               </div>
@@ -116,7 +116,7 @@ export function ChatQuestion({ question, options, allowCustom = true, onAnswer }
                 onClick={handleCustomSubmit}
                 disabled={!input.trim()}
               >
-                <Send className="size-3" />
+                <PaperPlaneRightIcon className="size-3" />
               </Button>
             </div>
           </div>

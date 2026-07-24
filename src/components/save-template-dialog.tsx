@@ -10,7 +10,7 @@ import { Analytics } from "@/lib/analytics"
 import type { Block, StyleDefaults } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 import type { InitialBlock } from "@/types/template"
-import { Book, Check, Loader2 } from "lucide-react"
+import { BookIcon, CheckIcon, SpinnerGapIcon } from "@phosphor-icons/react"
 
 interface SaveTemplateDialogProps {
   open: boolean
@@ -127,7 +127,7 @@ export function SaveTemplateDialog({ open, onOpenChange, blocks, pdfOptions, doc
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Book className="size-4" />
+            <BookIcon className="size-4" />
             Save as Template
           </DialogTitle>
           <DialogDescription>
@@ -174,7 +174,7 @@ export function SaveTemplateDialog({ open, onOpenChange, blocks, pdfOptions, doc
         <div className="flex justify-end gap-2">
           <DialogClose render={<Button variant="outline" size="sm" disabled={saving}>Cancel</Button>} />
           <Button variant="default" size="sm" onClick={handleSave} disabled={!name.trim() || saving}>
-            {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+            {saving ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <CheckIcon className="size-3.5" />}
             Save Template
           </Button>
         </div>

@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react"
 import {
-  FileText, AlertCircle, Play, Download, ZoomIn, ZoomOut,
-  Loader2, Sparkles, RotateCcw,
-} from "lucide-react"
+  FileTextIcon, WarningCircleIcon, PlayIcon, DownloadIcon,   MagnifyingGlassPlusIcon,   MagnifyingGlassMinusIcon,
+  SpinnerGapIcon, SparkleIcon, ArrowCounterClockwiseIcon,
+} from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { PdfFallbackViewer } from "./pdf-fallback-viewer"
@@ -99,7 +99,7 @@ export function PdfPreview({
         disabled={zoom <= ZOOM_STEPS[0]}
         title="Zoom out"
       >
-        <ZoomOut className="size-3.5" />
+        <MagnifyingGlassMinusIcon className="size-3.5" />
       </Button>
       <Button
         variant="ghost"
@@ -117,7 +117,7 @@ export function PdfPreview({
         disabled={zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
         title="Zoom in"
       >
-        <ZoomIn className="size-3.5" />
+        <MagnifyingGlassPlusIcon className="size-3.5" />
       </Button>
     </div>
   )
@@ -133,7 +133,7 @@ export function PdfPreview({
           disabled={isCompiling}
           className="h-8 rounded-full px-4 text-xs font-normal gap-1.5 transition-all duration-200 bg-neutral-200/80 hover:bg-neutral-300/80 dark:bg-neutral-800/90 dark:hover:bg-neutral-700 text-foreground dark:text-white border-none shadow-none shrink-0 cursor-pointer disabled:opacity-50 active:scale-[0.98]"
         >
-          {isCompiling ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5 fill-current" />}
+          {isCompiling ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <PlayIcon className="size-3.5 fill-current" />}
           {isCompiling ? "Compiling..." : "Compile"}
         </Button>
         <Button
@@ -142,7 +142,7 @@ export function PdfPreview({
           disabled={!pdfUrl}
           className="size-8 rounded-full p-0 flex items-center justify-center transition-all duration-200 bg-neutral-200/80 hover:bg-neutral-300/80 dark:bg-neutral-800/90 dark:hover:bg-neutral-700 text-foreground dark:text-white border-none shadow-none shrink-0 cursor-pointer disabled:opacity-50 active:scale-[0.98]"
         >
-          <Download className="size-3.5" />
+          <DownloadIcon className="size-3.5" />
         </Button>
         {(hasSource || hasLogs) && zoomControls}
         <div className="flex-1" />
@@ -166,7 +166,7 @@ export function PdfPreview({
         {hasError ? (
           <div className="flex-1 flex items-center justify-center bg-transparent p-6">
             <div className="flex flex-col items-center gap-3 text-destructive text-center max-w-sm">
-              <AlertCircle className="size-8" />
+              <WarningCircleIcon className="size-8" />
               <p className="text-sm font-medium">Compilation failed</p>
               <p className="text-xs text-muted-foreground font-mono whitespace-pre-wrap">{error}</p>
               {culprits && culprits.length > 0 && (
@@ -191,9 +191,9 @@ export function PdfPreview({
                     disabled={isCompiling}
                   >
                     {isCompiling ? (
-                      <Loader2 className="size-3.5 animate-spin" />
+                      <SpinnerGapIcon className="size-3.5 animate-spin" />
                     ) : (
-                      <RotateCcw className="size-3.5" />
+                      <ArrowCounterClockwiseIcon className="size-3.5" />
                     )}
                   </Button>
                 )}
@@ -207,12 +207,12 @@ export function PdfPreview({
                   >
                     {isAiFixing ? (
                       <>
-                        <Loader2 className="size-3.5 animate-spin" data-icon="inline-start" />
+                        <SpinnerGapIcon className="size-3.5 animate-spin" data-icon="inline-start" />
                         Fixing with AI...
                       </>
                     ) : (
                       <>
-                        <Sparkles className="size-3.5" data-icon="inline-start" />
+                        <SparkleIcon className="size-3.5" data-icon="inline-start" />
                         Fix with AI
                       </>
                     )}
@@ -250,10 +250,10 @@ export function PdfPreview({
         {!pdfUrl && !showOverlay && !hasError && (
           <div className="absolute inset-0 flex items-center justify-center">
             <div className="flex flex-col items-center gap-3 text-muted-foreground">
-              <FileText className="size-10" />
+              <FileTextIcon className="size-10" />
               <p className="text-sm text-center">Click to preview your PDF</p>
               <Button variant="default" size="sm" onClick={onCompile} className="rounded-full">
-                <Play className="size-3.5 fill-current" />
+                <PlayIcon className="size-3.5 fill-current" />
                 Generate PDF
               </Button>
             </div>

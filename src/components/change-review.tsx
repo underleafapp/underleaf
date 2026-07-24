@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Check, X, ChevronDown, ChevronUp } from "lucide-react"
+import { CheckIcon, XIcon, CaretDownIcon, CaretUpIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { ChangeDiff, type ChangeRecord } from "@/components/change-diff"
 
@@ -36,7 +36,7 @@ export function ChangeReview({
           onClick={() => setExpanded(!expanded)}
           className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
-          {expanded ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
+          {expanded ? <CaretUpIcon className="size-3" /> : <CaretDownIcon className="size-3" />}
           {summary}
         </button>
         <div className="flex items-center">
@@ -46,7 +46,7 @@ export function ChangeReview({
             onClick={onRejectAll}
             className="rounded-r-none border-r-0"
           >
-            <X className="size-3" />
+            <XIcon className="size-3" />
             Undo
             <kbd className="ml-1 inline-flex items-center gap-0.5 text-[10px] text-muted-foreground font-sans">⌘Z</kbd>
           </Button>
@@ -57,7 +57,7 @@ export function ChangeReview({
             onClick={onAcceptAll}
             className="rounded-l-none bg-green-500/10 text-green-600 hover:bg-green-500/20 dark:bg-green-500/20 dark:text-green-400 dark:hover:bg-green-500/30 border-green-500/20"
           >
-            <Check className="size-3" />
+            <CheckIcon className="size-3" />
             Keep
             <kbd className="ml-1 inline-flex items-center gap-0.5 text-[10px] text-green-600/60 dark:text-green-400/60 font-sans">⌘Y</kbd>
           </Button>

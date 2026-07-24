@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react"
-import { WifiOff } from "lucide-react"
+import { WifiSlashIcon } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 
 export function OfflineBanner() {
@@ -27,7 +27,7 @@ export function OfflineBanner() {
         "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-b border-amber-500/20"
       )}
     >
-      <WifiOff className="size-3 shrink-0" />
+      <WifiSlashIcon className="size-3 shrink-0" />
       <span>You are offline — changes will be saved locally</span>
     </div>
   )

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeftIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 
 export function NotFoundPage() {
@@ -21,7 +21,7 @@ export function NotFoundPage() {
 
         <Link to="/">
           <Button variant="outline" size="sm">
-            <ArrowLeft data-icon="inline-start" />
+            <ArrowLeftIcon data-icon="inline-start" />
             Go home
           </Button>
         </Link>

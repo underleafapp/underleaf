@@ -1,16 +1,16 @@
 import { useState, useMemo } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
-import { Book, FileText, Code2, FilePenLine, LayoutTemplate, Trash2 } from "lucide-react"
+import { BookIcon, FileTextIcon, CodeSimpleIcon, NotePencilIcon, SquaresFourIcon, TrashIcon } from "@phosphor-icons/react"
 import { getBuiltInTemplates } from "@/lib/template-registry"
 import type { TemplateDefinition } from "@/types/template"
 
-const categoryIcons: Record<string, typeof Book> = {
-  blank: FilePenLine,
-  academic: Book,
-  report: FileText,
-  technical: Code2,
-  custom: LayoutTemplate,
+const categoryIcons: Record<string, typeof BookIcon> = {
+  blank: NotePencilIcon,
+  academic: BookIcon,
+  report: FileTextIcon,
+  technical: CodeSimpleIcon,
+  custom: SquaresFourIcon,
 }
 
 const categoryLabels: Record<string, string> = {
@@ -54,7 +54,7 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
       <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col p-0 gap-0">
         <DialogHeader className="p-4 pb-3 border-b shrink-0">
           <DialogTitle className="flex items-center gap-2">
-            <LayoutTemplate className="size-4" />
+            <SquaresFourIcon className="size-4" />
             New from Template
           </DialogTitle>
           <DialogDescription>
@@ -76,7 +76,7 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
           <TabsContent value={activeCategory} className="flex-1 min-h-0 p-0 m-0">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-4 overflow-y-auto">
                 {filtered.map(template => {
-                  const Icon = categoryIcons[template.category] || LayoutTemplate
+                  const Icon = categoryIcons[template.category] || SquaresFourIcon
                   return (
                     <div
                       key={template.id}
@@ -120,7 +120,7 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
                           className="absolute top-2 right-2 size-6 rounded-md flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all"
                           title="Delete template"
                         >
-                          <Trash2 className="size-3.5" />
+                          <TrashIcon className="size-3.5" />
                         </button>
                       )}
                     </div>

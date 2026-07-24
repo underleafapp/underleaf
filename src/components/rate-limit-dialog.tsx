@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react"
-import { Timer, LogIn, Sparkles, Key, RefreshCw } from "lucide-react"
+import { TimerIcon, SignInIcon, SparkleIcon, KeyIcon, ArrowsClockwiseIcon } from "@phosphor-icons/react"
 import {
   Dialog,
   DialogContent,
@@ -55,9 +55,9 @@ function getMessages(plan: string, type: string, hasApiKeys: boolean) {
       retryLabel: "Retry",
       showCtas: true,
       ctaLabel: "Start free trial",
-      ctaIcon: Sparkles,
+      ctaIcon: SparkleIcon,
       secondaryCtaLabel: "Use your own key",
-      secondaryCtaIcon: Key,
+secondaryCtaIcon: KeyIcon,
     }
   }
   return {
@@ -66,9 +66,9 @@ function getMessages(plan: string, type: string, hasApiKeys: boolean) {
     retryLabel: "Retry",
     showCtas: true,
     ctaLabel: "Log in",
-    ctaIcon: LogIn,
+    ctaIcon: SignInIcon,
     secondaryCtaLabel: "Use your own key",
-    secondaryCtaIcon: Key,
+    secondaryCtaIcon: KeyIcon,
   }
 }
 
@@ -140,7 +140,7 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, ha
 
         {countdownActive && (
           <div className="flex items-center justify-center gap-2 py-2 text-sm text-muted-foreground">
-            <Timer className="size-4" />
+            <TimerIcon className="size-4" />
             <span>Retry available in <strong>{countdown}s</strong></span>
           </div>
         )}
@@ -168,7 +168,7 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, ha
           )}
           <DialogClose render={
             <Button variant={countdownActive ? "outline" : "default"} disabled={countdownActive}>
-              <RefreshCw data-icon="inline-start" />
+              <ArrowsClockwiseIcon data-icon="inline-start" />
               {messages.retryLabel}
               {countdownActive && ` (${countdown}s)`}
             </Button>

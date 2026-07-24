@@ -2,7 +2,7 @@ import { type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ModeToggle } from "@/components/mode-toggle"
-import { History, Loader2, Play, Download, Undo2, Redo2, Terminal } from "lucide-react"
+import { ClockCounterClockwiseIcon, SpinnerGapIcon, PlayIcon, DownloadIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, TerminalIcon } from "@phosphor-icons/react"
 import { modDisplay } from "@/lib/platform"
 
 interface MacosToolbarProps {
@@ -42,7 +42,7 @@ export function MacosToolbar({
           <TooltipTrigger
             render={
               <Button variant="ghost" size="icon-sm" onClick={onUndo} disabled={!canUndo} aria-label="Undo" data-cuelume-press>
-                <Undo2 className="size-4" />
+                <ArrowCounterClockwiseIcon className="size-4" />
               </Button>
             }
           />
@@ -52,7 +52,7 @@ export function MacosToolbar({
           <TooltipTrigger
             render={
               <Button variant="ghost" size="icon-sm" onClick={onRedo} disabled={!canRedo} aria-label="Redo" data-cuelume-press>
-                <Redo2 className="size-4" />
+                <ArrowClockwiseIcon className="size-4" />
               </Button>
             }
           />
@@ -67,7 +67,7 @@ export function MacosToolbar({
           <TooltipTrigger
             render={
               <Button variant="ghost" size="icon-sm" onClick={onOpenVersionHistory} aria-label="Version History" data-cuelume-press>
-                <History className="size-4" />
+                <ClockCounterClockwiseIcon className="size-4" />
               </Button>
             }
           />
@@ -77,7 +77,7 @@ export function MacosToolbar({
           <TooltipTrigger
             render={
               <Button variant="ghost" size="icon-sm" onClick={onCompile} disabled={compilePending} aria-label={compilePending ? "Compiling" : "Compile PDF"} data-cuelume-press>
-                {compilePending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
+                {compilePending ? <SpinnerGapIcon className="size-4 animate-spin" /> : <PlayIcon className="size-4" />}
               </Button>
             }
           />
@@ -87,7 +87,7 @@ export function MacosToolbar({
           <TooltipTrigger
             render={
               <Button variant="ghost" size="icon-sm" onClick={onDownload} disabled={compilePending} aria-label="Download PDF" data-cuelume-press>
-                <Download className="size-4" />
+                <DownloadIcon className="size-4" />
               </Button>
             }
           />
@@ -99,7 +99,7 @@ export function MacosToolbar({
             <TooltipTrigger
               render={
                 <Button variant="ghost" size="icon-sm" onClick={onToggleTerminal} aria-label="Toggle Terminal" className={terminalActive ? "bg-accent" : undefined} data-cuelume-press>
-                  <Terminal className="size-4" />
+                  <TerminalIcon className="size-4" />
                 </Button>
               }
             />

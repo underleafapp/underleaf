@@ -7,7 +7,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { FileText, Upload } from "lucide-react"
+import { FileTextIcon, UploadIcon } from "@phosphor-icons/react"
 
 export type ImportFileType = "underleaf" | "pdf" | "docx"
 
@@ -37,9 +37,9 @@ export function ImportDialog({
           <div className="flex items-center gap-3">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
               {fileType === "underleaf" ? (
-                <Upload className="size-5 text-primary" />
+                <UploadIcon className="size-5 text-primary" />
               ) : (
-                <FileText className="size-5 text-primary" />
+                <FileTextIcon className="size-5 text-primary" />
               )}
             </div>
             <DialogTitle>Import {fileName}</DialogTitle>
