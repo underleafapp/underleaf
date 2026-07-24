@@ -689,7 +689,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
     }
 
-    session.messages.push({ role: "user", content: body.message })
+    let userMsgContent = body.message
+    if (typeof userMsgContent === "string" && userMsgContent.includes("data:image/")) {
+      userMsgContent = userMsgContent.replace(/data:image\/[a-zA-Z0-9+\/]+;base64,[a-zA-Z0-9+\/=]+/g, "[image base64 hidden]")
+    }
+
+    session.messages.push({ role: "user", content: userMsgContent })
     session.status = "active"
 
     if (session.messages.length > MAX_MESSAGES) {
@@ -699,9 +704,15 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         role: "user",
         content: "SYSTEM: The oldest " + removed + " messages in this conversation were trimmed to stay within the " + MAX_MESSAGES + "-message limit. Earlier context may be lost."
       })
+      session.messages = repairToolCallPairing(session.messages)
     }
 
     const sessionKey = buildSessionKey(userId, session.draftId, session.id)
+
+    // If session was assigned a draftId during this turn, clean up any old un-drafted key
+    if (body.draftId && sessionKey !== `${userId}::${session.id}`) {
+      env.AGENT_SESSIONS.delete(`${userId}::${session.id}`).catch(() => {})
+    }
 
     if (body.sessionId) {
       const lastMsg = session.messages[session.messages.length - 2]
@@ -2696,6 +2707,7 @@ async function saveSession(
       role: "user",
       content: "SYSTEM: The oldest " + toRemove + " messages were trimmed because the conversation exceeded storage limits. Earlier context may be lost."
     })
+    session.messages = repairToolCallPairing(session.messages)
     logger.warn("Trimmed old messages to reduce KV size", { sessionId: session.id, removed: toRemove })
   }
 
