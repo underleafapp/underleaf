@@ -879,7 +879,7 @@ function Home() {
                   </div>
                   <div className="flex flex-1 items-center justify-center gap-0.5">
                     <button onClick={() => setCenterTab("editor")} className={cn("text-xs px-2 py-1 rounded-t-md transition-colors", centerTab === "editor" ? "border-b-2 border-foreground/60 text-foreground/80 font-medium" : "text-muted-foreground/40 hover:text-muted-foreground/60")}>Editor</button>
-                    <button onClick={() => setCenterTab("agent")} className={cn("text-xs px-2 py-1 rounded-t-md transition-colors", centerTab === "agent" ? "border-b-2 border-foreground/60 text-foreground/80 font-medium" : "text-muted-foreground/40 hover:text-muted-foreground/60")}>AI Agent</button>
+                    <button onClick={() => setCenterTab("agent")} className={cn("text-xs px-2 py-1 rounded-t-md transition-colors", centerTab === "agent" ? "bg-cyan-100 text-cyan-950 dark:bg-cyan-950 dark:text-cyan-100 font-medium" : "text-muted-foreground/40 hover:text-muted-foreground/60")}>AI Agent</button>
                   </div>
                   <div className="flex sm:hidden items-center gap-1">
                     <Sheet open={mobilePreviewOpen} onOpenChange={setMobilePreviewOpen}>

@@ -9,6 +9,27 @@ import { createOpenAI } from "@ai-sdk/openai"
 import { z } from "zod"
 import type { Logger } from "./utils/logger"
 
+function toGoogleThinkingLevel(effort: string): "minimal" | "low" | "medium" | "high" {
+  switch (effort) {
+    case "none": return "minimal"
+    case "low": return "low"
+    case "medium": return "medium"
+    case "high": case "xhigh": case "max": return "high"
+    default: return "medium"
+  }
+}
+
+function makeProviderOptions(useOpenAI: boolean, reasoningEffort?: string) {
+  if (useOpenAI) {
+    return reasoningEffort
+      ? { openai: { cacheControl: { type: "ephemeral" }, reasoningEffort } }
+      : { openai: { cacheControl: { type: "ephemeral" } } }
+  }
+  return reasoningEffort
+    ? { google: { thinkingLevel: toGoogleThinkingLevel(reasoningEffort) } }
+    : undefined
+}
+
 interface Env {
   AGENT_SESSIONS: KVNamespace
   DB: D1Database
@@ -276,6 +297,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     blockDefaults?: Record<string, Record<string, unknown>>
     geminiApiKey?: string
     openAiApiKey?: string
+    modelPreference?: string
+    reasoningEffort?: "none" | "low" | "medium" | "high" | "xhigh" | "max"
   }
 
   if (!body.geminiApiKey && !body.openAiApiKey) {
@@ -307,15 +330,42 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   let didReserve = false
   let budgetRemaining = 0
 
-  if (hasUserOpenAIKey) {
-    useOpenAI = true
-  } else if (!hasUserGeminiKey && userPlan !== "anonymous") {
-    didReserve = await reserveBudget(env, userPlan)
-    useOpenAI = didReserve
-    if (useOpenAI) {
-      const status = await getBudgetStatus(env)
-      budgetRemaining = status.totalRemaining
+  const modelPreference = body.modelPreference ?? "auto"
+  const reasoningEffort = body.reasoningEffort
+  let forceCheapModel = false
+  let explicitModelName: string | undefined
+
+  const OPENAI_MODELS = ["gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.4", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "o3", "o3-mini", "o4-mini"]
+  const GOOGLE_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash-lite"]
+
+  if (modelPreference === "auto") {
+    // Default routing
+    if (hasUserOpenAIKey) {
+      useOpenAI = true
+    } else if (!hasUserGeminiKey && userPlan !== "anonymous") {
+      didReserve = await reserveBudget(env, userPlan)
+      useOpenAI = didReserve
+      if (useOpenAI) {
+        const status = await getBudgetStatus(env)
+        budgetRemaining = status.totalRemaining
+      }
     }
+  } else if (OPENAI_MODELS.includes(modelPreference)) {
+    if (modelPreference === "gpt-5.4-nano") forceCheapModel = true
+    explicitModelName = modelPreference
+    if (hasUserOpenAIKey) {
+      useOpenAI = true
+    } else if (userPlan !== "anonymous") {
+      didReserve = await reserveBudget(env, userPlan)
+      useOpenAI = didReserve
+      if (useOpenAI) {
+        const status = await getBudgetStatus(env)
+        budgetRemaining = status.totalRemaining
+      }
+    }
+  } else if (GOOGLE_MODELS.includes(modelPreference)) {
+    useOpenAI = false
+    explicitModelName = modelPreference
   }
 
   const taskComplexity = classifyTask(body.message, body.blocks?.length ?? 0)
@@ -413,7 +463,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       // Sync client-side state into the session so any manual editor edits made
       // between agent turns are visible to the agent (not overwritten by stale KV data).
       // SYSTEM status messages carry the pre-agent blocks snapshot — don't overwrite.
-      if (!body.message.startsWith("SYSTEM:")) {
+      if (!body.message.startsWith("SYSTEM")) {
         if (body.blocks !== undefined) session.blocks = body.blocks
         if (body.title !== undefined) session.title = body.title
         if (body.pdfOptions !== undefined) session.pdfOptions = body.pdfOptions
@@ -461,7 +511,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
 
     // SYSTEM: COMPILATION RESULT messages should not trigger agent processing
-    if (typeof body.message === "string" && body.message.startsWith("SYSTEM: COMPILATION RESULT:")) {
+    if (typeof body.message === "string" && body.message.startsWith("SYSTEM")) {
       session.status = "waiting"
       session.updatedAt = Date.now()
       await saveSession(env.AGENT_SESSIONS, sessionKey, session, logger)
@@ -489,7 +539,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     let lastRateLimitRetryAfter: number | null = null
 
     context.waitUntil(
-      runAgentLoop(env, session, userId, send, writer, userKeys, userPlan, logger, useOpenAI, budgetRemaining, taskComplexity, didReserve).catch(async (err: Error) => {
+      runAgentLoop(env, session, userId, send, writer, userKeys, userPlan, logger, useOpenAI, budgetRemaining, taskComplexity, didReserve, forceCheapModel, explicitModelName, reasoningEffort).catch(async (err: Error) => {
         // Release token reservation on failure
         if (didReserve) {
           await settleBudget(env, userPlan, 50_000, 0).catch(() => {})
@@ -695,7 +745,7 @@ function compactMessagesForLLM(messages: any[]): any[] {
   // Extract user prompts from middle messages to preserve intent history
   const userPrompts: string[] = []
   for (const msg of middleMessages) {
-    if (msg.role === "user" && typeof msg.content === "string" && !msg.content.startsWith("SYSTEM:")) {
+    if (msg.role === "user" && typeof msg.content === "string" && !msg.content.startsWith("SYSTEM")) {
       const text = msg.content.trim()
       if (text) {
         const truncated = text.length > 100 ? text.slice(0, 100) + "..." : text
@@ -727,16 +777,17 @@ function getModel(
   geminiModelOverride?: string,
   useOpenAI?: boolean,
   useCheapModel?: boolean,
+  explicitModelName?: string,
 ) {
   if (useOpenAI) {
     const openAiKey = apiKeyOverride || userKeys?.openAiApiKey || env.OPENAI_API_KEY
     const openai = createOpenAI({ apiKey: openAiKey })
-    return openai(useCheapModel ? "gpt-5.4-nano" : "gpt-5.4-mini")
+    return openai(explicitModelName ?? (useCheapModel ? "gpt-5.4-nano" : "gpt-5.4-mini"))
   }
 
   const geminiKey = apiKeyOverride || userKeys?.geminiApiKey || env.GEMINI_API_KEY
   const google = createGoogleGenerativeAI({ apiKey: geminiKey })
-  const geminiModel = geminiModelOverride ?? "gemini-3.5-flash-lite"
+  const geminiModel = explicitModelName ?? geminiModelOverride ?? "gemini-3.5-flash-lite"
   return google(geminiModel)
 }
 
@@ -1077,7 +1128,7 @@ function executeTool(
           }
         }
 
-        const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM:")))?.content
+        const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM")))?.content
         const userText = typeof lastUserMsg === "string" ? lastUserMsg.toLowerCase() : ""
         const removalWords = ["remove", "delete", "clear", "reset", "wipe", "erase", "nuke", "discard", "trash", "dump", "strip"]
         const isExplicitRemove = removalWords.some((word) => userText.includes(word))
@@ -1824,7 +1875,7 @@ function createTools(
       inputSchema: jsonSchema(completeJsonSchema),
       execute: async (rawArgs) => {
         if (!docEditedInTurn && session.blocks.length > 0) {
-          const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM:")))?.content
+          const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM")))?.content
           const userText = typeof lastUserMsg === "string" ? lastUserMsg.trim() : ""
           const isGreetingOrQuery = (text: string): boolean => {
             const t = text.trim().toLowerCase()
@@ -1852,7 +1903,7 @@ function createTools(
         const missingImages = initialImages.filter((img) => !currentImageIds.has(img.id))
         if (missingImages.length > 0) {
           // Also check the last user message for explicit remove intent
-          const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM:")))?.content
+          const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM")))?.content
           const userText = typeof lastUserMsg === "string" ? lastUserMsg.toLowerCase() : ""
           const removalWords = ["remove", "delete", "clear", "reset", "wipe", "erase", "nuke", "discard", "trash", "dump", "strip"]
           const isExplicitRemove = removalWords.some((word) => userText.includes(word))
@@ -1898,6 +1949,9 @@ async function runAgentLoop(
   budgetRemaining: number = 0,
   taskComplexity: TaskComplexity = "simple",
   didReserve: boolean = false,
+  forceCheapModel: boolean = false,
+  explicitModelName?: string,
+  reasoningEffort?: "none" | "low" | "medium" | "high" | "xhigh" | "max",
 ): Promise<void> {
   logger.info("[AGENT START]", {
     sessionId: session.id,
@@ -1977,11 +2031,13 @@ async function runAgentLoop(
         : FREE_GEMINI_MODELS[Math.min(geminiModelIndex, FREE_GEMINI_MODELS.length - 1)]
       logger.info("Calling getModel", { userPlan, provider: useOpenAI ? "openai" : "gemini", keyIndex, geminiModel: currentGeminiModel })
 
-      const modelName = useOpenAI
-        ? (taskComplexity === "simple" ? "gpt-5.4-nano" : "gpt-5.4-mini")
-        : "gemini-3.5-flash-lite"
+      const useCheapModel = explicitModelName ? false : (forceCheapModel || taskComplexity === "simple")
 
-      const model = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel, useOpenAI, taskComplexity === "simple")
+      const modelName = useOpenAI
+        ? (explicitModelName ?? (useCheapModel ? "gpt-5.4-nano" : "gpt-5.4-mini"))
+
+        : (explicitModelName ?? "gemini-3.5-flash-lite")
+      const model = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel, useOpenAI, useCheapModel, explicitModelName)
 
       const initialBlocksSnapshot = JSON.stringify(session.blocks)
       const tools = createTools(session, send, writer, logger, initialBlocksSnapshot)
@@ -2006,12 +2062,12 @@ async function runAgentLoop(
         let planText = ""
         if (taskComplexity === "complex") {
           try {
-            const planningModel = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel, useOpenAI, true)
+            const planningModel = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel, useOpenAI, true, explicitModelName)
             const planBlockSummary = (session.blocks ?? []).map((b: any) => {
               if (!b || typeof b !== "object") return b
               return { id: b.id, type: b.type, name: b.name, disabled: b.disabled }
             })
-            const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM:")))?.content
+        const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM")))?.content
             const planUserRequest = typeof lastUserMsg === "string" ? lastUserMsg.trim() : ""
             const planResult = await generateText({
               model: planningModel,
@@ -2022,9 +2078,7 @@ async function runAgentLoop(
               temperature: 0.1,
               maxTokens: 1500,
               abortSignal: timeoutController.signal,
-              providerOptions: useOpenAI ? {
-                openai: { cacheControl: { type: "ephemeral" } },
-              } : undefined,
+              providerOptions: makeProviderOptions(useOpenAI, reasoningEffort),
             })
             planText = planResult.text
             logger.info("[PLAN]", { plan: planText.slice(0, 1000) })
@@ -2054,7 +2108,7 @@ async function runAgentLoop(
             .map(([t, c]) => c + " " + t + (c > 1 ? "s" : ""))
             .join(", ")
 
-          const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM:")))?.content
+          const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM")))?.content
           const userRequest = typeof lastUserMsg === "string" ? lastUserMsg.trim() : ""
 
           const defaultsStr = session.blockDefaults ? Object.entries(session.blockDefaults).map(([type, fields]) => {
@@ -2112,9 +2166,7 @@ async function runAgentLoop(
             temperature: 0.2,
             maxRetries: 0,
             abortSignal: timeoutController.signal,
-            providerOptions: useOpenAI ? {
-              openai: { cacheControl: { type: "ephemeral" } },
-            } : undefined,
+            providerOptions: makeProviderOptions(useOpenAI, reasoningEffort),
           })
 
           let madeToolCall = false;
