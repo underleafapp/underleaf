@@ -383,8 +383,8 @@ export function ChatInput({
             {charsRemaining}
           </span>
         )}
-        <div className="absolute inset-x-1.5 bottom-1.5 flex items-center justify-between z-10 pointer-events-none">
-          <div className="pointer-events-auto flex items-center pl-1.5">
+        <div className="absolute inset-x-2 bottom-1.5 flex items-center justify-between z-10 pointer-events-none">
+          <div className="pointer-events-auto flex items-center">
             {modelName && (() => {
               const encodeValue = (m: string, e: string) => m === "auto" ? "auto" : `${m}|${e}`
               const decodeValue = (v: string) => {
@@ -404,9 +404,9 @@ export function ChatInput({
 
               return (
                 <DropdownMenu>
-                  <DropdownMenuTrigger className="h-7 border-none bg-transparent px-1 text-[11px] text-muted-foreground/70 hover:text-foreground transition-colors shadow-none gap-1 cursor-pointer outline-none flex items-center rounded-md hover:bg-muted/50">
+                  <DropdownMenuTrigger className="h-6 border-none bg-transparent px-1.5 text-xs font-medium text-foreground/80 hover:text-foreground transition-colors shadow-none gap-1 cursor-pointer outline-none flex items-center rounded-md hover:bg-muted/60">
                     <span>{label}</span>
-                    <CaretDownIcon className="size-2.5 opacity-60" />
+                    <CaretDownIcon className="size-3 text-muted-foreground shrink-0" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent side="top" sideOffset={4} align="start" className="min-w-56">
                     <DropdownMenuRadioGroup value={compositeValue} onValueChange={(v) => {
