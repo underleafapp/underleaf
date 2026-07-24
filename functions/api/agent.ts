@@ -407,41 +407,50 @@ function classifyTask(
 ): TaskComplexity {
   const trimmed = message.trim().toLowerCase()
 
-  // 1. Short follow-up / approval commands ("do it", "yes", "proceed", "go ahead")
-  const shortApprovals = ["do it", "do this", "yes", "proceed", "go ahead", "make changes", "apply", "sure", "do the assignment", "make the changes", "ok", "okay"]
-  const isShortApproval = trimmed.length < 25 && shortApprovals.some(a => trimmed.includes(a))
-  if (isShortApproval && Array.isArray(pastMessages) && pastMessages.length > 0) {
-    const lastRealUserMsg = [...pastMessages].reverse().find(m => m.role === "user" && typeof m.content === "string" && !m.content.startsWith("SYSTEM"))?.content
-    if (typeof lastRealUserMsg === "string" && lastRealUserMsg.length > 30) {
-      return "complex"
+  // 1. Pure conversational or general Q&A (no document action intent) -> simple (nano)
+  const isGreetingOrGeneralQA = (text: string): boolean => {
+    const greetings = ["hi", "hello", "hey", "yo", "hallo", "good morning", "good afternoon", "good evening", "howdy", "what's up", "sup", "help", "thanks", "thank you"]
+    if (greetings.includes(text) || greetings.some(g => text.startsWith(g + " ") || text.startsWith(g + "!") || text.startsWith(g + "."))) {
+      return true
     }
+    const isQuestion = text.endsWith("?") || text.startsWith("what is") || text.startsWith("explain ") || text.startsWith("why ") || text.startsWith("how does") || text.startsWith("who is")
+    const hasActionVerb = ["add", "create", "write", "generate", "make", "insert", "delete", "remove", "change", "update", "fix", "format", "reorder", "move", "rewrite"].some(v => text.includes(v))
+    return isQuestion && !hasActionVerb
   }
 
-  // 2. Attachments / Image OCR / Attachment presence
+  if (isGreetingOrGeneralQA(trimmed) && trimmed.length < 120) {
+    return "simple"
+  }
+
+  // 2. Action-related commands (all document modifications favor gpt-5.4-mini)
+  const actionKeywords = [
+    "add", "insert", "create", "write", "generate", "make", "build", "update", "change", "edit",
+    "fix", "typo", "spelling", "grammar", "rename", "reorder", "move", "delete", "remove",
+    "capitalize", "format", "rewrite", "organize", "replace", "style", "clean", "structure",
+    "cover", "page", "section", "heading", "title", "code", "table", "chart", "toc", "appendix",
+    "math", "equation", "callout", "definition", "quote", "margin", "font", "header", "footer",
+    "assignment", "report", "essay", "paper", "lab report", "thesis", "resume", "document", "draft"
+  ]
+
+  if (actionKeywords.some(k => trimmed.includes(k))) {
+    return "complex" // Favors gpt-5.4-mini
+  }
+
+  // 3. Attachments / Image OCR / Attachment presence
   if (trimmed.includes("data:image/") || trimmed.includes("[image") || trimmed.includes("[file") || trimmed.includes("attachment")) {
-    return "complex"
+    return "complex" // Favors gpt-5.4-mini
   }
 
-  // 3. New Document Generation
-  if (blockCount === 0 && trimmed.length > 30) return "complex"
+  // 4. Short approvals & follow-ups ("do it", "yes", "proceed", "go ahead")
+  const shortApprovals = ["do it", "do this", "yes", "proceed", "go ahead", "make changes", "apply", "sure", "ok", "okay"]
+  if (shortApprovals.some(a => trimmed.includes(a))) {
+    return "complex" // Favors gpt-5.4-mini
+  }
 
-  // 4. Creation keywords
-  const creationKeywords = ["create ", "write ", "generate ", "make ", "build ", "new document", "report about", "essay about", "paper about", "lab report", "full document", "complete document", "outline", "template", "thesis", "resume", "cover page", "assignment"]
-  if (creationKeywords.some(k => trimmed.includes(k))) return "complex"
+  // 5. Default to complex (gpt-5.4-mini) for any substantial prompt (>50 chars)
+  if (trimmed.length > 50) return "complex"
 
-  // 5. Multi-block restructuring keywords
-  const multiBlockKeywords = ["all questions", "every section", "each question", "format all", "restructure", "organize by", "heading for each", "for every", "every problem", "all problems"]
-  if (multiBlockKeywords.some(k => trimmed.includes(k))) return "complex"
-
-  // 6. Long prompts
-  if (trimmed.length > 200) return "complex"
-
-  // 7. Single edit keywords for quick minor updates
-  const editKeywords = ["fix ", "typo", "spelling", "grammar", "change ", "update ", "rename", "reorder", "move ", "delete ", "remove ", "capitalize", "format", "edit ", "add a ", "add an ", "add some", "rewrite"]
-  if (editKeywords.some(k => trimmed.includes(k))) return "simple"
-
-  if (trimmed.length < 100) return "simple"
-  return "complex"
+  return "simple"
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
@@ -1881,6 +1890,8 @@ function summarizeBlocks(blocks: any[]): string {
 const safe = (v: any, max = 500) => { const s = JSON.stringify(v); return s ? s.slice(0, max) : String(s) }
 
 function createTools(
+  env: Env,
+  userKeys: UserKeys,
   session: Session,
   send: (data: unknown) => Promise<void>,
   writer: WritableStreamDefaultWriter,
@@ -2323,7 +2334,7 @@ async function runAgentLoop(
       const model = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel, useOpenAI, useCheapModel, explicitModelName)
 
       const initialBlocksSnapshot = JSON.stringify(session.blocks)
-      const tools = createTools(session, send, writer, logger, initialBlocksSnapshot)
+      const tools = createTools(env, userKeys, session, send, writer, logger, initialBlocksSnapshot)
 
       const timeoutController = new AbortController()
       const timeoutId = setTimeout(() => timeoutController.abort(), 120000)
