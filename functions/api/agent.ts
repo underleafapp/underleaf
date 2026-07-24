@@ -2029,8 +2029,13 @@ function createTools(
   writer: WritableStreamDefaultWriter,
   logger: Logger,
   initialBlocks: string,
+  onDocEdited?: () => void,
 ) {
   let docEditedInTurn = false
+  const markDocEdited = () => {
+    docEditedInTurn = true
+    onDocEdited?.()
+  }
 
   const logTool = (name: string, args: any, result?: any) => {
     logger.info(`[TOOL] ${name}`, {
@@ -2046,7 +2051,7 @@ function createTools(
       inputSchema: jsonSchema(setBlocksJsonSchema),
       execute: async (rawArgs) => {
         try {
-          docEditedInTurn = true
+          markDocEdited()
           const parsed = setBlocksSchema.parse(rawArgs)
           // Use raw (un-Zod-defaulted) blocks for field validation
           const result = executeTool("setBlocks", { blocks: rawArgs.blocks ?? [] }, session)
@@ -2065,7 +2070,7 @@ function createTools(
       inputSchema: jsonSchema(addBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
-          docEditedInTurn = true
+          markDocEdited()
           const parsed = addBlockSchema.parse(rawArgs)
           // Use raw (un-Zod-defaulted) data for field validation,
           // otherwise BlockDataSchema fills defaults for ALL block types
@@ -2089,7 +2094,7 @@ function createTools(
       inputSchema: jsonSchema(insertBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
-          docEditedInTurn = true
+          markDocEdited()
           const result = executeTool("insertBlock", rawArgs, session)
           await send({ type: "tool_call", name: "insertBlock", args: rawArgs })
           await send({ type: "state_update", ...result })
@@ -2106,7 +2111,7 @@ function createTools(
       inputSchema: jsonSchema(updateBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
-          docEditedInTurn = true
+          markDocEdited()
           const parsed = updateBlockSchema.parse(rawArgs)
           // Use raw (un-Zod-defaulted) data for field validation
           const result = executeTool("updateBlock", { blockId: parsed.blockId, data: rawArgs.data ?? {}, disabled: rawArgs.disabled }, session)
@@ -2129,7 +2134,7 @@ function createTools(
       inputSchema: jsonSchema(patchBlockContentJsonSchema),
       execute: async (rawArgs) => {
         try {
-          docEditedInTurn = true
+          markDocEdited()
           const result = executeTool("patchBlockContent", rawArgs, session)
           await send({ type: "tool_call", name: "patchBlockContent", args: rawArgs })
           await send({ type: "state_update", ...result })
@@ -2145,7 +2150,7 @@ function createTools(
       inputSchema: jsonSchema(removeBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
-          docEditedInTurn = true
+          markDocEdited()
           const parsed = removeBlockSchema.parse(rawArgs)
           const blockId = parsed.blockId || parsed.id || ""
           const result = executeTool("removeBlock", { blockId }, session)
@@ -2167,7 +2172,7 @@ function createTools(
       description: "Reorder blocks by providing the full ordered list of block IDs.",
       inputSchema: jsonSchema(reorderBlocksJsonSchema),
       execute: async (rawArgs) => {
-        docEditedInTurn = true
+        markDocEdited()
         const { blockIds } = reorderBlocksSchema.parse(rawArgs)
         const result = executeTool("reorderBlocks", { blockIds }, session)
         await send({
@@ -2411,6 +2416,7 @@ async function runAgentLoop(
   let modelRateLimited = false
   let keyIndex = 0
   let geminiModelIndex = 0  // index into FREE_GEMINI_MODELS for 503 fallback
+  let docEditedInTurn = false
 
   while (!success) {
     try {
@@ -2480,7 +2486,16 @@ async function runAgentLoop(
       const model = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel, useOpenAI, useCheapModel, explicitModelName)
 
       const initialBlocksSnapshot = JSON.stringify(session.blocks)
-      const tools = createTools(env, userKeys, session, send, writer, logger, initialBlocksSnapshot)
+        const tools = createTools(
+          env,
+          userKeys,
+          session,
+          send,
+          writer,
+          logger,
+          initialBlocks,
+          () => { docEditedInTurn = true },
+        )
 
       const timeoutController = new AbortController()
       const timeoutId = setTimeout(() => timeoutController.abort(), 120000)
