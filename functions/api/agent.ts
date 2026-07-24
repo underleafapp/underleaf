@@ -167,7 +167,7 @@ const SYSTEM_PROMPT = `You fill document PDFs via tools. Use actual newlines (mu
 - cover: {title,author,registrationNumber,subject,college,date,lines[{label,value}],variant?(centered|minimal|academic)}
 - section: {heading,content(markdown — supports bold, italic, inline code, fenced code blocks, ordered/unordered lists, links, blockquotes, inline $...$ and $$...$$ math, headings),variant?(plain|decorative),alignment?(left|center|right),level?(1-6)}
 - code: {language(python|js|ts|java|cpp|c|go|rust|bash|sql|html|css),code,variant?(default|minimal|bordered|terminal)}
-- image: {caption?,width?,alignment?(left|center|right),borderRadius?(0-50)}
+- image: {caption?,description?,ocrText?,width?,alignment?(left|center|right),borderRadius?(0-50)} - image with visual AI description and extracted OCR text
 - problem: {number,question,solution,variant?(standard|compact|boxed)}
 - table: {caption?,headers[],rows[][],showHeader?,variant?(default|minimal)}
 - toc: {title} - auto-generated table of contents
@@ -213,7 +213,7 @@ Rules:
 19. NEVER number headings manually. Typst handles numbering. Write bare heading text (e.g. 'Introduction', not '1. Introduction').
 20. Use level:1 (h1) for top-level section headings. Use deeper levels (2-6) only when a section is nested inside another section (e.g. a subsection within a chapter).
 21. setTitle: Only call AFTER building blocks. Use a crisp 2-5 word professional title. Avoid generic placeholders, raw prompt text, or attachment headers. Leave it if unsure.
-22. PRESERVE IMAGE BLOCKS: NEVER silently remove image blocks. Include them as-is, or use askUser to confirm removal. Only drop if user explicitly says "remove image".
+22. PRESERVE & DESCRIBE IMAGES: NEVER silently remove image blocks. Use readBlocks() to access data.description and data.ocrText which contain visual AI summaries and extracted text from the image. You can write relevant section text, explanations, or headings introducing or analyzing these images directly based on data.description and data.ocrText.
 23. SYSTEM ERROR HANDLING:
     A. Image omission error: Call setBlocks again INCLUDING all missing images. Enumerate every block before calling.
     B. Compilation error: The error message identifies the culprit block. Fix the specific issue: check Typst math syntax (frac/sum/alpha not LaTeX), unescaped special chars (#$%&), empty math blocks, text in math blocks, or bar chart/table data issues.
@@ -907,6 +907,107 @@ function ensureGeminiThoughtSignatures(messages: any[]): any[] {
   })
 }
 
+/**
+ * AI SDK v7 response.messages may include internal fields (id, providerMetadata, etc.)
+ * that the SDK rejects on re-input. Strip everything except standard CoreMessage fields.
+ */
+/**
+ * AI SDK v7 response.messages returns messages in the standardized ModelMessage format.
+ * The schema uses `input` (not `args`) for tool-call parts and `output` (not `result`)
+ * for tool-result parts. `output` must follow the outputSchema discriminated union:
+ *   { type: "text", value: string } | { type: "json", value: unknown } | ...
+ *
+ * This function cleans up any SDK-internal fields while preserving the correct schema.
+ */
+function cleanResponseMessages(messages: any[]): any[] {
+  return messages.map((msg) => {
+    if (!msg || typeof msg !== "object") return msg
+    const clean: Record<string, unknown> = { role: msg.role }
+
+    if (msg.role === "tool") {
+      if (Array.isArray(msg.content)) {
+        clean.content = msg.content.map((part: any) => {
+          if (!part || typeof part !== "object") return part
+          const cleanPart: Record<string, unknown> = {
+            type: "tool-result",
+            toolCallId: part.toolCallId || part.id || "",
+            toolName: part.toolName || part.name || "unknown",
+          }
+          if (part.output) {
+            cleanPart.output = part.output
+          } else {
+            cleanPart.output = {
+              type: "json",
+              value: part.result ?? part.response ?? null,
+            }
+          }
+          return cleanPart
+        })
+      } else if (typeof msg.content === "string") {
+        clean.content = msg.content
+      }
+    } else if (msg.role === "assistant") {
+      if (Array.isArray(msg.content)) {
+        clean.content = msg.content.map((part: any) => {
+          if (!part || typeof part !== "object") return part
+          if (part.type === "tool-call" || part.type === "functionCall") {
+            const cleanPart: Record<string, unknown> = {
+              type: "tool-call",
+              toolCallId: part.toolCallId || part.id || "",
+              toolName: part.toolName || part.name || "",
+            }
+            if (part.input !== undefined) {
+              cleanPart.input = part.input
+            } else {
+              cleanPart.input = part.args ?? {}
+            }
+            return cleanPart
+          }
+          if (part.type === "text") {
+            return {
+              type: "text",
+              text: part.text || "",
+            }
+          }
+          if (part.type === "reasoning") {
+            return {
+              type: "reasoning",
+              text: part.text || "",
+            }
+          }
+          if (part.type === "file") {
+            return {
+              type: "file",
+              data: part.data ?? "",
+              mediaType: part.mediaType ?? "application/octet-stream",
+              ...(part.filename ? { filename: part.filename } : {}),
+            }
+          }
+          return { type: part.type, text: part.text ?? "" }
+        })
+      } else if (typeof msg.content === "string") {
+        clean.content = msg.content
+      }
+    } else if (msg.role === "user") {
+      if (Array.isArray(msg.content)) {
+        const textParts: string[] = []
+        for (const part of msg.content) {
+          if (!part || typeof part !== "object") continue
+          if (part.type === "text" && typeof part.text === "string") {
+            textParts.push(part.text)
+          } else {
+            textParts.push("[attachment]")
+          }
+        }
+        clean.content = textParts.join("\n") || "[empty message]"
+      } else {
+        clean.content = typeof msg.content === "string" ? msg.content : String(msg.content ?? "")
+      }
+    }
+    return clean
+  })
+}
+
 function sanitizeMessagesForLLM(messages: any[]): any[] {
   const len = messages.length
   return messages.map((msg, idx) => {
@@ -922,27 +1023,45 @@ function sanitizeMessagesForLLM(messages: any[]): any[] {
       return { ...msg, content }
     }
 
-    // Sanitize array content (tool calls & results)
+    // Sanitize array content (tool calls, results, and user content with images/files)
     if (Array.isArray(msg.content)) {
+      // User messages with image/file content parts — flatten to text-only to
+      // avoid SDK schema validation errors (binary data becomes undefined after JSON roundtrip)
+      if (msg.role === "user") {
+        const textParts: string[] = []
+        for (const part of msg.content) {
+          if (!part || typeof part !== "object") continue
+          if (part.type === "text" && typeof part.text === "string") {
+            textParts.push(part.text)
+          } else if (part.type === "image" || part.type === "file") {
+            textParts.push("[attachment]")
+          }
+        }
+        const combined = textParts.join("\n") || "[empty message]"
+        return { ...msg, content: combined }
+      }
+
       const sanitizedParts = msg.content.map((part: any) => {
         if (!part || typeof part !== "object") return part
 
         if ((part.type === "tool-call" || part.type === "functionCall") && isPastTurn) {
           const toolName = part.toolName || part.name
-          if (toolName === "setBlocks" && part.args?.blocks) {
+          const blocks = part.input?.blocks || part.args?.blocks
+          if (toolName === "setBlocks" && blocks) {
             return {
               ...part,
-              args: { reasoning: part.args.reasoning, blocksCount: part.args.blocks.length, note: "blocks array omitted in past history to conserve tokens" },
+              input: { blocksCount: blocks.length, note: "blocks array omitted in past history to conserve tokens" },
             }
           }
         }
 
         if ((part.type === "tool-result" || part.type === "functionResponse") && isPastTurn) {
           const toolName = part.toolName || part.name
-          if (part.result?.blocks && Array.isArray(part.result.blocks)) {
+          const blocks = part.output?.value?.blocks || part.result?.blocks
+          if (blocks && Array.isArray(blocks)) {
             return {
               ...part,
-              result: { blocksCount: part.result.blocks.length, status: "updated" },
+              output: { type: "json", value: { blocksCount: blocks.length, status: "updated" } },
             }
           }
         }
@@ -1121,8 +1240,12 @@ function repairToolCallPairing(messages: any[]): any[] {
         if (!knownResultCallIds.has(tcId)) {
           repaired.push({
             role: "tool",
-            tool_call_id: tcId,
-            content: "[Tool execution completed or trimmed from context]",
+            content: [{
+              type: "tool-result",
+              toolCallId: tcId,
+              toolName: "unknown",
+              output: { type: "text", value: "[Tool execution completed or trimmed from context]" },
+            }],
           })
           knownResultCallIds.add(tcId)
         }
@@ -2029,8 +2152,13 @@ function createTools(
   writer: WritableStreamDefaultWriter,
   logger: Logger,
   initialBlocks: string,
+  onDocEdited?: () => void,
 ) {
   let docEditedInTurn = false
+  const markDocEdited = () => {
+    docEditedInTurn = true
+    onDocEdited?.()
+  }
 
   const logTool = (name: string, args: any, result?: any) => {
     logger.info(`[TOOL] ${name}`, {
@@ -2046,7 +2174,7 @@ function createTools(
       inputSchema: jsonSchema(setBlocksJsonSchema),
       execute: async (rawArgs) => {
         try {
-          docEditedInTurn = true
+          markDocEdited()
           const parsed = setBlocksSchema.parse(rawArgs)
           // Use raw (un-Zod-defaulted) blocks for field validation
           const result = executeTool("setBlocks", { blocks: rawArgs.blocks ?? [] }, session)
@@ -2065,7 +2193,7 @@ function createTools(
       inputSchema: jsonSchema(addBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
-          docEditedInTurn = true
+          markDocEdited()
           const parsed = addBlockSchema.parse(rawArgs)
           // Use raw (un-Zod-defaulted) data for field validation,
           // otherwise BlockDataSchema fills defaults for ALL block types
@@ -2089,7 +2217,7 @@ function createTools(
       inputSchema: jsonSchema(insertBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
-          docEditedInTurn = true
+          markDocEdited()
           const result = executeTool("insertBlock", rawArgs, session)
           await send({ type: "tool_call", name: "insertBlock", args: rawArgs })
           await send({ type: "state_update", ...result })
@@ -2106,7 +2234,7 @@ function createTools(
       inputSchema: jsonSchema(updateBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
-          docEditedInTurn = true
+          markDocEdited()
           const parsed = updateBlockSchema.parse(rawArgs)
           // Use raw (un-Zod-defaulted) data for field validation
           const result = executeTool("updateBlock", { blockId: parsed.blockId, data: rawArgs.data ?? {}, disabled: rawArgs.disabled }, session)
@@ -2129,7 +2257,7 @@ function createTools(
       inputSchema: jsonSchema(patchBlockContentJsonSchema),
       execute: async (rawArgs) => {
         try {
-          docEditedInTurn = true
+          markDocEdited()
           const result = executeTool("patchBlockContent", rawArgs, session)
           await send({ type: "tool_call", name: "patchBlockContent", args: rawArgs })
           await send({ type: "state_update", ...result })
@@ -2145,7 +2273,7 @@ function createTools(
       inputSchema: jsonSchema(removeBlockJsonSchema),
       execute: async (rawArgs) => {
         try {
-          docEditedInTurn = true
+          markDocEdited()
           const parsed = removeBlockSchema.parse(rawArgs)
           const blockId = parsed.blockId || parsed.id || ""
           const result = executeTool("removeBlock", { blockId }, session)
@@ -2167,7 +2295,7 @@ function createTools(
       description: "Reorder blocks by providing the full ordered list of block IDs.",
       inputSchema: jsonSchema(reorderBlocksJsonSchema),
       execute: async (rawArgs) => {
-        docEditedInTurn = true
+        markDocEdited()
         const { blockIds } = reorderBlocksSchema.parse(rawArgs)
         const result = executeTool("reorderBlocks", { blockIds }, session)
         await send({
@@ -2411,6 +2539,7 @@ async function runAgentLoop(
   let modelRateLimited = false
   let keyIndex = 0
   let geminiModelIndex = 0  // index into FREE_GEMINI_MODELS for 503 fallback
+  let docEditedInTurn = false
 
   while (!success) {
     try {
@@ -2480,7 +2609,16 @@ async function runAgentLoop(
       const model = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel, useOpenAI, useCheapModel, explicitModelName)
 
       const initialBlocksSnapshot = JSON.stringify(session.blocks)
-      const tools = createTools(env, userKeys, session, send, writer, logger, initialBlocksSnapshot)
+        const tools = createTools(
+          env,
+          userKeys,
+          session,
+          send,
+          writer,
+          logger,
+          initialBlocks,
+          () => { docEditedInTurn = true },
+        )
 
       const timeoutController = new AbortController()
       const timeoutId = setTimeout(() => timeoutController.abort(), 120000)
@@ -2666,7 +2804,7 @@ async function runAgentLoop(
             model: modelName,
             complexity: taskComplexity,
           })
-          const newMessages = response.messages
+          const newMessages = cleanResponseMessages(response.messages)
           for (const msg of newMessages) {
             session.messages.push(msg)
             currentMessages.push(msg)
