@@ -520,7 +520,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       ? [env.OPENAI_API_KEY]
       : []
 
-  const hasServerOpenAIKey = openAiApiKeys.length > 0 || hasUserOpenAIKey
+  const modelPreference = body.modelPreference ?? "auto"
+  const reasoningEffort = body.reasoningEffort
+  let forceCheapModel = false
+  let explicitModelName: string | undefined
+
+  const OPENAI_MODELS = ["gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.4", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "o3", "o3-mini", "o4-mini"]
+  const GOOGLE_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash-lite"]
 
   if (modelPreference === "auto") {
     // Default routing: use OpenAI if key is available and budget allows
