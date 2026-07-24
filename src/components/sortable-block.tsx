@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, ImageIcon, FileTextIcon, QuestionIcon, TableIcon, BookIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, SquareIcon, CheckSquareIcon, EyeSlashIcon, EyeIcon, TerminalIcon, WarningIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitForkIcon } from "@phosphor-icons/react"
+import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, ImageIcon, FileTextIcon, QuestionIcon, TableIcon, BookIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, SquareIcon, CheckSquareIcon, EyeSlashIcon, EyeIcon, TerminalIcon, InfoIcon, WarningIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitForkIcon } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
@@ -72,14 +72,14 @@ function renderRichPreview(block: Block): ReactNode {
     case "code":
       return null
     case "callout": {
-      const variantColor: Record<string, string> = {
-        info: "bg-blue-400",
-        warning: "bg-amber-400",
-        danger: "bg-red-400",
-        tip: "bg-emerald-400",
-        note: "bg-muted-foreground",
+      const variantIcon: Record<string, ReactNode> = {
+        info: <InfoIcon className="size-3.5 text-blue-500" />,
+        warning: <WarningIcon className="size-3.5 text-amber-500" />,
+        danger: <XCircleIcon className="size-3.5 text-red-500" />,
+        tip: <LightbulbIcon className="size-3.5 text-emerald-500" />,
+        note: <NotePencilIcon className="size-3.5 text-muted-foreground" />,
       }
-      return <span className={cn("size-2 rounded-full shrink-0", variantColor[d.variant] || "bg-muted-foreground")} />
+      return <span className="shrink-0 flex">{variantIcon[d.variant] || <InfoIcon className="size-3.5 text-muted-foreground" />}</span>
     }
     case "barchart": {
       const c = block.data as any
@@ -116,7 +116,7 @@ export function BlockCardContent({ block, nameSlot, showRichPreview }: { block: 
       <div className="flex-1 min-w-0">
         {nameSlot ?? <span className="text-sm font-medium truncate block">{displayName}</span>}
         <p className="text-xs text-muted-foreground truncate">
-          {blockLabel}{preview ? ` — ${preview}` : ""}
+          {blockLabel}{preview ? ` · ${preview}` : ""}
         </p>
       </div>
     </>
@@ -185,14 +185,14 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
             size="sm"
             data-dragging={isDragging || undefined}
             className={cn(
-              "cursor-pointer transition-all duration-200 group/card bg-card dark:bg-neutral-800/90 dark:hover:bg-neutral-800 dark:border-neutral-700/80",
+              "cursor-pointer transition-all duration-200 group/card bg-card dark:bg-neutral-800/90 dark:hover:bg-neutral-800 dark:border-neutral-700/80 py-1.5",
               isSelected && "ring-2 ring-primary bg-card dark:bg-neutral-800 opacity-100",
               isDragging && "invisible",
               block.disabled && "opacity-50"
             )}
             onClick={onSelect}
           >
-            <CardContent className="flex items-center gap-2">
+            <CardContent className="flex items-center gap-1.5 px-2 min-h-[38px]">
               {showCheckbox && (
                 <button
                   onClick={(e) => { e.stopPropagation(); onToggleCheck?.() }}
@@ -205,7 +205,8 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
               <button
                 {...attributes}
                 {...listeners}
-                className="cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground transition-colors shrink-0"
+                onTouchStart={() => { try { navigator.vibrate?.(10) } catch {} }}
+                className="cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground transition-colors shrink-0 flex items-center justify-center min-h-[40px] min-w-[32px] touch-manipulation"
               >
                 <DotsSixVerticalIcon weight="regular" className="size-4" />
               </button>
@@ -315,15 +316,15 @@ export function getPreview(block: Block): string {
     }
     case "callout": {
       const c = block.data as any
-      return c.variant ? `${c.variant} — ${c.content?.slice(0, 40) || ""}` : c.content?.slice(0, 40) || "Empty callout"
+      return c.variant ? `${c.variant.charAt(0).toUpperCase() + c.variant.slice(1)} · ${c.content?.slice(0, 40) || ""}` : c.content?.slice(0, 40) || "Empty callout"
     }
     case "blockquote": {
       const d = block.data as any
-      return (d.quote?.slice(0, 50) || "Empty quote") + (d.citation ? ` — ${d.citation}` : "")
+      return (d.quote?.slice(0, 50) || "Empty quote") + (d.citation ? ` · ${d.citation}` : "")
     }
     case "definition": {
       const d = block.data as any
-      return d.term ? `${d.term} — ${d.definition?.slice(0, 40) || ""}` : "New definition"
+      return d.term ? `${d.term} · ${d.definition?.slice(0, 40) || ""}` : "New definition"
     }
     case "contact": {
       const d = block.data as any

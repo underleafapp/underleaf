@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react"
-import { WarningIcon, ArrowsClockwiseIcon } from "@phosphor-icons/react"
+import { ArrowsClockwiseIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { reportError } from "@/lib/report-error"
 
@@ -29,15 +29,21 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex flex-col items-center justify-center min-h-screen bg-background p-6">
-          <div className="flex flex-col items-center gap-4 max-w-md text-center">
-            <div className="size-12 rounded-full bg-destructive/10 flex items-center justify-center">
-              <WarningIcon className="size-6 text-destructive" />
+        <div className="flex flex-col items-center justify-center min-h-[70vh] p-6">
+          <div className="flex flex-col items-center gap-6 max-w-md text-center">
+            <div className="flex flex-col items-center gap-1">
+              <span className="font-pixel text-[8rem] leading-none tracking-tighter text-foreground/10 select-none">
+                500
+              </span>
+              <span className="text-xs font-pixel uppercase tracking-widest text-muted-foreground">
+                Something went wrong
+              </span>
             </div>
-            <h2 className="text-lg font-semibold">Something went wrong</h2>
-            <p className="text-sm text-muted-foreground">
+
+            <p className="text-sm text-muted-foreground leading-relaxed whitespace-nowrap">
               An unexpected error occurred. Please try reloading the page.
             </p>
+
             {this.state.error && (
               <details className="w-full text-left">
                 <summary className="text-xs text-muted-foreground cursor-pointer hover:text-foreground">
@@ -48,14 +54,16 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                 </pre>
               </details>
             )}
+
             <Button
-              variant="default"
+              variant="outline"
+              size="sm"
               onClick={() => {
                 this.setState({ hasError: false, error: null })
                 window.location.reload()
               }}
             >
-              <ArrowsClockwiseIcon className="size-4" />
+              <ArrowsClockwiseIcon data-icon="inline-start" />
               Reload page
             </Button>
           </div>
