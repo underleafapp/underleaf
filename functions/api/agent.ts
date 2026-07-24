@@ -2533,7 +2533,8 @@ async function runAgentLoop(
       // Once done (or aborted), update session messages
       if (session.status !== "waiting" && session.status !== "complete") {
         if (!hasChanges) {
-          throw new Error("NO_CHANGES_MADE")
+          logger.info("Agent turn completed with no document changes. Setting session status to waiting.")
+          session.status = "waiting"
         } else {
           logger.info("Agent made changes but did not call complete(). Auto-completing turn.")
           session.status = "complete"
