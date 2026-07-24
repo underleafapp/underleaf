@@ -26,7 +26,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
 
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
@@ -206,16 +206,16 @@ function CoverEditor({ block, onUpdate, enforceMandatory, onSaveBlockDefaults, o
         </FieldContent>
       </Field>
       <Field>
-        <FieldLabel>{enforceMandatory ? <span className="text-destructive">Title *</span> : "Title"}</FieldLabel>
-        <FieldContent><Input value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Document Title" /></FieldContent>
+        <FieldLabel htmlFor={`cover-title-${block.id}`}>{enforceMandatory ? <span className="text-destructive">Title *</span> : "Title"}</FieldLabel>
+        <FieldContent><Input id={`cover-title-${block.id}`} value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Document Title" /></FieldContent>
       </Field>
       <Field>
-        <FieldLabel>{enforceMandatory ? <span className="text-destructive">Author *</span> : "Author"}</FieldLabel>
-        <FieldContent><Input value={d.author} onChange={(e) => onUpdate(block.id, { author: e.target.value })} placeholder="Author Name" /></FieldContent>
+        <FieldLabel htmlFor={`cover-author-${block.id}`}>{enforceMandatory ? <span className="text-destructive">Author *</span> : "Author"}</FieldLabel>
+        <FieldContent><Input id={`cover-author-${block.id}`} value={d.author} onChange={(e) => onUpdate(block.id, { author: e.target.value })} placeholder="Author Name" /></FieldContent>
       </Field>
       <Field>
-        <FieldLabel>Subject</FieldLabel>
-        <FieldContent><Input value={d.subject} onChange={(e) => onUpdate(block.id, { subject: e.target.value })} placeholder="Subject" /></FieldContent>
+        <FieldLabel htmlFor={`cover-subject-${block.id}`}>Subject</FieldLabel>
+        <FieldContent><Input id={`cover-subject-${block.id}`} value={d.subject} onChange={(e) => onUpdate(block.id, { subject: e.target.value })} placeholder="Subject" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Date</FieldLabel>
@@ -236,7 +236,7 @@ function CoverEditor({ block, onUpdate, enforceMandatory, onSaveBlockDefaults, o
             <div key={i} className="flex gap-2 items-center mb-1">
               <Input className="flex-[2]" value={l.label} onChange={(e) => updateLine(i, "label", e.target.value)} placeholder="Label" />
               <Input className="flex-[3]" value={l.value} onChange={(e) => updateLine(i, "value", e.target.value)} placeholder="Value" />
-              <Button variant="ghost" size="icon-xs" onClick={() => removeLine(i)}><XIcon /></Button>
+              <Button variant="ghost" size="icon-xs" onClick={() => removeLine(i)} aria-label="Remove line"><XIcon /></Button>
             </div>
           ))}
           <Button variant="outline" size="xs" onClick={addLine} className="mt-1"><PlusIcon weight="regular" /> Add line</Button>
@@ -358,11 +358,12 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
         <FieldContent>
           <div className="flex items-center gap-2 flex-wrap">
             <Select value={d.language || "python"} onValueChange={(value) => onUpdate(block.id, { language: value ?? "python" })}>
-              <SelectTrigger className="w-36 h-8">
+              <SelectTrigger className="w-36 h-8" aria-label="Select language">
                 <SelectValue placeholder="Select language" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="python">Python</SelectItem>
+                <SelectGroup>
+                  <SelectItem value="python">Python</SelectItem>
                 <SelectItem value="javascript">JavaScript</SelectItem>
                 <SelectItem value="typescript">TypeScript</SelectItem>
                 <SelectItem value="java">Java</SelectItem>
@@ -378,6 +379,7 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
                 <SelectItem value="json">JSON</SelectItem>
                 <SelectItem value="yaml">YAML</SelectItem>
                 <SelectItem value="markdown">Markdown</SelectItem>
+                </SelectGroup>
               </SelectContent>
             </Select>
             {canRun && (
@@ -966,7 +968,14 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
                     </thead>
                   )}
                   <tbody>
-                    {rows.map((row, ri) => (
+                    {rows.length === 0 ? (
+                      <tr>
+                        <td colSpan={numCols + 1} className="p-4 text-center text-xs text-muted-foreground">
+                          No rows yet. Click + to add a row.
+                        </td>
+                      </tr>
+                    ) : (
+                      rows.map((row, ri) => (
                       <tr key={ri} className="border-b last:border-b-0">
                         <td className="w-6 p-0 border-r relative">
                           <button
@@ -988,7 +997,8 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
                           </td>
                         ))}
                       </tr>
-                    ))}
+                    ))
+                    }
                   </tbody>
                 </table>
               </div>
