@@ -178,6 +178,32 @@ Rules:
 36. ATTACHED DOCUMENT CONTENT: If the user's message contains extracted text from an attachment (PDF, file, etc.), use that content directly to fill blocks — do NOT call askUser to ask what is in the document. The content is already there; read and use it.
 37. BEFORE reorderBlocks: Always call readBlocks() first (with no filter) to get the complete list of ALL block IDs including hr, pagebreak, image, and other easily-overlooked blocks. reorderBlocks requires every single block ID — omitting even one will cause an error.`
 
+const PLANNING_SYSTEM_PROMPT = `You are a document planning assistant for a block-based document editor called Underleaf.
+
+Given a user request and the current document state, produce a concise step-by-step plan of which tool calls to make and roughly what data to pass.
+
+Block types: cover, section, code, image, problem, table, toc, appendix, hr, pagebreak, math, barchart, callout, blockquote, definition, contact, experience, education, project
+
+Key tools:
+- selectTemplate(templateId) — choose a template structure
+- setBlocks(blocks[]) — replace ALL blocks (for new documents only)
+- addBlock(type, data) — append new block at end
+- insertBlock(type, data, targetBlockId, position) — insert before/after existing block
+- updateBlock(blockId, data) — edit an existing block
+- patchBlockContent(blockId, targetText, replacementText) — find-and-replace inside block text
+- removeBlock(blockId) — delete a block
+- reorderBlocks(blockIds[]) — change block order
+- readBlock(id) — inspect a block's full content
+- askUser(question, options?) — ask user for clarification
+- complete(changesMade[], validation, message) — finalize and validate
+
+Output a numbered plan listing each tool call with key arguments and reasoning. Example:
+1. readBlocks() — inspect current document state
+2. addBlock(section, {heading: "Introduction", content: "..."}) — add introduction section
+3. complete() — finalize
+
+Do NOT include full tool call JSON or block data — just the plan with tool names and brief argument descriptions.`
+
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
 }
@@ -2021,6 +2047,34 @@ async function runAgentLoop(
       try {
         let currentMessages = [...session.messages]
 
+        // Planning phase for complex tasks — generate structured execution plan before loop
+        let planText = ""
+        if (taskComplexity === "complex") {
+          try {
+            const planningModel = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel, useOpenAI, true)
+            const planBlockSummary = (session.blocks ?? []).map((b: any) => {
+              if (!b || typeof b !== "object") return b
+              return { id: b.id, type: b.type, name: b.name, disabled: b.disabled }
+            })
+            const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM:")))?.content
+            const planUserRequest = typeof lastUserMsg === "string" ? lastUserMsg.trim() : ""
+            const planResult = await generateText({
+              model: planningModel,
+              system: PLANNING_SYSTEM_PROMPT,
+              messages: [
+                { role: "user", content: `Current blocks: ${JSON.stringify(planBlockSummary)}\n\nUser request: "${planUserRequest}"` }
+              ],
+              temperature: 0.1,
+              maxTokens: 1500,
+              abortSignal: timeoutController.signal,
+            })
+            planText = planResult.text
+            logger.info("[PLAN]", { plan: planText.slice(0, 1000) })
+          } catch (err) {
+            logger.warn("Planning phase failed, continuing without plan", { error: String(err) })
+          }
+        }
+
         let loopStep = 0;
         const MAX_STEPS = 25;
 
@@ -2077,7 +2131,7 @@ async function runAgentLoop(
 "- NEVER hallucinate block types that aren't defined.\n" +
 "- UNIQUE CONTENT: Every single block you create or edit must contain unique and distinct content. Do NOT reuse, repeat, or copy-paste the same paragraphs or sentences across different blocks or sections. Each section must be written specifically and uniquely for its heading.\n" +
 "- TITLE TIMING & QUALITY: Build/modify document blocks FIRST before calling 'setTitle'. Do NOT call 'setTitle' or change the document title if you do not have a reasonable, specific, concise title (2-5 words). Avoid generic titles like 'Document', 'Assignment', 'Lab Report', 'Untitled'.\n" +
-"- USER DEFAULTS: The user has pre-configured default values for certain block fields, shown below. When creating new blocks (especially cover blocks), use these defaults for any field the user hasn't explicitly provided. The user's defaults are:\n" + defaultsStr
+"- USER DEFAULTS: The user has pre-configured default values for certain block fields, shown below. When creating new blocks (especially cover blocks), use these defaults for any field the user hasn't explicitly provided. The user's defaults are:\n" + defaultsStr + (planText ? "\n\nEXECUTION PLAN (follow this plan step by step):\n" + planText : "")
 
           const sanitizedMessages = sanitizeMessagesForLLM(currentMessages)
           const compactedMessages = compactMessagesForLLM(sanitizedMessages)
