@@ -19,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { MagnifyingGlassIcon, SlidersIcon, SunIcon, MoonIcon, MonitorIcon, CaretDownIcon, ListIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, SignInIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, SlidersIcon, SunIcon, MoonIcon, MonitorIcon, CaretDownIcon, ListIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, SignInIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, CheckSquareIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -124,14 +124,15 @@ function MobileAuthButton({ showUpgrade }: { showUpgrade?: boolean }) {
   if (loading) return null
   if (!user) {
     return (
-      <Button variant="outline" size="icon-sm" onClick={() => { Analytics.signInClicked("mobile"); window.location.href = "/api/auth/google" }}>
-        <SignInIcon className="size-4" />
+      <Button variant="secondary" size="sm" className="rounded-full gap-1.5" onClick={() => { Analytics.signInClicked("mobile"); window.location.href = "/api/auth/google" }}>
+        <SignInIcon className="size-3.5" />
+        <span>Sign In</span>
       </Button>
     )
   }
   return (
     <AccountSettings defaultOpen={showUpgrade}>
-      <Button variant="outline" size="icon-sm" className="rounded-full">
+      <Button variant="secondary" size="icon-sm" className="rounded-full">
         <Avatar className="size-4">
           {user.avatar_url ? (
             <AvatarImage src={user.avatar_url} alt={user.name ?? user.email} />
@@ -1795,7 +1796,7 @@ function NewAssignment() {
           ]}
         />
       )}
-      <div className="flex flex-1 min-h-0 relative">
+      <div className="flex flex-1 min-h-0 relative pt-2">
         <div className="hidden md:flex flex-col shrink-0 w-80 mb-3">
           <div className={cn("flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden relative transition-opacity duration-200", isDraggingFile && "opacity-50")}>
             <AnimatePresence>
@@ -1878,7 +1879,7 @@ function NewAssignment() {
 
           {leftSidebarTab === "blocks" ? (
             <>
-              <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
+              <div className="flex-1 overflow-y-auto p-3 space-y-2 scroll-fade-b" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
                 {blocks.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
                     <BookIcon className="size-10 opacity-40" />
@@ -1970,13 +1971,13 @@ function NewAssignment() {
             </>
           )}
 
-          <div className="p-3 pb-4 border-t shrink-0">
+          <div className="px-3 pt-6 pb-5 shrink-0">
             {leftSidebarTab === "blocks" ? (
               <BlockPickerPopover onAddBlock={addBlock} />
             ) : (
               <Button
                 variant="default"
-                className="w-full rounded-full text-xs font-medium gap-1.5 shrink-0 active:scale-[0.98]"
+                className="w-full rounded-full text-xs font-medium gap-1.5 shrink-0 active:scale-[0.98] h-9"
                 onClick={() => {
                   skipAutoSelectRef.current = true
                   setAgentSessionId(null)
@@ -2043,16 +2044,16 @@ function NewAssignment() {
                     toast.success(`Restored version from ${new Date(v.timestamp).toLocaleString()}`)
                   }}
                   className={cn(
-                    "w-full text-left p-3 rounded-lg border hover:bg-muted/50 transition-colors",
+                    "w-full text-left p-3 rounded-xl border hover:bg-muted/50 transition-all active:scale-[0.98]",
                     restoredVersionId === v.id && "border-primary ring-1 ring-primary bg-primary/5"
                   )}
                 >
                   <p className="text-sm font-medium truncate">{v.title}</p>
-                  <div className="flex items-center gap-2 mt-1">
-                    <ClockIcon className="size-3 text-muted-foreground" />
+                  <div className="flex items-center gap-2 mt-1.5">
+                    <ClockIcon className="size-3.5 text-muted-foreground shrink-0" />
                     <span className="text-xs text-muted-foreground">{new Date(v.timestamp).toLocaleString()}</span>
                   </div>
-                  <p className="text-xs text-muted-foreground mt-0.5">{v.blockCount} block{v.blockCount !== 1 ? "s" : ""}</p>
+                  <p className="text-xs text-muted-foreground mt-1">{v.blockCount} block{v.blockCount !== 1 ? "s" : ""}</p>
                 </button>
               ))
             )}
@@ -2064,13 +2065,11 @@ function NewAssignment() {
         <SheetContent side="right" className="w-80">
           <SheetHeader>
             <SheetTitle>Settings</SheetTitle>
-            <SheetDescription>
-              <span className="md:hidden">Configure theme, page layout, and formatting options</span>
-              <span className="hidden md:inline">Configure labels, numbering, and colors</span>
-            </SheetDescription>
+            <SheetDescription>Configure theme, page layout, and formatting options</SheetDescription>
           </SheetHeader>
-          <div className="flex flex-col gap-4 p-4 pt-0">
-            <div className="md:hidden flex items-center justify-between">
+          <div className="flex flex-col gap-3 p-4 pt-0">
+            <p className="text-xs font-medium text-muted-foreground/70 uppercase tracking-wider pt-1">Theme &amp; Display</p>
+            <div className="flex items-center justify-between">
               <Label>Theme</Label>
               <div className="flex gap-1">
                 {([
@@ -2094,30 +2093,7 @@ function NewAssignment() {
                 ))}
               </div>
             </div>
-            <div className="md:hidden">
-              <Separator />
-            </div>
-            <div className="md:hidden flex items-center justify-between">
-              <Label htmlFor="enforce-mandatory">Enforce Mandatory Fields</Label>
-              <button
-                id="enforce-mandatory"
-                role="switch"
-                aria-checked={pdfOptions.enforceMandatory}
-                onClick={() => setPdfOptions((p) => ({ ...p, enforceMandatory: !p.enforceMandatory }))}
-                className={cn(
-                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
-                  pdfOptions.enforceMandatory ? "bg-primary" : "bg-input"
-                )}
-              >
-                <span
-                  className={cn(
-                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
-                  pdfOptions.enforceMandatory ? "translate-x-4" : "translate-x-0"
-                  )}
-                />
-              </button>
-            </div>
-            <div className="md:hidden flex items-center justify-between">
+            <div className="flex items-center justify-between">
               <Label htmlFor="show-source">Typst Source Tab</Label>
               <button
                 id="show-source"
@@ -2137,7 +2113,7 @@ function NewAssignment() {
                 />
               </button>
             </div>
-            <div className="md:hidden flex items-center justify-between">
+            <div className="flex items-center justify-between">
               <Label htmlFor="show-agent">AI Agent Tab</Label>
               <button
                 id="show-agent"
@@ -2157,70 +2133,7 @@ function NewAssignment() {
                 />
               </button>
             </div>
-            <div className="md:hidden">
-              <Separator />
-            </div>
-            <div className="md:hidden flex items-center justify-between">
-              <Label htmlFor="page-numbers">Page Numbers</Label>
-              <button
-                id="page-numbers"
-                role="switch"
-                aria-checked={pdfOptions.pageNumbers}
-                onClick={() => setPdfOptions((p) => ({ ...p, pageNumbers: !p.pageNumbers }))}
-                className={cn(
-                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
-                  pdfOptions.pageNumbers ? "bg-primary" : "bg-input"
-                )}
-              >
-                <span
-                  className={cn(
-                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
-                    pdfOptions.pageNumbers ? "translate-x-4" : "translate-x-0"
-                  )}
-                />
-              </button>
-            </div>
-            <div className="md:hidden flex items-center justify-between">
-              <Label htmlFor="pdf-header">Header</Label>
-              <button
-                id="pdf-header"
-                role="switch"
-                aria-checked={pdfOptions.header}
-                onClick={() => setPdfOptions((p) => ({ ...p, header: !p.header }))}
-                className={cn(
-                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
-                  pdfOptions.header ? "bg-primary" : "bg-input"
-                )}
-              >
-                <span
-                  className={cn(
-                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
-                    pdfOptions.header ? "translate-x-4" : "translate-x-0"
-                  )}
-                />
-              </button>
-            </div>
-            <div className="md:hidden flex items-center justify-between">
-              <Label htmlFor="pdf-footer">Footer</Label>
-              <button
-                id="pdf-footer"
-                role="switch"
-                aria-checked={pdfOptions.footer}
-                onClick={() => setPdfOptions((p) => ({ ...p, footer: !p.footer }))}
-                className={cn(
-                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
-                  pdfOptions.footer ? "bg-primary" : "bg-input"
-                )}
-              >
-                <span
-                  className={cn(
-                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
-                    pdfOptions.footer ? "translate-x-4" : "translate-x-0"
-                  )}
-                />
-              </button>
-            </div>
-            <div className="md:hidden flex items-center justify-between">
+            <div className="flex items-center justify-between">
               <Label htmlFor="syntax-hl">Syntax Highlighting</Label>
               <button
                 id="syntax-hl"
@@ -2240,8 +2153,139 @@ function NewAssignment() {
                 />
               </button>
             </div>
-            <div className="md:hidden">
-              <Separator />
+            <Separator />
+            <p className="text-xs font-medium text-muted-foreground/70 uppercase tracking-wider">Page Layout</p>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="page-numbers">Page Numbers</Label>
+              <button
+                id="page-numbers"
+                role="switch"
+                aria-checked={pdfOptions.pageNumbers}
+                onClick={() => setPdfOptions((p) => ({ ...p, pageNumbers: !p.pageNumbers }))}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  pdfOptions.pageNumbers ? "bg-primary" : "bg-input"
+                )}
+              >
+                <span
+                  className={cn(
+                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                    pdfOptions.pageNumbers ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </button>
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="pdf-header">Header</Label>
+              <button
+                id="pdf-header"
+                role="switch"
+                aria-checked={pdfOptions.header}
+                onClick={() => setPdfOptions((p) => ({ ...p, header: !p.header }))}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  pdfOptions.header ? "bg-primary" : "bg-input"
+                )}
+              >
+                <span
+                  className={cn(
+                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                    pdfOptions.header ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </button>
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="pdf-footer">Footer</Label>
+              <button
+                id="pdf-footer"
+                role="switch"
+                aria-checked={pdfOptions.footer}
+                onClick={() => setPdfOptions((p) => ({ ...p, footer: !p.footer }))}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  pdfOptions.footer ? "bg-primary" : "bg-input"
+                )}
+              >
+                <span
+                  className={cn(
+                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                    pdfOptions.footer ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </button>
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="page-margin">Page Margins</Label>
+              <Select
+                value={pdfOptions.margin || "normal"}
+                onValueChange={(v) => setPdfOptions((p) => ({ ...p, margin: v as any }))}
+              >
+                <SelectTrigger className="w-32 h-8 text-xs">
+                  <SelectValue placeholder="Normal" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="compact">Compact (1.5cm)</SelectItem>
+                    <SelectItem value="normal">Normal (2.5cm)</SelectItem>
+                    <SelectItem value="wide">Wide (3.5cm)</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="paper-size">Paper Size</Label>
+              <Select
+                value={pdfOptions.paperSize || "a4"}
+                onValueChange={(v) => setPdfOptions((p) => ({ ...p, paperSize: v as any }))}
+              >
+                <SelectTrigger className="w-32 h-8 text-xs">
+                  <SelectValue placeholder="A4" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="a4">A4</SelectItem>
+                    <SelectItem value="us-letter">US Letter</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="page-start">Start Page</Label>
+              <Input
+                id="page-start"
+                type="number"
+                min={1}
+                value={pdfOptions.pageNumberStart}
+                onChange={(e) => {
+                  const v = parseInt(e.target.value)
+                  setPdfOptions((p) => ({ ...p, pageNumberStart: isNaN(v) || v < 1 ? 1 : v }))
+                }}
+                className="w-20 text-right"
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="page-offset">Page Offset</Label>
+              <Input
+                id="page-offset"
+                type="number"
+                min={0}
+                value={pdfOptions.pageNumberOffset}
+                onChange={(e) => {
+                  const v = parseInt(e.target.value)
+                  setPdfOptions((p) => ({ ...p, pageNumberOffset: isNaN(v) || v < 0 ? 0 : v }))
+                }}
+                className="w-20 text-right"
+              />
+            </div>
+            <Separator />
+            <p className="text-xs font-medium text-muted-foreground/70 uppercase tracking-wider">Formatting</p>
+            <div className="flex items-center justify-between">
+              <Label>Accent Color</Label>
+              <ColorPicker
+                value={pdfOptions.accentColor || ""}
+                onChange={(v) => { Analytics.pdfOptionChanged("accentColor", v || "none"); setPdfOptions((p) => ({ ...p, accentColor: v })) }}
+              />
             </div>
             <div className="flex items-center justify-between">
               <Label htmlFor="figure-labels">Figure Prefix</Label>
@@ -2305,7 +2349,6 @@ function NewAssignment() {
                 />
               </div>
             )}
-
             <div className="flex items-center justify-between">
               <Label htmlFor="math-labels">Math Prefix</Label>
               <button
@@ -2338,78 +2381,49 @@ function NewAssignment() {
               </div>
             )}
             <Separator />
+            <p className="text-xs font-medium text-muted-foreground/70 uppercase tracking-wider">Advanced</p>
             <div className="flex items-center justify-between">
-              <Label htmlFor="page-start">Start Page</Label>
-              <Input
-                id="page-start"
-                type="number"
-                min={1}
-                value={pdfOptions.pageNumberStart}
-                onChange={(e) => {
-                  const v = parseInt(e.target.value)
-                  setPdfOptions((p) => ({ ...p, pageNumberStart: isNaN(v) || v < 1 ? 1 : v }))
-                }}
-                className="w-20 text-right"
-              />
-            </div>
-            <div className="flex items-center justify-between">
-              <Label htmlFor="page-offset">Page Offset</Label>
-              <Input
-                id="page-offset"
-                type="number"
-                min={0}
-                value={pdfOptions.pageNumberOffset}
-                onChange={(e) => {
-                  const v = parseInt(e.target.value)
-                  setPdfOptions((p) => ({ ...p, pageNumberOffset: isNaN(v) || v < 0 ? 0 : v }))
-                }}
-                className="w-20 text-right"
-              />
-            </div>
-            <Separator />
-            <div className="flex items-center justify-between">
-              <Label>Accent Color</Label>
-              <ColorPicker
-                value={pdfOptions.accentColor || ""}
-                onChange={(v) => { Analytics.pdfOptionChanged("accentColor", v || "none"); setPdfOptions((p) => ({ ...p, accentColor: v })) }}
-              />
-            </div>
-            <div className="md:hidden flex items-center justify-between">
-              <Label htmlFor="page-margin">Page Margins</Label>
-              <Select
-                value={pdfOptions.margin || "normal"}
-                onValueChange={(v) => setPdfOptions((p) => ({ ...p, margin: v as any }))}
+              <Label htmlFor="enforce-mandatory">Enforce Mandatory Fields</Label>
+              <button
+                id="enforce-mandatory"
+                role="switch"
+                aria-checked={pdfOptions.enforceMandatory}
+                onClick={() => setPdfOptions((p) => ({ ...p, enforceMandatory: !p.enforceMandatory }))}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  pdfOptions.enforceMandatory ? "bg-primary" : "bg-input"
+                )}
               >
-                <SelectTrigger className="w-32 h-8 text-xs">
-                  <SelectValue placeholder="Normal" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value="compact">Compact (1.5cm)</SelectItem>
-                    <SelectItem value="normal">Normal (2.5cm)</SelectItem>
-                    <SelectItem value="wide">Wide (3.5cm)</SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="md:hidden flex items-center justify-between">
-              <Label htmlFor="paper-size">Paper Size</Label>
-              <Select
-                value={pdfOptions.paperSize || "a4"}
-                onValueChange={(v) => setPdfOptions((p) => ({ ...p, paperSize: v as any }))}
-              >
-                <SelectTrigger className="w-32 h-8 text-xs">
-                  <SelectValue placeholder="A4" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value="a4">A4</SelectItem>
-                    <SelectItem value="us-letter">US Letter</SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+                <span
+                  className={cn(
+                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                    pdfOptions.enforceMandatory ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </button>
             </div>
           </div>
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={previewOpen} onOpenChange={(open) => { setPreviewOpen(open); if (open) { Analytics.previewOpened(); setHasUnviewedCompile(false) } else { Analytics.previewClosed() } }}>
+        <SheetContent side="right" className="p-0 flex flex-col" showCloseButton={false}>
+          <PdfPreview
+            pdfUrl={pdfUrl}
+            isCompiling={compile.isPending || agentStatus === "thinking"}
+            isAiFixing={aiFixing}
+            compileKey={compileKey}
+            error={error}
+            culprits={culprits}
+            onCompile={handleCompile}
+            onFixWithAi={handleFixWithAi}
+            showSourceTab={pdfOptions.showSourceTab}
+            sourceCode={currentSourceCode}
+            title={title}
+            diagnostics={compileDiagnostics}
+            elapsedMs={compileElapsedMs}
+            sheet
+          />
         </SheetContent>
       </Sheet>
 
@@ -2457,7 +2471,7 @@ function NewAssignment() {
           </div>
         )}
 
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-2xl mb-3 pt-8">
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background md:rounded-2xl md:mb-3 md:pt-8">
 
         {/* Mobile toolbar */}
         <div className="flex md:hidden items-center gap-2 px-3 py-2 border-b shrink-0">
@@ -2465,156 +2479,258 @@ function NewAssignment() {
             <MobileAuthButton showUpgrade={showUpgrade} />
           </div>
           <Sheet open={mobileBlocksOpen} onOpenChange={(open) => { setMobileBlocksOpen(open); if (open) setHasUnviewedBlocks(false) }}>
-            <SheetTrigger render={<Button variant="outline" size="icon-sm" className="relative" data-cuelume-press />}>
+            <SheetTrigger render={<Button variant="secondary" size="icon-sm" className="relative rounded-full" data-cuelume-press />}>
               <ListIcon className="size-4" />
               {hasUnviewedBlocks && (
                 <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background animate-pulse" />
               )}
             </SheetTrigger>
-            <SheetContent side="left" className="p-0 flex flex-col" showCloseButton={false}>
-              <div className="p-4 border-b space-y-2 shrink-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
-                      <CaretDownIcon className="size-4 text-muted-foreground" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" className="w-56">
-                      {recentDrafts.map((d) => (
-                        <div key={d.id} className="group flex items-center">
-                          <DropdownMenuItem onClick={() => switchDraft(d.id)} className="flex-1 min-w-0">
-                            <span className="truncate">{d.title}</span>
-                          </DropdownMenuItem>
-                          <button
-                            className="flex items-center justify-center size-6 rounded-sm opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all shrink-0 mr-1"
-                            onClick={(e) => { e.stopPropagation(); deleteDraft(d.id) }}
-                            title="Delete document"
-                          >
-                            <TrashIcon className="size-3" />
-                          </button>
+            <SheetContent side="left" className="p-0 flex flex-col pl-[env(safe-area-inset-left)]" showCloseButton={false}>
+              <div className="flex flex-col flex-1 min-h-0">
+                <div className="px-3 pt-3 pb-0.5">
+                  {leftSidebarTab === "blocks" ? (
+                    <div className="relative">
+                      <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+                      <Input
+                        value={blockSearch}
+                        onChange={(e) => setBlockSearch(e.target.value)}
+                        placeholder="Search blocks..."
+                        className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                      />
+                      {blockSearch && (
+                        <button
+                          onClick={() => setBlockSearch("")}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+                        >
+                          <XIcon className="size-3" />
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="relative">
+                      <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+                      <Input
+                        value={chatSearch}
+                        onChange={(e) => setChatSearch(e.target.value)}
+                        placeholder="Search chats..."
+                        className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                      />
+                      {chatSearch && (
+                        <button
+                          onClick={() => setChatSearch("")}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+                        >
+                          <XIcon className="size-3" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="px-3 pb-1">
+                  <Tabs value={leftSidebarTab} onValueChange={(v) => setLeftSidebarTab(v as "blocks" | "history")}>
+                    <TabsList variant="line" className="w-full grid grid-cols-2 h-7">
+                      <TabsTrigger value="blocks" className="text-xs px-2">Blocks</TabsTrigger>
+                      <TabsTrigger value="history" className="text-xs px-2">Chats</TabsTrigger>
+                    </TabsList>
+                  </Tabs>
+                </div>
+
+                {leftSidebarTab === "blocks" ? (
+                  <>
+                    <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
+                      {blocks.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4 py-8">
+                          <BookIcon className="size-10 opacity-40" />
+                          <p className="text-sm">No blocks yet</p>
+                          <p className="text-xs max-w-48">Add a cover page, section, or any block to get started</p>
+                          <div className="grid grid-cols-3 gap-2 mt-1">
+                            {(["cover", "section", "code", "image", "toc", "table"] as const).map((type) => {
+                              const Icon = icons[type]
+                              return (
+                                <Button key={type} variant="secondary" size="xs" className="rounded-full" onClick={() => addBlock(type)}>
+                                  <Icon className="size-3.5" />
+                                  {type === "cover" ? "Cover" : type === "toc" ? "TOC" : type.charAt(0).toUpperCase() + type.slice(1)}
+                                </Button>
+                              )
+                            })}
+                          </div>
                         </div>
-                      ))}
-                      {recentDrafts.length > 0 && <DropdownMenuSeparator />}
-                      <DropdownMenuItem onClick={() => handleNewDraft()}>
-                        <PlusIcon weight="regular" className="size-4" />
-                        New document
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => { openTemplatePicker(); setMobileBlocksOpen(false) }}>
-                        <SquaresFourIcon className="size-4" />
-                        New from template
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                  <Input
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value.slice(0, 100))}
-                    placeholder="Document title"
-              className="text-lg font-semibold border-none bg-input/30 dark:bg-transparent h-auto p-0 shadow-none min-w-0 flex-1 hover:underline decoration-muted-foreground/30 underline-offset-4"
-                  />
-                  {!selectionMode && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors shrink-0">
-                        <DotsThreeIcon weight="regular" className="size-4 text-muted-foreground" />
-                      </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56">
-                        <DropdownMenuItem onClick={() => { setSelectionMode(true); setCheckedBlocks(new Set()) }}>
-                          Select blocks
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={() => { handleSaveAsTemplate(); setMobileBlocksOpen(false) }}>
-                          <BookIcon className="size-4" />
-                          Save as Template
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
-                </div>
-                {selectionMode && (
-                  <div className="flex items-center gap-2">
-                    <Button variant="default" size="icon-xs" onClick={() => { setSelectionMode(false); setCheckedBlocks(new Set()) }} title="Done">
-                      <CheckIcon className="size-3.5" />
-                    </Button>
-                    <Button variant="outline" size="xs" onClick={() => {
-                      if (checkedBlocks.size === blocks.length) {
-                        setCheckedBlocks(new Set())
-                      } else {
-                        setCheckedBlocks(new Set(blocks.map((b) => b.id)))
-                      }
-                    }}>
-                      {checkedBlocks.size === blocks.length ? "Deselect All" : "Select All"}
-                    </Button>
-                    {checkedBlocks.size >= 1 && (
-                      <>
-                        <Button variant="destructive" size="icon-xs" onClick={deleteCheckedBlocks} title="Delete">
-                          <TrashIcon className="size-3.5" />
-                        </Button>
-                        <Button variant="ghost" size="icon-xs" onClick={() => setCheckedBlocks(new Set())} title="Clear">
-                          <XIcon className="size-3.5" />
-                        </Button>
-                      </>
-                    )}
-                  </div>
+                      ) : (
+                        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
+                          <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
+                            {renderBlockList(blockSearch ? blocks.filter((b) => matchesSearch(b, blockSearch)) : blocks)}
+                          </SortableContext>
+                          <DragOverlay>
+                            {activeId ? (
+                              <DragOverlayContent blockId={activeId} blocks={blocks} />
+                            ) : null}
+                          </DragOverlay>
+                        </DndContext>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+                      {isLoadingChatSessions ? (
+                        <p className="text-xs text-muted-foreground text-center py-8">Loading history...</p>
+                      ) : chatSessions.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-2 px-4 py-8">
+                          <ChatTextIcon className="size-8 opacity-40" />
+                          <p className="text-sm font-medium">No chat history</p>
+                          <p className="text-xs max-w-48">Start a new AI chat conversation to get help with your document</p>
+                        </div>
+                      ) : (
+                        (chatSearch ? chatSessions.filter(s => (s.title || "").toLowerCase().includes(chatSearch.toLowerCase())) : chatSessions).map((s) => {
+                          const isSelected = agentSessionId === s.id
+                          return (
+                            <div
+                              key={s.id}
+                              onClick={() => {
+                                setAgentSessionId(s.id)
+                                setCenterTab("agent")
+                                setMobileBlocksOpen(false)
+                              }}
+                              className={cn(
+                                "group flex items-center justify-between px-3 py-2 rounded-lg transition-colors cursor-pointer text-left select-none gap-2",
+                                isSelected
+                                  ? "bg-neutral-200/80 dark:bg-neutral-800 text-foreground font-medium"
+                                  : "text-muted-foreground hover:text-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
+                              )}
+                            >
+                              <span className="text-sm truncate flex-1 min-w-0">{s.title || "Untitled Chat"}</span>
+                              <div className="relative shrink-0">
+                                {s.updatedAt && (
+                                  <span className={cn("text-[11px] text-muted-foreground/70 whitespace-nowrap transition-opacity", openDropdownId === s.id ? "opacity-0" : "group-hover:opacity-0")}>
+                                    {formatConciseDistance(s.updatedAt)}
+                                  </span>
+                                )}
+                                <DropdownMenu onOpenChange={(open) => { setOpenDropdownId(open ? s.id : null) }}>
+                                  <DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className={cn("absolute top-1/2 -translate-y-1/2 right-0 flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all", openDropdownId === s.id ? "opacity-100" : "opacity-0 group-hover:opacity-100")}>
+                                    <DotsThreeIcon weight="regular" className="size-3.5" />
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end" className="w-36">
+                                    <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleRenameSession(s) }}>
+                                      <PencilIcon className="size-3.5 mr-2" />
+                                      Rename
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleDeleteSession(s) }} className="text-destructive focus:text-destructive">
+                                      <TrashIcon className="size-3.5 mr-2" />
+                                      Delete
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </div>
+                            </div>
+                          )
+                        })
+                      )}
+                    </div>
+                  </>
                 )}
-              </div>
-              <div className="px-3 pt-1 pb-0.5">
-                <div className="relative">
-                  <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
-                  <Input
-                    value={blockSearch}
-                    onChange={(e) => setBlockSearch(e.target.value)}
-                    placeholder="Search blocks..."
-                    className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
-                  />
-                  {blockSearch && (
-                    <button
-                      onClick={() => setBlockSearch("")}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+
+                <div className="px-3 pt-3 pb-4 shrink-0">
+                  {leftSidebarTab === "blocks" ? (
+                    <BlockPickerPopover onAddBlock={addBlock} />
+                  ) : (
+                    <Button
+                      variant="default"
+                       className="w-full rounded-full text-xs font-medium gap-1.5 shrink-0 active:scale-[0.98] h-9"
+                      onClick={() => {
+                        skipAutoSelectRef.current = true
+                        setAgentSessionId(null)
+                        setCenterTab("agent")
+                        loadChatSessions()
+                        setMobileBlocksOpen(false)
+                      }}
                     >
-                      <XIcon className="size-3" />
-                    </button>
+                      <PlusIcon weight="regular" className="size-4" />
+                      New Chat
+                    </Button>
                   )}
                 </div>
               </div>
-          <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
-                {blocks.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4 py-8">
-                    <BookIcon className="size-10 opacity-40" />
-                    <p className="text-sm">No blocks yet</p>
-                    <p className="text-xs max-w-48">Add a cover page, section, or any block to get started</p>
-                    <div className="grid grid-cols-3 gap-2 mt-1">
-{(["cover", "section", "code", "image", "toc", "table"] as const).map((type) => {
-                    const Icon = icons[type]
-                    return (
-                      <Button key={type} variant="secondary" size="xs" className="rounded-full" onClick={() => addBlock(type)}>
-                        <Icon className="size-3.5" />
-                        {type === "cover" ? "Cover" : type === "toc" ? "TOC" : type.charAt(0).toUpperCase() + type.slice(1)}
+
+              <Dialog open={renamingSession !== null} onOpenChange={(open) => { if (!open) { setRenamingSession(null); setRenameInput("") } }}>
+                <DialogContent className="sm:max-w-sm">
+                  <DialogHeader>
+                    <DialogTitle>Rename Chat</DialogTitle>
+                  </DialogHeader>
+                  <div className="space-y-4 pt-2">
+                    <Input
+                      value={renameInput}
+                      onChange={(e) => setRenameInput(e.target.value)}
+                      placeholder="Chat name"
+                      autoFocus
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") handleConfirmRename()
+                        if (e.key === "Escape") { setRenamingSession(null); setRenameInput("") }
+                      }}
+                    />
+                    <div className="flex justify-end gap-2">
+                      <Button variant="outline" size="sm" onClick={() => { setRenamingSession(null); setRenameInput("") }}>
+                        Cancel
                       </Button>
-                    )
-                  })}
+                      <Button size="sm" onClick={handleConfirmRename}>
+                        Save
+                      </Button>
                     </div>
                   </div>
-                ) : (
-                  <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
-                    <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
-                      {renderBlockList(blockSearch ? blocks.filter((b) => matchesSearch(b, blockSearch)) : blocks)}
-                    </SortableContext>
-                    <DragOverlay>
-                      {activeId ? (
-                        <DragOverlayContent blockId={activeId} blocks={blocks} />
-                      ) : null}
-                    </DragOverlay>
-                  </DndContext>
-                )}
-              </div>
-              <div className="px-3 pt-3 pb-4 border-t shrink-0">
-                <BlockPickerPopover onAddBlock={addBlock} />
-              </div>
+                </DialogContent>
+              </Dialog>
             </SheetContent>
           </Sheet>
           <span className="flex-1 truncate text-sm font-medium text-center">{title || "Untitled"}</span>
-          <Button variant="outline" size="icon-sm" onClick={() => setSettingsOpen(true)} data-cuelume-press>
+          <Button variant="secondary" size="icon-sm" className="rounded-full" onClick={() => setSettingsOpen(true)} data-cuelume-press>
             <SlidersIcon className="size-4" />
           </Button>
-          <Button variant="outline" size="sm" onClick={() => { Analytics.previewOpened(); setPreviewOpen(true); setHasUnviewedCompile(false) }} className="relative text-xs px-2 h-8 gap-1.5 shrink-0" data-cuelume-press>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="secondary" size="icon-sm" className="rounded-full" data-cuelume-press />}>
+              <DotsThreeIcon weight="regular" className="size-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuItem onClick={() => { handleNewDraft() }}>
+                <PlusIcon weight="regular" className="size-4" />
+                New Document
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { saveNow() }}>
+                <CheckIcon className="size-4" />
+                Save
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => { undo() }} disabled={!canUndo}>
+                <ClockIcon className="size-4" />
+                Undo
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { redo() }} disabled={!canRedo}>
+                <ClockIcon className="size-4" />
+                Redo
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => { setSelectionMode(true); setCheckedBlocks(new Set()) }}>
+                <CheckSquareIcon className="size-4" />
+                Select Blocks
+              </DropdownMenuItem>
+              {selectionMode && (
+                <DropdownMenuItem variant="destructive" onClick={deleteCheckedBlocks}>
+                  <TrashIcon className="size-4" />
+                  Delete Selected
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={openTemplatePicker}>
+                <SquaresFourIcon className="size-4" />
+                Templates
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={handleSaveAsTemplate}>
+                <BookIcon className="size-4" />
+                Save as Template
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button variant="secondary" size="sm" onClick={() => { Analytics.previewOpened(); setPreviewOpen(true); setHasUnviewedCompile(false) }} className="relative rounded-full text-xs px-2 h-8 gap-1.5 shrink-0" data-cuelume-press>
             <FileTextIcon className="size-3.5" />
             <span>Preview</span>
             {hasUnviewedCompile && (
@@ -2631,14 +2747,20 @@ function NewAssignment() {
             if (v === "agent") setHasUnviewedAgentMessage(false);
             if (v === "editor") setHasUnviewedEditorSelection(false);
           }} className="flex-row items-center gap-0">
-            <TabsList className="h-7">
-              <TabsTrigger value="editor" className="text-xs px-2 relative">
+            <TabsList className="h-8 rounded-full p-0.5 bg-neutral-200/90 dark:bg-neutral-800/90 border border-border/60">
+              <TabsTrigger
+                value="editor"
+                className="h-full rounded-full px-3.5 text-xs font-normal transition-all duration-200 text-muted-foreground hover:text-foreground border-none relative cursor-pointer select-none data-[selected]:bg-background data-[selected]:text-foreground data-[selected]:shadow-sm data-[active]:bg-background data-[active]:text-foreground data-[active]:shadow-sm data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm dark:data-[selected]:bg-neutral-700 dark:data-[selected]:text-white dark:data-[active]:bg-neutral-700 dark:data-[active]:text-white dark:data-[state=active]:bg-neutral-700 dark:data-[state=active]:text-white"
+              >
                 Editor
                 {hasUnviewedEditorSelection && centerTab !== "editor" && (
                   <span className="absolute -top-px -right-px size-1.5 rounded-full bg-yellow-400 ring-1 ring-background" />
                 )}
               </TabsTrigger>
-              <TabsTrigger value="agent" className="text-xs px-2 relative">
+              <TabsTrigger
+                value="agent"
+                className="h-full rounded-full px-3.5 text-xs font-normal transition-all duration-200 text-muted-foreground hover:text-foreground border-none relative cursor-pointer select-none data-[selected]:bg-background data-[selected]:text-foreground data-[selected]:shadow-sm data-[active]:bg-background data-[active]:text-foreground data-[active]:shadow-sm data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm dark:data-[selected]:bg-neutral-700 dark:data-[selected]:text-white dark:data-[active]:bg-neutral-700 dark:data-[active]:text-white dark:data-[state=active]:bg-neutral-700 dark:data-[state=active]:text-white"
+              >
                 AI Agent
                 {hasUnviewedAgentMessage && agentStatus !== "thinking" && centerTab !== "agent" && (
                   <span className="absolute -top-px -right-px size-1.5 rounded-full bg-yellow-400 ring-1 ring-background" />
@@ -2655,9 +2777,9 @@ function NewAssignment() {
             <div className="w-px h-5 bg-border" />
             <DropdownMenu>
               <DropdownMenuTrigger render={
-                <Button variant="outline" size="sm" disabled={compile.isPending} data-cuelume-press className="gap-1 px-2 h-8">
+                <Button variant="secondary" size="sm" disabled={compile.isPending} data-cuelume-press className="rounded-full gap-1 px-2 h-8">
                   <DownloadSimpleIcon weight="regular" className="size-4" />
-                  <span className="text-xs hidden md:inline">Download</span>
+                  <span className="text-xs">Download</span>
                   <CaretDownIcon className="size-3 text-muted-foreground" />
                 </Button>
               } />
@@ -2694,38 +2816,18 @@ function NewAssignment() {
 
           <div className="hidden md:flex xl:hidden items-center justify-end px-4 py-1.5 border-b border-border/50 shrink-0">
             <div className="-mr-2">
-              <Sheet open={previewOpen} onOpenChange={(open) => { setPreviewOpen(open); if (open) { Analytics.previewOpened(); setHasUnviewedCompile(false) } else { Analytics.previewClosed() } }}>
-                <SheetTrigger render={<Button variant="ghost" size="sm" className="relative text-xs gap-1.5" data-cuelume-press />}>
-                  <FileTextIcon className="size-3.5" />
-                  <span>Preview</span>
-                  {hasUnviewedCompile && (
-                    <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
-                  )}
-                </SheetTrigger>
-                <SheetContent side="right" className="p-0 flex flex-col" showCloseButton={false}>
-                  <PdfPreview
-                    pdfUrl={pdfUrl}
-                    isCompiling={compile.isPending || agentStatus === "thinking"}
-                    isAiFixing={aiFixing}
-                    compileKey={compileKey}
-                    error={error}
-                    culprits={culprits}
-                    onCompile={handleCompile}
-                    onFixWithAi={handleFixWithAi}
-                    showSourceTab={pdfOptions.showSourceTab}
-                    sourceCode={currentSourceCode}
-                    title={title}
-                    diagnostics={compileDiagnostics}
-                    elapsedMs={compileElapsedMs}
-                    sheet
-                  />
-                </SheetContent>
-              </Sheet>
+              <Button variant="ghost" size="sm" className="relative text-xs gap-1.5" onClick={() => { Analytics.previewOpened(); setPreviewOpen(true); setHasUnviewedCompile(false) }} data-cuelume-press>
+                <FileTextIcon className="size-3.5" />
+                <span>Preview</span>
+                {hasUnviewedCompile && (
+                  <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background" />
+                )}
+              </Button>
             </div>
           </div>
           {!pdfOptions.showAgentTab && (
             <div className="hidden md:flex xl:hidden fixed right-4 top-11 z-50">
-              <Button variant="outline" size="sm" className="rounded-lg shadow-md text-xs gap-1.5" onClick={() => { Analytics.previewOpened(); setPreviewOpen(true) }}>
+              <Button variant="secondary" size="sm" className="rounded-full shadow-md text-xs gap-1.5" onClick={() => { Analytics.previewOpened(); setPreviewOpen(true) }}>
                 <FileTextIcon className="size-3.5" />
                 <span>Preview</span>
                 {hasUnviewedCompile && (
