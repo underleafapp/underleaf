@@ -336,7 +336,7 @@ export function validateBlocks(blocks: Block[], enforceMandatory: boolean): Vali
   return { valid: Object.keys(errors).length === 0, errors }
 }
 
-export function validatePdfOptions(options: PdfOptions): Record<string, string> {
+export function validatePdfOptions(options: Partial<PdfOptions>): Record<string, string> {
   const result = PdfOptionsSchema.safeParse(options)
   if (!result.success) {
     const issues = (result as any).error?.issues || (result as any).issues || []
