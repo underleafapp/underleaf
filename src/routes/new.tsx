@@ -1826,7 +1826,7 @@ function NewAssignment() {
               {showBlocksOverlay && (
                 <motion.div
                   key="blocks-updating-overlay"
-                  className="absolute inset-0 z-20 bg-transparent rounded-2xl overflow-hidden pointer-events-none"
+                  className="absolute inset-0 z-20 bg-muted dark:bg-card rounded-2xl overflow-hidden pointer-events-none"
                   initial={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.3, ease: "easeOut" }}
