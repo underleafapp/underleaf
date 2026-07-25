@@ -51,6 +51,17 @@ function sanitizeData(block: Block): Record<string, unknown> {
   return rest
 }
 
+function processBlock(b: Block): { id: string; type: string; data: Record<string, unknown> } {
+  const base: any = { id: b.id, type: b.type, data: sanitizeData(b) }
+  if (b.appearance) base.appearance = b.appearance
+  return base
+}
+
+function addAppearance(result: { id: string; type: string; data: Record<string, unknown> }, block: Block) {
+  if (block.appearance) (result as any).appearance = block.appearance
+  return result
+}
+
 export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfOptions): string {
   const validation = validateBlocks(blocks, pdfOptions?.enforceMandatory ?? false)
   if (!validation.valid) {
@@ -62,18 +73,21 @@ export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfO
 
   let imgCounter = 1
   function process(b: Block): { id: string; type: string; data: Record<string, unknown> } {
+    let result: any
     if (b.type === "image") {
       const imgData = b.data as any
       if (imgData.file && typeof imgData.file.name === "string") {
         const ext = imgData.file.name.split(".").pop() || "png"
-        return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: `image${imgCounter++}`, _ext: ext } }
+        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: `image${imgCounter++}`, _ext: ext } }
+      } else {
+        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
       }
-      return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
+    } else if (b.type === "barchart") {
+      result = { id: b.id, type: b.type, data: sanitizeData(b) }
+    } else {
+      result = { id: b.id, type: b.type, data: sanitizeData(b) }
     }
-    if (b.type === "barchart") {
-      return { id: b.id, type: b.type, data: sanitizeData(b) }
-    }
-    return { id: b.id, type: b.type, data: sanitizeData(b) }
+    return addAppearance(result, b)
   }
   const sanitized = blocks.filter(b => !b.disabled).map(process)
   return renderTemplate(title, sanitized, pdfOptions)
@@ -96,19 +110,22 @@ export async function submitCompile(
   const images: Array<{ id: string; file: File }> = []
 
   async function process(b: Block): Promise<{ id: string; type: string; data: Record<string, unknown> }> {
+    let result: any
     if (b.type === "image") {
       const imgData = b.data as any
       if (imgData.file && typeof imgData.file.name === "string") {
         const imgId = crypto.randomUUID()
         images.push({ id: imgId, file: imgData.file })
-        return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: imgData.file.name.split(".").pop() || "png" } }
+        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: imgData.file.name.split(".").pop() || "png" } }
+      } else {
+        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
       }
-      return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
+    } else if (b.type === "barchart") {
+      result = { id: b.id, type: b.type, data: sanitizeData(b) }
+    } else {
+      result = { id: b.id, type: b.type, data: sanitizeData(b) }
     }
-    if (b.type === "barchart") {
-      return { id: b.id, type: b.type, data: sanitizeData(b) }
-    }
-    return { id: b.id, type: b.type, data: sanitizeData(b) }
+    return addAppearance(result, b)
   }
 
   const sanitized = await Promise.all(blocks.filter(b => !b.disabled).map(process))
@@ -125,16 +142,20 @@ export async function submitDocxExport(
   const images: Array<{ id: string; file: File }> = []
 
   async function sanitize(b: Block): Promise<{ id: string; type: string; data: Record<string, unknown> }> {
+    let result: any
     if (b.type === "image") {
       const imgData = b.data as any
       if (imgData.file && typeof imgData.file.name === "string") {
         const imgId = crypto.randomUUID()
         images.push({ id: imgId, file: imgData.file })
-        return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: imgData.file.name.split(".").pop() || "png" } }
+        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: imgData.file.name.split(".").pop() || "png" } }
+      } else {
+        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
       }
-      return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
+    } else {
+      result = { id: b.id, type: b.type, data: sanitizeData(b) }
     }
-    return { id: b.id, type: b.type, data: sanitizeData(b) }
+    return addAppearance(result, b)
   }
 
   const sanitized = await Promise.all(blocks.filter(b => !b.disabled).map(sanitize))

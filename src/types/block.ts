@@ -218,12 +218,20 @@ export type BlockData =
   | EducationBlockData
   | ProjectBlockData
 
+export interface BlockAppearance {
+  fill?: string
+  stroke?: string
+  strokeWidth?: number
+  radius?: number
+}
+
 export interface Block {
   id: string
   type: BlockType
   name?: string
   disabled?: boolean
   data: BlockData
+  appearance?: BlockAppearance
 }
 
 export function getDefaultBlockName(type: BlockType): string {
