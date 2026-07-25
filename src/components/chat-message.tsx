@@ -191,7 +191,7 @@ function UserMessageContent({ content, attachments: explicitAttachments }: { con
       )}
       <div className="flex flex-col gap-1.5 w-full">
         {parsed.attachments.map((att, idx) => (
-          <UserAttachmentCard key={idx} filename={att.filename} text={att.text} />
+          <UserAttachmentCard key={idx} filename={att.filename} text={att.text} preview={att.preview} />
         ))}
       </div>
     </div>

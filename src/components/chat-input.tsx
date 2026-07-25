@@ -60,6 +60,7 @@ interface ChatInputProps {
   onSend: (text: string, attachments?: InputAttachment[]) => void
   onAbort?: () => void
   disabled?: boolean
+  blockSend?: boolean
   placeholder?: string
   modelName?: string
   modelPreference?: ModelPreference
@@ -77,6 +78,7 @@ export function ChatInput({
   onSend,
   onAbort,
   disabled,
+  blockSend = false,
   placeholder = "Type a message...",
   modelName,
   modelPreference = "auto",
@@ -268,7 +270,10 @@ export function ChatInput({
   const [isUploading, setIsUploading] = useState(false)
 
   const handleSubmit = useCallback(async () => {
-    if (disabled || isUploading) return
+    if (disabled || blockSend || isUploading) return
+
+    const hasProcessing = attachments.some((a) => a.status === "pending" || a.status === "processing")
+    if (hasProcessing) return
 
     const doneAttachments = attachments.filter((a) => a.status === "done" && a.text)
 
@@ -300,6 +305,7 @@ export function ChatInput({
               inputAttachments.push({ id: a.id, filename: a.file.name, preview, text: a.text })
               return `--- From: ${a.file.name} ---\n${a.text}\n--- Image: ${preview} ---`
             }
+            inputAttachments.push({ id: a.id, filename: a.file.name, preview: "", text: a.text })
             return `--- From: ${a.file.name} ---\n${a.text}`
           })
           .join("\n\n")
@@ -314,6 +320,8 @@ export function ChatInput({
             if (isImageFile(a.file)) {
               const preview = URL.createObjectURL(a.file)
               inputAttachments.push({ id: a.id, filename: a.file.name, preview, text: a.text })
+            } else {
+              inputAttachments.push({ id: a.id, filename: a.file.name, preview: "", text: a.text })
             }
             return `--- From: ${a.file.name} ---\n${a.text}`
           })
@@ -343,7 +351,7 @@ export function ChatInput({
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto"
     }
-  }, [input, disabled, isUploading, onSend, isRecording, toggleRecording, resetTranscript, attachments])
+  }, [input, disabled, blockSend, isUploading, onSend, isRecording, toggleRecording, resetTranscript, attachments])
 
   useEffect(() => {
     if (isRecording) {
@@ -722,7 +730,13 @@ export function ChatInput({
               <Button
                 type="submit"
                 size="sm"
-                disabled={isUploading || !input.trim() && attachments.filter((a) => a.status === "done").length === 0 || disabled}
+                disabled={
+                  isUploading ||
+                  blockSend ||
+                  attachments.some((a) => a.status === "pending" || a.status === "processing") ||
+                  (!input.trim() && !attachments.some((a) => a.status === "done" && a.text)) ||
+                  disabled
+                }
                 className="h-7 w-7 p-0 shrink-0"
                 aria-label="Send message"
               >

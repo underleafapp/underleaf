@@ -130,16 +130,26 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
       if (typeof content === "string" && content) {
         entries.push({ id: nextEntryId(), type: "message", role: "assistant", content })
       } else if (Array.isArray(content)) {
+        let accumulatedReasoning = ""
         for (const part of content) {
+          if (part.type === "reasoning" && typeof part.text === "string") {
+            accumulatedReasoning += part.text
+            continue
+          }
+          const attachReasoning = (reasoning: string) => {
+            const r = reasoning || undefined
+            accumulatedReasoning = ""
+            return r
+          }
           if (isTextPart(part)) {
             if (part.text) {
-              entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: part.text })
+              entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: part.text, reasoning: attachReasoning(accumulatedReasoning) })
             }
           } else if (isToolCallPart(part)) {
             const args = part.args || part.input || {}
             if (isAsUserToolCall(part)) {
               const qText = (args.question as string | undefined) || "Please provide more information."
-              entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: qText })
+              entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: qText, reasoning: attachReasoning(accumulatedReasoning) })
               continue
             }
             if (isCompleteToolCall(part)) {
@@ -149,6 +159,7 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
                 toolName: "compileDocument" as ToolCallName,
                 toolLabel: "Compiled document",
                 args,
+                reasoning: attachReasoning(accumulatedReasoning),
               })
               const msgText = args.message as string | undefined
               if (msgText && msgText !== "Document ready!") {
@@ -162,6 +173,7 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
               toolName: part.toolName as ToolCallName,
               toolLabel: toolLabels[part.toolName as ToolCallName] || part.toolName,
               args,
+              reasoning: attachReasoning(accumulatedReasoning),
             })
           }
         }
@@ -218,7 +230,8 @@ function ThinkingIndicator() {
 function ToolCallMarker({ entry, hasBorder }: { entry: ChatEntry; hasBorder: boolean }) {
   const [isOpen, setIsOpen] = useState(false)
   const Icon = (entry.toolName && toolIcons[entry.toolName]) || CheckSquareIcon
-  const reasoning = entry.args?.reasoning as string | undefined
+  const planReasoning = entry.args?.reasoning as string | undefined
+  const thoughtReasoning = entry.reasoning
 
   return (
     <Marker variant={hasBorder ? "border" : "default"} role="status" className="flex flex-col items-start gap-1.5 w-full group/toolmarker">
@@ -229,7 +242,7 @@ function ToolCallMarker({ entry, hasBorder }: { entry: ChatEntry; hasBorder: boo
         <MarkerContent className="flex-1">
           {entry.toolLabel}
         </MarkerContent>
-        {reasoning && (
+        {(planReasoning || thoughtReasoning) && (
           <button
             onClick={() => setIsOpen(!isOpen)}
             className="text-xs text-muted-foreground/70 hover:text-foreground transition-colors ml-auto cursor-pointer focus:outline-none select-none py-0.5 px-1.5 rounded hover:bg-muted"
@@ -238,9 +251,21 @@ function ToolCallMarker({ entry, hasBorder }: { entry: ChatEntry; hasBorder: boo
           </button>
         )}
       </div>
-      {reasoning && isOpen && (
-        <div className="pl-5 pr-2 py-1.5 text-xs text-muted-foreground/80 border-l border-muted-foreground/20 ml-2 animate-in fade-in slide-in-from-top-1 duration-200 w-full">
-          <p className="italic leading-relaxed whitespace-pre-wrap">{reasoning}</p>
+      {isOpen && (planReasoning || thoughtReasoning) && (
+        <div className="pl-5 pr-2 py-1.5 text-xs text-muted-foreground/80 border-l border-muted-foreground/20 ml-2 animate-in fade-in slide-in-from-top-1 duration-200 w-full flex flex-col gap-2">
+          {thoughtReasoning && (
+            <div>
+              <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground/50 mb-1">Thought process</div>
+              <p className="leading-relaxed whitespace-pre-wrap">{thoughtReasoning}</p>
+            </div>
+          )}
+          {planReasoning && (
+            <div>
+              {thoughtReasoning && <div className="border-t border-muted-foreground/10 my-1" />}
+              <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground/50 mb-1">Plan</div>
+              <p className="italic leading-relaxed whitespace-pre-wrap">{planReasoning}</p>
+            </div>
+          )}
         </div>
       )}
     </Marker>
@@ -499,6 +524,7 @@ export function AgentChat({
   const latestBlocksRef = useRef(blocks)
   const latestTitleRef = useRef(title)
   const latestPdfOptionsRef = useRef(pdfOptions)
+  const pendingReasoningRef = useRef("")
   const pendingCompileRef = useRef(false)
   const blocksSnapshotRef = useRef<{ blocks: Block[]; title: string; pdfOptions: PdfOptions }>({ blocks: [], title: "", pdfOptions: defaultPdfOptions })
   const [pendingChanges, setPendingChanges] = useState<ChangeRecord[]>([])
@@ -682,6 +708,7 @@ export function AgentChat({
       if (!isSystemSilent) {
         setEntries((prev) => [...prev, userEntry])
       }
+      pendingReasoningRef.current = ""
       setStatus("thinking")
       if (!preserveSnapshot) {
         // If user sends a prompt starting with rejection words, revert changes instead of auto-accepting
@@ -789,12 +816,20 @@ export function AgentChat({
                 }
                 break
               }
+              case "reasoning": {
+                const content = data.content as string
+                if (!content) break
+                pendingReasoningRef.current += content
+                break
+              }
               case "text": {
                 const content = data.content as string
                 if (!content) break
                 if (content.startsWith("SYSTEM ERROR:") || content.startsWith("SYSTEM WARNING:")) {
                   break
                 }
+                const reasoning = pendingReasoningRef.current
+                pendingReasoningRef.current = ""
                 setEntries((prev) => {
                   const last = prev[prev.length - 1]
                   if (last?.type === "message" && last.role === "assistant") {
@@ -803,6 +838,7 @@ export function AgentChat({
                       ...last,
                       content: last.content + content,
                       isStreaming: true,
+                      reasoning: last.reasoning || reasoning || undefined,
                     }
                     return updated
                   }
@@ -814,6 +850,7 @@ export function AgentChat({
                       role: "assistant",
                       content,
                       isStreaming: true,
+                      reasoning: reasoning || undefined,
                     },
                   ]
                 })
@@ -823,6 +860,8 @@ export function AgentChat({
                 const name = data.name as string
                 if (name === "askUser" || name === "complete") break
                 Analytics.agentToolUsed(name)
+                const reasoning = pendingReasoningRef.current
+                pendingReasoningRef.current = ""
                 setEntries((prev) => {
                   const updated = [...prev]
                   const last = updated[updated.length - 1]
@@ -837,6 +876,7 @@ export function AgentChat({
                       toolName: name as ToolCallName,
                       toolLabel: toolLabels[name as ToolCallName] || name,
                       args: data.args as Record<string, any>,
+                      reasoning: reasoning || undefined,
                     },
                   ]
                 })
@@ -852,6 +892,8 @@ export function AgentChat({
                 break
               case "question": {
                 const q = data.question as string
+                const reasoning = pendingReasoningRef.current
+                pendingReasoningRef.current = ""
                 setSessionId(data.sessionId as string)
                 setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
                 setStatus("waiting")
@@ -868,6 +910,7 @@ export function AgentChat({
                       type: "message",
                       role: "assistant",
                       content: q,
+                      reasoning: reasoning || undefined,
                     },
                   ]
                 })
@@ -1017,6 +1060,8 @@ export function AgentChat({
                   })
                   break
                 }
+
+                pendingReasoningRef.current = ""
 
                 if (isUnavailable) {
                   setStatus("idle")
@@ -1647,7 +1692,7 @@ export function AgentChat({
             sendMessage(text, false, false, atts)
           }}
           onAbort={status === "thinking" ? handleAbort : undefined}
-          disabled={status !== "idle" && status !== "waiting"}
+          blockSend={status !== "idle" && status !== "waiting"}
           placeholder="Paste document or ask for edits..."
           modelName={modelName}
           modelPreference={modelPreference}
