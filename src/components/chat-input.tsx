@@ -70,6 +70,7 @@ interface ChatInputProps {
   hasOpenAiKey?: boolean
   hasGeminiKey?: boolean
   onAuthRequired?: () => void
+  onUploadImage?: (file: File, attachmentId: string) => Promise<string>
 }
 
 export function ChatInput({
@@ -86,6 +87,7 @@ export function ChatInput({
   hasOpenAiKey,
   hasGeminiKey,
   onAuthRequired,
+  onUploadImage,
 }: ChatInputProps) {
   const [input, setInput] = useState("")
   const [attachments, setAttachments] = useState<Attachment[]>([])
@@ -158,6 +160,9 @@ export function ChatInput({
 
   const processAttachmentRef = useRef(processAttachment)
   useEffect(() => { processAttachmentRef.current = processAttachment }, [processAttachment])
+
+  const onUploadImageRef = useRef(onUploadImage)
+  useEffect(() => { onUploadImageRef.current = onUploadImage }, [onUploadImage])
 
   const addFiles = useCallback(
     (files: File[]) => {
@@ -260,8 +265,10 @@ export function ChatInput({
     [addFiles, disabled],
   )
 
-  const handleSubmit = useCallback(() => {
-    if (disabled) return
+  const [isUploading, setIsUploading] = useState(false)
+
+  const handleSubmit = useCallback(async () => {
+    if (disabled || isUploading) return
 
     const doneAttachments = attachments.filter((a) => a.status === "done" && a.text)
 
@@ -270,19 +277,52 @@ export function ChatInput({
     const inputAttachments: InputAttachment[] = []
 
     if (doneAttachments.length > 0) {
-      const attachmentTexts = doneAttachments
-        .map((a) => {
-          if (isImageFile(a.file)) {
-            const preview = URL.createObjectURL(a.file)
-            inputAttachments.push({ id: a.id, filename: a.file.name, preview, text: a.text })
+      const imageAttachments = doneAttachments.filter((a) => isImageFile(a.file))
+
+      if (imageAttachments.length > 0 && onUploadImageRef.current) {
+        setIsUploading(true)
+        const uploads = imageAttachments.map(async (a) => {
+          try {
+            const url = await onUploadImageRef.current!(a.file, a.id)
+            return { id: a.id, url }
+          } catch {
+            return { id: a.id, url: null }
           }
-          return `--- From: ${a.file.name} ---\n${a.text}`
         })
-        .join("\n\n")
-      if (message) {
-        message = `${message}\n\n${attachmentTexts}`
+        const results = await Promise.all(uploads)
+        setIsUploading(false)
+        const urlMap = new Map(results.map((r) => [r.id, r.url]))
+
+        const attachmentTexts = doneAttachments
+          .map((a) => {
+            if (isImageFile(a.file)) {
+              const preview = urlMap.get(a.id) ?? URL.createObjectURL(a.file)
+              inputAttachments.push({ id: a.id, filename: a.file.name, preview, text: a.text })
+              return `--- From: ${a.file.name} ---\n${a.text}\n--- Image: ${preview} ---`
+            }
+            return `--- From: ${a.file.name} ---\n${a.text}`
+          })
+          .join("\n\n")
+        if (message) {
+          message = `${message}\n\n${attachmentTexts}`
+        } else {
+          message = attachmentTexts
+        }
       } else {
-        message = attachmentTexts
+        const attachmentTexts = doneAttachments
+          .map((a) => {
+            if (isImageFile(a.file)) {
+              const preview = URL.createObjectURL(a.file)
+              inputAttachments.push({ id: a.id, filename: a.file.name, preview, text: a.text })
+            }
+            return `--- From: ${a.file.name} ---\n${a.text}`
+          })
+          .join("\n\n")
+        if (message) {
+          message = `${message}\n\n${attachmentTexts}`
+        } else {
+          message = attachmentTexts
+        }
       }
     }
 
@@ -303,7 +343,7 @@ export function ChatInput({
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto"
     }
-  }, [input, disabled, onSend, isRecording, toggleRecording, resetTranscript, attachments])
+  }, [input, disabled, isUploading, onSend, isRecording, toggleRecording, resetTranscript, attachments])
 
   useEffect(() => {
     if (isRecording) {
@@ -682,7 +722,7 @@ export function ChatInput({
               <Button
                 type="submit"
                 size="sm"
-                disabled={!input.trim() && attachments.filter((a) => a.status === "done").length === 0 || disabled}
+                disabled={isUploading || !input.trim() && attachments.filter((a) => a.status === "done").length === 0 || disabled}
                 className="h-7 w-7 p-0 shrink-0"
                 aria-label="Send message"
               >
