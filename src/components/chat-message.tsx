@@ -34,11 +34,13 @@ interface ChatMessageProps {
   reasoning?: string
   timestamp?: Date
   isStreaming?: boolean
+  attachments?: ParsedAttachment[]
 }
 
 export interface ParsedAttachment {
   filename: string
   text: string
+  preview?: string
 }
 
 export interface ParsedUserMessage {
@@ -57,20 +59,29 @@ export function parseUserMessage(content: string): ParsedUserMessage {
   const firstIndex = matches[0].index ?? 0
   const promptText = content.slice(0, firstIndex).trim()
 
+  const imageUrlRegex = /^--- Image: (.*?) ---\n?/m
+
   const attachments: ParsedAttachment[] = []
   for (let i = 0; i < matches.length; i++) {
     const match = matches[i]
     const filename = match[1].trim()
     const startIndex = (match.index ?? 0) + match[0].length
     const endIndex = i + 1 < matches.length ? (matches[i + 1].index ?? content.length) : content.length
-    const text = content.slice(startIndex, endIndex).trim()
-    attachments.push({ filename, text })
+    let text = content.slice(startIndex, endIndex).trim()
+
+    const imageUrlMatch = text.match(imageUrlRegex)
+    const preview = imageUrlMatch ? imageUrlMatch[1].trim() : undefined
+    if (imageUrlMatch) {
+      text = text.slice(imageUrlMatch[0].length).trim()
+    }
+
+    attachments.push({ filename, text, preview })
   }
 
   return { promptText, attachments }
 }
 
-function UserAttachmentCard({ filename, text }: { filename: string; text: string }) {
+function UserAttachmentCard({ filename, text, preview }: ParsedAttachment) {
   const [expanded, setExpanded] = useState(false)
   const [copied, setCopied] = useState(false)
 
@@ -95,8 +106,13 @@ function UserAttachmentCard({ filename, text }: { filename: string; text: string
         state="done"
         className="w-full bg-primary-foreground/10 border-primary-foreground/20 text-primary-foreground hover:bg-primary-foreground/15 transition-colors"
       >
-        <AttachmentMedia className="bg-primary-foreground/15 text-primary-foreground">
-          {isImage ? (
+        <AttachmentMedia
+          variant={preview ? "image" : "icon"}
+          className="bg-primary-foreground/15 text-primary-foreground"
+        >
+          {preview ? (
+            <img src={preview} alt={filename} />
+          ) : isImage ? (
             <ImageIcon className="size-4 text-primary-foreground/80" />
           ) : isPdf ? (
             <FileTextIcon className="size-4 text-primary-foreground/80" />
@@ -145,7 +161,22 @@ function UserAttachmentCard({ filename, text }: { filename: string; text: string
   )
 }
 
-function UserMessageContent({ content }: { content: string }) {
+function UserMessageContent({ content, attachments: explicitAttachments }: { content: string; attachments?: ParsedAttachment[] }) {
+  if (explicitAttachments && explicitAttachments.length > 0) {
+    return (
+      <div className="flex flex-col gap-1 w-full min-w-[220px]">
+        {content && (
+          <span className="whitespace-pre-wrap">{content}</span>
+        )}
+        <div className="flex flex-col gap-1.5 w-full">
+          {explicitAttachments.map((att, idx) => (
+            <UserAttachmentCard key={idx} filename={att.filename} text={att.text} preview={att.preview} />
+          ))}
+        </div>
+      </div>
+    )
+  }
+
   const parsed = parseUserMessage(content)
 
   if (parsed.attachments.length === 0) {
@@ -258,7 +289,7 @@ function ThoughtProcess({ reasoning, isStreaming }: { reasoning: string; isStrea
   )
 }
 
-export function ChatMessage({ role, content, reasoning, timestamp, isStreaming }: ChatMessageProps) {
+export function ChatMessage({ role, content, reasoning, timestamp, isStreaming, attachments }: ChatMessageProps) {
   const align = role === "user" ? "end" : "start"
   const variant = role === "user" ? "default" : "ghost"
   const cleanedContent = role === "assistant" ? stripAgentScaffolding(content) : content
@@ -276,7 +307,7 @@ export function ChatMessage({ role, content, reasoning, timestamp, isStreaming }
                 <MarkdownContent content={content} isStreaming={isStreaming} />
               </ErrorBoundary>
             ) : (
-              <UserMessageContent content={content} />
+              <UserMessageContent content={content} attachments={attachments} />
             )}
           </BubbleContent>
         </Bubble>
