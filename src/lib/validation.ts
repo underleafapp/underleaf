@@ -225,6 +225,7 @@ export const PdfOptionsSchema = z.object({
   header: z.boolean().default(true),
   footer: z.boolean().default(true),
   syntaxHighlighting: z.boolean().default(true),
+  lineNumbers: z.boolean().default(true),
   figureLabels: z.boolean().default(true),
   figureLabelPrefix: z.string().min(1, "Prefix cannot be empty").default("Figure"),
   tableLabels: z.boolean().default(true),

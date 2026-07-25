@@ -143,6 +143,7 @@ interface EditorMenubarProps {
   header: boolean
   footer: boolean
   syntaxHighlighting: boolean
+  lineNumbers: boolean
   compilePending: boolean
   onNewDraft: () => void
   onNewFromTemplate?: () => void
@@ -166,6 +167,7 @@ interface EditorMenubarProps {
   onHeaderChange: (show: boolean) => void
   onFooterChange: (show: boolean) => void
   onSyntaxHighlightingChange: (show: boolean) => void
+  onLineNumbersChange: (show: boolean) => void
   onAddBlock: (type: BlockType) => void
   selectionMode?: boolean
   checkedCount?: number
@@ -310,6 +312,7 @@ export function EditorMenubar({
   header,
   footer,
   syntaxHighlighting,
+  lineNumbers,
   compilePending,
   onNewDraft,
   onNewFromTemplate,
@@ -333,6 +336,7 @@ export function EditorMenubar({
   onHeaderChange,
   onFooterChange,
   onSyntaxHighlightingChange,
+  onLineNumbersChange,
   onAddBlock,
   selectionMode,
   checkedCount = 0,
@@ -750,6 +754,9 @@ export function EditorMenubar({
           </MenubarCheckboxItem>
           <MenubarCheckboxItem checked={syntaxHighlighting} onCheckedChange={onSyntaxHighlightingChange}>
             Syntax Highlighting
+          </MenubarCheckboxItem>
+          <MenubarCheckboxItem checked={lineNumbers} onCheckedChange={onLineNumbersChange}>
+            Code Line Numbers
           </MenubarCheckboxItem>
           <MenubarCheckboxItem checked={pinchToResize ?? false} onCheckedChange={onPinchToResizeChange}>
             Pinch to Resize

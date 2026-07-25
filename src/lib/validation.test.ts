@@ -203,6 +203,7 @@ describe("PdfOptionsSchema", () => {
     expect(r.pageNumbers).toBe(true)
     expect(r.pageNumberStart).toBe(1)
     expect(r.margin).toBeUndefined()
+    expect(r.lineNumbers).toBe(true)
   })
 
   it("rejects invalid hex color", () => {
