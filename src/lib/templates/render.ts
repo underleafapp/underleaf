@@ -1,6 +1,6 @@
 import { renderMarkdown, convertLatexToTypstMath } from "./markdown"
 import { renderCover } from "./cover-styles"
-import { renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote, renderDefinition, renderContact, renderExperience, renderEducation, renderProject } from "./block-variants"
+import { renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote, renderDefinition, renderContact, renderExperience, renderEducation, renderProject, renderShape, renderList, renderFootnote, renderRef, renderBibliography } from "./block-variants"
 import { escapeTypst, typstStr } from "./escape-typst"
 import type { TypstRendererMap } from "./renderer"
 import type { StyleDefaults } from "@/types/block"
@@ -250,21 +250,26 @@ function renderBarChartBlock(data: any, opts?: PdfOptions): string {
   return alignContent(result, alignment)
 }
 
+function wrapLabel(output: string, label?: string): string {
+  if (!label?.trim()) return output
+  return `<${label.trim()}>\n${output}`
+}
+
 const renderers: TypstRendererMap = {
   cover: (data, opts) => renderCover(data, data.variant ?? opts?.styleDefaults?.cover),
   section: (data, opts) => {
     const variant = data.variant ?? opts?.styleDefaults?.section
-    return renderSection({ ...data, content: renderMarkdown(data.content || "") }, variant)
+    return wrapLabel(renderSection({ ...data, content: renderMarkdown(data.content || "") }, variant), data.label)
   },
-  code: (data, opts) => renderCode(data, data.variant ?? opts?.styleDefaults?.code, opts),
-  image: (data, opts) => renderImage(data, opts),
+  code: (data, opts) => wrapLabel(renderCode(data, data.variant ?? opts?.styleDefaults?.code, opts), data.label),
+  image: (data, opts) => wrapLabel(renderImage(data, opts), data.label),
   problem: (data, opts) => renderProblem(data, data.variant ?? opts?.styleDefaults?.problem),
-  table: (data, opts) => renderTable(data, data.variant ?? opts?.styleDefaults?.table, opts),
+  table: (data, opts) => wrapLabel(renderTable(data, data.variant ?? opts?.styleDefaults?.table, opts), data.label),
   toc: (data) => renderToc(data),
   appendix: (data) => renderAppendix(data),
   hr: (data, opts) => renderHr(data.variant ?? opts?.styleDefaults?.hr),
   pagebreak: () => renderPageBreak(),
-  math: (data, opts) => renderMath(data, opts),
+  math: (data, opts) => wrapLabel(renderMath(data, opts), data.label),
   barchart: (data, opts) => renderBarChartBlock(data, opts),
   callout: (data, opts) => renderCallout({ ...data, variant: data.variant ?? opts?.styleDefaults?.callout }),
   blockquote: (data, opts) => renderBlockquote({ ...data, variant: data.variant ?? opts?.styleDefaults?.blockquote }),
@@ -273,6 +278,11 @@ const renderers: TypstRendererMap = {
   experience: (data) => renderExperience(data),
   education: (data) => renderEducation(data),
   project: (data) => renderProject(data),
+  shape: (data) => renderShape(data),
+  list: (data) => renderList(data),
+  footnote: (data) => renderFootnote(data),
+  ref: (data) => renderRef(data),
+  bibliography: (data) => renderBibliography(data),
 }
 
 function pageMarginStr(opts: PdfOptions): string {

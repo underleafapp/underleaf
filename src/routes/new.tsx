@@ -94,12 +94,16 @@ import { loadCustomTemplates, deleteCustomTemplate, setUseRemoteStorage, migrate
 import { setSyncEnabled, loginSync, migrateLocalDrafts } from "@/lib/draft-sync"
 import { usePrivacySettings } from "@/lib/use-privacy-settings"
 import type { TemplateDefinition } from "@/types/template"
+import { ShareDialog } from "@/components/share-dialog"
+import { CommentsPanel } from "@/components/comments-panel"
+import { fetchSharedDraftContent, resolveShareToken } from "@/lib/sharing"
 
 export const Route = createFileRoute("/new")({
   validateSearch: (search: Record<string, unknown>) => {
-    const result: { draft?: string; upgrade?: string } = {}
+    const result: { draft?: string; upgrade?: string; share?: string } = {}
     if (typeof search.draft === "string") result.draft = search.draft
     if (typeof search.upgrade === "string") result.upgrade = search.upgrade
+    if (typeof search.share === "string") result.share = search.share
     return result
   },
   component: NewAssignment,
@@ -176,7 +180,7 @@ function formatConciseDistance(dateInput: Date | string | number): string {
 }
 
 function NewAssignment() {
-  const { draft: requestedDraftId, upgrade } = Route.useSearch()
+  const { draft: requestedDraftId, upgrade, share: shareToken } = Route.useSearch()
   const showUpgrade = upgrade === "1"
   const navigate = useNavigate()
   const { user, effectiveUserId } = useAuth()
@@ -336,6 +340,11 @@ function NewAssignment() {
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
   const [restoredVersionId, setRestoredVersionId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [shareDialogOpen, setShareDialogOpen] = useState(false)
+  const [rightPanelTab, setRightPanelTab] = useState<"preview" | "comments">("preview")
+  const [permission, setPermission] = useState<string>("owner")
+  const [sharedByOwner, setSharedByOwner] = useState<{ id: string; name: string | null; email: string; avatarUrl: string | null } | null>(null)
+  const [commentCounts, setCommentCounts] = useState<Record<string, number>>({})
 
   const handleSaveAsTemplate = useCallback(() => {
     if (userPlan !== "premium") {
@@ -466,6 +475,31 @@ function NewAssignment() {
       loginSync().catch(() => {})
     }
   }, [user, isLoaded, draftSync])
+
+  useEffect(() => {
+    if (!shareToken || !user) return
+    ;(async () => {
+      const info = await resolveShareToken(shareToken)
+      if (!info) {
+        toast.error("Share link is invalid or expired")
+        return
+      }
+      setPermission(info.permission)
+      setSharedByOwner(info.owner)
+      const content = await fetchSharedDraftContent(shareToken)
+      if (content) {
+        const { _permission, _sharedBy, ...draftData } = content as Record<string, unknown>
+        setTitle(String(draftData.title ?? "Untitled"))
+        if (draftData.blocks) {
+          setBlocks(draftData.blocks as Block[])
+        }
+        if (draftData.selectedId) setSelectedId(draftData.selectedId as string)
+        if (draftData.pdfOptions) setPdfOptions(draftData.pdfOptions as any)
+        if (draftData.template) setTemplate(String(draftData.template))
+        setIsLoaded(true)
+      }
+    })()
+  }, [shareToken, user])
 
   const openImportDialogRef = useRef<((params: {
     fileName: string
@@ -647,9 +681,12 @@ function NewAssignment() {
     Analytics.blockReordered(blocks.length)
   }, [pushUndo, blocks.length])
 
+  const canEdit = permission === "owner" || permission === "edit"
+
   const updateBlock = useCallback((id: string, data: Record<string, unknown>) => {
+    if (!canEdit) return
     setBlocks((prev) => updateBlockData(prev, id, data))
-  }, [])
+  }, [canEdit])
 
   const updateBlockAppearance = useCallback((id: string, appearance: BlockAppearance | undefined) => {
     pushUndo()
@@ -1717,6 +1754,11 @@ function NewAssignment() {
     return false
   }
 
+  function handleCommentBlock(blockId: string) {
+    setSelectedId(blockId)
+    setRightPanelTab("comments")
+  }
+
   function renderBlockList(blockList: Block[]) {
     return blockList.map((block) => (
       <div key={block.id} data-block-id={block.id}>
@@ -1734,6 +1776,8 @@ function NewAssignment() {
           onToggleCheck={() => toggleCheck(block.id)}
           validationError={validationErrors[block.id]}
           isModified={modifiedBlocks.has(block.id)}
+          commentCount={commentCounts[block.id] ?? 0}
+          onComment={() => handleCommentBlock(block.id)}
         />
       </div>
     ))
@@ -1900,6 +1944,9 @@ function NewAssignment() {
           onShowBlockDockChange={setShowBlockDock}
           leftPanelWidth={isDesktop ? leftPanelWidth : 320}
           rightPanelWidth={isDesktop ? rightPanelWidth : 0}
+          permission={permission}
+          onShare={() => setShareDialogOpen(true)}
+          sharedByOwner={sharedByOwner}
         quickActions={[
           { id: "settings", icon: <SlidersIcon className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
         ]}
@@ -3383,6 +3430,26 @@ function NewAssignment() {
 
         <div className={cn("flex-col mb-3", isDesktop ? "flex" : "hidden xl:flex shrink-0 w-[480px]")} style={isDesktop ? { width: rightPanelWidth, flexShrink: 0 } : undefined}>
           <div className="flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden">
+          <div className="flex items-center justify-between px-3 py-1.5 border-b border-border/30 shrink-0">
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setRightPanelTab("preview")}
+                className={`text-xs px-2.5 py-1 rounded-md transition-colors ${rightPanelTab === "preview" ? "bg-accent text-accent-foreground font-medium" : "text-muted-foreground hover:text-foreground"}`}
+              >
+                Preview
+              </button>
+              <button
+                onClick={() => setRightPanelTab("comments")}
+                className={`text-xs px-2.5 py-1 rounded-md transition-colors flex items-center gap-1 ${rightPanelTab === "comments" ? "bg-accent text-accent-foreground font-medium" : "text-muted-foreground hover:text-foreground"}`}
+              >
+                Comments
+                {Object.keys(commentCounts).length > 0 && (
+                  <span className="size-1.5 rounded-full bg-primary" />
+                )}
+              </button>
+            </div>
+          </div>
+          {rightPanelTab === "preview" ? (
           <PdfPreview
             pdfUrl={pdfUrl}
             isCompiling={compile.isPending || agentStatus === "thinking"}
@@ -3399,6 +3466,15 @@ function NewAssignment() {
             elapsedMs={compileElapsedMs}
             pinchToResize={pdfOptions.pinchToResize ?? false}
           />
+          ) : (
+            <CommentsPanel
+              open={rightPanelTab === "comments"}
+              draftId={draftId}
+              blocks={blocks}
+              selectedBlockId={selectedId}
+              permission={permission}
+            />
+          )}
         </div>
       </div>
 
@@ -3604,6 +3680,12 @@ function NewAssignment() {
         onCancel={() => {
           setImportDialogOpen(false)
         }}
+      />
+
+      <ShareDialog
+        open={shareDialogOpen}
+        onOpenChange={setShareDialogOpen}
+        draftId={draftId}
       />
 
     </div>
