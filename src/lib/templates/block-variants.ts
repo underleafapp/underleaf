@@ -4,7 +4,7 @@ import { renderMarkdown } from "./markdown"
 import type { PdfOptions } from "./render"
 
 function alignContent(content: string, alignment?: string): string {
-  if (!alignment || alignment === "left") return content
+  if (!alignment) alignment = "left"
   return `#align(${alignment})[\n  ${content.replace(/\n/g, "\n  ")}\n]`
 }
 

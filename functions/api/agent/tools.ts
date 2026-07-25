@@ -767,21 +767,6 @@ export function executeTool(
       case "setTitle": {
         const newTitle = String(args.title ?? "").trim()
         if (!newTitle) return { toolName: name, success: false, error: "setTitle requires a non-empty title string." }
-        if (newTitle.length < 3) {
-          return { toolName: name, success: false, error: "SYSTEM ERROR: Title '" + newTitle + "' too short. Build blocks first, then call setTitle." }
-        }
-        const hasContentBlocks = (session.blocks ?? []).some((b: any) => {
-          if (!b?.data) return false
-          if (b.type === "section" && typeof b.data.content === "string" && b.data.content.trim().length > 20) return true
-          if (b.type === "code" && typeof b.data.code === "string" && b.data.code.trim().length > 10) return true
-          if (b.type === "problem" && typeof b.data.question === "string" && b.data.question.trim().length > 10) return true
-          if (b.type === "cover" && typeof b.data.title === "string" && b.data.title.trim()) return true
-          if (b.type === "appendix" && typeof b.data.content === "string" && b.data.content.trim().length > 20) return true
-          return false
-        })
-        if (!hasContentBlocks) {
-          return { toolName: name, success: false, error: "SYSTEM ERROR: Cannot set title before building document blocks." }
-        }
         const genericPattern = /^(document|assignment|report|lab report|research paper|thesis|resume|untitled|my document|paper|essay|project|note|article|draft)$/i
         if (genericPattern.test(newTitle)) {
           return { toolName: name, success: false, error: "SYSTEM ERROR: Title '" + newTitle + "' is too generic. Use a specific title." }

@@ -253,18 +253,14 @@ export function ShareDialog({ open, onOpenChange, draftId, frontendUrl }: ShareD
               )}
             </div>
             {linkToken && (
-              <div className="w-full">
-                <div className="flex items-center gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="h-9 px-3 rounded-lg border bg-muted/50 text-xs font-mono text-muted-foreground flex items-center">
-                      <span className="truncate block w-full">{frontendUrl ?? window.location.origin}/new?share={linkToken}</span>
-                    </div>
-                  </div>
-                  <Button variant="secondary" size="sm" className="h-9 gap-1.5 shrink-0" onClick={handleCopyLink}>
-                    {linkCopied ? <CheckIcon className="size-3.5" /> : <CopySimpleIcon className="size-3.5" />}
-                    {linkCopied ? "Copied" : "Copy"}
-                  </Button>
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-center">
+                <div className="h-9 px-3 rounded-lg border bg-muted/50 text-xs font-mono text-muted-foreground overflow-hidden flex items-center">
+                  <span className="truncate">{frontendUrl ?? window.location.origin}/new?share={linkToken}</span>
                 </div>
+                <Button variant="secondary" size="sm" className="h-9 gap-1.5" onClick={handleCopyLink}>
+                  {linkCopied ? <CheckIcon className="size-3.5" /> : <CopySimpleIcon className="size-3.5" />}
+                  {linkCopied ? "Copied" : "Copy"}
+                </Button>
               </div>
             )}
           </div>

@@ -283,6 +283,11 @@ export type BlockData =
   | RefBlockData
   | BibliographyBlockData
 
+export interface VariableDefinition {
+  key: string
+  value: string
+}
+
 export interface Block {
   id: string
   type: BlockType
@@ -372,6 +377,10 @@ export function getDefaultData(type: BlockType): Block["data"] {
     case "bibliography":
       return { title: "References", entries: [] }
   }
+}
+
+export function getDefaultVariables(): VariableDefinition[] {
+  return []
 }
 
 export interface Assignment {
