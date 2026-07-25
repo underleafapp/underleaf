@@ -44,7 +44,7 @@ export function BlockPickerDock({
         visible ? "w-12 opacity-100" : "w-0 opacity-0 border-r-0",
       )}
     >
-      <TooltipProvider delay={200}>
+      <TooltipProvider>
         <div
           className={cn(
             "flex-1 flex flex-col items-center gap-0.5 w-full overflow-y-auto",
