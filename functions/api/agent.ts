@@ -750,8 +750,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           const parts = Array.isArray(msg.content) ? msg.content : []
           let foundAskUser = false
           for (const part of parts) {
-            if (part && typeof part === "object" && part.type === "tool-call" && part.toolName === "askUser" && !part.result) {
-              part.result = { answer: body.message, status: "answered" }
+            if (part && typeof part === "object" && part.type === "tool-call" && part.toolName === "askUser") {
               foundAskUser = true
             }
           }
@@ -1088,6 +1087,12 @@ function sanitizeMessagesForLLM(messages: any[]): any[] {
           }
         }
 
+        // Strip non-standard result field from tool-call parts (legacy data
+        // from the old askUser answer injection) to prevent SDK warnings.
+        if (part.type === "tool-call" || part.type === "functionCall") {
+          const { result: _, ...rest } = part
+          return [rest]
+        }
         return [part]
       })
       return { ...msg, content: sanitizedParts }
