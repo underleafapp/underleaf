@@ -8,6 +8,7 @@ import Underline from "@tiptap/extension-underline"
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight"
 import { common, createLowlight } from "lowlight"
 import { marked } from "marked"
+import { logger } from "@/lib/client-logger"
 import TurndownService from "turndown"
 import {
   TextBIcon, TextItalicIcon, TextUnderlineIcon as UnderlineIcon, CodeIcon, ListIcon, ListNumbersIcon,
@@ -149,7 +150,7 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
             view.dispatch(view.state.tr.replaceSelection(slice))
             return true
           } catch (e) {
-            console.error("Failed to parse markdown paste:", e)
+            logger.error("Failed to parse markdown paste", { error: e instanceof Error ? e.message : String(e) })
             return false
           }
         }
