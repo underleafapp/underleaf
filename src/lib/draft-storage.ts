@@ -20,6 +20,14 @@ export function isDataCloneError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "DataCloneError"
 }
 
+export let onStorageError: ((err: unknown, context: string) => void) | null = null
+
+function reportOrSuppress(err: unknown, context: string): void {
+  if (onStorageError) {
+    onStorageError(err, context)
+  }
+}
+
 function wrapRequest<T>(req: IDBRequest<T>, _context: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     req.onsuccess = () => resolve(req.result)
@@ -248,8 +256,9 @@ export async function saveDraft(
 
   let allImageKeys: string[]
   try {
-    allImageKeys = await wrapRequest<string[]>(imgStore.getAllKeys() as IDBRequest<string[]>, "getAllKeys")
-  } catch {
+    allImageKeys = await wrapRequest<string[]>(imgStore.getAllKeys() as IDBRequest<string[]>, "saveDraft:getAllKeys")
+  } catch (err) {
+    reportOrSuppress(err, "saveDraft:getAllKeys")
     allImageKeys = []
   }
 
@@ -291,7 +300,7 @@ export async function loadDraftMetas(): Promise<DraftMeta[]> {
   const db = await openDB()
   const tx = db.transaction("drafts", "readonly")
   const store = tx.objectStore("drafts")
-  const all = await wrapRequest<StoredDraft[]>(store.getAll(), "loadDraftMetas").catch(() => [] as StoredDraft[])
+  const all = await wrapRequest<StoredDraft[]>(store.getAll(), "loadDraftMetas").catch((err) => { reportOrSuppress(err, "loadDraftMetas"); return [] as StoredDraft[] })
   db.close()
   return all
     .map(d => ({ id: d.id, title: d.title, updatedAt: d.updatedAt, blockCount: d.blocks.length }))
@@ -323,7 +332,7 @@ export async function deleteDraft(id: string): Promise<void> {
   const draft = await wrapRequest<StoredDraft | undefined>(
     db.transaction("drafts", "readonly").objectStore("drafts").get(id),
     "deleteDraft"
-  ).catch(() => undefined)
+  ).catch((err) => { reportOrSuppress(err, "deleteDraft:get"); return undefined })
 
   const tx = db.transaction(["drafts", "images"], "readwrite")
   tx.objectStore("drafts").delete(id)
@@ -363,7 +372,7 @@ export async function saveVersionSnapshot(
 
   store.put(snapshot)
 
-  const all = await wrapRequest<VersionSnapshot[]>(store.getAll(), "saveVersionSnapshot").catch(() => [] as VersionSnapshot[])
+  const all = await wrapRequest<VersionSnapshot[]>(store.getAll(), "saveVersionSnapshot").catch((err) => { reportOrSuppress(err, "saveVersionSnapshot:getAll"); return [] as VersionSnapshot[] })
 
   const draftVersions = all.filter(v => v.draftId === draftId)
     .sort((a, b) => b.timestamp - a.timestamp)
@@ -381,7 +390,7 @@ export async function getVersionSnapshots(draftId: string): Promise<VersionSnaps
   const db = await openDB()
   const tx = db.transaction("versions", "readonly")
   const store = tx.objectStore("versions")
-  const all = await wrapRequest<VersionSnapshot[]>(store.getAll(), "getVersionSnapshots").catch(() => [] as VersionSnapshot[])
+  const all = await wrapRequest<VersionSnapshot[]>(store.getAll(), "getVersionSnapshots").catch((err) => { reportOrSuppress(err, "getVersionSnapshots"); return [] as VersionSnapshot[] })
   db.close()
 
   return all
@@ -393,7 +402,7 @@ export async function getGlobalVersionMetas(): Promise<{ id: string; draftId: st
   const db = await openDB()
   const tx = db.transaction("versions", "readonly")
   const store = tx.objectStore("versions")
-  const all = await wrapRequest<VersionSnapshot[]>(store.getAll(), "getGlobalVersionMetas").catch(() => [] as VersionSnapshot[])
+  const all = await wrapRequest<VersionSnapshot[]>(store.getAll(), "getGlobalVersionMetas").catch((err) => { reportOrSuppress(err, "getGlobalVersionMetas"); return [] as VersionSnapshot[] })
   db.close()
 
   return all
@@ -446,24 +455,36 @@ export async function deleteCachedChatSession(sessionId: string): Promise<void> 
   const db = await openDB()
   const tx = db.transaction("chat-cache", "readwrite")
   tx.objectStore("chat-cache").delete(sessionId)
-  await wrapTransaction(tx, "deleteCachedChatSession").catch(() => {})
+  await wrapTransaction(tx, "deleteCachedChatSession").catch((err) => { reportOrSuppress(err, "deleteCachedChatSession") })
   db.close()
 }
 
 async function pruneHistory(maxDrafts?: number): Promise<void> {
   const limit = maxDrafts ?? 5
   const db = await openDB()
-  const tx = db.transaction("drafts", "readonly")
-  const store = tx.objectStore("drafts")
-  const all = await wrapRequest<StoredDraft[]>(store.getAll(), "pruneHistory").catch(() => [] as StoredDraft[])
-  db.close()
 
-  if (all.length <= limit) return
+  const readTx = db.transaction("drafts", "readonly")
+  const all = await wrapRequest<StoredDraft[]>(
+    readTx.objectStore("drafts").getAll(), "pruneHistory"
+  ).catch((err) => { reportOrSuppress(err, "pruneHistory:getAll"); return [] as StoredDraft[] })
+
+  if (all.length <= limit) { db.close(); return }
 
   const sorted = all.sort((a, b) => b.updatedAt - a.updatedAt)
   const toRemove = sorted.slice(limit)
 
+  const writeTx = db.transaction(["drafts", "images"], "readwrite")
+  const draftStore = writeTx.objectStore("drafts")
+  const imgStore = writeTx.objectStore("images")
+
   for (const d of toRemove) {
-    await deleteDraft(d.id).catch(() => {})
+    draftStore.delete(d.id)
+    const imageBlockIds = collectImageBlockIds(d.blocks)
+    for (const imgId of imageBlockIds) {
+      imgStore.delete(imgId)
+    }
   }
+
+  await wrapTransaction(writeTx, "pruneHistory")
+  db.close()
 }
