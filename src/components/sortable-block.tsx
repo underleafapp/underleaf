@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, ImageIcon, FileTextIcon, QuestionIcon, TableIcon, BookIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, SquareIcon, CheckSquareIcon, EyeSlashIcon, EyeIcon, TerminalIcon, InfoIcon, WarningIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitForkIcon } from "@phosphor-icons/react"
+import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, ImageIcon, FileTextIcon, QuestionIcon, TableIcon, BookIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, SquareIcon, CheckSquareIcon, EyeSlashIcon, EyeIcon, TerminalIcon, InfoIcon, WarningIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitForkIcon, ChatCircleIcon } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
@@ -137,6 +137,9 @@ interface SortableBlockProps {
   onToggleCheck?: () => void
   validationError?: string
   isModified?: boolean
+  commentCount?: number
+  onComment?: () => void
+  canComment?: boolean
 }
 
 export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, showCheckbox, isChecked, onToggleCheck, validationError, isModified }: SortableBlockProps) {
@@ -171,6 +174,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
   }
 
   const displayName = block.name || labels[block.type]
+  const hasComments = (commentCount ?? 0) > 0
 
   return (
     <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform) }}>
@@ -249,6 +253,18 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
                   className={cn("size-1.5 rounded-full shrink-0", validationError ? "bg-red-400" : "bg-amber-400")}
                   title={validationError || "Modified since last compile"}
                 />
+              )}
+              {onComment && (
+                <button
+                  onClick={(e) => { e.stopPropagation(); onComment() }}
+                  className={cn(
+                    "shrink-0 inline-flex items-center justify-center size-6 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-all",
+                    hasComments ? "text-foreground" : "md:opacity-0 md:group-hover/card:opacity-100"
+                  )}
+                  title="Comment"
+                >
+                  <ChatCircleIcon weight={hasComments ? "fill" : "regular"} className="size-3.5" />
+                </button>
               )}
               <DropdownMenuTrigger
                 onClick={(e) => e.stopPropagation()}
