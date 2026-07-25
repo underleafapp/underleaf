@@ -359,10 +359,6 @@ function renderPageSetup(title: string, opts: PdfOptions): string {
     settings.push(`#set leading(${lineSpacing}em)`)
   }
 
-  if (justify) {
-    settings.push(`#set align(justify)`)
-  }
-
   settings.push(`#set heading(numbering: ${numberingStyle(headingNumbering)})`)
 
   if (accentColor && accentColor.trim() !== "" && accentColor !== "#000000") {

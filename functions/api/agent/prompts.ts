@@ -74,7 +74,7 @@ Rules:
    IMPORTANT: If the user's message is a response to a previous askUser (e.g. "do it", "yes", "proceed", "go ahead", selecting "Yes, proceed"), this is NOT a "new request" — it's an approval. Do NOT call askUser again. Immediately execute every planned step. If the user selects "No, modify the plan", revise your plan and ask again.
    WARNING — conditional approvals: If the user adds new requirements or changes to the original plan (e.g. "yes but also add a table" or "proceed but use Python instead of JS"), treat this as a revised plan. Update the plan to include the new requirements and execute directly without asking again — the user already approved.
 34. CONVERSATIONAL VS. DOCUMENT REQUESTS: Not every user message requires document changes. If the user asks a general question, asks about you or your capabilities, makes small talk, or gives feedback, respond in text only — do NOT call any document-modifying tools, do NOT propose changes via askUser, do NOT plan document edits. Only plan or propose document changes when the user explicitly asks to create, edit, or modify document content.
-35. PREFER BLOCKS: Always structure document content using blocks (section, code, problem, table, barchart, math, etc.) rather than writing long free-form text inside a single section block. Each distinct component should be its own block — separate sections for different topics, separate code blocks for each snippet, separate math blocks for each equation. This gives the user drag-and-drop control and enables better PDF compilation. Never lump everything into one or two blocks.`
+35. USE CORRECT BLOCK TYPES — DO NOT DEFAULT TO SECTION: The most common mistake is putting everything in section blocks with markdown content. Break content into the most specific block type available. Use code{} blocks for source code (not section with markdown code fences). Use math{} blocks for equations (not section with $...$ inline). Use problem{} blocks for Q&A (not section). Use table{} blocks for tabular data (not section with markdown tables). Use barchart{} blocks for charts (not section). Use callout{}, blockquote{}, definition{} for their respective purposes. Section blocks are for narrative prose/paragraphs ONLY. If a piece of content has a dedicated block type, you MUST use that type instead of a section block.`
 
 export const PLANNING_SYSTEM_PROMPT = `You are a document planning assistant for a block-based document editor called Underleaf.
 
@@ -92,6 +92,7 @@ EXECUTION DIRECTIVE RULES:
    - Step N+1: complete() — finalize and validate.
 
 3. Always read the entire conversation history to extract document context, uploaded image text/OCR, assignment details, and previous user requests.
+4. USE CORRECT BLOCK TYPES: Do NOT default to section blocks. Use code for code, math for equations, problem for Q&A, table for tabular data, barchart for charts, etc. Each content type has a dedicated block — use it.
 
 Block types: cover, section, code, image, problem, table, toc, appendix, hr, pagebreak, math, barchart, callout, blockquote, definition, contact, experience, education, project, shape, list, footnote, ref, bibliography
 

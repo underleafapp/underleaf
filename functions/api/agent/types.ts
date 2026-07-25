@@ -44,7 +44,7 @@ export type TaskComplexity = "simple" | "complex" | "approval"
 export type Provider = "openai" | "gemini"
 
 export interface StreamChunk {
-  type: "text" | "tool_call" | "finish"
+  type: "text" | "tool_call" | "finish" | "reasoning"
   content?: string
   toolCallId?: string
   toolName?: string

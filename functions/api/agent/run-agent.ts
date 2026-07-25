@@ -165,6 +165,9 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         if (chunk.type === "text") {
           await send({ type: "text", content: chunk.content, sessionId: session.id }).catch(() => {})
         }
+        if (chunk.type === "reasoning") {
+          await send({ type: "reasoning", content: chunk.content, sessionId: session.id }).catch(() => {})
+        }
       }
 
       try {
@@ -179,6 +182,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
               signal: overallAbortController.signal,
               logger,
               onChunk,
+              reasoningEffort,
             })
           : await streamGemini({
               provider: "gemini",
@@ -190,6 +194,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
               signal: overallAbortController.signal,
               logger,
               onChunk,
+              reasoningEffort,
             })
 
         stepToolCalls = result.toolCalls

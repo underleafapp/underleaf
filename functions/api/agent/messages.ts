@@ -27,7 +27,6 @@ export function sanitizeMessages(messages: any[]): any[] {
 
       const filteredParts = msg.content.filter((part: any) => {
         if (!part || typeof part !== "object") return false
-        if (part.type === "reasoning") return false
         return true
       }).map((part: any) => {
         if (part.type === "tool-result") {
@@ -51,6 +50,9 @@ export function sanitizeMessages(messages: any[]): any[] {
         }
         if (part.type === "text") {
           return { type: "text", text: part.text || "" }
+        }
+        if (part.type === "reasoning") {
+          return { type: "reasoning", text: part.text || "" }
         }
         return part
       })

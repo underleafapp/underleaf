@@ -20,6 +20,28 @@ interface StreamResponseParams {
   signal?: AbortSignal
   logger: Logger
   onChunk: (chunk: StreamChunk) => Promise<void>
+  reasoningEffort?: string
+}
+
+const REASONING_MODELS_OPENAI = new Set([
+  "o3", "o3-mini", "o4-mini",
+])
+
+const REASONING_MODELS_GEMINI = new Set([
+  "gemini-3.6-flash",
+])
+
+function supportsReasoning(modelName: string, provider: Provider): boolean {
+  if (provider === "openai") return REASONING_MODELS_OPENAI.has(modelName)
+  return REASONING_MODELS_GEMINI.has(modelName)
+}
+
+function mapReasoningEffort(effort: string | undefined): { openaiEffort?: string | null; geminiThinking: boolean } {
+  if (!effort || effort === "none") return { openaiEffort: null, geminiThinking: false }
+  if (effort === "low") return { openaiEffort: "low", geminiThinking: true }
+  if (effort === "medium") return { openaiEffort: "medium", geminiThinking: true }
+  if (effort === "high" || effort === "xhigh" || effort === "max") return { openaiEffort: "high", geminiThinking: true }
+  return { openaiEffort: "medium", geminiThinking: true }
 }
 
 export function selectProvider(
@@ -221,20 +243,28 @@ export function convertToGeminiTools(toolDefs: any[]): any[] {
 export async function streamOpenAI(
   params: StreamResponseParams,
 ): Promise<StreamResponseResult> {
-  const { modelName, systemPrompt, messages, tools, apiKey, signal, logger, onChunk } = params
+  const { modelName, systemPrompt, messages, tools, apiKey, signal, logger, onChunk, reasoningEffort } = params
 
   const openai = new OpenAI({ apiKey })
 
   const openaiMessages = convertToOpenAIMessages(systemPrompt, messages)
   const openaiTools = tools.length > 0 ? convertToOpenAITools(tools) : undefined
 
-  const stream = await openai.chat.completions.create({
+  const { openaiEffort } = mapReasoningEffort(reasoningEffort)
+  const reasoningSupported = supportsReasoning(modelName, "openai")
+
+  const createParams: any = {
     model: modelName,
     messages: openaiMessages,
     tools: openaiTools,
     stream: true,
     stream_options: { include_usage: true },
-  }, { signal })
+  }
+  if (reasoningSupported && openaiEffort) {
+    createParams.reasoning_effort = openaiEffort
+  }
+
+  const stream = await openai.chat.completions.create(createParams, { signal })
 
   const accumulatedToolCalls = new Map<number, {
     id: string
@@ -272,6 +302,11 @@ export async function streamOpenAI(
       if (delta.content) {
         textParts.push(delta.content)
         await onChunk({ type: "text", content: delta.content })
+      }
+
+      const reasoningContent = (delta as Record<string, unknown>).reasoning_content as string | undefined
+      if (reasoningContent) {
+        await onChunk({ type: "reasoning", content: reasoningContent })
       }
 
       if (delta.tool_calls) {
@@ -316,12 +351,15 @@ export async function streamOpenAI(
 export async function streamGemini(
   params: StreamResponseParams,
 ): Promise<StreamResponseResult> {
-  const { modelName, systemPrompt, messages, tools, apiKey, signal, logger, onChunk } = params
+  const { modelName, systemPrompt, messages, tools, apiKey, signal, logger, onChunk, reasoningEffort } = params
 
   const ai = new GoogleGenAI({ apiKey })
 
   const { contents, systemInstruction } = convertToGeminiMessages(systemPrompt, messages)
   const geminiTools = tools.length > 0 ? convertToGeminiTools(tools) : undefined
+
+  const { geminiThinking } = mapReasoningEffort(reasoningEffort)
+  const reasoningSupported = supportsReasoning(modelName, "gemini")
 
   const response = await ai.models.generateContentStream({
     model: modelName,
@@ -329,6 +367,7 @@ export async function streamGemini(
     config: {
       systemInstruction,
       tools: geminiTools,
+      ...(reasoningSupported && geminiThinking ? { thinkingConfig: { includeThoughts: true } } : {}),
     },
   })
 
@@ -344,6 +383,15 @@ export async function streamGemini(
       if (chunk.text) {
         textParts.push(chunk.text)
         await onChunk({ type: "text", content: chunk.text })
+      }
+
+      const parts = chunk.candidates?.[0]?.content?.parts
+      if (parts) {
+        for (const part of parts) {
+          if (part.thought && part.text) {
+            await onChunk({ type: "reasoning", content: part.text })
+          }
+        }
       }
 
       if (chunk.functionCalls) {
