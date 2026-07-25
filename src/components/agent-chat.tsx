@@ -777,8 +777,9 @@ export function AgentChat({
                 }
                 break
               }
-              case "text_delta": {
+              case "text": {
                 const content = data.content as string
+                if (!content) break
                 if (content.startsWith("SYSTEM ERROR:") || content.startsWith("SYSTEM WARNING:")) {
                   break
                 }
@@ -1029,6 +1030,12 @@ export function AgentChat({
                   },
                 ])
                 setStatus("idle")
+                break
+              }
+              default: {
+                if (import.meta.env.DEV) {
+                  console.warn("[agent-chat] unrecognized SSE event type:", data.type, data)
+                }
                 break
               }
             }
