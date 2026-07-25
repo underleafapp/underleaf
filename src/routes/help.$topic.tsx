@@ -174,7 +174,7 @@ function HelpTopicPage() {
                     onClick={() => setSearchQuery("")}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   >
-                    <XIcon className="size-3" />
+                    <XIcon weight="regular" className="size-3" />
                   </button>
                 )}
               </div>

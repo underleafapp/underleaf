@@ -29,8 +29,10 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
   const pinchRef = useRef<{ initialDist: number; initialScale: number } | null>(null)
   const scaleRef = useRef(scale)
   const committedRef = useRef(scale)
+  const pinchEnabledRef = useRef(enablePinchToResize)
   scaleRef.current = scale
   committedRef.current = committedScale
+  pinchEnabledRef.current = enablePinchToResize
 
   useEffect(() => {
     const timer = setTimeout(() => setCommittedScale(scale), 600)
@@ -66,9 +68,9 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
   }, [pdfUrl, handleScroll])
 
   useEffect(() => {
-    if (!enablePinchToResize) return
     const el = containerRef.current!
     function onWheel(this: HTMLElement, e: WheelEvent) {
+      if (!pinchEnabledRef.current) return
       if (!e.ctrlKey && !e.metaKey) return
       e.preventDefault()
       const factor = e.deltaY > 0 ? 1 / 1.03 : 1.03
@@ -78,7 +80,7 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
     }
     el.addEventListener("wheel", onWheel, { passive: false })
     return () => el.removeEventListener("wheel", onWheel)
-  }, [onScaleChange, enablePinchToResize])
+  }, [onScaleChange])
 
   function onDocumentLoadSuccess({ numPages }: { numPages: number }) {
     setNumPages(numPages)
@@ -112,7 +114,7 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
   }, [])
 
   function handleTouchStart(e: React.TouchEvent) {
-    if (!enablePinchToResize) return
+    if (!pinchEnabledRef.current) return
     if (e.touches.length === 2) {
       const dist = Math.hypot(
         e.touches[0].clientX - e.touches[1].clientX,
@@ -123,7 +125,7 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
   }
 
   function handleTouchMove(e: React.TouchEvent) {
-    if (!enablePinchToResize) return
+    if (!pinchEnabledRef.current) return
     if (e.touches.length === 2 && pinchRef.current) {
       const dist = Math.hypot(
         e.touches[0].clientX - e.touches[1].clientX,

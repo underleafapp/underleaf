@@ -367,7 +367,7 @@ export function ChatInput({
                   aria-label={`Remove ${att.file.name}`}
                   onClick={() => removeAttachment(att.id)}
                 >
-                  <XIcon className="size-3" />
+                  <XIcon weight="regular" className="size-3" />
                 </AttachmentAction>
               </AttachmentActions>
             </Attachment>

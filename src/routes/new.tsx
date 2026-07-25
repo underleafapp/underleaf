@@ -1878,7 +1878,7 @@ function NewAssignment() {
                     onClick={() => setBlockSearch("")}
                     className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                   >
-                    <XIcon className="size-3" />
+                    <XIcon weight="regular" className="size-3" />
                   </button>
                 )}
               </div>
@@ -1896,7 +1896,7 @@ function NewAssignment() {
                     onClick={() => setChatSearch("")}
                     className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                   >
-                    <XIcon className="size-3" />
+                    <XIcon weight="regular" className="size-3" />
                   </button>
                 )}
               </div>
@@ -2600,7 +2600,7 @@ function NewAssignment() {
                             onClick={() => setBlockSearch("")}
                             className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                           >
-                            <XIcon className="size-3" />
+                            <XIcon weight="regular" className="size-3" />
                           </button>
                         )}
                       </div>
@@ -2618,7 +2618,7 @@ function NewAssignment() {
                             onClick={() => setChatSearch("")}
                             className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                           >
-                            <XIcon className="size-3" />
+                            <XIcon weight="regular" className="size-3" />
                           </button>
                         )}
                       </div>
@@ -3197,7 +3197,7 @@ function NewAssignment() {
           </div>
           <div className="flex items-center justify-end gap-2 pt-2 border-t">
             <Button variant="outline" size="sm" onClick={handleRejectFixes}>
-              <XIcon className="size-3.5" />
+              <XIcon weight="regular" className="size-3.5" />
               Discard
             </Button>
             <Button variant="default" size="sm" onClick={handleApplyFixes}>
@@ -3221,7 +3221,7 @@ function NewAssignment() {
           </p>
           <div className="flex justify-end">
             <Button variant="outline" size="sm" onClick={() => setGlobalFixError(null)}>
-              <XIcon className="size-3.5" />
+              <XIcon weight="regular" className="size-3.5" />
               Dismiss
             </Button>
           </div>
