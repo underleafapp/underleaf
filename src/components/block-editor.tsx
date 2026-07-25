@@ -21,7 +21,7 @@ import "prismjs/components/prism-json"
 import "prismjs/components/prism-yaml"
 import "prismjs/components/prism-markdown"
 import { Icon } from "@iconify/react"
-import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SparkleIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon, ArrowClockwiseIcon, ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon } from "@phosphor-icons/react"
+import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SparkleIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon, ArrowClockwiseIcon, ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon, ListBulletsIcon, ListNumbersIcon, TrashIcon } from "@phosphor-icons/react"
 
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"

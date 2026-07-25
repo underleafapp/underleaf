@@ -1,6 +1,6 @@
 import { getApiUrl } from "@/lib/api-url"
 import { getUserId } from "@/lib/utils"
-import type { DraftShare, SharedDraftMeta } from "@/types/share"
+import type { DraftShare } from "@/types/share"
 
 function headers(): Record<string, string> {
   return {
@@ -28,7 +28,7 @@ export async function addShare(draftId: string, email: string, permission: strin
   })
   const data = await res.json() as { success?: boolean; shareId?: string; error?: string }
   if (!res.ok) return { success: false, error: data.error ?? "Failed to add share" }
-  return data
+  return { success: data.success ?? true, shareId: data.shareId }
 }
 
 export async function updateShare(draftId: string, shareId: string, permission: string): Promise<boolean> {
@@ -59,7 +59,7 @@ export async function createLinkShare(draftId: string, permission: string): Prom
   })
   const data = await res.json() as { success?: boolean; token?: string; error?: string }
   if (!res.ok) return { success: false, error: data.error ?? "Failed to create link" }
-  return data
+  return { success: data.success ?? true, token: data.token }
 }
 
 export async function removeLinkShare(draftId: string): Promise<boolean> {

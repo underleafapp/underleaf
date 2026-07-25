@@ -22,8 +22,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card } from "@/components/ui/card"
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
-import { Badge } from "@/components/ui/badge"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { AppSidebar } from "@/components/app-sidebar"
 import {
   loadDraftMetas,
@@ -59,8 +58,12 @@ import { extractDocx } from "@/lib/docx-extract"
 import { validatePdfFile, validateDocxFile, isImageFile } from "@/lib/validation"
 import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { Analytics } from "@/lib/analytics"
+import { getApiUrl } from "@/lib/api-url"
+import { getUserId } from "@/lib/utils"
+import { useAuth } from "@/lib/auth"
 import type { Block } from "@/types/block"
 import type { TemplateDefinition } from "@/types/template"
+import type { SharedDraftMeta } from "@/types/share"
 import { TemplateCard, TemplateCardSkeleton } from "@/components/template-card"
 import { TemplateDetailSheet } from "@/components/template-detail-sheet"
 import { listMarketplaceTemplates, toggleUpvote } from "@/lib/marketplace"
@@ -109,7 +112,9 @@ type HomeTab = "documents" | "templates"
 
 function DocumentsPage() {
   const navigate = useNavigate()
+  const { user } = useAuth()
   const [drafts, setDrafts] = useState<DraftMeta[]>([])
+  const [sharedDrafts, setSharedDrafts] = useState<SharedDraftMeta[]>([])
   const [dragOver, setDragOver] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
   const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null)
@@ -148,6 +153,22 @@ function DocumentsPage() {
   useEffect(() => {
     loadDrafts()
   }, [loadDrafts])
+
+  useEffect(() => {
+    if (!user) return
+    ;(async () => {
+      try {
+        const res = await fetch(getApiUrl("/api/drafts"), {
+          headers: { "Content-Type": "application/json", "x-user-id": getUserId() },
+          credentials: "same-origin",
+        })
+        if (res.ok) {
+          const data = await res.json() as { sharedWithMe?: SharedDraftMeta[] }
+          if (data.sharedWithMe) setSharedDrafts(data.sharedWithMe)
+        }
+      } catch {}
+    })()
+  }, [user])
 
   useEffect(() => {
     localStorage.setItem("underleaf:document-sort", sortBy)

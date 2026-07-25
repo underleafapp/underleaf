@@ -3,7 +3,6 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { Separator } from "@/components/ui/separator"
 import { ChatCircleIcon, CheckCircleIcon, TrashIcon, ArrowBendUpLeftIcon, PaperPlaneTiltIcon, XIcon } from "@phosphor-icons/react"
 import { listComments, createComment, resolveComment, deleteComment } from "@/lib/comments"
 import { useAuth } from "@/lib/auth"
@@ -34,7 +33,8 @@ interface CommentThreadProps {
 
 function CommentThread({ comment, replies, draftId, canResolve, onUpdate }: CommentThreadProps) {
   const { user } = useAuth()
-  const isAuthor = user?.id === comment.author.id
+  const currentUserId = user?.id
+  const isAuthor = currentUserId === comment.author.id
   const [showReplyInput, setShowReplyInput] = useState(false)
   const [replyText, setReplyText] = useState("")
   const [submitting, setSubmitting] = useState(false)
@@ -149,7 +149,7 @@ interface CommentsPanelProps {
 }
 
 export function CommentsPanel({ open, draftId, blocks, selectedBlockId, permission }: CommentsPanelProps) {
-  const { user } = useAuth()
+  useAuth()
   const [comments, setComments] = useState<DraftComment[]>([])
   const [loading, setLoading] = useState(false)
   const [newComment, setNewComment] = useState("")

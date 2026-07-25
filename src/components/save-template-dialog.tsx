@@ -4,13 +4,15 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
+import { Checkbox } from "@/components/ui/checkbox"
 import { toast } from "sonner"
 import { saveCustomTemplate } from "@/lib/template-storage"
+import { publishMarketplaceTemplate } from "@/lib/marketplace"
 import { Analytics } from "@/lib/analytics"
 import type { Block, StyleDefaults } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 import type { InitialBlock } from "@/types/template"
-import { BookIcon, CheckIcon, SpinnerGapIcon } from "@phosphor-icons/react"
+import { BookIcon, CheckIcon, SpinnerGapIcon, GlobeIcon, LockKeyIcon } from "@phosphor-icons/react"
 
 interface SaveTemplateDialogProps {
   open: boolean
@@ -18,6 +20,9 @@ interface SaveTemplateDialogProps {
   blocks: Block[]
   pdfOptions: PdfOptions
   documentTitle: string
+  showMarketplaceOption?: boolean
+  isPremium?: boolean
+  onUpgrade?: () => void
 }
 
 function extractStyleDefaults(blocks: Block[]): StyleDefaults {
@@ -66,9 +71,10 @@ function blocksToInitialBlocks(blocks: Block[]): InitialBlock[] {
   })
 }
 
-export function SaveTemplateDialog({ open, onOpenChange, blocks, pdfOptions, documentTitle }: SaveTemplateDialogProps) {
+export function SaveTemplateDialog({ open, onOpenChange, blocks, pdfOptions, documentTitle, showMarketplaceOption, isPremium, onUpgrade }: SaveTemplateDialogProps) {
   const [name, setName] = useState(documentTitle === "Untitled Document" ? "" : documentTitle)
   const [description, setDescription] = useState("")
+  const [publishToMarketplace, setPublishToMarketplace] = useState(false)
   const [saving, setSaving] = useState(false)
 
   const enabledBlocks = blocks.filter(b => !b.disabled)
@@ -80,9 +86,15 @@ export function SaveTemplateDialog({ open, onOpenChange, blocks, pdfOptions, doc
 
   const handleSave = async () => {
     if (!name.trim()) return
+
+    if (publishToMarketplace && !isPremium && onUpgrade) {
+      onUpgrade()
+      return
+    }
+
     setSaving(true)
     try {
-      const id = `custom-${crypto.randomUUID().slice(0, 8)}`
+      const id = publishToMarketplace ? `market-${crypto.randomUUID().slice(0, 8)}` : `custom-${crypto.randomUUID().slice(0, 8)}`
       const initialBlocks = blocksToInitialBlocks(enabledBlocks)
       const styleDefaults = extractStyleDefaults(enabledBlocks)
       const pdfDefaults: Record<string, unknown> = {}
@@ -100,21 +112,30 @@ export function SaveTemplateDialog({ open, onOpenChange, blocks, pdfOptions, doc
         }
       }
 
-      await saveCustomTemplate({
+      const templateDef = {
         id,
         name: name.trim(),
         description: description.trim(),
-        category: "custom",
+        category: "custom" as const,
         initialBlocks,
         pdfDefaults: Object.keys(pdfDefaults).length > 0 ? pdfDefaults : undefined,
         styleDefaults: Object.keys(styleDefaults).length > 0 ? styleDefaults : undefined,
-      })
+      }
 
-      Analytics.templateSaved(name.trim())
-      toast.success(`Template "${name.trim()}" saved`)
+      if (publishToMarketplace && isPremium) {
+        await publishMarketplaceTemplate(templateDef)
+        Analytics.templateSaved(name.trim())
+        toast.success(`Template "${name.trim()}" published to marketplace`)
+      } else {
+        await saveCustomTemplate(templateDef)
+        Analytics.templateSaved(name.trim())
+        toast.success(`Template "${name.trim()}" saved`)
+      }
+
       onOpenChange(false)
       setName("")
       setDescription("")
+      setPublishToMarketplace(false)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to save template")
     } finally {
@@ -169,6 +190,36 @@ export function SaveTemplateDialog({ open, onOpenChange, blocks, pdfOptions, doc
               ))}
             </div>
           </div>
+
+          {showMarketplaceOption && (
+            <label className="flex items-start gap-2.5 cursor-pointer group">
+              <Checkbox
+                checked={publishToMarketplace}
+                onCheckedChange={(checked) => setPublishToMarketplace(checked === true)}
+                className="mt-0.5"
+              />
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-1.5 text-sm font-medium">
+                  {isPremium ? (
+                    <GlobeIcon className="size-3.5 text-muted-foreground" />
+                  ) : (
+                    <LockKeyIcon className="size-3.5 text-muted-foreground" />
+                  )}
+                  Publish to marketplace
+                  {!isPremium && (
+                    <span className="text-[10px] font-normal text-muted-foreground/60 px-1.5 py-0.5 rounded-full bg-muted">
+                      Premium
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground/60 leading-relaxed">
+                  {isPremium
+                    ? "Share this template with the Underleaf community."
+                    : "Upgrade to Premium to publish templates to the marketplace."}
+                </p>
+              </div>
+            </label>
+          )}
         </div>
 
         <div className="flex justify-end gap-2">
