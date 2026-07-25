@@ -657,6 +657,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       })
     }
 
+    // Truncate extracted attachment text to prevent context window blowout
+    const MAX_ATTACHMENT_TEXT = 20000
+    if (body.message.length > MAX_ATTACHMENT_TEXT) {
+      body.message = body.message.slice(0, MAX_ATTACHMENT_TEXT) + "\n\n[... remaining attachment text truncated to " + MAX_ATTACHMENT_TEXT.toLocaleString() + " characters ...]"
+    }
+
     if (body.blocks && body.blocks.length > MAX_BLOCKS) {
       return new Response(JSON.stringify({ error: "Blocks array exceeds " + MAX_BLOCKS + " item limit" }), {
         status: 400,
@@ -3064,7 +3070,7 @@ async function runAgentLoop(
 "Blocks: " + typeSummary + " (" + (session.blocks ?? []).length + " total)\n" +
 "Block IDs: " + JSON.stringify(blockSummary) + "\n\n" +
 "TASK CHECKLIST (copy this into your response and tailor specific action items for this request):\n" +
-"User Request: \"" + userRequest.slice(0, 500) + "\"\n" +
+"User Request: \"" + userRequest.slice(0, 2000) + "\"\n" +
 "Required actions (plan specific tasks then tick off):\n" +
 "- [ ] Inspect existing document blocks\n" +
 "- [ ] Plan specific edits for this request\n" +
