@@ -227,7 +227,8 @@ Rules:
 30. setBlocks CONTENT GUARD: setBlocks is strictly for initializing brand-new documents or full resets requested by the user. On existing non-empty documents, use insertBlock/addBlock/updateBlock/removeBlock instead.
 31. ATTACHED DOCUMENT CONTENT: If the user's message contains extracted text from an attachment (PDF, file, etc.), use that content directly to fill blocks — do NOT call askUser to ask what is in the document. The content is already there; read and use it.
 32. BEFORE reorderBlocks: Always call readBlocks() first (with no filter) to get the complete list of ALL block IDs including hr, pagebreak, image, and other easily-overlooked blocks. reorderBlocks requires every single block ID — omitting even one will cause an error.
-33. ASK BEFORE ACTING: Before making ANY changes to the document for a new request, call askUser to present your detailed plan. Describe exactly which blocks you will add, modify, remove, or reorder — include their types, headings, and key content. Set options to ["Yes, proceed", "No, modify the plan"]. Wait for the user to approve before executing any document-modifying tools. Once the user selects "Yes, proceed" or says "do it"/"yes", immediately execute every planned step — do NOT ask again. If the user selects "No, modify the plan", revise your plan and ask again.
+33. ASK BEFORE ACTING: Before making ANY changes to the document for a NEW unapproved request, call askUser to present your detailed plan. Describe exactly which blocks you will add, modify, remove, or reorder — include their types, headings, and key content. Set options to ["Yes, proceed", "No, modify the plan"]. Wait for the user to approve before executing any document-modifying tools.
+   IMPORTANT: If the user's message is a response to a previous askUser (e.g. "do it", "yes", "proceed", "go ahead", selecting "Yes, proceed"), this is NOT a "new request" — it's an approval. Do NOT call askUser again. Immediately execute every planned step. If the user selects "No, modify the plan", revise your plan and ask again.
 34. CONVERSATIONAL VS. DOCUMENT REQUESTS: Not every user message requires document changes. If the user asks a general question, asks about you or your capabilities, makes small talk, or gives feedback, respond in text only — do NOT call any document-modifying tools, do NOT propose changes via askUser, do NOT plan document edits. Only plan or propose document changes when the user explicitly asks to create, edit, or modify document content.`
 
 const PLANNING_SYSTEM_PROMPT = `You are a document planning assistant for a block-based document editor called Underleaf.
@@ -412,7 +413,25 @@ Conversation context: ${context.slice(0, 3000)}`,
   }
 }
 
-type TaskComplexity = "simple" | "complex"
+type TaskComplexity = "simple" | "complex" | "approval"
+
+function lastMessageWasAskUser(messages?: any[]): boolean {
+  if (!messages || messages.length === 0) return false
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const msg = messages[i]
+    if (msg?.role === "assistant") {
+      if (Array.isArray(msg.content)) {
+        return msg.content.some(
+          (part: any) =>
+            (part.type === "tool-call" || part.type === "functionCall") &&
+            (part.toolName === "askUser" || part.name === "askUser")
+        )
+      }
+      return false
+    }
+  }
+  return false
+}
 
 function classifyTask(
   message: string,
@@ -420,6 +439,12 @@ function classifyTask(
   pastMessages?: any[]
 ): TaskComplexity {
   const trimmed = message.trim().toLowerCase()
+
+  // 0. Short approvals when previous assistant message was askUser — skip planning, go straight to execution
+  const shortApprovals = ["do it", "do this", "yes", "proceed", "go ahead", "make changes", "apply", "sure", "ok", "okay"]
+  if (shortApprovals.some(a => trimmed.includes(a)) && lastMessageWasAskUser(pastMessages)) {
+    return "approval"
+  }
 
   // 1. Pure conversational or general Q&A (no document action intent) -> simple
   const isGreetingOrGeneralQA = (text: string): boolean => {
@@ -436,7 +461,7 @@ function classifyTask(
     return "simple"
   }
 
-  // 2. Action-related commands (word boundary regex prevents false positives on "discovered", "comfortable", "lifestyle", etc.)
+  // 2. Action-related commands
   const actionPattern = /\b(add|adding|insert|inserting|create|creating|write|writing|generate|generating|make|making|build|building|update|updating|change|changing|edit|editing|fix|fixing|typo|spelling|grammar|rename|renaming|reorder|reordering|move|moving|delete|deleting|remove|removing|capitalize|capitalizing|format|formatting|rewrite|rewriting|organize|organizing|replace|replacing|style|styling|clean|cleaning|structure|structuring|cover|page|section|heading|title|code|table|chart|toc|appendix|math|equation|callout|definition|quote|margin|font|header|footer|assignment|report|essay|paper|lab report|thesis|resume|document|draft)\b/i
 
   if (actionPattern.test(trimmed)) {
@@ -448,8 +473,7 @@ function classifyTask(
     return "complex"
   }
 
-  // 4. Short approvals & follow-ups ("do it", "yes", "proceed", "go ahead")
-  const shortApprovals = ["do it", "do this", "yes", "proceed", "go ahead", "make changes", "apply", "sure", "ok", "okay"]
+  // 4. Short approvals & follow-ups in general context (no preceding askUser) — still complex, needs planning
   if (shortApprovals.some(a => trimmed.includes(a))) {
     return "complex"
   }
@@ -2929,8 +2953,20 @@ async function runAgentLoop(
           }
 
           if (!madeToolCall) {
-            logger.info("No tool calls this step, breaking agent loop")
-            break;
+            const reqText = userRequest.trim().toLowerCase()
+            const conversational = reqText.length < 150 && (
+              ["hi", "hello", "hey", "thanks", "thank you"].some(g => reqText === g || reqText.startsWith(g + " ")) ||
+              (reqText.endsWith("?") && !/\b(add|create|write|generate|make|insert|delete|remove|change|update|fix|format)\b/i.test(reqText))
+            )
+            if (conversational) {
+              logger.info("No tool calls this step (conversational), breaking agent loop")
+              break
+            }
+            logger.info("No tool calls despite document request, injecting retry warning and continuing")
+            const retryMsg = "SYSTEM: Your previous response contained text but no document-modifying tool calls. The user explicitly requested document changes — you MUST call the appropriate tools (setBlocks, addBlock, insertBlock, updateBlock, etc.) to fulfill the request. Do NOT respond with text alone."
+            session.messages.push({ role: "user", content: retryMsg })
+            currentMessages.push({ role: "user", content: retryMsg })
+            continue
           }
 
           // Periodic save after each successful step to avoid losing progress
