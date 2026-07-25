@@ -736,24 +736,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       userMsgContent = userMsgContent.replace(/data:image\/[a-zA-Z0-9+\/]+;base64,[a-zA-Z0-9+\/=]+/g, "[image base64 hidden]")
     }
 
-    session.messages.push({ role: "user", content: userMsgContent })
-    session.status = "active"
-
-    if (session.messages.length > MAX_MESSAGES) {
-      const removed = session.messages.length - MAX_MESSAGES
-      const safeEnd = Math.min(removed, Math.max(1, session.messages.length - 10))
-      const removedMessages = session.messages.splice(1, safeEnd)
-      const removedToolContext = removedMessages.some((m: any) =>
-        m?.role === "assistant" || m?.role === "tool" || Array.isArray(m?.content)
-      )
-      session.messages.splice(1, 0, {
-        role: "user",
-        content: "SYSTEM: " + safeEnd + " old messages were trimmed to stay within the " + MAX_MESSAGES + "-message limit. Earlier context may be lost." +
-          (removedToolContext ? " Some tool call/result pairs were trimmed." : "")
-      })
-      session.messages = repairToolCallPairing(session.messages)
-    }
-
     if (body.sessionId) {
       // Search backwards to find the most recent askUser tool call and
       // inject the user's answer as the tool result (overwriting whatever
@@ -770,22 +752,23 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
             }
           }
           if (askUserArgs) {
-            // Remove existing tool-result for this askUser (the dummy one from SDK)
             const askToolCallId = (Array.isArray(msg.content) ? msg.content.find(
               (p: any) => p.type === "tool-call" && p.toolName === "askUser"
             ) as any : null)?.toolCallId
             if (askToolCallId) {
-              session.messages = session.messages.filter((m: any) => {
-                if (m.role !== "tool") return true
-                if (Array.isArray(m.content)) {
-                  const hasMatch = m.content.some((p: any) =>
-                    (p.type === "tool-result" || p.type === "functionResponse") &&
-                    (p.toolCallId === askToolCallId || p.toolName === "askUser")
-                  )
-                  return !hasMatch
-                }
-                return true
-              })
+              // Remove only the askUser result part(s) from tool messages — never
+              // drop entire messages (which may contain results for OTHER tool calls
+              // made in the same assistant turn).
+              session.messages = session.messages.map((m: any) => {
+                if (m.role !== "tool" || !Array.isArray(m.content)) return m
+                const filteredContent = m.content.filter((p: any) =>
+                  !((p.type === "tool-result" || p.type === "functionResponse") &&
+                    (p.toolCallId === askToolCallId || p.toolName === "askUser"))
+                )
+                if (filteredContent.length === 0) return null
+                if (filteredContent.length === m.content.length) return m
+                return { ...m, content: filteredContent }
+              }).filter(Boolean)
               // Inject user's answer as a proper tool-result
               const userMsg = body.message ?? ""
               session.messages.push({
@@ -809,6 +792,24 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           }
         }
       }
+    }
+
+    session.messages.push({ role: "user", content: userMsgContent })
+    session.status = "active"
+
+    if (session.messages.length > MAX_MESSAGES) {
+      const removed = session.messages.length - MAX_MESSAGES
+      const safeEnd = Math.min(removed, Math.max(1, session.messages.length - 10))
+      const removedMessages = session.messages.splice(1, safeEnd)
+      const removedToolContext = removedMessages.some((m: any) =>
+        m?.role === "assistant" || m?.role === "tool" || Array.isArray(m?.content)
+      )
+      session.messages.splice(1, 0, {
+        role: "user",
+        content: "SYSTEM: " + safeEnd + " old messages were trimmed to stay within the " + MAX_MESSAGES + "-message limit. Earlier context may be lost." +
+          (removedToolContext ? " Some tool call/result pairs were trimmed." : "")
+      })
+      session.messages = repairToolCallPairing(session.messages)
     }
 
     // SYSTEM: COMPILATION RESULT messages should not trigger agent processing
@@ -1285,6 +1286,52 @@ function compactMessagesForLLM(messages: any[], sessionBlocks?: any[]): any[] {
   return [firstMsg, compactedSummary, ...recentMessages]
 }
 
+function validId(id: unknown): id is string {
+  return typeof id === "string" && id.length > 0
+}
+
+function ensureToolCallPairing(messages: any[]): any[] {
+  const toolCallIds = new Set<string>()
+  const callToName = new Map<string, string>()
+
+  for (const msg of messages) {
+    if (msg?.role === "assistant" && Array.isArray(msg.content)) {
+      for (const part of msg.content) {
+        if (part?.type === "tool-call" && validId(part.toolCallId)) {
+          toolCallIds.add(part.toolCallId)
+          if (part.toolName) callToName.set(part.toolCallId, part.toolName)
+        }
+      }
+    }
+  }
+
+  for (const msg of messages) {
+    if (msg?.role === "tool" && Array.isArray(msg.content)) {
+      for (const part of msg.content) {
+        if (part?.type === "tool-result" && toolCallIds.has(part.toolCallId)) {
+          toolCallIds.delete(part.toolCallId)
+        }
+      }
+    }
+  }
+
+  if (toolCallIds.size === 0) return messages
+
+  const result = [...messages]
+  for (const id of toolCallIds) {
+    result.push({
+      role: "tool",
+      content: [{
+        type: "tool-result",
+        toolCallId: id,
+        toolName: callToName.get(id) || "unknown",
+        output: { type: "json", value: { status: "recovered", note: "[Tool result recovered by safety check]" } },
+      }],
+    })
+  }
+  return result
+}
+
 export function repairToolCallPairing(messages: any[]): any[] {
   if (!Array.isArray(messages) || messages.length === 0) return messages
 
@@ -1298,7 +1345,7 @@ export function repairToolCallPairing(messages: any[]): any[] {
     if (msg.role === "assistant") {
       if (Array.isArray(msg.tool_calls)) {
         for (const tc of msg.tool_calls) {
-          if (tc?.id) {
+          if (validId(tc?.id)) {
             knownToolCallIds.add(tc.id)
             if (tc?.function?.name) toolIdToName.set(tc.id, tc.function.name)
           }
@@ -1308,7 +1355,7 @@ export function repairToolCallPairing(messages: any[]): any[] {
         for (const part of msg.content) {
           if (part && typeof part === "object") {
             const tcId = part.toolCallId || part.id || part.call_id
-            if ((part.type === "tool-call" || part.type === "functionCall") && tcId) {
+            if ((part.type === "tool-call" || part.type === "functionCall") && validId(tcId)) {
               knownToolCallIds.add(tcId)
               const name = part.toolName || part.name || part.function?.name
               if (name) toolIdToName.set(tcId, name)
@@ -1318,12 +1365,12 @@ export function repairToolCallPairing(messages: any[]): any[] {
       }
     } else if (msg.role === "tool") {
       const tcId = msg.tool_call_id || msg.toolCallId
-      if (tcId) knownResultCallIds.add(tcId)
+      if (validId(tcId)) knownResultCallIds.add(tcId)
       if (Array.isArray(msg.content)) {
         for (const part of msg.content) {
           if (part && typeof part === "object" && (part.type === "tool-result" || part.type === "functionResponse")) {
             const partTcId = part.toolCallId || part.id || part.call_id
-            if (partTcId) knownResultCallIds.add(partTcId)
+            if (validId(partTcId)) knownResultCallIds.add(partTcId)
           }
         }
       }
@@ -1331,7 +1378,7 @@ export function repairToolCallPairing(messages: any[]): any[] {
       for (const part of msg.content) {
         if (part && typeof part === "object" && (part.type === "tool-result" || part.type === "functionResponse")) {
           const tcId = part.toolCallId || part.id || part.call_id
-          if (tcId) knownResultCallIds.add(tcId)
+          if (validId(tcId)) knownResultCallIds.add(tcId)
         }
       }
     }
@@ -1344,7 +1391,7 @@ export function repairToolCallPairing(messages: any[]): any[] {
 
     if (msg.role === "tool") {
       const tcId = msg.tool_call_id || msg.toolCallId
-      if (tcId && !knownToolCallIds.has(tcId)) {
+      if (validId(tcId) && !knownToolCallIds.has(tcId)) {
         continue
       }
     }
@@ -1352,11 +1399,15 @@ export function repairToolCallPairing(messages: any[]): any[] {
     if (Array.isArray(msg.content)) {
       const filteredParts = msg.content.filter((part: any) => {
         if (!part || typeof part !== "object") return true
+        if (part.type === "tool-call" || part.type === "functionCall") {
+          const tcId = part.toolCallId || part.id || part.call_id
+          if (!validId(tcId)) return false
+          return true
+        }
         if (part.type === "tool-result" || part.type === "functionResponse") {
           const tcId = part.toolCallId || part.id || part.call_id
-          if (tcId && !knownToolCallIds.has(tcId)) {
-            return false
-          }
+          if (!validId(tcId)) return false
+          if (!knownToolCallIds.has(tcId)) return false
         }
         return true
       })
@@ -1374,14 +1425,14 @@ export function repairToolCallPairing(messages: any[]): any[] {
       const toolCallIdsInMsg: { id: string; name: string }[] = []
       if (Array.isArray(msg.tool_calls)) {
         for (const tc of msg.tool_calls) {
-          if (tc?.id) toolCallIdsInMsg.push({ id: tc.id, name: tc?.function?.name || "unknown" })
+          if (validId(tc?.id)) toolCallIdsInMsg.push({ id: tc.id, name: tc?.function?.name || "unknown" })
         }
       }
       if (Array.isArray(msg.content)) {
         for (const part of msg.content) {
           if (part && typeof part === "object") {
             const tcId = part.toolCallId || part.id || part.call_id
-            if ((part.type === "tool-call" || part.type === "functionCall") && tcId) {
+            if ((part.type === "tool-call" || part.type === "functionCall") && validId(tcId)) {
               const name = part.toolName || part.name || part.function?.name || "unknown"
               if (!toolCallIdsInMsg.some(tc => tc.id === tcId)) {
                 toolCallIdsInMsg.push({ id: tcId, name })
@@ -2921,7 +2972,7 @@ async function runAgentLoop(
             const compactedPlanMsgs = compactMessagesForLLM(sanitizedPlanMsgs, session.blocks ?? [])
             const repairedPlanMsgs = repairToolCallPairing(compactedPlanMsgs)
             const cleanedThoughtPlanMsgs = ensureGeminiThoughtSignatures(repairedPlanMsgs)
-            const preparedPlanMsgs = stripProviderMetadata(cleanedThoughtPlanMsgs)
+            const preparedPlanMsgs = ensureToolCallPairing(stripProviderMetadata(cleanedThoughtPlanMsgs))
 
             const planResult = await generateText({
               model: planningModel,
@@ -3001,7 +3052,7 @@ async function runAgentLoop(
           const compactedMessages = compactMessagesForLLM(sanitizedMessages, session.blocks ?? [])
           const repairedMessages = repairToolCallPairing(compactedMessages)
           const cleanedThoughtMessages = ensureGeminiThoughtSignatures(repairedMessages)
-          const preparedMessages = stripProviderMetadata(cleanedThoughtMessages)
+          const preparedMessages = ensureToolCallPairing(stripProviderMetadata(cleanedThoughtMessages))
 
           logger.info("[STEP " + loopStep + " PROMPT]", {
             title: session.title,
