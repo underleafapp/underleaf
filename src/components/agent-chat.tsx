@@ -46,6 +46,7 @@ import { MODEL_REGISTRY } from "@/types/models"
 import { ApiKeySettings } from "@/components/api-key-settings"
 import { SignInDialog } from "@/components/sign-in-dialog"
 import { getApiUrl } from "@/lib/api-url"
+import { uploadChatImage } from "@/lib/chat-upload"
 import { cacheChatSession, getCachedChatSession } from "@/lib/draft-storage"
 import { RateLimitDialog } from "@/components/rate-limit-dialog"
 import { isTauri } from "@/lib/is-tauri"
@@ -1667,6 +1668,9 @@ export function AgentChat({
             setSignInFeature("OpenAI models")
             setSignInDialogOpen(true)
           }}
+          onUploadImage={(file, attachmentId) =>
+            uploadChatImage(file, attachmentId, effectiveUserId)
+          }
         />
       </div>
     </>
