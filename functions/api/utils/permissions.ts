@@ -1,31 +1,44 @@
 export type Permission = "owner" | "edit" | "comment" | "view" | "none"
 
-interface AccessResult {
-  access: Permission
-  shareId?: string
+function r2Key(userId: string, draftId: string): string {
+  return `drafts/${userId}/${draftId}/draft.json`
 }
 
-export async function checkDraftAccess(
+export async function ensureDraftIndexed(
   db: D1Database,
+  bucket: R2Bucket,
   draftId: string,
-  userId: string
-): Promise<AccessResult> {
-  const draft = await db.prepare(
-    "SELECT user_id FROM drafts WHERE id = ?"
-  ).bind(draftId).first<{ user_id: string }>()
+  ...userIds: string[]
+): Promise<string | null> {
+  for (const uid of userIds) {
+    if (!uid) continue
+    const existing = await db.prepare(
+      "SELECT user_id FROM drafts WHERE id = ?"
+    ).bind(draftId).first<{ user_id: string }>()
+    if (existing) return existing.user_id
 
-  if (!draft) return { access: "none" }
-  if (draft.user_id === userId) return { access: "owner" }
-
-  const share = await db.prepare(
-    `SELECT permission, id FROM draft_shares
-     WHERE draft_id = ? AND shared_with_user_id = ?
-     AND (expires_at IS NULL OR expires_at > unixepoch())`
-  ).bind(draftId, userId).first<{ permission: string; id: string }>()
-
-  if (share) return { access: share.permission as Permission, shareId: share.id }
-
-  return { access: "none" }
+    const obj = await bucket.get(r2Key(uid, draftId))
+    if (obj) {
+      const data = await obj.json() as Record<string, unknown>
+      const blocks = Array.isArray(data.blocks) ? data.blocks : []
+      const now = Date.now()
+      await db.prepare(
+        `INSERT INTO drafts (id, user_id, title, updated_at, block_count, selected_id, pdf_options, template, agent_session_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET user_id = excluded.user_id`
+      ).bind(
+        draftId, uid,
+        String(data.title ?? "Untitled"), now, blocks.length,
+        String(data.selectedId ?? ""),
+        JSON.stringify(data.pdfOptions ?? {}),
+        data.template ? String(data.template) : null,
+        data.agentSessionId ? String(data.agentSessionId) : null,
+        now,
+      ).run()
+      return uid
+    }
+  }
+  return null
 }
 
 export async function requireDraftAccess(

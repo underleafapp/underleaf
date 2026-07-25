@@ -1,6 +1,6 @@
 import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
-import { requireDraftAccess } from "../utils/permissions"
+import { ensureDraftIndexed, requireDraftAccess } from "../utils/permissions"
 import { isRateLimited } from "../utils/rate-limit"
 import type { Logger } from "../utils/logger"
 
@@ -28,18 +28,22 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
+  const xUserId = request.headers.get("x-user-id") ?? ""
+  const userId = sessionUser ? sessionUser.user.id : xUserId
   if (!userId) return json({ error: "Authentication required" }, 401, cors)
 
   const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
   try {
-    const { allowed, access, ownerId } = await requireDraftAccess(env.DB, draftId, userId, "view")
-    if (!allowed) return json({ error: "Draft not found" }, 404, cors)
+    const ownerId = await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
+    if (!ownerId) {
+      return json({ error: "Draft not found" }, 404, cors)
+    }
 
-    const effectiveOwnerId = ownerId ?? userId
-    const obj = await env.RELEASES_BUCKET.get(r2Key(effectiveOwnerId, draftId))
+    const { access } = await requireDraftAccess(env.DB, draftId, userId, "view", xUserId)
+
+    const obj = await env.RELEASES_BUCKET.get(r2Key(ownerId, draftId))
     if (!obj) return json({ error: "Draft not found" }, 404, cors)
 
     const data = await obj.json() as Record<string, unknown>
@@ -60,18 +64,22 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
+  const xUserId = request.headers.get("x-user-id") ?? ""
+  const userId = sessionUser ? sessionUser.user.id : xUserId
   if (!userId) return json({ error: "Authentication required" }, 401, cors)
 
   const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
-  const { allowed, access, ownerId } = await requireDraftAccess(env.DB, draftId, userId, "edit")
-  if (!allowed) {
-    if (access === "view" || access === "comment") {
-      return json({ error: "You only have view/comment access to this draft" }, 403, cors)
+  const ownerId = await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
+  if (!ownerId) {
+    const { allowed, access } = await requireDraftAccess(env.DB, draftId, userId, "edit", xUserId)
+    if (!allowed) {
+      if (access === "view" || access === "comment") {
+        return json({ error: "You only have view/comment access to this draft" }, 403, cors)
+      }
+      return json({ error: "Draft not found" }, 404, cors)
     }
-    return json({ error: "Draft not found" }, 404, cors)
   }
 
   const effectiveOwnerId = ownerId ?? userId
@@ -131,17 +139,21 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
+  const xUserId = request.headers.get("x-user-id") ?? ""
+  const userId = sessionUser ? sessionUser.user.id : xUserId
   if (!userId) return json({ error: "Authentication required" }, 401, cors)
 
   const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
-  const { allowed, ownerId } = await requireDraftAccess(env.DB, draftId, userId, "owner")
-  if (!allowed) return json({ error: "Only the draft owner can delete" }, 403, cors)
+  const ownerId = await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
+  if (!ownerId) return json({ error: "Draft not found" }, 404, cors)
+  if (ownerId !== userId && ownerId !== xUserId) {
+    return json({ error: "Only the draft owner can delete" }, 403, cors)
+  }
 
   try {
-    const imagePrefix = `drafts/${userId}/${draftId}/images/`
+    const imagePrefix = `drafts/${ownerId}/${draftId}/images/`
     let cursor: string | undefined
     do {
       const listed = await env.RELEASES_BUCKET.list({ prefix: imagePrefix, cursor, limit: 1000 })
@@ -151,9 +163,9 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
       cursor = listed.cursor
     } while (cursor)
 
-    await env.RELEASES_BUCKET.delete(r2Key(userId, draftId))
+    await env.RELEASES_BUCKET.delete(r2Key(ownerId, draftId))
 
-    await env.DB.prepare("DELETE FROM drafts WHERE id = ? AND user_id = ?").bind(draftId, userId).run()
+    await env.DB.prepare("DELETE FROM drafts WHERE id = ? AND user_id = ?").bind(draftId, ownerId).run()
     await env.DB.prepare("DELETE FROM draft_shares WHERE draft_id = ?").bind(draftId).run()
     await env.DB.prepare("DELETE FROM draft_comments WHERE draft_id = ?").bind(draftId).run()
 
