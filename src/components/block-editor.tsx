@@ -18,7 +18,7 @@ import "prismjs/components/prism-sql"
 import "prismjs/components/prism-json"
 import "prismjs/components/prism-yaml"
 import "prismjs/components/prism-markdown"
-import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SparkleIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon } from "@phosphor-icons/react"
+import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SparkleIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon, ArrowClockwiseIcon } from "@phosphor-icons/react"
 
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
@@ -189,7 +189,7 @@ function CoverEditor({ block, onUpdate, enforceMandatory, onSaveBlockDefaults, o
               </Button>
               {blockDefaultsExist && (
                 <Button variant="ghost" size="xs" onClick={() => onClearBlockDefaults?.("cover")}>
-                  <XIcon className="size-3.5" />
+                  <XIcon weight="regular" className="size-3.5" />
                   Clear defaults
                 </Button>
               )}
@@ -239,7 +239,7 @@ function CoverEditor({ block, onUpdate, enforceMandatory, onSaveBlockDefaults, o
             <div key={i} className="flex gap-2 items-center mb-1">
               <Input className="flex-[2]" value={l.label} onChange={(e) => updateLine(i, "label", e.target.value)} placeholder="Label" aria-label={`Custom line ${i + 1} label`} />
               <Input className="flex-[3]" value={l.value} onChange={(e) => updateLine(i, "value", e.target.value)} placeholder="Value" aria-label={`Custom line ${i + 1} value`} />
-              <Button variant="ghost" size="icon-xs" onClick={() => removeLine(i)} aria-label="Remove line"><XIcon /></Button>
+              <Button variant="ghost" size="icon-xs" onClick={() => removeLine(i)} aria-label="Remove line"><XIcon weight="regular" /></Button>
             </div>
           ))}
           <Button variant="outline" size="xs" onClick={addLine} className="mt-1"><PlusIcon weight="regular" /> Add line</Button>
@@ -670,6 +670,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
   const d = block.data as ImageBlockData
   const [fileError, setFileError] = useState<string | null>(null)
   const [isDragOver, setIsDragOver] = useState(false)
+  const [ocrLoading, setOcrLoading] = useState(false)
   const auth = useAuth()
   const isAuthenticated = Boolean(auth?.user && auth.user.plan !== "anonymous")
 
@@ -697,6 +698,18 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
       onNameChange(block.id, name)
     }
   }
+
+  const handleRetryOcr = useCallback(async () => {
+    if (!d.file || ocrLoading) return
+    setOcrLoading(true)
+    try {
+      const meta = await enrichImageBlock(d.file, isAuthenticated)
+      if (meta.ocrText) {
+        onUpdate(block.id, meta)
+      }
+    } catch {}
+    setOcrLoading(false)
+  }, [d.file, isAuthenticated, ocrLoading, block.id, onUpdate])
 
   const handleDragOver = (e: React.DragEvent) => {
     if (e.dataTransfer.types.includes("Files")) {
@@ -738,7 +751,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
             {d.preview ? (
               <div className={cn("relative", isDragOver && "opacity-70")}>
                 <img src={d.preview} alt="preview" className="max-h-48 rounded-lg object-contain border" />
-                <Button variant="ghost" size="icon-xs" className="absolute top-1 right-1" onClick={() => onUpdate(block.id, { file: null, preview: "" })} aria-label="Remove image"><XIcon /></Button>
+                <Button variant="ghost" size="icon-xs" className="absolute top-1 right-1" onClick={() => onUpdate(block.id, { file: null, preview: "" })} aria-label="Remove image"><XIcon weight="regular" /></Button>
                 {isDragOver && (
                   <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/60">
                     <span className="text-sm font-medium">Drop to replace</span>
@@ -789,7 +802,60 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
           />
         </FieldContent>
       </Field>
+      <DescriptionSection
+        ocrText={d.ocrText || ""}
+        hasFile={!!d.file}
+        ocrLoading={ocrLoading}
+        onUpdate={(value) => onUpdate(block.id, { ocrText: value })}
+        onRetry={handleRetryOcr}
+      />
     </FieldGroup>
+  )
+}
+
+function DescriptionSection({
+  ocrText,
+  hasFile,
+  ocrLoading,
+  onUpdate,
+  onRetry,
+}: {
+  ocrText: string
+  hasFile: boolean
+  ocrLoading: boolean
+  onUpdate: (value: string) => void
+  onRetry: () => void
+}) {
+  const [open, setOpen] = useState(false)
+
+  return (
+    <div className="group/field flex w-full flex-col gap-2 data-[invalid=true]:text-destructive">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+      >
+        <CaretDownIcon className={cn("size-3.5 transition-transform", open ? "rotate-0" : "-rotate-90")} />
+        Description
+        {ocrText && <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-200 font-medium">{ocrText.length} chars</span>}
+      </button>
+      {open && (
+        <div className="flex flex-col gap-2 pl-5">
+          {hasFile && (
+            <Button variant="outline" size="xs" onClick={onRetry} disabled={ocrLoading} className="self-start text-muted-foreground">
+              {ocrLoading ? <SpinnerGapIcon className="size-3 animate-spin" data-icon="inline-start" /> : <ArrowClockwiseIcon className="size-3" data-icon="inline-start" />}
+              {ocrLoading ? "Analyzing..." : "Re-analyze"}
+            </Button>
+          )}
+          <Textarea
+            value={ocrText}
+            onChange={(e) => onUpdate(e.target.value)}
+            placeholder="Extracted text from the image will appear here"
+            className="min-h-[80px]"
+          />
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -1274,7 +1340,7 @@ function LinkInput({ value, onChange, onRemove }: { value: { label: string; url:
     <div className="flex gap-2 items-center mb-1">
       <Input className="flex-1" value={value.label} onChange={(e) => onChange({ ...value, label: e.target.value })} placeholder="Label" />
       <Input className="flex-[2]" value={value.url} onChange={(e) => onChange({ ...value, url: e.target.value })} placeholder="https://..." />
-      <Button variant="ghost" size="icon-xs" onClick={onRemove}><XIcon /></Button>
+      <Button variant="ghost" size="icon-xs" onClick={onRemove}><XIcon weight="regular" /></Button>
     </div>
   )
 }
@@ -1299,7 +1365,7 @@ function BulletListEditor({ bullets, onChange }: { bullets: string[]; onChange: 
             onKeyDown={handleTabKey}
           />
           </div>
-          <Button variant="ghost" size="icon-xs" className="mt-1 shrink-0" onClick={() => onChange(items.filter((_, j) => j !== i))}><XIcon /></Button>
+          <Button variant="ghost" size="icon-xs" className="mt-1 shrink-0" onClick={() => onChange(items.filter((_, j) => j !== i))}><XIcon weight="regular" /></Button>
         </div>
       ))}
       <Button variant="outline" size="xs" onClick={() => onChange([...items, ""])}><PlusIcon weight="regular" /> Add bullet</Button>
@@ -1314,7 +1380,7 @@ function TagsEditor({ tags, onChange, placeholder }: { tags: string[]; onChange:
       {items.map((t, i) => (
         <div key={i} className="flex gap-2 items-center">
           <Input value={t} onChange={(e) => { const next = [...items]; next[i] = e.target.value; onChange(next) }} placeholder={placeholder || "Tag"} className="h-7 text-xs flex-1" />
-          <Button variant="ghost" size="icon-xs" onClick={() => onChange(items.filter((_, j) => j !== i))}><XIcon /></Button>
+          <Button variant="ghost" size="icon-xs" onClick={() => onChange(items.filter((_, j) => j !== i))}><XIcon weight="regular" /></Button>
         </div>
       ))}
       <Button variant="outline" size="xs" onClick={() => onChange([...items, ""])}><PlusIcon weight="regular" /> Add</Button>
@@ -1735,7 +1801,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
                             onClick={() => removeLabel(i)}
                             className="absolute right-1 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
                           >
-                            <XIcon className="size-3" />
+                            <XIcon weight="regular" className="size-3" />
                           </button>
                         )}
                       </div>
@@ -1765,7 +1831,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
                               onClick={() => removeDataset(i)}
                               className="absolute right-1 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
                             >
-                              <XIcon className="size-3" />
+                              <XIcon weight="regular" className="size-3" />
                             </button>
                           )}
                         </div>
