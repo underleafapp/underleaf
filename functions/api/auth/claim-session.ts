@@ -27,7 +27,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 
   const session = await env.DB.prepare(
-    "SELECT id, expires_at FROM sessions WHERE id = ? AND expires_at > ?"
+    "SELECT s.id, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.expires_at > ? AND u.deleted_at IS NULL"
   ).bind(body.sessionId, Date.now()).first<{ id: string; expires_at: number }>()
 
   if (!session) {
