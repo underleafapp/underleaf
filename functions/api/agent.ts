@@ -2971,6 +2971,15 @@ async function runAgentLoop(
         clearTimeout(timeoutId)
       }
 
+      // Save immediately when waiting for user input (askUser/compileDocument)
+      // so the next request can restore the session. The periodic save inside
+      // the step loop may not have fired (it runs every 3 steps), and the
+      // subsequent generateAiSessionSummary call can introduce unnecessary latency.
+      if (session.status === "waiting") {
+        session.updatedAt = Date.now()
+        await saveSession(env.DB, userId, session, logger).catch(() => {})
+      }
+
       // Settle budget: replace the estimated reservation with actual token usage
       if (useOpenAI && didReserve) {
         await settleBudget(env, userPlan, userId, 50_000, totalTokensUsed)
@@ -3014,7 +3023,9 @@ async function runAgentLoop(
         }
       }
 
-      session.title = await generateAiSessionSummary(env, userKeys, session)
+      if (session.status !== "waiting") {
+        session.title = await generateAiSessionSummary(env, userKeys, session)
+      }
       session.updatedAt = Date.now()
       await saveSession(env.DB, userId, session, logger)
       await pruneSessions(env.DB, userId, userPlan)
