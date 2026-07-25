@@ -1,10 +1,9 @@
 import type { Env, Session, UserKeys } from "./types"
-import { TEMPLATES } from "./types"
 import type { Logger } from "../utils/logger"
 import { getCorsHeaders } from "../utils/cors"
 import { getSessionUser } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
-import { reserveBudget, settleBudget, getBudgetStatus } from "../utils/budget"
+import { reserveBudget } from "../utils/budget"
 import { extractCleanTitle } from "./messages"
 import { runAgentLoop } from "./run-agent"
 import { loadSession, createSession, saveSession } from "./session"
@@ -183,7 +182,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     // Inject askUser answers
     if (body.sessionId) {
-      for (let i = session.messages.length - 2; i >= 0; i--) {
+      for (let i = session.messages.length - 1; i >= 0; i--) {
         const msg = session.messages[i]
         if (msg?.role === "assistant") {
           const parts = Array.isArray(msg.content) ? msg.content : []

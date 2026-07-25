@@ -1,14 +1,14 @@
-import { generateText } from "ai"
-import { createOpenAI } from "@ai-sdk/openai"
-import { createGoogleGenerativeAI } from "@ai-sdk/google"
+import OpenAI from "openai"
+import { GoogleGenAI } from "@google/genai"
 import { isRateLimited } from "./utils/rate-limit"
 import { getCorsHeaders } from "./utils/cors"
 import type { Logger } from "./utils/logger"
 
 interface Env {
-  AGENT_SESSIONS: KVNamespace
-  GROQ_API_KEY: string
-  GEMINI_API_KEY: string
+  GROQ_API_KEY?: string
+  GEMINI_API_KEY?: string
+  GEMINI_API_KEYS?: string
+  DB: D1Database
 }
 
 const SYSTEM_PROMPTS: Record<string, string> = {
@@ -49,7 +49,12 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    const { text, action, prompt: customPrompt, context: ctx } = await context.request.json() as { text?: string; action?: string; prompt?: string; context?: string }
+    const { text, action, prompt: customPrompt, context: ctx } = await context.request.json() as {
+      text?: string
+      action?: string
+      prompt?: string
+      context?: string
+    }
 
     if (!action || !(action in SYSTEM_PROMPTS)) {
       return new Response(JSON.stringify({ error: "Invalid action. Must be one of: rewrite, grammar, summarize, formal, custom" }), {
@@ -73,31 +78,44 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       systemPrompt = [SYSTEM_PROMPTS[action], ctxInstruction].filter(Boolean).join("\n\n")
     }
 
-    let model
-    let provider: string
+    let resultText: string
 
     if (context.env.GROQ_API_KEY) {
-      const groq = createOpenAI({
+      const groq = new OpenAI({
         baseURL: "https://api.groq.com/openai/v1",
         apiKey: context.env.GROQ_API_KEY,
       })
-      model = groq("llama-3.3-70b-versatile")
-      provider = "groq"
+      const completion = await groq.chat.completions.create({
+        model: "llama-3.3-70b-versatile",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: text },
+        ],
+        temperature: 0.3,
+        max_tokens: 4000,
+      })
+      resultText = completion.choices[0]?.message?.content?.trim() || ""
     } else {
-      const google = createGoogleGenerativeAI({ apiKey: context.env.GEMINI_API_KEY })
-      model = google("gemini-3.5-flash-lite")
-      provider = "gemini"
+      const geminiKey = context.env.GEMINI_API_KEY ||
+        (typeof context.env.GEMINI_API_KEYS === "string" ? context.env.GEMINI_API_KEYS.split(",")[0]?.trim() : undefined)
+
+      if (!geminiKey) {
+        return new Response(JSON.stringify({ error: "No AI service configured" }), {
+          status: 503,
+          headers: { "Content-Type": "application/json", ...cors },
+        })
+      }
+
+      const ai = new GoogleGenAI({ apiKey: geminiKey })
+      const response = await ai.models.generateContent({
+        model: "gemini-3.5-flash-lite",
+        contents: text,
+        config: { systemInstruction: systemPrompt, maxOutputTokens: 4000 },
+      })
+      resultText = response.text?.trim() || ""
     }
 
-    const result = await generateText({
-      model,
-      system: systemPrompt,
-      prompt: text,
-      temperature: 0.3,
-      maxTokens: 4000,
-    })
-
-    return new Response(JSON.stringify({ result: result.text.trim() }), {
+    return new Response(JSON.stringify({ result: resultText }), {
       headers: { "Content-Type": "application/json", ...cors },
     })
   } catch (err: any) {

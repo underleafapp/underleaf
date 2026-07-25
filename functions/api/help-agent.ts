@@ -1,12 +1,11 @@
-import { streamText } from "ai"
-import { createGoogleGenerativeAI } from "@ai-sdk/google"
+import { GoogleGenAI } from "@google/genai"
 import { isRateLimited } from "./utils/rate-limit"
 import { getCorsHeaders } from "./utils/cors"
 import type { Logger } from "./utils/logger"
 
 interface Env {
   GEMINI_API_KEY: string
-  AGENT_SESSIONS: KVNamespace
+  DB: D1Database
 }
 
 interface Message {
@@ -51,8 +50,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     return new Response("Method not allowed", { status: 405, headers: cors })
   }
 
-  const userPlan = "anonymous"
-  const helpRateLimit = userPlan === "premium" ? 60 : userPlan === "free" ? 30 : 10
+  const helpRateLimit = 30
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
   const { limited, retryAfter } = await isRateLimited(env.DB, ip, helpRateLimit, 60, "ai")
   if (limited) {
@@ -71,26 +69,28 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
     const messages = rawMessages.slice(-10)
 
-    const google = createGoogleGenerativeAI({ apiKey: env.GEMINI_API_KEY })
-
     const systemPrompt = topic
       ? `${SYSTEM_PROMPT}\n\nThe user is currently viewing the "${topic.replace(/-/g, " ")}" guide. Tailor your answers to this topic when relevant.`
       : SYSTEM_PROMPT
 
-    const result = streamText({
-      model: google("gemini-3.5-flash-lite"),
-      system: systemPrompt,
-      messages: messages.map((m) => ({ role: m.role, content: m.content })),
+    const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY })
+    const contents = messages.map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }))
+
+    const response = await ai.models.generateContentStream({
+      model: "gemini-3.5-flash-lite",
+      contents,
+      config: { systemInstruction: systemPrompt },
     })
 
     const encoder = new TextEncoder()
-
     const stream = new ReadableStream({
       async start(controller) {
         try {
-          for await (const chunk of result.textStream) {
-            const data = JSON.stringify({ content: chunk })
-            controller.enqueue(encoder.encode(`data: ${data}\n\n`))
+          for await (const chunk of response) {
+            if (chunk.text) {
+              const data = JSON.stringify({ content: chunk.text })
+              controller.enqueue(encoder.encode(`data: ${data}\n\n`))
+            }
           }
           controller.close()
         } catch (err) {
@@ -108,6 +108,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       },
     })
   } catch (err: any) {
+    logger.error("Help agent request failed", { error: err.message || String(err) })
     return new Response(JSON.stringify({ error: err.message || "Internal server error" }), {
       status: 500,
       headers: { "Content-Type": "application/json", ...cors },

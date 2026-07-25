@@ -1,5 +1,5 @@
 import type { Session } from "./types"
-import { BLOCK_DATA_FIELDS, BLOCK_TYPES } from "./types"
+import { BLOCK_DATA_FIELDS, BLOCK_TYPES, TEMPLATES } from "./types"
 
 // ─── JSON Schema Definitions ───────────────────────────────────────────
 
@@ -802,7 +802,6 @@ export function executeTool(
       }
 
       case "selectTemplate": {
-        const { TEMPLATES } = require("./types")
         const templateId = args?.templateId
         if (!templateId || !TEMPLATES[templateId]) {
           return { toolName: name, success: false, error: "Missing/invalid templateId. Available: " + Object.keys(TEMPLATES).join(", ") }
