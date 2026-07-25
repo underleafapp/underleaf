@@ -268,6 +268,119 @@ function getDefaultData(type: string): Record<string, unknown> {
   }
 }
 
+// ─── Deep Structural Validation ────────────────────────────────────────
+
+const SINGLETON_BLOCK_TYPES = new Set(["cover", "toc", "bibliography", "appendix"])
+
+function validateBlockContentDeep(type: string, data: Record<string, unknown>, name?: string, index?: number): string | null {
+  const label = name || `${type} block${index !== undefined ? ` #${index + 1}` : ""}`
+
+  switch (type) {
+    case "table": {
+      const headers = data.headers as string[] | undefined
+      const rows = data.rows as string[][] | undefined
+      const colCount = headers?.length || (rows?.[0]?.length || 0)
+      if (headers && rows) {
+        for (let i = 0; i < rows.length; i++) {
+          if (rows[i].length !== colCount) {
+            return `${label}: Row ${i + 1} has ${rows[i].length} columns but expected ${colCount}. All rows must have the same number of columns as headers.`
+          }
+        }
+      }
+      break
+    }
+    case "barchart": {
+      const labels = data.labels as string[] | undefined
+      const datasets = data.datasets as Array<{ label?: string; data?: number[] }> | undefined
+      if (labels && datasets) {
+        for (let i = 0; i < datasets.length; i++) {
+          const ds = datasets[i]
+          if (ds.data && ds.data.length !== labels.length) {
+            return `${label}: Dataset "${ds.label || i}" has ${ds.data.length} data points but expected ${labels.length} (matching labels).`
+          }
+        }
+      }
+      break
+    }
+    case "code": {
+      const code = data.code as string | undefined
+      const language = data.language as string | undefined
+      if (code && code.length > 50000) {
+        return `${label}: Code block is ${code.length.toLocaleString()} characters. Maximum is 50,000.`
+      }
+      const validLanguages = ["python", "js", "ts", "java", "cpp", "c", "go", "rust", "bash", "sql", "html", "css"]
+      if (language && language !== "" && !validLanguages.includes(language)) {
+        return `${label}: Unknown language "${language}". Valid options: ${validLanguages.join(", ")}`
+      }
+      break
+    }
+    case "cover": {
+      const lines = data.lines as Array<{ label?: string; value?: string }> | undefined
+      if (lines && lines.length > 20) {
+        return `${label}: Cover page has ${lines.length} custom lines. Maximum is 20.`
+      }
+      break
+    }
+    case "section": {
+      const level = data.level as number | undefined
+      if (level !== undefined && (level < 1 || level > 6)) {
+        return `${label}: Section level must be 1-6, got ${level}.`
+      }
+      break
+    }
+    case "image": {
+      const borderRadius = data.borderRadius as number | undefined
+      if (borderRadius !== undefined && (borderRadius < 0 || borderRadius > 50)) {
+        return `${label}: borderRadius must be 0-50, got ${borderRadius}.`
+      }
+      break
+    }
+    case "math": {
+      const equation = data.equation as string | undefined
+      if (equation && equation.length > 5000) {
+        return `${label}: Math equation is ${equation.length.toLocaleString()} characters. Maximum is 5,000.`
+      }
+      break
+    }
+  }
+
+  return null
+}
+
+function validateStructuralConstraints(blocks: any[]): string | null {
+  // Check singleton block types appear at most once
+  const typeCounts = new Map<string, number>()
+  for (const b of blocks) {
+    const t = b?.type
+    if (!t) continue
+    typeCounts.set(t, (typeCounts.get(t) || 0) + 1)
+  }
+  for (const singletonType of SINGLETON_BLOCK_TYPES) {
+    const count = typeCounts.get(singletonType) || 0
+    if (count > 1) {
+      return `Document has ${count} ${singletonType} blocks. Only one ${singletonType} block is allowed.`
+    }
+  }
+
+  // Check cover is at position 0 (if present)
+  const coverIdx = blocks.findIndex(b => b?.type === "cover")
+  if (coverIdx > 0) {
+    return "Cover block must be the first block in the document. Move it to position 0."
+  }
+
+  // Check pagebreak is not first or last
+  if (blocks.length > 2) {
+    if (blocks[0]?.type === "pagebreak") {
+      return "Document should not start with a page break."
+    }
+    if (blocks[blocks.length - 1]?.type === "pagebreak") {
+      return "Document should not end with a page break."
+    }
+  }
+
+  return null
+}
+
 // ─── Validation ────────────────────────────────────────────────────────
 
 function validateNoEscapedNewlines(blocks: any[]) {
@@ -556,11 +669,19 @@ export function executeTool(
     switch (name) {
       case "setBlocks": {
         const rawBlocks = args.blocks as Array<Record<string, unknown>> | undefined
-        const processedBlocks = (rawBlocks ?? []).map((b) => {
+        // Deep structural validation
+        if (rawBlocks) {
+          const structuralErr = validateStructuralConstraints(rawBlocks)
+          if (structuralErr) return { toolName: name, success: false, error: structuralErr }
+        }
+        const processedBlocks = (rawBlocks ?? []).map((b, i) => {
           const data = normalizeBlockData((b.type as string) || "", (b.data as Record<string, unknown>) || {})
           if ((b.type as string) === "math" && typeof data.equation === "string") {
             validateMathEquation(data.equation, (b.name as string) || "untitled")
           }
+          // Deep content validation per block
+          const contentErr = validateBlockContentDeep((b.type as string) || "", data, (b.name as string) || undefined, i)
+          if (contentErr) throw new Error(contentErr)
           return { ...b, data }
         })
 
@@ -649,6 +770,8 @@ export function executeTool(
         if (args.type === "math" && typeof rawData.equation === "string") {
           validateMathEquation(rawData.equation, args.name as string || "untitled")
         }
+        const contentErr = validateBlockContentDeep(args.type as string, rawData, args.name as string | undefined)
+        if (contentErr) return { toolName: name, success: false, error: contentErr }
         const data = Object.keys(rawData).length > 0
           ? { ...getDefaultData(args.type as string), ...rawData }
           : getDefaultData(args.type as string)
@@ -665,6 +788,8 @@ export function executeTool(
         if (args.type === "math" && typeof rawData.equation === "string") {
           validateMathEquation(rawData.equation, args.name as string || "untitled")
         }
+        const contentErr = validateBlockContentDeep(args.type as string, rawData, args.name as string | undefined)
+        if (contentErr) return { toolName: name, success: false, error: contentErr }
         const data = Object.keys(rawData).length > 0
           ? { ...getDefaultData(args.type as string), ...rawData }
           : getDefaultData(args.type as string)
@@ -745,6 +870,8 @@ export function executeTool(
         if (blockType === "math" && typeof rawData.equation === "string") {
           validateMathEquation(rawData.equation, (block.name as string) || "untitled")
         }
+        const contentErr = validateBlockContentDeep(blockType, rawData, (block.name as string) || undefined)
+        if (contentErr) return { toolName: name, success: false, error: contentErr }
 
         const existingData = { ...(block.data as Record<string, unknown>) }
         const inputData = (args.data as Record<string, unknown>) || {}
