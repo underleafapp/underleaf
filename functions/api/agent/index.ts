@@ -1,4 +1,5 @@
 import type { Env, Session, UserKeys } from "./types"
+import { OPENAI_MODELS_LIST, GEMINI_MODELS_LIST } from "./types"
 import type { Logger } from "../utils/logger"
 import { getCorsHeaders } from "../utils/cors"
 import { getSessionUser } from "../utils/auth"
@@ -55,9 +56,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     reasoningEffort?: string
   }
 
-  if (!body.geminiApiKey && !body.openAiApiKey) {
+  {
     const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-    const perMinuteLimit = userPlan === "premium" ? 60 : userPlan === "free" ? 20 : 5
+    // Higher rate limit for BYOK sessions, lower for server-provisioned
+    const isByok = !!body.geminiApiKey || !!body.openAiApiKey
+    const perMinuteLimit = isByok ? 120 : userPlan === "premium" ? 60 : userPlan === "free" ? 20 : 5
     const { limited, retryAfter } = await isRateLimited(env.DB, ip, perMinuteLimit, 60, "ai")
     if (limited) {
       return new Response(JSON.stringify({
@@ -99,8 +102,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       useOpenAI = openAiApiKeys.length > 0
     }
   } else {
-    const isOpenAIModel = ["gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.4", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "o3", "o3-mini", "o4-mini"].includes(modelPreference)
-    const isGeminiModel = ["gemini-3.6-flash", "gemini-3.5-flash-lite"].includes(modelPreference)
+    const isOpenAIModel = OPENAI_MODELS_LIST.includes(modelPreference)
+    const isGeminiModel = GEMINI_MODELS_LIST.includes(modelPreference)
     if (isOpenAIModel) {
       useOpenAI = true
       if (!hasUserOpenAIKey && !openAiApiKeys.length) {
@@ -287,17 +290,23 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
     }
 
-    // Compilation fix count
+    // Compilation fix count — resets on manual user changes
     if (typeof body.message === "string" && body.message.startsWith("SYSTEM: COMPILATION DIAGNOSIS")) {
       session.compilationFixCount = (session.compilationFixCount ?? 0) + 1
       if ((session.compilationFixCount ?? 0) > MAX_COMPILATION_FIXES) {
         session.status = "waiting"
         session.updatedAt = Date.now()
         await saveSession(env.DB, userId, session, logger)
-        return new Response(JSON.stringify({ status: "ok" }), {
+        return new Response(JSON.stringify({
+          status: "fix_limit_reached",
+          message: "Maximum auto-fix attempts reached. You can continue editing manually and re-run compilation.",
+        }), {
           headers: { "Content-Type": "application/json", ...corsHeaders },
         })
       }
+    } else if (!body.message?.startsWith("SYSTEM")) {
+      // User made manual changes — reset the fix counter
+      session.compilationFixCount = 0
     }
 
     // SYSTEM messages that aren't compilation diagnoses don't trigger agent processing
@@ -315,11 +324,30 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const writer = writable.getWriter()
     const encoder = new TextEncoder()
 
-    const send = (data: unknown) => {
+    const send = async (data: unknown) => {
       const enriched = typeof data === "object" && data !== null
         ? { ...(data as Record<string, unknown>), sessionId: session.id }
         : data
-      return writer.write(encoder.encode("data: " + JSON.stringify(enriched) + "\n\n"))
+      const encoded = encoder.encode("data: " + JSON.stringify(enriched) + "\n\n")
+      // Backpressure handling: if the internal buffer is full, wait for the consumer to drain
+      try {
+        const backpressureLimit = 64 * 1024 // 64KB buffer threshold
+        if (writer.ready !== undefined) {
+          const ready = await Promise.race([
+            writer.ready,
+            new Promise<null>(resolve => setTimeout(() => resolve(null), 5000)),
+          ])
+          if (ready === null) {
+            // Timed out waiting for consumer — still write but log warning
+            console.warn("SSE write backpressure timeout, forcing write")
+          }
+        }
+        await writer.write(encoded)
+      } catch (err) {
+        // Stream may be closed, ignore write errors
+        if (String(err).includes("closed") || String(err).includes("lock")) return
+        throw err
+      }
     }
 
     const userKeys: UserKeys = {
