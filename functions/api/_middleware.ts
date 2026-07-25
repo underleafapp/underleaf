@@ -17,7 +17,7 @@ export async function onRequest(context: {
 
   const appEnv = (context.env.APP_ENV as string) || "development"
   const baseDataset = (context.env.AXIOM_DATASET as string) || "underleaf-logs"
-  const dataset = appEnv === "production" ? baseDataset : `${baseDataset}-${appEnv}`
+  const dataset = appEnv === "production" || appEnv === "development" ? baseDataset : `${baseDataset}-${appEnv}`
 
   const logger = new Logger({
     dataset,
