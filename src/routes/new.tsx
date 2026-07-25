@@ -2659,8 +2659,8 @@ function NewAssignment() {
                 >
                   <PlusIcon weight="regular" className="size-4" />
                 </Button>
-                )}
-              </div>
+              )}
+            </div>
           </div>
         )}
 

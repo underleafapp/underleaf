@@ -39,7 +39,7 @@ export function BlockPickerDock({
   return (
     <div
       className={cn(
-        "hidden md:flex flex-col shrink-0 items-center py-2 gap-0.5 bg-muted/30 border-r overflow-hidden mb-3",
+        "hidden md:flex flex-col shrink-0 items-center py-2 gap-0.5 bg-muted dark:bg-card border-r overflow-hidden mb-3",
         "transition-all duration-200 ease-out",
         visible ? "w-12 opacity-100" : "w-0 opacity-0 border-r-0",
       )}

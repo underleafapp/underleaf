@@ -2,12 +2,12 @@ const ESTIMATED_TOKENS_PER_REQUEST = 50_000
 
 const TIER_LIMITS: Record<string, number> = {
   premium: 2_500_000,
-  free: 500_000,
+  free: 1_000_000,
 }
 
 const PER_USER_LIMITS: Record<string, number> = {
-  premium: 750_000,
-  free: 150_000,
+  premium: 1_500_000,
+  free: 500_000,
 }
 
 function getTodayDate(): string {
