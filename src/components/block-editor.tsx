@@ -886,11 +886,15 @@ function ProblemEditor({ block, onUpdate }: BlockEditorProps) {
       </Field>
       <Field>
         <FieldLabel>Question</FieldLabel>
-        <FieldContent><Textarea value={d.question} onChange={(e) => onUpdate(block.id, { question: e.target.value })} placeholder="Question" onKeyDown={handleTabKey} /></FieldContent>
+        <FieldContent>
+          <MarkdownEditor value={d.question} onChange={(v) => onUpdate(block.id, { question: v })} placeholder="Question" />
+        </FieldContent>
       </Field>
       <Field>
         <FieldLabel>Solution</FieldLabel>
-        <FieldContent><Textarea value={d.solution} onChange={(e) => onUpdate(block.id, { solution: e.target.value })} placeholder="Solution" onKeyDown={handleTabKey} /></FieldContent>
+        <FieldContent>
+          <MarkdownEditor value={d.solution} onChange={(v) => onUpdate(block.id, { solution: v })} placeholder="Solution" />
+        </FieldContent>
       </Field>
     </FieldGroup>
   )
@@ -1219,7 +1223,7 @@ function DefinitionEditor({ block, onUpdate }: BlockEditorProps) {
       <Field>
         <FieldLabel>Definition</FieldLabel>
         <FieldContent>
-          <Textarea value={d.definition} onChange={(e) => onUpdate(block.id, { definition: e.target.value })} placeholder="Definition in Markdown..." className="min-h-[80px]" />
+          <MarkdownEditor value={d.definition} onChange={(v) => onUpdate(block.id, { definition: v })} placeholder="Definition in Markdown..." />
         </FieldContent>
       </Field>
     </FieldGroup>
