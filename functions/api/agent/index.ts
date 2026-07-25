@@ -1,0 +1,343 @@
+import type { Env, Session, UserKeys } from "./types"
+import { TEMPLATES } from "./types"
+import type { Logger } from "../utils/logger"
+import { getCorsHeaders } from "../utils/cors"
+import { getSessionUser } from "../utils/auth"
+import { isRateLimited } from "../utils/rate-limit"
+import { reserveBudget, settleBudget, getBudgetStatus } from "../utils/budget"
+import { extractCleanTitle } from "./messages"
+import { runAgentLoop } from "./run-agent"
+import { loadSession, createSession, saveSession } from "./session"
+
+const corsHeaders = getCorsHeaders()
+
+const MAX_MESSAGE_LENGTH = 100000
+const MAX_BLOCKS = 500
+const MAX_MESSAGES = 150
+const MAX_COMPILATION_FIXES = 3
+
+export const onRequestOptions: PagesFunction<Env> = async (context) => {
+  return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
+}
+
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  const logger = context.data.logger as Logger
+  const { request, env } = context
+
+  const sessionUser = await getSessionUser(request, env).catch(() => null)
+  let userId: string
+  let userPlan: string
+
+  if (sessionUser) {
+    userId = sessionUser.user.id
+    userPlan = sessionUser.user.plan
+  } else {
+    userId = request.headers.get("x-user-id")
+    if (!userId) {
+      return new Response(JSON.stringify({ error: "Missing x-user-id header" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+    userPlan = "anonymous"
+  }
+
+  const body = await request.json() as {
+    sessionId?: string
+    draftId?: string
+    message: string
+    blocks?: unknown[]
+    title?: string
+    pdfOptions?: Record<string, unknown>
+    blockDefaults?: Record<string, Record<string, unknown>>
+    geminiApiKey?: string
+    openAiApiKey?: string
+    modelPreference?: string
+    reasoningEffort?: string
+  }
+
+  if (!body.geminiApiKey && !body.openAiApiKey) {
+    const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+    const perMinuteLimit = userPlan === "premium" ? 60 : userPlan === "free" ? 20 : 5
+    const { limited, retryAfter } = await isRateLimited(env.DB, ip, perMinuteLimit, 60, "ai")
+    if (limited) {
+      return new Response(JSON.stringify({
+        error: "Rate limit exceeded", retryAfter, plan: userPlan, limit: perMinuteLimit,
+      }), {
+        status: 429,
+        headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60), ...corsHeaders },
+      })
+    }
+  }
+
+  const hasUserOpenAIKey = !!body.openAiApiKey
+  const hasUserGeminiKey = !!body.geminiApiKey
+  let didReserve = false
+
+  const geminiApiKeys = typeof env.GEMINI_API_KEYS === "string"
+    ? env.GEMINI_API_KEYS.split(",").map(k => k.trim()).filter(Boolean)
+    : env.GEMINI_API_KEY ? [env.GEMINI_API_KEY] : []
+  const openAiApiKeys = typeof env.OPENAI_API_KEYS === "string"
+    ? env.OPENAI_API_KEYS.split(",").map(k => k.trim()).filter(Boolean)
+    : env.OPENAI_API_KEY ? [env.OPENAI_API_KEY] : []
+
+  let useOpenAI = false
+  const modelPreference = body.modelPreference ?? "auto"
+  const reasoningEffort = body.reasoningEffort
+
+  if (modelPreference === "auto") {
+    if (hasUserOpenAIKey) {
+      useOpenAI = true
+    } else if (openAiApiKeys.length > 0 && !hasUserGeminiKey && userPlan !== "anonymous") {
+      didReserve = await reserveBudget(env, userPlan, userId)
+      useOpenAI = didReserve
+    } else if (geminiApiKeys.length > 0 && !hasUserOpenAIKey && userPlan !== "anonymous") {
+      didReserve = await reserveBudget(env, userPlan, userId)
+      useOpenAI = false
+    } else if (hasUserGeminiKey) {
+      useOpenAI = false
+    } else {
+      useOpenAI = openAiApiKeys.length > 0
+    }
+  } else {
+    const isOpenAIModel = ["gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.4", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "o3", "o3-mini", "o4-mini"].includes(modelPreference)
+    const isGeminiModel = ["gemini-3.6-flash", "gemini-3.5-flash-lite"].includes(modelPreference)
+    if (isOpenAIModel) {
+      useOpenAI = true
+      if (!hasUserOpenAIKey && !openAiApiKeys.length) {
+        return new Response(JSON.stringify({ error: "MODEL_UNAVAILABLE" }), {
+          status: 503,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        })
+      }
+    } else if (isGeminiModel) {
+      useOpenAI = false
+      if (!hasUserGeminiKey && !geminiApiKeys.length) {
+        return new Response(JSON.stringify({ error: "MODEL_UNAVAILABLE" }), {
+          status: 503,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        })
+      }
+    }
+  }
+
+  try {
+    logger.info("[REQUEST]", {
+      geminiKeyCount: geminiApiKeys.length,
+      openAiKeyCount: openAiApiKeys.length,
+      userPlan, userId, useOpenAI,
+      hasBlocks: !!body.blocks?.length,
+      blockCount: body.blocks?.length ?? 0,
+      messagePreview: body.message?.slice(0, 200),
+    })
+
+    if (!body.message?.trim()) {
+      return new Response(JSON.stringify({ error: "message is required" }), {
+        status: 400, headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+
+    if (body.message.length > MAX_MESSAGE_LENGTH) {
+      return new Response(JSON.stringify({ error: "Message exceeds " + MAX_MESSAGE_LENGTH.toLocaleString() + " character limit" }), {
+        status: 400, headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+
+    const MAX_ATTACHMENT_TEXT = 20000
+    if (body.message.length > MAX_ATTACHMENT_TEXT) {
+      body.message = body.message.slice(0, MAX_ATTACHMENT_TEXT) + "\n\n[... remaining attachment text truncated to " + MAX_ATTACHMENT_TEXT.toLocaleString() + " characters ...]"
+    }
+
+    if (body.blocks && body.blocks.length > MAX_BLOCKS) {
+      return new Response(JSON.stringify({ error: "Blocks array exceeds " + MAX_BLOCKS + " item limit" }), {
+        status: 400, headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+
+    let session: Session
+    if (body.sessionId) {
+      const loaded = await loadSession(env.DB, userId, body.sessionId, body, extractCleanTitle)
+      if (loaded) {
+        session = loaded
+        logger.info("[SESSION RESTORED]", {
+          sessionId: body.sessionId,
+          existingBlocks: (session.blocks ?? []).length,
+          existingMessages: session.messages.length,
+          title: session.title,
+          status: session.status,
+        })
+      } else {
+        logger.info("[SESSION NOT FOUND, INITIALIZING FRESH]", { sessionId: body.sessionId })
+        session = createSession(body, extractCleanTitle)
+        session.id = body.sessionId
+      }
+    } else {
+      session = createSession(body, extractCleanTitle)
+    }
+
+    // Process user message
+    let userMsgContent = body.message
+    if (typeof userMsgContent === "string" && userMsgContent.includes("data:image/")) {
+      userMsgContent = userMsgContent.replace(/data:image\/[a-zA-Z0-9+\/]+;base64,[a-zA-Z0-9+\/=]+/g, "[image base64 hidden]")
+    }
+
+    // Inject askUser answers
+    if (body.sessionId) {
+      for (let i = session.messages.length - 2; i >= 0; i--) {
+        const msg = session.messages[i]
+        if (msg?.role === "assistant") {
+          const parts = Array.isArray(msg.content) ? msg.content : []
+          let askUserArgs: Record<string, unknown> | undefined
+          let askToolCallId: string | undefined
+          for (const part of parts) {
+            if (part && typeof part === "object" && part.type === "tool-call" && part.toolName === "askUser") {
+              askUserArgs = (part.input ?? part.args ?? {}) as Record<string, unknown>
+              askToolCallId = part.toolCallId
+            }
+          }
+          if (askUserArgs && askToolCallId) {
+            const wasAnswered = session.messages.some((m: any) =>
+              m?.role === "tool" && Array.isArray(m.content) &&
+              m.content.some((p: any) =>
+                (p.type === "tool-result") &&
+                (p.toolCallId === askToolCallId) &&
+                p.output?.value?.status === "answered"
+              )
+            )
+            if (wasAnswered) break
+
+            session.messages = session.messages.map((m: any) => {
+              if (m.role !== "tool" || !Array.isArray(m.content)) return m
+              const filtered = m.content.filter((p: any) =>
+                !((p.type === "tool-result") && (p.toolCallId === askToolCallId))
+              )
+              if (filtered.length === 0) return null
+              return filtered.length === m.content.length ? m : { ...m, content: filtered }
+            }).filter(Boolean)
+
+            session.messages.push({
+              role: "tool",
+              content: [{
+                type: "tool-result",
+                toolCallId: askToolCallId,
+                toolName: "askUser",
+                output: {
+                  type: "json",
+                  value: { status: "answered", question: askUserArgs.question ?? "", answer: userMsgContent },
+                },
+              }],
+            })
+          }
+          break
+        }
+      }
+    }
+
+    session.messages.push({ role: "user", content: userMsgContent })
+    session.status = "active"
+
+    // Trim messages
+    if (session.messages.length > MAX_MESSAGES) {
+      const removed = session.messages.length - MAX_MESSAGES
+      const safeEnd = Math.min(removed, Math.max(1, session.messages.length - 10))
+      session.messages.splice(1, safeEnd)
+      session.messages.splice(1, 0, {
+        role: "user",
+        content: "SYSTEM: " + safeEnd + " old messages were trimmed to stay within the " + MAX_MESSAGES + "-message limit.",
+      })
+    }
+
+    // Compilation fix count
+    if (typeof body.message === "string" && body.message.startsWith("SYSTEM: COMPILATION DIAGNOSIS")) {
+      session.compilationFixCount = (session.compilationFixCount ?? 0) + 1
+      if ((session.compilationFixCount ?? 0) > MAX_COMPILATION_FIXES) {
+        session.status = "waiting"
+        session.updatedAt = Date.now()
+        await saveSession(env.DB, userId, session, logger)
+        return new Response(JSON.stringify({ status: "ok" }), {
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        })
+      }
+    }
+
+    // SYSTEM messages that aren't compilation diagnoses don't trigger agent processing
+    if (typeof body.message === "string" && body.message.startsWith("SYSTEM") && !body.message.startsWith("SYSTEM: COMPILATION DIAGNOSIS")) {
+      session.status = "waiting"
+      session.updatedAt = Date.now()
+      await saveSession(env.DB, userId, session, logger)
+      return new Response(JSON.stringify({ status: "ok" }), {
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+
+    // Create SSE stream
+    const { readable, writable } = new TransformStream()
+    const writer = writable.getWriter()
+    const encoder = new TextEncoder()
+
+    const send = (data: unknown) => {
+      const enriched = typeof data === "object" && data !== null
+        ? { ...(data as Record<string, unknown>), sessionId: session.id }
+        : data
+      return writer.write(encoder.encode("data: " + JSON.stringify(enriched) + "\n\n"))
+    }
+
+    const userKeys: UserKeys = {
+      geminiApiKey: body.geminiApiKey,
+      openAiApiKey: body.openAiApiKey,
+    }
+
+    context.waitUntil(
+      runAgentLoop({
+        env,
+        session,
+        userId,
+        send,
+        writer,
+        userKeys,
+        userPlan,
+        logger,
+        modelPreference,
+        reasoningEffort,
+        didReserve,
+      }).catch(async (err: Error) => {
+        logger.error("Agent loop error", { error: err.stack || err.message || String(err) })
+        try {
+          let errMsg = err.message
+          let retryAfter: number | null = null
+          if (err.message === "MODEL_RATE_LIMITED") {
+            retryAfter = 30
+          } else if (err.message === "MODEL_UNAVAILABLE") {
+            errMsg = "MODEL_UNAVAILABLE"
+            retryAfter = 15
+          } else if (err.message?.includes("429") || err.message?.includes("rate limit")) {
+            errMsg = "MODEL_RATE_LIMITED"
+            retryAfter = 30
+          } else if (err.message?.includes("503") || err.message?.includes("unavailable") || err.message?.includes("overloaded")) {
+            errMsg = "MODEL_UNAVAILABLE"
+            retryAfter = 15
+          } else {
+            retryAfter = null
+          }
+          await send({ type: "error", message: errMsg, retryAfter }).catch(() => {})
+        } catch {}
+        try { if (!writer.locked) await writer.close() } catch {}
+      })
+    )
+
+    return new Response(readable, {
+      headers: {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+        "Connection": "keep-alive",
+        ...corsHeaders,
+      },
+    })
+
+  } catch (err: unknown) {
+    logger.error("Agent API error", { error: err instanceof Error ? err.message : String(err) })
+    return new Response(JSON.stringify({ error: "Invalid request" }), {
+      status: 400, headers: { "Content-Type": "application/json", ...corsHeaders },
+    })
+  }
+}

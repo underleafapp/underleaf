@@ -1,0 +1,117 @@
+import type { Session } from "./types"
+import type { Logger } from "../utils/logger"
+
+export async function loadSession(
+  db: D1Database,
+  userId: string,
+  sessionId: string,
+  body: { blocks?: unknown[]; title?: string; pdfOptions?: Record<string, unknown>; blockDefaults?: Record<string, Record<string, unknown>>; draftId?: string; message?: string },
+  extractCleanTitle: (msg?: string) => string,
+): Promise<Session | null> {
+  const row = await db.prepare(
+    "SELECT * FROM chat_sessions WHERE user_id = ? AND id = ?"
+  ).bind(userId, sessionId).first<any>()
+
+  if (!row) return null
+
+  const session: Session = {
+    id: row.id,
+    draftId: row.draft_id ?? undefined,
+    messages: JSON.parse(row.messages),
+    blocks: JSON.parse(row.blocks),
+    title: row.title,
+    pdfOptions: JSON.parse(row.pdf_options),
+    blockDefaults: row.block_defaults ? JSON.parse(row.block_defaults) : undefined,
+    status: row.status,
+    updatedAt: row.updated_at * 1000,
+    compilationFixCount: 0,
+  }
+
+  if (body.draftId && !session.draftId) {
+    session.draftId = body.draftId
+  }
+
+  if (!body.message?.startsWith("SYSTEM")) {
+    if (body.blocks !== undefined) session.blocks = body.blocks
+    if (!session.title || session.title === "Untitled Document") {
+      session.title = extractCleanTitle(body.message)
+    }
+    if (body.pdfOptions !== undefined) session.pdfOptions = body.pdfOptions
+    if (body.blockDefaults !== undefined) session.blockDefaults = body.blockDefaults
+  }
+
+  return session
+}
+
+export function createSession(
+  body: { blocks?: unknown[]; title?: string; pdfOptions?: Record<string, unknown>; blockDefaults?: Record<string, Record<string, unknown>>; draftId?: string },
+  extractCleanTitle: (msg?: string) => string,
+): Session {
+  const title = extractCleanTitle(body.title || body.blocks ? "Document" : "New Chat")
+  return {
+    id: crypto.randomUUID(),
+    draftId: body.draftId,
+    messages: [],
+    blocks: body.blocks ?? [],
+    title,
+    pdfOptions: body.pdfOptions ?? {},
+    blockDefaults: body.blockDefaults,
+    status: "active",
+    updatedAt: Date.now(),
+    compilationFixCount: 0,
+  }
+}
+
+export async function saveSession(
+  db: D1Database,
+  userId: string,
+  session: Session,
+  logger: Logger,
+): Promise<void> {
+  try {
+    const messages = JSON.stringify(session.messages)
+    const blocks = JSON.stringify(session.blocks)
+    const pdfOptions = JSON.stringify(session.pdfOptions)
+    const blockDefaults = session.blockDefaults ? JSON.stringify(session.blockDefaults) : null
+    const now = Math.floor(Date.now() / 1000)
+    const draftId = session.draftId ?? null
+
+    await db.prepare(
+      `INSERT INTO chat_sessions (id, user_id, draft_id, title, messages, blocks, pdf_options, block_defaults, status, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, id) DO UPDATE SET
+         draft_id = COALESCE(excluded.draft_id, chat_sessions.draft_id),
+         title = excluded.title,
+         messages = excluded.messages,
+         blocks = excluded.blocks,
+         pdf_options = excluded.pdf_options,
+         block_defaults = excluded.block_defaults,
+         status = excluded.status,
+         updated_at = excluded.updated_at`
+    ).bind(
+      session.id, userId, draftId, session.title,
+      messages, blocks, pdfOptions, blockDefaults, session.status, now
+    ).run()
+  } catch (err) {
+    logger.error("Failed to save session", { sessionId: session.id, error: err instanceof Error ? err.message : String(err) })
+  }
+}
+
+export async function pruneSessions(db: D1Database, userId: string, userPlan: string): Promise<void> {
+  const maxSessions = userPlan === "premium" ? Infinity : userPlan === "free" ? 30 : 10
+  if (maxSessions === Infinity) return
+
+  const rows = await db.prepare(
+    "SELECT id FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC"
+  ).bind(userId).all<any>()
+
+  if (rows.results.length <= maxSessions) return
+
+  const toDelete = rows.results.slice(maxSessions).map(r => r.id)
+  if (toDelete.length > 0) {
+    const placeholders = toDelete.map(() => "?").join(",")
+    await db.prepare(
+      `DELETE FROM chat_sessions WHERE user_id = ? AND id IN (${placeholders})`
+    ).bind(userId, ...toDelete).run()
+  }
+}
