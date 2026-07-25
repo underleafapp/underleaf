@@ -1,0 +1,371 @@
+import OpenAI from "openai"
+import { GoogleGenAI } from "@google/genai"
+import type { Provider, Env, UserKeys, StreamChunk } from "./types"
+import type { Logger } from "../utils/logger"
+
+interface StreamResponseResult {
+  toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>
+  usage: { promptTokens: number; completionTokens: number; totalTokens: number }
+  finishReason: string
+}
+
+interface StreamResponseParams {
+  provider: Provider
+  modelName: string
+  systemPrompt: string
+  messages: any[]
+  tools: any[]
+  apiKey: string
+  signal?: AbortSignal
+  logger: Logger
+  onChunk: (chunk: StreamChunk) => Promise<void>
+}
+
+export function selectProvider(
+  modelPreference: string,
+  hasUserOpenAIKey: boolean,
+  hasServerOpenAIKey: boolean,
+  hasUserGeminiKey: boolean,
+  hasServerGeminiKey: boolean,
+  userPlan: string,
+): { provider: Provider; modelName?: string } {
+  if (modelPreference === "auto") {
+    if (hasUserOpenAIKey) return { provider: "openai" }
+    if (hasServerOpenAIKey && userPlan !== "anonymous") return { provider: "openai" }
+    if (hasServerGeminiKey) return { provider: "gemini" }
+    if (hasUserGeminiKey) return { provider: "gemini" }
+    return { provider: "openai" }
+  }
+
+  const openaiModels = ["gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.4", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "o3", "o3-mini", "o4-mini"]
+  const geminiModels = ["gemini-3.6-flash", "gemini-3.5-flash-lite"]
+
+  if (openaiModels.includes(modelPreference)) {
+    return { provider: "openai", modelName: modelPreference }
+  }
+  if (geminiModels.includes(modelPreference)) {
+    return { provider: "gemini", modelName: modelPreference }
+  }
+
+  return { provider: "openai" }
+}
+
+export function getApiKeys(env: Env, userKeys: UserKeys | undefined, provider: Provider): string[] {
+  if (provider === "openai") {
+    if (userKeys?.openAiApiKey) return [userKeys.openAiApiKey]
+    const keys = typeof env.OPENAI_API_KEYS === "string"
+      ? env.OPENAI_API_KEYS.split(",").map(k => k.trim()).filter(Boolean)
+      : env.OPENAI_API_KEY ? [env.OPENAI_API_KEY] : []
+    return keys
+  }
+
+  if (userKeys?.geminiApiKey) return [userKeys.geminiApiKey]
+  const keys = typeof env.GEMINI_API_KEYS === "string"
+    ? env.GEMINI_API_KEYS.split(",").map(k => k.trim()).filter(Boolean)
+    : env.GEMINI_API_KEY ? [env.GEMINI_API_KEY] : []
+  return keys
+}
+
+export function getDefaultModel(provider: Provider, cheap: boolean): string {
+  if (provider === "openai") return cheap ? "gpt-5.4-nano" : "gpt-5.4-mini"
+  return "gemini-3.5-flash-lite"
+}
+
+export function convertToOpenAIMessages(systemPrompt: string, messages: any[]): any[] {
+  const result: any[] = [{ role: "system", content: systemPrompt }]
+  for (const msg of messages) {
+    if (!msg || typeof msg !== "object") continue
+
+    if (msg.role === "user") {
+      const content = typeof msg.content === "string" ? msg.content : extractTextFromParts(msg.content)
+      result.push({ role: "user", content })
+    } else if (msg.role === "assistant") {
+      if (typeof msg.content === "string") {
+        result.push({ role: "assistant", content: msg.content })
+      } else if (Array.isArray(msg.content)) {
+        const textParts: string[] = []
+        const toolCalls: any[] = []
+        for (const part of msg.content) {
+          if (!part || typeof part !== "object") continue
+          if (part.type === "text") textParts.push(part.text)
+          if (part.type === "tool-call") {
+            toolCalls.push({
+              id: part.toolCallId || part.id || `call_${crypto.randomUUID().slice(0, 8)}`,
+              type: "function",
+              function: {
+                name: part.toolName || part.name || "unknown",
+                arguments: JSON.stringify(part.input ?? part.args ?? {}),
+              },
+            })
+          }
+        }
+        const entry: any = { role: "assistant" }
+        if (textParts.length > 0) entry.content = textParts.join("")
+        if (toolCalls.length > 0) {
+          entry.content = entry.content || null
+          entry.tool_calls = toolCalls
+        }
+        result.push(entry)
+      }
+    } else if (msg.role === "tool") {
+      const parts = Array.isArray(msg.content) ? msg.content : []
+      for (const part of parts) {
+        if (!part || typeof part !== "object") continue
+        if (part.type === "tool-result") {
+          const output = part.output?.value ?? part.result ?? "{}"
+          const outputStr = typeof output === "string" ? output : JSON.stringify(output)
+          result.push({
+            role: "tool",
+            tool_call_id: part.toolCallId || part.id || "",
+            content: outputStr,
+          })
+        }
+      }
+    }
+  }
+  return result
+}
+
+function extractTextFromParts(parts: any): string {
+  if (typeof parts === "string") return parts
+  if (!Array.isArray(parts)) return ""
+  return parts
+    .filter((p: any) => p?.type === "text")
+    .map((p: any) => p.text)
+    .join("\n")
+}
+
+export function convertToGeminiMessages(systemPrompt: string, messages: any[]): {
+  contents: any[]
+  systemInstruction?: any
+} {
+  const contents: any[] = []
+
+  for (const msg of messages) {
+    if (!msg || typeof msg !== "object") continue
+
+    if (msg.role === "user") {
+      const text = typeof msg.content === "string" ? msg.content : extractTextFromParts(msg.content)
+      contents.push({ role: "user", parts: [{ text }] })
+    } else if (msg.role === "assistant") {
+      if (typeof msg.content === "string") {
+        contents.push({ role: "model", parts: [{ text: msg.content }] })
+      } else if (Array.isArray(msg.content)) {
+        const parts: any[] = []
+        for (const part of msg.content) {
+          if (!part || typeof part !== "object") continue
+          if (part.type === "text" && part.text) {
+            parts.push({ text: part.text })
+          }
+          if (part.type === "tool-call") {
+            parts.push({
+              functionCall: {
+                name: part.toolName || part.name || "unknown",
+                args: part.input ?? part.args ?? {},
+              },
+            })
+          }
+        }
+        if (parts.length > 0) {
+          contents.push({ role: "model", parts })
+        }
+      }
+    } else if (msg.role === "tool") {
+      const parts = Array.isArray(msg.content) ? msg.content : []
+      for (const part of parts) {
+        if (!part || typeof part !== "object") continue
+        if (part.type === "tool-result") {
+          const output = part.output?.value ?? part.result ?? {}
+          contents.push({
+            role: "function",
+            parts: [{
+              functionResponse: {
+                name: part.toolName || "unknown",
+                response: typeof output === "object" ? output : { result: output },
+              },
+            }],
+          })
+        }
+      }
+    }
+  }
+
+  return {
+    contents,
+    systemInstruction: { role: "system", parts: [{ text: systemPrompt }] },
+  }
+}
+
+export function convertToOpenAITools(toolDefs: any[]): any[] {
+  return toolDefs.map(t => ({
+    type: "function",
+    function: {
+      name: t.name,
+      description: t.description,
+      parameters: t.parameters,
+    },
+  }))
+}
+
+export function convertToGeminiTools(toolDefs: any[]): any[] {
+  return [{
+    functionDeclarations: toolDefs.map(t => ({
+      name: t.name,
+      description: t.description,
+      parameters: t.parameters,
+    })),
+  }]
+}
+
+export async function streamOpenAI(
+  params: StreamResponseParams,
+): Promise<StreamResponseResult> {
+  const { modelName, systemPrompt, messages, tools, apiKey, signal, logger, onChunk } = params
+
+  const openai = new OpenAI({ apiKey })
+
+  const openaiMessages = convertToOpenAIMessages(systemPrompt, messages)
+  const openaiTools = tools.length > 0 ? convertToOpenAITools(tools) : undefined
+
+  const stream = await openai.chat.completions.create({
+    model: modelName,
+    messages: openaiMessages,
+    tools: openaiTools,
+    stream: true,
+    stream_options: { include_usage: true },
+  }, { signal })
+
+  const accumulatedToolCalls = new Map<number, {
+    id: string
+    name: string
+    args: string
+  }>()
+
+  let finishReason = "stop"
+  let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
+
+  try {
+    for await (const chunk of stream) {
+      if (signal?.aborted) break
+
+      const choice = chunk.choices?.[0]
+      if (!choice) {
+        if (chunk.usage) {
+          usage = {
+            promptTokens: chunk.usage.prompt_tokens ?? 0,
+            completionTokens: chunk.usage.completion_tokens ?? 0,
+            totalTokens: chunk.usage.total_tokens ?? 0,
+          }
+        }
+        continue
+      }
+
+      if (choice.finish_reason) {
+        finishReason = choice.finish_reason
+      }
+
+      const delta = choice.delta
+      if (!delta) continue
+
+      if (delta.content) {
+        await onChunk({ type: "text", content: delta.content })
+      }
+
+      if (delta.tool_calls) {
+        for (const tc of delta.tool_calls) {
+          const idx = tc.index ?? 0
+          let existing = accumulatedToolCalls.get(idx)
+
+          if (!existing) {
+            existing = { id: tc.id || "", name: tc.function?.name || "", args: "" }
+            accumulatedToolCalls.set(idx, existing)
+          }
+
+          if (tc.id) existing.id = tc.id
+          if (tc.function?.name) existing.name = tc.function.name
+          if (tc.function?.arguments) {
+            existing.args += tc.function.arguments
+          }
+        }
+      }
+    }
+  } catch (err: any) {
+    if (err.name === "AbortError") {
+      logger.warn("OpenAI stream aborted")
+    } else {
+      throw err
+    }
+  }
+
+  const toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
+  for (const [, tc] of accumulatedToolCalls) {
+    try {
+      const parsed = JSON.parse(tc.args)
+      toolCalls.push({ id: tc.id, name: tc.name, args: parsed })
+    } catch {
+      toolCalls.push({ id: tc.id, name: tc.name, args: {} })
+    }
+  }
+
+  return { toolCalls, usage, finishReason }
+}
+
+export async function streamGemini(
+  params: StreamResponseParams,
+): Promise<StreamResponseResult> {
+  const { modelName, systemPrompt, messages, tools, apiKey, signal, logger, onChunk } = params
+
+  const ai = new GoogleGenAI({ apiKey })
+
+  const { contents, systemInstruction } = convertToGeminiMessages(systemPrompt, messages)
+  const geminiTools = tools.length > 0 ? convertToGeminiTools(tools) : undefined
+
+  const response = await ai.models.generateContentStream({
+    model: modelName,
+    contents,
+    config: {
+      systemInstruction,
+      tools: geminiTools,
+    },
+  })
+
+  let finishReason = "stop"
+  let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
+  const toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
+
+  try {
+    for await (const chunk of response) {
+      if (signal?.aborted) break
+
+      if (chunk.text) {
+        await onChunk({ type: "text", content: chunk.text })
+      }
+
+      if (chunk.functionCalls) {
+        for (const fc of chunk.functionCalls) {
+          toolCalls.push({
+            id: fc.id || `fc_${crypto.randomUUID().slice(0, 8)}`,
+            name: fc.name || "unknown",
+            args: (fc.args as Record<string, unknown>) || {},
+          })
+        }
+      }
+
+      if (chunk.usageMetadata) {
+        usage = {
+          promptTokens: chunk.usageMetadata.promptTokenCount ?? 0,
+          completionTokens: chunk.usageMetadata.candidatesTokenCount ?? 0,
+          totalTokens: chunk.usageMetadata.totalTokenCount ?? 0,
+        }
+      }
+    }
+  } catch (err: any) {
+    if (err.name === "AbortError") {
+      logger.warn("Gemini stream aborted")
+    } else {
+      throw err
+    }
+  }
+
+  return { toolCalls, usage, finishReason }
+}
