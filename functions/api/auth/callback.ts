@@ -75,16 +75,22 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   // Upsert user
   const existing = await env.DB.prepare(
-    "SELECT id FROM users WHERE google_sub = ?"
-  ).bind(googleUser.id).first<{ id: string }>()
+    "SELECT id, deleted_at FROM users WHERE google_sub = ?"
+  ).bind(googleUser.id).first<{ id: string; deleted_at: number | null }>()
 
   let dbUserId: string
   let isNew = false
   if (existing) {
     dbUserId = existing.id
-    await env.DB.prepare(
-      "UPDATE users SET email = ?, name = ?, avatar_url = ?, updated_at = ? WHERE id = ?"
-    ).bind(googleUser.email, googleUser.name, googleUser.picture, now, dbUserId).run()
+    if (existing.deleted_at != null) {
+      await env.DB.prepare(
+        "UPDATE users SET email = ?, name = ?, avatar_url = ?, deleted_at = NULL, updated_at = ? WHERE id = ?"
+      ).bind(googleUser.email, googleUser.name, googleUser.picture, now, dbUserId).run()
+    } else {
+      await env.DB.prepare(
+        "UPDATE users SET email = ?, name = ?, avatar_url = ?, updated_at = ? WHERE id = ?"
+      ).bind(googleUser.email, googleUser.name, googleUser.picture, now, dbUserId).run()
+    }
   } else {
     isNew = true
     dbUserId = userId
