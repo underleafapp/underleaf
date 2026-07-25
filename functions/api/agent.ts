@@ -3285,7 +3285,7 @@ async function runAgentLoop(
   }
 }
 
-const MAX_MESSAGE_LENGTH = 50000
+const MAX_MESSAGE_LENGTH = 100000
 const MAX_BLOCKS = 500
 const MAX_MESSAGES = 150
 
