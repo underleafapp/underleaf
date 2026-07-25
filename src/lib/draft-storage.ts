@@ -22,6 +22,17 @@ export function isDataCloneError(error: unknown): boolean {
 
 export let onStorageError: ((err: unknown, context: string) => void) | null = null
 
+export function revokeImageUrls(blocks: Block[]): void {
+  for (const block of blocks) {
+    if (block.type === "image") {
+      const preview = (block.data as Record<string, unknown>).preview
+      if (typeof preview === "string" && preview.startsWith("blob:")) {
+        URL.revokeObjectURL(preview)
+      }
+    }
+  }
+}
+
 function reportOrSuppress(err: unknown, context: string): void {
   if (onStorageError) {
     onStorageError(err, context)

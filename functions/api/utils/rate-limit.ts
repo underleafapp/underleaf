@@ -3,38 +3,57 @@ export interface RateLimitResult {
   retryAfter: number | null
 }
 
+const RETRY_SQL = `
+  INSERT INTO rate_limits (key, count, window_start, expires_at)
+  VALUES (?, 1, ?, ?)
+  ON CONFLICT(key) DO UPDATE
+  SET
+    count = CASE WHEN window_start < ? THEN 0 ELSE count END + 1,
+    window_start = CASE WHEN window_start < ? THEN ? ELSE window_start END,
+    expires_at = ?
+  WHERE window_start < ? OR count < ?
+`
+
 export async function isRateLimited(
-  kv: KVNamespace,
+  db: D1Database,
   ip: string,
   limit: number,
   periodSeconds: number,
-  type: string
+  type: string,
 ): Promise<RateLimitResult> {
   const key = `ratelimit:${type}:${ip}`
   const now = Date.now()
-  const windowStart = now - (periodSeconds * 1000)
+  const windowStartThreshold = now - (periodSeconds * 1000)
+  // Auto-expire rows after 2x the period (plus 2 min buffer)
+  const expiresAt = now + (periodSeconds * 1000 * 2) + 120_000
 
   try {
-    const raw = await kv.get<number[]>(key, "json")
-    const timestamps = raw ? raw.filter((t) => t > windowStart) : []
+    const result = await db.prepare(RETRY_SQL).bind(
+      key,
+      now,
+      expiresAt,
+      windowStartThreshold,
+      windowStartThreshold,
+      now,
+      expiresAt,
+      windowStartThreshold,
+      limit,
+    ).run()
 
-    if (timestamps.length >= limit) {
-      // Oldest timestamp leaves the window in retryAfter seconds
-      const oldest = timestamps[0]
-      const retryAfter = Math.max(1, Math.ceil((oldest + periodSeconds * 1000 - now) / 1000))
+    if (result.meta.changes === 0) {
+      // Rate limited — compute retryAfter from the window_start
+      const row = await db.prepare(
+        "SELECT window_start FROM rate_limits WHERE key = ?"
+      ).bind(key).first<{ window_start: number }>()
+
+      const ws = row?.window_start ?? now
+      const retryAfter = Math.max(1, Math.ceil((ws + periodSeconds * 1000 - now) / 1000))
       return { limited: true, retryAfter }
     }
 
-    timestamps.push(now)
-    // Cloudflare KV expirationTtl must be at least 60 seconds.
-    // This ensures keys auto-expire shortly after the sliding window passes —
-    // no stale rate-limit keys accumulate in KV (Q10).
-    const ttl = Math.max(60, periodSeconds)
-    await kv.put(key, JSON.stringify(timestamps), { expirationTtl: ttl })
     return { limited: false, retryAfter: null }
   } catch (err) {
-    // Fail-open on KV errors — the race condition between read and write
-    // is an accepted limitation (may allow 1-2 extra requests under concurrent load).
+    // Fail-open on D1 errors
     console.error("[rate-limit] error:", err)
     return { limited: false, retryAfter: null }
   }

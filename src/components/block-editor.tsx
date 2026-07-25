@@ -20,7 +20,7 @@ import "prismjs/components/prism-sql"
 import "prismjs/components/prism-json"
 import "prismjs/components/prism-yaml"
 import "prismjs/components/prism-markdown"
-import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SparkleIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon, ArrowClockwiseIcon, ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon } from "@phosphor-icons/react"
+import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SparkleIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon, ArrowClockwiseIcon, ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon, FilePyIcon, FileJsIcon, FileTsIcon, FileCppIcon, FileCIcon, FileCSharpIcon, FileRsIcon, FileSqlIcon, FileHtmlIcon, FileCssIcon, FileMdIcon, FileCodeIcon, TerminalIcon } from "@phosphor-icons/react"
 
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
@@ -363,27 +363,27 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
         <FieldContent>
           <div className="flex items-center gap-2 flex-wrap">
             <Select value={d.language || "python"} onValueChange={(value) => onUpdate(block.id, { language: value ?? "python" })}>
-              <SelectTrigger className="w-36 h-8" aria-label="Select language">
+              <SelectTrigger className="w-40 h-8" aria-label="Select language">
                 <SelectValue placeholder="Select language" />
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  <SelectItem value="python">Python</SelectItem>
-                <SelectItem value="javascript">JavaScript</SelectItem>
-                <SelectItem value="typescript">TypeScript</SelectItem>
-                <SelectItem value="java">Java</SelectItem>
-                <SelectItem value="cpp">C++</SelectItem>
-                <SelectItem value="c">C</SelectItem>
-                <SelectItem value="csharp">C#</SelectItem>
-                <SelectItem value="go">Go</SelectItem>
-                <SelectItem value="rust">Rust</SelectItem>
-                <SelectItem value="bash">Bash</SelectItem>
-                <SelectItem value="sql">SQL</SelectItem>
-                <SelectItem value="html">HTML</SelectItem>
-                <SelectItem value="css">CSS</SelectItem>
-                <SelectItem value="json">JSON</SelectItem>
-                <SelectItem value="yaml">YAML</SelectItem>
-                <SelectItem value="markdown">Markdown</SelectItem>
+                  <SelectItem value="python"><FilePyIcon className="size-4" />Python</SelectItem>
+                  <SelectItem value="javascript"><FileJsIcon className="size-4" />JavaScript</SelectItem>
+                  <SelectItem value="typescript"><FileTsIcon className="size-4" />TypeScript</SelectItem>
+                  <SelectItem value="java"><FileCodeIcon className="size-4" />Java</SelectItem>
+                  <SelectItem value="cpp"><FileCppIcon className="size-4" />C++</SelectItem>
+                  <SelectItem value="c"><FileCIcon className="size-4" />C</SelectItem>
+                  <SelectItem value="csharp"><FileCSharpIcon className="size-4" />C#</SelectItem>
+                  <SelectItem value="go"><FileCodeIcon className="size-4" />Go</SelectItem>
+                  <SelectItem value="rust"><FileRsIcon className="size-4" />Rust</SelectItem>
+                  <SelectItem value="bash"><TerminalIcon className="size-4" />Bash</SelectItem>
+                  <SelectItem value="sql"><FileSqlIcon className="size-4" />SQL</SelectItem>
+                  <SelectItem value="html"><FileHtmlIcon className="size-4" />HTML</SelectItem>
+                  <SelectItem value="css"><FileCssIcon className="size-4" />CSS</SelectItem>
+                  <SelectItem value="json"><FileCodeIcon className="size-4" />JSON</SelectItem>
+                  <SelectItem value="yaml"><FileCodeIcon className="size-4" />YAML</SelectItem>
+                  <SelectItem value="markdown"><FileMdIcon className="size-4" />Markdown</SelectItem>
                 </SelectGroup>
               </SelectContent>
             </Select>

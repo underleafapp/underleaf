@@ -84,7 +84,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   }
 
   const ip = context.request.headers.get("CF-Connecting-IP") || "unknown"
-  const { limited, retryAfter } = await isRateLimited(context.env.AGENT_SESSIONS, ip, 20, 60, "fix-with-ai")
+  const { limited, retryAfter } = await isRateLimited(context.env.DB, ip, 20, 60, "fix-with-ai")
   if (limited) {
     return new Response(JSON.stringify({ error: "Too many requests", retryAfter }), {
       status: 429,
