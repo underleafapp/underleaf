@@ -857,6 +857,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           } else if (isServiceUnavailableError(err)) {
             errMsg = "MODEL_UNAVAILABLE"
             retryAfter = 15
+          } else if (isInvalidArgumentError(err)) {
+            errMsg = "Something went wrong with the AI request format. Please try starting a new chat or simplifying your message."
+            retryAfter = null
           } else {
             retryAfter = null
           }
@@ -918,6 +921,17 @@ function isServiceUnavailableError(err: any): boolean {
     return lower.includes("unavailable") || lower.includes("high demand") || lower.includes("overloaded")
   }
   return false
+}
+
+function isInvalidArgumentError(err: any): boolean {
+  if (!err) return false
+  if (err.status === 400 || err.statusCode === 400) {
+    const msg = (err.message || err.data?.error?.message || String(err)).toLowerCase()
+    return msg.includes("invalid argument") || msg.includes("invalid_argument")
+  }
+  if (err.cause && isInvalidArgumentError(err.cause)) return true
+  const msg = (err.message || String(err)).toLowerCase()
+  return msg.includes("invalid argument") || msg.includes("invalid_argument")
 }
 
 function extractRetryAfter(err: any): number | null {
@@ -1272,14 +1286,18 @@ function repairToolCallPairing(messages: any[]): any[] {
 
   const knownToolCallIds = new Set<string>()
   const knownResultCallIds = new Set<string>()
+  const toolIdToName = new Map<string, string>()
 
-  // Pass 1: Collect all valid tool call IDs and result IDs
+  // Pass 1: Collect all valid tool call IDs, result IDs, and tool names
   for (const msg of messages) {
     if (!msg || typeof msg !== "object") continue
     if (msg.role === "assistant") {
       if (Array.isArray(msg.tool_calls)) {
         for (const tc of msg.tool_calls) {
-          if (tc?.id) knownToolCallIds.add(tc.id)
+          if (tc?.id) {
+            knownToolCallIds.add(tc.id)
+            if (tc?.function?.name) toolIdToName.set(tc.id, tc.function.name)
+          }
         }
       }
       if (Array.isArray(msg.content)) {
@@ -1288,6 +1306,8 @@ function repairToolCallPairing(messages: any[]): any[] {
             const tcId = part.toolCallId || part.id || part.call_id
             if ((part.type === "tool-call" || part.type === "functionCall") && tcId) {
               knownToolCallIds.add(tcId)
+              const name = part.toolName || part.name || part.function?.name
+              if (name) toolIdToName.set(tcId, name)
             }
           }
         }
@@ -1295,6 +1315,14 @@ function repairToolCallPairing(messages: any[]): any[] {
     } else if (msg.role === "tool") {
       const tcId = msg.tool_call_id || msg.toolCallId
       if (tcId) knownResultCallIds.add(tcId)
+      if (Array.isArray(msg.content)) {
+        for (const part of msg.content) {
+          if (part && typeof part === "object" && (part.type === "tool-result" || part.type === "functionResponse")) {
+            const partTcId = part.toolCallId || part.id || part.call_id
+            if (partTcId) knownResultCallIds.add(partTcId)
+          }
+        }
+      }
     } else if (Array.isArray(msg.content)) {
       for (const part of msg.content) {
         if (part && typeof part === "object" && (part.type === "tool-result" || part.type === "functionResponse")) {
@@ -1338,12 +1366,11 @@ function repairToolCallPairing(messages: any[]): any[] {
       repaired.push(msg)
     }
 
-    // If an assistant message contains tool calls that lack tool results, inject dummy tool result to keep API payload valid
     if (msg.role === "assistant") {
-      const toolCallIdsInMsg: string[] = []
+      const toolCallIdsInMsg: { id: string; name: string }[] = []
       if (Array.isArray(msg.tool_calls)) {
         for (const tc of msg.tool_calls) {
-          if (tc?.id) toolCallIdsInMsg.push(tc.id)
+          if (tc?.id) toolCallIdsInMsg.push({ id: tc.id, name: tc?.function?.name || "unknown" })
         }
       }
       if (Array.isArray(msg.content)) {
@@ -1351,23 +1378,26 @@ function repairToolCallPairing(messages: any[]): any[] {
           if (part && typeof part === "object") {
             const tcId = part.toolCallId || part.id || part.call_id
             if ((part.type === "tool-call" || part.type === "functionCall") && tcId) {
-              toolCallIdsInMsg.push(tcId)
+              const name = part.toolName || part.name || part.function?.name || "unknown"
+              if (!toolCallIdsInMsg.some(tc => tc.id === tcId)) {
+                toolCallIdsInMsg.push({ id: tcId, name })
+              }
             }
           }
         }
       }
-      for (const tcId of toolCallIdsInMsg) {
-        if (!knownResultCallIds.has(tcId)) {
+      for (const { id, name } of toolCallIdsInMsg) {
+        if (!knownResultCallIds.has(id)) {
           repaired.push({
             role: "tool",
             content: [{
               type: "tool-result",
-              toolCallId: tcId,
-              toolName: "unknown",
-              output: { type: "text", value: "[Tool execution completed or trimmed from context]" },
+              toolCallId: id,
+              toolName: name,
+              output: { type: "json", value: { status: "trimmed", note: "[Tool execution completed or trimmed from context]" } },
             }],
           })
-          knownResultCallIds.add(tcId)
+          knownResultCallIds.add(id)
         }
       }
     }
@@ -2773,6 +2803,7 @@ async function runAgentLoop(
   let keyIndex = 0
   let geminiModelIndex = 0  // index into FREE_GEMINI_MODELS for 503 fallback
   let docEditedInTurn = false
+  let triedMetadataCleanup = false
 
   while (!success) {
     try {
@@ -3208,6 +3239,21 @@ async function runAgentLoop(
         }
         // All models exhausted
         throw new Error("MODEL_UNAVAILABLE")
+      }
+
+      // Invalid argument errors (often from stale provider metadata in replayed
+      // messages). Strip provider metadata from all session messages and retry once.
+      if (isInvalidArgumentError(err)) {
+        if (!triedMetadataCleanup) {
+          logger.warn("Invalid argument error detected — stripping provider metadata from all messages and retrying")
+          session.messages = JSON.parse(JSON.stringify(session.messages))
+          session.messages = stripProviderMetadata(session.messages)
+          triedMetadataCleanup = true
+          attempt = 0
+          lastErrorMsg = err.message
+          continue
+        }
+        logger.error("Invalid argument error persists after metadata cleanup")
       }
 
       lastErrorMsg = err.message
