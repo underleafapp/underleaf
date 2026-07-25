@@ -27,7 +27,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const { limited } = await isRateLimited(env.AGENT_SESSIONS, ip, 10, 60, "drafts-migrate")
+  const { limited } = await isRateLimited(env.DB, ip, 10, 60, "drafts-migrate")
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)

@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router"
-import { useState, useEffect, useCallback, useRef } from "react"
+import { useState, useEffect, useCallback, useRef, useMemo } from "react"
 import {
   PlusIcon,
   UploadIcon,
@@ -13,6 +13,8 @@ import {
   CodeIcon,
   NotePencilIcon,
   FlaskIcon,
+  SortAscendingIcon,
+  SortDescendingIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -84,6 +86,17 @@ function formatTimeAgo(dateInput: Date | string | number): string {
   return `${Math.floor(diffDay / 365)}y ago`
 }
 
+type SortOption = "updated-desc" | "updated-asc" | "title-asc" | "title-desc" | "blocks-desc" | "blocks-asc"
+
+const SORT_OPTIONS: { value: SortOption; label: string; icon: typeof SortAscendingIcon }[] = [
+  { value: "updated-desc", label: "Most Recent", icon: SortDescendingIcon },
+  { value: "updated-asc", label: "Oldest First", icon: SortAscendingIcon },
+  { value: "title-asc", label: "Name A\u2013Z", icon: SortAscendingIcon },
+  { value: "title-desc", label: "Name Z\u2013A", icon: SortDescendingIcon },
+  { value: "blocks-desc", label: "Most Blocks", icon: SortDescendingIcon },
+  { value: "blocks-asc", label: "Fewest Blocks", icon: SortAscendingIcon },
+]
+
 function DocumentsPage() {
   const navigate = useNavigate()
   const [drafts, setDrafts] = useState<DraftMeta[]>([])
@@ -93,6 +106,13 @@ function DocumentsPage() {
   const [renameTitle, setRenameTitle] = useState("")
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dragCounterRef = useRef(0)
+
+  const [sortBy, setSortBy] = useState<SortOption>(() => {
+    if (typeof localStorage === "undefined") return "updated-desc"
+    const stored = localStorage.getItem("underleaf:document-sort")
+    const options: SortOption[] = ["updated-desc", "updated-asc", "title-asc", "title-desc", "blocks-desc", "blocks-asc"]
+    return (options as string[]).includes(stored ?? "") ? (stored as SortOption) : "updated-desc"
+  })
 
   const loadDrafts = useCallback(async () => {
     try {
@@ -106,6 +126,10 @@ function DocumentsPage() {
   useEffect(() => {
     loadDrafts()
   }, [loadDrafts])
+
+  useEffect(() => {
+    localStorage.setItem("underleaf:document-sort", sortBy)
+  }, [sortBy])
 
   useEffect(() => {
     if (renameTarget) {
@@ -390,6 +414,18 @@ function DocumentsPage() {
     "flask": FlaskIcon,
   }
 
+  const sortedDrafts = useMemo(() => {
+    const sorted = [...drafts]
+    switch (sortBy) {
+      case "updated-desc": return sorted.sort((a, b) => b.updatedAt - a.updatedAt)
+      case "updated-asc": return sorted.sort((a, b) => a.updatedAt - b.updatedAt)
+      case "title-asc": return sorted.sort((a, b) => a.title.localeCompare(b.title))
+      case "title-desc": return sorted.sort((a, b) => b.title.localeCompare(a.title))
+      case "blocks-desc": return sorted.sort((a, b) => b.blockCount - a.blockCount)
+      case "blocks-asc": return sorted.sort((a, b) => a.blockCount - b.blockCount)
+    }
+  }, [drafts, sortBy])
+
   return (
     <div
       className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card"
@@ -434,6 +470,32 @@ function DocumentsPage() {
             <div className="flex items-center gap-2">
               <DropdownMenu>
                 <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors focus:outline-none data-open:bg-accent data-open:text-accent-foreground">
+                  {SORT_OPTIONS.find((o) => o.value === sortBy)?.label ?? "Most Recent"}
+                  <CaretDownIcon className="size-3" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-40">
+                  {SORT_OPTIONS.map((option) => {
+                    const Icon = option.icon
+                    return (
+                      <DropdownMenuItem
+                        key={option.value}
+                        onClick={() => setSortBy(option.value)}
+                        className="gap-2"
+                      >
+                        <Icon className="size-3.5" />
+                        <span className={sortBy === option.value ? "font-medium" : ""}>
+                          {option.label}
+                        </span>
+                        {sortBy === option.value && (
+                          <span className="ml-auto text-primary text-xs">&#10003;</span>
+                        )}
+                      </DropdownMenuItem>
+                    )
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <DropdownMenu>
+                <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors focus:outline-none data-open:bg-accent data-open:text-accent-foreground">
                   Import
                   <CaretDownIcon className="size-3" />
                 </DropdownMenuTrigger>
@@ -462,16 +524,13 @@ function DocumentsPage() {
 
           <div className="flex-1 overflow-y-auto px-6 pb-6">
             <div className="pt-6">
-              {drafts.length > 0 && (
+              {sortedDrafts.length > 0 && (
                 <div className="mb-6">
                   <div className="mb-3">
-                    <h2 className="text-sm text-muted-foreground">Recent documents</h2>
+                    <h2 className="text-sm text-muted-foreground">All documents</h2>
                   </div>
                   <div className="flex flex-col gap-2">
-                    {[...drafts]
-                      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
-                      .slice(0, 3)
-                      .map((draft) => (
+                    {sortedDrafts.map((draft) => (
                         <div
                           key={draft.id}
                           onClick={() => handleOpenDraft(draft.id)}

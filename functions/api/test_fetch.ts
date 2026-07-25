@@ -10,7 +10,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   const { request, env } = context
   
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const { limited, retryAfter } = await isRateLimited(env.AGENT_SESSIONS, ip, 30, 60, "api")
+  const { limited, retryAfter } = await isRateLimited(env.DB, ip, 30, 60, "api")
   if (limited) {
     return new Response(JSON.stringify({ error: "Rate limit exceeded", retryAfter }), {
       status: 429,

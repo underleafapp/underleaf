@@ -528,7 +528,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
 
     const perMinuteLimit = userPlan === "premium" ? 60 : userPlan === "free" ? 20 : 5
-    const { limited: minuteLimited, retryAfter } = await isRateLimited(env.AGENT_SESSIONS, ip, perMinuteLimit, 60, "ai")
+    const { limited: minuteLimited, retryAfter } = await isRateLimited(env.DB, ip, perMinuteLimit, 60, "ai")
     if (minuteLimited) {
       return new Response(JSON.stringify({
         error: "Rate limit exceeded",
@@ -936,9 +936,11 @@ function extractRetryAfter(err: any): number | null {
 }
 
 /**
- * Gemini 3 models require a 'thoughtSignature' on replayed tool calls / functionCall parts.
- * When messages are replayed (from KV storage or created by non-Google providers like Groq),
- * tool calls lack this property. Pre-populating 'skip_thought_signature_validator' avoids AI SDK console warnings.
+ * Gemini 3 models require valid 'thoughtSignature' on replayed tool calls created
+ * by Gemini. Fake signatures like "skip_thought_signature_validator" cause Gemini
+ * to reject the request with "Request contains an invalid argument." This function
+ * strips fake signatures (keeping real ones) and removes any stale providerMetadata
+ * that may have been persisted from earlier buggy runs.
  */
 function ensureGeminiThoughtSignatures(messages: any[]): any[] {
   return messages.map((msg) => {
@@ -947,31 +949,74 @@ function ensureGeminiThoughtSignatures(messages: any[]): any[] {
     }
     let modified = false
     const newContent = msg.content.map((part: any) => {
-      if (
-        (part.type === "tool-call" || part.type === "functionCall") &&
-        !part.providerOptions?.google?.thoughtSignature &&
-        !part.providerMetadata?.google?.thoughtSignature
-      ) {
-        modified = true
-        return {
-          ...part,
-          providerOptions: {
-            ...part.providerOptions,
-            google: {
-              ...part.providerOptions?.google,
-              thoughtSignature: "skip_thought_signature_validator",
+      if (part.type !== "tool-call" && part.type !== "functionCall") {
+        return part
+      }
+
+      const hasGoogleProviderOptions = part.providerOptions?.google
+      const hasProviderMetadata = part.providerMetadata
+
+      if (!hasGoogleProviderOptions && !hasProviderMetadata) {
+        return part
+      }
+
+      let cleanPart = { ...part }
+      modified = true
+
+      if (part.providerOptions?.google) {
+        const { thoughtSignature, ...restGoogle } = part.providerOptions.google
+        if (thoughtSignature === "skip_thought_signature_validator") {
+          cleanPart = {
+            ...cleanPart,
+            providerOptions: {
+              ...part.providerOptions,
+              google: Object.keys(restGoogle).length > 0 ? restGoogle : undefined,
             },
-          },
-          providerMetadata: {
-            ...part.providerMetadata,
-            google: {
-              ...part.providerMetadata?.google,
-              thoughtSignature: "skip_thought_signature_validator",
-            },
-          },
+          }
         }
       }
-      return part
+
+      if (part.providerMetadata?.google) {
+        const { thoughtSignature: _ts, ...restMeta } = part.providerMetadata.google
+        cleanPart = {
+          ...cleanPart,
+          providerMetadata: {
+            ...part.providerMetadata,
+            google: Object.keys(restMeta).length > 0 ? restMeta : undefined,
+          },
+        }
+      } else if (part.providerMetadata) {
+        cleanPart = { ...cleanPart, providerMetadata: undefined }
+      }
+
+      return cleanPart
+    })
+    return modified ? { ...msg, content: newContent } : msg
+  })
+}
+
+/**
+ * Strips all providerOptions and providerMetadata from message parts.
+ * These are AI SDK internal fields that should never be re-sent to the API —
+ * stale fake thoughtSignatures persisted in the database from earlier buggy
+ * runs cause Gemini to reject requests with "invalid argument".
+ */
+function stripProviderMetadata(messages: any[]): any[] {
+  return messages.map((msg) => {
+    if (!msg || typeof msg !== "object" || !Array.isArray(msg.content)) {
+      return msg
+    }
+    let modified = false
+    const newContent = msg.content.map((part: any) => {
+      if (!part || typeof part !== "object") return part
+      const hasProviderOptions = "providerOptions" in part
+      const hasProviderMetadata = "providerMetadata" in part
+      if (!hasProviderOptions && !hasProviderMetadata) return part
+      modified = true
+      const cleanPart = { ...part }
+      delete cleanPart.providerOptions
+      delete cleanPart.providerMetadata
+      return cleanPart
     })
     return modified ? { ...msg, content: newContent } : msg
   })
@@ -2840,7 +2885,8 @@ async function runAgentLoop(
             const sanitizedPlanMsgs = sanitizeMessagesForLLM(session.messages)
             const compactedPlanMsgs = compactMessagesForLLM(sanitizedPlanMsgs, session.blocks ?? [])
             const repairedPlanMsgs = repairToolCallPairing(compactedPlanMsgs)
-            const preparedPlanMsgs = ensureGeminiThoughtSignatures(repairedPlanMsgs)
+            const cleanedThoughtPlanMsgs = ensureGeminiThoughtSignatures(repairedPlanMsgs)
+            const preparedPlanMsgs = stripProviderMetadata(cleanedThoughtPlanMsgs)
 
             const planResult = await generateText({
               model: planningModel,
@@ -2919,7 +2965,8 @@ async function runAgentLoop(
           const sanitizedMessages = sanitizeMessagesForLLM(currentMessages)
           const compactedMessages = compactMessagesForLLM(sanitizedMessages, session.blocks ?? [])
           const repairedMessages = repairToolCallPairing(compactedMessages)
-          const preparedMessages = ensureGeminiThoughtSignatures(repairedMessages)
+          const cleanedThoughtMessages = ensureGeminiThoughtSignatures(repairedMessages)
+          const preparedMessages = stripProviderMetadata(cleanedThoughtMessages)
 
           logger.info("[STEP " + loopStep + " PROMPT]", {
             title: session.title,

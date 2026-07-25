@@ -8,7 +8,7 @@ import type { PdfOptions } from "@/lib/api"
 import { defaultPdfOptions } from "@/lib/api"
 import { getStorage, isTauriEnv } from "./storage-adapter"
 import type { DraftMeta, VersionSnapshot } from "./draft-storage"
-import { isDataCloneError, getMaxDrafts } from "./draft-storage"
+import { isDataCloneError, getMaxDrafts, revokeImageUrls } from "./draft-storage"
 import { createDefaultBlocks, getTemplate } from "./template-registry"
 import { scheduleAutoSync, deleteDraftFromCloud } from "./draft-sync"
 
@@ -70,6 +70,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
         const draft = requestedDraftId ? await storage.load(requestedDraftId) : null
         if (draft) {
           lastLoadedIdRef.current = draft.id
+          revokeImageUrls(blocks)
           setDraftId(draft.id)
           setTitle(draft.title)
           setTemplate(draft.template || "blank")
@@ -283,13 +284,14 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   }, [])
 
   const restoreVersion = useCallback(async (snapshot: VersionSnapshot) => {
-    const blocks = snapshot.data.blocks.map((r: any) => ({
+    const restoredBlocks = snapshot.data.blocks.map((r: any) => ({
       id: r.id,
       type: r.type,
       data: { ...r.data },
     })) as Block[]
     pushUndo()
-    setBlocks(blocks)
+    revokeImageUrls(currentRef.current.blocks)
+    setBlocks(restoredBlocks)
     setTitle(snapshot.data.title)
     setSelectedId(snapshot.data.selectedId)
     setPdfOptions(snapshot.data.pdfOptions as PdfOptions)
@@ -299,6 +301,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     const storage = getStorage()
     const draft = await storage.load(id)
     if (!draft) return
+    revokeImageUrls(blocks)
     undoStack.current = []
     redoStack.current = []
     updateUndoButtons()
@@ -339,6 +342,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       ? { ...defaultPdfOptions, ...def.pdfDefaults }
       : defaultPdfOptions
 
+    revokeImageUrls(blocks)
     lastLoadedIdRef.current = newDraftId
     setDraftId(newDraftId)
     setTitle(newTitle)
