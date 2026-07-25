@@ -2066,12 +2066,12 @@ function NewAssignment() {
                         <span className="text-sm truncate flex-1 min-w-0">{s.title || "Untitled Chat"}</span>
                         <div className="relative shrink-0">
                           {s.updatedAt && (
-                            <span className={cn("text-[11px] text-muted-foreground/70 whitespace-nowrap transition-opacity", openDropdownId === s.id ? "opacity-0" : "group-hover:opacity-0")}>
+                            <span className={cn("text-[11px] text-muted-foreground/70 whitespace-nowrap transition-opacity", openDropdownId === s.id && "opacity-0")}>
                               {formatConciseDistance(s.updatedAt)}
                             </span>
                           )}
                           <DropdownMenu onOpenChange={(open) => { setOpenDropdownId(open ? s.id : null) }}>
-                            <DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className={cn("absolute top-1/2 -translate-y-1/2 right-0 flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all", openDropdownId === s.id ? "opacity-100" : "opacity-0 group-hover:opacity-100")}>
+                            <DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className="absolute top-1/2 -translate-y-1/2 right-0 flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all">
                               <DotsThreeIcon weight="regular" className="size-3.5" />
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-36">
@@ -2659,8 +2659,8 @@ function NewAssignment() {
                 >
                   <PlusIcon weight="regular" className="size-4" />
                 </Button>
-              )}
-            </div>
+                )}
+              </div>
           </div>
         )}
 
@@ -2793,12 +2793,12 @@ function NewAssignment() {
                                 <span className="text-sm truncate flex-1 min-w-0">{s.title || "Untitled Chat"}</span>
                                 <div className="relative shrink-0">
                                   {s.updatedAt && (
-                                    <span className={cn("text-[11px] text-muted-foreground/70 whitespace-nowrap transition-opacity", openDropdownId === s.id ? "opacity-0" : "group-hover:opacity-0")}>
+                                    <span className={cn("text-[11px] text-muted-foreground/70 whitespace-nowrap transition-opacity", openDropdownId === s.id && "opacity-0")}>
                                       {formatConciseDistance(s.updatedAt)}
                                     </span>
                                   )}
                                   <DropdownMenu onOpenChange={(open) => { setOpenDropdownId(open ? s.id : null) }}>
-                                    <DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className={cn("absolute top-1/2 -translate-y-1/2 right-0 flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all", openDropdownId === s.id ? "opacity-100" : "opacity-0 group-hover:opacity-100")}>
+                                    <DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className="absolute top-1/2 -translate-y-1/2 right-0 flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all">
                                       <DotsThreeIcon weight="regular" className="size-3.5" />
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="end" className="w-36">

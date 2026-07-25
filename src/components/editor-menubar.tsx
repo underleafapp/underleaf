@@ -363,7 +363,7 @@ export function EditorMenubar({
 
   const titleLeft = useMemo(() => {
     if (leftPanelWidth == null || rightPanelWidth == null) return undefined
-    return `calc(50% + ${(leftPanelWidth - rightPanelWidth) / 2}px)`
+    return `calc(50% + ${(leftPanelWidth - rightPanelWidth) / 2 + 5}px)`
   }, [leftPanelWidth, rightPanelWidth])
 
   const getAction = useCallback((id: string): ActionState => {
