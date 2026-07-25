@@ -1502,7 +1502,7 @@ export function repairToolCallPairing(messages: any[]): any[] {
 }
 
 // Fallback model chains for free users — tried in order before giving up
-const FREE_GEMINI_MODELS = ["gemini-3.5-flash-lite"]
+const FREE_GEMINI_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash-lite"]
 
 function getModel(
   env: Env,
@@ -2968,8 +2968,7 @@ async function runAgentLoop(
 
       const modelName = useOpenAI
         ? (explicitModelName ?? (useCheapModel ? "gpt-5.4-nano" : "gpt-5.4-mini"))
-
-        : (explicitModelName ?? "gemini-3.5-flash-lite")
+        : (explicitModelName ?? currentGeminiModel ?? "gemini-3.5-flash-lite")
       const model = getModel(env, userKeys, userPlan, currentKey, currentGeminiModel, useOpenAI, useCheapModel, explicitModelName)
 
       const initialBlocksSnapshot = JSON.stringify(session.blocks)
