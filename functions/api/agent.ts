@@ -163,7 +163,7 @@ const corsHeaders = getCorsHeaders()
 
 const SYSTEM_PROMPT = `You fill document PDFs via tools. Use actual newlines (multiline strings) for code blocks and markdown content — do NOT write literal \\n sequences. Each block has an optional "name" field (display label) and an optional "disabled" boolean field. For image blocks, "name" is the original filename (without extension) — it may hint at what the image contains. Blocks with "disabled": true are SKIPPED during PDF compilation — they are preserved in the editor but excluded from the output. Block types:
 - cover: {title,author,registrationNumber,subject,college,date,lines[{label,value}],variant?(centered|minimal|academic)}
-- section: {heading,content(markdown — supports bold, italic, inline code, fenced code blocks, ordered/unordered lists, links, blockquotes, inline $...$ and $$...$$ math, headings),variant?(plain|decorative),alignment?(left|center|right),level?(1-6)}
+- section: {heading,content(markdown — supports bold, italic, inline code, fenced code blocks, ordered/unordered lists, links, blockquotes, inline $...$ and $$...$$ math, headings),variant?(plain|decorative),alignment?(left|center|right),level?(1-6),columns?(1|2|3),dropCap?,label?}
 - code: {language(python|js|ts|java|cpp|c|go|rust|bash|sql|html|css),code,variant?(default|minimal|bordered|terminal)}
 - image: {caption?,description?,ocrText?,width?,alignment?(left|center|right),borderRadius?(0-50)} - image with visual AI description and extracted OCR text
 - problem: {number,question,solution,variant?(standard|compact|boxed)}
@@ -181,6 +181,11 @@ const SYSTEM_PROMPT = `You fill document PDFs via tools. Use actual newlines (mu
 - experience: {company,location,role,startDate,endDate,isCurrent,description(markdown),bullets[],technologies[]} - work experience entry with role at company, date range, bullet points, and tech stack
 - education: {school,degree,field,startDate,endDate,gpa,honors,relevantCoursework} - education entry with school, degree, and academic details
 - project: {name,role,url,description(markdown),technologies[],bullets[],startDate,endDate} - project entry with role, description, and tech stack
+- shape: {shapeType(rect|circle|line),width?,height?,fill?,stroke?,strokeWidth?} - draw a shape (rectangle, circle, or line)
+- list: {ordered(bool),items[],start?} - bulleted or numbered list with items
+- footnote: {content(markdown)} - renders as a footnote at the bottom of the page
+- ref: {target(string — e.g. \"fig:my-image\")} - cross-reference to a labeled block (section, image, table, math). The referenced block must have a matching label field.
+- bibliography: {title,entries[{key,title,author,year,publisher?,journal?,volume?,issue?,pages?,url?,doi?}]} - formatted bibliography with academic references. Use #bibliography() Typst rendering.
 
 AVAILABLE TEMPLATES (use selectTemplate first to pick the right structure):
 - lab-report: Lab Report — cover, objective, methodology, code, results
@@ -1639,16 +1644,16 @@ function validateBlocksForEscapedNewlines(name: string, rawArgs: Record<string, 
 
 const BLOCK_DATA_FIELDS: Record<string, Set<string>> = {
   cover: new Set(["title", "author", "registrationNumber", "subject", "college", "date", "lines", "variant"]),
-  section: new Set(["heading", "content", "variant", "alignment", "level"]),
+  section: new Set(["heading", "content", "variant", "alignment", "level", "columns", "dropCap", "label"]),
   code: new Set(["language", "code", "variant"]),
-  image: new Set(["caption", "width", "alignment", "borderRadius", "file", "preview", "description", "ocrText"]),
+  image: new Set(["caption", "width", "alignment", "borderRadius", "file", "preview", "description", "ocrText", "label"]),
   problem: new Set(["number", "question", "solution", "variant"]),
   table: new Set(["caption", "headers", "rows", "showHeader", "variant"]),
   toc: new Set(["title"]),
   appendix: new Set(["title", "content"]),
   hr: new Set(["variant"]),
   pagebreak: new Set([]),
-  math: new Set(["equation", "isBlock", "caption"]),
+  math: new Set(["equation", "isBlock", "caption", "label"]),
   barchart: new Set(["title", "labels", "datasets", "caption", "alignment", "colors", "barBorderRadius", "showValues"]),
   callout: new Set(["content", "variant"]),
   blockquote: new Set(["quote", "citation", "variant"]),
@@ -1657,6 +1662,11 @@ const BLOCK_DATA_FIELDS: Record<string, Set<string>> = {
   experience: new Set(["company", "location", "role", "startDate", "endDate", "isCurrent", "description", "bullets", "technologies"]),
   education: new Set(["school", "degree", "field", "startDate", "endDate", "gpa", "honors", "relevantCoursework"]),
   project: new Set(["name", "role", "url", "description", "technologies", "bullets", "startDate", "endDate"]),
+  shape: new Set(["shapeType", "width", "height", "fill", "stroke", "strokeWidth"]),
+  list: new Set(["ordered", "items", "start"]),
+  footnote: new Set(["content"]),
+  ref: new Set(["target"]),
+  bibliography: new Set(["title", "entries"]),
 }
 
 function normalizeBlockData(type: string, data?: Record<string, unknown>): Record<string, unknown> {
@@ -2323,7 +2333,8 @@ const setPdfOptionSchema = z.object({ key: z.string(), value: z.string().describ
 
 // Plain JSON Schema objects for tool parameters (avoids zod3-to-json-schema Zod v4 incompatibility)
 const BLOCK_TYPES = ["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math",
-  "barchart", "callout", "blockquote", "definition", "contact", "experience", "education", "project"] as const
+  "barchart", "callout", "blockquote", "definition", "contact", "experience", "education", "project",
+  "shape", "list", "footnote", "ref", "bibliography"] as const
 
 const typedBlockJsonSchema = {
   type: "object",

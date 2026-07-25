@@ -15,11 +15,19 @@ const categories: { label: string; types: BlockType[] }[] = [
   },
   {
     label: "Content",
-    types: ["code", "image", "table", "math", "barchart", "problem", "callout", "blockquote", "definition"],
+    types: ["code", "image", "table", "math", "barchart", "problem", "callout", "blockquote", "definition", "list", "footnote"],
+  },
+  {
+    label: "Layout",
+    types: ["shape", "ref"],
   },
   {
     label: "Resume",
     types: ["contact", "experience", "education", "project"],
+  },
+  {
+    label: "References",
+    types: ["bibliography"],
   },
 ]
 

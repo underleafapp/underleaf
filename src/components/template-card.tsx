@@ -3,7 +3,7 @@ import type { TemplateDefinition } from "@/types/template"
 import { labels } from "@/components/sortable-block"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { CaretUpIcon, BookIcon, FileTextIcon, CodeSimpleIcon, NotePencilIcon, FlaskIcon, SquaresFourIcon } from "@phosphor-icons/react"
+import { CaretUpIcon, BookIcon, FileTextIcon, CodeSimpleIcon, NotePencilIcon, SquaresFourIcon } from "@phosphor-icons/react"
 
 const categoryIcons: Record<string, typeof BookIcon> = {
   blank: NotePencilIcon,

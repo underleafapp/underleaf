@@ -5,6 +5,11 @@ import { DOMParser as ProseMirrorDOMParser } from "prosemirror-model"
 import LinkExtension from "@tiptap/extension-link"
 import Placeholder from "@tiptap/extension-placeholder"
 import Underline from "@tiptap/extension-underline"
+import Superscript from "@tiptap/extension-superscript"
+import Subscript from "@tiptap/extension-subscript"
+import Highlight from "@tiptap/extension-highlight"
+import TextStyle from "@tiptap/extension-text-style"
+import Color from "@tiptap/extension-color"
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight"
 import { common, createLowlight } from "lowlight"
 import { marked } from "marked"
@@ -12,7 +17,7 @@ import { logger } from "@/lib/client-logger"
 import TurndownService from "turndown"
 import {
   TextBIcon, TextItalicIcon, TextUnderlineIcon as UnderlineIcon, CodeIcon, ListIcon, ListNumbersIcon,
-  TextHOneIcon, TextHTwoIcon, TextHThreeIcon, LinkIcon,
+  TextHOneIcon, TextHTwoIcon, TextHThreeIcon, LinkIcon, NotePencilIcon, CircleIcon,
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 
@@ -82,6 +87,9 @@ function MenuBar({ editor }: { editor: Editor | null }) {
       <button type="button" onClick={() => editor.chain().focus().toggleItalic().run()} className={buttonClass(editor.isActive("italic"))} title="Italic"><TextItalicIcon className="size-3.5" /></button>
       <button type="button" onClick={() => editor.chain().focus().toggleUnderline().run()} className={buttonClass(editor.isActive("underline"))} title="Underline"><UnderlineIcon className="size-3.5" /></button>
       <button type="button" onClick={() => editor.chain().focus().toggleCode().run()} className={buttonClass(editor.isActive("code"))} title="Inline Code"><CodeIcon className="size-3.5" /></button>
+      <button type="button" onClick={() => editor.chain().focus().toggleSuperscript().run()} className={buttonClass(editor.isActive("superscript"))} title="Superscript"><span className="text-[10px] font-bold leading-none">x²</span></button>
+      <button type="button" onClick={() => editor.chain().focus().toggleSubscript().run()} className={buttonClass(editor.isActive("subscript"))} title="Subscript"><span className="text-[10px] font-bold leading-none">x₂</span></button>
+      <button type="button" onClick={() => editor.chain().focus().toggleHighlight().run()} className={buttonClass(editor.isActive("highlight"))} title="Highlight"><NotePencilIcon className="size-3.5" /></button>
       <span className="w-px h-5 bg-border mx-0.5" />
       <button type="button" onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} className={buttonClass(editor.isActive("heading", { level: 1 }))} title="Heading 1"><TextHOneIcon className="size-3.5" /></button>
       <button type="button" onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} className={buttonClass(editor.isActive("heading", { level: 2 }))} title="Heading 2"><TextHTwoIcon className="size-3.5" /></button>
@@ -114,6 +122,11 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
         heading: { levels: [1, 2, 3] },
       }),
       Underline,
+      Superscript,
+      Subscript,
+      Highlight.configure({ multicolor: false }),
+      TextStyle,
+      Color,
       LinkExtension.configure({
         openOnClick: false,
         HTMLAttributes: { class: "text-primary underline underline-offset-2" },

@@ -344,15 +344,11 @@ function NewAssignment() {
   const [rightPanelTab, setRightPanelTab] = useState<"preview" | "comments">("preview")
   const [permission, setPermission] = useState<string>("owner")
   const [sharedByOwner, setSharedByOwner] = useState<{ id: string; name: string | null; email: string; avatarUrl: string | null } | null>(null)
-  const [commentCounts, setCommentCounts] = useState<Record<string, number>>({})
+  const [commentCounts] = useState<Record<string, number>>({})
 
   const handleSaveAsTemplate = useCallback(() => {
-    if (userPlan !== "premium") {
-      setShowUpgradeDialog("templates")
-      return
-    }
     setSaveTemplateOpen(true)
-  }, [userPlan])
+  }, [])
   const [compileKey, setCompileKey] = useState(0)
   const [aiFixing, setAiFixing] = useState(false)
   const [proposedFixes, setProposedFixes] = useState<Array<{ blockId: string; updatedData: Record<string, unknown>; explanation: string }> | null>(null)
@@ -495,8 +491,6 @@ function NewAssignment() {
         }
         if (draftData.selectedId) setSelectedId(draftData.selectedId as string)
         if (draftData.pdfOptions) setPdfOptions(draftData.pdfOptions as any)
-        if (draftData.template) setTemplate(String(draftData.template))
-        setIsLoaded(true)
       }
     })()
   }, [shareToken, user])
@@ -3662,6 +3656,9 @@ function NewAssignment() {
         blocks={blocks}
         pdfOptions={pdfOptions}
         documentTitle={title}
+        showMarketplaceOption
+        isPremium={userPlan === "premium"}
+        onUpgrade={() => setShowUpgradeDialog("templates")}
       />
 
       <ImportDialog

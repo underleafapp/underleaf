@@ -26,7 +26,7 @@ interface ShareDialogProps {
 
 export function ShareDialog({ open, onOpenChange, draftId, frontendUrl }: ShareDialogProps) {
   const [shares, setShares] = useState<DraftShare[]>([])
-  const [loading, setLoading] = useState(false)
+  const [_loading, setLoading] = useState(false)
   const [email, setEmail] = useState("")
   const [newPermission, setNewPermission] = useState("edit")
   const [adding, setAdding] = useState(false)
@@ -36,7 +36,6 @@ export function ShareDialog({ open, onOpenChange, draftId, frontendUrl }: ShareD
   const [creatingLink, setCreatingLink] = useState(false)
 
   const loadShares = useCallback(async () => {
-    setLoading(true)
     const result = await listShares(draftId)
     setShares(result)
     const linkShare = result.find(s => s.token)
@@ -133,7 +132,7 @@ export function ShareDialog({ open, onOpenChange, draftId, frontendUrl }: ShareD
                 onKeyDown={(e) => { if (e.key === "Enter") handleAddShare() }}
               />
             </div>
-            <Select value={newPermission} onValueChange={setNewPermission}>
+            <Select value={newPermission} onValueChange={(v) => { if (v) setNewPermission(v) }}>
               <SelectTrigger className="h-9 w-32 text-xs">
                 <SelectValue />
               </SelectTrigger>
@@ -182,7 +181,7 @@ export function ShareDialog({ open, onOpenChange, draftId, frontendUrl }: ShareD
                     <div className="flex items-center gap-1.5 shrink-0">
                       <Select
                         value={share.permission}
-                        onValueChange={(v) => handleUpdatePermission(share.id, v)}
+                        onValueChange={(v) => { if (v) handleUpdatePermission(share.id, v) }}
                       >
                         <SelectTrigger className="h-7 w-28 text-xs">
                           <SelectValue />
@@ -218,10 +217,10 @@ export function ShareDialog({ open, onOpenChange, draftId, frontendUrl }: ShareD
               </div>
               {linkToken ? (
                 <div className="flex items-center gap-1.5">
-                  <Select value={linkPermission} onValueChange={async (v) => {
+                  <Select value={linkPermission} onValueChange={async (v) => { if (v) {
                     setLinkPermission(v)
                     await handleCreateLink()
-                  }}>
+                  } }}>
                     <SelectTrigger className="h-7 w-28 text-xs">
                       <SelectValue />
                     </SelectTrigger>

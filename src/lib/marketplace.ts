@@ -126,6 +126,8 @@ export async function toggleUpvote(
 }
 
 function normalizeMarketplaceTemplate(raw: Record<string, unknown>): TemplateDefinition {
+  const pdfDefaults = parseJsonField<Record<string, unknown> | null>(raw.pdf_defaults, null)
+  const styleDefaults = parseJsonField<Record<string, unknown> | null>(raw.style_defaults, null)
   return {
     id: raw.id as string,
     name: raw.name as string,
@@ -133,8 +135,8 @@ function normalizeMarketplaceTemplate(raw: Record<string, unknown>): TemplateDef
     category: (raw.category as string) as TemplateDefinition["category"],
     icon: (raw.icon as string) ?? undefined,
     initialBlocks: parseJsonField<InitialBlock[]>(raw.initial_blocks, []),
-    pdfDefaults: parseJsonField<Record<string, unknown>>(raw.pdf_defaults, undefined),
-    styleDefaults: parseJsonField<StyleDefaults>(raw.style_defaults, undefined),
+    pdfDefaults: pdfDefaults ?? undefined,
+    styleDefaults: styleDefaults as StyleDefaults | undefined,
     preamble: (raw.preamble as string) ?? undefined,
     tags: parseJsonField<string[]>(raw.tags, []),
     featured: (raw.featured as number) === 1,
