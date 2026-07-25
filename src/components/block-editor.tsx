@@ -8,6 +8,8 @@ import "prismjs/components/prism-javascript"
 import "prismjs/components/prism-typescript"
 import "prismjs/components/prism-java"
 import "prismjs/components/prism-c"
+import ReactMarkdown from "react-markdown"
+import remarkGfm from "remark-gfm"
 import { logger } from "@/lib/client-logger"
 import "prismjs/components/prism-cpp"
 import "prismjs/components/prism-csharp"
@@ -806,7 +808,6 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
         ocrText={d.ocrText || ""}
         hasFile={!!d.file}
         ocrLoading={ocrLoading}
-        onUpdate={(value) => onUpdate(block.id, { ocrText: value })}
         onRetry={handleRetryOcr}
       />
     </FieldGroup>
@@ -817,13 +818,11 @@ function DescriptionSection({
   ocrText,
   hasFile,
   ocrLoading,
-  onUpdate,
   onRetry,
 }: {
   ocrText: string
   hasFile: boolean
   ocrLoading: boolean
-  onUpdate: (value: string) => void
   onRetry: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -847,12 +846,9 @@ function DescriptionSection({
               {ocrLoading ? "Analyzing..." : "Re-analyze"}
             </Button>
           )}
-          <Textarea
-            value={ocrText}
-            onChange={(e) => onUpdate(e.target.value)}
-            placeholder="Extracted text from the image will appear here"
-            className="min-h-[80px]"
-          />
+          <div className="prose prose-sm dark:prose-invert max-w-none p-3 rounded-lg bg-muted/30 min-h-[60px]">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{ocrText || "*No description yet*"}</ReactMarkdown>
+          </div>
         </div>
       )}
     </div>
