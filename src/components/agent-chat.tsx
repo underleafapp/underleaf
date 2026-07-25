@@ -391,6 +391,7 @@ export function AgentChat({
   const loadSession = useCallback(async (id: string) => {
     activeLoadSessionIdRef.current = id
     loadedSessionIdRef.current = id
+    setAnimationKey(crypto.randomUUID())
     if (abortRef.current) {
       abortRef.current.abort()
     }
@@ -465,6 +466,7 @@ export function AgentChat({
 
   const loadedSessionIdRef = useRef<string | null>(null)
   const isCreatingNewSessionRef = useRef(false)
+  const [animationKey, setAnimationKey] = useState(() => crypto.randomUUID())
 
   useEffect(() => {
     if (sessionId && sessionId !== loadedSessionIdRef.current) {
@@ -551,6 +553,7 @@ export function AgentChat({
     pendingSystemMessageRef.current = null
     untitledChatCounter.current += 1
     setSessionName(`Untitled Chat ${untitledChatCounter.current + 1}`)
+    setAnimationKey(crypto.randomUUID())
   }, [])
 
   function nextEntryId(): string {
@@ -1378,7 +1381,7 @@ export function AgentChat({
             >
               <AnimatePresence>
               <motion.div
-                key={sessionId || "new"}
+                key={animationKey}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
