@@ -132,7 +132,7 @@ describe("submitCompile", () => {
     })
     const controller = new AbortController()
     const blocks = [{ id: "1", type: "section", data: { heading: "Hi", content: "Content" } }] as any
-    const result = await submitCompile("Test", blocks, undefined, controller.signal)
+    const result = await submitCompile("Test", blocks, undefined, undefined, controller.signal)
     expect(result.pdf).toBeInstanceOf(Uint8Array)
   })
 
@@ -141,7 +141,7 @@ describe("submitCompile", () => {
     const controller = new AbortController()
     controller.abort()
     const blocks = [{ id: "1", type: "section", data: { heading: "Hi", content: "Content" } }] as any
-    await expect(submitCompile("Test", blocks, undefined, controller.signal)).rejects.toThrow()
+    await expect(submitCompile("Test", blocks, undefined, undefined, controller.signal)).rejects.toThrow()
   })
 
   it("handles barchart blocks as passthrough", async () => {

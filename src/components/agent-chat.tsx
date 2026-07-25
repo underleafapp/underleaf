@@ -51,7 +51,7 @@ import { cacheChatSession, getCachedChatSession } from "@/lib/draft-storage"
 import { RateLimitDialog } from "@/components/rate-limit-dialog"
 import { isTauri } from "@/lib/is-tauri"
 
-type ToolCallName = "setBlocks" | "addBlock" | "insertBlock" | "updateBlock" | "patchBlockContent" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument" | "revertChanges" | "readBlocks"
+type ToolCallName = "setBlocks" | "addBlock" | "insertBlock" | "updateBlock" | "patchBlockContent" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument" | "revertChanges" | "readBlocks" | "showChanges"
 
 interface AttachmentData {
   filename: string
@@ -198,6 +198,7 @@ const toolIcons: Record<ToolCallName, typeof CheckSquareIcon> = {
   compileDocument: PlayIcon,
   revertChanges: ArrowCounterClockwiseIcon,
   readBlocks: FileTextIcon,
+  showChanges: ArrowsDownUpIcon,
 }
 
 const toolLabels: Record<ToolCallName, string> = {
@@ -214,6 +215,7 @@ const toolLabels: Record<ToolCallName, string> = {
   compileDocument: "Compiled document",
   revertChanges: "Reverted proposed changes",
   readBlocks: "Read Blocks",
+  showChanges: "Showed changes",
 }
 
 function ThinkingIndicator() {
