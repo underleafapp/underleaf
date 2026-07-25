@@ -398,6 +398,17 @@ function renderSyntaxHighlighting(_enabled: boolean): string {
 }`
 }
 
+function wrapAppearance(content: string, block: any): string {
+  const a = block.appearance
+  if (!a) return content
+  const fill = a.fill ? `fill: rgb("${a.fill}"),` : ""
+  const stroke = a.stroke ? `stroke: ${a.strokeWidth || 0.5}pt + rgb("${a.stroke}"),` : ""
+  const radius = a.radius ? `radius: ${a.radius}pt,` : ""
+  const opts = [fill, stroke, radius].filter(Boolean).join(" ")
+  if (!opts) return content
+  return `#block(${opts})[\n  ${content.replace(/\n/g, "\n  ")}\n]`
+}
+
 export function renderTemplate(
   title: string,
   blocks: any[],
@@ -414,7 +425,9 @@ export function renderTemplate(
   for (const block of blocks) {
     const render = (renderers as any)[block.type]
     if (!render) continue
-    parts.push(render(block.data, opts))
+    let out = render(block.data, opts)
+    out = wrapAppearance(out, block)
+    parts.push(out)
   }
 
   return parts.join("\n\n")
