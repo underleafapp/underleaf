@@ -85,12 +85,47 @@ export function compactPastSetBlocks(messages: any[], sessionBlocks?: any[]): an
 
   if (middleMessages.length === 0) return messages
 
+  // Extract both user prompts AND what was accomplished (tool calls + results)
   const userPrompts: string[] = []
+  const toolOutcomes: string[] = []
+
   for (const msg of middleMessages) {
     if (msg.role === "user" && typeof msg.content === "string" && !msg.content.startsWith("SYSTEM")) {
       const text = msg.content.trim()
       if (text) {
-        userPrompts.push(text.length > 100 ? text.slice(0, 100) + "..." : text)
+        userPrompts.push(text.length > 200 ? text.slice(0, 200) + "..." : text)
+      }
+    }
+
+    // Extract tool call outcomes from assistant messages
+    if (msg.role === "assistant" && Array.isArray(msg.content)) {
+      for (const part of msg.content) {
+        if (part && typeof part === "object" && part.type === "tool-call") {
+          const tn = part.toolName || ""
+          const args = part.input || part.args || {}
+          let summary = ""
+          if (tn === "addBlock" || tn === "insertBlock") summary = `Added ${args.type} block`
+          else if (tn === "updateBlock") summary = `Updated block ${args.blockId}`
+          else if (tn === "removeBlock") summary = `Removed block ${args.blockId}`
+          else if (tn === "reorderBlocks") summary = "Reordered blocks"
+          else if (tn === "setBlocks") summary = "Replaced all blocks"
+          else if (tn === "setTitle") summary = `Set title to "${args.title}"`
+          else if (tn === "askUser") summary = `Asked user: ${String(args.question || "").slice(0, 80)}`
+          else if (tn === "complete") summary = "Completed document"
+          if (summary) toolOutcomes.push(summary)
+        }
+      }
+    }
+
+    // Extract tool results (success/failure)
+    if (msg.role === "tool" && Array.isArray(msg.content)) {
+      for (const part of msg.content) {
+        if (part && typeof part === "object" && part.type === "tool-result") {
+          const tn = part.toolName || ""
+          const output = part.output?.value || {}
+          const status = (output as any)?.status || "completed"
+          if (status === "answered") toolOutcomes.push(`User answered question`)
+        }
       }
     }
   }
@@ -114,9 +149,19 @@ export function compactPastSetBlocks(messages: any[], sessionBlocks?: any[]): an
     ? "\nCURRENT CODE/MATH BLOCK CONTENT:\n" + blockContentHints.join("\n---\n")
     : ""
 
-  const summaryText = userPrompts.length > 0
-    ? "SYSTEM CONTEXT COMPACTION: " + middleMessages.length + " past messages compacted. Previous requests: [" + userPrompts.join("; ") + "]. Current block IDs and types are listed in the system prompt." + blockHintSection
-    : "SYSTEM CONTEXT COMPACTION: " + middleMessages.length + " past messages compacted." + blockHintSection
+  const outcomeSummary = toolOutcomes.length > 0
+    ? "\nPrevious actions taken: " + toolOutcomes.join("; ") + "."
+    : ""
+
+  const userPromptSummary = userPrompts.length > 0
+    ? "Previous requests: [" + userPrompts.join("; ") + "]."
+    : ""
+
+  const summaryText =
+    "SYSTEM CONTEXT COMPACTION: " + middleMessages.length + " past messages compacted. " +
+    userPromptSummary + outcomeSummary +
+    ". Current block IDs and types are listed in the system prompt." +
+    blockHintSection
 
   return [firstMsg, { role: "user", content: summaryText }, ...recentMessages]
 }
