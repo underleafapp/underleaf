@@ -320,9 +320,9 @@ export const PdfOptionsSchema = z.object({
 // ── .underleaf file format versioning ─────────────────────────
 
 export const UNDERLEAF_FORMAT = "underleaf" as const
-export const CURRENT_FORMAT_VERSION = 1
+export const CURRENT_FORMAT_VERSION = 2
 export const MIN_SUPPORTED_VERSION = 1
-export const MAX_SUPPORTED_VERSION = 1
+export const MAX_SUPPORTED_VERSION = 2
 
 export const UnderleafFileSchema = z.object({
   format: z.literal(UNDERLEAF_FORMAT).optional(),
@@ -352,8 +352,11 @@ function migrateUnderleafFile(data: Record<string, unknown>): Record<string, unk
 
   let migrated = { ...data }
 
-  // Future migrations:
-  // if (version === 1) migrated = migrateV1ToV2(migrated)
+  // v1 → v2: new block types (shape, list, footnote, ref, bibliography) and
+  // new optional fields (columns, dropCap, label, appearance) were added.
+  // All new fields are optional with defaults — no transform needed.
+  // Just bump the version marker.
+  if (version === 1) migrated.version = 2
 
   return migrated
 }

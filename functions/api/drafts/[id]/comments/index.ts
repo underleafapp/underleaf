@@ -1,6 +1,6 @@
 import { getSessionUser } from "../../../utils/auth"
 import { getCorsHeaders, json } from "../../../utils/cors"
-import { requireDraftAccess } from "../../../utils/permissions"
+import { ensureDraftIndexed, requireDraftAccess } from "../../../utils/permissions"
 import { isRateLimited } from "../../../utils/rate-limit"
 
 interface Env {
@@ -22,13 +22,17 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
+  const xUserId = request.headers.get("x-user-id") ?? ""
+  const userId = sessionUser ? sessionUser.user.id : xUserId
   if (!userId) return json({ error: "Authentication required" }, 401, cors)
 
   const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
-  const { allowed } = await requireDraftAccess(env.DB, draftId, userId, "view")
+  const ownerId = await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
+  if (!ownerId) return json({ error: "Draft not found" }, 404, cors)
+
+  const { allowed } = await requireDraftAccess(env.DB, draftId, userId, "view", xUserId)
   if (!allowed) return json({ error: "Draft not found" }, 404, cors)
 
   try {
@@ -96,13 +100,17 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
+  const xUserId = request.headers.get("x-user-id") ?? ""
+  const userId = sessionUser ? sessionUser.user.id : xUserId
   if (!userId) return json({ error: "Authentication required" }, 401, cors)
 
   const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
-  const { allowed } = await requireDraftAccess(env.DB, draftId, userId, "comment")
+  const ownerId = await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
+  if (!ownerId) return json({ error: "Draft not found" }, 404, cors)
+
+  const { allowed } = await requireDraftAccess(env.DB, draftId, userId, "comment", xUserId)
   if (!allowed) return json({ error: "You do not have permission to comment on this draft" }, 403, cors)
 
   try {

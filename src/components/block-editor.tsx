@@ -86,7 +86,7 @@ export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory, s
   return (
     <div className="space-y-4">
       <BlockEditorInner block={block} onUpdate={onUpdate} onNameChange={onNameChange} enforceMandatory={enforceMandatory} syntaxHighlighting={syntaxHighlighting} onRunCodeBlock={onRunCodeBlock} onSaveBlockDefaults={onSaveBlockDefaults} onClearBlockDefaults={onClearBlockDefaults} blockDefaultsExist={blockDefaultsExist} />
-      <AppearanceSection block={block} onChange={onAppearanceChange} />
+      {block.type !== "pagebreak" && <AppearanceSection block={block} onChange={onAppearanceChange} />}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { getSessionUser } from "../../../utils/auth"
 import { getCorsHeaders, json } from "../../../utils/cors"
-import { requireDraftAccess } from "../../../utils/permissions"
+import { ensureDraftIndexed } from "../../../utils/permissions"
 import { isRateLimited } from "../../../utils/rate-limit"
 
 interface Env {
@@ -22,14 +22,18 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
+  const xUserId = request.headers.get("x-user-id") ?? ""
+  const userId = sessionUser ? sessionUser.user.id : xUserId
   if (!userId) return json({ error: "Authentication required" }, 401, cors)
 
   const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
-  const { allowed: isOwner } = await requireDraftAccess(env.DB, draftId, userId, "owner")
-  if (!isOwner) return json({ error: "Only the draft owner can create share links" }, 403, cors)
+  const ownerId = await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
+  if (!ownerId) return json({ error: "Draft not found. Try saving it to the cloud first." }, 404, cors)
+  if (ownerId !== userId && ownerId !== xUserId) {
+    return json({ error: "Only the draft owner can create share links" }, 403, cors)
+  }
 
   try {
     const body = await request.json() as { permission?: string; expiresAt?: number | null }
@@ -57,7 +61,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     await env.DB.prepare(
       `INSERT INTO draft_shares (id, draft_id, owner_id, shared_with_user_id, permission, token, expires_at, created_at, updated_at)
        VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?)`
-    ).bind(shareId, draftId, userId, permission, token, body.expiresAt ?? null, now, now).run()
+    ).bind(shareId, draftId, ownerId, permission, token, body.expiresAt ?? null, now, now).run()
 
     return json({ success: true, token, permission }, 201, cors)
   } catch (err) {
@@ -74,14 +78,18 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
+  const xUserId = request.headers.get("x-user-id") ?? ""
+  const userId = sessionUser ? sessionUser.user.id : xUserId
   if (!userId) return json({ error: "Authentication required" }, 401, cors)
 
   const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
-  const { allowed: isOwner } = await requireDraftAccess(env.DB, draftId, userId, "owner")
-  if (!isOwner) return json({ error: "Only the draft owner can manage share links" }, 403, cors)
+  const ownerId = await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
+  if (!ownerId) return json({ error: "Draft not found" }, 404, cors)
+  if (ownerId !== userId && ownerId !== xUserId) {
+    return json({ error: "Only the draft owner can manage share links" }, 403, cors)
+  }
 
   try {
     await env.DB.prepare(
