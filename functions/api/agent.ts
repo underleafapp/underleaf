@@ -2331,41 +2331,17 @@ const setPdfOptionSchema = z.object({ key: z.string(), value: z.string().describ
 const BLOCK_TYPES = ["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math",
   "barchart", "callout", "blockquote", "definition", "contact", "experience", "education", "project"] as const
 
-const blockSchemas = [
-  { type: "cover", props: { title: { type: "string" }, author: { type: "string" }, subject: { type: "string" }, date: { type: "string" }, college: { type: "string" }, registrationNumber: { type: "string" }, variant: { type: "string" }, lines: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"] } } } },
-  { type: "section", props: { heading: { type: "string" }, content: { type: "string" }, variant: { type: "string" }, alignment: { type: "string", enum: ["left", "center", "right"] }, level: { type: "number", minimum: 1, maximum: 6 } } },
-  { type: "code", props: { language: { type: "string" }, code: { type: "string" }, variant: { type: "string" } } },
-  { type: "image", props: { caption: { type: "string" }, width: { type: "string" }, alignment: { type: "string", enum: ["left", "center", "right"] }, borderRadius: { type: "number", minimum: 0, maximum: 50 } } },
-  { type: "problem", props: { number: { type: "number" }, question: { type: "string" }, solution: { type: "string" }, variant: { type: "string" } } },
-  { type: "table", props: { caption: { type: "string" }, headers: { type: "array", items: { type: "string" } }, rows: { type: "array", items: { type: "array", items: { type: "string" } } }, showHeader: { type: "boolean" }, variant: { type: "string" } } },
-  { type: "toc", props: { title: { type: "string" } } },
-  { type: "appendix", props: { title: { type: "string" }, content: { type: "string" } } },
-  { type: "hr", props: { variant: { type: "string" } } },
-  { type: "pagebreak", props: {} },
-  { type: "math", props: { equation: { type: "string" }, isBlock: { type: "boolean" }, caption: { type: "string" } } },
-  { type: "barchart", props: { title: { type: "string" }, labels: { type: "array", items: { type: "string" } }, datasets: { type: "array", items: { type: "object", properties: { label: { type: "string" }, data: { type: "array", items: { type: "number" } } }, required: ["label", "data"] } }, caption: { type: "string" }, colors: { type: "array", items: { type: "string" } }, alignment: { type: "string", enum: ["left", "center", "right"] }, barBorderRadius: { type: "number" }, showValues: { type: "boolean" } } },
-  { type: "callout", props: { content: { type: "string" }, variant: { type: "string", enum: ["info", "warning", "tip", "danger", "note"] } } },
-  { type: "blockquote", props: { quote: { type: "string" }, citation: { type: "string" }, variant: { type: "string", enum: ["bordered", "minimal"] } } },
-  { type: "definition", props: { term: { type: "string" }, definition: { type: "string" }, variant: { type: "string", enum: ["inline", "card"] } } },
-  { type: "contact", props: { name: { type: "string" }, title: { type: "string" }, email: { type: "string" }, phone: { type: "string" }, location: { type: "string" }, links: { type: "array", items: { type: "object", properties: { label: { type: "string" }, url: { type: "string" } }, required: ["label", "url"] } }, layout: { type: "string", enum: ["horizontal", "stacked"] } } },
-  { type: "experience", props: { company: { type: "string" }, location: { type: "string" }, role: { type: "string" }, startDate: { type: "string" }, endDate: { type: "string" }, isCurrent: { type: "boolean" }, description: { type: "string" }, bullets: { type: "array", items: { type: "string" } }, technologies: { type: "array", items: { type: "string" } } } },
-  { type: "education", props: { school: { type: "string" }, degree: { type: "string" }, field: { type: "string" }, startDate: { type: "string" }, endDate: { type: "string" }, gpa: { type: "string" }, honors: { type: "string" }, relevantCoursework: { type: "string" } } },
-  { type: "project", props: { name: { type: "string" }, role: { type: "string" }, url: { type: "string" }, description: { type: "string" }, technologies: { type: "array", items: { type: "string" } }, bullets: { type: "array", items: { type: "string" } }, startDate: { type: "string" }, endDate: { type: "string" } } }
-];
-
-const typedBlockAnyOf = blockSchemas.map(b => ({
+const typedBlockJsonSchema = {
   type: "object",
   properties: {
     id: { type: "string" },
-    type: { const: b.type },
+    type: { type: "string", enum: BLOCK_TYPES },
     name: { type: "string" },
     disabled: { type: "boolean" },
-    data: { type: "object", properties: b.props }
+    data: { type: "object" },
   },
-  required: ["type", "data"]
-})) as any[];
-
-const typedBlockJsonSchema = { anyOf: typedBlockAnyOf } as const;
+  required: ["type", "data"],
+} as const;
 
 const blockDataJsonSchema = { type: "object" } as const
 
