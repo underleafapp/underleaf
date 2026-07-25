@@ -15,6 +15,8 @@ interface AuthContext {
   effectiveUserId: string
   signOut: () => Promise<void>
   refreshUser: () => Promise<User | null>
+  isNewUser: boolean
+  clearIsNewUser: () => void
 }
 
 const AuthContext = createContext<AuthContext | null>(null)
@@ -40,9 +42,11 @@ async function migrateSessions(anonymousId: string): Promise<void> {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
+  const [isNewUser, setIsNewUser] = useState(false)
 
   const effectiveUserId = user ? user.id : getUserId()
   const anonymousId = getUserId()
+  const clearIsNewUser = useCallback(() => setIsNewUser(false), [])
 
   const fetchUser = useCallback(async (): Promise<User | null> => {
     try {
@@ -68,10 +72,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const params = new URLSearchParams(window.location.search)
       const sessionToken = params.get("session")
       if (sessionToken) {
+        const isNewParam = params.get("is_new") === "true"
+        if (isNewParam) {
+          setIsNewUser(true)
+        }
         await claimSession(sessionToken)
         // Clean up the URL without reload
         const url = new URL(window.location.href)
         url.searchParams.delete("session")
+        url.searchParams.delete("is_new")
         window.history.replaceState({}, "", url.toString())
       }
 
@@ -93,7 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <AuthContext value={{ user, loading, effectiveUserId, signOut, refreshUser }}>
+      <AuthContext value={{ user, loading, effectiveUserId, signOut, refreshUser, isNewUser, clearIsNewUser }}>
       {children}
     </AuthContext>
   )

@@ -90,6 +90,7 @@ import { extractTextFromPdf } from "@/lib/pdf-extract"
 import { extractDocx } from "@/lib/docx-extract"
 import { loadCustomTemplates, deleteCustomTemplate, setUseRemoteStorage, migrateLocalTemplates } from "@/lib/template-storage"
 import { setSyncEnabled, loginSync, migrateLocalDrafts } from "@/lib/draft-sync"
+import { usePrivacySettings } from "@/lib/use-privacy-settings"
 import type { TemplateDefinition } from "@/types/template"
 
 export const Route = createFileRoute("/new")({
@@ -179,6 +180,7 @@ function NewAssignment() {
   const { user, effectiveUserId } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
   const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
+  const { draftSync, setDraftSync } = usePrivacySettings()
 
   const [leftSidebarTab, setLeftSidebarTab] = useState<"blocks" | "history">("blocks")
   const [chatSessions, setChatSessions] = useState<{ id: string; title: string; updatedAt?: string | number }[]>([])
@@ -434,13 +436,13 @@ function NewAssignment() {
     if (!isLoaded) return
     const isAuth = user !== null
     setUseRemoteStorage(isAuth)
-    setSyncEnabled(isAuth)
+    setSyncEnabled(isAuth && draftSync)
     if (isAuth) {
       migrateLocalTemplates().catch(() => {})
       migrateLocalDrafts().catch(() => {})
       loginSync().catch(() => {})
     }
-  }, [user, isLoaded])
+  }, [user, isLoaded, draftSync])
 
   const openImportDialogRef = useRef<((params: {
     fileName: string
@@ -2438,6 +2440,31 @@ function NewAssignment() {
                   className={cn(
                     "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
                     pdfOptions.enforceMandatory ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </button>
+            </div>
+            <Separator />
+            <p className="text-xs font-medium text-muted-foreground/70 uppercase tracking-wider">Privacy</p>
+            <div className="flex items-center justify-between">
+              <div className="flex flex-col gap-0.5">
+                <Label htmlFor="settings-cloud-sync">Cloud Sync</Label>
+                <span className="text-[11px] text-muted-foreground">Back up drafts to the cloud</span>
+              </div>
+              <button
+                id="settings-cloud-sync"
+                role="switch"
+                aria-checked={draftSync}
+                onClick={() => setDraftSync(!draftSync)}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  draftSync ? "bg-primary" : "bg-input"
+                )}
+              >
+                <span
+                  className={cn(
+                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                    draftSync ? "translate-x-4" : "translate-x-0"
                   )}
                 />
               </button>

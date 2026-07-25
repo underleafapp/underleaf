@@ -6,6 +6,7 @@ import { NotFoundPage } from "@/components/not-found"
 import { OfflineBanner } from "@/components/offline-banner"
 import { AuthProvider, useAuth } from "@/lib/auth"
 import { AnalyticsProvider } from "@/components/analytics-provider"
+import { PrivacyConsentDialog } from "@/components/privacy-consent-dialog"
 import { isTauri } from "@/lib/is-tauri"
 import { bind } from "cuelume"
 import { toast } from "sonner"
@@ -71,6 +72,7 @@ export const Route = createRootRoute({
               <OfflineBanner />
               <Outlet />
               <CheckoutHandler />
+              <PrivacyConsentDialog />
             </div>
           </AnalyticsProvider>
           <Toaster />

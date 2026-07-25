@@ -79,12 +79,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   ).bind(googleUser.id).first<{ id: string }>()
 
   let dbUserId: string
+  let isNew = false
   if (existing) {
     dbUserId = existing.id
     await env.DB.prepare(
       "UPDATE users SET email = ?, name = ?, avatar_url = ?, updated_at = ? WHERE id = ?"
     ).bind(googleUser.email, googleUser.name, googleUser.picture, now, dbUserId).run()
   } else {
+    isNew = true
     dbUserId = userId
     await env.DB.prepare(
       "INSERT INTO users (id, email, name, avatar_url, google_sub, plan, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'free', ?, ?)"
@@ -100,6 +102,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const redirectTo = env.FRONTEND_URL || `${url.protocol}//${url.host}`
   const redirectUrl = new URL(redirectTo)
   redirectUrl.searchParams.set("session", sessionId)
+  if (isNew) {
+    redirectUrl.searchParams.set("is_new", "true")
+  }
 
   const headers = new Headers()
   headers.set("Location", redirectUrl.toString())
