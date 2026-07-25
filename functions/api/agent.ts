@@ -971,8 +971,8 @@ function cleanResponseMessages(messages: any[]): any[] {
       }
     } else if (msg.role === "assistant") {
       if (Array.isArray(msg.content)) {
-        clean.content = msg.content.map((part: any) => {
-          if (!part || typeof part !== "object") return part
+        clean.content = msg.content.flatMap((part: any) => {
+          if (!part || typeof part !== "object") return []
           if (part.type === "tool-call" || part.type === "functionCall") {
             const cleanPart: Record<string, unknown> = {
               type: "tool-call",
@@ -984,29 +984,26 @@ function cleanResponseMessages(messages: any[]): any[] {
             } else {
               cleanPart.input = part.args ?? {}
             }
-            return cleanPart
+            return [cleanPart]
           }
           if (part.type === "text") {
-            return {
+            return [{
               type: "text",
               text: part.text || "",
-            }
+            }]
           }
           if (part.type === "reasoning") {
-            return {
-              type: "reasoning",
-              text: part.text || "",
-            }
+            return []
           }
           if (part.type === "file") {
-            return {
+            return [{
               type: "file",
               data: part.data ?? "",
               mediaType: part.mediaType ?? "application/octet-stream",
               ...(part.filename ? { filename: part.filename } : {}),
-            }
+            }]
           }
-          return { type: part.type, text: part.text ?? "" }
+          return [{ type: part.type, text: part.text ?? "" }]
         })
       } else if (typeof msg.content === "string") {
         clean.content = msg.content
@@ -1064,17 +1061,19 @@ function sanitizeMessagesForLLM(messages: any[]): any[] {
         return { ...msg, content: combined }
       }
 
-      const sanitizedParts = msg.content.map((part: any) => {
-        if (!part || typeof part !== "object") return part
+      const sanitizedParts = msg.content.flatMap((part: any) => {
+        if (!part || typeof part !== "object") return []
+
+        if (part.type === "reasoning") return []
 
         if ((part.type === "tool-call" || part.type === "functionCall") && isPastTurn) {
           const toolName = part.toolName || part.name
           const blocks = part.input?.blocks || part.args?.blocks
           if (toolName === "setBlocks" && blocks) {
-            return {
+            return [{
               ...part,
               input: { blocksCount: blocks.length, note: "blocks array omitted in past history to conserve tokens" },
-            }
+            }]
           }
         }
 
@@ -1082,14 +1081,14 @@ function sanitizeMessagesForLLM(messages: any[]): any[] {
           const toolName = part.toolName || part.name
           const blocks = part.output?.value?.blocks || part.result?.blocks
           if (blocks && Array.isArray(blocks)) {
-            return {
+            return [{
               ...part,
               output: { type: "json", value: { blocksCount: blocks.length, status: "updated" } },
-            }
+            }]
           }
         }
 
-        return part
+        return [part]
       })
       return { ...msg, content: sanitizedParts }
     }
