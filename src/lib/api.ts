@@ -1,4 +1,4 @@
-import type { Block } from "@/types/block"
+import type { Block, VariableDefinition } from "@/types/block"
 import { renderTemplate, type PdfOptions } from "./templates/render"
 import { compileToPdf, warmTypst, CompileError, type CompileResult } from "./typst"
 import { blocksToDocxBlob } from "./export-docx"
@@ -51,7 +51,7 @@ function sanitizeData(block: Block): Record<string, unknown> {
   return rest
 }
 
-export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfOptions): string {
+export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfOptions, variables?: VariableDefinition[]): string {
   const validation = validateBlocks(blocks, pdfOptions?.enforceMandatory ?? false)
   if (!validation.valid) {
     const errorMessages = Object.entries(validation.errors)
@@ -79,13 +79,14 @@ export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfO
     return result
   }
   const sanitized = blocks.filter(b => !b.disabled).map(process)
-  return renderTemplate(title, sanitized, pdfOptions)
+  return renderTemplate(title, sanitized, pdfOptions, variables)
 }
 
 export async function submitCompile(
   title: string,
   blocks: Block[],
   pdfOptions?: PdfOptions,
+  variables?: VariableDefinition[],
   signal?: AbortSignal
 ): Promise<CompileResult> {
   const validation = validateBlocks(blocks, pdfOptions?.enforceMandatory ?? false)
@@ -119,7 +120,7 @@ export async function submitCompile(
 
   const sanitized = await Promise.all(blocks.filter(b => !b.disabled).map(process))
 
-  const typstSource = renderTemplate(title, sanitized, pdfOptions)
+  const typstSource = renderTemplate(title, sanitized, pdfOptions, variables)
   return await compileToPdf(typstSource, images, signal)
 }
 

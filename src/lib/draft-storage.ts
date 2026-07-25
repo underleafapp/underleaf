@@ -1,4 +1,4 @@
-import type { Block, BlockType } from "@/types/block"
+import type { Block, BlockType, VariableDefinition } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 
 const DB_NAME = "underleaf-drafts"
@@ -78,6 +78,7 @@ export interface VersionSnapshot {
     title: string
     selectedId: string | null
     pdfOptions: PdfOptions
+    variables?: VariableDefinition[]
   }
 }
 
@@ -105,6 +106,7 @@ export interface DraftOutput {
   updatedAt: number
   template?: string
   agentSessionId?: string
+  variables?: VariableDefinition[]
 }
 
 interface StoredBlock {
@@ -125,6 +127,7 @@ interface StoredDraft {
   updatedAt: number
   template?: string
   agentSessionId?: string
+  variables?: VariableDefinition[]
 }
 
 interface StoredImage {
@@ -232,7 +235,8 @@ export async function saveDraft(
   selectedId: string | null = null,
   template?: string,
   agentSessionId?: string,
-  maxDrafts?: number
+  maxDrafts?: number,
+  variables?: VariableDefinition[]
 ): Promise<void> {
   const db = await openDB()
 
@@ -257,6 +261,7 @@ export async function saveDraft(
     updatedAt: Date.now(),
     template,
     agentSessionId,
+    variables,
   } satisfies StoredDraft)
 
   const imgStore = tx.objectStore("images")
@@ -298,7 +303,7 @@ export async function loadDraft(id: string): Promise<DraftOutput | null> {
   const blocks = draft.blocks.map(r => deserializeBlock(r, imageMap))
 
   db.close()
-  return { id: draft.id, title: draft.title, pdfOptions: draft.pdfOptions, blocks, selectedId: draft.selectedId ?? null, updatedAt: draft.updatedAt, template: draft.template, agentSessionId: draft.agentSessionId }
+  return { id: draft.id, title: draft.title, pdfOptions: draft.pdfOptions, blocks, selectedId: draft.selectedId ?? null, updatedAt: draft.updatedAt, template: draft.template, agentSessionId: draft.agentSessionId, variables: draft.variables }
 }
 
 export async function loadLatestDraft(): Promise<DraftOutput | null> {
@@ -334,7 +339,7 @@ export async function duplicateDraft(id: string): Promise<string> {
   const draft = await loadDraft(id)
   if (!draft) throw new Error("Draft not found")
   const newId = crypto.randomUUID()
-  await saveDraft(newId, `${draft.title} (copy)`, draft.pdfOptions, draft.blocks, null, draft.template, draft.agentSessionId)
+  await saveDraft(newId, `${draft.title} (copy)`, draft.pdfOptions, draft.blocks, null, draft.template, draft.agentSessionId, undefined, draft.variables)
   return newId
 }
 
@@ -365,7 +370,8 @@ export async function saveVersionSnapshot(
   title: string,
   blocks: Block[],
   selectedId: string | null,
-  pdfOptions: PdfOptions
+  pdfOptions: PdfOptions,
+  variables?: VariableDefinition[]
 ): Promise<void> {
   const db = await openDB()
   const tx = db.transaction("versions", "readwrite")
@@ -378,7 +384,7 @@ export async function saveVersionSnapshot(
     timestamp: Date.now(),
     title,
     blockCount: blocks.length,
-    data: { blocks: serializedBlocks, title, selectedId, pdfOptions },
+    data: { blocks: serializedBlocks, title, selectedId, pdfOptions, variables },
   }
 
   store.put(snapshot)

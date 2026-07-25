@@ -325,12 +325,17 @@ export const PdfOptionsSchema = z.object({
   pdfKeywords: z.string().optional(),
 }).passthrough()
 
+export const VariableDefinitionSchema = z.object({
+  key: z.string().min(1, "Variable key must not be empty"),
+  value: z.string(),
+})
+
 // ── .underleaf file format versioning ─────────────────────────
 
 export const UNDERLEAF_FORMAT = "underleaf" as const
-export const CURRENT_FORMAT_VERSION = 2
+export const CURRENT_FORMAT_VERSION = 3
 export const MIN_SUPPORTED_VERSION = 1
-export const MAX_SUPPORTED_VERSION = 2
+export const MAX_SUPPORTED_VERSION = 3
 
 export const UnderleafFileSchema = z.object({
   format: z.literal(UNDERLEAF_FORMAT).optional(),
@@ -339,6 +344,7 @@ export const UnderleafFileSchema = z.object({
   blocks: z.array(StoredBlockSchema),
   pdfOptions: PdfOptionsSchema,
   images: z.record(z.string(), z.string()),
+  variables: z.array(VariableDefinitionSchema).default([]),
   agentSessionId: z.string().optional(),
   metadata: z.object({
     createdAt: z.number(),
@@ -365,6 +371,12 @@ function migrateUnderleafFile(data: Record<string, unknown>): Record<string, unk
   // All new fields are optional with defaults — no transform needed.
   // Just bump the version marker.
   if (version === 1) migrated.version = 2
+
+  // v2 → v3: variables field added
+  if (version === 2) {
+    if (!("variables" in migrated)) migrated.variables = []
+    migrated.version = 3
+  }
 
   return migrated
 }

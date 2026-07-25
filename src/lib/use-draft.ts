@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, useCallback } from "react"
 import { genDraftId } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
 import { toast } from "sonner"
-import type { Block } from "@/types/block"
+import type { Block, VariableDefinition } from "@/types/block"
+import { getDefaultVariables } from "@/types/block"
 import type { TemplateDefinition } from "@/types/template"
 import type { PdfOptions } from "@/lib/api"
 import { defaultPdfOptions } from "@/lib/api"
@@ -31,11 +32,12 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   const [title, setTitle] = useState("Untitled Document")
   const [pdfOptions, rawSetPdfOptions] = useState<PdfOptions>(defaultPdfOptions)
   const [agentSessionId, setAgentSessionId] = useState<string | null>(null)
+  const [variables, setVariables] = useState<VariableDefinition[]>(() => getDefaultVariables())
 
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle")
   const [versions, setVersions] = useState<VersionSnapshot[]>([])
 
-  const undoStack = useRef<Array<{ blocks: Block[]; title: string; selectedId: string | null; pdfOptions: PdfOptions; template: string }>>([])
+  const undoStack = useRef<Array<{ blocks: Block[]; title: string; selectedId: string | null; pdfOptions: PdfOptions; template: string; variables: VariableDefinition[] }>>([])
   const redoStack = useRef<typeof undoStack.current>([])
   const undoDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [canUndo, setCanUndo] = useState(false)
@@ -57,8 +59,8 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   const [recentDrafts, setRecentDrafts] = useState<DraftMeta[]>([])
 
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const currentRef = useRef({ draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId })
-  currentRef.current = { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId }
+  const currentRef = useRef({ draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId, variables })
+  currentRef.current = { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId, variables }
 
   useEffect(() => {
     if (requestedDraftId === lastLoadedIdRef.current && (requestedDraftId || lastLoadedIdRef.current)) {
@@ -77,6 +79,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
           setBlocks(draft.blocks)
           setSelectedId(draft.selectedId ?? draft.blocks[0]?.id ?? null)
           setPdfOptions(draft.pdfOptions)
+          setVariables(draft.variables || getDefaultVariables())
           setAgentSessionId(null)
         } else {
           const newId = genDraftId()
@@ -101,7 +104,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   }, [requestedDraftId])
 
   const saveNow = useCallback(async () => {
-    const { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId } = currentRef.current
+    const { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId, variables } = currentRef.current
     if (!hasChanged(blocks, title, selectedId, pdfOptions, template)) {
       setSaveStatus("saved")
       return
@@ -111,8 +114,8 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     let lastError: unknown
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        await storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined, maxDrafts)
-        await storage.saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
+        await storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined, maxDrafts, variables)
+        await storage.saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions, variables)
         scheduleAutoSync(draftId)
         setSaveStatus("saved")
         return
@@ -148,7 +151,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     if (!isLoaded) return
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
     saveTimeoutRef.current = setTimeout(() => {
-      const { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId } = currentRef.current
+      const { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId, variables } = currentRef.current
       if (!hasChanged(blocks, title, selectedId, pdfOptions, template)) {
         setSaveStatus("idle")
         return
@@ -159,11 +162,11 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
         let lastError: unknown
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
-            await storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined, maxDrafts)
+            await storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined, maxDrafts, variables)
             const now = Date.now()
             if (now - lastVersionTimeRef.current > 30000) {
               lastVersionTimeRef.current = now
-              await storage.saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
+              await storage.saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions, variables)
             }
             scheduleAutoSync(draftId)
             setSaveStatus("saved")
@@ -193,9 +196,9 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   useEffect(() => {
     const handleVisibility = () => {
       if (document.hidden) {
-        const { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId } = currentRef.current
+        const { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId, variables } = currentRef.current
         const storage = getStorage()
-        storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined, maxDrafts).catch((err) => {
+        storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined, maxDrafts, variables).catch((err) => {
           if (isDataCloneError(err)) return
           const msg = err instanceof Error ? err.message : "Failed to save on close"
           toast.error(msg)
@@ -207,13 +210,14 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   }, [])
 
   const pushUndo = useCallback(() => {
-    const { blocks, title, selectedId, pdfOptions, template } = currentRef.current
+    const { blocks, title, selectedId, pdfOptions, template, variables } = currentRef.current
     undoStack.current.push({
       blocks: deepCloneBlocks(blocks),
       title,
       selectedId,
       pdfOptions: { ...pdfOptions },
       template,
+      variables: [...variables],
     })
     if (undoStack.current.length > MAX_UNDO) {
       undoStack.current.shift()
@@ -238,19 +242,21 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   const undo = useCallback(() => {
     const snapshot = undoStack.current.pop()
     if (!snapshot) return
-    const { blocks: currentBlocks, title: currentTitle, selectedId: currentSelectedId, pdfOptions: currentPdfOptions, template: currentTemplate } = currentRef.current
+    const { blocks: currentBlocks, title: currentTitle, selectedId: currentSelectedId, pdfOptions: currentPdfOptions, template: currentTemplate, variables: currentVariables } = currentRef.current
     redoStack.current.push({
       blocks: deepCloneBlocks(currentBlocks),
       title: currentTitle,
       selectedId: currentSelectedId,
       pdfOptions: { ...currentPdfOptions },
       template: currentTemplate,
+      variables: [...currentVariables],
     })
     setBlocks(snapshot.blocks)
     setTitle(snapshot.title)
     setSelectedId(snapshot.selectedId)
     setPdfOptions(snapshot.pdfOptions)
     setTemplate(snapshot.template)
+    setVariables(snapshot.variables)
     updateUndoButtons()
     Analytics.undo()
   }, [updateUndoButtons, setPdfOptions])
@@ -258,19 +264,21 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   const redo = useCallback(() => {
     const snapshot = redoStack.current.pop()
     if (!snapshot) return
-    const { blocks: currentBlocks, title: currentTitle, selectedId: currentSelectedId, pdfOptions: currentPdfOptions, template: currentTemplate } = currentRef.current
+    const { blocks: currentBlocks, title: currentTitle, selectedId: currentSelectedId, pdfOptions: currentPdfOptions, template: currentTemplate, variables: currentVariables } = currentRef.current
     undoStack.current.push({
       blocks: deepCloneBlocks(currentBlocks),
       title: currentTitle,
       selectedId: currentSelectedId,
       pdfOptions: { ...currentPdfOptions },
       template: currentTemplate,
+      variables: [...currentVariables],
     })
     setBlocks(snapshot.blocks)
     setTitle(snapshot.title)
     setSelectedId(snapshot.selectedId)
     setPdfOptions(snapshot.pdfOptions)
     setTemplate(snapshot.template)
+    setVariables(snapshot.variables)
     updateUndoButtons()
     Analytics.redo()
   }, [updateUndoButtons, setPdfOptions])
@@ -295,6 +303,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     setTitle(snapshot.data.title)
     setSelectedId(snapshot.data.selectedId)
     setPdfOptions(snapshot.data.pdfOptions as PdfOptions)
+    setVariables(snapshot.data.variables || getDefaultVariables())
   }, [pushUndo, setPdfOptions])
 
   const switchDraft = useCallback(async (id: string) => {
@@ -312,6 +321,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     setBlocks(draft.blocks)
     setSelectedId(draft.selectedId ?? draft.blocks[0]?.id ?? null)
     setPdfOptions(draft.pdfOptions)
+    setVariables(draft.variables || getDefaultVariables())
     setAgentSessionId(draft.agentSessionId ?? null)
     const metas = await storage.list()
     setRecentDrafts(metas)
@@ -350,9 +360,10 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     setBlocks(defaultBlocks)
     setSelectedId(newSelectedId)
     setPdfOptions(mergedOptions)
+    setVariables(getDefaultVariables())
     setAgentSessionId(null)
     
-    await storage.save(newDraftId, newTitle, mergedOptions, defaultBlocks, newSelectedId, tid, undefined, maxDrafts)
+    await storage.save(newDraftId, newTitle, mergedOptions, defaultBlocks, newSelectedId, tid, undefined, maxDrafts, getDefaultVariables())
     Analytics.draftCreated(tid)
 
     if (!isTauriEnv()) {
@@ -399,6 +410,8 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     setTitle,
     pdfOptions,
     setPdfOptions,
+    variables,
+    setVariables,
     agentSessionId,
     setAgentSessionId,
     recentDrafts,
