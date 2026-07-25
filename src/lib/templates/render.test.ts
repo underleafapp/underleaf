@@ -170,3 +170,68 @@ describe("renderTemplate - page setup header", () => {
     expect(result).toContain("My Document")
   })
 })
+
+describe("renderTemplate - variable resolution", () => {
+  it("resolves cover field variables in block content", () => {
+    const blocks = [
+      { id: "c1", type: "cover" as const, data: { title: "My Paper", author: "Alice", subject: "Physics", date: "2026", college: "MIT", registrationNumber: "42" } },
+      { id: "s1", type: "section" as const, data: { heading: "{{title}}", content: "Authored by {{author}} at {{college}}" } },
+    ]
+    const result = renderTemplate("T", blocks as any)
+    expect(result).toContain("= My Paper")
+    expect(result).toContain("Authored by Alice at MIT")
+  })
+
+  it("resolves cover field variables in the title/header", () => {
+    const blocks = [
+      { id: "c1", type: "cover" as const, data: { title: "Doc Title", author: "Bob", subject: "CS", date: "2026", college: "Harvard", registrationNumber: "1" } },
+    ]
+    const result = renderTemplate("{{title}}", blocks as any, { header: true })
+    expect(result).toContain("Doc Title")
+  })
+
+  it("resolves user-defined variables", () => {
+    const blocks = [
+      { id: "s1", type: "section" as const, data: { heading: "Report", content: "Course: {{courseCode}}" } },
+    ]
+    const result = renderTemplate("T", blocks as any, undefined, [{ key: "courseCode", value: "CS101" }])
+    expect(result).toContain("Course: CS101")
+  })
+
+  it("resolves built-in date variables", () => {
+    const blocks = [
+      { id: "s1", type: "section" as const, data: { heading: "Report", content: "Generated {{currentDate}}" } },
+    ]
+    const result = renderTemplate("T", blocks as any)
+    expect(result).toContain("Generated")
+    expect(result).toContain(new Date().getFullYear().toString())
+  })
+
+  it("resolves variables in appendix content", () => {
+    const blocks = [
+      { id: "c1", type: "cover" as const, data: { title: "Doc", author: "Alice", subject: "", date: "", college: "", registrationNumber: "" } },
+      { id: "a1", type: "appendix" as const, data: { title: "Appendix", content: "See {{author}}'s notes" } },
+    ]
+    const result = renderTemplate("T", blocks as any)
+    expect(result).toContain("See Alice's notes")
+  })
+
+  it("resolves variables in callout content", () => {
+    const blocks = [
+      { id: "c1", type: "cover" as const, data: { title: "Doc", author: "Bob", subject: "", date: "", college: "", registrationNumber: "" } },
+      { id: "cl1", type: "callout" as const, data: { content: "Note from {{author}}", variant: "info" } },
+    ]
+    const result = renderTemplate("T", blocks as any)
+    expect(result).toContain("Note from Bob")
+  })
+
+  it("resolves variables in blockquote text", () => {
+    const blocks = [
+      { id: "c1", type: "cover" as const, data: { title: "Doc", author: "Bob", subject: "", date: "", college: "", registrationNumber: "" } },
+      { id: "bq1", type: "blockquote" as const, data: { quote: "Said by {{author}}", citation: "{{title}}" } },
+    ]
+    const result = renderTemplate("T", blocks as any)
+    expect(result).toContain("Said by Bob")
+    expect(result).toContain("Doc")
+  })
+})
