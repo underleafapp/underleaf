@@ -1,6 +1,7 @@
 import { getApiUrl } from "@/lib/api-url"
 import { getUserId } from "@/lib/utils"
 import { getStorage, fileToBase64 } from "@/lib/storage-adapter"
+import { revokeImageUrls } from "@/lib/draft-storage"
 import type { Block } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 
@@ -153,6 +154,7 @@ export async function pullDraftFromCloud(id: string): Promise<void> {
 
   const storage = getStorage()
   await storage.save(id, data.title, data.pdfOptions, blocks, data.selectedId, data.template, data.agentSessionId)
+  revokeImageUrls(blocks)
 }
 
 export async function deleteDraftFromCloud(id: string): Promise<void> {
