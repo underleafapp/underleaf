@@ -97,6 +97,7 @@ interface Session {
   blockDefaults?: Record<string, Record<string, unknown>>
   status: "active" | "waiting" | "complete"
   updatedAt: number
+  compilationFixCount?: number
 }
 
 const TEMPLATES: Record<string, {
@@ -551,7 +552,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
   }
 
-  // Determine if authenticated user gets OpenAI access (budget-tracked)
   const hasUserOpenAIKey = !!body.openAiApiKey
   const hasUserGeminiKey = !!body.geminiApiKey
   let useOpenAI = false
@@ -570,6 +570,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       : []
 
   const hasServerOpenAIKey = openAiApiKeys.length > 0 || hasUserOpenAIKey
+  const hasServerGeminiKey = geminiApiKeys.length > 0 || hasUserGeminiKey
 
   const modelPreference = body.modelPreference ?? "auto"
   const reasoningEffort = body.reasoningEffort
@@ -580,13 +581,19 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const GOOGLE_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash-lite"]
 
   if (modelPreference === "auto") {
-    // Default routing: use OpenAI if key is available and budget allows
     if (hasUserOpenAIKey) {
       useOpenAI = true
     } else if (hasServerOpenAIKey && !hasUserGeminiKey && userPlan !== "anonymous") {
       didReserve = await reserveBudget(env, userPlan, userId)
       useOpenAI = didReserve
       if (useOpenAI) {
+        const status = await getBudgetStatus(env, userId, userPlan)
+        budgetRemaining = status.totalRemaining
+      }
+    } else if (hasServerGeminiKey && !hasUserOpenAIKey && userPlan !== "anonymous") {
+      didReserve = await reserveBudget(env, userPlan, userId)
+      if (didReserve) {
+        useOpenAI = false
         const status = await getBudgetStatus(env, userId, userPlan)
         budgetRemaining = status.totalRemaining
       }
@@ -605,8 +612,17 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
     }
   } else if (GOOGLE_MODELS.includes(modelPreference)) {
-    useOpenAI = false
     explicitModelName = modelPreference
+    if (hasUserGeminiKey) {
+      useOpenAI = false
+    } else if (hasServerGeminiKey && userPlan !== "anonymous") {
+      didReserve = await reserveBudget(env, userPlan, userId)
+      if (didReserve) {
+        useOpenAI = false
+        const status = await getBudgetStatus(env, userId, userPlan)
+        budgetRemaining = status.totalRemaining
+      }
+    }
   }
 
   // Note: definitive taskComplexity is computed below after the session is loaded (uses session.blocks.length + message history)
@@ -680,6 +696,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           blockDefaults: body.blockDefaults,
           status: "active",
           updatedAt: Date.now(),
+          compilationFixCount: 0,
         }
       } else {
         session = {
@@ -692,6 +709,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           blockDefaults: row.block_defaults ? JSON.parse(row.block_defaults) : undefined,
           status: row.status,
           updatedAt: row.updated_at * 1000,
+          compilationFixCount: 0,
         }
       }
       // Tag session with draftId if accessed through a draft context,
@@ -729,6 +747,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         blockDefaults: body.blockDefaults,
         status: "active",
         updatedAt: Date.now(),
+        compilationFixCount: 0,
       }
     }
 
@@ -813,8 +832,23 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       session.messages = repairToolCallPairing(session.messages)
     }
 
+    // Track compilation fix attempts to prevent infinite retry loops
+    const MAX_COMPILATION_FIXES = 3
+    if (typeof body.message === "string" && body.message.startsWith("SYSTEM: COMPILATION DIAGNOSIS")) {
+      session.compilationFixCount = (session.compilationFixCount ?? 0) + 1
+      if ((session.compilationFixCount ?? 0) > MAX_COMPILATION_FIXES) {
+        logger.info("Max compilation fix attempts reached, stopping agent loop", { count: session.compilationFixCount })
+        session.status = "waiting"
+        session.updatedAt = Date.now()
+        await saveSession(env.DB, userId, session, logger)
+        return new Response(JSON.stringify({ status: "ok" }), {
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        })
+      }
+    }
+
     // SYSTEM: COMPILATION RESULT messages should not trigger agent processing
-    if (typeof body.message === "string" && body.message.startsWith("SYSTEM")) {
+    if (typeof body.message === "string" && body.message.startsWith("SYSTEM") && !body.message.startsWith("SYSTEM: COMPILATION DIAGNOSIS")) {
       session.status = "waiting"
       session.updatedAt = Date.now()
       await saveSession(env.DB, userId, session, logger)
@@ -845,7 +879,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     context.waitUntil(
       runAgentLoop(env, session, userId, send, writer, userKeys, userPlan, logger, useOpenAI, budgetRemaining, taskComplexity, didReserve, forceCheapModel, explicitModelName, reasoningEffort).catch(async (err: Error) => {
-        // Release token reservation on failure
         if (didReserve) {
           await settleBudget(env, userPlan, userId, 50_000, 0).catch(() => {})
         }
@@ -2766,9 +2799,14 @@ function createTools(
           // Also check the last user message for explicit remove intent
           const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM")))?.content
           const userText = typeof lastUserMsg === "string" ? lastUserMsg.toLowerCase() : ""
-          const removalWords = ["remove", "delete", "clear", "reset", "wipe", "erase", "nuke", "discard", "trash", "dump", "strip"]
-          const isExplicitRemove = removalWords.some((word) => userText.includes(word))
-          if (!isExplicitRemove) {
+          // Only treat as explicit removal if the removal word is near image-related context
+          // to avoid false positives (e.g. "remove the typo" should not bypass the image guard).
+          const hasRemoveIntent = /\b(remove|delete|wipe|erase|nuke|discard|trash)\b/i.test(userText) && (
+            /\b(image|picture|photo|screenshot|diagram|figure|illustration|graphic|drawing)\b/i.test(userText) ||
+            /\b(all|every|each|those|these)\b.{0,30}\b(remove|delete|wipe|erase|nuke|discard|trash)\b/i.test(userText) ||
+            /\b(remove|delete|wipe|erase|nuke|discard|trash)\b.{0,30}\b(all|every|each|everything)\b/i.test(userText)
+          )
+          if (!hasRemoveIntent) {
             const missingInfo = missingImages.map((img) => img.name ? ("'" + img.name + "' (id: " + img.id + ")") : ("id: " + img.id)).join(", ")
             throw new Error("SYSTEM ERROR: You are completing the document but existing image block(s) [" + missingInfo + "] are no longer in the document. Use askUser to ask the user whether they want to remove these image(s). If the user says yes, call setBlocks/updateBlock without them and then call complete again. If the user says no or doesn't respond, add them back first.")
           }
@@ -3198,8 +3236,7 @@ async function runAgentLoop(
         await saveSession(env.DB, userId, session, logger).catch(() => {})
       }
 
-      // Settle budget: replace the estimated reservation with actual token usage
-      if (useOpenAI && didReserve) {
+      if (didReserve) {
         await settleBudget(env, userPlan, userId, 50_000, totalTokensUsed)
         const status = await getBudgetStatus(env, userId, userPlan)
         send({
