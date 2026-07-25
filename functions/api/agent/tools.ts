@@ -292,6 +292,17 @@ function validateMathEquation(equation: string, blockLabel: string): void {
     { pattern: /\\begin\{|\\end\{/, hint: "Use Typst functions like 'matrix(a,b;c,d)' not \\begin{matrix}...\\end{matrix}" },
     { pattern: /\\text\{/, hint: "Use quotes for text in math: `\"text\"` not `\\text{text}`" },
     { pattern: /\\displaystyle/, hint: "Typst doesn't need \\displaystyle" },
+    { pattern: /\\limits/, hint: "Typst doesn't use \\limits; use 'limits' attribute or subscript/superscript directly" },
+    { pattern: /\\left\||\\right\||\\left\.|\\right\./, hint: "Typst doesn't use \\left| or \\right.; use 'lr()' or size keywords" },
+    { pattern: /\\label\{/, hint: "Typst doesn't use \\label{}; use labels with the @ syntax or 'label' field" },
+    { pattern: /\\ref\{/, hint: "Typst doesn't use \\ref{}; use '@label' references" },
+    { pattern: /\\cite\{/, hint: "Typst doesn't use \\cite{}; use bibliography entries" },
+    { pattern: /\\newline/, hint: "Typst uses linebreak() or just a newline, not \\newline" },
+    { pattern: /\\hspace\{/, hint: "Typst uses 'h' spacing function, not \\hspace{}" },
+    { pattern: /\\vspace\{/, hint: "Typst uses 'v' spacing function, not \\vspace{}" },
+    { pattern: /\\quad|\\qquad/, hint: "Typst uses 'quad' or 'quad(2)' not \\quad or \\qquad" },
+    { pattern: /\\tag\{/, hint: "Typst doesn't use \\tag{} for equation numbers" },
+    { pattern: /\\nonumber/, hint: "Typst doesn't use \\nonumber" },
   ]
 
   for (const { pattern, hint } of latexPatterns) {
@@ -300,10 +311,31 @@ function validateMathEquation(equation: string, blockLabel: string): void {
     }
   }
 
-  const latexFunctions = /\\[a-z]+/i
-  const match = equation.match(latexFunctions)
-  if (match) {
-    throw new Error(`SYSTEM ERROR: Math block "${blockLabel}" contains LaTeX syntax: '${match[0]}'. Typst math does not use backslash commands. Use Typst function names like 'frac', 'sum', 'integral', 'sqrt', 'sin', 'cos', 'alpha', 'beta' WITHOUT backslashes. Rewrite the entire equation in Typst format.`)
+  const eq = equation.replace(/"[^"]*"/g, "")
+
+  const typstValidFunctions = new Set([
+    "abs", "acos", "asin", "atan", "atan2", "ceil", "cos", "cbrt", "cosh",
+    "deg", "diff", "dot", "floor", "frac", "gamma", "gcd", "hypot", "inf",
+    "integral", "lcm", "lr", "max", "min", "mod", "norm", "prod", "quo",
+    "rem", "round", "sin", "sinh", "sqrt", "sum", "tan", "tanh", "trunc",
+    "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta",
+    "iota", "kappa", "lambda", "mu", "nu", "xi", "omicron", "pi", "rho",
+    "sigma", "tau", "upsilon", "phi", "chi", "psi", "omega",
+    "Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta",
+    "Iota", "Kappa", "Lambda", "Mu", "Nu", "Xi", "Omicron", "Pi", "Rho",
+    "Sigma", "Tau", "Upsilon", "Phi", "Chi", "Psi", "Omega",
+    "arrow", "Rightarrow", "Leftarrow", "rightarrow", "leftarrow", "mapsto",
+    "implies", "iff", "to", "bi", "mat", "vec", "matrix", "cases",
+  ])
+
+  const backslashCommands = eq.match(/\\([a-zA-Z]+)/g)
+  if (backslashCommands) {
+    for (const cmd of backslashCommands) {
+      const name = cmd.slice(1)
+      if (!typstValidFunctions.has(name)) {
+        throw new Error(`SYSTEM ERROR: Math block "${blockLabel}" contains '${cmd}' which looks like LaTeX. Typst math uses function names WITHOUT backslashes. If '${name}' is a valid Typst function, write it as '${name}' without the backslash. Otherwise, check the Typst math docs for the correct syntax. Rewrite the entire equation in Typst format.`)
+      }
+    }
   }
 }
 
