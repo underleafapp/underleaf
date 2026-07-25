@@ -3,6 +3,7 @@ import {
   Packer,
   Paragraph,
   TextRun,
+  Tab,
   Table,
   TableRow,
   TableCell,
@@ -19,6 +20,7 @@ import {
   ExternalHyperlink,
   PageNumber,
   convertInchesToTwip,
+  TabStopType,
 } from "docx"
 import type { BlockType } from "@/types/block"
 import type { DocxRendererMap } from "./templates/renderer"
@@ -277,10 +279,10 @@ function processInlineMarkdown(md: string): (TextRun | ExternalHyperlink)[] {
   return renderInlineTokens(allTokens)
 }
 
-function renderCoverCentered(data: any): Paragraph[] {
+function renderCoverCentered(data: any, accentColor?: string): Paragraph[] {
   const paragraphs: Paragraph[] = []
   const title = data.title || "Untitled"
-  paragraphs.push(new Paragraph({ children: [new TextRun({ text: title, font: BODY_FONT, size: ptToHalfPt(26), bold: true })], alignment: AlignmentType.CENTER, spacing: { after: 200 } }))
+  paragraphs.push(new Paragraph({ children: [new TextRun({ text: title, font: BODY_FONT, size: ptToHalfPt(26), bold: true, color: accentColor })], alignment: AlignmentType.CENTER, spacing: { after: 200 } }))
   if (data.author) paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.author, font: BODY_FONT, size: ptToHalfPt(14) })], alignment: AlignmentType.CENTER, spacing: { after: 80 } }))
   if (data.subject) paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.subject, font: BODY_FONT, size: ptToHalfPt(12) })], alignment: AlignmentType.CENTER, spacing: { after: 80 } }))
   if (data.college) paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.college, font: BODY_FONT, size: ptToHalfPt(12) })], alignment: AlignmentType.CENTER, spacing: { after: 80 } }))
@@ -296,23 +298,23 @@ function renderCoverCentered(data: any): Paragraph[] {
   return paragraphs
 }
 
-function renderCoverMinimal(data: any): Paragraph[] {
+function renderCoverMinimal(data: any, accentColor?: string): Paragraph[] {
   const paragraphs: Paragraph[] = []
   const title = data.title || "Untitled"
-  paragraphs.push(new Paragraph({ children: [new TextRun({ text: title, font: BODY_FONT, size: ptToHalfPt(36), bold: true })], spacing: { before: twipInches(2), after: 120 } }))
+  paragraphs.push(new Paragraph({ children: [new TextRun({ text: title, font: BODY_FONT, size: ptToHalfPt(36), bold: true, color: accentColor })], spacing: { before: twipInches(2), after: 120 } }))
   if (data.subject) paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.subject, font: BODY_FONT, size: ptToHalfPt(14), color: "888888" })], spacing: { after: 200 } }))
-  paragraphs.push(new Paragraph({ thematicBreak: true, spacing: { after: 120 } }))
+  paragraphs.push(new Paragraph({ thematicBreak: true, spacing: { after: 120 }, border: accentColor ? { bottom: { style: BorderStyle.SINGLE, size: 6, color: accentColor, space: 1 } } : undefined }))
   const authorParts = [data.author, data.college, data.registrationNumber].filter(Boolean)
   if (authorParts.length > 0) paragraphs.push(new Paragraph({ children: [new TextRun({ text: authorParts.join(" — "), font: BODY_FONT, size: ptToHalfPt(11) })], spacing: { after: 40 } }))
   paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.date || new Date().toLocaleDateString(), font: BODY_FONT, size: ptToHalfPt(10), color: "888888" })], spacing: { after: 120 } }))
   return paragraphs
 }
 
-function renderCoverAcademic(data: any): Paragraph[] {
+function renderCoverAcademic(data: any, accentColor?: string): Paragraph[] {
   const paragraphs: Paragraph[] = []
   const title = data.title || "Untitled"
-  if (data.college) paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.college, font: BODY_FONT, size: ptToHalfPt(14), bold: true })], alignment: AlignmentType.CENTER, spacing: { after: 200 } }))
-  paragraphs.push(new Paragraph({ children: [new TextRun({ text: title, font: BODY_FONT, size: ptToHalfPt(28), bold: true })], alignment: AlignmentType.CENTER, spacing: { after: 80 } }))
+  if (data.college) paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.college, font: BODY_FONT, size: ptToHalfPt(14), bold: true, color: accentColor })], alignment: AlignmentType.CENTER, spacing: { after: 200 } }))
+  paragraphs.push(new Paragraph({ children: [new TextRun({ text: title, font: BODY_FONT, size: ptToHalfPt(28), bold: true, color: accentColor })], alignment: AlignmentType.CENTER, spacing: { after: 80 } }))
   if (data.subject) paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.subject, font: BODY_FONT, size: ptToHalfPt(13) })], alignment: AlignmentType.CENTER, spacing: { after: 200 } }))
   if (data.author) paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.author, font: BODY_FONT, size: ptToHalfPt(12) })], alignment: AlignmentType.CENTER, spacing: { after: 40 } }))
   if (data.registrationNumber) paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.registrationNumber, font: BODY_FONT, size: ptToHalfPt(11), color: "888888" })], alignment: AlignmentType.CENTER, spacing: { after: 40 } }))
@@ -327,15 +329,16 @@ function renderCoverAcademic(data: any): Paragraph[] {
   return paragraphs
 }
 
-function renderCoverBlock(data: any, _options?: Partial<PdfOptions>): Paragraph[] {
+function renderCoverBlock(data: any, options?: Partial<PdfOptions>): Paragraph[] {
   const variant = (data.variant || "centered") as string
+  const accentColor = options?.accentColor || "4f46e5"
   switch (variant) {
     case "minimal":
-      return renderCoverMinimal(data)
+      return renderCoverMinimal(data, accentColor)
     case "academic":
-      return renderCoverAcademic(data)
+      return renderCoverAcademic(data, accentColor)
     default:
-      return renderCoverCentered(data)
+      return renderCoverCentered(data, accentColor)
   }
 }
 
@@ -760,13 +763,278 @@ function renderDefinitionBlock(data: any): Paragraph[] {
   const items: Paragraph[] = []
   const term = data.term || ""
   const def = data.definition || ""
+  if (!term && !def) return []
   items.push(new Paragraph({
     children: [
       new TextRun({ text: term, font: BODY_FONT, size: BODY_SIZE, bold: true }),
-      new TextRun({ text: `: ${def}`, font: BODY_FONT, size: BODY_SIZE }),
+      new TextRun({ text: ": ", font: BODY_FONT, size: BODY_SIZE }),
     ],
-    spacing: { before: 80, after: 80 },
+    spacing: { before: 40, after: 0 },
   }))
+  if (def) {
+    items.push(...parseMarkdownToParagraphs(def))
+  }
+  return items
+}
+
+function renderContactBlock(data: any): Paragraph[] {
+  const { name, title, email, phone, location, links } = data
+  const layout: string = data.layout || "horizontal"
+  if (!name && !title && !email && !phone && !location && !links?.length) return []
+
+  const items: Paragraph[] = []
+
+  if (name) {
+    items.push(new Paragraph({
+      children: [new TextRun({ text: name, font: BODY_FONT, size: ptToHalfPt(24), bold: true })],
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 40 },
+    }))
+  }
+
+  const infoRuns: (TextRun | ExternalHyperlink)[] = []
+
+  const addInfoItem = (text: string) => {
+    if (infoRuns.length > 0) {
+      infoRuns.push(new TextRun({ text: "  ·  ", font: BODY_FONT, size: ptToHalfPt(10), color: "888888" }))
+    }
+    infoRuns.push(new TextRun({ text, font: BODY_FONT, size: ptToHalfPt(10), color: "555555" }))
+  }
+
+  if (title) addInfoItem(title)
+  if (email) {
+    if (infoRuns.length > 0) {
+      infoRuns.push(new TextRun({ text: "  ·  ", font: BODY_FONT, size: ptToHalfPt(10), color: "888888" }))
+    }
+    infoRuns.push(new TextRun({ text: email, font: BODY_FONT, size: ptToHalfPt(10), color: "555555" }))
+  }
+  if (phone) addInfoItem(phone)
+  if (location) addInfoItem(location)
+
+  for (const link of links || []) {
+    if (link.url) {
+      if (infoRuns.length > 0) {
+        infoRuns.push(new TextRun({ text: "  ·  ", font: BODY_FONT, size: ptToHalfPt(10), color: "888888" }))
+      }
+      const label = link.label || link.url
+      infoRuns.push(new ExternalHyperlink({
+        children: [new TextRun({ text: label, font: BODY_FONT, size: ptToHalfPt(10) })],
+        link: link.url,
+      }))
+    }
+  }
+
+  if (infoRuns.length > 0) {
+    if (layout === "stacked") {
+      for (const run of infoRuns) {
+        if (run instanceof TextRun) {
+          items.push(new Paragraph({
+            children: [run],
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 20 },
+          }))
+        } else if (run instanceof ExternalHyperlink) {
+          items.push(new Paragraph({
+            children: [run],
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 20 },
+          }))
+        }
+      }
+    } else {
+      items.push(new Paragraph({
+        children: infoRuns,
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 40 },
+      }))
+    }
+  }
+
+  return items
+}
+
+function renderExperienceBlock(data: any): Paragraph[] {
+  const { company, location, role, startDate, endDate, isCurrent, description, bullets, technologies } = data
+  if (!company && !role) return []
+
+  const items: Paragraph[] = []
+
+  items.push(new Paragraph({
+    tabStops: [{ type: TabStopType.RIGHT, position: PAGE_CONTENT_WIDTH_TWIPS }],
+    children: [
+      new TextRun({ text: role || "", font: BODY_FONT, size: ptToHalfPt(11), bold: true, color: "1a1a1a" }),
+      ...(company ? [
+        new TextRun({ text: "  ", font: BODY_FONT, size: ptToHalfPt(10) }),
+        new TextRun({ text: `at ${company}`, font: BODY_FONT, size: ptToHalfPt(10), color: "777777" }),
+      ] : []),
+      new Tab(),
+      new TextRun({ text: `${startDate || ""}${(endDate || isCurrent) ? " — " : ""}${isCurrent ? "Present" : endDate || ""}`, font: BODY_FONT, size: ptToHalfPt(9), color: "888888" }),
+    ],
+    spacing: { before: 160, after: 20 },
+  }))
+
+  if (location) {
+    items.push(new Paragraph({
+      tabStops: [{ type: TabStopType.RIGHT, position: PAGE_CONTENT_WIDTH_TWIPS }],
+      children: [
+        new Tab(),
+        new TextRun({ text: location, font: BODY_FONT, size: ptToHalfPt(9), color: "888888" }),
+      ],
+      spacing: { before: 0, after: 60 },
+    }))
+  }
+
+  if (description) {
+    items.push(...parseMarkdownToParagraphs(description))
+  }
+
+  if (bullets?.length > 0 && bullets[0]) {
+    for (const b of bullets) {
+      if (b.trim()) {
+        items.push(new Paragraph({
+          children: processInlineMarkdown(b),
+          bullet: { level: 0 },
+          spacing: { after: 20 },
+        }))
+      }
+    }
+  }
+
+  if (technologies?.length > 0) {
+    items.push(new Paragraph({
+      children: [new TextRun({
+        text: technologies.filter(Boolean).join("  \\  "),
+        font: BODY_FONT,
+        size: ptToHalfPt(8.5),
+        color: "999999",
+      })],
+      spacing: { before: 40, after: 120 },
+    }))
+  }
+
+  return items
+}
+
+function renderEducationBlock(data: any): Paragraph[] {
+  const { school, degree, field, startDate, endDate, gpa, honors, relevantCoursework } = data
+  if (!school) return []
+
+  const items: Paragraph[] = []
+
+  items.push(new Paragraph({
+    tabStops: [{ type: TabStopType.RIGHT, position: PAGE_CONTENT_WIDTH_TWIPS }],
+    children: [
+      new TextRun({ text: school, font: BODY_FONT, size: ptToHalfPt(11), bold: true, color: "1a1a1a" }),
+      new Tab(),
+      new TextRun({ text: `${startDate || ""}${endDate ? " — " + endDate : ""}`, font: BODY_FONT, size: ptToHalfPt(9), color: "888888" }),
+    ],
+    spacing: { before: 160, after: 20 },
+  }))
+
+  if (degree || field) {
+    items.push(new Paragraph({
+      children: [
+        new TextRun({
+          text: [degree, field].filter(Boolean).join(", "),
+          font: BODY_FONT,
+          size: ptToHalfPt(10),
+          color: "777777",
+        }),
+      ],
+      spacing: { after: 20 },
+    }))
+  }
+
+  if (gpa) {
+    items.push(new Paragraph({
+      children: [new TextRun({ text: `GPA: ${gpa}`, font: BODY_FONT, size: ptToHalfPt(9), color: "555555" })],
+      spacing: { after: 20 },
+    }))
+  }
+
+  if (honors) {
+    items.push(new Paragraph({
+      children: [new TextRun({ text: honors, font: BODY_FONT, size: ptToHalfPt(9), color: "555555" })],
+      spacing: { after: 20 },
+    }))
+  }
+
+  if (relevantCoursework) {
+    items.push(new Paragraph({
+      children: [new TextRun({
+        text: `Relevant Coursework: ${relevantCoursework}`,
+        font: BODY_FONT,
+        size: ptToHalfPt(9),
+        color: "888888",
+      })],
+      spacing: { after: 40 },
+    }))
+  }
+
+  return items
+}
+
+function renderProjectBlock(data: any): Paragraph[] {
+  const { name, role: prole, url, description, technologies, bullets, startDate, endDate } = data
+  if (!name) return []
+
+  const items: Paragraph[] = []
+
+  items.push(new Paragraph({
+    tabStops: [{ type: TabStopType.RIGHT, position: PAGE_CONTENT_WIDTH_TWIPS }],
+    children: [
+      new TextRun({ text: name, font: BODY_FONT, size: ptToHalfPt(11), bold: true, color: "1a1a1a" }),
+      new Tab(),
+      new TextRun({ text: `${startDate || ""}${endDate ? " — " + endDate : ""}`, font: BODY_FONT, size: ptToHalfPt(9), color: "888888" }),
+    ],
+    spacing: { before: 160, after: 20 },
+  }))
+
+  if (prole) {
+    items.push(new Paragraph({
+      children: [new TextRun({ text: prole, font: BODY_FONT, size: ptToHalfPt(10), color: "777777" })],
+      spacing: { after: 20 },
+    }))
+  }
+
+  if (url) {
+    items.push(new Paragraph({
+      children: [new ExternalHyperlink({
+        children: [new TextRun({ text: url.replace(/^https?:\/\//, ""), font: BODY_FONT, size: ptToHalfPt(10) })],
+        link: url,
+      })],
+      spacing: { after: 40 },
+    }))
+  }
+
+  if (description) {
+    items.push(...parseMarkdownToParagraphs(description))
+  }
+
+  if (bullets?.length > 0 && bullets[0]) {
+    for (const b of bullets) {
+      if (b.trim()) {
+        items.push(new Paragraph({
+          children: processInlineMarkdown(b),
+          bullet: { level: 0 },
+          spacing: { after: 20 },
+        }))
+      }
+    }
+  }
+
+  if (technologies?.length > 0) {
+    items.push(new Paragraph({
+      children: [new TextRun({
+        text: technologies.filter(Boolean).join("  \\  "),
+        font: BODY_FONT,
+        size: ptToHalfPt(8.5),
+        color: "999999",
+      })],
+      spacing: { before: 40, after: 120 },
+    }))
+  }
+
   return items
 }
 
@@ -813,10 +1081,10 @@ const docxRenderers: DocxRendererMap = {
   callout: (data) => renderCalloutBlock(data),
   blockquote: (data) => renderBlockquoteBlock(data),
   definition: (data) => renderDefinitionBlock(data),
-  contact: () => [],
-  experience: () => [],
-  education: () => [],
-  project: () => [],
+  contact: (data) => renderContactBlock(data),
+  experience: (data) => renderExperienceBlock(data),
+  education: (data) => renderEducationBlock(data),
+  project: (data) => renderProjectBlock(data),
 }
 
 function renderBlock(block: any, imageMap: Map<string, ArrayBuffer>, labels?: Partial<PdfOptions>): (Paragraph | Table)[] {
