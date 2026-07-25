@@ -1032,6 +1032,8 @@ export function AgentChat({
                 setStatus("idle")
                 break
               }
+              case "heartbeat":
+                break
               default: {
                 if (import.meta.env.DEV) {
                   console.warn("[agent-chat] unrecognized SSE event type:", data.type, data)
@@ -1624,7 +1626,7 @@ export function AgentChat({
       <div className="flex flex-col shrink-0">
         <ChatInput
           onSend={sendMessage}
-          onAbort={status !== "idle" ? handleAbort : undefined}
+          onAbort={status === "thinking" ? handleAbort : undefined}
           disabled={status !== "idle" && status !== "waiting"}
           placeholder="Paste document or ask for edits..."
           modelName={modelName}
