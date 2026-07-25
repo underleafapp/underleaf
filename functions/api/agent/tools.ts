@@ -192,6 +192,7 @@ export const TOOL_DEFINITIONS = [
         question: { type: "string" },
         options: { type: "array", items: { type: "string" } },
         allowCustom: { type: "boolean" },
+        questionId: { type: "string", description: "Unique ID for this question. Auto-generated if not provided." },
       },
       required: ["question"],
     },
@@ -1088,7 +1089,8 @@ export function executeTool(
 
       case "askUser": {
         session.status = "waiting"
-        return { toolName: name, success: true }
+        if (!args.questionId) args.questionId = crypto.randomUUID()
+        return { toolName: name, success: true, state: { questionId: args.questionId as string, status: "waiting" } }
       }
 
       case "complete": {
@@ -1107,8 +1109,17 @@ export function executeTool(
           return false
         }
 
+        // Improved: check if ANY document-editing tool was called in the entire session turn
+        // by checking tool-call messages in the current session (not just _docEditedInTurn flag)
         const docEditedInTurn = (args._docEditedInTurn as boolean) || false
-        if (!docEditedInTurn && userText && !isGreetingOrQuery(userText)) {
+        const anyEditInHistory = session.messages.some(m => {
+          if (m.role !== "assistant" || !Array.isArray(m.content)) return false
+          return m.content.some((p: any) =>
+            p?.type === "tool-call" && ["addBlock", "insertBlock", "updateBlock", "patchBlockContent", "removeBlock", "setBlocks", "reorderBlocks"].includes(p.toolName)
+          )
+        })
+
+        if (!docEditedInTurn && !anyEditInHistory && userText && !isGreetingOrQuery(userText)) {
           return { toolName: name, success: false, error: "SYSTEM ERROR: You called 'complete' without executing any document editing tools. User requested: \"" + userText + "\". First use readBlock/readBlocks to inspect the current document, then use editing tools." }
         }
 

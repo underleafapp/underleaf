@@ -180,55 +180,77 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       userMsgContent = userMsgContent.replace(/data:image\/[a-zA-Z0-9+\/]+;base64,[a-zA-Z0-9+\/=]+/g, "[image base64 hidden]")
     }
 
-    // Inject askUser answers
+    // Inject askUser answers — match by questionId for precision
     if (body.sessionId) {
+      // Find the last unanswered askUser by scanning for the newest assistant message
+      // with an askUser tool-call that has no matching answered tool-result
+      let targetQuestionId: string | undefined
+      let targetToolCallId: string | undefined
+      let targetArgs: Record<string, unknown> | undefined
+
       for (let i = session.messages.length - 1; i >= 0; i--) {
         const msg = session.messages[i]
-        if (msg?.role === "assistant") {
-          const parts = Array.isArray(msg.content) ? msg.content : []
-          let askUserArgs: Record<string, unknown> | undefined
-          let askToolCallId: string | undefined
-          for (const part of parts) {
+        if (msg?.role === "assistant" && Array.isArray(msg.content)) {
+          for (const part of msg.content) {
             if (part && typeof part === "object" && part.type === "tool-call" && part.toolName === "askUser") {
-              askUserArgs = (part.input ?? part.args ?? {}) as Record<string, unknown>
-              askToolCallId = part.toolCallId
+              const args = (part.input ?? part.args ?? {}) as Record<string, unknown>
+              const qId = args.questionId as string | undefined
+              const tcId = part.toolCallId as string | undefined
+
+              if (!tcId) continue
+
+              // Check if already answered
+              const alreadyAnswered = session.messages.some((m: any) =>
+                m?.role === "tool" && Array.isArray(m.content) &&
+                m.content.some((p: any) =>
+                  p?.type === "tool-result" &&
+                  (qId ? p.output?.value?.questionId === qId : p.toolCallId === tcId) &&
+                  p.output?.value?.status === "answered"
+                )
+              )
+              if (!alreadyAnswered) {
+                targetQuestionId = qId
+                targetToolCallId = tcId
+                targetArgs = args
+                break
+              }
             }
           }
-          if (askUserArgs && askToolCallId) {
-            const wasAnswered = session.messages.some((m: any) =>
-              m?.role === "tool" && Array.isArray(m.content) &&
-              m.content.some((p: any) =>
-                (p.type === "tool-result") &&
-                (p.toolCallId === askToolCallId) &&
-                p.output?.value?.status === "answered"
-              )
-            )
-            if (wasAnswered) break
-
-            session.messages = session.messages.map((m: any) => {
-              if (m.role !== "tool" || !Array.isArray(m.content)) return m
-              const filtered = m.content.filter((p: any) =>
-                !((p.type === "tool-result") && (p.toolCallId === askToolCallId))
-              )
-              if (filtered.length === 0) return null
-              return filtered.length === m.content.length ? m : { ...m, content: filtered }
-            }).filter(Boolean)
-
-            session.messages.push({
-              role: "tool",
-              content: [{
-                type: "tool-result",
-                toolCallId: askToolCallId,
-                toolName: "askUser",
-                output: {
-                  type: "json",
-                  value: { status: "answered", question: askUserArgs.question ?? "", answer: userMsgContent },
-                },
-              }],
-            })
-          }
-          break
+          if (targetToolCallId) break
         }
+      }
+
+      if (targetArgs && targetToolCallId) {
+        // Filter out any previous unmatched tool results for this question
+        session.messages = session.messages.map((m: any) => {
+          if (m.role !== "tool" || !Array.isArray(m.content)) return m
+          const filtered = m.content.filter((p: any) => {
+            if (p?.type !== "tool-result" || p.toolName !== "askUser") return true
+            if (targetQuestionId && p.output?.value?.questionId === targetQuestionId) return false
+            if (p.toolCallId === targetToolCallId) return false
+            return true
+          })
+          if (filtered.length === 0) return null
+          return filtered.length === m.content.length ? m : { ...m, content: filtered }
+        }).filter(Boolean)
+
+        session.messages.push({
+          role: "tool",
+          content: [{
+            type: "tool-result",
+            toolCallId: targetToolCallId,
+            toolName: "askUser",
+            output: {
+              type: "json",
+              value: {
+                status: "answered",
+                question: (targetArgs.question as string) || "",
+                answer: userMsgContent,
+                ...(targetQuestionId ? { questionId: targetQuestionId } : {}),
+              },
+            },
+          }],
+        })
       }
     }
 
