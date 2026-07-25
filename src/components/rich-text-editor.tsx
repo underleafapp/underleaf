@@ -8,7 +8,7 @@ import Underline from "@tiptap/extension-underline"
 import Superscript from "@tiptap/extension-superscript"
 import Subscript from "@tiptap/extension-subscript"
 import Highlight from "@tiptap/extension-highlight"
-import TextStyle from "@tiptap/extension-text-style"
+import { TextStyle } from "@tiptap/extension-text-style"
 import Color from "@tiptap/extension-color"
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight"
 import { common, createLowlight } from "lowlight"
@@ -17,7 +17,7 @@ import { logger } from "@/lib/client-logger"
 import TurndownService from "turndown"
 import {
   TextBIcon, TextItalicIcon, TextUnderlineIcon as UnderlineIcon, CodeIcon, ListIcon, ListNumbersIcon,
-  TextHOneIcon, TextHTwoIcon, TextHThreeIcon, LinkIcon, NotePencilIcon, CircleIcon,
+  TextHOneIcon, TextHTwoIcon, TextHThreeIcon, LinkIcon, NotePencilIcon,
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 

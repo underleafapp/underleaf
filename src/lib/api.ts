@@ -51,12 +51,6 @@ function sanitizeData(block: Block): Record<string, unknown> {
   return rest
 }
 
-function processBlock(b: Block): { id: string; type: string; data: Record<string, unknown> } {
-  const base: any = { id: b.id, type: b.type, data: sanitizeData(b) }
-  if (b.appearance) base.appearance = b.appearance
-  return base
-}
-
 function addAppearance(result: { id: string; type: string; data: Record<string, unknown> }, block: Block) {
   if (block.appearance) (result as any).appearance = block.appearance
   return result
