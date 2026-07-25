@@ -116,6 +116,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
 
       let stepToolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
       let stepUsage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
+      let stepTextContent = ""
 
       // Unified tool definitions for the provider
       const tools = TOOL_DEFINITIONS.filter(t => t.name !== "complete" || stepCount < MAX_STEPS)
@@ -162,6 +163,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         stepToolCalls = result.toolCalls
         stepUsage = result.usage
         totalTokensUsed += result.usage.totalTokens
+        stepTextContent = result.textContent
       } catch (err: any) {
         logger.error("Stream error", { error: err.message, step: stepCount })
 
@@ -299,20 +301,26 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         }
       }
 
-      // Build the assistant message from the response to append to history
-      const assistantMessage = buildAssistantMessage(stepToolCalls)
-      if (assistantMessage) {
-        session.messages.push(assistantMessage)
-        currentMessages.push(assistantMessage)
-      }
-
-      // Append tool result messages with actual execution results
+      // Preserve assistant response in session history
       if (stepToolCalls.length > 0) {
+        // Tool-call response
+        const assistantMessage = buildAssistantMessage(stepToolCalls)
+        if (assistantMessage) {
+          session.messages.push(assistantMessage)
+          currentMessages.push(assistantMessage)
+        }
+
+        // Append tool result messages with actual execution results
         const toolResultMessages = buildToolResultMessages(stepToolCalls, toolResults)
         for (const msg of toolResultMessages) {
           session.messages.push(msg)
           currentMessages.push(msg)
         }
+      } else if (stepTextContent.trim()) {
+        // Text-only response (conversational) — save to history
+        const textMessage = { role: "assistant" as const, content: stepTextContent }
+        session.messages.push(textMessage)
+        currentMessages.push(textMessage)
       }
 
       logger.info("[STEP " + stepCount + " DONE]", {

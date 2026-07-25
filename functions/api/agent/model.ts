@@ -4,6 +4,7 @@ import type { Provider, Env, UserKeys, StreamChunk } from "./types"
 import type { Logger } from "../utils/logger"
 
 interface StreamResponseResult {
+  textContent: string
   toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>
   usage: { promptTokens: number; completionTokens: number; totalTokens: number }
   finishReason: string
@@ -243,6 +244,7 @@ export async function streamOpenAI(
 
   let finishReason = "stop"
   let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
+  const textParts: string[] = []
 
   try {
     for await (const chunk of stream) {
@@ -268,6 +270,7 @@ export async function streamOpenAI(
       if (!delta) continue
 
       if (delta.content) {
+        textParts.push(delta.content)
         await onChunk({ type: "text", content: delta.content })
       }
 
@@ -307,7 +310,7 @@ export async function streamOpenAI(
     }
   }
 
-  return { toolCalls, usage, finishReason }
+  return { textContent: textParts.join(""), toolCalls, usage, finishReason }
 }
 
 export async function streamGemini(
@@ -332,12 +335,14 @@ export async function streamGemini(
   let finishReason = "stop"
   let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
   const toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
+  const textParts: string[] = []
 
   try {
     for await (const chunk of response) {
       if (signal?.aborted) break
 
       if (chunk.text) {
+        textParts.push(chunk.text)
         await onChunk({ type: "text", content: chunk.text })
       }
 
@@ -367,5 +372,5 @@ export async function streamGemini(
     }
   }
 
-  return { toolCalls, usage, finishReason }
+  return { textContent: textParts.join(""), toolCalls, usage, finishReason }
 }
