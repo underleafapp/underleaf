@@ -1644,6 +1644,8 @@ function NewAssignment() {
             h.setPdfOptions((p: any) => ({ ...p, footer: !p.footer })); break
           case "syntax-highlighting":
             h.setPdfOptions((p: any) => ({ ...p, syntaxHighlighting: !p.syntaxHighlighting })); break
+          case "line-numbers":
+            h.setPdfOptions((p: any) => ({ ...p, lineNumbers: !p.lineNumbers })); break
           case "start-selection":
             h.handleStartSelection(); break
           case "select-all":
@@ -1848,6 +1850,7 @@ function NewAssignment() {
           header={pdfOptions.header ?? false}
           footer={pdfOptions.footer ?? true}
           syntaxHighlighting={pdfOptions.syntaxHighlighting ?? true}
+          lineNumbers={pdfOptions.lineNumbers ?? true}
           compilePending={compile.isPending}
           onNewDraft={handleNewDraft}
           onNewFromTemplate={openTemplatePicker}
@@ -1871,6 +1874,7 @@ function NewAssignment() {
           onHeaderChange={(show) => { Analytics.pdfOptionChanged("header", show); setPdfOptions((p) => ({ ...p, header: show })) }}
           onFooterChange={(show) => { Analytics.pdfOptionChanged("footer", show); setPdfOptions((p) => ({ ...p, footer: show })) }}
           onSyntaxHighlightingChange={(show) => { Analytics.pdfOptionChanged("syntaxHighlighting", show); setPdfOptions((p) => ({ ...p, syntaxHighlighting: show })) }}
+          onLineNumbersChange={(show) => { Analytics.pdfOptionChanged("lineNumbers", show); setPdfOptions((p) => ({ ...p, lineNumbers: show })) }}
           enforceMandatory={pdfOptions.enforceMandatory ?? false}
           margin={pdfOptions.margin ?? "normal"}
           paperSize={pdfOptions.paperSize ?? "a4"}
@@ -2288,6 +2292,26 @@ function NewAssignment() {
                 />
               </button>
             </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="line-numbers">Code Line Numbers</Label>
+              <button
+                id="line-numbers"
+                role="switch"
+                aria-checked={pdfOptions.lineNumbers}
+                onClick={() => setPdfOptions((p) => ({ ...p, lineNumbers: !p.lineNumbers }))}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  pdfOptions.lineNumbers ? "bg-primary" : "bg-input"
+                )}
+              >
+                <span
+                  className={cn(
+                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                    pdfOptions.lineNumbers ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </button>
+            </div>
             <Separator />
             <p className="text-xs font-medium text-muted-foreground/70 uppercase tracking-wider">Page Layout</p>
             <div className="flex items-center justify-between">
@@ -2566,7 +2590,7 @@ function NewAssignment() {
         </SheetContent>
       </Sheet>
 
-      <Sheet open={previewOpen} onOpenChange={(open) => { setPreviewOpen(open); if (open) { Analytics.previewOpened(); setHasUnviewedCompile(false) } else { Analytics.previewClosed() } }}>
+      <Sheet open={previewOpen} onOpenChange={(open) => { setPreviewOpen(open); if (open) { Analytics.previewOpened(); setHasUnviewedCompile(false); handleCompile() } else { Analytics.previewClosed() } }}>
         <SheetContent side="right" className="p-0 flex flex-col" showCloseButton={false}>
           <PdfPreview
             pdfUrl={pdfUrl}

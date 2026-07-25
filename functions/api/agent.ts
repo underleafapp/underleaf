@@ -194,6 +194,10 @@ Rules:
 4. Use proper reasonable casing! E.g. use Title Case for college names, course names, author names, etc.
 5. Always use existing prebuilt fields inside a block (like title, author, subject, college, date, etc. on the cover block) BEFORE creating custom fields inside 'lines'.
 6. For edits use updateBlock/addBlock/removeBlock/setTitle/setPdfOption. (Note: setTitle must only be called AFTER building/modifying PDF blocks, and only when a clear, concise, specific title exists).
+  setPdfOption supported keys: pageNumbers, header, footer, syntaxHighlighting, lineNumbers, enforceMandatory (boolean: "true"/"false"),
+  margin ("compact"/"normal"/"wide"), paperSize ("a4"/"us-letter"), accentColor (hex e.g. "#ff0000"),
+  figureLabels, tableLabels, mathLabels (boolean), figureLabelPrefix, tableLabelPrefix, mathLabelPrefix (string).
+  lineNumbers shows numbers next to each code line (e.g. "1 | print('hello')").
 7. PLAN THEN EXECUTE: Start every new proposal with a text plan of all steps. List ALL blocks you will create/modify. Then call askUser to present your plan and get approval before executing any changes. CRITICAL: If the user has ALREADY approved the plan in a previous message (e.g. 'do it', 'yes', 'proceed', 'apply', or selecting 'Yes, proceed'), DO NOT call askUser again — immediately execute all planned document tools. NEVER leave the job half done — if the user approves, you MUST execute every planned step.
 8. Call complete() ONLY when 100% finished.
 9. Vague greeting, ambiguous request, or unclear intent? Call askUser for specifics. Never guess.

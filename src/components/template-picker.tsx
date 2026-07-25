@@ -51,8 +51,8 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col p-0 gap-0">
-        <DialogHeader className="p-4 pb-3 border-b shrink-0">
+      <DialogContent className="sm:max-w-xl max-h-[85vh] flex flex-col p-0 gap-0 rounded-2xl">
+        <DialogHeader className="p-5 pb-3 shrink-0">
           <DialogTitle className="flex items-center gap-2">
             <SquaresFourIcon className="size-4" />
             New from Template
@@ -63,10 +63,10 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
         </DialogHeader>
 
         <Tabs value={activeCategory} onValueChange={setActiveCategory} className="flex flex-col flex-1 min-h-0">
-          <div className="px-4 pt-2 pb-0 shrink-0">
-            <TabsList className="w-full justify-start">
+          <div className="px-5 pb-3 shrink-0">
+            <TabsList className="h-9 rounded-full p-0 bg-neutral-200/50 dark:bg-neutral-800/60 border-none shadow-none">
               {categories.map(cat => (
-                <TabsTrigger key={cat} value={cat} className="capitalize">
+                <TabsTrigger key={cat} value={cat} className="h-full rounded-full px-3.5 text-xs font-medium border-none shadow-none data-active:bg-white dark:data-active:bg-neutral-700 data-active:text-foreground data-active:shadow-sm transition-all duration-200 capitalize">
                   {cat === "all" ? "All" : categoryLabels[cat] || cat}
                 </TabsTrigger>
               ))}
@@ -74,13 +74,13 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
           </div>
 
           <TabsContent value={activeCategory} className="flex-1 min-h-0 p-0 m-0">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-4 overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-5 pt-0 overflow-y-auto">
                 {filtered.map(template => {
                   const Icon = categoryIcons[template.category] || SquaresFourIcon
                   return (
                     <div
                       key={template.id}
-                      className="group relative rounded-lg border border-border/50 p-3 hover:bg-muted/50 hover:border-border transition-all cursor-pointer"
+                      className="group relative rounded-2xl bg-muted/30 dark:bg-muted/10 p-4 hover:bg-muted/60 dark:hover:bg-muted/30 transition-all cursor-pointer"
                     >
                       <button
                         onClick={() => {
@@ -89,7 +89,7 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
                         }}
                         className="flex items-start gap-3 w-full text-left"
                       >
-                        <div className="size-9 rounded-md bg-muted flex items-center justify-center shrink-0 mt-0.5">
+                        <div className="size-10 rounded-xl bg-muted/60 dark:bg-muted/30 flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-background/50 transition-colors">
                           <Icon className="size-4 text-muted-foreground" />
                         </div>
                         <div className="min-w-0 flex-1">
@@ -117,7 +117,7 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
                             e.stopPropagation()
                             onDeleteCustom(template)
                           }}
-                          className="absolute top-2 right-2 size-6 rounded-md flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all"
+                          className="absolute top-3 right-3 size-7 rounded-xl flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all"
                           title="Delete template"
                         >
                           <TrashIcon className="size-3.5" />

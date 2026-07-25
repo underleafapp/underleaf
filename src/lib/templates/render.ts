@@ -12,6 +12,7 @@ export interface PdfOptions {
   header: boolean
   footer: boolean
   syntaxHighlighting: boolean
+  lineNumbers: boolean
   figureLabels: boolean
   figureLabelPrefix: string
   tableLabels: boolean
@@ -36,6 +37,7 @@ const defaultOptions: PdfOptions = {
   header: false,
   footer: true,
   syntaxHighlighting: true,
+  lineNumbers: true,
   pinchToResize: false,
   figureLabels: true,
   figureLabelPrefix: "Figure",

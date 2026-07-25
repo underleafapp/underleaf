@@ -56,7 +56,7 @@ describe("renderTemplate", () => {
   it("renders a code block", () => {
     const result = renderTemplate("T", [{ type: "code", data: { language: "ts", code: "let x = 1" } }])
     expect(result).toContain("```ts")
-    expect(result).toContain("let x = 1")
+    expect(result).toContain("1 │ let x = 1")
   })
 
   it("renders a problem block", () => {
@@ -126,8 +126,20 @@ describe("renderTemplate - syntax highlighting", () => {
     expect(result).toContain("show raw.where(block: true)")
   })
 
+  it("adds line numbers to code blocks by default", () => {
+    const result = renderTemplate("T", [{ type: "code", data: { language: "ts", code: "let x = 1\nlet y = 2" } }])
+    expect(result).toContain("1 │ let x = 1")
+    expect(result).toContain("2 │ let y = 2")
+  })
+
+  it("disables line numbers when false", () => {
+    const result = renderTemplate("T", [{ type: "code", data: { language: "ts", code: "let x = 1\nlet y = 2" } }], { lineNumbers: false })
+    expect(result).not.toContain("1 │ let x = 1")
+    expect(result).toContain("let x = 1\nlet y = 2")
+  })
+
   it("disables syntax highlighting", () => {
-    const result = renderTemplate("T", [{ type: "code", data: { language: "python", code: "x = 1" } }], { syntaxHighlighting: false })
+    const result = renderTemplate("T", [{ type: "code", data: { language: "python", code: "x = 1" } }], { syntaxHighlighting: false, lineNumbers: false })
     expect(result).not.toContain("```python")
     expect(result).toContain("```\nx = 1")
   })
