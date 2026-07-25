@@ -956,7 +956,7 @@ function extractRetryAfter(err: any): number | null {
  * strips fake signatures (keeping real ones) and removes any stale providerMetadata
  * that may have been persisted from earlier buggy runs.
  */
-function ensureGeminiThoughtSignatures(messages: any[]): any[] {
+export function ensureGeminiThoughtSignatures(messages: any[]): any[] {
   return messages.map((msg) => {
     if (msg.role !== "assistant" || !Array.isArray(msg.content)) {
       return msg
@@ -1015,7 +1015,7 @@ function ensureGeminiThoughtSignatures(messages: any[]): any[] {
  * stale fake thoughtSignatures persisted in the database from earlier buggy
  * runs cause Gemini to reject requests with "invalid argument".
  */
-function stripProviderMetadata(messages: any[]): any[] {
+export function stripProviderMetadata(messages: any[]): any[] {
   return messages.map((msg) => {
     if (!msg || typeof msg !== "object" || !Array.isArray(msg.content)) {
       return msg
@@ -1134,7 +1134,7 @@ function cleanResponseMessages(messages: any[]): any[] {
   })
 }
 
-function sanitizeMessagesForLLM(messages: any[]): any[] {
+export function sanitizeMessagesForLLM(messages: any[]): any[] {
   const len = messages.length
   return messages.map((msg, idx) => {
     if (!msg || typeof msg !== "object") return msg
@@ -1281,7 +1281,7 @@ function compactMessagesForLLM(messages: any[], sessionBlocks?: any[]): any[] {
   return [firstMsg, compactedSummary, ...recentMessages]
 }
 
-function repairToolCallPairing(messages: any[]): any[] {
+export function repairToolCallPairing(messages: any[]): any[] {
   if (!Array.isArray(messages) || messages.length === 0) return messages
 
   const knownToolCallIds = new Set<string>()
