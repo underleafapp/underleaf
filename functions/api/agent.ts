@@ -99,10 +99,6 @@ interface Session {
   updatedAt: number
 }
 
-function buildSessionKey(userId: string, draftId: string | undefined, sessionId: string): string {
-  return draftId ? `${userId}::${draftId}::${sessionId}` : `${userId}::${sessionId}`
-}
-
 const TEMPLATES: Record<string, {
   name: string
   description: string
@@ -655,16 +651,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     let session: Session
     if (body.sessionId) {
-      let stored: unknown = null
-      const draftKey = body.draftId ? buildSessionKey(userId, body.draftId, body.sessionId) : null
-      if (draftKey) {
-        stored = await env.AGENT_SESSIONS.get(draftKey, "json")
-      }
-      if (!stored) {
-        stored = await env.AGENT_SESSIONS.get(userId + "::" + body.sessionId, "json")
-      }
-      if (!stored) {
-        logger.info("[SESSION NOT FOUND IN KV, INITIALIZING FRESH]", { sessionId: body.sessionId })
+      const row = await env.DB.prepare(
+        "SELECT * FROM chat_sessions WHERE user_id = ? AND id = ?"
+      ).bind(userId, body.sessionId).first<any>()
+      if (!row) {
+        logger.info("[SESSION NOT FOUND IN DB, INITIALIZING FRESH]", { sessionId: body.sessionId })
         const title = extractCleanTitle(body.message)
         session = {
           id: body.sessionId,
@@ -678,7 +669,17 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           updatedAt: Date.now(),
         }
       } else {
-        session = stored as Session
+        session = {
+          id: row.id,
+          draftId: row.draft_id ?? undefined,
+          messages: JSON.parse(row.messages),
+          blocks: JSON.parse(row.blocks),
+          title: row.title,
+          pdfOptions: JSON.parse(row.pdf_options),
+          blockDefaults: row.block_defaults ? JSON.parse(row.block_defaults) : undefined,
+          status: row.status,
+          updatedAt: row.updated_at * 1000,
+        }
       }
       // Tag session with draftId if accessed through a draft context,
       // so it appears in per-draft session listings going forward.
@@ -693,7 +694,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         status: session.status,
       })
       // Sync client-side state into the session so any manual editor edits made
-      // between agent turns are visible to the agent (not overwritten by stale KV data).
+      // between agent turns are visible to the agent (not overwritten by stale data).
       // SYSTEM status messages carry the pre-agent blocks snapshot — don't overwrite.
       if (!body.message.startsWith("SYSTEM")) {
         if (body.blocks !== undefined) session.blocks = body.blocks
@@ -741,13 +742,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       session.messages = repairToolCallPairing(session.messages)
     }
 
-    const sessionKey = buildSessionKey(userId, session.draftId, session.id)
-
-    // If session was assigned a draftId during this turn, clean up any old un-drafted key
-    if (body.draftId && sessionKey !== `${userId}::${session.id}`) {
-      env.AGENT_SESSIONS.delete(`${userId}::${session.id}`).catch(() => {})
-    }
-
     if (body.sessionId) {
       // Search backwards to find the most recent unanswered askUser tool call
       for (let i = session.messages.length - 2; i >= 0; i--) {
@@ -770,7 +764,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (typeof body.message === "string" && body.message.startsWith("SYSTEM")) {
       session.status = "waiting"
       session.updatedAt = Date.now()
-      await saveSession(env.AGENT_SESSIONS, sessionKey, session, logger)
+      await saveSession(env.DB, userId, session, logger)
       return new Response(JSON.stringify({ status: "ok" }), {
         headers: { "Content-Type": "application/json", ...corsHeaders },
       })
@@ -2651,7 +2645,6 @@ async function runAgentLoop(
     useOpenAI,
     budgetRemaining,
   })
-  const sessionKey = buildSessionKey(userId, session.draftId, session.id)
   const initialBlocks = JSON.stringify(session.blocks)
   const initialTitle = session.title
   const initialPdfOptions = JSON.stringify(session.pdfOptions)
@@ -2972,7 +2965,7 @@ async function runAgentLoop(
           // Periodic save after each successful step to avoid losing progress
           if (loopStep % 3 === 0) {
             session.updatedAt = Date.now()
-            await saveSession(env.AGENT_SESSIONS, sessionKey, session, logger).catch(() => {})
+            await saveSession(env.DB, userId, session, logger).catch(() => {})
           }
         }
       } finally {
@@ -3024,8 +3017,8 @@ async function runAgentLoop(
 
       session.title = await generateAiSessionSummary(env, userKeys, session)
       session.updatedAt = Date.now()
-      await saveSession(env.AGENT_SESSIONS, sessionKey, session, logger)
-      await pruneSessions(env.AGENT_SESSIONS, userId, userPlan)
+      await saveSession(env.DB, userId, session, logger)
+      await pruneSessions(env.DB, userId, userPlan)
 
       if (!writer.locked) {
         await writer.close().catch(() => {});
@@ -3084,8 +3077,8 @@ async function runAgentLoop(
         if (err.message === "NO_CHANGES_MADE" || err.message === "DID_NOT_CALL_COMPLETE" || err.message.startsWith("SYSTEM ERROR:")) {
           session.status = "waiting"
           session.updatedAt = Date.now()
-          await saveSession(env.AGENT_SESSIONS, sessionKey, session, logger)
-          await pruneSessions(env.AGENT_SESSIONS, userId, userPlan)
+          await saveSession(env.DB, userId, session, logger)
+          await pruneSessions(env.DB, userId, userPlan)
           if (!writer.locked) {
             await writer.close().catch(() => {});
           }
@@ -3110,59 +3103,54 @@ const MAX_MESSAGE_LENGTH = 50000
 const MAX_BLOCKS = 500
 const MAX_MESSAGES = 150
 
-const KV_SIZE_WARN_THRESHOLD = 800 * 1024 // 800KB — warn before hitting 1MB KV read limit
-
 async function saveSession(
-  kv: KVNamespace,
-  key: string,
+  db: D1Database,
+  userId: string,
   session: Session,
   logger: Logger,
 ): Promise<void> {
-  const json = JSON.stringify(session)
-  const size = new TextEncoder().encode(json).length
-
-  if (size > KV_SIZE_WARN_THRESHOLD) {
-    logger.warn("Session size approaching KV limit", { sessionId: session.id, sizeBytes: size })
-  }
-
-  if (size > 900 * 1024) {
-    const toRemove = Math.ceil(session.messages.length / 4)
-    const safeEnd = Math.min(toRemove, Math.max(1, session.messages.length - 10))
-    const removedMessages = session.messages.splice(1, safeEnd)
-    const removedToolContext = removedMessages.some((m: any) =>
-      m?.role === "assistant" || m?.role === "tool" || Array.isArray(m?.content)
-    )
-    session.messages.splice(1, 0, {
-      role: "user",
-      content: "SYSTEM: " + safeEnd + " old messages were trimmed because the conversation exceeded storage limits. Earlier context may be lost." +
-        (removedToolContext ? " Some tool call/result pairs were trimmed." : "")
-    })
-    session.messages = repairToolCallPairing(session.messages)
-    logger.warn("Trimmed old messages to reduce KV size", { sessionId: session.id, removed: safeEnd })
-  }
-
   try {
-    await kv.put(key, json, { metadata: { updatedAt: session.updatedAt } })
+    const messages = JSON.stringify(session.messages)
+    const blocks = JSON.stringify(session.blocks)
+    const pdfOptions = JSON.stringify(session.pdfOptions)
+    const blockDefaults = session.blockDefaults ? JSON.stringify(session.blockDefaults) : null
+    const now = Math.floor(Date.now() / 1000)
+    const draftId = session.draftId ?? null
+
+    await db.prepare(
+      `INSERT INTO chat_sessions (id, user_id, draft_id, title, messages, blocks, pdf_options, block_defaults, status, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, id) DO UPDATE SET
+         draft_id = COALESCE(excluded.draft_id, chat_sessions.draft_id),
+         title = excluded.title,
+         messages = excluded.messages,
+         blocks = excluded.blocks,
+         pdf_options = excluded.pdf_options,
+         block_defaults = excluded.block_defaults,
+         status = excluded.status,
+         updated_at = excluded.updated_at`
+    ).bind(
+      session.id, userId, draftId, session.title,
+      messages, blocks, pdfOptions, blockDefaults, session.status, now
+    ).run()
   } catch (err) {
-    logger.error("Failed to save session to KV", { sessionId: session.id, error: err instanceof Error ? err.message : String(err) })
+    logger.error("Failed to save session", { sessionId: session.id, error: err instanceof Error ? err.message : String(err) })
   }
 }
 
-async function pruneSessions(kv: KVNamespace, userId: string, userPlan: string = "anonymous"): Promise<void> {
+async function pruneSessions(db: D1Database, userId: string, userPlan: string): Promise<void> {
   const maxSessions = userPlan === "premium" ? Infinity : userPlan === "free" ? 30 : 10
   if (maxSessions === Infinity) return
 
-  const listResult = await kv.list({ prefix: userId + "::", limit: 100 })
-  if (listResult.keys.length <= maxSessions) return
+  const rows = await db.prepare(
+    "SELECT id FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC"
+  ).bind(userId).all<any>()
 
-  const withTime = listResult.keys.map((k) => ({
-    key: k.name,
-    updatedAt: (k.metadata as { updatedAt?: number } | null)?.updatedAt ?? 0,
-  }))
+  if (rows.results.length <= maxSessions) return
 
-  withTime.sort((a, b) => b.updatedAt - a.updatedAt)
-
-  for (const entry of withTime.slice(maxSessions)) {
-    await kv.delete(entry.key).catch(() => {})
+  const toDelete = rows.results.slice(maxSessions).map(r => r.id)
+  for (const id of toDelete) {
+    await db.prepare("DELETE FROM chat_sessions WHERE user_id = ? AND id = ?")
+      .bind(userId, id).run()
   }
 }
