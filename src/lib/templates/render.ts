@@ -318,8 +318,7 @@ function numberingStyle(s?: string): string {
 
 function renderPageSetup(title: string, opts: PdfOptions): string {
   const { pageNumbers, pageNumberStart, pageNumberOffset, header, footer, accentColor,
-    fontFamily, fontSize, lineSpacing, justify, headingNumbering,
-    pdfTitle, pdfAuthor, pdfKeywords } = opts
+    fontFamily, fontSize, lineSpacing, justify, headingNumbering } = opts
   const settings: string[] = []
 
   settings.push(`#set page(`)
@@ -357,44 +356,14 @@ function renderPageSetup(title: string, opts: PdfOptions): string {
     settings.push(`#set align(justify)`)
   }
 
-  if (opts.pdfBookmarks === false) {
-    settings.push(`#set page(bookmarks: false)`)
-  } else {
-    settings.push(`#set page(bookmarks: true)`)
-  }
-
   settings.push(`#set heading(numbering: ${numberingStyle(headingNumbering)})`)
-
-  const figureNum = opts.figureNumbering ? numberingStyle(opts.figureNumbering) : null
-  const tableNum = opts.tableNumbering ? numberingStyle(opts.tableNumbering) : null
-  const mathNum = opts.mathNumbering ? numberingStyle(opts.mathNumbering) : null
-  const useFigureNum = (opts.figureLabels !== false) && figureNum
-  const useTableNum = (opts.tableLabels !== false) && tableNum
-  const useMathNum = (opts.mathLabels !== false) && mathNum
-  if (useFigureNum) settings.push(`#set figure(kind: "image", numbering: ${figureNum})`)
-  if (useTableNum) settings.push(`#set figure(kind: "table", numbering: ${tableNum})`)
-  if (useMathNum) settings.push(`#set figure(kind: "equation", numbering: ${mathNum})`)
 
   if (accentColor && accentColor.trim() !== "" && accentColor !== "#000000") {
     settings.push(`#show heading: set text(fill: rgb("${accentColor}"))`)
     settings.push(`#show link: set text(fill: rgb("${accentColor}"))`)
     settings.push(`#set table(stroke: 0.5pt + rgb("${accentColor}"))`)
-    settings.push(`#set list(marker: text(fill: rgb("${accentColor}"))[•])`)
-    settings.push(`#set enum(indent: 0pt, body-indent: 0.5em, numbering: n => text(fill: rgb("${accentColor}"))[#n.])`)
   } else {
     settings.push(`#show link: set text(fill: rgb("#1d4ed8"))`)
-  }
-
-  // Document metadata
-  const metaTitle = pdfTitle?.trim() || title
-  const metaAuthor = pdfAuthor?.trim() || ""
-  const metaKeywords = pdfKeywords?.trim() || ""
-  if (metaTitle || metaAuthor || metaKeywords) {
-    const metaParts: string[] = []
-    if (metaTitle) metaParts.push(`title: [${escapeTypst(metaTitle)}]`)
-    if (metaAuthor) metaParts.push(`author: [${escapeTypst(metaAuthor)}]`)
-    if (metaKeywords) metaParts.push(`keywords: (${metaKeywords.split(/[,\s]+/).filter(Boolean).map(k => `[${escapeTypst(k)}]`).join(", ")})`)
-    settings.push(`#document(${metaParts.join(", ")})`)
   }
 
   return settings.join("\n")

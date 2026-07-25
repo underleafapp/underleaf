@@ -15,7 +15,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { BookIcon, FileTextIcon, CodeIcon, ImageIcon, QuestionIcon, TableIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, WarningIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitBranchIcon, PlayIcon, DownloadSimpleIcon, ClockCounterClockwiseIcon, FloppyDiskIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, SunIcon, MoonIcon, MonitorIcon, PlusIcon, ArrowSquareOutIcon, KeyboardIcon, ShieldIcon, LightbulbIcon, SignInIcon, TrashIcon, UploadIcon, SquaresFourIcon, CheckSquareIcon, SquareIcon, CheckIcon, IconContext, ShareNetworkIcon } from "@phosphor-icons/react"
+import { BookIcon, FileTextIcon, CodeIcon, ImageIcon, QuestionIcon, TableIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, WarningIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitBranchIcon, PlayIcon, DownloadSimpleIcon, ClockCounterClockwiseIcon, FloppyDiskIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, SunIcon, MoonIcon, MonitorIcon, PlusIcon, ArrowSquareOutIcon, KeyboardIcon, ShieldIcon, LightbulbIcon, SignInIcon, TrashIcon, UploadIcon, SquaresFourIcon, CheckSquareIcon, SquareIcon, CheckIcon, IconContext, ShareNetworkIcon, RowsIcon, ListBulletsIcon, NumberCircleOneIcon, LinkIcon, BookOpenTextIcon } from "@phosphor-icons/react"
 import {
   Menubar,
   MenubarContent,
@@ -91,11 +91,11 @@ const blockIcon: Record<BlockType, typeof FileTextIcon> = {
   experience: BriefcaseIcon,
   education: GraduationCapIcon,
   project: GitBranchIcon,
-  shape: FileTextIcon,
-  list: ListIcon,
-  footnote: BookmarkIcon,
-  ref: BookIcon,
-  bibliography: BookIcon,
+  shape: RowsIcon,
+  list: ListBulletsIcon,
+  footnote: NumberCircleOneIcon,
+  ref: LinkIcon,
+  bibliography: BookOpenTextIcon,
 }
 
 const structureBlocks: { type: BlockType; label: string }[] = [
@@ -124,6 +124,14 @@ const resumeBlocks: { type: BlockType; label: string }[] = [
   { type: "experience", label: "Experience" },
   { type: "education", label: "Education" },
   { type: "project", label: "Project" },
+]
+
+const layoutBlocks: { type: BlockType; label: string }[] = [
+  { type: "shape", label: "Shape" },
+  { type: "list", label: "List" },
+  { type: "footnote", label: "Footnote" },
+  { type: "ref", label: "Reference" },
+  { type: "bibliography", label: "Bibliography" },
 ]
 
 interface QuickAction {
@@ -727,6 +735,18 @@ export function EditorMenubar({
           <MenubarSeparator />
           <MenubarGroup>
             {contentBlocks.map((b) => {
+              const Icon = blockIcon[b.type]
+              return (
+                <MenubarItem key={b.type} onClick={() => onAddBlock(b.type)}>
+                  <Icon className="size-4" />
+                  {b.label}
+                </MenubarItem>
+              )
+            })}
+          </MenubarGroup>
+          <MenubarSeparator />
+          <MenubarGroup>
+            {layoutBlocks.map((b) => {
               const Icon = blockIcon[b.type]
               return (
                 <MenubarItem key={b.type} onClick={() => onAddBlock(b.type)}>
