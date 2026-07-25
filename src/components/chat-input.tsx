@@ -149,9 +149,13 @@ export function ChatInput({
     }
   }, [userPlan])
 
+  const processAttachmentRef = useRef(processAttachment)
+  useEffect(() => { processAttachmentRef.current = processAttachment }, [processAttachment])
+
   const addFiles = useCallback(
     (files: File[]) => {
       if (files.length === 0) return
+      if (disabled) return
 
       const oversized = files.filter((f) => f.size > MAX_FILE_SIZE)
       if (oversized.length > 0) {
@@ -179,15 +183,16 @@ export function ChatInput({
       setAttachments((prev) => [...prev, ...newAttachments])
 
       for (const att of newAttachments) {
-        processAttachment(att)
+        processAttachmentRef.current(att)
       }
     },
-    [attachments.length, processAttachment],
+    [attachments.length],
   )
 
   const handleFileChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const files = Array.from(e.target.files || [])
+      if (!e.target.files) return
+      const files = Array.from(e.target.files)
       e.target.value = ""
       addFiles(files)
     },

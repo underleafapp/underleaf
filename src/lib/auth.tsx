@@ -30,10 +30,17 @@ export async function claimSession(sessionId: string): Promise<void> {
   })
 }
 
-export const initialAuthCheck = fetch("/api/auth/me", { credentials: "same-origin" })
-  .then((r) => r.json() as Promise<{ user: User | null }>)
-  .then((data) => data.user ?? null)
-  .catch(() => null)
+let _initialAuthCheck: Promise<User | null> | null = null
+
+export function getInitialAuthCheck(): Promise<User | null> {
+  if (!_initialAuthCheck) {
+    _initialAuthCheck = fetch("/api/auth/me", { credentials: "same-origin" })
+      .then((r) => r.json() as Promise<{ user: User | null }>)
+      .then((data) => data.user ?? null)
+      .catch(() => null)
+  }
+  return _initialAuthCheck
+}
 
 async function migrateSessions(anonymousId: string): Promise<void> {
   await fetch("/api/sessions/migrate", {
@@ -88,7 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         window.history.replaceState({}, "", url.toString())
       }
 
-      const authedUser = await (sessionToken ? fetchUser() : initialAuthCheck)
+      const authedUser = await fetchUser()
       setUser(authedUser)
 
       if (authedUser && anonymousId !== authedUser.id) {

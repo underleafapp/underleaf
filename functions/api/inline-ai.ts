@@ -19,6 +19,11 @@ const SYSTEM_PROMPTS: Record<string, string> = {
   custom: "",
 }
 
+const CONTEXT_INSTRUCTIONS: Record<string, string> = {
+  code: "The content is source code. Respond with ONLY the raw code — no markdown fences, no explanations, no backticks, no labels.",
+  text: "",
+}
+
 export const onRequest: PagesFunction<Env> = async (context) => {
   const logger = context.data.logger as Logger
   const cors = getCorsHeaders(context.request.headers.get("Origin"))
@@ -44,25 +49,29 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    const { text, action, prompt: customPrompt } = await context.request.json() as { text?: string; action?: string; prompt?: string }
+    const { text, action, prompt: customPrompt, context: ctx } = await context.request.json() as { text?: string; action?: string; prompt?: string; context?: string }
 
-    if (!text || !text.trim()) {
-      return new Response(JSON.stringify({ error: "Text is required" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json", ...cors },
-      })
-    }
-
-    if (!action || !SYSTEM_PROMPTS[action]) {
+    if (!action || !(action in SYSTEM_PROMPTS)) {
       return new Response(JSON.stringify({ error: "Invalid action. Must be one of: rewrite, grammar, summarize, formal, custom" }), {
         status: 400,
         headers: { "Content-Type": "application/json", ...cors },
       })
     }
 
-    const systemPrompt = action === "custom" && customPrompt
-      ? customPrompt
-      : SYSTEM_PROMPTS[action]
+    if (action !== "custom" && (!text || !text.trim())) {
+      return new Response(JSON.stringify({ error: "Text is required" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
+    }
+
+    const ctxInstruction = CONTEXT_INSTRUCTIONS[ctx || "text"] || ""
+    let systemPrompt: string
+    if (action === "custom" && customPrompt) {
+      systemPrompt = ctxInstruction ? `${customPrompt}\n\n${ctxInstruction}` : customPrompt
+    } else {
+      systemPrompt = [SYSTEM_PROMPTS[action], ctxInstruction].filter(Boolean).join("\n\n")
+    }
 
     let model
     let provider: string
