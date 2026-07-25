@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useState, useRef, useCallback, useEffect, useMemo } from "react"
 import { useDraft } from "@/lib/use-draft"
+import { useBreakpoint } from "@/lib/use-media-query"
 import { getMaxDrafts, deleteCachedChatSession } from "@/lib/draft-storage"
 import {
   DndContext,
@@ -181,6 +182,20 @@ function NewAssignment() {
   const userPlan = user?.plan ?? "anonymous"
   const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
   const { draftSync, setDraftSync } = usePrivacySettings()
+  const isDesktop = useBreakpoint("desktop")
+
+  const [leftPanelWidth, setLeftPanelWidth] = useState(() => {
+    if (typeof window === "undefined") return 320
+    const stored = localStorage.getItem("panel-left-width")
+    if (!stored) return 320
+    return Math.max(240, Math.min(window.innerWidth * 0.35, Number(stored)))
+  })
+  const [rightPanelWidth, setRightPanelWidth] = useState(() => {
+    if (typeof window === "undefined") return 480
+    const stored = localStorage.getItem("panel-right-width")
+    if (!stored) return 480
+    return Math.max(360, Math.min(window.innerWidth * 0.45, Number(stored)))
+  })
 
   const [leftSidebarTab, setLeftSidebarTab] = useState<"blocks" | "history">("blocks")
   const [chatSessions, setChatSessions] = useState<{ id: string; title: string; updatedAt?: string | number }[]>([])
@@ -736,6 +751,56 @@ function NewAssignment() {
     setSelectionMode(true)
     setCheckedBlocks(new Set())
   }, [])
+
+  const handleLeftResizeStart = useCallback((e: React.MouseEvent) => {
+    e.preventDefault()
+    const startX = e.clientX
+    let currentWidth = leftPanelWidth
+
+    const onMouseMove = (e: MouseEvent) => {
+      const delta = e.clientX - startX
+      currentWidth = Math.max(240, Math.min(window.innerWidth * 0.35, leftPanelWidth + delta))
+      setLeftPanelWidth(currentWidth)
+    }
+
+    const onMouseUp = () => {
+      document.removeEventListener("mousemove", onMouseMove)
+      document.removeEventListener("mouseup", onMouseUp)
+      document.body.style.cursor = ""
+      document.body.style.userSelect = ""
+      localStorage.setItem("panel-left-width", String(currentWidth))
+    }
+
+    document.addEventListener("mousemove", onMouseMove)
+    document.addEventListener("mouseup", onMouseUp)
+    document.body.style.cursor = "col-resize"
+    document.body.style.userSelect = "none"
+  }, [leftPanelWidth])
+
+  const handleRightResizeStart = useCallback((e: React.MouseEvent) => {
+    e.preventDefault()
+    const startX = e.clientX
+    let currentWidth = rightPanelWidth
+
+    const onMouseMove = (e: MouseEvent) => {
+      const delta = e.clientX - startX
+      currentWidth = Math.max(360, Math.min(window.innerWidth * 0.45, rightPanelWidth - delta))
+      setRightPanelWidth(currentWidth)
+    }
+
+    const onMouseUp = () => {
+      document.removeEventListener("mousemove", onMouseMove)
+      document.removeEventListener("mouseup", onMouseUp)
+      document.body.style.cursor = ""
+      document.body.style.userSelect = ""
+      localStorage.setItem("panel-right-width", String(currentWidth))
+    }
+
+    document.addEventListener("mousemove", onMouseMove)
+    document.addEventListener("mouseup", onMouseUp)
+    document.body.style.cursor = "col-resize"
+    document.body.style.userSelect = "none"
+  }, [rightPanelWidth])
 
   const validateBlocksFn = useCallback(() => {
     return validateBlocks(blocks, pdfOptions.enforceMandatory)
@@ -1837,7 +1902,7 @@ function NewAssignment() {
         />
       )}
       <div className="flex flex-1 min-h-0 relative md:pt-2">
-        <div className="hidden md:flex flex-col shrink-0 w-80 mb-3">
+        <div className={cn("flex-col mb-3", isDesktop ? "flex" : "hidden md:flex shrink-0 w-80")} style={isDesktop ? { width: leftPanelWidth, flexShrink: 0 } : undefined}>
           <div className={cn("flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden relative transition-opacity duration-200", isDraggingFile && "opacity-50")}>
             <AnimatePresence>
               {showBlocksOverlay && (
@@ -2060,6 +2125,13 @@ function NewAssignment() {
             </DialogContent>
           </Dialog>
 
+        </div>
+
+        <div
+          className="hidden xl:flex shrink-0 w-[6px] cursor-col-resize transition-colors duration-200 bg-transparent hover:bg-border/40 group items-center justify-center"
+          onMouseDown={handleLeftResizeStart}
+        >
+          <div className="size-1 rounded-full bg-transparent group-hover:bg-border/60 transition-colors duration-200" />
         </div>
 
       <Sheet open={versionHistoryOpen} onOpenChange={(open) => { setVersionHistoryOpen(open); if (open) { loadVersions(); setRestoredVersionId(null) } }}>
@@ -3052,7 +3124,14 @@ function NewAssignment() {
       </main>
       </Tabs>
 
-        <div className="hidden xl:flex flex-col shrink-0 w-[480px] mb-3">
+        <div
+          className="hidden xl:flex shrink-0 w-[6px] cursor-col-resize transition-colors duration-200 bg-transparent hover:bg-border/40 group items-center justify-center"
+          onMouseDown={handleRightResizeStart}
+        >
+          <div className="size-1 rounded-full bg-transparent group-hover:bg-border/60 transition-colors duration-200" />
+        </div>
+
+        <div className={cn("flex-col mb-3", isDesktop ? "flex" : "hidden xl:flex shrink-0 w-[480px]")} style={isDesktop ? { width: rightPanelWidth, flexShrink: 0 } : undefined}>
           <div className="flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden">
           <PdfPreview
             pdfUrl={pdfUrl}

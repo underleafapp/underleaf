@@ -2,7 +2,7 @@ import { type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ModeToggle } from "@/components/mode-toggle"
-import { ClockCounterClockwiseIcon, SpinnerGapIcon, PlayIcon, DownloadSimpleIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, TerminalIcon } from "@phosphor-icons/react"
+import { ClockCounterClockwiseIcon, SpinnerGapIcon, PlayIcon, DownloadSimpleIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, TerminalIcon, IconContext } from "@phosphor-icons/react"
 import { modDisplay } from "@/lib/platform"
 
 interface MacosToolbarProps {
@@ -33,6 +33,7 @@ export function MacosToolbar({
   quickActions = [],
 }: MacosToolbarProps) {
   return (
+    <IconContext.Provider value={{ weight: "regular" }}>
     <div
       data-tauri-drag-region
       className="flex h-10 items-center gap-1 pl-[80px] pr-3 border-b border-border shrink-0 bg-background/80 backdrop-blur-xl [&_button[data-slot=button]]:hover:bg-neutral-200/60 dark:[&_button[data-slot=button]]:hover:bg-neutral-700/60"
@@ -126,6 +127,7 @@ export function MacosToolbar({
           </Tooltip>
         ))}
       </div>
-    </div>
+      </div>
+    </IconContext.Provider>
   )
 }
