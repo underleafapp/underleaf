@@ -62,6 +62,7 @@ import { useUserDefaults } from "@/lib/user-defaults"
 import type { BlockDefaultsMap } from "@/lib/user-defaults"
 import { SortableBlock, BlockCardContent, icons, labels as blockLabels, getPreview } from "@/components/sortable-block"
 import { BlockPickerPopover } from "@/components/block-picker-popover"
+import { BlockPickerDock } from "@/components/block-picker-dock"
 import { BlockEditor } from "@/components/block-editor"
 import { PdfPreview } from "@/components/pdf-preview"
 import { DotGridSpotlight } from "@/components/dot-grid-spotlight"
@@ -204,6 +205,13 @@ function NewAssignment() {
   const [renamingSession, setRenamingSession] = useState<{ id: string; title: string } | null>(null)
   const [renameInput, setRenameInput] = useState("")
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null)
+  const [showBlockDock, setShowBlockDock] = useState(() => {
+    if (typeof window === "undefined") return true
+    return localStorage.getItem("show-block-dock") !== "false"
+  })
+  useEffect(() => {
+    localStorage.setItem("show-block-dock", String(showBlockDock))
+  }, [showBlockDock])
   const skipAutoSelectRef = useRef(false)
 
   const agentSessionIdRef = useRef(agentSessionId)
@@ -1879,6 +1887,8 @@ function NewAssignment() {
           onDeselectAll={handleDeselectAll}
           onDeleteSelected={deleteCheckedBlocks}
           onStartSelection={handleStartSelection}
+          showBlockDock={showBlockDock}
+          onShowBlockDockChange={setShowBlockDock}
         quickActions={[
           { id: "settings", icon: <SlidersIcon className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
         ]}
@@ -1902,6 +1912,13 @@ function NewAssignment() {
         />
       )}
       <div className="flex flex-1 min-h-0 relative md:pt-2">
+        <BlockPickerDock
+          onAdd={addBlock}
+          blocks={blocks}
+          visible={showBlockDock}
+          canAddBlocks={canAddBlocks}
+          canAddImages={canAddImages}
+        />
         <div className={cn("flex-col mb-3", isDesktop ? "flex" : "hidden md:flex shrink-0 w-80")} style={isDesktop ? { width: leftPanelWidth, flexShrink: 0 } : undefined}>
           <div className={cn("flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden relative transition-opacity duration-200", isDraggingFile && "opacity-50")}>
             <AnimatePresence>

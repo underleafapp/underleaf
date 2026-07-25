@@ -1,6 +1,5 @@
 import { Fragment } from "react"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
-import { Separator } from "@/components/ui/separator"
 import { icons, labels } from "@/components/sortable-block"
 import { cn } from "@/lib/utils"
 import type { Block, BlockType } from "@/types/block"
