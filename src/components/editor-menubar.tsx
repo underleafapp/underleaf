@@ -15,7 +15,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { BookIcon, FileTextIcon, CodeIcon, ImageIcon, QuestionIcon, TableIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, WarningIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitBranchIcon, PlayIcon, DownloadSimpleIcon, ClockCounterClockwiseIcon, FloppyDiskIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, SunIcon, MoonIcon, MonitorIcon, PlusIcon, ArrowSquareOutIcon, KeyboardIcon, ShieldIcon, LightbulbIcon, SignInIcon, TrashIcon, UploadIcon, SquaresFourIcon, CheckSquareIcon, SquareIcon, CheckIcon } from "@phosphor-icons/react"
+import { BookIcon, FileTextIcon, CodeIcon, ImageIcon, QuestionIcon, TableIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, WarningIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitBranchIcon, PlayIcon, DownloadSimpleIcon, ClockCounterClockwiseIcon, FloppyDiskIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, SunIcon, MoonIcon, MonitorIcon, PlusIcon, ArrowSquareOutIcon, KeyboardIcon, ShieldIcon, LightbulbIcon, SignInIcon, TrashIcon, UploadIcon, SquaresFourIcon, CheckSquareIcon, SquareIcon, CheckIcon, IconContext } from "@phosphor-icons/react"
 import {
   Menubar,
   MenubarContent,
@@ -445,12 +445,13 @@ export function EditorMenubar({
     : quickActions
 
   return (
+    <IconContext.Provider value={{ weight: "regular" }}>
     <Menubar className="rounded-none border-none px-2 hidden md:flex relative">
       <MenubarMenu>
         <MenubarTrigger data-cuelume-hover="tick">File</MenubarTrigger>
         <MenubarContent>
           <MenubarItem onClick={onNewDraft}>
-            <PlusIcon weight="regular" className="size-4" />
+            <PlusIcon className="size-4" />
             New Document
             <MenubarShortcut>{modDisplay("N")}</MenubarShortcut>
           </MenubarItem>
@@ -519,23 +520,23 @@ export function EditorMenubar({
           </MenubarSub>
           <MenubarSeparator />
           <MenubarItem onClick={onCompile}>
-            <PlayIcon weight="regular" className="size-4" />
+            <PlayIcon className="size-4" />
             Compile PDF
             <MenubarShortcut>{modDisplay("⏎")}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={onDownload}>
-            <DownloadSimpleIcon weight="regular" className="size-4" />
+            <DownloadSimpleIcon className="size-4" />
             Download PDF
             <MenubarShortcut>{modDisplay("⇧⏎")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSub>
             <MenubarSubTrigger>
-              <DownloadSimpleIcon weight="regular" className="size-4" />
+              <DownloadSimpleIcon className="size-4" />
               Export…
             </MenubarSubTrigger>
             <MenubarSubContent>
               <MenubarItem onClick={onExportUnderleaf}>
-                <DownloadSimpleIcon weight="regular" className="size-4" />
+                <DownloadSimpleIcon className="size-4" />
                 Export as .underleaf
               </MenubarItem>
               <MenubarSeparator />
@@ -585,7 +586,7 @@ export function EditorMenubar({
             <>
               <MenubarSeparator />
               <MenubarItem onClick={onDeselectAll}>
-                <CheckIcon weight="regular" className="size-4" />
+                <CheckIcon className="size-4" />
                 Done
               </MenubarItem>
               {checkedCount > 0 && (
@@ -881,5 +882,6 @@ export function EditorMenubar({
         <AuthToolbarButton />
       </div>
     </Menubar>
+    </IconContext.Provider>
   )
 }

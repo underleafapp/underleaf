@@ -20,7 +20,8 @@ import "prismjs/components/prism-sql"
 import "prismjs/components/prism-json"
 import "prismjs/components/prism-yaml"
 import "prismjs/components/prism-markdown"
-import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SparkleIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon, ArrowClockwiseIcon, ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon, FilePyIcon, FileJsIcon, FileTsIcon, FileCppIcon, FileCIcon, FileCSharpIcon, FileRsIcon, FileSqlIcon, FileHtmlIcon, FileCssIcon, FileMdIcon, FileCodeIcon, TerminalIcon } from "@phosphor-icons/react"
+import { Icon } from "@iconify/react"
+import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SparkleIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon, ArrowClockwiseIcon, ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon } from "@phosphor-icons/react"
 
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
@@ -367,23 +368,23 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
                 <SelectValue placeholder="Select language" />
               </SelectTrigger>
               <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="python"><FilePyIcon className="size-4" />Python</SelectItem>
-                  <SelectItem value="javascript"><FileJsIcon className="size-4" />JavaScript</SelectItem>
-                  <SelectItem value="typescript"><FileTsIcon className="size-4" />TypeScript</SelectItem>
-                  <SelectItem value="java"><FileCodeIcon className="size-4" />Java</SelectItem>
-                  <SelectItem value="cpp"><FileCppIcon className="size-4" />C++</SelectItem>
-                  <SelectItem value="c"><FileCIcon className="size-4" />C</SelectItem>
-                  <SelectItem value="csharp"><FileCSharpIcon className="size-4" />C#</SelectItem>
-                  <SelectItem value="go"><FileCodeIcon className="size-4" />Go</SelectItem>
-                  <SelectItem value="rust"><FileRsIcon className="size-4" />Rust</SelectItem>
-                  <SelectItem value="bash"><TerminalIcon className="size-4" />Bash</SelectItem>
-                  <SelectItem value="sql"><FileSqlIcon className="size-4" />SQL</SelectItem>
-                  <SelectItem value="html"><FileHtmlIcon className="size-4" />HTML</SelectItem>
-                  <SelectItem value="css"><FileCssIcon className="size-4" />CSS</SelectItem>
-                  <SelectItem value="json"><FileCodeIcon className="size-4" />JSON</SelectItem>
-                  <SelectItem value="yaml"><FileCodeIcon className="size-4" />YAML</SelectItem>
-                  <SelectItem value="markdown"><FileMdIcon className="size-4" />Markdown</SelectItem>
+              <SelectGroup>
+                  <SelectItem value="python"><Icon icon="devicon:python" className="size-4" />Python</SelectItem>
+                  <SelectItem value="javascript"><Icon icon="devicon:javascript" className="size-4" />JavaScript</SelectItem>
+                  <SelectItem value="typescript"><Icon icon="devicon:typescript" className="size-4" />TypeScript</SelectItem>
+                  <SelectItem value="java"><Icon icon="devicon:java" className="size-4" />Java</SelectItem>
+                  <SelectItem value="cpp"><Icon icon="devicon:cplusplus" className="size-4" />C++</SelectItem>
+                  <SelectItem value="c"><Icon icon="devicon:c" className="size-4" />C</SelectItem>
+                  <SelectItem value="csharp"><Icon icon="devicon:csharp" className="size-4" />C#</SelectItem>
+                  <SelectItem value="go"><Icon icon="devicon:go" className="size-4" />Go</SelectItem>
+                  <SelectItem value="rust"><Icon icon="devicon:rust" className="size-4" />Rust</SelectItem>
+                  <SelectItem value="bash"><Icon icon="devicon:bash" className="size-4" />Bash</SelectItem>
+                  <SelectItem value="sql"><Icon icon="devicon:azuresqldatabase" className="size-4" />SQL</SelectItem>
+                  <SelectItem value="html"><Icon icon="devicon:html5" className="size-4" />HTML</SelectItem>
+                  <SelectItem value="css"><Icon icon="devicon:css3" className="size-4" />CSS</SelectItem>
+                  <SelectItem value="json"><Icon icon="devicon:json" className="size-4" />JSON</SelectItem>
+                  <SelectItem value="yaml"><Icon icon="devicon:yaml" className="size-4" />YAML</SelectItem>
+                  <SelectItem value="markdown"><Icon icon="devicon:markdown" className="size-4" />Markdown</SelectItem>
                 </SelectGroup>
               </SelectContent>
             </Select>
