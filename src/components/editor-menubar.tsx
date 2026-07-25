@@ -183,6 +183,8 @@ interface EditorMenubarProps {
   onMarginChange?: (margin: string) => void
   onPaperSizeChange?: (paperSize: string) => void
   onPinchToResizeChange?: (show: boolean) => void
+  showBlockDock?: boolean
+  onShowBlockDockChange?: (show: boolean) => void
 }
 
 const BUILTIN_ACTIONS = ["history", "download", "theme"] as const
@@ -346,6 +348,8 @@ export function EditorMenubar({
   onMarginChange,
   onPaperSizeChange,
   onPinchToResizeChange,
+  showBlockDock = true,
+  onShowBlockDockChange = () => {},
 }: EditorMenubarProps) {
   const { theme, setTheme } = useTheme()
   const { user } = useAuth()
@@ -622,6 +626,9 @@ export function EditorMenubar({
           </MenubarCheckboxItem>
           <MenubarCheckboxItem checked={showAgentTab} onCheckedChange={onShowAgentTabChange}>
             Show AI Agent Tab
+          </MenubarCheckboxItem>
+          <MenubarCheckboxItem checked={showBlockDock} onCheckedChange={onShowBlockDockChange}>
+            Show Block Toolbar
           </MenubarCheckboxItem>
           {quickActions.length > 0 && (
             <>
