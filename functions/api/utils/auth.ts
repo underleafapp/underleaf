@@ -3,7 +3,7 @@ const SESSION_TTL_MS = SESSION_TTL_DAYS * 24 * 60 * 60 * 1000
 const SESSION_COOKIE = "__session"
 const SESSION_REFRESH_THRESHOLD_MS = 24 * 60 * 60 * 1000
 const MAX_ACTIVE_SESSIONS_PER_USER = 20
-const D1_QUERY_TIMEOUT_MS = 5000
+const D1_QUERY_TIMEOUT_MS = 10000
 
 async function d1Query<T>(promise: Promise<T>, timeoutMs: number = D1_QUERY_TIMEOUT_MS): Promise<T> {
   const controller = new AbortController()
@@ -105,7 +105,7 @@ export async function createSession(
     db.prepare(
       "INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)"
     ).bind(sessionId, userId, now, expiresAt).run()
-  ).catch(() => {})
+  )
 
   const activeCount = await d1Query(
     db.prepare(

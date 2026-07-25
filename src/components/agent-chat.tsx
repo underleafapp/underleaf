@@ -391,6 +391,7 @@ export function AgentChat({
   const loadSession = useCallback(async (id: string) => {
     activeLoadSessionIdRef.current = id
     loadedSessionIdRef.current = id
+    setAnimationKey(crypto.randomUUID())
     if (abortRef.current) {
       abortRef.current.abort()
     }
@@ -465,6 +466,7 @@ export function AgentChat({
 
   const loadedSessionIdRef = useRef<string | null>(null)
   const isCreatingNewSessionRef = useRef(false)
+  const [animationKey, setAnimationKey] = useState(() => crypto.randomUUID())
 
   useEffect(() => {
     if (sessionId && sessionId !== loadedSessionIdRef.current) {
@@ -551,6 +553,7 @@ export function AgentChat({
     pendingSystemMessageRef.current = null
     untitledChatCounter.current += 1
     setSessionName(`Untitled Chat ${untitledChatCounter.current + 1}`)
+    setAnimationKey(crypto.randomUUID())
   }, [])
 
   function nextEntryId(): string {
@@ -1032,6 +1035,8 @@ export function AgentChat({
                 setStatus("idle")
                 break
               }
+              case "heartbeat":
+                break
               default: {
                 if (import.meta.env.DEV) {
                   console.warn("[agent-chat] unrecognized SSE event type:", data.type, data)
@@ -1376,7 +1381,7 @@ export function AgentChat({
             >
               <AnimatePresence>
               <motion.div
-                key={sessionId || "new"}
+                key={animationKey}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -1624,7 +1629,7 @@ export function AgentChat({
       <div className="flex flex-col shrink-0">
         <ChatInput
           onSend={sendMessage}
-          onAbort={status !== "idle" ? handleAbort : undefined}
+          onAbort={status === "thinking" ? handleAbort : undefined}
           disabled={status !== "idle" && status !== "waiting"}
           placeholder="Paste document or ask for edits..."
           modelName={modelName}

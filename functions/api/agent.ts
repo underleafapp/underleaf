@@ -442,6 +442,14 @@ function classifyTask(
     return "approval"
   }
 
+  // 0.5. Meta-conversational complaints about the agent itself — user is
+  // reacting to agent behavior, not asking a simple question. Escalate to
+  // complex so a capable model handles the failure recovery.
+  if (/why (did|does|would|is).*(stop|not|break|fail|hang|freeze|ignore)/i.test(trimmed) ||
+      /you (didn'?t|did not|stopped|broke|failed|ignored)/i.test(trimmed)) {
+    return "complex"
+  }
+
   // 1. Pure conversational or general Q&A (no document action intent) -> simple
   const isGreetingOrGeneralQA = (text: string): boolean => {
     const greetings = ["hi", "hello", "hey", "yo", "hallo", "good morning", "good afternoon", "good evening", "howdy", "what's up", "sup", "help", "thanks", "thank you"]
@@ -743,19 +751,58 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
 
     if (body.sessionId) {
-      // Search backwards to find the most recent unanswered askUser tool call
+      // Search backwards to find the most recent askUser tool call and
+      // inject the user's answer as the tool result (overwriting whatever
+      // dummy/status result the SDK generated). This gives the LLM explicit
+      // context that the user is answering the agent's question.
       for (let i = session.messages.length - 2; i >= 0; i--) {
         const msg = session.messages[i]
         if (msg?.role === "assistant") {
           const parts = Array.isArray(msg.content) ? msg.content : []
-          let foundAskUser = false
+          let askUserArgs: Record<string, unknown> | undefined
           for (const part of parts) {
-            if (part && typeof part === "object" && part.type === "tool-call" && part.toolName === "askUser" && !part.result) {
-              part.result = { answer: body.message, status: "answered" }
-              foundAskUser = true
+            if (part && typeof part === "object" && part.type === "tool-call" && part.toolName === "askUser") {
+              askUserArgs = (part.input ?? part.args ?? {}) as Record<string, unknown>
             }
           }
-          if (foundAskUser) break
+          if (askUserArgs) {
+            // Remove existing tool-result for this askUser (the dummy one from SDK)
+            const askToolCallId = (Array.isArray(msg.content) ? msg.content.find(
+              (p: any) => p.type === "tool-call" && p.toolName === "askUser"
+            ) as any : null)?.toolCallId
+            if (askToolCallId) {
+              session.messages = session.messages.filter((m: any) => {
+                if (m.role !== "tool") return true
+                if (Array.isArray(m.content)) {
+                  const hasMatch = m.content.some((p: any) =>
+                    (p.type === "tool-result" || p.type === "functionResponse") &&
+                    (p.toolCallId === askToolCallId || p.toolName === "askUser")
+                  )
+                  return !hasMatch
+                }
+                return true
+              })
+              // Inject user's answer as a proper tool-result
+              const userMsg = body.message ?? ""
+              session.messages.push({
+                role: "tool",
+                content: [{
+                  type: "tool-result",
+                  toolCallId: askToolCallId,
+                  toolName: "askUser",
+                  output: {
+                    type: "json",
+                    value: {
+                      status: "answered",
+                      question: askUserArgs.question ?? "",
+                      answer: userMsg,
+                    },
+                  },
+                }],
+              })
+            }
+            break
+          }
         }
       }
     }
@@ -1088,6 +1135,12 @@ function sanitizeMessagesForLLM(messages: any[]): any[] {
           }
         }
 
+        // Strip non-standard result field from tool-call parts (legacy data
+        // from the old askUser answer injection) to prevent SDK warnings.
+        if (part.type === "tool-call" || part.type === "functionCall") {
+          const { result: _, ...rest } = part
+          return [rest]
+        }
         return [part]
       })
       return { ...msg, content: sanitizedParts }
@@ -2298,8 +2351,8 @@ function createTools(
           const parsed = setBlocksSchema.parse(rawArgs)
           // Use raw (un-Zod-defaulted) blocks for field validation
           const result = executeTool("setBlocks", { blocks: rawArgs.blocks ?? [] }, session)
-          await send({ type: "tool_call", name: "setBlocks", args: rawArgs })
-          await send({ type: "state_update", ...result })
+          await send({ type: "tool_call", name: "setBlocks", args: rawArgs }).catch(() => {})
+          await send({ type: "state_update", ...result }).catch(() => {})
           logTool("setBlocks", rawArgs, result)
           return result
         } catch (e: any) {
@@ -2322,8 +2375,8 @@ function createTools(
             type: "tool_call",
             name: "addBlock",
             args: rawArgs,
-          })
-          await send({ type: "state_update", ...result })
+          }).catch(() => {})
+          await send({ type: "state_update", ...result }).catch(() => {})
           logTool("addBlock", rawArgs, result)
           return result
         } catch (e: any) {
@@ -2339,8 +2392,8 @@ function createTools(
         try {
           markDocEdited()
           const result = executeTool("insertBlock", rawArgs, session)
-          await send({ type: "tool_call", name: "insertBlock", args: rawArgs })
-          await send({ type: "state_update", ...result })
+          await send({ type: "tool_call", name: "insertBlock", args: rawArgs }).catch(() => {})
+          await send({ type: "state_update", ...result }).catch(() => {})
           logTool("insertBlock", rawArgs, result)
           return result
         } catch (e: any) {
@@ -2362,8 +2415,8 @@ function createTools(
             type: "tool_call",
             name: "updateBlock",
             args: rawArgs,
-          })
-          await send({ type: "state_update", ...result })
+          }).catch(() => {})
+          await send({ type: "state_update", ...result }).catch(() => {})
           logTool("updateBlock", rawArgs, result)
           return result
         } catch (e: any) {
@@ -2379,8 +2432,8 @@ function createTools(
         try {
           markDocEdited()
           const result = executeTool("patchBlockContent", rawArgs, session)
-          await send({ type: "tool_call", name: "patchBlockContent", args: rawArgs })
-          await send({ type: "state_update", ...result })
+          await send({ type: "tool_call", name: "patchBlockContent", args: rawArgs }).catch(() => {})
+          await send({ type: "state_update", ...result }).catch(() => {})
           return result
         } catch (e: any) {
           logger.error("patchBlockContent tool error", { error: e.message || String(e), rawArgs: JSON.stringify(rawArgs) })
@@ -2401,8 +2454,8 @@ function createTools(
             type: "tool_call",
             name: "removeBlock",
             args: rawArgs,
-          })
-          await send({ type: "state_update", ...result })
+          }).catch(() => {})
+          await send({ type: "state_update", ...result }).catch(() => {})
           logTool("removeBlock", rawArgs, result)
           return result
         } catch (e: any) {
@@ -2422,8 +2475,8 @@ function createTools(
           type: "tool_call",
           name: "reorderBlocks",
           args: rawArgs,
-        })
-        await send({ type: "state_update", ...result })
+        }).catch(() => {})
+        await send({ type: "state_update", ...result }).catch(() => {})
         logTool("reorderBlocks", rawArgs, result)
         return result
       },
@@ -2434,8 +2487,8 @@ function createTools(
       execute: async (rawArgs) => {
         const { title } = setTitleSchema.parse(rawArgs)
         const result = executeTool("setTitle", { title }, session)
-        await send({ type: "tool_call", name: "setTitle", args: rawArgs })
-        await send({ type: "state_update", ...result })
+        await send({ type: "tool_call", name: "setTitle", args: rawArgs }).catch(() => {})
+        await send({ type: "state_update", ...result }).catch(() => {})
         logTool("setTitle", rawArgs, result)
         return result
       },
@@ -2450,8 +2503,8 @@ function createTools(
           type: "tool_call",
           name: "setPdfOption",
           args: rawArgs,
-        })
-        await send({ type: "state_update", ...result })
+        }).catch(() => {})
+        await send({ type: "state_update", ...result }).catch(() => {})
         logTool("setPdfOption", rawArgs, result)
         return result
       },
@@ -2479,8 +2532,8 @@ function createTools(
         }))
         session.blocks = newBlocks
         markDocEdited()
-        await send({ type: "tool_call", name: "selectTemplate", args: rawArgs })
-        await send({ type: "state_update", blocks: session.blocks, title: session.title, pdfOptions: session.pdfOptions })
+        await send({ type: "tool_call", name: "selectTemplate", args: rawArgs }).catch(() => {})
+        await send({ type: "state_update", blocks: session.blocks, title: session.title, pdfOptions: session.pdfOptions }).catch(() => {})
         return {
           templateId,
           name: template.name,
@@ -2508,7 +2561,7 @@ function createTools(
           title: session.title,
           pdfOptions: session.pdfOptions,
           args: rawArgs,
-        })
+        }).catch(() => {})
         return { status: "waiting" }
       },
     }),
@@ -2544,7 +2597,7 @@ function createTools(
           options: options?.length ? options : undefined,
           allowCustom: allowCustom ?? true,
           sessionId: session.id,
-        })
+        }).catch(() => {})
         return { status: "waiting" }
       },
     }),
@@ -2610,7 +2663,7 @@ function createTools(
           sessionTitle,
           pdfOptions: session.pdfOptions,
           args: rawArgs,
-        })
+        }).catch(() => {})
         return { status: "complete" }
       },
     }),
@@ -2643,6 +2696,7 @@ async function runAgentLoop(
     userPlan,
     useOpenAI,
     budgetRemaining,
+    complexity: taskComplexity,
   })
   const initialBlocks = JSON.stringify(session.blocks)
   const initialTitle = session.title
@@ -2755,7 +2809,14 @@ async function runAgentLoop(
         )
 
       const timeoutController = new AbortController()
-      const timeoutId = setTimeout(() => timeoutController.abort(), 120000)
+      const overallTimeoutId = setTimeout(() => timeoutController.abort(), 120000)
+
+      // Heartbeat interval — sends a keepalive every 5s so the client
+      // knows the agent is still working during long model calls.
+      const HEARTBEAT_INTERVAL = 5000
+      const heartbeatTimer = setInterval(() => {
+        send({ type: "heartbeat", sessionId: session.id }).catch(() => {})
+      }, HEARTBEAT_INTERVAL)
 
       // Send model info for the chat input badge
       send({
@@ -2883,41 +2944,62 @@ async function runAgentLoop(
 
           let madeToolCall = false;
           const stepToolCalls: string[] = []
-          for await (const chunk of result.fullStream) {
-            if (chunk.type === "tool-call") {
-              madeToolCall = true;
-              const tc = chunk as any
-              stepToolCalls.push(tc.toolName + "(" + safe(tc.args, 100) + ")")
-            }
-            if (chunk.type === "tool-result") {
-              const tr = chunk as any
-              logger.info("[STEP " + loopStep + " TOOL RESULT] " + tr.toolName, {
-                toolName: tr.toolName,
-                args: safe(tr.args, 200),
-                result: safe(tr.result, 200),
+
+          // Per-step idle timeout — if no chunks arrive within 30s the
+          // controller is aborted, causing the SDK to throw so the outer
+          // catch can retry with key rotation / model fallback.
+          const STREAM_IDLE_MS = 30000
+          let lastChunkTime = Date.now()
+          const streamIdleTimer = setInterval(() => {
+            if (Date.now() - lastChunkTime > STREAM_IDLE_MS) {
+              logger.warn("Stream idle timeout reached, aborting step", {
+                step: loopStep,
+                idleMs: Date.now() - lastChunkTime,
               })
+              timeoutController.abort()
             }
-            if (chunk.type === "text-delta") {
-              const text = (chunk as any).textDelta || (chunk as any).text;
-              if (text && session.status !== "waiting" && session.status !== "complete") {
-                await send({ type: "text", content: text, sessionId: session.id }).catch(() => {})
+          }, 2000)
+
+          try {
+            for await (const chunk of result.fullStream) {
+              lastChunkTime = Date.now()
+              if (chunk.type === "tool-call") {
+                madeToolCall = true;
+                const tc = chunk as any
+                stepToolCalls.push(tc.toolName + "(" + safe(tc.args, 100) + ")")
+              }
+              if (chunk.type === "tool-result") {
+                const tr = chunk as any
+                logger.info("[STEP " + loopStep + " TOOL RESULT] " + tr.toolName, {
+                  toolName: tr.toolName,
+                  args: safe(tr.args, 200),
+                  result: safe(tr.result, 200),
+                })
+              }
+              if (chunk.type === "text-delta") {
+                const text = (chunk as any).textDelta || (chunk as any).text;
+                if (text && session.status !== "waiting" && session.status !== "complete") {
+                  await send({ type: "text", content: text, sessionId: session.id }).catch(() => {})
+                }
+              }
+              if (chunk.type === "tool-error") {
+                const toolName = (chunk as any).toolName || "unknown tool"
+                const errMsg = (chunk as any).error?.message || "empty arguments"
+                logger.error("Agent tool error", { toolName, error: errMsg })
+                try {
+                  await send({ type: "tool_error", toolName, error: errMsg })
+                  await send({ type: "text", content: "⚠️ I made a mistake while calling \"" + toolName + "\": " + errMsg + ". Let me fix that.", sessionId: session.id })
+                } catch {}
+              }
+              if (chunk.type === "error") {
+                // The AI SDK surfaces API errors (e.g. 429) as error chunks rather than throwing.
+                // Rethrow immediately so the original error (with statusCode/data) reaches the outer
+                // catch where isRateLimitError can detect it and trigger key rotation.
+                throw (chunk as any).error
               }
             }
-            if (chunk.type === "tool-error") {
-              const toolName = (chunk as any).toolName || "unknown tool"
-              const errMsg = (chunk as any).error?.message || "empty arguments"
-              logger.error("Agent tool error", { toolName, error: errMsg })
-              try {
-                await send({ type: "tool_error", toolName, error: errMsg })
-                await send({ type: "text", content: "⚠️ I made a mistake while calling \"" + toolName + "\": " + errMsg + ". Let me fix that.", sessionId: session.id })
-              } catch {}
-            }
-            if (chunk.type === "error") {
-              // The AI SDK surfaces API errors (e.g. 429) as error chunks rather than throwing.
-              // Rethrow immediately so the original error (with statusCode/data) reaches the outer
-              // catch where isRateLimitError can detect it and trigger key rotation.
-              throw (chunk as any).error
-            }
+          } finally {
+            clearInterval(streamIdleTimer)
           }
 
           const response = await result.response
@@ -2968,7 +3050,17 @@ async function runAgentLoop(
           }
         }
       } finally {
-        clearTimeout(timeoutId)
+        clearTimeout(overallTimeoutId)
+        clearInterval(heartbeatTimer)
+      }
+
+      // Save immediately when waiting for user input (askUser/compileDocument)
+      // so the next request can restore the session. The periodic save inside
+      // the step loop may not have fired (it runs every 3 steps), and the
+      // subsequent generateAiSessionSummary call can introduce unnecessary latency.
+      if (session.status === "waiting") {
+        session.updatedAt = Date.now()
+        await saveSession(env.DB, userId, session, logger).catch(() => {})
       }
 
       // Settle budget: replace the estimated reservation with actual token usage
@@ -3014,7 +3106,9 @@ async function runAgentLoop(
         }
       }
 
-      session.title = await generateAiSessionSummary(env, userKeys, session)
+      if (session.status !== "waiting") {
+        session.title = await generateAiSessionSummary(env, userKeys, session)
+      }
       session.updatedAt = Date.now()
       await saveSession(env.DB, userId, session, logger)
       await pruneSessions(env.DB, userId, userPlan)
@@ -3148,8 +3242,10 @@ async function pruneSessions(db: D1Database, userId: string, userPlan: string): 
   if (rows.results.length <= maxSessions) return
 
   const toDelete = rows.results.slice(maxSessions).map(r => r.id)
-  for (const id of toDelete) {
-    await db.prepare("DELETE FROM chat_sessions WHERE user_id = ? AND id = ?")
-      .bind(userId, id).run()
+  if (toDelete.length > 0) {
+    const placeholders = toDelete.map(() => "?").join(",")
+    await db.prepare(
+      `DELETE FROM chat_sessions WHERE user_id = ? AND id IN (${placeholders})`
+    ).bind(userId, ...toDelete).run()
   }
 }
