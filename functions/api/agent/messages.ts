@@ -224,3 +224,72 @@ export function generateAccomplishmentSummary(session: { messages?: any[]; title
 
   return session.title || "Untitled Chat"
 }
+
+function lastMessageWasAskUser(messages?: any[]): boolean {
+  if (!messages || messages.length === 0) return false
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const msg = messages[i]
+    if (msg?.role === "assistant") {
+      if (Array.isArray(msg.content)) {
+        return msg.content.some(
+          (part: any) =>
+            (part.type === "tool-call") &&
+            (part.toolName === "askUser")
+        )
+      }
+      return false
+    }
+  }
+  return false
+}
+
+export function classifyTask(
+  message?: string,
+  blockCount?: number,
+  pastMessages?: any[]
+): "simple" | "complex" | "approval" {
+  if (!message) return "complex"
+  const trimmed = message.trim().toLowerCase()
+
+  const shortApprovals = ["do it", "do this", "yes", "proceed", "go ahead", "make changes", "apply", "sure", "ok", "okay"]
+  if (shortApprovals.some(a => trimmed.includes(a)) && lastMessageWasAskUser(pastMessages)) {
+    return "approval"
+  }
+
+  if (/why (did|does|would|is).*(stop|not|break|fail|hang|freeze|ignore)/i.test(trimmed) ||
+      /you (didn'?t|did not|stopped|broke|failed|ignored)/i.test(trimmed)) {
+    return "complex"
+  }
+
+  const isGreetingOrGeneralQA = (text: string): boolean => {
+    const greetings = ["hi", "hello", "hey", "yo", "hallo", "good morning", "good afternoon", "good evening", "howdy", "what's up", "sup", "help", "thanks", "thank you"]
+    if (greetings.includes(text) || greetings.some(g => text.startsWith(g + " ") || text.startsWith(g + "!") || text.startsWith(g + "."))) {
+      return true
+    }
+    const isQuestion = text.endsWith("?") || text.startsWith("what is") || text.startsWith("explain ") || text.startsWith("why ") || text.startsWith("how does")
+    const hasActionVerb = /\b(add|create|write|generate|make|insert|delete|remove|change|update|fix|format|reorder|move|rewrite)\b/i.test(text)
+    return isQuestion && !hasActionVerb
+  }
+
+  if (isGreetingOrGeneralQA(trimmed) && trimmed.length < 150) {
+    return "simple"
+  }
+
+  const actionPattern = /\b(add|adding|insert|inserting|create|creating|write|writing|generate|generating|make|making|build|building|update|updating|change|changing|edit|editing|fix|fixing|typo|spelling|grammar|rename|renaming|reorder|reordering|move|moving|delete|deleting|remove|removing|capitalize|capitalizing|format|formatting|rewrite|rewriting|organize|organizing|replace|replacing|style|styling|clean|cleaning|structure|structuring|section|heading|title|code|table|chart|toc|appendix|math|equation|callout|definition|quote|margin|font|header|footer|assignment|report|essay|paper|lab report|thesis|resume)\b/i
+
+  if (actionPattern.test(trimmed)) {
+    return "complex"
+  }
+
+  if (trimmed.includes("data:image/") || trimmed.includes("[image") || trimmed.includes("[file") || trimmed.includes("attachment")) {
+    return "complex"
+  }
+
+  if (shortApprovals.some(a => trimmed.includes(a))) {
+    return "complex"
+  }
+
+  if (trimmed.length > 80) return "complex"
+
+  return "simple"
+}

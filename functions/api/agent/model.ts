@@ -374,3 +374,40 @@ export async function streamGemini(
 
   return { textContent: textParts.join(""), toolCalls, usage, finishReason }
 }
+
+export async function generatePlanningText(
+  provider: Provider,
+  modelName: string,
+  systemPrompt: string,
+  messages: any[],
+  apiKey: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  if (provider === "openai") {
+    const openai = new OpenAI({ apiKey })
+    const completion = await openai.chat.completions.create({
+      model: modelName,
+      messages: [
+        { role: "system", content: systemPrompt },
+        ...messages.map(m => ({
+          role: m.role === "assistant" ? "assistant" : m.role === "tool" ? "tool" : "user",
+          content: typeof m.content === "string" ? m.content : JSON.stringify(m.content),
+        })),
+      ],
+      temperature: 0.1,
+      max_tokens: 1500,
+    }, { signal })
+    return completion.choices[0]?.message?.content || ""
+  }
+
+  const ai = new GoogleGenAI({ apiKey })
+  const response = await ai.models.generateContent({
+    model: modelName,
+    contents: messages.map(m => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{ text: typeof m.content === "string" ? m.content : JSON.stringify(m.content) }],
+    })),
+    config: { systemInstruction: systemPrompt, maxOutputTokens: 1500 },
+  })
+  return response.text || ""
+}

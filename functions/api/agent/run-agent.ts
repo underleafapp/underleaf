@@ -1,11 +1,11 @@
 import type { Session, Env, UserKeys, Provider, StreamChunk } from "./types"
 import type { Logger } from "../utils/logger"
-import { sanitizeMessages, compactPastSetBlocks, extractCleanTitle, generateAccomplishmentSummary } from "./messages"
-import { streamOpenAI, streamGemini, selectProvider, getApiKeys, getDefaultModel } from "./model"
+import { sanitizeMessages, compactPastSetBlocks, extractCleanTitle, generateAccomplishmentSummary, classifyTask } from "./messages"
+import { streamOpenAI, streamGemini, selectProvider, getApiKeys, getDefaultModel, generatePlanningText } from "./model"
 import { TOOL_DEFINITIONS, executeTool, type ToolResult } from "./tools"
 import { saveSession, pruneSessions } from "./session"
 import { GoogleGenAI } from "@google/genai"
-import { SYSTEM_PROMPT } from "./prompts"
+import { SYSTEM_PROMPT, PLANNING_SYSTEM_PROMPT } from "./prompts"
 
 interface RunAgentParams {
   env: Env
@@ -58,16 +58,47 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
   const overallTimeoutId = setTimeout(() => overallAbortController.abort(), OVERALL_TIMEOUT_MS)
 
   try {
+    const lastUserMsgContent = [...session.messages].reverse().find(
+      m => m.role === "user" && typeof m.content === "string" && !m.content.startsWith("SYSTEM")
+    )?.content
+    const taskComplexity = classifyTask(lastUserMsgContent, (session.blocks ?? []).length, session.messages)
+
     // Send model info
     await send({
       type: "model_info",
       model: modelName,
       provider,
       budget_remaining: 0,
-      complexity: classifyTask(session.messages),
+      complexity: taskComplexity,
     }).catch(() => {})
 
     let currentMessages = [...session.messages]
+    let planText = ""
+
+    // Planning phase for complex tasks
+    if (taskComplexity === "complex") {
+      try {
+        const planBlockSummary = formatBlockSummary(session.blocks ?? [])
+        const sanitizedPlanMsgs = sanitizeMessages(currentMessages)
+        const compactedPlanMsgs = compactPastSetBlocks(sanitizedPlanMsgs, session.blocks ?? [])
+        const preparedPlanMsgs = compactedPlanMsgs
+
+        planText = await generatePlanningText(
+          provider,
+          modelName,
+          PLANNING_SYSTEM_PROMPT,
+          [
+            ...preparedPlanMsgs,
+            { role: "user", content: `CURRENT DOCUMENT STATE:\nBlocks: ${JSON.stringify(planBlockSummary)}\n\nBased on the conversation history above, produce the step-by-step execution plan.` },
+          ],
+          getCurrentKey(),
+          overallAbortController.signal,
+        )
+        logger.info("[PLAN]", { plan: planText.slice(0, 1000) })
+      } catch (err) {
+        logger.warn("Planning phase failed, continuing without plan", { error: String(err) })
+      }
+    }
 
     while (stepCount < MAX_STEPS && session.status !== "waiting" && session.status !== "complete") {
       stepCount++
@@ -107,7 +138,8 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         "- NEVER hallucinate block types.\n" +
         "- UNIQUE CONTENT: Every block must have unique content. No duplication across blocks.\n" +
         "- Build/modify blocks FIRST before calling setTitle.\n" +
-        "- USER DEFAULTS: " + defaultsStr
+        "- USER DEFAULTS: " + defaultsStr +
+        (planText ? "\n\nEXECUTION PLAN (follow this plan step by step):\n" + planText : "")
 
       // Prepare messages
       const sanitized = sanitizeMessages(currentMessages)
@@ -460,10 +492,6 @@ function summarizeTypeCounts(blocks: any[]): string {
     counts[type] = (counts[type] || 0) + 1
   }
   return Object.entries(counts).map(([t, c]) => c + " " + t + (c > 1 ? "s" : "")).join(", ")
-}
-
-function classifyTask(messages: any[]): "simple" | "complex" | "approval" {
-  return "complex" // Simplified: always treat as complex for proper tool calling
 }
 
 function buildAssistantMessage(toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>): any {
