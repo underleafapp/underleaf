@@ -1854,19 +1854,13 @@ function normalizeBlockData(type: string, data?: Record<string, unknown>): Recor
     }
   }
 
-  return sanitizeBlockDataFields(type, norm)
-}
-
-function sanitizeBlockDataFields(blockType: string, data: Record<string, unknown>): Record<string, unknown> {
-  const validFields = BLOCK_DATA_FIELDS[blockType]
-  if (!validFields) return data
-  const clean: Record<string, unknown> = {}
-  for (const k of Object.keys(data)) {
-    if (validFields.has(k)) {
-      clean[k] = data[k]
+  // Filter to valid fields (in-place, avoids second object allocation)
+  if (validFields) {
+    for (const k of Object.keys(norm)) {
+      if (!validFields.has(k)) delete norm[k]
     }
   }
-  return clean
+  return norm
 }
 
 function executeTool(
@@ -2511,7 +2505,7 @@ function createTools(
           const parsed = setBlocksSchema.parse(rawArgs)
           // Use raw (un-Zod-defaulted) blocks for field validation
           const result = executeTool("setBlocks", { blocks: rawArgs.blocks ?? [] }, session)
-          await send({ type: "tool_call", name: "setBlocks", args: rawArgs }).catch(() => {})
+          await send({ type: "tool_call", name: "setBlocks", args: { blockCount: rawArgs.blocks?.length ?? 0 } }).catch(() => {})
           await send({ type: "state_update", ...result }).catch(() => {})
           logTool("setBlocks", rawArgs, result)
           return result
@@ -2531,11 +2525,7 @@ function createTools(
           // Use raw (un-Zod-defaulted) data for field validation,
           // otherwise BlockDataSchema fills defaults for ALL block types
           const result = executeTool("addBlock", { type: parsed.type, data: rawArgs.data ?? {}, disabled: rawArgs.disabled }, session)
-          await send({
-            type: "tool_call",
-            name: "addBlock",
-            args: rawArgs,
-          }).catch(() => {})
+          await send({ type: "tool_call", name: "addBlock", args: { type: rawArgs.type } }).catch(() => {})
           await send({ type: "state_update", ...result }).catch(() => {})
           logTool("addBlock", rawArgs, result)
           return result
@@ -2552,7 +2542,7 @@ function createTools(
         try {
           markDocEdited()
           const result = executeTool("insertBlock", rawArgs, session)
-          await send({ type: "tool_call", name: "insertBlock", args: rawArgs }).catch(() => {})
+          await send({ type: "tool_call", name: "insertBlock", args: { type: rawArgs.type } }).catch(() => {})
           await send({ type: "state_update", ...result }).catch(() => {})
           logTool("insertBlock", rawArgs, result)
           return result
@@ -2571,11 +2561,7 @@ function createTools(
           const parsed = updateBlockSchema.parse(rawArgs)
           // Use raw (un-Zod-defaulted) data for field validation
           const result = executeTool("updateBlock", { blockId: parsed.blockId, data: rawArgs.data ?? {}, disabled: rawArgs.disabled }, session)
-          await send({
-            type: "tool_call",
-            name: "updateBlock",
-            args: rawArgs,
-          }).catch(() => {})
+          await send({ type: "tool_call", name: "updateBlock", args: { blockId: rawArgs.blockId } }).catch(() => {})
           await send({ type: "state_update", ...result }).catch(() => {})
           logTool("updateBlock", rawArgs, result)
           return result
@@ -2977,13 +2963,8 @@ async function runAgentLoop(
       const timeoutController = new AbortController()
       const overallTimeoutId = setTimeout(() => timeoutController.abort(), 120000)
 
-      // Heartbeat interval — sends a keepalive so the client
-      // knows the agent is still working during long model calls.
-      // Reduced from 5s to 15s to minimize CPU waste on free plan.
-      const HEARTBEAT_INTERVAL = 15000
-      const heartbeatTimer = setInterval(() => {
-        send({ type: "heartbeat", sessionId: session.id }).catch(() => {})
-      }, HEARTBEAT_INTERVAL)
+      // Heartbeat skipped on free plan — 10ms CPU budget doesn't allow
+      // timer overhead. The overall 120s timeout handles disconnects.
 
       // Send model info for the chat input badge
       send({
@@ -3219,7 +3200,6 @@ async function runAgentLoop(
         }
       } finally {
         clearTimeout(overallTimeoutId)
-        clearInterval(heartbeatTimer)
       }
 
       // Save immediately when waiting for user input (askUser/compileDocument)
