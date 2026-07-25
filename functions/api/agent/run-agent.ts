@@ -1,0 +1,525 @@
+import type { Session, Env, UserKeys, Provider, StreamChunk } from "./types"
+import type { Logger } from "../utils/logger"
+import { sanitizeMessages, compactPastSetBlocks, extractCleanTitle, generateAccomplishmentSummary } from "./messages"
+import { streamOpenAI, streamGemini, selectProvider, getApiKeys, getDefaultModel } from "./model"
+import { TOOL_DEFINITIONS, executeTool } from "./tools"
+import { saveSession, pruneSessions } from "./session"
+import { GoogleGenAI } from "@google/genai"
+import { SYSTEM_PROMPT } from "./prompts"
+
+interface RunAgentParams {
+  env: Env
+  session: Session
+  userId: string
+  send: (data: unknown) => Promise<void>
+  writer: WritableStreamDefaultWriter
+  userKeys: UserKeys | undefined
+  userPlan: string
+  logger: Logger
+  modelPreference: string
+  reasoningEffort?: string
+  didReserve: boolean
+}
+
+const MAX_STEPS = 3
+const OVERALL_TIMEOUT_MS = 120_000
+
+export async function runAgentLoop(params: RunAgentParams): Promise<void> {
+  const { env, session, userId, send, writer, userKeys, userPlan, logger, modelPreference, reasoningEffort, didReserve } = params
+
+  const initialBlocks = JSON.stringify(session.blocks)
+  const initialTitle = session.title
+  const initialPdfOptions = JSON.stringify(session.pdfOptions)
+  const initialMessagesLength = session.messages.length
+
+  const hasUserOpenAIKey = !!userKeys?.openAiApiKey
+  const hasUserGeminiKey = !!userKeys?.geminiApiKey
+  const hasServerOpenAIKey = !!(typeof env.OPENAI_API_KEYS === "string" ? env.OPENAI_API_KEYS : env.OPENAI_API_KEY)
+  const hasServerGeminiKey = !!(typeof env.GEMINI_API_KEYS === "string" ? env.GEMINI_API_KEYS : env.GEMINI_API_KEY)
+
+  const { provider, modelName: explicitModel } = selectProvider(
+    modelPreference, hasUserOpenAIKey, hasServerOpenAIKey, hasUserGeminiKey, hasServerGeminiKey, userPlan
+  )
+  const modelName = explicitModel || getDefaultModel(provider, userPlan === "free" || userPlan === "anonymous")
+  const keys = getApiKeys(env, userKeys, provider)
+
+  if (keys.length === 0) {
+    throw new Error("No API keys available for " + provider)
+  }
+
+  let apiKeyIndex = 0
+  let totalTokensUsed = 0
+  let docEditedInTurn = false
+  let stepCount = 0
+
+  const getCurrentKey = () => keys[Math.min(apiKeyIndex, keys.length - 1)]
+
+  const overallAbortController = new AbortController()
+  const overallTimeoutId = setTimeout(() => overallAbortController.abort(), OVERALL_TIMEOUT_MS)
+
+  try {
+    // Send model info
+    await send({
+      type: "model_info",
+      model: modelName,
+      provider,
+      budget_remaining: 0,
+      complexity: classifyTask(session.messages),
+    }).catch(() => {})
+
+    let currentMessages = [...session.messages]
+
+    while (stepCount < MAX_STEPS && session.status !== "waiting" && session.status !== "complete") {
+      stepCount++
+
+      // Build dynamic system prompt
+      const blockSummary = formatBlockSummary(session.blocks ?? [])
+      const typeSummary = summarizeTypeCounts(session.blocks ?? [])
+      const lastUserMsg = [...currentMessages].reverse()
+        .find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM")))?.content
+      const userRequest = typeof lastUserMsg === "string" ? lastUserMsg.trim() : ""
+
+      const defaultsStr = session.blockDefaults
+        ? Object.entries(session.blockDefaults).map(([type, fields]) => `  ${type}: ${JSON.stringify(fields)}`).join("\n")
+        : "  (none set)"
+
+      const systemPrompt = SYSTEM_PROMPT + "\n\n" +
+        "CURRENT DOCUMENT STATE:\n" +
+        "Title: " + session.title + "\n" +
+        "PDF Options: " + JSON.stringify(session.pdfOptions) + "\n" +
+        "Blocks: " + typeSummary + " (" + (session.blocks ?? []).length + " total)\n" +
+        "Block IDs: " + JSON.stringify(blockSummary) + "\n\n" +
+        "TASK CHECKLIST (copy this into your response and tailor specific action items for this request):\n" +
+        "User Request: \"" + userRequest.slice(0, 2000) + "\"\n" +
+        "Required actions (plan specific tasks then tick off):\n" +
+        "- [ ] Inspect existing document blocks\n" +
+        "- [ ] Plan specific edits for this request\n" +
+        "- [ ] Execute block operations\n" +
+        "- [ ] Verify requirements and call complete()\n\n" +
+        "Important Context:\n" +
+        "- The user can see the blocks and the generated PDF.\n" +
+        "- Use the block summaries above to know which IDs exist and what content they hold.\n" +
+        "- BATCH READING: Do NOT call 'readBlock' repeatedly. Always call 'readBlocks()' to inspect multiple blocks at once.\n" +
+        "- If you need to know what content is in a block, call 'readBlock' or 'readBlocks' first before editing.\n" +
+        "- setBlocks is for NEW DOCUMENTS only. On existing docs with code/image/math blocks, use addBlock/insertBlock/updateBlock/removeBlock.\n" +
+        "- INSERTING HEADINGS: Use insertBlock(type, targetBlockId, position: 'before'). One call per heading.\n" +
+        "- BEFORE reorderBlocks: Call readBlocks() with no filter to get ALL block IDs.\n" +
+        "- NEVER hallucinate block types.\n" +
+        "- UNIQUE CONTENT: Every block must have unique content. No duplication across blocks.\n" +
+        "- Build/modify blocks FIRST before calling setTitle.\n" +
+        "- USER DEFAULTS: " + defaultsStr
+
+      // Prepare messages
+      const sanitized = sanitizeMessages(currentMessages)
+      const compacted = compactPastSetBlocks(sanitized, session.blocks ?? [])
+      const preparedMessages = compacted
+
+      let stepToolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
+      let stepUsage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
+
+      // Unified tool definitions for the provider
+      const tools = TOOL_DEFINITIONS.filter(t => t.name !== "complete" || stepCount < MAX_STEPS)
+
+      logger.info("[STEP " + stepCount + "]", {
+        provider,
+        model: modelName,
+        blockCount: (session.blocks ?? []).length,
+        messageCount: preparedMessages.length,
+        userRequest: userRequest.slice(0, 200),
+      })
+
+      const onChunk = async (chunk: StreamChunk) => {
+        if (chunk.type === "text") {
+          await send({ type: "text", content: chunk.content, sessionId: session.id }).catch(() => {})
+        }
+      }
+
+      try {
+        const result = provider === "openai"
+          ? await streamOpenAI({
+              provider: "openai",
+              modelName,
+              systemPrompt,
+              messages: preparedMessages,
+              tools,
+              apiKey: getCurrentKey(),
+              signal: overallAbortController.signal,
+              logger,
+              onChunk,
+            })
+          : await streamGemini({
+              provider: "gemini",
+              modelName,
+              systemPrompt,
+              messages: preparedMessages,
+              tools,
+              apiKey: getCurrentKey(),
+              signal: overallAbortController.signal,
+              logger,
+              onChunk,
+            })
+
+        stepToolCalls = result.toolCalls
+        stepUsage = result.usage
+        totalTokensUsed += result.usage.totalTokens
+      } catch (err: any) {
+        logger.error("Stream error", { error: err.message, step: stepCount })
+
+        if (err.status === 429 || err.message?.includes("429") || err.message?.includes("rate limit")) {
+          apiKeyIndex++
+          if (apiKeyIndex < keys.length) {
+            logger.info("Rate limited, rotating to next key", { keyIndex: apiKeyIndex })
+            stepCount-- // retry this step
+            continue
+          }
+          if (provider === "openai" && getApiKeys(env, userKeys, "gemini").length > 0) {
+            logger.info("OpenAI keys exhausted, falling back to Gemini")
+            // Re-run with Gemini
+            const geminiResult = await streamGemini({
+              provider: "gemini",
+              modelName: getDefaultModel("gemini", false),
+              systemPrompt,
+              messages: preparedMessages,
+              tools,
+              apiKey: getApiKeys(env, userKeys, "gemini")[0],
+              signal: overallAbortController.signal,
+              logger,
+              onChunk,
+            })
+            stepToolCalls = geminiResult.toolCalls
+            stepUsage = geminiResult.usage
+            totalTokensUsed += geminiResult.usage.totalTokens
+          } else {
+            throw new Error("MODEL_RATE_LIMITED")
+          }
+        } else if (err.status === 503 || err.message?.includes("unavailable") || err.message?.includes("overloaded")) {
+          throw new Error("MODEL_UNAVAILABLE")
+        } else {
+          throw err
+        }
+      }
+
+      if (overallAbortController.signal.aborted) {
+        logger.warn("Overall timeout reached, breaking loop")
+        break
+      }
+
+      // Handle tool calls
+      let madeToolCall = false
+      let askedUser = false
+      let completed = false
+
+      for (const tc of stepToolCalls) {
+        madeToolCall = true
+
+        if (tc.name === "askUser") {
+          askedUser = true
+          const question = (tc.args.question as string) || "Please provide more information."
+          const options = tc.args.options as string[] | undefined
+          session.status = "waiting"
+          await send({
+            type: "question",
+            question,
+            options: options?.length ? options : undefined,
+            allowCustom: tc.args.allowCustom ?? true,
+            sessionId: session.id,
+          }).catch(() => {})
+          break
+        }
+
+        if (tc.name === "complete") {
+          completed = true
+          // Inject _docEditedInTurn into args
+          tc.args._docEditedInTurn = docEditedInTurn
+          const result = executeTool("complete", tc.args, session, initialBlocks)
+          if (result.success) {
+            const summary = await generateAiSessionSummary(env, userKeys, session.messages)
+            session.title = summary
+            await send({
+              type: "complete",
+              message: (tc.args.message as string) || "Document completed!",
+              sessionId: session.id,
+              blocks: session.blocks,
+              title: session.title,
+              sessionTitle: summary,
+              pdfOptions: session.pdfOptions,
+            }).catch(() => {})
+          } else {
+            await send({ type: "tool_error", toolName: "complete", error: result.error }).catch(() => {})
+          }
+          break
+        }
+
+        if (tc.name === "compileDocument") {
+          session.status = "waiting"
+          await send({
+            type: "compile_request",
+            sessionId: session.id,
+            blocks: session.blocks,
+            title: session.title,
+            pdfOptions: session.pdfOptions,
+          }).catch(() => {})
+          break
+        }
+
+        // Regular document-editing tool
+        const result = executeTool(tc.name, tc.args, session, initialBlocks)
+
+        if (result.success) {
+          docEditedInTurn = true
+          await send({
+            type: "tool_call",
+            name: tc.name,
+            args: tc.args,
+          }).catch(() => {})
+
+          if (result.state) {
+            await send({ type: "state_update", ...result.state }).catch(() => {})
+          }
+
+          logger.info("[TOOL] " + tc.name, {
+            args: JSON.stringify(tc.args).slice(0, 500),
+            blockCount: session.blocks?.length,
+          })
+        } else {
+          await send({
+            type: "tool_error",
+            toolName: tc.name,
+            error: result.error,
+          }).catch(() => {})
+          await send({
+            type: "text",
+            content: '⚠️ Error calling "' + tc.name + '": ' + result.error + '. Let me fix that.',
+            sessionId: session.id,
+          }).catch(() => {})
+        }
+      }
+
+      // Build the assistant message from the response to append to history
+      const assistantMessage = buildAssistantMessage(stepToolCalls, provider)
+      if (assistantMessage) {
+        session.messages.push(assistantMessage)
+        currentMessages.push(assistantMessage)
+      }
+
+      // Append tool result messages
+      if (stepToolCalls.length > 0) {
+        const toolResultMessages = buildToolResultMessages(stepToolCalls, session)
+        for (const msg of toolResultMessages) {
+          session.messages.push(msg)
+          currentMessages.push(msg)
+        }
+      }
+
+      logger.info("[STEP " + stepCount + " DONE]", {
+        toolCalls: stepToolCalls.map(t => t.name).join(", "),
+        blockCount: (session.blocks ?? []).length,
+        status: session.status,
+        tokensUsed: stepUsage.totalTokens,
+        totalTokensUsed,
+      })
+
+      if (askedUser || completed || session.status === "waiting") break
+
+      if (!madeToolCall) {
+        // Conversational response — check if the user was asking a question or just chatting
+        const reqText = userRequest.trim().toLowerCase()
+        const isConversational = reqText.length < 150 && (
+          ["hi", "hello", "hey", "thanks", "thank you"].includes(reqText) ||
+          (reqText.endsWith("?") && !/\b(add|create|write|generate|make|insert|delete|remove|change|update|fix|format|reorder|move|rewrite)\b/i.test(reqText))
+        )
+        if (isConversational) {
+          logger.info("Conversational response, breaking loop")
+          break
+        }
+        // Non-conversational but no tool calls — inject retry warning
+        const retryMsg = "SYSTEM: Your previous response contained text but no document-modifying tool calls. The user requested document changes — you MUST call the appropriate tools."
+        session.messages.push({ role: "user", content: retryMsg })
+        currentMessages.push({ role: "user", content: retryMsg })
+        continue
+      }
+    }
+
+    // Save session
+    if (session.status === "waiting") {
+      session.updatedAt = Date.now()
+      await saveSession(env.DB, userId, session, logger)
+    }
+
+    if (didReserve && totalTokensUsed > 0) {
+      const { settleBudget } = await import("../utils/budget")
+      await settleBudget(env, userPlan, userId, 50_000, totalTokensUsed)
+    }
+
+    // If the loop ended without complete/askUser and some changes were made, set waiting
+    if (session.status !== "waiting" && session.status !== "complete") {
+      const hasChanges = JSON.stringify(session.blocks) !== initialBlocks ||
+        session.title !== initialTitle ||
+        JSON.stringify(session.pdfOptions) !== initialPdfOptions
+
+      if (!hasChanges) {
+        session.status = "waiting"
+      } else {
+        session.status = "waiting"
+        session.messages.push({
+          role: "user",
+          content: "SYSTEM: You were interrupted by a processing limit while working on this document. Progress has been saved. Continue working where you left off."
+        })
+        await send({
+          type: "question",
+          question: "I hit a processing limit while working on your document. Progress is saved — just tell me to continue.",
+          sessionId: session.id,
+        }).catch(() => {})
+      }
+    }
+
+    if (session.status === "complete") {
+      if (!session.title || session.title === "Untitled Chat") {
+        session.title = generateAccomplishmentSummary(session)
+      }
+    }
+
+    session.updatedAt = Date.now()
+    await saveSession(env.DB, userId, session, logger)
+
+    if (session.status === "complete") {
+      await pruneSessions(env.DB, userId, userPlan)
+    }
+
+    logger.info("[AGENT FINISHED]", {
+      totalTokens: totalTokensUsed,
+      steps: stepCount,
+      model: modelName,
+      provider,
+      status: session.status,
+      blockCount: (session.blocks ?? []).length,
+    })
+
+  } catch (err: any) {
+    logger.error("Agent loop error", { error: err.stack || err.message || String(err) })
+    if (didReserve) {
+      const { settleBudget } = await import("../utils/budget")
+      await settleBudget(env, userPlan, userId, 50_000, 0).catch(() => {})
+    }
+    throw err
+
+  } finally {
+    clearTimeout(overallTimeoutId)
+    if (!writer.locked) {
+      await writer.close().catch(() => {})
+    }
+  }
+}
+
+// ─── Helper Functions ──────────────────────────────────────────────────
+
+function formatBlockSummary(blocks: any[]): any[] {
+  if (!blocks?.length) return []
+  return blocks.map((b: any) => {
+    if (!b || typeof b !== "object") return b
+    let label: string | undefined
+    const data = b.data || {}
+    if (b.type === "section") label = data.heading
+    else if (b.type === "code") label = data.language ? `${data.language} block` : undefined
+    else if (b.type === "problem") label = data.number ? `Question ${data.number}` : (data.question ? String(data.question).slice(0, 35) : undefined)
+    else if (b.type === "cover") label = data.title
+    else if (b.type === "table") label = data.caption || "Table"
+    else if (b.type === "barchart") label = data.title || "Chart"
+    else if (b.type === "callout") label = data.variant ? `${data.variant} callout` : undefined
+    else if (b.type === "definition") label = data.term
+    else if (b.type === "appendix") label = data.title
+    else if (b.type === "toc") label = data.title || "Table of Contents"
+    else if (b.name) label = b.name
+
+    const cleanLabel = label ? (label.length > 40 ? label.slice(0, 40) + "…" : label) : undefined
+    return {
+      id: b.id,
+      type: b.type,
+      ...(cleanLabel ? { title: cleanLabel } : {}),
+      ...(b.disabled ? { disabled: true } : {}),
+    }
+  })
+}
+
+function summarizeTypeCounts(blocks: any[]): string {
+  const counts: Record<string, number> = {}
+  for (const b of blocks ?? []) {
+    const type = (b as Record<string, unknown>).type as string
+    counts[type] = (counts[type] || 0) + 1
+  }
+  return Object.entries(counts).map(([t, c]) => c + " " + t + (c > 1 ? "s" : "")).join(", ")
+}
+
+function classifyTask(messages: any[]): "simple" | "complex" | "approval" {
+  return "complex" // Simplified: always treat as complex for proper tool calling
+}
+
+function buildAssistantMessage(toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>, provider: Provider): any {
+  if (toolCalls.length === 0) return null
+
+  const parts = toolCalls.map(tc => ({
+    type: "tool-call",
+    toolCallId: tc.id,
+    toolName: tc.name,
+    input: tc.args,
+  }))
+
+  return { role: "assistant", content: parts }
+}
+
+function buildToolResultMessages(toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>, session: Session): any[] {
+  const messages: any[] = []
+
+  for (const tc of toolCalls) {
+    if (tc.name === "askUser" || tc.name === "complete") continue
+
+    const output = tc.name === "readBlocks" || tc.name === "readBlock"
+      ? { type: "json", value: { status: "success" } }
+      : { type: "json", value: { status: "updated", blockCount: session.blocks?.length } }
+
+    messages.push({
+      role: "tool",
+      content: [{
+        type: "tool-result",
+        toolCallId: tc.id,
+        toolName: tc.name,
+        output,
+      }],
+    })
+  }
+
+  return messages
+}
+
+async function generateAiSessionSummary(
+  env: Env,
+  userKeys: UserKeys | undefined,
+  messages: any[],
+): Promise<string> {
+  const fallback = "Document edited"
+
+  try {
+    const geminiKey = userKeys?.geminiApiKey ||
+      env.GEMINI_API_KEY ||
+      (typeof env.GEMINI_API_KEYS === "string" ? env.GEMINI_API_KEYS.split(",")[0]?.trim() : undefined)
+    if (!geminiKey) return fallback
+
+    const ai = new GoogleGenAI({ apiKey: geminiKey })
+    const recentMsgs = messages.slice(-6)
+    const context = JSON.stringify(recentMsgs).slice(0, 3000)
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.5-flash-lite",
+      contents: `Summarize what was accomplished in this document editing conversation in 3 to 6 words.
+Do NOT use quotes or punctuation at the end. Focus strictly on the edits/actions performed.
+Conversation context: ${context}`,
+      config: { maxOutputTokens: 25 },
+    })
+
+    const clean = response.text?.trim().replace(/^["']|["']$/g, "").trim()
+    return clean || fallback
+  } catch {
+    return fallback
+  }
+}
+

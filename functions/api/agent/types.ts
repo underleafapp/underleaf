@@ -1,0 +1,146 @@
+export interface Env {
+  AGENT_SESSIONS: KVNamespace
+  DB: D1Database
+  GEMINI_API_KEY?: string
+  GEMINI_API_KEYS?: string
+  OPENAI_API_KEY?: string
+  OPENAI_API_KEYS?: string
+}
+
+export interface SessionMessagePart {
+  type: string
+  text?: string
+  toolName?: string
+  args?: Record<string, unknown>
+  result?: unknown
+  input?: Record<string, unknown>
+  output?: Record<string, unknown>
+  toolCallId?: string
+}
+
+export interface Session {
+  id: string
+  draftId?: string
+  messages: Array<{
+    role: "user" | "assistant" | "tool"
+    content: string | SessionMessagePart[]
+  }>
+  blocks: unknown[]
+  title: string
+  pdfOptions: Record<string, unknown>
+  blockDefaults?: Record<string, Record<string, unknown>>
+  status: "active" | "waiting" | "complete"
+  updatedAt: number
+  compilationFixCount?: number
+}
+
+export interface UserKeys {
+  geminiApiKey?: string
+  openAiApiKey?: string
+}
+
+export type TaskComplexity = "simple" | "complex" | "approval"
+
+export type Provider = "openai" | "gemini"
+
+export interface StreamChunk {
+  type: "text" | "tool_call" | "finish"
+  content?: string
+  toolCallId?: string
+  toolName?: string
+  args?: string
+  finishReason?: string
+  usage?: { promptTokens: number; completionTokens: number }
+}
+
+export const BLOCK_TYPES = [
+  "cover", "section", "code", "image", "problem", "table", "toc",
+  "appendix", "hr", "pagebreak", "math", "barchart", "callout",
+  "blockquote", "definition", "contact", "experience", "education",
+  "project", "shape", "list", "footnote", "ref", "bibliography",
+] as const
+
+export const BLOCK_DATA_FIELDS: Record<string, Set<string>> = {
+  cover: new Set(["title", "author", "registrationNumber", "subject", "college", "date", "lines", "variant"]),
+  section: new Set(["heading", "content", "variant", "alignment", "level", "columns", "dropCap", "label", "backgroundColor"]),
+  code: new Set(["language", "code", "variant", "backgroundColor"]),
+  image: new Set(["caption", "width", "alignment", "borderRadius", "file", "preview", "description", "ocrText", "label", "borderColor", "borderWidth"]),
+  problem: new Set(["number", "question", "solution", "variant"]),
+  table: new Set(["caption", "headers", "rows", "showHeader", "variant"]),
+  toc: new Set(["title"]),
+  appendix: new Set(["title", "content"]),
+  hr: new Set(["variant"]),
+  pagebreak: new Set([]),
+  math: new Set(["equation", "isBlock", "caption", "label"]),
+  barchart: new Set(["title", "labels", "datasets", "caption", "alignment", "colors", "barBorderRadius", "showValues"]),
+  callout: new Set(["content", "variant"]),
+  blockquote: new Set(["quote", "citation", "variant", "accentColor"]),
+  definition: new Set(["term", "definition", "variant", "cardBackground"]),
+  contact: new Set(["name", "title", "email", "phone", "location", "links", "layout"]),
+  experience: new Set(["company", "location", "role", "startDate", "endDate", "isCurrent", "description", "bullets", "technologies"]),
+  education: new Set(["school", "degree", "field", "startDate", "endDate", "gpa", "honors", "relevantCoursework"]),
+  project: new Set(["name", "role", "url", "description", "technologies", "bullets", "startDate", "endDate"]),
+  shape: new Set(["shapeType", "width", "height", "fill", "stroke", "strokeWidth"]),
+  list: new Set(["ordered", "items", "start"]),
+  footnote: new Set(["content", "label"]),
+  ref: new Set(["target", "supplement"]),
+  bibliography: new Set(["title", "entries"]),
+}
+
+export const TEMPLATES: Record<string, {
+  name: string
+  description: string
+  blockPresets: Array<{ type: string; data: Record<string, unknown> }>
+}> = {
+  "lab-report": {
+    name: "Lab Report",
+    description: "Standard lab report with cover, objective, methodology, code, and results",
+    blockPresets: [
+      { type: "cover", data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } },
+      { type: "section", data: { heading: "Objective", content: "" } },
+      { type: "section", data: { heading: "Methodology", content: "" } },
+      { type: "code", data: { language: "python", code: "" } },
+      { type: "section", data: { heading: "Results", content: "" } },
+    ],
+  },
+  "research-paper": {
+    name: "Research Paper",
+    description: "Academic paper with abstract/cover, table of contents, introduction, methodology, results, and conclusion",
+    blockPresets: [
+      { type: "cover", data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [] } },
+      { type: "toc", data: { title: "Table of Contents" } },
+      { type: "section", data: { heading: "Introduction", content: "" } },
+      { type: "section", data: { heading: "Methodology", content: "" } },
+      { type: "section", data: { heading: "Results", content: "" } },
+      { type: "section", data: { heading: "Conclusion", content: "" } },
+    ],
+  },
+  "resume": {
+    name: "Resume",
+    description: "Professional resume with contact header, education, experience, and projects",
+    blockPresets: [
+      { type: "contact", data: { name: "", title: "", email: "", phone: "", location: "", links: [{ label: "LinkedIn", url: "" }, { label: "GitHub", url: "" }], layout: "horizontal" } },
+      { type: "education", data: { school: "", degree: "", field: "", startDate: "", endDate: "", gpa: "", honors: "", relevantCoursework: "" } },
+      { type: "experience", data: { company: "", location: "", role: "", startDate: "", endDate: "", isCurrent: false, description: "", bullets: [""], technologies: [] } },
+      { type: "project", data: { name: "", role: "", url: "", description: "", technologies: [], bullets: [""], startDate: "", endDate: "" } },
+    ],
+  },
+  "thesis-chapter": {
+    name: "Thesis Chapter",
+    description: "Academic thesis chapter with formal cover, table of contents, introduction, literature review, methodology, results, and conclusion",
+    blockPresets: [
+      { type: "cover", data: { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [{ label: "Supervisor", value: "" }] } },
+      { type: "toc", data: { title: "Table of Contents" } },
+      { type: "section", data: { heading: "Introduction", content: "" } },
+      { type: "section", data: { heading: "Literature Review", content: "" } },
+      { type: "section", data: { heading: "Methodology", content: "" } },
+      { type: "section", data: { heading: "Results", content: "" } },
+      { type: "section", data: { heading: "Conclusion", content: "" } },
+    ],
+  },
+  "custom": {
+    name: "Custom / Freeform",
+    description: "Blank document with no predefined structure — you define the blocks from scratch",
+    blockPresets: [],
+  },
+}
