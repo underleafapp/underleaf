@@ -49,7 +49,11 @@ const HEADING_SIZES: Record<number, number> = {
 
 const PAGE_CONTENT_WIDTH_TWIPS = twipInches(6.27)
 
-function getMarginTwips(margin?: string) {
+function getMarginTwips(margin?: string, customMargins?: { top?: string; bottom?: string; left?: string; right?: string }) {
+  if (customMargins) {
+    const parseCm = (s?: string) => s ? Math.round(parseFloat(s) / 2.54 * 1440) : twipInches(0.8)
+    return { top: parseCm(customMargins.top), bottom: parseCm(customMargins.bottom), left: parseCm(customMargins.left), right: parseCm(customMargins.right) }
+  }
   switch (margin) {
     case "compact": return { top: twipInches(0.6), bottom: twipInches(0.6), left: twipInches(0.7), right: twipInches(0.7) }
     case "wide": return { top: twipInches(1), bottom: twipInches(1), left: twipInches(1.25), right: twipInches(1.25) }
@@ -57,11 +61,17 @@ function getMarginTwips(margin?: string) {
   }
 }
 
+const PAPER_SIZES: Record<string, { width: number; height: number }> = {
+  "us-letter": { width: twipInches(8.5), height: twipInches(11) },
+  a4: { width: twipInches(8.27), height: twipInches(11.69) },
+  legal: { width: twipInches(8.5), height: twipInches(14) },
+  a3: { width: twipInches(11.69), height: twipInches(16.54) },
+  a5: { width: twipInches(5.83), height: twipInches(8.27) },
+  b5: { width: twipInches(7.05), height: twipInches(10.04) },
+}
+
 function getPageSize(paperSize?: string) {
-  if (paperSize === "us-letter") {
-    return { width: twipInches(8.5), height: twipInches(11) }
-  }
-  return { width: twipInches(8.27), height: twipInches(11.69) }
+  return PAPER_SIZES[paperSize || "a4"] || PAPER_SIZES.a4
 }
 
 let labelCounters = { figure: 0, table: 0, code: 0, math: 0 }
@@ -974,6 +984,29 @@ function renderEducationBlock(data: any): Paragraph[] {
   return items
 }
 
+function renderListBlock(data: any): Paragraph[] {
+  const { ordered, items } = data
+  if (!items?.length) return []
+  return items.filter(Boolean).map((item: string) => {
+    const opts: any = {
+      children: [new TextRun({ text: item, font: BODY_FONT, size: ptToHalfPt(11) })],
+      spacing: { before: 40, after: 40 },
+    }
+    if (ordered) opts.numbering = { reference: "ordered-list", level: 0 }
+    else opts.bullet = { level: 0 }
+    return new Paragraph(opts)
+  })
+}
+
+function renderFootnoteBlock(data: any): Paragraph[] {
+  const { content } = data
+  if (!content) return []
+  return [new Paragraph({
+    children: [new TextRun({ text: content, font: BODY_FONT, size: ptToHalfPt(9), italics: true })],
+    spacing: { before: 80, after: 80 },
+  })]
+}
+
 function renderProjectBlock(data: any): Paragraph[] {
   const { name, role: prole, url, description, technologies, bullets, startDate, endDate } = data
   if (!name) return []
@@ -1085,6 +1118,11 @@ const docxRenderers: DocxRendererMap = {
   experience: (data) => renderExperienceBlock(data),
   education: (data) => renderEducationBlock(data),
   project: (data) => renderProjectBlock(data),
+  shape: () => [],
+  list: (data) => renderListBlock(data),
+  footnote: (data) => renderFootnoteBlock(data),
+  ref: () => [],
+  bibliography: () => [],
 }
 
 function renderBlock(block: any, imageMap: Map<string, ArrayBuffer>, labels?: Partial<PdfOptions>): (Paragraph | Table)[] {
@@ -1101,7 +1139,7 @@ export async function blocksToDocxBlob(
   options?: Partial<PdfOptions>,
 ): Promise<Blob> {
   const size = getPageSize(options?.paperSize || "a4")
-  const margin = getMarginTwips(options?.margin || "normal")
+  const margin = getMarginTwips(options?.margin || "normal", options?.customMargins)
   resetLabelCounters()
 
   const imageMap = new Map<string, ArrayBuffer>()

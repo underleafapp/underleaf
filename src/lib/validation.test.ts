@@ -485,7 +485,7 @@ describe("validatePdfOptions edge cases", () => {
   })
 
   it("rejects invalid paper size", () => {
-    const errs = validatePdfOptions({ paperSize: "a3" } as any)
+    const errs = validatePdfOptions({ paperSize: "invalid-size" } as any)
     expect(Object.keys(errs).length).toBeGreaterThan(0)
   })
 
