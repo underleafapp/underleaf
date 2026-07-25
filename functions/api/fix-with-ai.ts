@@ -1,13 +1,12 @@
-import { generateText } from "ai"
-import { createGoogleGenerativeAI } from "@ai-sdk/google"
+import { GoogleGenAI } from "@google/genai"
 import { isRateLimited } from "./utils/rate-limit"
 import { getCorsHeaders } from "./utils/cors"
 import type { Logger } from "./utils/logger"
 
 interface Env {
-  AGENT_SESSIONS: KVNamespace
   GEMINI_API_KEY?: string
   GEMINI_API_KEYS?: string
+  DB: D1Database
 }
 
 interface CulpritBlock {
@@ -34,8 +33,6 @@ COMMON ERROR CAUSES BY BLOCK TYPE:
    - Typst math uses $...$ for inline and $ ... $ for display
    - LaTeX-style math commands need conversion (\\frac -> /, \\sum -> sum, etc.)
    - Empty equations cause errors
-   - Special characters need escaping
-   - Common mistake: using LaTeX commands that don't exist in Typst
 
 2. SECTION BLOCKS (type: "section"):
    - content is markdown text
@@ -44,9 +41,8 @@ COMMON ERROR CAUSES BY BLOCK TYPE:
 3. CODE BLOCKS (type: "code"):
    - code field contains source code
    - Backticks inside code blocks need proper Typst formatting
-   - Language must be a valid Typst syntax highlighting identifier
 
-4. CALL OUT / BLOCKQUOTE (type: "callout" / "blockquote"):
+4. CALLOUT / BLOCKQUOTE (type: "callout" / "blockquote"):
    - content/quote is markdown
    - Unescaped Typst special characters
 
@@ -56,7 +52,6 @@ COMMON ERROR CAUSES BY BLOCK TYPE:
 
 6. BAR CHART BLOCKS (type: "barchart"):
    - datasets data arrays must all be the same length as labels
-   - Numbers should be valid Typst numbers
 
 For each block that needs a fix, analyze the error and suggest specific data changes.
 Return ONLY a JSON object with a "fixes" array. Each fix has:
@@ -106,15 +101,9 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       })
     }
 
-    const envGeminiKeys: string[] = typeof context.env.GEMINI_API_KEYS === "string"
-      ? context.env.GEMINI_API_KEYS.split(",").map((k) => k.trim()).filter(Boolean)
-      : context.env.GEMINI_API_KEY
-        ? [context.env.GEMINI_API_KEY]
-        : []
-
-    const apiKey = envGeminiKeys[0]
-    if (!apiKey) {
-      logger.error("Fix with AI failed: missing GEMINI_API_KEY")
+    const geminiKey = context.env.GEMINI_API_KEY ||
+      (typeof context.env.GEMINI_API_KEYS === "string" ? context.env.GEMINI_API_KEYS.split(",")[0]?.trim() : undefined)
+    if (!geminiKey) {
       return new Response(JSON.stringify({ error: "AI service is not configured (missing Gemini API key)" }), {
         status: 503,
         headers: { "Content-Type": "application/json", ...cors },
@@ -129,9 +118,6 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       `${c.blockId} [${c.blockType}${c.blockName ? `: ${c.blockName}` : ""}]: ${c.error}`
     ).join("\n")
 
-    const google = createGoogleGenerativeAI({ apiKey })
-    const model = google("gemini-3.5-flash-lite")
-
     const prompt = `COMPILATION ERROR:
 ${error}
 
@@ -143,15 +129,14 @@ ${blockDetails}
 
 Analyze the error and suggest fixes. For each block that needs a fix, return updated data that fixes the issue.`
 
-    const result = await generateText({
-      model,
-      system: SYSTEM_PROMPT,
-      prompt,
-      temperature: 0.2,
-      maxTokens: 8000,
+    const ai = new GoogleGenAI({ apiKey: geminiKey })
+    const response = await ai.models.generateContent({
+      model: "gemini-3.5-flash-lite",
+      contents: prompt,
+      config: { systemInstruction: SYSTEM_PROMPT, maxOutputTokens: 8000 },
     })
 
-    const rawText = result.text.trim()
+    const rawText = response.text?.trim() || ""
     const cleanedText = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim()
     const jsonMatch = cleanedText.match(/\{[\s\S]*\}/)
 
