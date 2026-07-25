@@ -3242,8 +3242,10 @@ async function pruneSessions(db: D1Database, userId: string, userPlan: string): 
   if (rows.results.length <= maxSessions) return
 
   const toDelete = rows.results.slice(maxSessions).map(r => r.id)
-  for (const id of toDelete) {
-    await db.prepare("DELETE FROM chat_sessions WHERE user_id = ? AND id = ?")
-      .bind(userId, id).run()
+  if (toDelete.length > 0) {
+    const placeholders = toDelete.map(() => "?").join(",")
+    await db.prepare(
+      `DELETE FROM chat_sessions WHERE user_id = ? AND id IN (${placeholders})`
+    ).bind(userId, ...toDelete).run()
   }
 }
