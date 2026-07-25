@@ -11,7 +11,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { env, request } = context
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const { limited } = await isRateLimited(env.AGENT_SESSIONS, ip, 10, 60, "auth")
+  const { limited } = await isRateLimited(env.DB, ip, 10, 60, "auth")
   if (limited) {
     return new Response("Too many attempts", { status: 429 })
   }
