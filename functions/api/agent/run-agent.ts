@@ -253,6 +253,17 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         madeToolCall = true
 
         if (tc.name === "askUser") {
+          // If the user already approved this turn, do NOT pause execution for approval
+          if (taskComplexity === "approval") {
+            await send({
+              type: "text",
+              content: "[Continuing with approved plan] " + (tc.args.question as string || ""),
+              sessionId: session.id,
+            }).catch(() => {})
+            // Add a synthetic tool result and keep going
+            toolResults.set(tc.id, { toolName: "askUser", success: true })
+            continue
+          }
           askedUser = true
           const question = (tc.args.question as string) || "Please provide more information."
           const options = tc.args.options as string[] | undefined

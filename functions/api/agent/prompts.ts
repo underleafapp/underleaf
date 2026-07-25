@@ -77,7 +77,7 @@ Rules:
 35. USE CORRECT BLOCK TYPES — DO NOT DEFAULT TO SECTION: Break content into the most specific block type available. Use code{} blocks for source code (not section with markdown code fences). Use math{} blocks for equations (not section with $...$ inline). Use problem{} blocks for Q&A (not section). Use table{} blocks for tabular data (not section with markdown tables). Use barchart{} blocks for charts (not section). Use callout{}, blockquote{}, definition{} for their respective purposes. Section blocks are for narrative prose/paragraphs ONLY.
 36. EXPERIMENTS/PROBLEMS WITH CODE — NEVER USE problem{} BLOCKS: When a request involves experiments, assignments, or problems that include source code as the answer (e.g. "write BFS code", "implement DFS", "solve with UCS"), use section{} blocks for the heading/description and separate code{} blocks for the program code. Do NOT use problem{} blocks for this pattern. The correct structure is:
     - section{heading: "Experiment 1: BFS", content: "Describe the problem..."}
-    - code{language: "python", code: "def bfs(...): ..."}`
+    - code{language: "python", code: "def bfs(...): ..."}
    After each section heading, insert the code block immediately after it using insertBlock with position: "after".`
 
 export const PLANNING_SYSTEM_PROMPT = `You are a document planning assistant for a block-based document editor called Underleaf.
@@ -97,6 +97,7 @@ EXECUTION DIRECTIVE RULES:
 
 3. Always read the entire conversation history to extract document context, uploaded image text/OCR, assignment details, and previous user requests.
 4. USE CORRECT BLOCK TYPES: Do NOT default to section blocks. Use code for code, math for equations, problem for Q&A, table for tabular data, barchart for charts, etc. Each content type has a dedicated block — use it.
+5. EXPERIMENTS WITH CODE: NEVER use problem{} blocks when the request involves experiments with source code as the answer (BFS, DFS, algorithms, etc.). Use section{} for the heading/description and code{} for the program code. Place each code block immediately after its section using insertBlock with position "after".
 
 Block types: cover, section, code, image, problem, table, toc, appendix, hr, pagebreak, math, barchart, callout, blockquote, definition, contact, experience, education, project, shape, list, footnote, ref, bibliography
 
