@@ -48,3 +48,47 @@ CREATE TABLE IF NOT EXISTS token_budget (
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (date, tier)
 );
+
+CREATE TABLE IF NOT EXISTS drafts (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  block_count INTEGER NOT NULL,
+  selected_id TEXT,
+  pdf_options TEXT NOT NULL DEFAULT '{}',
+  template TEXT,
+  agent_session_id TEXT,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_drafts_user_id ON drafts(user_id);
+CREATE INDEX IF NOT EXISTS idx_drafts_user_updated ON drafts(user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS chat_sessions (
+  id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  draft_id TEXT,
+  title TEXT NOT NULL DEFAULT 'New Chat',
+  messages TEXT NOT NULL DEFAULT '[]',
+  blocks TEXT NOT NULL DEFAULT '[]',
+  pdf_options TEXT NOT NULL DEFAULT '{}',
+  block_defaults TEXT,
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  PRIMARY KEY (user_id, id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_user_id ON chat_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_draft_id ON chat_sessions(draft_id);
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_updated ON chat_sessions(user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key TEXT NOT NULL PRIMARY KEY,
+  count INTEGER NOT NULL DEFAULT 0,
+  window_start INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_rate_limits_expires ON rate_limits(expires_at);
