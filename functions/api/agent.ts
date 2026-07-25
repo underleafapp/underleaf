@@ -1063,7 +1063,7 @@ function cleanResponseMessages(messages: any[]): any[] {
           if (!part || typeof part !== "object") return part
           const cleanPart: Record<string, unknown> = {
             type: "tool-result",
-            toolCallId: part.toolCallId || part.id || crypto.randomUUID(),
+            toolCallId: part.toolCallId || part.id || "",
             toolName: part.toolName || part.name || "unknown",
           }
           if (part.output) {
@@ -1086,7 +1086,7 @@ function cleanResponseMessages(messages: any[]): any[] {
           if (part.type === "tool-call" || part.type === "functionCall") {
             const cleanPart: Record<string, unknown> = {
               type: "tool-call",
-              toolCallId: part.toolCallId || part.id || crypto.randomUUID(),
+              toolCallId: part.toolCallId || part.id || "",
               toolName: part.toolName || part.name || "",
             }
             if (part.input !== undefined) {
@@ -1285,16 +1285,58 @@ function compactMessagesForLLM(messages: any[], sessionBlocks?: any[]): any[] {
   return [firstMsg, compactedSummary, ...recentMessages]
 }
 
+function validId(id: unknown): id is string {
+  return typeof id === "string" && id.length > 0
+}
+
+function ensureToolCallPairing(messages: any[]): any[] {
+  const toolCallIds = new Set<string>()
+  const callToName = new Map<string, string>()
+
+  for (const msg of messages) {
+    if (msg?.role === "assistant" && Array.isArray(msg.content)) {
+      for (const part of msg.content) {
+        if (part?.type === "tool-call" && validId(part.toolCallId)) {
+          toolCallIds.add(part.toolCallId)
+          if (part.toolName) callToName.set(part.toolCallId, part.toolName)
+        }
+      }
+    }
+  }
+
+  for (const msg of messages) {
+    if (msg?.role === "tool" && Array.isArray(msg.content)) {
+      for (const part of msg.content) {
+        if (part?.type === "tool-result" && toolCallIds.has(part.toolCallId)) {
+          toolCallIds.delete(part.toolCallId)
+        }
+      }
+    }
+  }
+
+  if (toolCallIds.size === 0) return messages
+
+  const result = [...messages]
+  for (const id of toolCallIds) {
+    result.push({
+      role: "tool",
+      content: [{
+        type: "tool-result",
+        toolCallId: id,
+        toolName: callToName.get(id) || "unknown",
+        output: { type: "json", value: { status: "recovered", note: "[Tool result recovered by safety check]" } },
+      }],
+    })
+  }
+  return result
+}
+
 export function repairToolCallPairing(messages: any[]): any[] {
   if (!Array.isArray(messages) || messages.length === 0) return messages
 
   const knownToolCallIds = new Set<string>()
   const knownResultCallIds = new Set<string>()
   const toolIdToName = new Map<string, string>()
-
-  function validId(id: unknown): id is string {
-    return typeof id === "string" && id.length > 0
-  }
 
   // Pass 1: Collect all valid tool call IDs, result IDs, and tool names
   for (const msg of messages) {
@@ -1356,11 +1398,15 @@ export function repairToolCallPairing(messages: any[]): any[] {
     if (Array.isArray(msg.content)) {
       const filteredParts = msg.content.filter((part: any) => {
         if (!part || typeof part !== "object") return true
+        if (part.type === "tool-call" || part.type === "functionCall") {
+          const tcId = part.toolCallId || part.id || part.call_id
+          if (!validId(tcId)) return false
+          return true
+        }
         if (part.type === "tool-result" || part.type === "functionResponse") {
           const tcId = part.toolCallId || part.id || part.call_id
-          if (validId(tcId) && !knownToolCallIds.has(tcId)) {
-            return false
-          }
+          if (!validId(tcId)) return false
+          if (!knownToolCallIds.has(tcId)) return false
         }
         return true
       })
@@ -2925,7 +2971,7 @@ async function runAgentLoop(
             const compactedPlanMsgs = compactMessagesForLLM(sanitizedPlanMsgs, session.blocks ?? [])
             const repairedPlanMsgs = repairToolCallPairing(compactedPlanMsgs)
             const cleanedThoughtPlanMsgs = ensureGeminiThoughtSignatures(repairedPlanMsgs)
-            const preparedPlanMsgs = stripProviderMetadata(cleanedThoughtPlanMsgs)
+            const preparedPlanMsgs = ensureToolCallPairing(stripProviderMetadata(cleanedThoughtPlanMsgs))
 
             const planResult = await generateText({
               model: planningModel,
@@ -3005,7 +3051,7 @@ async function runAgentLoop(
           const compactedMessages = compactMessagesForLLM(sanitizedMessages, session.blocks ?? [])
           const repairedMessages = repairToolCallPairing(compactedMessages)
           const cleanedThoughtMessages = ensureGeminiThoughtSignatures(repairedMessages)
-          const preparedMessages = stripProviderMetadata(cleanedThoughtMessages)
+          const preparedMessages = ensureToolCallPairing(stripProviderMetadata(cleanedThoughtMessages))
 
           logger.info("[STEP " + loopStep + " PROMPT]", {
             title: session.title,
