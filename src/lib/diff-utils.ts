@@ -49,7 +49,7 @@ export function computeChanges(snapshot: Block[], current: Block[]): ChangeRecor
     return nb && deepEqual(b.data, nb.data)
   }).map(b => b.id)
   const currentStableIds = current.filter(b => stableIds.includes(b.id)).map(b => b.id)
-  if (stableIds.length > 1 && stableIds.join(",") !== currentStableIds.join(",")) {
+  if (stableIds.length > 0 && stableIds.join(",") !== currentStableIds.join(",")) {
     changes.push({
       id: crypto.randomUUID(),
       operation: "reordered",
