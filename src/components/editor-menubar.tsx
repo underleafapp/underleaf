@@ -15,7 +15,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { BookIcon, FileTextIcon, CodeIcon, ImageIcon, QuestionIcon, TableIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, WarningIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitBranchIcon, PlayIcon, DownloadSimpleIcon, ClockCounterClockwiseIcon, FloppyDiskIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, SunIcon, MoonIcon, MonitorIcon, PlusIcon, ArrowSquareOutIcon, KeyboardIcon, ShieldIcon, LightbulbIcon, SignInIcon, TrashIcon, UploadIcon, SquaresFourIcon, CheckSquareIcon, SquareIcon, CheckIcon, IconContext, ShareNetworkIcon, ChatCircleIcon } from "@phosphor-icons/react"
+import { BookIcon, FileTextIcon, CodeIcon, ImageIcon, QuestionIcon, TableIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, WarningIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitBranchIcon, PlayIcon, DownloadSimpleIcon, ClockCounterClockwiseIcon, FloppyDiskIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, SunIcon, MoonIcon, MonitorIcon, PlusIcon, ArrowSquareOutIcon, KeyboardIcon, ShieldIcon, LightbulbIcon, SignInIcon, TrashIcon, UploadIcon, SquaresFourIcon, CheckSquareIcon, SquareIcon, CheckIcon, IconContext, ShareNetworkIcon } from "@phosphor-icons/react"
 import {
   Menubar,
   MenubarContent,
@@ -91,6 +91,11 @@ const blockIcon: Record<BlockType, typeof FileTextIcon> = {
   experience: BriefcaseIcon,
   education: GraduationCapIcon,
   project: GitBranchIcon,
+  shape: FileTextIcon,
+  list: ListIcon,
+  footnote: BookmarkIcon,
+  ref: BookIcon,
+  bibliography: BookIcon,
 }
 
 const structureBlocks: { type: BlockType; label: string }[] = [
@@ -916,7 +921,7 @@ export function EditorMenubar({
             <span className="hidden md:inline">Shared by {sharedByOwner.name ?? sharedByOwner.email}</span>
           </div>
         )}
-        {isOwner && (
+        {permission === "owner" && (
           <Tooltip>
             <TooltipTrigger>
               <Button variant="ghost" size="icon-sm" onClick={onShare}>
