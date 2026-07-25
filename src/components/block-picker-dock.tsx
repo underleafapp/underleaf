@@ -1,0 +1,109 @@
+import { Fragment } from "react"
+import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
+import { Separator } from "@/components/ui/separator"
+import { icons, labels } from "@/components/sortable-block"
+import { cn } from "@/lib/utils"
+import type { Block, BlockType } from "@/types/block"
+
+const categories: { label: string; types: BlockType[] }[] = [
+  {
+    label: "Structure",
+    types: ["cover", "toc", "section", "appendix", "pagebreak", "hr"],
+  },
+  {
+    label: "Content",
+    types: ["code", "image", "table", "math", "barchart", "problem", "callout", "blockquote", "definition"],
+  },
+  {
+    label: "Resume",
+    types: ["contact", "experience", "education", "project"],
+  },
+]
+
+interface BlockPickerDockProps {
+  onAdd: (type: BlockType) => void
+  blocks: Block[]
+  visible: boolean
+  canAddBlocks: (current: Block[], adding: number) => boolean
+  canAddImages: (current: Block[], adding: number) => boolean
+}
+
+export function BlockPickerDock({
+  onAdd,
+  blocks,
+  visible,
+  canAddBlocks: _canAddBlocks,
+  canAddImages: _canAddImages,
+}: BlockPickerDockProps) {
+  const canAddAny = _canAddBlocks(blocks, 1)
+
+  return (
+    <div
+      className={cn(
+        "hidden md:flex flex-col shrink-0 items-center py-2 gap-0.5 bg-muted/30 border-r overflow-hidden mb-3",
+        "transition-all duration-200 ease-out",
+        visible ? "w-12 opacity-100" : "w-0 opacity-0 border-r-0",
+      )}
+    >
+      <div
+        className={cn(
+          "flex-1 flex flex-col items-center gap-0.5 w-full overflow-y-auto",
+          !visible && "invisible",
+        )}
+      >
+        {categories.map((cat, catIndex) => (
+          <Fragment key={cat.label}>
+            {catIndex > 0 && (
+              <div className="w-6 h-px bg-border shrink-0 my-1" />
+            )}
+            {cat.types.map((type) => {
+              const Icon = icons[type]
+              const disabled =
+                !canAddAny ||
+                (type === "image" && !_canAddImages(blocks, 1))
+
+              let reason: string | null = null
+              if (!canAddAny) {
+                reason = "Block limit reached"
+              } else if (type === "image" && !_canAddImages(blocks, 1)) {
+                reason = "Image limit reached"
+              }
+
+              return (
+                <Tooltip key={type}>
+                  <TooltipTrigger
+                    render={
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => onAdd(type)}
+                        className={cn(
+                          "p-1.5 rounded-md hover:bg-accent transition-colors",
+                          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "active:scale-[0.92]",
+                          disabled &&
+                            "opacity-40 cursor-not-allowed hover:bg-transparent",
+                        )}
+                        aria-label={labels[type]}
+                      >
+                        <Icon className="size-4" />
+                      </button>
+                    }
+                  />
+                  <TooltipContent side="right" sideOffset={8}>
+                    <p>{labels[type]}</p>
+                    {reason && (
+                      <p className="text-muted-foreground/70 text-[10px]">
+                        {reason}
+                      </p>
+                    )}
+                  </TooltipContent>
+                </Tooltip>
+              )
+            })}
+          </Fragment>
+        ))}
+      </div>
+    </div>
+  )
+}
