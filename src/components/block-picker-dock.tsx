@@ -70,7 +70,7 @@ export function BlockPickerDock({
 
               return (
                 <Tooltip key={type}>
-                  <TooltipTrigger
+                  <TooltipTrigger delay={200}
                     render={
                       <button
                         type="button"
