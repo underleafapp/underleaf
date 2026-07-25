@@ -2549,7 +2549,7 @@ function createTools(
           options: options?.length ? options : undefined,
           allowCustom: allowCustom ?? true,
           sessionId: session.id,
-        })
+        }).catch(() => {})
         return { status: "waiting" }
       },
     }),
