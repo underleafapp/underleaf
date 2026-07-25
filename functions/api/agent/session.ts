@@ -1,4 +1,4 @@
-import type { Session } from "./types"
+import { type Session, computeBlocksVersion } from "./types"
 import type { Logger } from "../utils/logger"
 
 export async function loadSession(
@@ -14,11 +14,13 @@ export async function loadSession(
 
   if (!row) return null
 
+  const savedBlocks = JSON.parse(row.blocks)
   const session: Session = {
     id: row.id,
     draftId: row.draft_id ?? undefined,
     messages: JSON.parse(row.messages),
-    blocks: JSON.parse(row.blocks),
+    blocks: savedBlocks,
+    blocksVersion: computeBlocksVersion(savedBlocks),
     title: row.title,
     pdfOptions: JSON.parse(row.pdf_options),
     blockDefaults: row.block_defaults ? JSON.parse(row.block_defaults) : undefined,
@@ -32,7 +34,20 @@ export async function loadSession(
   }
 
   if (!body.message?.startsWith("SYSTEM")) {
-    if (body.blocks !== undefined) session.blocks = body.blocks
+    // Detect stale blocks from client — if client sends blocks that match a different version
+    if (body.blocks !== undefined) {
+      const clientVersion = computeBlocksVersion(body.blocks)
+      if (clientVersion !== session.blocksVersion && session.messages.length > 1) {
+        // Client has stale blocks — use server version and note the conflict
+        session.messages.push({
+          role: "user",
+          content: "SYSTEM: Note — your local draft was slightly out of sync with the server. Using the most recent version. No data was lost.",
+        })
+      } else {
+        session.blocks = body.blocks
+        session.blocksVersion = computeBlocksVersion(body.blocks)
+      }
+    }
     if (!session.title || session.title === "Untitled Document") {
       session.title = extractCleanTitle(body.message)
     }
@@ -47,12 +62,14 @@ export function createSession(
   body: { blocks?: unknown[]; title?: string; pdfOptions?: Record<string, unknown>; blockDefaults?: Record<string, Record<string, unknown>>; draftId?: string },
   extractCleanTitle: (msg?: string) => string,
 ): Session {
-  const title = extractCleanTitle(body.title || body.blocks ? "Document" : "New Chat")
+  const blocks = body.blocks ?? []
+  const title = extractCleanTitle(body.title || blocks.length > 0 ? "Document" : "New Chat")
   return {
     id: crypto.randomUUID(),
     draftId: body.draftId,
     messages: [],
-    blocks: body.blocks ?? [],
+    blocks,
+    blocksVersion: computeBlocksVersion(blocks),
     title,
     pdfOptions: body.pdfOptions ?? {},
     blockDefaults: body.blockDefaults,

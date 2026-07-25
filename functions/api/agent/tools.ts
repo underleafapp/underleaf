@@ -699,9 +699,19 @@ export function executeTool(
               const bClean = bName ? cleanName(bName) : ""
               matchIdx = unassignedImages.findIndex((img: any) => {
                 const imgClean = typeof img.name === "string" ? cleanName(img.name) : ""
-                return bClean && imgClean && (bClean === imgClean || (bClean.length >= 4 && imgClean.length >= 4 && (bClean.includes(imgClean) || imgClean.includes(bClean))))
+                if (!bClean || !imgClean) return false
+                if (bClean === imgClean) return true
+                // Score-based matching: prefer exact matches, then substring, then token-match
+                const bTokens = bClean.split(/(\d+)/).filter(Boolean)
+                const imgTokens = imgClean.split(/(\d+)/).filter(Boolean)
+                const commonTokens = bTokens.filter(t => imgTokens.includes(t))
+                if (commonTokens.length >= Math.min(bTokens.length, imgTokens.length) * 0.5) return true
+                if (bClean.length >= 4 && imgClean.length >= 4 && (bClean.includes(imgClean) || imgClean.includes(bClean))) return true
+                return false
               })
-              if (matchIdx === -1 && unassignedImages.length === 1 && bClean) matchIdx = 0
+              // Single-image fallback: if only one unassigned image remains and the new block
+              // has at least some name, match it
+              if (matchIdx === -1 && unassignedImages.length === 1 && bClean.length >= 2) matchIdx = 0
             }
             if (matchIdx !== -1) {
               const matchedImg = unassignedImages[matchIdx] as any
@@ -1068,7 +1078,21 @@ export function executeTool(
           const { data, ...rest } = b
           if (!data) return b
           const { preview, file, ...restData } = data
-          return { ...rest, data: restData }
+          // Add staleness hint for image descriptions
+          const resultBlock = { ...rest, data: restData }
+          if (b.type === "image" && restData.descriptionTimestamp) {
+            const ageMs = Date.now() - (Number(restData.descriptionTimestamp) || 0)
+            if (ageMs > 3600_000) {
+              resultBlock.data = { ...restData, _hint: "description and ocrText may be stale (over 1 hour old). Consider re-uploading the image for fresh AI analysis." }
+            } else {
+              resultBlock.data = restData
+            }
+          } else if (b.type === "image" && !restData.descriptionTimestamp) {
+            resultBlock.data = { ...restData, _hint: "image description timestamp unknown. description and ocrText may not reflect current image content." }
+          } else {
+            resultBlock.data = restData
+          }
+          return resultBlock
         })
         return { toolName: name, success: true, state: { blocks: result } }
       }

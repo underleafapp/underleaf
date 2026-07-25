@@ -1,6 +1,7 @@
 import OpenAI from "openai"
 import { GoogleGenAI } from "@google/genai"
 import type { Provider, Env, UserKeys, StreamChunk } from "./types"
+import { DEFAULT_MODELS, OPENAI_MODELS_LIST, GEMINI_MODELS_LIST } from "./types"
 import type { Logger } from "../utils/logger"
 
 interface StreamResponseResult {
@@ -60,13 +61,10 @@ export function selectProvider(
     return { provider: "openai" }
   }
 
-  const openaiModels = ["gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.4", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "o3", "o3-mini", "o4-mini"]
-  const geminiModels = ["gemini-3.6-flash", "gemini-3.5-flash-lite"]
-
-  if (openaiModels.includes(modelPreference)) {
+  if (OPENAI_MODELS_LIST.includes(modelPreference)) {
     return { provider: "openai", modelName: modelPreference }
   }
-  if (geminiModels.includes(modelPreference)) {
+  if (GEMINI_MODELS_LIST.includes(modelPreference)) {
     return { provider: "gemini", modelName: modelPreference }
   }
 
@@ -89,9 +87,12 @@ export function getApiKeys(env: Env, userKeys: UserKeys | undefined, provider: P
   return keys
 }
 
-export function getDefaultModel(provider: Provider, cheap: boolean): string {
-  if (provider === "openai") return cheap ? "gpt-5.4-nano" : "gpt-5.4-mini"
-  return "gemini-3.5-flash-lite"
+export function getDefaultModel(provider: Provider, cheap: boolean, env?: Env): string {
+  if (provider === "openai") {
+    if (cheap) return env?.OPENAI_MODEL_CHEAP || DEFAULT_MODELS.openaiCheap
+    return env?.OPENAI_MODEL_DEFAULT || DEFAULT_MODELS.openaiDefault
+  }
+  return env?.GEMINI_MODEL_DEFAULT || DEFAULT_MODELS.geminiDefault
 }
 
 export function convertToOpenAIMessages(systemPrompt: string, messages: any[]): any[] {

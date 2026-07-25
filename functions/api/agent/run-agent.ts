@@ -43,7 +43,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
   const { provider, modelName: explicitModel } = selectProvider(
     modelPreference, hasUserOpenAIKey, hasServerOpenAIKey, hasUserGeminiKey, hasServerGeminiKey, userPlan
   )
-  const modelName = explicitModel || getDefaultModel(provider, userPlan === "free" || userPlan === "anonymous")
+  const modelName = explicitModel || getDefaultModel(provider, userPlan === "free" || userPlan === "anonymous", env)
   const keys = getApiKeys(env, userKeys, provider)
 
   if (keys.length === 0) {
@@ -220,34 +220,50 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       } catch (err: any) {
         logger.error("Stream error", { error: err.message, step: stepCount })
 
-        if (err.status === 429 || err.message?.includes("429") || err.message?.includes("rate limit")) {
+        if (err.status === 429 || err.message?.includes("429") || err.message?.includes("rate limit") || err.message?.includes("overloaded")) {
           apiKeyIndex++
           if (apiKeyIndex < keys.length) {
             logger.info("Rate limited, rotating to next key", { keyIndex: apiKeyIndex })
             stepCount-- // retry this step
             continue
           }
-          if (provider === "openai" && getApiKeys(env, userKeys, "gemini").length > 0) {
-            logger.info("OpenAI keys exhausted, falling back to Gemini")
-            // Re-run with Gemini
-            const geminiResult = await streamGemini({
-              provider: "gemini",
-              modelName: getDefaultModel("gemini", false),
-              systemPrompt,
-              messages: preparedMessages,
-              tools,
-              apiKey: getApiKeys(env, userKeys, "gemini")[0],
-              signal: overallAbortController.signal,
-              logger,
-              onChunk,
-            })
-            stepToolCalls = geminiResult.toolCalls
-            stepUsage = geminiResult.usage
-            totalTokensUsed += geminiResult.usage.totalTokens
+          // Bidirectional fallback: OpenAI -> Gemini and Gemini -> OpenAI
+          const altProvider: Provider = provider === "openai" ? "gemini" : "openai"
+          const altKeys = getApiKeys(env, userKeys, altProvider)
+          if (altKeys.length > 0) {
+            logger.info(`${provider} keys exhausted, falling back to ${altProvider}`)
+            const altResult = altProvider === "openai"
+              ? await streamOpenAI({
+                  provider: "openai",
+                  modelName: getDefaultModel("openai", false, env),
+                  systemPrompt,
+                  messages: preparedMessages,
+                  tools,
+                  apiKey: altKeys[0],
+                  signal: overallAbortController.signal,
+                  logger,
+                  onChunk,
+                  reasoningEffort,
+                })
+              : await streamGemini({
+                  provider: "gemini",
+                  modelName: getDefaultModel("gemini", false, env),
+                  systemPrompt,
+                  messages: preparedMessages,
+                  tools,
+                  apiKey: altKeys[0],
+                  signal: overallAbortController.signal,
+                  logger,
+                  onChunk,
+                  reasoningEffort,
+                })
+            stepToolCalls = altResult.toolCalls
+            stepUsage = altResult.usage
+            totalTokensUsed += altResult.usage.totalTokens
           } else {
             throw new Error("MODEL_RATE_LIMITED")
           }
-        } else if (err.status === 503 || err.message?.includes("unavailable") || err.message?.includes("overloaded")) {
+        } else if (err.status === 503 || err.message?.includes("unavailable")) {
           throw new Error("MODEL_UNAVAILABLE")
         } else {
           throw err

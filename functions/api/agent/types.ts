@@ -5,7 +5,28 @@ export interface Env {
   GEMINI_API_KEYS?: string
   OPENAI_API_KEY?: string
   OPENAI_API_KEYS?: string
+  // Model configuration — can be overridden via env vars
+  OPENAI_MODEL_CHEAP?: string   // default: "gpt-5.4-nano"
+  OPENAI_MODEL_DEFAULT?: string  // default: "gpt-5.4-mini"
+  GEMINI_MODEL_DEFAULT?: string  // default: "gemini-3.5-flash-lite"
+  OPENAI_MODELS?: string         // comma-separated list of available OpenAI models
+  GEMINI_MODELS?: string         // comma-separated list of available Gemini models
 }
+
+export const DEFAULT_MODELS = {
+  openaiCheap: "gpt-5.4-nano",
+  openaiDefault: "gpt-5.4-mini",
+  geminiDefault: "gemini-3.5-flash-lite",
+}
+
+export const OPENAI_MODELS_LIST = [
+  "gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.4", "gpt-5.6-sol",
+  "gpt-5.6-terra", "gpt-5.6-luna", "o3", "o3-mini", "o4-mini",
+]
+
+export const GEMINI_MODELS_LIST = [
+  "gemini-3.6-flash", "gemini-3.5-flash-lite",
+]
 
 export interface SessionMessagePart {
   type: string
@@ -26,12 +47,35 @@ export interface Session {
     content: string | SessionMessagePart[]
   }>
   blocks: unknown[]
+  blocksVersion: number
   title: string
   pdfOptions: Record<string, unknown>
   blockDefaults?: Record<string, Record<string, unknown>>
   status: "active" | "waiting" | "complete"
   updatedAt: number
   compilationFixCount?: number
+}
+
+export function computeBlocksVersion(blocks: unknown[]): number {
+  let hash = 0
+  for (const b of (blocks || [])) {
+    if (!b || typeof b !== "object") continue
+    const id = (b as Record<string, unknown>).id
+    const type = (b as Record<string, unknown>).type
+    if (typeof id === "string") {
+      for (let i = 0; i < id.length; i++) {
+        hash = ((hash << 5) - hash) + id.charCodeAt(i)
+        hash = hash & hash
+      }
+    }
+    if (typeof type === "string") {
+      for (let i = 0; i < type.length; i++) {
+        hash = ((hash << 5) - hash) + type.charCodeAt(i)
+        hash = hash & hash
+      }
+    }
+  }
+  return Math.abs(hash)
 }
 
 export interface UserKeys {
@@ -64,7 +108,7 @@ export const BLOCK_DATA_FIELDS: Record<string, Set<string>> = {
   cover: new Set(["title", "author", "registrationNumber", "subject", "college", "date", "lines", "variant"]),
   section: new Set(["heading", "content", "variant", "alignment", "level", "columns", "dropCap", "label", "backgroundColor"]),
   code: new Set(["language", "code", "variant", "backgroundColor"]),
-  image: new Set(["caption", "width", "alignment", "borderRadius", "file", "preview", "description", "ocrText", "label", "borderColor", "borderWidth"]),
+  image: new Set(["caption", "width", "alignment", "borderRadius", "file", "preview", "description", "ocrText", "label", "borderColor", "borderWidth", "descriptionTimestamp"]),
   problem: new Set(["number", "question", "solution", "variant"]),
   table: new Set(["caption", "headers", "rows", "showHeader", "variant"]),
   toc: new Set(["title"]),
