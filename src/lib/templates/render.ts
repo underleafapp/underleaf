@@ -90,13 +90,20 @@ function alignContent(content: string, alignment?: string): string {
 }
 
 function renderImage(data: any, opts?: PdfOptions): string {
-  const { _imageId, _ext, caption, width, alignment, borderRadius } = data
+  const { _imageId, _ext, caption, width, alignment, borderRadius, borderColor, borderWidth } = data
   if (!_imageId) return ""
   const path = `/images/${_imageId}.${_ext || "png"}`
   const imgWidth = width || "100%"
-  const img = borderRadius && borderRadius > 0
-    ? `block(radius: ${borderRadius}pt, clip: true, image("${path}", width: ${imgWidth}))`
-    : `image("${path}", width: ${imgWidth})`
+  const hasBorder = borderColor && borderWidth && borderWidth > 0
+  const borderAttr = hasBorder ? `stroke: ${borderWidth}pt + rgb("${borderColor}"),` : ""
+  let img: string
+  if (borderRadius && borderRadius > 0) {
+    img = `block(radius: ${borderRadius}pt, clip: true, ${borderAttr} image("${path}", width: ${imgWidth}))`
+  } else if (hasBorder) {
+    img = `block(${borderAttr} inset: 0pt, image("${path}", width: ${imgWidth}))`
+  } else {
+    img = `image("${path}", width: ${imgWidth})`
+  }
   let result: string
   if (caption) {
     if (opts?.figureLabels !== false) {
@@ -377,17 +384,6 @@ function renderSyntaxHighlighting(_enabled: boolean): string {
 }`
 }
 
-function wrapAppearance(content: string, block: any): string {
-  const a = block.appearance
-  if (!a) return content
-  const fill = a.fill ? `fill: rgb("${a.fill}"),` : ""
-  const stroke = a.stroke ? `stroke: ${a.strokeWidth || 0.5}pt + rgb("${a.stroke}"),` : ""
-  const radius = a.radius ? `radius: ${a.radius}pt,` : ""
-  const opts = [fill, stroke, radius].filter(Boolean).join(" ")
-  if (!opts) return content
-  return `#block(${opts})[\n  ${content.replace(/\n/g, "\n  ")}\n]`
-}
-
 export function renderTemplate(
   title: string,
   blocks: any[],
@@ -405,7 +401,6 @@ export function renderTemplate(
     const render = (renderers as any)[block.type]
     if (!render) continue
     let out = render(block.data, opts)
-    out = wrapAppearance(out, block)
     parts.push(out)
   }
 

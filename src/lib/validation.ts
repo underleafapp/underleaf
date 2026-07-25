@@ -24,12 +24,14 @@ export const SectionBlockSchema = z.object({
   columns: z.coerce.number().int().min(1).max(3).optional(),
   dropCap: z.boolean().optional(),
   label: z.string().optional(),
+  backgroundColor: z.string().optional(),
 }).passthrough()
 
 export const CodeBlockSchema = z.object({
   language: z.string().default("python"),
   code: z.string().default(""),
   variant: z.string().optional(),
+  backgroundColor: z.string().optional(),
 }).passthrough()
 
 export const ImageBlockSchema = z.object({
@@ -40,6 +42,8 @@ export const ImageBlockSchema = z.object({
   alignment: z.enum(["left", "center", "right"]).optional().default("center"),
   borderRadius: z.coerce.number().min(0).max(50).optional().default(0),
   label: z.string().optional(),
+  borderColor: z.string().optional(),
+  borderWidth: z.coerce.number().min(0).max(20).optional(),
 }).passthrough()
 
 export const StoredImageBlockSchema = z.object({
@@ -48,6 +52,8 @@ export const StoredImageBlockSchema = z.object({
   alignment: z.enum(["left", "center", "right"]).optional().default("center"),
   borderRadius: z.coerce.number().min(0).max(50).optional().default(0),
   label: z.string().optional(),
+  borderColor: z.string().optional(),
+  borderWidth: z.coerce.number().min(0).max(20).optional(),
 }).passthrough()
 
 export const ProblemBlockSchema = z.object({
@@ -111,6 +117,7 @@ export const BlockquoteBlockSchema = z.object({
   quote: z.string().default(""),
   citation: z.string().optional().default(""),
   variant: BlockquoteVariantEnum.default("bordered"),
+  accentColor: z.string().optional(),
 }).passthrough()
 
 export const DefinitionVariantEnum = z.enum(["inline", "card"])
@@ -119,6 +126,7 @@ export const DefinitionBlockSchema = z.object({
   term: z.string().default(""),
   definition: z.string().default(""),
   variant: DefinitionVariantEnum.default("inline"),
+  cardBackground: z.string().optional(),
 }).passthrough()
 
 export const ContactLayoutEnum = z.enum(["horizontal", "stacked"])
@@ -353,7 +361,7 @@ function migrateUnderleafFile(data: Record<string, unknown>): Record<string, unk
   let migrated = { ...data }
 
   // v1 → v2: new block types (shape, list, footnote, ref, bibliography) and
-  // new optional fields (columns, dropCap, label, appearance) were added.
+  // new optional fields (columns, dropCap, label, backgroundColor, borderColor, etc.) were added.
   // All new fields are optional with defaults — no transform needed.
   // Just bump the version marker.
   if (version === 1) migrated.version = 2

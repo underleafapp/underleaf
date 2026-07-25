@@ -56,7 +56,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
 } from "@/components/ui/dropdown-menu"
-import type { Block, BlockType, BlockAppearance, ImageBlockData, BarChartBlockData } from "@/types/block"
+import type { Block, BlockType, ImageBlockData, BarChartBlockData } from "@/types/block"
 import { getDefaultBlockName, getDefaultData } from "@/types/block"
 import { useUserDefaults } from "@/lib/user-defaults"
 import type { BlockDefaultsMap } from "@/lib/user-defaults"
@@ -681,11 +681,6 @@ function NewAssignment() {
     if (!canEdit) return
     setBlocks((prev) => updateBlockData(prev, id, data))
   }, [canEdit])
-
-  const updateBlockAppearance = useCallback((id: string, appearance: BlockAppearance | undefined) => {
-    pushUndo()
-    setBlocks((prev) => prev.map((b) => b.id === id ? { ...b, appearance } : b))
-  }, [pushUndo])
 
   const updateBlockData = useCallback((blocks: Block[], id: string, data: Record<string, unknown>): Block[] => {
     return blocks.map((b) => {
@@ -3350,7 +3345,6 @@ function NewAssignment() {
                   onSaveBlockDefaults={saveBlockDefault}
                   onClearBlockDefaults={clearBlockDefault}
                   blockDefaultsExist={!!blockDefaults[selected.type as keyof BlockDefaultsMap]}
-                  onAppearanceChange={updateBlockAppearance}
                 />
               </div>
             ) : (

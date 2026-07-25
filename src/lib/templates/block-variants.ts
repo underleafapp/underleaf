@@ -14,16 +14,16 @@ function wrapInColumns(content: string, columns?: number): string {
 }
 
 export function renderSection(
-  data: { heading: string; content: string; alignment?: string; level?: number; columns?: number; dropCap?: boolean },
+  data: { heading: string; content: string; alignment?: string; level?: number; columns?: number; dropCap?: boolean; backgroundColor?: string },
   variant?: SectionVariant,
 ): string {
-  const { heading, content, alignment, columns, dropCap } = data
+  const { heading, content, alignment, columns, dropCap, backgroundColor } = data
   let body = content
 
   if (dropCap && body.length > 0) {
     const firstChar = body.charAt(0)
     const rest = body.slice(1)
-    body = `#let dc = ${escapeTypst(firstChar)}\n#block({\n  align(left + top)[\n    #box(width: 1.8em, height: 1.3em, inset: 0pt, stroke: none)[\n      #text(size: 2.4em)[#dc]\n    ]\n    ${rest}\n  ]\n})`
+    body = `#text(size: 1.2em)[${escapeTypst(firstChar)}]${rest}`
   }
 
   body = alignContent(body, alignment)
@@ -34,6 +34,9 @@ export function renderSection(
   const rawHeading = (heading || "").trim()
 
   if (!rawHeading) {
+    if (backgroundColor) {
+      return `#block(fill: rgb("${backgroundColor}"), inset: 8pt, radius: 4pt)[\n  ${body.replace(/\n/g, "\n  ")}\n]`
+    }
     return body
   }
 
@@ -42,23 +45,35 @@ export function renderSection(
     .replace(/^(?:\d+|[A-Z])(?:\.\d+)*[\.\)]\s+/, "")
     .trim() || rawHeading
 
+  let headingOut: string
   switch (variant) {
     case "decorative":
-      return `#block({\n  align(left)[\n    #box(rect(width: 3pt, height: 1em, fill: rgb("#4f46e5")))\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${escapeTypst(cleanHeading)}]\n  ]\n})\n\n${body}`
+      headingOut = `#block({\n  align(left)[\n    #box(rect(width: 3pt, height: 1em, fill: rgb("#4f46e5")))\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${escapeTypst(cleanHeading)}]\n  ]\n})`
+      break
     default:
-      return `${headingPrefix} ${escapeTypst(cleanHeading)}\n\n${body}`
+      headingOut = `${headingPrefix} ${escapeTypst(cleanHeading)}`
   }
+
+  const sectionBody = `${headingOut}\n\n${body}`
+  if (backgroundColor) {
+    return `#block(fill: rgb("${backgroundColor}"), inset: 8pt, radius: 4pt)[\n  ${sectionBody.replace(/\n/g, "\n  ")}\n]`
+  }
+  return sectionBody
 }
 
 export function renderCode(
-  data: { language: string; code: string },
+  data: { language: string; code: string; backgroundColor?: string },
   _variant?: CodeVariant,
   opts?: Partial<PdfOptions>,
 ): string {
-  const { language, code } = data
+  const { language, code, backgroundColor } = data
   const lang = opts?.syntaxHighlighting !== false ? (language || "text") : ""
   const numberedCode = opts?.lineNumbers !== false ? addLineNumbers(code) : code
-  return lang ? `\`\`\`${lang}\n${numberedCode}\n\`\`\`` : `\`\`\`\n${numberedCode}\n\`\`\``
+  const codeBlock = lang ? `\`\`\`${lang}\n${numberedCode}\n\`\`\`` : `\`\`\`\n${numberedCode}\n\`\`\``
+  if (backgroundColor) {
+    return `#block(fill: rgb("${backgroundColor}"), inset: 8pt, radius: 4pt)[\n  ${codeBlock.replace(/\n/g, "\n  ")}\n]`
+  }
+  return codeBlock
 }
 
 function addLineNumbers(code: string): string {
@@ -171,25 +186,28 @@ export function renderCallout(
 }
 
 export function renderDefinition(
-  data: { term: string; definition: string; variant?: DefinitionVariant },
+  data: { term: string; definition: string; variant?: DefinitionVariant; cardBackground?: string },
 ): string {
   const term = escapeTypst(data.term || "")
   const def = renderMarkdown(data.definition || "")
   switch (data.variant) {
-    case "card":
-      return `#block(stroke: 0.5pt + luma(200), inset: 10pt, radius: 4pt, width: 100%)[\n  *${term}*\n\n  ${def}\n]`
+    case "card": {
+      const fill = data.cardBackground ? `fill: rgb("${data.cardBackground}"),` : ""
+      return `#block(${fill} stroke: 0.5pt + luma(200), inset: 10pt, radius: 4pt, width: 100%)[\n  *${term}*\n\n  ${def}\n]`
+    }
     default:
       return `*${term}:* ${def}`
   }
 }
 
 export function renderBlockquote(
-  data: { quote: string; citation?: string; variant?: BlockquoteVariant },
+  data: { quote: string; citation?: string; variant?: BlockquoteVariant; accentColor?: string },
 ): string {
   const quoteContent = renderMarkdown(data.quote || "")
+  const borderColor = data.accentColor ? `rgb("${data.accentColor}")` : "luma(180)"
   let result = `#block(fill: luma(245), inset: 10pt, radius: 4pt, width: 100%)[\n`
   if (data.variant === "bordered") {
-    result += `  #block(stroke: 0.3pt + luma(180), inset: 6pt, radius: 2pt)[\n`
+    result += `  #block(stroke: 0.3pt + ${borderColor}, inset: 6pt, radius: 2pt)[\n`
     result += `    ${quoteContent.replace(/\n/g, "\n    ")}\n`
     result += `  ]\n`
   } else {
