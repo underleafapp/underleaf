@@ -36,7 +36,7 @@ import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
 import { enrichImageBlock } from "@/lib/ocr"
 import { useAuth } from "@/lib/auth"
-import type { Block, BlockType, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, Alignment, HeadingLevel } from "@/types/block"
+import type { Block, BlockType, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, ShapeBlockData, ListBlockData, FootnoteBlockData, RefBlockData, BibliographyBlockData, Alignment, HeadingLevel } from "@/types/block"
 import { getRunner } from "@/lib/code-runners"
 import { isTauri as checkIsTauri } from "@/lib/is-tauri"
 import { getApiUrl } from "@/lib/api-url"
@@ -112,6 +112,11 @@ function BlockEditorInner(props: BlockEditorProps) {
     case "experience": return <ExperienceEditor {...props} />
     case "education": return <EducationEditor {...props} />
     case "project": return <ProjectEditor {...props} />
+    case "shape": return <ShapeEditor {...props} />
+    case "list": return <ListEditor {...props} />
+    case "footnote": return <FootnoteEditor {...props} />
+    case "ref": return <RefEditor {...props} />
+    case "bibliography": return <BibliographyEditor {...props} />
     default: return <div className="p-4 text-sm text-muted-foreground">Unknown block type</div>
   }
 }
@@ -815,6 +820,10 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
       <Field>
         <FieldLabel>Caption</FieldLabel>
         <FieldContent><Input value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Image caption" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Label (for cross-ref)</FieldLabel>
+        <FieldContent><Input value={d.label || ""} onChange={(e) => onUpdate(block.id, { label: e.target.value })} placeholder="fig:my-image" className="text-xs font-mono" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Alignment</FieldLabel>
@@ -1933,6 +1942,229 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
           ) : (
             <canvas ref={canvasRef} className="w-full max-h-48 border rounded-lg bg-white dark:bg-neutral-900" />
           )}
+        </FieldContent>
+      </Field>
+    </FieldGroup>
+  )
+}
+
+function ShapeEditor({ block, onUpdate }: BlockEditorProps) {
+  const d = block.data as ShapeBlockData
+  const SHAPE_OPTIONS = [
+    { value: "rect", label: "Rectangle", preview: <div className="w-full h-full flex items-center justify-center"><div className="w-6 h-4 border-2 border-foreground/60 rounded-sm" /></div> },
+    { value: "circle", label: "Circle", preview: <div className="w-full h-full flex items-center justify-center"><div className="size-5 border-2 border-foreground/60 rounded-full" /></div> },
+    { value: "line", label: "Line", preview: <div className="w-full h-full flex items-center justify-center"><div className="w-6 h-0 border-t-2 border-foreground/60" /></div> },
+  ]
+  return (
+    <FieldGroup>
+      <Field>
+        <FieldLabel>Shape</FieldLabel>
+        <FieldContent>
+          <VariantPicker
+            value={d.shapeType}
+            onChange={(v) => onUpdate(block.id, { shapeType: v })}
+            options={SHAPE_OPTIONS}
+          />
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Width</FieldLabel>
+        <FieldContent><Input value={d.width} onChange={(e) => onUpdate(block.id, { width: e.target.value })} placeholder="100%" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Height</FieldLabel>
+        <FieldContent><Input value={d.height} onChange={(e) => onUpdate(block.id, { height: e.target.value })} placeholder="50pt" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Fill</FieldLabel>
+        <FieldContent>
+          <ColorPicker
+            value={d.fill || ""}
+            onChange={(v) => onUpdate(block.id, { fill: v })}
+          />
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Stroke</FieldLabel>
+        <FieldContent>
+          <div className="flex items-center gap-2">
+            <ColorPicker
+              value={d.stroke || ""}
+              onChange={(v) => onUpdate(block.id, { stroke: v })}
+            />
+            <Input
+              type="number"
+              min={0.5}
+              max={10}
+              step={0.5}
+              value={d.strokeWidth}
+              onChange={(e) => onUpdate(block.id, { strokeWidth: parseFloat(e.target.value) || 1 })}
+              className="w-14 h-7 text-xs"
+            />
+          </div>
+        </FieldContent>
+      </Field>
+    </FieldGroup>
+  )
+}
+
+function ListEditor({ block, onUpdate }: BlockEditorProps) {
+  const d = block.data as ListBlockData
+  const [items, setItems] = useState(d.items || [""])
+  useEffect(() => { setItems(d.items || [""]) }, [d.items])
+
+  const updateItem = (i: number, val: string) => {
+    const next = items.map((x, j) => j === i ? val : x)
+    setItems(next)
+    onUpdate(block.id, { items: next })
+  }
+
+  const addItem = () => {
+    const next = [...items, ""]
+    setItems(next)
+    onUpdate(block.id, { items: next })
+  }
+
+  const removeItem = (i: number) => {
+    const next = items.filter((_, j) => j !== i)
+    setItems(next)
+    onUpdate(block.id, { items: next })
+  }
+
+  return (
+    <FieldGroup>
+      <Field>
+        <FieldLabel>Type</FieldLabel>
+        <FieldContent>
+          <div className="flex gap-1">
+            <button
+              type="button"
+              onClick={() => onUpdate(block.id, { ordered: false })}
+              className={cn(
+                "flex h-7 items-center justify-center rounded-md px-3 text-xs font-semibold transition-colors",
+                !d.ordered ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
+              )}
+            >
+              <ListBulletsIcon className="size-3.5 mr-1" /> Bullet
+            </button>
+            <button
+              type="button"
+              onClick={() => onUpdate(block.id, { ordered: true })}
+              className={cn(
+                "flex h-7 items-center justify-center rounded-md px-3 text-xs font-semibold transition-colors",
+                d.ordered ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
+              )}
+            >
+              <ListNumbersIcon className="size-3.5 mr-1" /> Numbered
+            </button>
+          </div>
+        </FieldContent>
+      </Field>
+      {d.ordered && (
+        <Field>
+          <FieldLabel>Start at</FieldLabel>
+          <FieldContent>
+            <Input type="number" min={1} value={d.start || 1} onChange={(e) => onUpdate(block.id, { start: parseInt(e.target.value) || 1 })} className="w-20" />
+          </FieldContent>
+        </Field>
+      )}
+      <Field>
+        <FieldLabel>Items</FieldLabel>
+        <FieldContent>
+          {items.map((item, i) => (
+            <div key={i} className="flex gap-2 items-center mb-1">
+              <span className="text-xs text-muted-foreground w-4 shrink-0">{d.ordered ? `${i + 1}.` : "•"}</span>
+              <Input value={item} onChange={(e) => updateItem(i, e.target.value)} placeholder={`Item ${i + 1}`} className="flex-1" />
+              <Button variant="ghost" size="icon-xs" onClick={() => removeItem(i)} disabled={items.length <= 1}><XIcon weight="regular" /></Button>
+            </div>
+          ))}
+          <Button variant="outline" size="xs" onClick={addItem} className="mt-1"><PlusIcon weight="regular" /> Add item</Button>
+        </FieldContent>
+      </Field>
+    </FieldGroup>
+  )
+}
+
+function FootnoteEditor({ block, onUpdate }: BlockEditorProps) {
+  const d = block.data as FootnoteBlockData
+  return (
+    <FieldGroup>
+      <Field>
+        <FieldLabel>Content (Markdown)</FieldLabel>
+        <FieldContent>
+          <MarkdownEditor
+            value={d.content}
+            onChange={(v) => onUpdate(block.id, { content: v })}
+            placeholder="Footnote text..."
+          />
+        </FieldContent>
+      </Field>
+    </FieldGroup>
+  )
+}
+
+function RefEditor({ block, onUpdate }: BlockEditorProps) {
+  const d = block.data as RefBlockData
+  return (
+    <FieldGroup>
+      <Field>
+        <FieldLabel>Target Label</FieldLabel>
+        <FieldContent><Input value={d.target} onChange={(e) => onUpdate(block.id, { target: e.target.value })} placeholder="fig:my-image" className="text-xs font-mono" /></FieldContent>
+      </Field>
+    </FieldGroup>
+  )
+}
+
+function BibliographyEditor({ block, onUpdate }: BlockEditorProps) {
+  const d = block.data as BibliographyBlockData
+  const [entries, setEntries] = useState(d.entries || [])
+  useEffect(() => { setEntries(d.entries || []) }, [d.entries])
+
+  const updateEntry = (i: number, field: string, val: string) => {
+    const next = entries.map((e, j) => j === i ? { ...e, [field]: val } : e)
+    setEntries(next)
+    onUpdate(block.id, { entries: next })
+  }
+
+  const addEntry = () => {
+    const next = [...entries, { key: `ref${entries.length + 1}`, title: "", author: "", year: "", publisher: "", journal: "", volume: "", issue: "", pages: "", url: "", doi: "" }]
+    setEntries(next)
+    onUpdate(block.id, { entries: next })
+  }
+
+  const removeEntry = (i: number) => {
+    const next = entries.filter((_, j) => j !== i)
+    setEntries(next)
+    onUpdate(block.id, { entries: next })
+  }
+
+  return (
+    <FieldGroup>
+      <Field>
+        <FieldLabel>Title</FieldLabel>
+        <FieldContent><Input value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="References" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Entries</FieldLabel>
+        <FieldContent>
+          {entries.map((e, i) => (
+            <div key={i} className="border rounded-lg p-3 mb-2 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium">Entry {i + 1}</span>
+                <Button variant="ghost" size="icon-xs" onClick={() => removeEntry(i)}><TrashIcon className="size-3" /></Button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Input value={e.key} onChange={(v) => updateEntry(i, "key", v.target.value)} placeholder="Key" className="text-xs font-mono" />
+                <Input value={e.author} onChange={(v) => updateEntry(i, "author", v.target.value)} placeholder="Author" className="text-xs" />
+                <Input value={e.title} onChange={(v) => updateEntry(i, "title", v.target.value)} placeholder="Title" className="text-xs col-span-2" />
+                <Input value={e.year} onChange={(v) => updateEntry(i, "year", v.target.value)} placeholder="Year" className="text-xs" />
+                <Input value={e.journal || e.publisher || ""} onChange={(v) => updateEntry(i, e.journal !== undefined ? "journal" : "publisher", v.target.value)} placeholder="Journal/Publisher" className="text-xs" />
+                {e.journal !== undefined && <Input value={e.volume || ""} onChange={(v) => updateEntry(i, "volume", v.target.value)} placeholder="Volume" className="text-xs" />}
+                <Input value={e.url || ""} onChange={(v) => updateEntry(i, "url", v.target.value)} placeholder="URL" className="text-xs col-span-2" />
+              </div>
+            </div>
+          ))}
+          <Button variant="outline" size="xs" onClick={addEntry} className="mt-1"><PlusIcon weight="regular" /> Add entry</Button>
         </FieldContent>
       </Field>
     </FieldGroup>

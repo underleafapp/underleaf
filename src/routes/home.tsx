@@ -15,10 +15,15 @@ import {
   FlaskIcon,
   SortAscendingIcon,
   SortDescendingIcon,
+  MagnifyingGlassIcon,
+  SquaresFourIcon,
+  XIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card } from "@/components/ui/card"
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
+import { Badge } from "@/components/ui/badge"
 import { AppSidebar } from "@/components/app-sidebar"
 import {
   loadDraftMetas,
@@ -56,6 +61,9 @@ import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { Analytics } from "@/lib/analytics"
 import type { Block } from "@/types/block"
 import type { TemplateDefinition } from "@/types/template"
+import { TemplateCard, TemplateCardSkeleton } from "@/components/template-card"
+import { TemplateDetailSheet } from "@/components/template-detail-sheet"
+import { listMarketplaceTemplates, toggleUpvote } from "@/lib/marketplace"
 
 export const Route = createFileRoute("/home")({
   beforeLoad: () => {
@@ -97,6 +105,8 @@ const SORT_OPTIONS: { value: SortOption; label: string; icon: typeof SortAscendi
   { value: "blocks-asc", label: "Fewest Blocks", icon: SortAscendingIcon },
 ]
 
+type HomeTab = "documents" | "templates"
+
 function DocumentsPage() {
   const navigate = useNavigate()
   const [drafts, setDrafts] = useState<DraftMeta[]>([])
@@ -106,6 +116,7 @@ function DocumentsPage() {
   const [renameTitle, setRenameTitle] = useState("")
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dragCounterRef = useRef(0)
+  const [activeTab, setActiveTab] = useState<HomeTab>("documents")
 
   const [sortBy, setSortBy] = useState<SortOption>(() => {
     if (typeof localStorage === "undefined") return "updated-desc"
@@ -113,6 +124,17 @@ function DocumentsPage() {
     const options: SortOption[] = ["updated-desc", "updated-asc", "title-asc", "title-desc", "blocks-desc", "blocks-asc"]
     return (options as string[]).includes(stored ?? "") ? (stored as SortOption) : "updated-desc"
   })
+
+  // Marketplace state
+  const [marketTemplates, setMarketTemplates] = useState<TemplateDefinition[]>([])
+  const [marketLoading, setMarketLoading] = useState(false)
+  const [marketError, setMarketError] = useState<string | null>(null)
+  const [marketCursor, setMarketCursor] = useState<string | null>(null)
+  const [marketCategory, setMarketCategory] = useState("all")
+  const [marketSort, setMarketSort] = useState<"upvotes" | "newest" | "name" | "usage">("upvotes")
+  const [marketSearch, setMarketSearch] = useState("")
+  const [selectedTemplate, setSelectedTemplate] = useState<TemplateDefinition | null>(null)
+  const [detailOpen, setDetailOpen] = useState(false)
 
   const loadDrafts = useCallback(async () => {
     try {
@@ -426,6 +448,84 @@ function DocumentsPage() {
     }
   }, [drafts, sortBy])
 
+  // Marketplace data fetching
+  const fetchMarketTemplates = useCallback(async (append = false) => {
+    setMarketLoading(true)
+    setMarketError(null)
+    try {
+      const result = await listMarketplaceTemplates({
+        category: marketCategory === "all" ? undefined : marketCategory,
+        sort: marketSort,
+        search: marketSearch || undefined,
+        cursor: append ? marketCursor ?? undefined : undefined,
+      })
+      if (append) {
+        setMarketTemplates((prev) => [...prev, ...result.templates])
+      } else {
+        setMarketTemplates(result.templates)
+      }
+      setMarketCursor(result.nextCursor)
+    } catch {
+      setMarketError("Failed to load templates")
+    } finally {
+      setMarketLoading(false)
+    }
+  }, [marketCategory, marketSort, marketSearch, marketCursor])
+
+  useEffect(() => {
+    if (activeTab === "templates") {
+      setMarketCursor(null)
+      fetchMarketTemplates(false)
+    }
+  }, [activeTab, marketCategory, marketSort])
+
+  const handleMarketSearch = useCallback((e: React.FormEvent) => {
+    e.preventDefault()
+    setMarketCursor(null)
+    fetchMarketTemplates(false)
+  }, [fetchMarketTemplates])
+
+  const handleUseTemplate = useCallback((template: TemplateDefinition) => {
+    setDetailOpen(false)
+    setSelectedTemplate(null)
+    handleNewDraft(template)
+  }, [handleNewDraft])
+
+  const handlePreviewTemplate = useCallback((template: TemplateDefinition) => {
+    setSelectedTemplate(template)
+    setDetailOpen(true)
+  }, [])
+
+  const handleUpvote = useCallback(async (template: TemplateDefinition) => {
+    try {
+      const result = await toggleUpvote(template.id)
+      setMarketTemplates((prev) =>
+        prev.map((t) =>
+          t.id === template.id
+            ? { ...t, upvotes: result.upvotes, hasUpvoted: result.upvoted }
+            : t
+        )
+      )
+      if (selectedTemplate?.id === template.id) {
+        setSelectedTemplate((prev) =>
+          prev ? { ...prev, upvotes: result.upvotes, hasUpvoted: result.upvoted } : prev
+        )
+      }
+    } catch {
+      toast.error("Failed to toggle upvote")
+    }
+  }, [selectedTemplate])
+
+  const categoryFilters = ["all", "academic", "technical", "report", "blank", "custom"]
+  const categoryLabels: Record<string, string> = {
+    all: "All",
+    blank: "Blank",
+    academic: "Academic",
+    report: "Report",
+    technical: "Technical",
+    custom: "Custom",
+  }
+
   return (
     <div
       className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card"
@@ -459,71 +559,86 @@ function DocumentsPage() {
 
         <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-2xl mb-3 mr-3 mt-3">
           <div className="flex items-center justify-between px-6 py-3 shrink-0 border-b border-border/50">
-            <div>
-              <h1 className="text-lg font-semibold tracking-tight">Documents</h1>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {drafts.length > 0
-                  ? `${drafts.length} document${drafts.length !== 1 ? "s" : ""}`
-                  : "Create or import a document to get started"}
-              </p>
-            </div>
+            <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as HomeTab)} className="flex items-center">
+              <TabsList className="h-9 rounded-full p-0 bg-muted/40 dark:bg-neutral-800/50 border border-border/30 shadow-none">
+                <TabsTrigger value="documents" className="h-full rounded-full px-4 text-xs font-medium border-none shadow-none data-active:bg-background dark:data-active:bg-neutral-700 data-active:text-foreground data-active:shadow-sm transition-all duration-200 gap-1.5">
+                  <FileTextIcon className="size-3.5" />
+                  My Documents
+                </TabsTrigger>
+                <TabsTrigger value="templates" className="h-full rounded-full px-4 text-xs font-medium border-none shadow-none data-active:bg-background dark:data-active:bg-neutral-700 data-active:text-foreground data-active:shadow-sm transition-all duration-200 gap-1.5">
+                  <SquaresFourIcon className="size-3.5" />
+                  Templates
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+
             <div className="flex items-center gap-2">
-              <DropdownMenu>
-                <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors focus:outline-none data-open:bg-accent data-open:text-accent-foreground">
-                  {SORT_OPTIONS.find((o) => o.value === sortBy)?.label ?? "Most Recent"}
-                  <CaretDownIcon className="size-3" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-40">
-                  {SORT_OPTIONS.map((option) => {
-                    const Icon = option.icon
-                    return (
-                      <DropdownMenuItem
-                        key={option.value}
-                        onClick={() => setSortBy(option.value)}
-                        className="gap-2"
-                      >
-                        <Icon className="size-3.5" />
-                        <span className={sortBy === option.value ? "font-medium" : ""}>
-                          {option.label}
-                        </span>
-                        {sortBy === option.value && (
-                          <span className="ml-auto text-primary text-xs">&#10003;</span>
-                        )}
+              {activeTab === "documents" && (
+                <>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors focus:outline-none data-open:bg-accent data-open:text-accent-foreground">
+                      {SORT_OPTIONS.find((o) => o.value === sortBy)?.label ?? "Most Recent"}
+                      <CaretDownIcon className="size-3" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-40">
+                      {SORT_OPTIONS.map((option) => {
+                        const Icon = option.icon
+                        return (
+                          <DropdownMenuItem
+                            key={option.value}
+                            onClick={() => setSortBy(option.value)}
+                            className="gap-2"
+                          >
+                            <Icon className="size-3.5" />
+                            <span className={sortBy === option.value ? "font-medium" : ""}>
+                              {option.label}
+                            </span>
+                            {sortBy === option.value && (
+                              <span className="ml-auto text-primary text-xs">&#10003;</span>
+                            )}
+                          </DropdownMenuItem>
+                        )
+                      })}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors focus:outline-none data-open:bg-accent data-open:text-accent-foreground">
+                      Import
+                      <CaretDownIcon className="size-3" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-44">
+                      <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".underleaf"; input.click() } }}>
+                        .underleaf file
                       </DropdownMenuItem>
-                    )
-                  })}
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <DropdownMenu>
-                <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors focus:outline-none data-open:bg-accent data-open:text-accent-foreground">
-                  Import
-                  <CaretDownIcon className="size-3" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-44">
-                  <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".underleaf"; input.click() } }}>
-                    .underleaf file
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".pdf"; input.click() } }}>
-                    PDF document
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".docx"; input.click() } }}>
-                    Word document
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <Button
-                size="sm"
-                className="gap-1.5 text-xs rounded-full h-8.5"
-                onClick={() => handleNewDraft()}
-              >
-                <PlusIcon weight="regular" className="size-3.5" />
-                New document
-              </Button>
+                      <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".pdf"; input.click() } }}>
+                        PDF document
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".docx"; input.click() } }}>
+                        Word document
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <Button
+                    size="sm"
+                    className="gap-1.5 text-xs rounded-full h-8.5"
+                    onClick={() => handleNewDraft()}
+                  >
+                    <PlusIcon weight="regular" className="size-3.5" />
+                    New document
+                  </Button>
+                </>
+              )}
+              {activeTab === "templates" && marketTemplates.length > 0 && (
+                <span className="text-xs text-muted-foreground">
+                  {marketTemplates.length} template{marketTemplates.length !== 1 ? "s" : ""}
+                </span>
+              )}
             </div>
           </div>
 
           <div className="flex-1 overflow-y-auto px-6 pb-6">
-            <div className="pt-6">
+            {activeTab === "documents" && (
+              <div className="pt-6">
               {sortedDrafts.length > 0 && (
                 <div className="mb-6">
                   <div className="mb-3">
@@ -598,33 +713,193 @@ function DocumentsPage() {
                   </div>
                 </div>
               )}
+              {sharedDrafts.length > 0 && (
+                <div className="mb-6">
+                  <div className="mb-3">
+                    <h2 className="text-sm text-muted-foreground">Shared with me</h2>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    {sharedDrafts.map((draft) => (
+                      <div
+                        key={draft.id}
+                        onClick={() => window.location.href = `/new?draft=${draft.id}`}
+                        className="group flex w-full items-center gap-3 px-4 py-3 rounded-xl bg-blue-50/50 dark:bg-blue-950/20 hover:bg-blue-100/60 dark:hover:bg-blue-900/30 transition-colors cursor-pointer border border-blue-200/30 dark:border-blue-800/30"
+                      >
+                        <FileTextIcon className="size-5 shrink-0 mt-0.5 text-blue-500" />
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-medium truncate">{draft.title}</div>
+                          <div className="flex items-center gap-2 text-xs text-muted-foreground/60">
+                            <span>{draft.blockCount} block{draft.blockCount !== 1 ? "s" : ""}</span>
+                            <span>&middot;</span>
+                            <span>Shared by {draft.owner.name ?? draft.owner.email}</span>
+                            <span>&middot;</span>
+                            <span className="capitalize">{draft.permission}</span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="mb-5">
                 <h2 className="text-sm text-muted-foreground">Start with a pre-built template</h2>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                {templates.map((template) => {
-                  const TplIcon = TEMPLATE_ICONS[template.icon ?? "file-text"]
-                  return (
-                    <button
-                      key={template.id}
-                      onClick={() => handleNewDraft(template)}
-                      className="flex items-start gap-3 p-4 rounded-xl bg-neutral-100/70 dark:bg-neutral-800/50 hover:bg-neutral-200/60 dark:hover:bg-neutral-700/60 transition-colors text-left"
-                    >
-                      <TplIcon className="size-5 shrink-0 mt-0.5 text-muted-foreground" />
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium">{template.name}</div>
-                        <div className="text-xs text-muted-foreground/60 mt-0.5 line-clamp-2">
-                          {template.description}
+                <div className="grid grid-cols-2 gap-3">
+                  {templates.map((template) => {
+                    const TplIcon = TEMPLATE_ICONS[template.icon ?? "file-text"]
+                    return (
+                      <button
+                        key={template.id}
+                        onClick={() => handleNewDraft(template)}
+                        className="flex items-start gap-3 p-4 rounded-xl bg-neutral-100/70 dark:bg-neutral-800/50 hover:bg-neutral-200/60 dark:hover:bg-neutral-700/60 transition-colors text-left"
+                      >
+                        <TplIcon className="size-5 shrink-0 mt-0.5 text-muted-foreground" />
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium">{template.name}</div>
+                          <div className="text-xs text-muted-foreground/60 mt-0.5 line-clamp-2">
+                            {template.description}
+                          </div>
                         </div>
-                      </div>
-                    </button>
-                  )
-                })}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
-            </div>
+            )}
+
+            {activeTab === "templates" && (
+              <div className="pt-6 space-y-4">
+                <form onSubmit={handleMarketSearch} className="flex items-center gap-2">
+                  <div className="relative flex-1 max-w-sm">
+                    <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+                    <Input
+                      value={marketSearch}
+                      onChange={(e) => setMarketSearch(e.target.value)}
+                      placeholder="Search templates..."
+                      className="h-8.5 pl-8 text-xs rounded-full border border-input bg-background shadow-none"
+                    />
+                    {marketSearch && (
+                      <button
+                        type="button"
+                        onClick={() => { setMarketSearch(""); setMarketCursor(null); }}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 size-5 flex items-center justify-center text-muted-foreground hover:text-foreground"
+                      >
+                        <XIcon className="size-3" />
+                      </button>
+                    )}
+                  </div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors focus:outline-none data-open:bg-accent data-open:text-accent-foreground">
+                      {marketSort === "upvotes" ? "Most Upvoted" : marketSort === "newest" ? "Newest" : marketSort === "name" ? "Name" : "Most Used"}
+                      <CaretDownIcon className="size-3" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-36">
+                      {(["upvotes", "newest", "name", "usage"] as const).map((option) => (
+                        <DropdownMenuItem
+                          key={option}
+                          onClick={() => setMarketSort(option)}
+                          className="text-xs capitalize"
+                        >
+                          {option === "upvotes" ? "Most Upvoted" : option}
+                          {marketSort === option && <span className="ml-auto text-primary text-xs">&#10003;</span>}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </form>
+
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {categoryFilters.map((cat) => (
+                    <button
+                      key={cat}
+                      onClick={() => setMarketCategory(cat)}
+                      className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                        marketCategory === cat
+                          ? "bg-foreground text-background"
+                          : "bg-muted/50 text-muted-foreground hover:bg-muted/80"
+                      }`}
+                    >
+                      {categoryLabels[cat] || cat}
+                    </button>
+                  ))}
+                </div>
+
+                {marketLoading && marketTemplates.length === 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {Array.from({ length: 6 }).map((_, i) => (
+                      <TemplateCardSkeleton key={i} />
+                    ))}
+                  </div>
+                )}
+
+                {marketError && (
+                  <div className="flex flex-col items-center justify-center py-16 text-center">
+                    <p className="text-sm text-muted-foreground">{marketError}</p>
+                    <Button variant="outline" size="sm" className="mt-3" onClick={() => fetchMarketTemplates(false)}>
+                      Try again
+                    </Button>
+                  </div>
+                )}
+
+                {!marketLoading && !marketError && marketTemplates.length === 0 && (
+                  <div className="flex flex-col items-center justify-center py-16 text-center">
+                    <SquaresFourIcon className="size-10 text-muted-foreground/30 mb-3" />
+                    <p className="text-sm text-muted-foreground">
+                      {marketSearch
+                        ? "No templates match your search"
+                        : "No templates in the marketplace yet"}
+                    </p>
+                    <p className="text-xs text-muted-foreground/50 mt-1">
+                      {marketSearch
+                        ? "Try different keywords or filters"
+                        : "Be the first to publish one from the editor!"}
+                    </p>
+                  </div>
+                )}
+
+                {!marketLoading && marketTemplates.length > 0 && (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {marketTemplates.map((t) => (
+                        <TemplateCard
+                          key={t.id}
+                          template={t}
+                          onUse={handleUseTemplate}
+                          onPreview={handlePreviewTemplate}
+                          onUpvote={handleUpvote}
+                          showUpvote
+                        />
+                      ))}
+                    </div>
+                    {marketCursor && (
+                      <div className="flex justify-center pt-2 pb-4">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-xs rounded-full"
+                          onClick={() => fetchMarketTemplates(true)}
+                          disabled={marketLoading}
+                        >
+                          {marketLoading ? "Loading..." : "Load more"}
+                        </Button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </main>
       </div>
+
+      <TemplateDetailSheet
+        template={selectedTemplate}
+        open={detailOpen}
+        onOpenChange={(open) => { setDetailOpen(open); if (!open) setSelectedTemplate(null) }}
+        onUse={handleUseTemplate}
+        onUpvote={handleUpvote}
+        hasUpvoted={selectedTemplate?.hasUpvoted}
+      />
 
       <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
         <DialogContent className="sm:max-w-sm">
