@@ -471,7 +471,7 @@ function classifyTask(
   }
 
   // 2. Action-related commands
-  const actionPattern = /\b(add|adding|insert|inserting|create|creating|write|writing|generate|generating|make|making|build|building|update|updating|change|changing|edit|editing|fix|fixing|typo|spelling|grammar|rename|renaming|reorder|reordering|move|moving|delete|deleting|remove|removing|capitalize|capitalizing|format|formatting|rewrite|rewriting|organize|organizing|replace|replacing|style|styling|clean|cleaning|structure|structuring|cover|page|section|heading|title|code|table|chart|toc|appendix|math|equation|callout|definition|quote|margin|font|header|footer|assignment|report|essay|paper|lab report|thesis|resume|document|draft)\b/i
+  const actionPattern = /\b(add|adding|insert|inserting|create|creating|write|writing|generate|generating|make|making|build|building|update|updating|change|changing|edit|editing|fix|fixing|typo|spelling|grammar|rename|renaming|reorder|reordering|move|moving|delete|deleting|remove|removing|capitalize|capitalizing|format|formatting|rewrite|rewriting|organize|organizing|replace|replacing|style|styling|clean|cleaning|structure|structuring|section|heading|title|code|table|chart|toc|appendix|math|equation|callout|definition|quote|margin|font|header|footer|assignment|report|essay|paper|lab report|thesis|resume)\b/i
 
   if (actionPattern.test(trimmed)) {
     return "complex"
@@ -3162,9 +3162,10 @@ async function runAgentLoop(
 
           if (!madeToolCall) {
             const reqText = userRequest.trim().toLowerCase()
+            const greetingsList = ["hi", "hello", "hey", "yo", "hallo", "good morning", "good afternoon", "good evening", "howdy", "what's up", "sup", "help", "thanks", "thank you"]
             const conversational = reqText.length < 150 && (
-              ["hi", "hello", "hey", "thanks", "thank you"].some(g => reqText === g || reqText.startsWith(g + " ")) ||
-              (reqText.endsWith("?") && !/\b(add|create|write|generate|make|insert|delete|remove|change|update|fix|format)\b/i.test(reqText))
+              greetingsList.includes(reqText) || greetingsList.some(g => reqText === g || reqText.startsWith(g + " ") || reqText.startsWith(g + "!") || reqText.startsWith(g + ".")) ||
+              (reqText.endsWith("?") && !/\b(add|create|write|generate|make|insert|delete|remove|change|update|fix|format|reorder|move|rewrite)\b/i.test(reqText))
             )
             if (conversational) {
               logger.info("No tool calls this step (conversational), breaking agent loop")
