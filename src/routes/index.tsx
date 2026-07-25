@@ -27,6 +27,10 @@ import {
   PlayIcon,
   ListIcon,
   ImageIcon,
+  BriefcaseIcon,
+  GraduationCapIcon,
+  GitForkIcon,
+  UserIcon,
 } from "@phosphor-icons/react"
 import { motion } from "motion/react"
 
@@ -208,10 +212,28 @@ const BLOCK_TYPES_SHOWCASE = [
     description: "Structured data tables with custom headers, cell alignment, and captions.",
   },
   {
-    id: "problem",
-    icon: FileCodeIcon,
-    title: "Problem & Solution",
-    description: "Formatted assignment boxes with question numbers and highlighted solutions.",
+    id: "contact",
+    icon: UserIcon,
+    title: "Contact Header",
+    description: "Professional header block with name, title, and linked profiles for your resume.",
+  },
+  {
+    id: "experience",
+    icon: BriefcaseIcon,
+    title: "Work Experience",
+    description: "Timeline entries with bullet points, descriptions, and technology tags.",
+  },
+  {
+    id: "education",
+    icon: GraduationCapIcon,
+    title: "Education",
+    description: "Degree entries with institution, GPA, honors, and relevant coursework.",
+  },
+  {
+    id: "project",
+    icon: GitForkIcon,
+    title: "Projects",
+    description: "Portfolio project cards with descriptions, tech stacks, and links.",
   },
   {
     id: "structure",
@@ -359,6 +381,82 @@ function AbstractBlockDiagram({ id }: { id: string }) {
         <div className="flex justify-between items-center"><span className="text-foreground font-medium">1. Introduction</span><span className="border-b border-dotted border-border flex-1 mx-1.5" /><span>01</span></div>
         <div className="flex justify-between items-center"><span className="text-foreground font-medium">2. Architecture</span><span className="border-b border-dotted border-border flex-1 mx-1.5" /><span>04</span></div>
         <div className="flex justify-between items-center"><span className="text-primary font-medium">Appendix A</span><span className="border-b border-dotted border-border flex-1 mx-1.5" /><span>12</span></div>
+      </div>
+    )
+  }
+
+  if (id === "contact") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3 h-28 flex flex-col justify-between select-none pointer-events-none">
+        <div className="flex items-center gap-2">
+          <div className="size-8 rounded-full bg-primary/20 flex items-center justify-center">
+            <UserIcon className="size-4 text-primary" />
+          </div>
+          <div className="space-y-0.5">
+            <div className="h-2.5 w-20 rounded bg-foreground/60" />
+            <div className="h-1.5 w-28 rounded bg-foreground/20" />
+          </div>
+        </div>
+        <div className="flex gap-2 text-[0.55rem] text-muted-foreground/60">
+          <span className="flex items-center gap-1">&#x2709; ayush@email.com</span>
+          <span className="flex items-center gap-1">&#x1F517; github.com/user</span>
+        </div>
+        <div className="text-[0.5rem] text-muted-foreground/40 text-center">Linkedin  |  Portfolio  |  Website</div>
+      </div>
+    )
+  }
+
+  if (id === "experience") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-2.5 h-28 flex flex-col justify-between text-[0.6rem] select-none pointer-events-none">
+        <div className="flex items-center justify-between">
+          <span className="font-semibold text-foreground">Software Engineer</span>
+          <span className="text-muted-foreground/50 text-[0.55rem]">2022 &mdash; Present</span>
+        </div>
+        <span className="text-muted-foreground/70 text-[0.55rem]">TechCorp &middot; San Francisco, CA</span>
+        <div className="space-y-0.5">
+          <div className="h-1 w-full rounded bg-foreground/10" />
+          <div className="h-1 w-3/4 rounded bg-foreground/8" />
+        </div>
+        <div className="flex gap-1 flex-wrap">
+          <span className="px-1 py-0.5 rounded bg-primary/10 text-primary text-[0.5rem]">React</span>
+          <span className="px-1 py-0.5 rounded bg-primary/10 text-primary text-[0.5rem]">TypeScript</span>
+          <span className="px-1 py-0.5 rounded bg-primary/10 text-primary text-[0.5rem]">AWS</span>
+        </div>
+      </div>
+    )
+  }
+
+  if (id === "education") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-2.5 h-28 flex flex-col justify-between text-[0.6rem] select-none pointer-events-none">
+        <div className="flex items-center justify-between">
+          <span className="font-semibold text-foreground">B.S. Computer Science</span>
+          <span className="text-muted-foreground/50 text-[0.55rem]">2018 &mdash; 2022</span>
+        </div>
+        <span className="text-muted-foreground/70 text-[0.55rem]">Stanford University &middot; GPA: 3.8</span>
+        <div className="space-y-0.5">
+          <span className="text-foreground/60 text-[0.55rem] font-medium">Honors: Dean&apos;s List, Tau Beta Pi</span>
+          <span className="text-muted-foreground/40 text-[0.5rem]">Coursework: ML, Distributed Systems, Compilers, Algos</span>
+        </div>
+      </div>
+    )
+  }
+
+  if (id === "project") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-2.5 h-28 flex flex-col justify-between text-[0.6rem] select-none pointer-events-none">
+        <div className="flex items-center justify-between">
+          <span className="font-semibold text-foreground">OpenAPI Generator</span>
+          <span className="text-primary/50 text-[0.55rem] font-mono">github.io/proj</span>
+        </div>
+        <div className="h-1 w-full rounded bg-foreground/10" />
+        <div className="h-1 w-2/3 rounded bg-foreground/8" />
+        <div className="flex gap-1 flex-wrap">
+          <span className="px-1 py-0.5 rounded bg-primary/10 text-primary text-[0.5rem]">Rust</span>
+          <span className="px-1 py-0.5 rounded bg-primary/10 text-primary text-[0.5rem]">PostgreSQL</span>
+          <span className="px-1 py-0.5 rounded bg-primary/10 text-primary text-[0.5rem]">K8s</span>
+        </div>
       </div>
     )
   }
@@ -821,6 +919,10 @@ function Home() {
                     { icon: TableIcon, label: "Table" },
                     { icon: ChartBarHorizontalIcon, label: "Chart" },
                     { icon: StackSimpleIcon, label: "Appendix" },
+                    { icon: UserIcon, label: "Contact" },
+                    { icon: BriefcaseIcon, label: "Experience" },
+                    { icon: GraduationCapIcon, label: "Education" },
+                    { icon: GitForkIcon, label: "Project" },
                   ].map((b) => (
                     <div key={b.label} className="flex items-center gap-2 p-2 rounded-md hover:bg-neutral-200/50 dark:hover:bg-neutral-700/50 transition-colors shrink-0">
                       <DotsSixVerticalIcon weight="regular" className="size-3 text-muted-foreground/20 shrink-0" />
@@ -899,9 +1001,9 @@ function Home() {
                       { icon: BookOpenIcon, label: "Cover" },
                       { icon: FileTextIcon, label: "Section" },
                       { icon: CodeSimpleIcon, label: "Code" },
-                      { icon: ImageIcon, label: "Image" },
-                      { icon: CalculatorIcon, label: "Math" },
-                      { icon: TableIcon, label: "Table" },
+                      { icon: UserIcon, label: "Contact" },
+                      { icon: BriefcaseIcon, label: "Experience" },
+                      { icon: GraduationCapIcon, label: "Education" },
                     ].map((b) => (
                       <div key={b.label} className="flex items-center justify-center gap-1 p-1.5 rounded-md border border-border/20 bg-muted/20 text-muted-foreground/40 cursor-default pointer-events-none">
                         <b.icon className="size-3" />
@@ -1003,7 +1105,7 @@ function Home() {
           </div>
 
           <p className="text-center text-xs sm:text-sm text-muted-foreground max-w-xl mx-auto mb-10 leading-relaxed">
-            Compose assignments, research reports, and lab documents using 14 specialized, composable block types.
+            Compose documents, resumes, and reports using 18 specialized, composable block types.
           </p>
 
           <div className="space-y-6 md:space-y-8">
@@ -1239,7 +1341,7 @@ function Home() {
                     "No login required",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
-                      <CheckIcon className="mt-0.5 size-3.5 text-muted-foreground/50 shrink-0" />
+                       <CheckIcon className="mt-0.5 size-3.5 text-muted-foreground/50 shrink-0" weight="regular" />
                       <span className="text-xs text-muted-foreground/80">{feature}</span>
                     </div>
                   ))}
@@ -1275,7 +1377,7 @@ function Home() {
                     "Access to intelligent OpenAI models",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
-                      <CheckIcon className="mt-0.5 size-3.5 text-primary/70 shrink-0" />
+                       <CheckIcon className="mt-0.5 size-3.5 text-primary/70 shrink-0" weight="regular" />
                       <span className="text-xs text-foreground/80">{feature}</span>
                     </div>
                   ))}
@@ -1313,7 +1415,7 @@ function Home() {
                     "Priority support",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
-                      <CheckIcon className="mt-0.5 size-3.5 text-primary shrink-0" />
+                       <CheckIcon className="mt-0.5 size-3.5 text-primary shrink-0" weight="regular" />
                       <span className="text-xs text-foreground/80">{feature}</span>
                     </div>
                   ))}
@@ -1531,7 +1633,7 @@ function Home() {
                   Embedded Terminal
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <CheckIcon className="size-3 text-primary shrink-0" />
+                   <CheckIcon className="size-3 text-primary shrink-0" weight="regular" />
                   Native Menu Bar
                 </div>
                 <div className="flex items-center gap-1.5">
