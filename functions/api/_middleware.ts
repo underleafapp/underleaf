@@ -1,5 +1,5 @@
 import { Logger } from "./utils/logger"
-import { generateTraceId } from "./utils/trace"
+import { generateTraceId, parseTraceparent, formatTraceparent } from "./utils/trace"
 
 export async function onRequest(context: {
   request: Request
@@ -9,8 +9,11 @@ export async function onRequest(context: {
   next: () => Promise<Response>
 }) {
   const start = Date.now()
-  const traceId = generateTraceId()
   const url = new URL(context.request.url)
+
+  const incomingTraceparent = context.request.headers.get("traceparent")
+  const parsed = parseTraceparent(incomingTraceparent)
+  const traceId = parsed?.traceId || generateTraceId()
 
   const appEnv = (context.env.APP_ENV as string) || "development"
   const baseDataset = (context.env.AXIOM_DATASET as string) || "underleaf-logs"
@@ -25,6 +28,12 @@ export async function onRequest(context: {
     environment: appEnv,
   })
   logger.traceId(traceId)
+
+  const rootSpan = logger.startSpan(`${context.request.method} ${url.pathname}`, {
+    http.method: context.request.method,
+    http.url: url.href,
+    http.target: url.pathname,
+  })
 
   context.data.logger = logger
   context.data.traceId = traceId
@@ -42,6 +51,7 @@ export async function onRequest(context: {
       error: err instanceof Error ? err.message : String(err),
       durationMs: Date.now() - start,
     })
+    logger.endSpan("error", { error: err instanceof Error ? err.message : String(err) })
     throw err
   }
 
@@ -51,8 +61,14 @@ export async function onRequest(context: {
     durationMs,
   })
 
+  logger.endSpan(response.status >= 400 ? "error" : "ok", {
+    http.status_code: response.status,
+    http.duration_ms: durationMs,
+  })
+
   const newHeaders = new Headers(response.headers)
   newHeaders.set("x-trace-id", traceId)
+  newHeaders.set("traceparent", formatTraceparent(traceId, rootSpan.spanId))
 
   return new Response(response.body, {
     status: response.status,
