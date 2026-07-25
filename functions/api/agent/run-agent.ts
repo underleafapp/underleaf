@@ -21,7 +21,10 @@ interface RunAgentParams {
   didReserve: boolean
 }
 
-const MAX_STEPS = 3
+const MAX_STEPS_SIMPLE = 3
+const MAX_STEPS_COMPLEX = 6
+const MAX_STEPS_APPROVAL = 8
+const MAX_STEPS_ERROR_EXEMPTION = true
 const OVERALL_TIMEOUT_MS = 120_000
 
 export async function runAgentLoop(params: RunAgentParams): Promise<void> {
@@ -51,6 +54,8 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
   let totalTokensUsed = 0
   let docEditedInTurn = false
   let stepCount = 0
+  let errorStepCount = 0
+  let consecutiveErrorCount = 0
 
   const getCurrentKey = () => keys[Math.min(apiKeyIndex, keys.length - 1)]
 
@@ -63,6 +68,12 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
     )?.content
     const taskComplexity = classifyTask(lastUserMsgContent, (session.blocks ?? []).length, session.messages)
 
+    // Dynamic step budget based on complexity
+    let maxSteps: number
+    if (taskComplexity === "complex") maxSteps = MAX_STEPS_COMPLEX
+    else if (taskComplexity === "approval") maxSteps = MAX_STEPS_APPROVAL
+    else maxSteps = MAX_STEPS_SIMPLE
+
     // Send model info
     await send({
       type: "model_info",
@@ -70,13 +81,15 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       provider,
       budget_remaining: 0,
       complexity: taskComplexity,
+      max_steps: maxSteps,
     }).catch(() => {})
 
     let currentMessages = [...session.messages]
     let planText = ""
 
-    // Planning phase for complex tasks
-    if (taskComplexity === "complex") {
+    // Planning phase — run for ALL document-editing tasks, not just "complex"
+    const isDocumentTask = taskComplexity !== "simple"
+    if (isDocumentTask) {
       try {
         const planBlockSummary = formatBlockSummary(session.blocks ?? [])
         const sanitizedPlanMsgs = sanitizeMessages(currentMessages)
@@ -100,8 +113,11 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       }
     }
 
-    while (stepCount < MAX_STEPS && session.status !== "waiting" && session.status !== "complete") {
+    const effectiveStepCount = () => stepCount - errorStepCount
+
+    while (effectiveStepCount() < maxSteps && session.status !== "waiting" && session.status !== "complete") {
       stepCount++
+      let stepHadError = false
 
       // Build dynamic system prompt
       const blockSummary = formatBlockSummary(session.blocks ?? [])
@@ -151,7 +167,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       let stepTextContent = ""
 
       // Unified tool definitions for the provider
-      const tools = TOOL_DEFINITIONS.filter(t => t.name !== "complete" || stepCount < MAX_STEPS)
+      const tools = TOOL_DEFINITIONS.filter(t => t.name !== "complete" || effectiveStepCount() < maxSteps)
 
       logger.info("[STEP " + stepCount + "]", {
         provider,
@@ -321,6 +337,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
 
         if (result.success) {
           docEditedInTurn = true
+          consecutiveErrorCount = 0
           await send({
             type: "tool_call",
             name: tc.name,
@@ -336,6 +353,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
             blockCount: session.blocks?.length,
           })
         } else {
+          stepHadError = true
           await send({
             type: "tool_error",
             toolName: tc.name,
@@ -347,6 +365,19 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
             sessionId: session.id,
           }).catch(() => {})
         }
+      }
+
+      // Error steps don't count toward the step budget
+      if (stepHadError) {
+        consecutiveErrorCount++
+        if (MAX_STEPS_ERROR_EXEMPTION) errorStepCount++
+        if (consecutiveErrorCount >= 3) {
+          logger.warn("3 consecutive error steps, breaking loop to prevent infinite retries")
+          if (session.status !== "complete") session.status = "waiting"
+          break
+        }
+      } else {
+        consecutiveErrorCount = 0
       }
 
       // Preserve assistant response in session history
