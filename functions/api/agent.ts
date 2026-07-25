@@ -27,7 +27,8 @@ function isReasoningModel(modelName?: string, reasoningEffort?: string): boolean
 }
 
 function formatBlockSummary(blocks: any[]): any[] {
-  return (blocks ?? []).map((b: any) => {
+  if (!blocks?.length) return []
+  return blocks.map((b: any) => {
     if (!b || typeof b !== "object") return b
     const type = b.type
     const data = b.data || {}
@@ -782,6 +783,19 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
               (p: any) => p.type === "tool-call" && p.toolName === "askUser"
             ) as any : null)?.toolCallId
             if (askToolCallId) {
+              // Check if this askUser was already answered in a previous turn
+              // (e.g., after interruption recovery). Prevents re-injecting a user
+              // nudge as a duplicate answer to an already-handled askUser.
+              const wasAnswered = session.messages.some((m: any) =>
+                m?.role === "tool" && Array.isArray(m.content) &&
+                m.content.some((p: any) =>
+                  (p.type === "tool-result" || p.type === "functionResponse") &&
+                  (p.toolCallId === askToolCallId || p.toolName === "askUser") &&
+                  p.output?.value?.status === "answered"
+                )
+              )
+              if (wasAnswered) break
+
               // Remove only the askUser result part(s) from tool messages — never
               // drop entire messages (which may contain results for OTHER tool calls
               // made in the same assistant turn).
@@ -1840,19 +1854,13 @@ function normalizeBlockData(type: string, data?: Record<string, unknown>): Recor
     }
   }
 
-  return sanitizeBlockDataFields(type, norm)
-}
-
-function sanitizeBlockDataFields(blockType: string, data: Record<string, unknown>): Record<string, unknown> {
-  const validFields = BLOCK_DATA_FIELDS[blockType]
-  if (!validFields) return data
-  const clean: Record<string, unknown> = {}
-  for (const k of Object.keys(data)) {
-    if (validFields.has(k)) {
-      clean[k] = data[k]
+  // Filter to valid fields (in-place, avoids second object allocation)
+  if (validFields) {
+    for (const k of Object.keys(norm)) {
+      if (!validFields.has(k)) delete norm[k]
     }
   }
-  return clean
+  return norm
 }
 
 function executeTool(
@@ -2317,41 +2325,17 @@ const setPdfOptionSchema = z.object({ key: z.string(), value: z.string().describ
 const BLOCK_TYPES = ["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math",
   "barchart", "callout", "blockquote", "definition", "contact", "experience", "education", "project"] as const
 
-const blockSchemas = [
-  { type: "cover", props: { title: { type: "string" }, author: { type: "string" }, subject: { type: "string" }, date: { type: "string" }, college: { type: "string" }, registrationNumber: { type: "string" }, variant: { type: "string" }, lines: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"] } } } },
-  { type: "section", props: { heading: { type: "string" }, content: { type: "string" }, variant: { type: "string" }, alignment: { type: "string", enum: ["left", "center", "right"] }, level: { type: "number", minimum: 1, maximum: 6 } } },
-  { type: "code", props: { language: { type: "string" }, code: { type: "string" }, variant: { type: "string" } } },
-  { type: "image", props: { caption: { type: "string" }, width: { type: "string" }, alignment: { type: "string", enum: ["left", "center", "right"] }, borderRadius: { type: "number", minimum: 0, maximum: 50 } } },
-  { type: "problem", props: { number: { type: "number" }, question: { type: "string" }, solution: { type: "string" }, variant: { type: "string" } } },
-  { type: "table", props: { caption: { type: "string" }, headers: { type: "array", items: { type: "string" } }, rows: { type: "array", items: { type: "array", items: { type: "string" } } }, showHeader: { type: "boolean" }, variant: { type: "string" } } },
-  { type: "toc", props: { title: { type: "string" } } },
-  { type: "appendix", props: { title: { type: "string" }, content: { type: "string" } } },
-  { type: "hr", props: { variant: { type: "string" } } },
-  { type: "pagebreak", props: {} },
-  { type: "math", props: { equation: { type: "string" }, isBlock: { type: "boolean" }, caption: { type: "string" } } },
-  { type: "barchart", props: { title: { type: "string" }, labels: { type: "array", items: { type: "string" } }, datasets: { type: "array", items: { type: "object", properties: { label: { type: "string" }, data: { type: "array", items: { type: "number" } } }, required: ["label", "data"] } }, caption: { type: "string" }, colors: { type: "array", items: { type: "string" } }, alignment: { type: "string", enum: ["left", "center", "right"] }, barBorderRadius: { type: "number" }, showValues: { type: "boolean" } } },
-  { type: "callout", props: { content: { type: "string" }, variant: { type: "string", enum: ["info", "warning", "tip", "danger", "note"] } } },
-  { type: "blockquote", props: { quote: { type: "string" }, citation: { type: "string" }, variant: { type: "string", enum: ["bordered", "minimal"] } } },
-  { type: "definition", props: { term: { type: "string" }, definition: { type: "string" }, variant: { type: "string", enum: ["inline", "card"] } } },
-  { type: "contact", props: { name: { type: "string" }, title: { type: "string" }, email: { type: "string" }, phone: { type: "string" }, location: { type: "string" }, links: { type: "array", items: { type: "object", properties: { label: { type: "string" }, url: { type: "string" } }, required: ["label", "url"] } }, layout: { type: "string", enum: ["horizontal", "stacked"] } } },
-  { type: "experience", props: { company: { type: "string" }, location: { type: "string" }, role: { type: "string" }, startDate: { type: "string" }, endDate: { type: "string" }, isCurrent: { type: "boolean" }, description: { type: "string" }, bullets: { type: "array", items: { type: "string" } }, technologies: { type: "array", items: { type: "string" } } } },
-  { type: "education", props: { school: { type: "string" }, degree: { type: "string" }, field: { type: "string" }, startDate: { type: "string" }, endDate: { type: "string" }, gpa: { type: "string" }, honors: { type: "string" }, relevantCoursework: { type: "string" } } },
-  { type: "project", props: { name: { type: "string" }, role: { type: "string" }, url: { type: "string" }, description: { type: "string" }, technologies: { type: "array", items: { type: "string" } }, bullets: { type: "array", items: { type: "string" } }, startDate: { type: "string" }, endDate: { type: "string" } } }
-];
-
-const typedBlockAnyOf = blockSchemas.map(b => ({
+const typedBlockJsonSchema = {
   type: "object",
   properties: {
     id: { type: "string" },
-    type: { const: b.type },
+    type: { type: "string", enum: BLOCK_TYPES },
     name: { type: "string" },
     disabled: { type: "boolean" },
-    data: { type: "object", properties: b.props }
+    data: { type: "object" },
   },
-  required: ["type", "data"]
-})) as any[];
-
-const typedBlockJsonSchema = { anyOf: typedBlockAnyOf } as const;
+  required: ["type", "data"],
+} as const;
 
 const blockDataJsonSchema = { type: "object" } as const
 
@@ -2521,7 +2505,7 @@ function createTools(
           const parsed = setBlocksSchema.parse(rawArgs)
           // Use raw (un-Zod-defaulted) blocks for field validation
           const result = executeTool("setBlocks", { blocks: rawArgs.blocks ?? [] }, session)
-          await send({ type: "tool_call", name: "setBlocks", args: rawArgs }).catch(() => {})
+          await send({ type: "tool_call", name: "setBlocks", args: { blockCount: rawArgs.blocks?.length ?? 0 } }).catch(() => {})
           await send({ type: "state_update", ...result }).catch(() => {})
           logTool("setBlocks", rawArgs, result)
           return result
@@ -2541,11 +2525,7 @@ function createTools(
           // Use raw (un-Zod-defaulted) data for field validation,
           // otherwise BlockDataSchema fills defaults for ALL block types
           const result = executeTool("addBlock", { type: parsed.type, data: rawArgs.data ?? {}, disabled: rawArgs.disabled }, session)
-          await send({
-            type: "tool_call",
-            name: "addBlock",
-            args: rawArgs,
-          }).catch(() => {})
+          await send({ type: "tool_call", name: "addBlock", args: { type: rawArgs.type } }).catch(() => {})
           await send({ type: "state_update", ...result }).catch(() => {})
           logTool("addBlock", rawArgs, result)
           return result
@@ -2562,7 +2542,7 @@ function createTools(
         try {
           markDocEdited()
           const result = executeTool("insertBlock", rawArgs, session)
-          await send({ type: "tool_call", name: "insertBlock", args: rawArgs }).catch(() => {})
+          await send({ type: "tool_call", name: "insertBlock", args: { type: rawArgs.type } }).catch(() => {})
           await send({ type: "state_update", ...result }).catch(() => {})
           logTool("insertBlock", rawArgs, result)
           return result
@@ -2581,11 +2561,7 @@ function createTools(
           const parsed = updateBlockSchema.parse(rawArgs)
           // Use raw (un-Zod-defaulted) data for field validation
           const result = executeTool("updateBlock", { blockId: parsed.blockId, data: rawArgs.data ?? {}, disabled: rawArgs.disabled }, session)
-          await send({
-            type: "tool_call",
-            name: "updateBlock",
-            args: rawArgs,
-          }).catch(() => {})
+          await send({ type: "tool_call", name: "updateBlock", args: { blockId: rawArgs.blockId } }).catch(() => {})
           await send({ type: "state_update", ...result }).catch(() => {})
           logTool("updateBlock", rawArgs, result)
           return result
@@ -2878,7 +2854,7 @@ async function runAgentLoop(
   const initialPdfOptions = JSON.stringify(session.pdfOptions)
   const initialMessagesLength = session.messages.length
 
-  const maxRetries = 2
+  const maxRetries = 1
 
   const envGeminiKeys: string[] = userKeys?.geminiApiKey
     ? [userKeys.geminiApiKey]
@@ -2987,12 +2963,8 @@ async function runAgentLoop(
       const timeoutController = new AbortController()
       const overallTimeoutId = setTimeout(() => timeoutController.abort(), 120000)
 
-      // Heartbeat interval — sends a keepalive every 5s so the client
-      // knows the agent is still working during long model calls.
-      const HEARTBEAT_INTERVAL = 5000
-      const heartbeatTimer = setInterval(() => {
-        send({ type: "heartbeat", sessionId: session.id }).catch(() => {})
-      }, HEARTBEAT_INTERVAL)
+      // Heartbeat skipped on free plan — 10ms CPU budget doesn't allow
+      // timer overhead. The overall 120s timeout handles disconnects.
 
       // Send model info for the chat input badge
       send({
@@ -3038,7 +3010,7 @@ async function runAgentLoop(
           }
         }
 
-        const MAX_STEPS = 25;
+        const MAX_STEPS = 8;
 
         while (loopStep < MAX_STEPS && session.status !== "waiting" && session.status !== "complete") {
           loopStep++;
@@ -3126,21 +3098,24 @@ async function runAgentLoop(
           // Per-step idle timeout — if no chunks arrive within 30s the
           // controller is aborted, causing the SDK to throw so the outer
           // catch can retry with key rotation / model fallback.
+          // Uses a single setTimeout that resets on each chunk (no setInterval waste).
           const STREAM_IDLE_MS = 30000
-          let lastChunkTime = Date.now()
-          const streamIdleTimer = setInterval(() => {
-            if (Date.now() - lastChunkTime > STREAM_IDLE_MS) {
+          let streamIdleTimer: ReturnType<typeof setTimeout> | null = null
+          const resetIdleTimer = () => {
+            if (streamIdleTimer) clearTimeout(streamIdleTimer)
+            streamIdleTimer = setTimeout(() => {
               logger.warn("Stream idle timeout reached, aborting step", {
                 step: loopStep,
-                idleMs: Date.now() - lastChunkTime,
+                idleMs: STREAM_IDLE_MS,
               })
               timeoutController.abort()
-            }
-          }, 2000)
+            }, STREAM_IDLE_MS)
+          }
+          resetIdleTimer()
 
           try {
             for await (const chunk of result.fullStream) {
-              lastChunkTime = Date.now()
+              resetIdleTimer()
               if (chunk.type === "tool-call") {
                 madeToolCall = true;
                 const tc = chunk as any
@@ -3177,7 +3152,7 @@ async function runAgentLoop(
               }
             }
           } finally {
-            clearInterval(streamIdleTimer)
+            if (streamIdleTimer) clearTimeout(streamIdleTimer)
           }
 
           const response = await result.response
@@ -3222,15 +3197,9 @@ async function runAgentLoop(
             continue
           }
 
-          // Periodic save after each successful step to avoid losing progress
-          if (loopStep % 3 === 0) {
-            session.updatedAt = Date.now()
-            await saveSession(env.DB, userId, session, logger).catch(() => {})
-          }
         }
       } finally {
         clearTimeout(overallTimeoutId)
-        clearInterval(heartbeatTimer)
       }
 
       // Save immediately when waiting for user input (askUser/compileDocument)
@@ -3271,25 +3240,28 @@ async function runAgentLoop(
           logger.info("Agent turn completed with no document changes. Setting session status to waiting.")
           session.status = "waiting"
         } else {
-          logger.info("Agent made changes but did not call complete(). Auto-completing turn.")
-          session.status = "complete"
+          logger.info("Agent made changes but hit step limit. Setting waiting for user nudge.")
+          session.status = "waiting"
+          session.messages.push({
+            role: "user",
+            content: "SYSTEM: You were interrupted by a processing limit while working on this document. Progress has been saved. Continue working where you left off and complete the user's request when they respond."
+          })
           await send({
-            type: "complete",
-            message: "Document updated!",
+            type: "question",
+            question: "I hit a processing limit while working on your document. All progress is saved — just tell me to continue and I'll finish up.",
             sessionId: session.id,
-            blocks: session.blocks,
-            title: session.title,
-            pdfOptions: session.pdfOptions,
           }).catch(() => {})
         }
       }
 
-      if (session.status !== "waiting") {
+      if (session.status === "complete") {
         session.title = await generateAiSessionSummary(env, userKeys, session)
       }
       session.updatedAt = Date.now()
       await saveSession(env.DB, userId, session, logger)
-      await pruneSessions(env.DB, userId, userPlan)
+      if (session.status === "complete") {
+        await pruneSessions(env.DB, userId, userPlan)
+      }
 
       if (!writer.locked) {
         await writer.close().catch(() => {});
