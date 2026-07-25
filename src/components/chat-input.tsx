@@ -49,8 +49,15 @@ const FILE_ACCEPT = ".pdf,.docx,image/png,image/jpeg,image/webp,image/gif,image/
 const MAX_ATTACHMENTS = 10
 const MAX_FILE_SIZE = 20 * 1024 * 1024
 
+export interface InputAttachment {
+  id: string
+  filename: string
+  preview: string
+  text: string
+}
+
 interface ChatInputProps {
-  onSend: (text: string) => void
+  onSend: (text: string, attachments?: InputAttachment[]) => void
   onAbort?: () => void
   disabled?: boolean
   placeholder?: string
@@ -260,9 +267,17 @@ export function ChatInput({
 
     let message = input.trim().slice(0, MAX_CHARS)
 
+    const inputAttachments: InputAttachment[] = []
+
     if (doneAttachments.length > 0) {
       const attachmentTexts = doneAttachments
-        .map((a) => `--- From: ${a.file.name} ---\n${a.text}`)
+        .map((a) => {
+          if (isImageFile(a.file)) {
+            const preview = URL.createObjectURL(a.file)
+            inputAttachments.push({ id: a.id, filename: a.file.name, preview, text: a.text })
+          }
+          return `--- From: ${a.file.name} ---\n${a.text}`
+        })
         .join("\n\n")
       if (message) {
         message = `${message}\n\n${attachmentTexts}`
@@ -281,7 +296,7 @@ export function ChatInput({
       toggleRecording()
     }
 
-    onSend(message)
+    onSend(message, inputAttachments.length > 0 ? inputAttachments : undefined)
     setInput("")
     setAttachments([])
     resetTranscript()

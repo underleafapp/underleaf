@@ -52,6 +52,12 @@ import { isTauri } from "@/lib/is-tauri"
 
 type ToolCallName = "setBlocks" | "addBlock" | "insertBlock" | "updateBlock" | "patchBlockContent" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument" | "revertChanges" | "readBlocks"
 
+interface AttachmentData {
+  filename: string
+  text: string
+  preview: string
+}
+
 interface ChatEntry {
   id: string
   type: "message" | "tool_call" | "marker"
@@ -62,6 +68,7 @@ interface ChatEntry {
   isStreaming?: boolean
   args?: Record<string, any>
   reasoning?: string
+  attachments?: AttachmentData[]
 }
 
 interface RawMessage {
@@ -647,7 +654,7 @@ export function AgentChat({
   }, [onBlocksChange])
 
   const sendMessage = useCallback(
-    (text: string, isSystemSilent = false, preserveSnapshot = false) => {
+    (text: string, isSystemSilent = false, preserveSnapshot = false, attachments?: AttachmentData[]) => {
       if (!text.trim()) return
 
       if (!isSystemSilent) {
@@ -669,6 +676,7 @@ export function AgentChat({
           type: "message",
           role: "user",
           content: text,
+          attachments,
         }
       if (!isSystemSilent) {
         setEntries((prev) => [...prev, userEntry])
@@ -1587,6 +1595,7 @@ export function AgentChat({
                         content={entry.content || ""}
                         reasoning={entry.reasoning}
                         isStreaming={entry.isStreaming}
+                        attachments={entry.attachments}
                       />
                     </MessageScrollerItem>
                   )
@@ -1628,7 +1637,14 @@ export function AgentChat({
 
       <div className="flex flex-col shrink-0">
         <ChatInput
-          onSend={sendMessage}
+          onSend={(text, inputAttachments) => {
+            const atts = inputAttachments?.map((a) => ({
+              filename: a.filename,
+              text: a.text,
+              preview: a.preview,
+            }))
+            sendMessage(text, false, false, atts)
+          }}
           onAbort={status === "thinking" ? handleAbort : undefined}
           disabled={status !== "idle" && status !== "waiting"}
           placeholder="Paste document or ask for edits..."
