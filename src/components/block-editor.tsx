@@ -369,22 +369,22 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
               </SelectTrigger>
               <SelectContent>
               <SelectGroup>
-                  <SelectItem value="python"><Icon icon="devicon:python" className="size-4 opacity-50 saturate-0" />Python</SelectItem>
-                  <SelectItem value="javascript"><Icon icon="devicon:javascript" className="size-4 opacity-50 saturate-0" />JavaScript</SelectItem>
-                  <SelectItem value="typescript"><Icon icon="devicon:typescript" className="size-4 opacity-50 saturate-0" />TypeScript</SelectItem>
-                  <SelectItem value="java"><Icon icon="devicon:java" className="size-4 opacity-50 saturate-0" />Java</SelectItem>
-                  <SelectItem value="cpp"><Icon icon="devicon:cplusplus" className="size-4 opacity-50 saturate-0" />C++</SelectItem>
-                  <SelectItem value="c"><Icon icon="devicon:c" className="size-4 opacity-50 saturate-0" />C</SelectItem>
-                  <SelectItem value="csharp"><Icon icon="devicon:csharp" className="size-4 opacity-50 saturate-0" />C#</SelectItem>
-                  <SelectItem value="go"><Icon icon="devicon:go" className="size-4 opacity-50 saturate-0" />Go</SelectItem>
-                  <SelectItem value="rust"><Icon icon="devicon:rust" className="size-4 opacity-50 saturate-0" />Rust</SelectItem>
-                  <SelectItem value="bash"><Icon icon="devicon:bash" className="size-4 opacity-50 saturate-0" />Bash</SelectItem>
-                  <SelectItem value="sql"><Icon icon="devicon:azuresqldatabase" className="size-4 opacity-50 saturate-0" />SQL</SelectItem>
-                  <SelectItem value="html"><Icon icon="devicon:html5" className="size-4 opacity-50 saturate-0" />HTML</SelectItem>
-                  <SelectItem value="css"><Icon icon="devicon:css3" className="size-4 opacity-50 saturate-0" />CSS</SelectItem>
-                  <SelectItem value="json"><Icon icon="devicon:json" className="size-4 opacity-50 saturate-0" />JSON</SelectItem>
-                  <SelectItem value="yaml"><Icon icon="devicon:yaml" className="size-4 opacity-50 saturate-0" />YAML</SelectItem>
-                  <SelectItem value="markdown"><Icon icon="devicon:markdown" className="size-4 opacity-50 saturate-0" />Markdown</SelectItem>
+                  <SelectItem value="python"><Icon icon="devicon-plain:python" className="size-4" />Python</SelectItem>
+                  <SelectItem value="javascript"><Icon icon="devicon-plain:javascript" className="size-4" />JavaScript</SelectItem>
+                  <SelectItem value="typescript"><Icon icon="devicon-plain:typescript" className="size-4" />TypeScript</SelectItem>
+                  <SelectItem value="java"><Icon icon="devicon-plain:java" className="size-4" />Java</SelectItem>
+                  <SelectItem value="cpp"><Icon icon="devicon-plain:cplusplus" className="size-4" />C++</SelectItem>
+                  <SelectItem value="c"><Icon icon="devicon:c" className="size-4" />C</SelectItem>
+                  <SelectItem value="csharp"><Icon icon="devicon-plain:csharp" className="size-4" />C#</SelectItem>
+                  <SelectItem value="go"><Icon icon="devicon-plain:go" className="size-4" />Go</SelectItem>
+                  <SelectItem value="rust"><Icon icon="devicon-plain:rust" className="size-4" />Rust</SelectItem>
+                  <SelectItem value="bash"><Icon icon="devicon-plain:bash" className="size-4" />Bash</SelectItem>
+                  <SelectItem value="sql"><Icon icon="devicon-plain:azuresqldatabase" className="size-4" />SQL</SelectItem>
+                  <SelectItem value="html"><Icon icon="devicon-plain:html5" className="size-4" />HTML</SelectItem>
+                  <SelectItem value="css"><Icon icon="devicon-plain:css3" className="size-4" />CSS</SelectItem>
+                  <SelectItem value="json"><Icon icon="devicon-plain:json" className="size-4" />JSON</SelectItem>
+                  <SelectItem value="yaml"><Icon icon="devicon-plain:yaml" className="size-4" />YAML</SelectItem>
+                  <SelectItem value="markdown"><Icon icon="devicon:markdown" className="size-4" />Markdown</SelectItem>
                 </SelectGroup>
               </SelectContent>
             </Select>
