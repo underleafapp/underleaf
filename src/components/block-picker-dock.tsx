@@ -1,5 +1,5 @@
 import { Fragment } from "react"
-import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
+import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "@/components/ui/tooltip"
 import { icons, labels } from "@/components/sortable-block"
 import { cn } from "@/lib/utils"
 import type { Block, BlockType } from "@/types/block"
@@ -44,34 +44,35 @@ export function BlockPickerDock({
         visible ? "w-12 opacity-100" : "w-0 opacity-0 border-r-0",
       )}
     >
-      <div
-        className={cn(
-          "flex-1 flex flex-col items-center gap-0.5 w-full overflow-y-auto",
-          !visible && "invisible",
-        )}
-      >
-        {categories.map((cat, catIndex) => (
-          <Fragment key={cat.label}>
-            {catIndex > 0 && (
-              <div className="w-6 h-px bg-border shrink-0 my-1" />
-            )}
-            {cat.types.map((type) => {
-              const Icon = icons[type]
-              const disabled =
-                !canAddAny ||
-                (type === "image" && !_canAddImages(blocks, 1))
+      <TooltipProvider delay={200}>
+        <div
+          className={cn(
+            "flex-1 flex flex-col items-center gap-0.5 w-full overflow-y-auto",
+            !visible && "invisible",
+          )}
+        >
+          {categories.map((cat, catIndex) => (
+            <Fragment key={cat.label}>
+              {catIndex > 0 && (
+                <div className="w-6 h-px bg-border shrink-0 my-1" />
+              )}
+              {cat.types.map((type) => {
+                const Icon = icons[type]
+                const disabled =
+                  !canAddAny ||
+                  (type === "image" && !_canAddImages(blocks, 1))
 
-              let reason: string | null = null
-              if (!canAddAny) {
-                reason = "Block limit reached"
-              } else if (type === "image" && !_canAddImages(blocks, 1)) {
-                reason = "Image limit reached"
-              }
+                let reason: string | null = null
+                if (!canAddAny) {
+                  reason = "Block limit reached"
+                } else if (type === "image" && !_canAddImages(blocks, 1)) {
+                  reason = "Image limit reached"
+                }
 
-              return (
-                <Tooltip key={type}>
-                  <TooltipTrigger delay={200}
-                    render={
+                return (
+                  <Tooltip key={type}>
+                    <TooltipTrigger
+                      render={
                       <button
                         type="button"
                         disabled={disabled}
@@ -103,6 +104,7 @@ export function BlockPickerDock({
           </Fragment>
         ))}
       </div>
+      </TooltipProvider>
     </div>
   )
 }

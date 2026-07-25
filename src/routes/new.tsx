@@ -1889,6 +1889,8 @@ function NewAssignment() {
           onStartSelection={handleStartSelection}
           showBlockDock={showBlockDock}
           onShowBlockDockChange={setShowBlockDock}
+          leftPanelWidth={isDesktop ? leftPanelWidth : 320}
+          rightPanelWidth={isDesktop ? rightPanelWidth : 0}
         quickActions={[
           { id: "settings", icon: <SlidersIcon className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
         ]}
