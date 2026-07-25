@@ -66,6 +66,8 @@ export interface SectionBlockData extends WithAlignment {
   content: string
   level?: HeadingLevel
   variant?: SectionVariant
+  columns?: 1 | 2 | 3
+  dropCap?: boolean
 }
 
 export interface CodeBlockData {
