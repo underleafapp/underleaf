@@ -28,6 +28,19 @@ export const defaultPdfOptions: PdfOptions = {
   accentColor: "",
   margin: "normal",
   paperSize: "a4",
+
+  fontFamily: "",
+  fontSize: 0,
+  lineSpacing: 0,
+  justify: false,
+  headingNumbering: "1.1",
+  figureNumbering: "1.1",
+  tableNumbering: "1.1",
+  mathNumbering: "1.1",
+  pdfBookmarks: true,
+  pdfTitle: "",
+  pdfAuthor: "",
+  pdfKeywords: "",
 }
 
 function sanitizeData(block: Block): Record<string, unknown> {
