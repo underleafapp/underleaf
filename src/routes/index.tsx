@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate, redirect } from "@tanstack/react-router"
 import { isTauri } from "@/lib/is-tauri"
-import { initialAuthCheck, claimSession } from "@/lib/auth"
+import { getInitialAuthCheck, claimSession } from "@/lib/auth"
 import { useState, useEffect, useCallback } from "react"
 import {
   ArrowRightIcon,
@@ -98,7 +98,7 @@ export const Route = createFileRoute("/")({
       ? fetch("/api/auth/me", { credentials: "same-origin" })
           .then((r) => r.json() as Promise<{ user: unknown }>)
           .then((d) => d.user)
-      : initialAuthCheck)
+      : getInitialAuthCheck())
 
     if (user) {
       throw redirect({ to: "/home" })
