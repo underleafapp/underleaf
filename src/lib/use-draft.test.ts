@@ -19,6 +19,7 @@ vi.mock("./storage-adapter", () => ({
 vi.mock("./draft-storage", () => ({
   isDataCloneError: () => false,
   getMaxDrafts: () => 5,
+  revokeImageUrls: () => {},
 }))
 
 beforeEach(() => {
