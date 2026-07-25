@@ -1405,7 +1405,7 @@ function Home() {
             <AccordionItem value="what-is">
               <AccordionTrigger>What is Underleaf?</AccordionTrigger>
               <AccordionContent>
-                Underleaf is an in-browser document editor that turns assignments into polished PDFs.
+                Underleaf is an in-browser document editor for creating beautiful, polished PDFs.
                 You compose documents using 14 modular blocks (cover pages, sections, code blocks, images,
                 math, charts, tables, and more), arrange them on a visual canvas, and generate beautiful PDFs.
               </AccordionContent>

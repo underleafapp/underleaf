@@ -522,23 +522,62 @@ export function ChatInput({
                           {googleModels.length > 0 && (
                             <>
                               <DropdownMenuSeparator />
-                              {googleModels.map((m) => (
-                                <DropdownMenuRadioGroup key={m.id} value={compositeValue} onValueChange={(v) => {
-                                  if (!v) return
-                                  const { model, effort } = decodeValue(v)
-                                  onModelChange?.(model)
-                                  if (effort) onReasoningEffortChange?.(effort)
-                                }}>
-                                  <DropdownMenuRadioItem value={m.id}>
-                                    <div className="flex flex-col gap-0.5 py-0.5">
-                                      <span className="font-medium text-xs">{m.name}</span>
-                                      {m.description && (
-                                        <span className="text-[11px] text-muted-foreground font-normal leading-snug whitespace-normal">{m.description}</span>
-                                      )}
-                                    </div>
-                                  </DropdownMenuRadioItem>
-                                </DropdownMenuRadioGroup>
-                              ))}
+                              {googleModels.map((m) => {
+                                if ((m as AvailableModel).locked) {
+                                  return (
+                                    <DropdownMenuItem key={m.id} className="opacity-60 data-[popup-open]:opacity-60 data-focused:bg-accent/30" onClick={() => onAuthRequired?.()}>
+                                      <div className="flex flex-col gap-0.5 py-0.5">
+                                        <span className="font-medium text-xs">{m.name}</span>
+                                        <span className="text-[11px] text-muted-foreground font-normal leading-snug whitespace-normal">
+                                          {m.description ?? "Sign in to use"}
+                                        </span>
+                                      </div>
+                                    </DropdownMenuItem>
+                                  )
+                                }
+                                return m.supportsReasoning ? (
+                                  <DropdownMenuSub key={m.id}>
+                                    <DropdownMenuSubTrigger>
+                                      <div className="flex flex-col gap-0.5 py-0.5">
+                                        <span className="font-medium text-xs">{m.name}</span>
+                                        {m.description && (
+                                          <span className="text-[11px] text-muted-foreground font-normal leading-snug whitespace-normal">{m.description}</span>
+                                        )}
+                                      </div>
+                                    </DropdownMenuSubTrigger>
+                                    <DropdownMenuSubContent>
+                                      <DropdownMenuRadioGroup value={compositeValue} onValueChange={(v) => {
+                                        if (!v) return
+                                        const { model, effort } = decodeValue(v)
+                                        onModelChange?.(model)
+                                        if (effort) onReasoningEffortChange?.(effort)
+                                      }}>
+                                        {(m.reasoningEffortOptions ?? []).map((e) => (
+                                          <DropdownMenuRadioItem key={e} value={`${m.id}|${e}`}>
+                                            {e.charAt(0).toUpperCase() + e.slice(1)}
+                                          </DropdownMenuRadioItem>
+                                        ))}
+                                      </DropdownMenuRadioGroup>
+                                    </DropdownMenuSubContent>
+                                  </DropdownMenuSub>
+                                ) : (
+                                  <DropdownMenuRadioGroup key={m.id} value={compositeValue} onValueChange={(v) => {
+                                    if (!v) return
+                                    const { model, effort } = decodeValue(v)
+                                    onModelChange?.(model)
+                                    if (effort) onReasoningEffortChange?.(effort)
+                                  }}>
+                                    <DropdownMenuRadioItem key={m.id} value={m.id}>
+                                      <div className="flex flex-col gap-0.5 py-0.5">
+                                        <span className="font-medium text-xs">{m.name}</span>
+                                        {m.description && (
+                                          <span className="text-[11px] text-muted-foreground font-normal leading-snug whitespace-normal">{m.description}</span>
+                                        )}
+                                      </div>
+                                    </DropdownMenuRadioItem>
+                                  </DropdownMenuRadioGroup>
+                                )
+                              })}
                             </>
                           )}
                         </>

@@ -78,7 +78,7 @@ export function MacosToolbar({
           <TooltipTrigger
             render={
               <Button variant="ghost" size="icon-sm" onClick={onCompile} disabled={compilePending} aria-label={compilePending ? "Compiling" : "Compile PDF"} data-cuelume-press>
-                {compilePending ? <SpinnerGapIcon className="size-4 animate-spin" /> : <PlayIcon weight="regular" className="size-4" />}
+                {compilePending ? <SpinnerGapIcon className="size-4 animate-spin" /> : <PlayIcon className="size-4" />}
               </Button>
             }
           />
@@ -88,7 +88,7 @@ export function MacosToolbar({
           <TooltipTrigger
             render={
               <Button variant="ghost" size="icon-sm" onClick={onDownload} disabled={compilePending} aria-label="Download PDF" data-cuelume-press>
-                <DownloadSimpleIcon weight="regular" className="size-4" />
+                <DownloadSimpleIcon className="size-4" />
               </Button>
             }
           />

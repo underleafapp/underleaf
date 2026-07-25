@@ -183,6 +183,10 @@ interface EditorMenubarProps {
   onMarginChange?: (margin: string) => void
   onPaperSizeChange?: (paperSize: string) => void
   onPinchToResizeChange?: (show: boolean) => void
+  showBlockDock?: boolean
+  onShowBlockDockChange?: (show: boolean) => void
+  leftPanelWidth?: number
+  rightPanelWidth?: number
 }
 
 const BUILTIN_ACTIONS = ["history", "download", "theme"] as const
@@ -346,12 +350,21 @@ export function EditorMenubar({
   onMarginChange,
   onPaperSizeChange,
   onPinchToResizeChange,
+  showBlockDock = true,
+  onShowBlockDockChange = () => {},
+  leftPanelWidth,
+  rightPanelWidth,
 }: EditorMenubarProps) {
   const { theme, setTheme } = useTheme()
   const { user } = useAuth()
   const { draftSync, setDraftSync } = usePrivacySettings()
   const [actionState, setActionState] = useState<Record<string, ActionState>>(() => loadActionState())
   const [actionOrder, setActionOrder] = useState<string[]>(() => loadActionOrder())
+
+  const titleLeft = useMemo(() => {
+    if (leftPanelWidth == null || rightPanelWidth == null) return undefined
+    return `calc(50% + ${(leftPanelWidth - rightPanelWidth) / 2 + 5}px)`
+  }, [leftPanelWidth, rightPanelWidth])
 
   const getAction = useCallback((id: string): ActionState => {
     return actionState[id] ?? { visible: true }
@@ -623,6 +636,9 @@ export function EditorMenubar({
           <MenubarCheckboxItem checked={showAgentTab} onCheckedChange={onShowAgentTabChange}>
             Show AI Agent Tab
           </MenubarCheckboxItem>
+          <MenubarCheckboxItem checked={showBlockDock} onCheckedChange={onShowBlockDockChange}>
+            Show Block Toolbar
+          </MenubarCheckboxItem>
           {quickActions.length > 0 && (
             <>
               <MenubarSeparator />
@@ -819,7 +835,7 @@ export function EditorMenubar({
         </MenubarContent>
       </MenubarMenu>
 
-      <div className="absolute left-[calc(50%+160px)] xl:left-[calc(50%-80px)] -translate-x-1/2 top-1/2 -translate-y-1/2 max-w-sm w-full pointer-events-auto flex justify-center z-10 transition-all duration-200">
+      <div className="absolute -translate-x-1/2 top-1/2 -translate-y-1/2 max-w-sm w-full pointer-events-auto flex justify-center z-10 transition-all duration-200" style={titleLeft ? { left: titleLeft } : undefined}>
         <Input
           value={title || ""}
           onChange={(e) => onTitleChange?.(e.target.value.slice(0, 100))}
