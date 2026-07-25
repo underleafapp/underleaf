@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate, redirect } from "@tanstack/react-router"
 import { isTauri } from "@/lib/is-tauri"
+import { initialAuthCheck, claimSession } from "@/lib/auth"
 import { useState, useEffect, useCallback } from "react"
 import {
   ArrowRightIcon,
@@ -81,16 +82,26 @@ export const Route = createFileRoute("/")({
     if (isTauri()) {
       throw redirect({ to: "/new", search: { draft: undefined } })
     }
-    try {
-      const res = await fetch("/api/auth/me", { credentials: "same-origin" })
-      const data = await res.json()
-      if (data?.user) {
-        throw redirect({ to: "/home" })
-      }
-    } catch (err) {
-      if (err && typeof err === "object" && "to" in err) {
-        throw err
-      }
+
+    const params = new URLSearchParams(window.location.search)
+    const sessionToken = params.get("session")
+
+    if (sessionToken) {
+      await claimSession(sessionToken)
+      const url = new URL(window.location.href)
+      url.searchParams.delete("session")
+      url.searchParams.delete("is_new")
+      window.history.replaceState({}, "", url.toString())
+    }
+
+    const user = await (sessionToken
+      ? fetch("/api/auth/me", { credentials: "same-origin" })
+          .then((r) => r.json() as Promise<{ user: unknown }>)
+          .then((d) => d.user)
+      : initialAuthCheck)
+
+    if (user) {
+      throw redirect({ to: "/home" })
     }
   },
   component: Home,

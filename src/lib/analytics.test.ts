@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
+vi.hoisted(() => {
+  process.env.VITE_APP_ENV = "development"
+})
+
 const { mockPosthog } = vi.hoisted(() => ({
   mockPosthog: {
     init: vi.fn(),
@@ -22,6 +26,8 @@ import {
   Analytics,
 } from "./analytics"
 
+const ENV = { environment: "development" }
+
 describe("analytics", () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -40,7 +46,7 @@ describe("analytics", () => {
       initAnalytics("user_123")
       const opts = mockPosthog.init.mock.calls[0][1]
       opts.loaded()
-      expect(mockPosthog.identify).toHaveBeenCalledWith("user_123")
+      expect(mockPosthog.identify).toHaveBeenCalledWith("user_123", ENV)
     })
   })
 
@@ -73,194 +79,194 @@ describe("analytics", () => {
   describe("trackEvent", () => {
     it("captures event with properties", () => {
       trackEvent("test_event", { key: "val" })
-      expect(mockPosthog.capture).toHaveBeenCalledWith("test_event", { key: "val" })
+      expect(mockPosthog.capture).toHaveBeenCalledWith("test_event", { key: "val", ...ENV })
     })
 
     it("captures event without properties", () => {
       trackEvent("test_event")
-      expect(mockPosthog.capture).toHaveBeenCalledWith("test_event", undefined)
+      expect(mockPosthog.capture).toHaveBeenCalledWith("test_event", ENV)
     })
   })
 
   describe("Analytics methods", () => {
     it("blockAdded captures correct event", () => {
       Analytics.blockAdded("section", 5)
-      expect(mockPosthog.capture).toHaveBeenCalledWith("block_added", { block_type: "section", block_count: 5 })
+      expect(mockPosthog.capture).toHaveBeenCalledWith("block_added", { block_type: "section", block_count: 5, ...ENV })
     })
 
     it("blockRemoved captures correct event", () => {
       Analytics.blockRemoved("code", 3)
-      expect(mockPosthog.capture).toHaveBeenCalledWith("block_removed", { block_type: "code", block_count: 3 })
+      expect(mockPosthog.capture).toHaveBeenCalledWith("block_removed", { block_type: "code", block_count: 3, ...ENV })
     })
 
     it("blockReordered captures correct event", () => {
       Analytics.blockReordered(10)
-      expect(mockPosthog.capture).toHaveBeenCalledWith("block_reordered", { block_count: 10 })
+      expect(mockPosthog.capture).toHaveBeenCalledWith("block_reordered", { block_count: 10, ...ENV })
     })
 
     it("blockUpdated captures correct event", () => {
       Analytics.blockUpdated("image")
-      expect(mockPosthog.capture).toHaveBeenCalledWith("block_updated", { block_type: "image" })
+      expect(mockPosthog.capture).toHaveBeenCalledWith("block_updated", { block_type: "image", ...ENV })
     })
 
     it("draftCreated captures correct event", () => {
       Analytics.draftCreated("blank")
-      expect(mockPosthog.capture).toHaveBeenCalledWith("draft_created", { template: "blank" })
+      expect(mockPosthog.capture).toHaveBeenCalledWith("draft_created", { template: "blank", ...ENV })
     })
 
     it("draftDeleted captures correct event", () => {
       Analytics.draftDeleted()
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "draft_deleted", undefined)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "draft_deleted", ENV)
     })
 
     it("compileStarted captures correct event", () => {
       Analytics.compileStarted()
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "compile_started", undefined)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "compile_started", ENV)
     })
 
     it("compileSucceeded captures correct event", () => {
       Analytics.compileSucceeded(1500)
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "compile_succeeded", { duration_ms: 1500 })
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "compile_succeeded", { duration_ms: 1500, ...ENV })
     })
 
     it("compileFailed captures correct event", () => {
       Analytics.compileFailed("syntax_error", 500)
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "compile_failed", { error_type: "syntax_error", duration_ms: 500 })
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "compile_failed", { error_type: "syntax_error", duration_ms: 500, ...ENV })
     })
 
     it("exportPdf captures correct event", () => {
       Analytics.exportPdf()
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "export_pdf", undefined)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "export_pdf", ENV)
     })
 
     it("exportDocx captures correct event", () => {
       Analytics.exportDocx()
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "export_docx", undefined)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "export_docx", ENV)
     })
 
     it("chatOpened captures correct event", () => {
       Analytics.chatOpened()
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "chat_opened", undefined)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "chat_opened", ENV)
     })
 
     it("chatMessageSent captures correct event", () => {
       Analytics.chatMessageSent(120)
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "chat_message_sent", { char_count: 120 })
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "chat_message_sent", { char_count: 120, ...ENV })
     })
 
     it("agentToolUsed captures correct event", () => {
       Analytics.agentToolUsed("setBlocks")
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "agent_tool_used", { tool_name: "setBlocks" })
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "agent_tool_used", { tool_name: "setBlocks", ...ENV })
     })
 
     it("templateSelected captures correct event", () => {
       Analytics.templateSelected("tpl_1")
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "template_selected", { template_id: "tpl_1" })
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "template_selected", { template_id: "tpl_1", ...ENV })
     })
 
     it("templateSaved captures correct event", () => {
       Analytics.templateSaved("tpl_1")
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "template_saved", { template_id: "tpl_1" })
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "template_saved", { template_id: "tpl_1", ...ENV })
     })
 
     it("undo captures correct event", () => {
       Analytics.undo()
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "undo", undefined)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "undo", ENV)
     })
 
     it("redo captures correct event", () => {
       Analytics.redo()
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "redo", undefined)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "redo", ENV)
     })
 
     it("imageUploaded captures correct event", () => {
       Analytics.imageUploaded()
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "image_uploaded", undefined)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "image_uploaded", ENV)
     })
 
     it("themeChanged captures correct event", () => {
       Analytics.themeChanged("dark")
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "theme_changed", { theme: "dark" })
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "theme_changed", { theme: "dark", ...ENV })
     })
 
     it("keyboardShortcut captures correct event", () => {
       Analytics.keyboardShortcut("ctrl+s")
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "keyboard_shortcut", { shortcut: "ctrl+s" })
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "keyboard_shortcut", { shortcut: "ctrl+s", ...ENV })
     })
 
     it("previewOpened captures correct event", () => {
       Analytics.previewOpened()
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "preview_opened", undefined)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "preview_opened", ENV)
     })
 
     it("previewClosed captures correct event", () => {
       Analytics.previewClosed()
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "preview_closed", undefined)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "preview_closed", ENV)
     })
 
     it("sourceViewToggled captures correct event", () => {
       Analytics.sourceViewToggled(true)
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "source_view_toggled", { enabled: true })
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "source_view_toggled", { enabled: true, ...ENV })
     })
 
     it("fileImported captures correct event", () => {
       Analytics.fileImported("markdown", 10)
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "file_imported", { file_type: "markdown", block_count: 10 })
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "file_imported", { file_type: "markdown", block_count: 10, ...ENV })
     })
 
     it("templateChanged captures correct event", () => {
       Analytics.templateChanged("tpl_2")
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "template_changed", { template_id: "tpl_2" })
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "template_changed", { template_id: "tpl_2", ...ENV })
     })
 
     it("pdfOptionChanged captures correct event", () => {
       Analytics.pdfOptionChanged("margin", "compact")
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "pdf_option_changed", { option: "margin", value: "compact" })
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "pdf_option_changed", { option: "margin", value: "compact", ...ENV })
     })
 
     it("draftSwitched captures correct event", () => {
       Analytics.draftSwitched()
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "draft_switched", undefined)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "draft_switched", ENV)
     })
 
     it("versionHistoryOpened captures correct event", () => {
       Analytics.versionHistoryOpened()
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "version_history_opened", undefined)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "version_history_opened", ENV)
     })
 
     it("versionRestored captures correct event", () => {
       Analytics.versionRestored(3)
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "version_restored", { version_count: 3 })
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "version_restored", { version_count: 3, ...ENV })
     })
 
     it("aiFixRequested captures correct event", () => {
       Analytics.aiFixRequested()
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "ai_fix_requested", undefined)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "ai_fix_requested", ENV)
     })
 
     it("signInClicked captures correct event", () => {
       Analytics.signInClicked("landing")
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "sign_in_clicked", { location: "landing" })
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "sign_in_clicked", { location: "landing", ...ENV })
     })
 
     it("upgradeDialogViewed captures correct event", () => {
       Analytics.upgradeDialogViewed("limit")
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "upgrade_dialog_viewed", { reason: "limit" })
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "upgrade_dialog_viewed", { reason: "limit", ...ENV })
     })
 
     it("upgradeClicked captures correct event", () => {
       Analytics.upgradeClicked()
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "upgrade_clicked", undefined)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "upgrade_clicked", ENV)
     })
 
     it("downloadLimitHit captures correct event", () => {
       Analytics.downloadLimitHit()
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "download_limit_hit", undefined)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "download_limit_hit", ENV)
     })
 
     it("draftLimitHit captures correct event", () => {
       Analytics.draftLimitHit()
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "draft_limit_hit", undefined)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "draft_limit_hit", ENV)
     })
   })
 })

@@ -21,7 +21,7 @@ interface AuthContext {
 
 const AuthContext = createContext<AuthContext | null>(null)
 
-async function claimSession(sessionId: string): Promise<void> {
+export async function claimSession(sessionId: string): Promise<void> {
   await fetch("/api/auth/claim-session", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -29,6 +29,11 @@ async function claimSession(sessionId: string): Promise<void> {
     credentials: "same-origin",
   })
 }
+
+export const initialAuthCheck = fetch("/api/auth/me", { credentials: "same-origin" })
+  .then((r) => r.json() as Promise<{ user: User | null }>)
+  .then((data) => data.user ?? null)
+  .catch(() => null)
 
 async function migrateSessions(anonymousId: string): Promise<void> {
   await fetch("/api/sessions/migrate", {
@@ -68,7 +73,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     (async () => {
-      // Handle session claim from OAuth callback redirect
       const params = new URLSearchParams(window.location.search)
       const sessionToken = params.get("session")
       if (sessionToken) {
@@ -76,18 +80,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (isNewParam) {
           setIsNewUser(true)
         }
+        // beforeLoad may have already claimed this, but calling again is idempotent
         await claimSession(sessionToken)
-        // Clean up the URL without reload
         const url = new URL(window.location.href)
         url.searchParams.delete("session")
         url.searchParams.delete("is_new")
         window.history.replaceState({}, "", url.toString())
       }
 
-      const authedUser = await fetchUser()
+      const authedUser = await (sessionToken ? fetchUser() : initialAuthCheck)
       setUser(authedUser)
 
-      // Migrate anonymous sessions to authenticated user
       if (authedUser && anonymousId !== authedUser.id) {
         migrateSessions(anonymousId).catch(() => {})
       }
