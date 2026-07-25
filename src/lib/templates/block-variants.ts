@@ -318,4 +318,72 @@ export function renderProject(
   return lines.join("\n")
 }
 
+function esc(s: string): string {
+  return escapeTypst(s).replace(/"/g, '\\"')
+}
+
+export function renderShape(data: { shapeType?: string; width?: string; height?: string; fill?: string; stroke?: string; strokeWidth?: number }): string {
+  const { shapeType, width, height, fill, stroke, strokeWidth } = data
+  const w = width || "100%"
+  const h = height || "50pt"
+  const fillAttr = fill ? `fill: rgb("${fill}"),` : "fill: none,"
+  const strokeAttr = stroke ? `stroke: ${strokeWidth || 1}pt + rgb("${stroke}"),` : ""
+  switch (shapeType) {
+    case "circle":
+      return `#place(center + top, dy: 0pt)[#circle(${fillAttr} ${strokeAttr} width: ${w}, height: ${h})]`
+    case "line":
+      return `#line(end: (${w}, 0pt), stroke: ${strokeWidth || 1}pt + rgb("${stroke || "#000000"}"))`
+    default:
+      return `#place(center + top, dy: 0pt)[#rect(${fillAttr} ${strokeAttr} width: ${w}, height: ${h})]`
+  }
+}
+
+export function renderList(data: { ordered?: boolean; items?: string[]; start?: number }): string {
+  const { ordered, items, start } = data
+  if (!items?.length) return ""
+  const lines: string[] = []
+  for (const item of items) {
+    if (!item.trim()) continue
+    lines.push(ordered ? `+ ${renderMarkdown(item)}` : `- ${renderMarkdown(item)}`)
+  }
+  if (ordered && start && start > 1) {
+    return `#set enum(start: ${start})\n${lines.join("\n")}`
+  }
+  return lines.join("\n")
+}
+
+export function renderFootnote(data: { content?: string }): string {
+  const { content } = data
+  if (!content?.trim()) return ""
+  return `#footnote[${renderMarkdown(content)}]`
+}
+
+export function renderRef(data: { target?: string }): string {
+  const { target } = data
+  if (!target) return ""
+  return `#ref(<${target}>)`
+}
+
+export function renderBibliography(data: { title?: string; entries?: Array<{ key: string; title: string; author: string; year: string; publisher?: string; journal?: string; volume?: string; issue?: string; pages?: string; url?: string; doi?: string }> }): string {
+  const { title, entries } = data
+  if (!entries?.length) return ""
+  const parts: string[] = []
+  if (title) parts.push(`= ${escapeTypst(title)}`)
+  for (const e of entries) {
+    if (!e.key) continue
+    const fields: string[] = []
+    if (e.title) fields.push(`  title: "${esc(e.title)}"`)
+    if (e.author) fields.push(`  author: "${esc(e.author)}"`)
+    if (e.year) fields.push(`  date: "${esc(e.year)}"`)
+    if (e.publisher) fields.push(`  publisher: "${esc(e.publisher)}"`)
+    if (e.journal) fields.push(`  journal: "${esc(e.journal)}"`)
+    if (e.volume) fields.push(`  volume: "${esc(e.volume)}"`)
+    if (e.issue) fields.push(`  issue: "${esc(e.issue)}"`)
+    if (e.pages) fields.push(`  pages: "${esc(e.pages)}"`)
+    if (e.url) fields.push(`  url: "${esc(e.url)}"`)
+    if (e.doi) fields.push(`  doi: "${esc(e.doi)}"`)
+    parts.push(`#bibliography(\n${fields.join(",\n")}\n)`)
+  }
+  return parts.join("\n\n")
+}
 

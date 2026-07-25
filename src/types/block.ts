@@ -18,6 +18,11 @@ export type BlockType =
   | "experience"
   | "education"
   | "project"
+  | "shape"
+  | "list"
+  | "footnote"
+  | "ref"
+  | "bibliography"
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6
 
@@ -68,6 +73,7 @@ export interface SectionBlockData extends WithAlignment {
   variant?: SectionVariant
   columns?: 1 | 2 | 3
   dropCap?: boolean
+  label?: string
 }
 
 export interface CodeBlockData {
@@ -83,6 +89,7 @@ export interface ImageBlockData extends WithCaption, WithAlignment {
   borderRadius?: number
   description?: string
   ocrText?: string
+  label?: string
 }
 
 export interface ProblemBlockData {
@@ -117,6 +124,7 @@ export type PageBreakBlockData = Record<string, never>
 export interface MathBlockData extends WithCaption {
   equation: string
   isBlock: boolean
+  label?: string
 }
 
 export interface BarChartBlockData extends WithCaption, WithAlignment {
@@ -197,6 +205,52 @@ export interface ProjectBlockData {
   endDate: string
 }
 
+export type ShapeType = "rect" | "circle" | "line"
+
+export interface ShapeBlockData {
+  shapeType: ShapeType
+  width: string
+  height: string
+  fill: string
+  stroke: string
+  strokeWidth: number
+}
+
+export interface ListBlockData {
+  ordered: boolean
+  items: string[]
+  start?: number
+}
+
+export interface FootnoteBlockData {
+  content: string
+  label?: string
+}
+
+export interface RefBlockData {
+  target: string
+  supplement?: string
+}
+
+export interface BibliographyEntry {
+  key: string
+  title: string
+  author: string
+  year: string
+  publisher?: string
+  journal?: string
+  volume?: string
+  issue?: string
+  pages?: string
+  url?: string
+  doi?: string
+}
+
+export interface BibliographyBlockData {
+  title: string
+  entries: BibliographyEntry[]
+}
+
 export type BlockData =
   | CoverBlockData
   | SectionBlockData
@@ -217,6 +271,11 @@ export type BlockData =
   | ExperienceBlockData
   | EducationBlockData
   | ProjectBlockData
+  | ShapeBlockData
+  | ListBlockData
+  | FootnoteBlockData
+  | RefBlockData
+  | BibliographyBlockData
 
 export interface BlockAppearance {
   fill?: string
@@ -255,6 +314,11 @@ export function getDefaultBlockName(type: BlockType): string {
     experience: "Experience",
     education: "Education",
     project: "Project",
+    shape: "Shape",
+    list: "List",
+    footnote: "Footnote",
+    ref: "Reference",
+    bibliography: "Bibliography",
   }
   return names[type]
 }
@@ -299,6 +363,16 @@ export function getDefaultData(type: BlockType): Block["data"] {
       return { school: "", degree: "", field: "", startDate: "", endDate: "", gpa: "", honors: "", relevantCoursework: "" }
     case "project":
       return { name: "", role: "", url: "", description: "", technologies: [], bullets: [""], startDate: "", endDate: "" }
+    case "shape":
+      return { shapeType: "rect", width: "100%", height: "50pt", fill: "", stroke: "#000000", strokeWidth: 1 }
+    case "list":
+      return { ordered: false, items: [""], start: 1 }
+    case "footnote":
+      return { content: "", label: "" }
+    case "ref":
+      return { target: "", supplement: "" }
+    case "bibliography":
+      return { title: "References", entries: [] }
   }
 }
 

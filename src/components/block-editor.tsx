@@ -337,6 +337,10 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
         <FieldContent><AlignmentPicker value={d.alignment} onChange={(v) => onUpdate(block.id, { alignment: v })} /></FieldContent>
       </Field>
       <Field>
+        <FieldLabel>Label (for cross-ref)</FieldLabel>
+        <FieldContent><Input value={d.label || ""} onChange={(e) => onUpdate(block.id, { label: e.target.value })} placeholder="fig:intro" className="text-xs font-mono" /></FieldContent>
+      </Field>
+      <Field>
         <FieldLabel>
           <div className="flex items-center gap-2">
             <span>Content (Markdown)</span>

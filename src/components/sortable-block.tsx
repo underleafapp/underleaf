@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, ImageIcon, FileTextIcon, QuestionIcon, TableIcon, BookIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, SquareIcon, CheckSquareIcon, EyeSlashIcon, EyeIcon, TerminalIcon, InfoIcon, WarningIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitForkIcon, ChatCircleIcon } from "@phosphor-icons/react"
+import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, ImageIcon, FileTextIcon, QuestionIcon, TableIcon, BookIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, SquareIcon, CheckSquareIcon, EyeSlashIcon, EyeIcon, TerminalIcon, InfoIcon, WarningIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitForkIcon, ChatCircleIcon, RowsIcon, ListBulletsIcon, NumberCircleOneIcon, LinkIcon, BookOpenTextIcon } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
@@ -33,6 +33,11 @@ export const icons: Record<BlockType, typeof FileTextIcon> = {
   experience: BriefcaseIcon,
   education: GraduationCapIcon,
   project: GitForkIcon,
+  shape: RowsIcon,
+  list: ListBulletsIcon,
+  footnote: NumberCircleOneIcon,
+  ref: LinkIcon,
+  bibliography: BookOpenTextIcon,
 }
 
 export const labels: Record<BlockType, string> = {
@@ -55,6 +60,11 @@ export const labels: Record<BlockType, string> = {
   experience: "Experience",
   education: "Education",
   project: "Project",
+  shape: "Shape",
+  list: "List",
+  footnote: "Footnote",
+  ref: "Reference",
+  bibliography: "Bibliography",
 }
 
 function renderRichPreview(block: Block): ReactNode {
@@ -139,7 +149,6 @@ interface SortableBlockProps {
   isModified?: boolean
   commentCount?: number
   onComment?: () => void
-  canComment?: boolean
 }
 
 export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, showCheckbox, isChecked, onToggleCheck, validationError, isModified }: SortableBlockProps) {
@@ -357,6 +366,26 @@ export function getPreview(block: Block): string {
     case "project": {
       const d = block.data as any
       return d.name || "New project"
+    }
+    case "shape": {
+      const d = block.data as any
+      return `${d.shapeType || "rect"} · ${d.width || "100%"}`
+    }
+    case "list": {
+      const d = block.data as any
+      return d.ordered ? "Numbered list" : "Bullet list"
+    }
+    case "footnote": {
+      const d = block.data as any
+      return d.content?.slice(0, 50) || "New footnote"
+    }
+    case "ref": {
+      const d = block.data as any
+      return `→ ${d.target || "target"}`
+    }
+    case "bibliography": {
+      const d = block.data as any
+      return `${d.entries?.length || 0} entries`
     }
     default: return "Unknown block"
   }

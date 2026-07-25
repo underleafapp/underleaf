@@ -7,6 +7,12 @@ export interface InitialBlock {
   overrides?: Record<string, unknown>
 }
 
+export interface TemplateAuthor {
+  id: string
+  name: string
+  avatar?: string | null
+}
+
 export interface TemplateDefinition {
   id: string
   name: string
@@ -17,4 +23,13 @@ export interface TemplateDefinition {
   pdfDefaults?: Record<string, unknown>
   styleDefaults?: StyleDefaults
   preamble?: string
+  // Marketplace fields
+  author?: TemplateAuthor
+  upvotes?: number
+  hasUpvoted?: boolean
+  featured?: boolean
+  tags?: string[]
+  usageCount?: number
+  createdAt?: string
+  updatedAt?: string
 }
