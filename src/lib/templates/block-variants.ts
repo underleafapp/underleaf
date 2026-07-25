@@ -8,18 +8,33 @@ function alignContent(content: string, alignment?: string): string {
   return `#align(${alignment})[\n  ${content.replace(/\n/g, "\n  ")}\n]`
 }
 
+function wrapInColumns(content: string, columns?: number): string {
+  if (!columns || columns <= 1) return content
+  return `#columns(${columns})[\n  ${content.replace(/\n/g, "\n  ")}\n]`
+}
+
 export function renderSection(
-  data: { heading: string; content: string; alignment?: string; level?: number },
+  data: { heading: string; content: string; alignment?: string; level?: number; columns?: number; dropCap?: boolean },
   variant?: SectionVariant,
 ): string {
-  const { heading, content, alignment } = data
-  const alignedContent = alignContent(content, alignment)
+  const { heading, content, alignment, columns, dropCap } = data
+  let body = content
+
+  if (dropCap && body.length > 0) {
+    const firstChar = body.charAt(0)
+    const rest = body.slice(1)
+    body = `#let dc = ${escapeTypst(firstChar)}\n#block({\n  align(left + top)[\n    #box(width: 1.8em, height: 1.3em, inset: 0pt, stroke: none)[\n      #text(size: 2.4em)[#dc]\n    ]\n    ${rest}\n  ]\n})`
+  }
+
+  body = alignContent(body, alignment)
+  body = wrapInColumns(body, columns)
+
   const level = data.level || 1
   const headingPrefix = "=".repeat(level)
   const rawHeading = (heading || "").trim()
 
   if (!rawHeading) {
-    return alignedContent
+    return body
   }
 
   const cleanHeading = rawHeading
@@ -29,9 +44,9 @@ export function renderSection(
 
   switch (variant) {
     case "decorative":
-      return `#block({\n  align(left)[\n    #box(rect(width: 3pt, height: 1em, fill: rgb("#4f46e5")))\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${escapeTypst(cleanHeading)}]\n  ]\n})\n\n${alignedContent}`
+      return `#block({\n  align(left)[\n    #box(rect(width: 3pt, height: 1em, fill: rgb("#4f46e5")))\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${escapeTypst(cleanHeading)}]\n  ]\n})\n\n${body}`
     default:
-      return `${headingPrefix} ${escapeTypst(cleanHeading)}\n\n${alignedContent}`
+      return `${headingPrefix} ${escapeTypst(cleanHeading)}\n\n${body}`
   }
 }
 

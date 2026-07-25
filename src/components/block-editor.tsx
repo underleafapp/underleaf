@@ -264,6 +264,7 @@ const HEADING_LEVELS: { label: string; value: HeadingLevel }[] = [
 function SectionEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as SectionBlockData
   const level = d.level || 1
+  const columns = d.columns || 1
   return (
     <FieldGroup>
       <Field>
@@ -306,11 +307,46 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
         </FieldContent>
       </Field>
       <Field>
+        <FieldLabel>Columns</FieldLabel>
+        <FieldContent>
+          <div className="flex gap-1">
+            {([1, 2, 3] as const).map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => onUpdate(block.id, { columns: n === 1 ? undefined : n })}
+                className={cn(
+                  "flex h-7 min-w-7 items-center justify-center rounded-md px-2 text-xs font-semibold transition-colors",
+                  columns === n
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-secondary text-secondary-foreground hover:bg-secondary/80",
+                )}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        </FieldContent>
+      </Field>
+      <Field>
         <FieldLabel>Content Alignment</FieldLabel>
         <FieldContent><AlignmentPicker value={d.alignment} onChange={(v) => onUpdate(block.id, { alignment: v })} /></FieldContent>
       </Field>
       <Field>
-        <FieldLabel>Content (Markdown)</FieldLabel>
+        <FieldLabel>
+          <div className="flex items-center gap-2">
+            <span>Content (Markdown)</span>
+            <label className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground cursor-pointer ml-auto">
+              <input
+                type="checkbox"
+                checked={d.dropCap || false}
+                onChange={(e) => onUpdate(block.id, { dropCap: e.target.checked })}
+                className="size-3.5"
+              />
+              Drop cap
+            </label>
+          </div>
+        </FieldLabel>
         <FieldContent>
           <InlineAiActions
             text={d.content}

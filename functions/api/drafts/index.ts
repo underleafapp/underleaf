@@ -3,19 +3,6 @@ import { getCorsHeaders, json } from "../utils/cors"
 import { isRateLimited } from "../utils/rate-limit"
 import type { Logger } from "../utils/logger"
 
-interface DraftRow {
-  id: string
-  user_id: string
-  title: string
-  updated_at: number
-  block_count: number
-  selected_id: string | null
-  pdf_options: string
-  template: string | null
-  agent_session_id: string | null
-  created_at: number
-}
-
 interface Env {
   DB: D1Database
   AGENT_SESSIONS: KVNamespace
@@ -51,7 +38,33 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       blockCount: r.block_count,
     }))
 
-    return json({ drafts }, 200, cors)
+    const sharedRows = await env.DB.prepare(
+      `SELECT d.id, d.title, d.updated_at, d.block_count, s.permission,
+              u.name as owner_name, u.email as owner_email, u.avatar_url as owner_avatar_url
+       FROM draft_shares s
+       JOIN drafts d ON s.draft_id = d.id
+       LEFT JOIN users u ON d.user_id = u.id
+       WHERE s.shared_with_user_id = ? AND (s.expires_at IS NULL OR s.expires_at > unixepoch())
+       ORDER BY d.updated_at DESC`
+    ).bind(userId).all<{
+      id: string; title: string; updated_at: number; block_count: number
+      permission: string; owner_name: string | null; owner_email: string | null; owner_avatar_url: string | null
+    }>()
+
+    const sharedWithMe = (sharedRows.results ?? []).map(r => ({
+      id: r.id,
+      title: r.title,
+      updatedAt: r.updated_at,
+      blockCount: r.block_count,
+      permission: r.permission,
+      owner: {
+        name: r.owner_name,
+        email: r.owner_email,
+        avatarUrl: r.owner_avatar_url,
+      },
+    }))
+
+    return json({ drafts, sharedWithMe }, 200, cors)
   } catch (err) {
     logger.error("Failed to list drafts", { error: err instanceof Error ? err.message : String(err) })
     return json({ error: "Internal server error" }, 500, cors)

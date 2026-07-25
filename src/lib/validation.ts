@@ -21,6 +21,8 @@ export const SectionBlockSchema = z.object({
   variant: z.string().optional(),
   level: z.coerce.number().int().min(1).max(6).optional().default(1),
   alignment: z.enum(["left", "center", "right"]).optional().default("left"),
+  columns: z.coerce.number().int().min(1).max(3).optional(),
+  dropCap: z.boolean().optional(),
 }).passthrough()
 
 export const CodeBlockSchema = z.object({
