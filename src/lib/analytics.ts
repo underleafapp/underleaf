@@ -3,6 +3,7 @@ import type { BlockType } from "@/types/block"
 
 const POSTHOG_KEY = import.meta.env.VITE_POSTHOG_KEY
 const POSTHOG_HOST = import.meta.env.VITE_POSTHOG_HOST
+const APP_ENV = import.meta.env.VITE_APP_ENV || "development"
 
 export function initAnalytics(userId: string): void {
   if (!POSTHOG_KEY) return
@@ -13,7 +14,7 @@ export function initAnalytics(userId: string): void {
     autocapture: false,
     disable_session_recording: import.meta.env.DEV,
     loaded: () => {
-      posthog.identify(userId)
+      posthog.identify(userId, { environment: APP_ENV })
     },
   })
 }
@@ -38,7 +39,7 @@ export function trackEvent(event: string, properties?: Record<string, unknown>):
     console.log(`[Analytics] ${event}`, properties ?? "")
   }
   if (!POSTHOG_KEY) return
-  posthog.capture(event, properties)
+  posthog.capture(event, { ...properties, environment: APP_ENV })
 }
 
 export const Analytics = {

@@ -14,6 +14,7 @@ export interface AxiomEvent {
   method?: string
   path?: string
   userId?: string
+  environment?: string
   attributes?: Record<string, unknown>
   [key: string]: unknown
 }

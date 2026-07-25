@@ -10,6 +10,7 @@ interface LoggerOptions {
   waitUntil?: (promise: Promise<unknown>) => void
   request?: { method: string; path: string }
   userId?: string
+  environment?: string
 }
 
 export class Logger {
@@ -21,6 +22,7 @@ export class Logger {
   private waitUntil?: (promise: Promise<unknown>) => void
   private request?: { method: string; path: string }
   private userId?: string
+  private environment?: string
   private spanStack: Span[] = []
   private _traceId?: string
 
@@ -31,6 +33,7 @@ export class Logger {
     this.waitUntil = opts.waitUntil
     this.request = opts.request
     this.userId = opts.userId
+    this.environment = opts.environment
   }
 
   private scheduleFlush() {
@@ -67,6 +70,7 @@ export class Logger {
       path: this.request?.path,
       userId: this.userId,
       spanId: activeSpan?.spanId,
+      environment: this.environment,
       ...attrs,
     }
     this.events.push(event)

@@ -12,12 +12,17 @@ export async function onRequest(context: {
   const traceId = generateTraceId()
   const url = new URL(context.request.url)
 
+  const appEnv = (context.env.APP_ENV as string) || "development"
+  const baseDataset = (context.env.AXIOM_DATASET as string) || "underleaf-logs"
+  const dataset = appEnv === "production" ? baseDataset : `${baseDataset}-${appEnv}`
+
   const logger = new Logger({
-    dataset: context.env.AXIOM_DATASET as string | undefined,
+    dataset,
     token: context.env.AXIOM_API_TOKEN as string | undefined,
     apiUrl: context.env.AXIOM_API_URL as string | undefined,
     waitUntil: context.waitUntil,
     request: { method: context.request.method, path: url.pathname },
+    environment: appEnv,
   })
   logger.traceId(traceId)
 
