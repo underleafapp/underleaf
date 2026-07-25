@@ -7,6 +7,7 @@ import { XIcon } from "@phosphor-icons/react"
 import { isTauri } from "@/lib/is-tauri"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/lib/theme-provider"
+import { logger } from "@/lib/client-logger"
 
 // biome-ignore lint/suspicious/noEmptyInterface: empty handle is intentional
 export interface TerminalPanelHandle {}
@@ -38,7 +39,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
         isRunning.current = true
         setConnected(true)
       } catch (err) {
-        console.error("Failed to start terminal:", err)
+        logger.error("Failed to start terminal", { error: err instanceof Error ? err.message : String(err) })
         setConnected(false)
       }
     }, [])
