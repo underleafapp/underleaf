@@ -182,7 +182,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     // Inject askUser answers
     if (body.sessionId) {
-      for (let i = session.messages.length - 2; i >= 0; i--) {
+      for (let i = session.messages.length - 1; i >= 0; i--) {
         const msg = session.messages[i]
         if (msg?.role === "assistant") {
           const parts = Array.isArray(msg.content) ? msg.content : []

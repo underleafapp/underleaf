@@ -2,7 +2,7 @@ import type { Session, Env, UserKeys, Provider, StreamChunk } from "./types"
 import type { Logger } from "../utils/logger"
 import { sanitizeMessages, compactPastSetBlocks, extractCleanTitle, generateAccomplishmentSummary } from "./messages"
 import { streamOpenAI, streamGemini, selectProvider, getApiKeys, getDefaultModel } from "./model"
-import { TOOL_DEFINITIONS, executeTool } from "./tools"
+import { TOOL_DEFINITIONS, executeTool, type ToolResult } from "./tools"
 import { saveSession, pruneSessions } from "./session"
 import { GoogleGenAI } from "@google/genai"
 import { SYSTEM_PROMPT } from "./prompts"
@@ -208,6 +208,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       let madeToolCall = false
       let askedUser = false
       let completed = false
+      const toolResults = new Map<string, ToolResult>()
 
       for (const tc of stepToolCalls) {
         madeToolCall = true
@@ -224,14 +225,16 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
             allowCustom: tc.args.allowCustom ?? true,
             sessionId: session.id,
           }).catch(() => {})
+          // Add a synthetic tool result so the message history stays valid
+          toolResults.set(tc.id, { toolName: "askUser", success: true, state: { status: "waiting" } as any })
           break
         }
 
         if (tc.name === "complete") {
           completed = true
-          // Inject _docEditedInTurn into args
           tc.args._docEditedInTurn = docEditedInTurn
           const result = executeTool("complete", tc.args, session, initialBlocks)
+          toolResults.set(tc.id, result)
           if (result.success) {
             const summary = await generateAiSessionSummary(env, userKeys, session.messages)
             session.title = summary
@@ -264,6 +267,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
 
         // Regular document-editing tool
         const result = executeTool(tc.name, tc.args, session, initialBlocks)
+        toolResults.set(tc.id, result)
 
         if (result.success) {
           docEditedInTurn = true
@@ -296,15 +300,15 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       }
 
       // Build the assistant message from the response to append to history
-      const assistantMessage = buildAssistantMessage(stepToolCalls, provider)
+      const assistantMessage = buildAssistantMessage(stepToolCalls)
       if (assistantMessage) {
         session.messages.push(assistantMessage)
         currentMessages.push(assistantMessage)
       }
 
-      // Append tool result messages
+      // Append tool result messages with actual execution results
       if (stepToolCalls.length > 0) {
-        const toolResultMessages = buildToolResultMessages(stepToolCalls, session)
+        const toolResultMessages = buildToolResultMessages(stepToolCalls, toolResults)
         for (const msg of toolResultMessages) {
           session.messages.push(msg)
           currentMessages.push(msg)
@@ -454,7 +458,7 @@ function classifyTask(messages: any[]): "simple" | "complex" | "approval" {
   return "complex" // Simplified: always treat as complex for proper tool calling
 }
 
-function buildAssistantMessage(toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>, provider: Provider): any {
+function buildAssistantMessage(toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>): any {
   if (toolCalls.length === 0) return null
 
   const parts = toolCalls.map(tc => ({
@@ -467,15 +471,15 @@ function buildAssistantMessage(toolCalls: Array<{ id: string; name: string; args
   return { role: "assistant", content: parts }
 }
 
-function buildToolResultMessages(toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>, session: Session): any[] {
+function buildToolResultMessages(
+  toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>,
+  toolResults: Map<string, ToolResult>,
+): any[] {
   const messages: any[] = []
 
   for (const tc of toolCalls) {
-    if (tc.name === "askUser" || tc.name === "complete") continue
-
-    const output = tc.name === "readBlocks" || tc.name === "readBlock"
-      ? { type: "json", value: { status: "success" } }
-      : { type: "json", value: { status: "updated", blockCount: session.blocks?.length } }
+    const result = toolResults.get(tc.id)
+    const outputValue = result?.state ?? { status: "completed" }
 
     messages.push({
       role: "tool",
@@ -483,7 +487,7 @@ function buildToolResultMessages(toolCalls: Array<{ id: string; name: string; ar
         type: "tool-result",
         toolCallId: tc.id,
         toolName: tc.name,
-        output,
+        output: { type: "json", value: outputValue },
       }],
     })
   }
