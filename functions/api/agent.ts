@@ -736,24 +736,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       userMsgContent = userMsgContent.replace(/data:image\/[a-zA-Z0-9+\/]+;base64,[a-zA-Z0-9+\/=]+/g, "[image base64 hidden]")
     }
 
-    session.messages.push({ role: "user", content: userMsgContent })
-    session.status = "active"
-
-    if (session.messages.length > MAX_MESSAGES) {
-      const removed = session.messages.length - MAX_MESSAGES
-      const safeEnd = Math.min(removed, Math.max(1, session.messages.length - 10))
-      const removedMessages = session.messages.splice(1, safeEnd)
-      const removedToolContext = removedMessages.some((m: any) =>
-        m?.role === "assistant" || m?.role === "tool" || Array.isArray(m?.content)
-      )
-      session.messages.splice(1, 0, {
-        role: "user",
-        content: "SYSTEM: " + safeEnd + " old messages were trimmed to stay within the " + MAX_MESSAGES + "-message limit. Earlier context may be lost." +
-          (removedToolContext ? " Some tool call/result pairs were trimmed." : "")
-      })
-      session.messages = repairToolCallPairing(session.messages)
-    }
-
     if (body.sessionId) {
       // Search backwards to find the most recent askUser tool call and
       // inject the user's answer as the tool result (overwriting whatever
@@ -770,22 +752,23 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
             }
           }
           if (askUserArgs) {
-            // Remove existing tool-result for this askUser (the dummy one from SDK)
             const askToolCallId = (Array.isArray(msg.content) ? msg.content.find(
               (p: any) => p.type === "tool-call" && p.toolName === "askUser"
             ) as any : null)?.toolCallId
             if (askToolCallId) {
-              session.messages = session.messages.filter((m: any) => {
-                if (m.role !== "tool") return true
-                if (Array.isArray(m.content)) {
-                  const hasMatch = m.content.some((p: any) =>
-                    (p.type === "tool-result" || p.type === "functionResponse") &&
-                    (p.toolCallId === askToolCallId || p.toolName === "askUser")
-                  )
-                  return !hasMatch
-                }
-                return true
-              })
+              // Remove only the askUser result part(s) from tool messages — never
+              // drop entire messages (which may contain results for OTHER tool calls
+              // made in the same assistant turn).
+              session.messages = session.messages.map((m: any) => {
+                if (m.role !== "tool" || !Array.isArray(m.content)) return m
+                const filteredContent = m.content.filter((p: any) =>
+                  !((p.type === "tool-result" || p.type === "functionResponse") &&
+                    (p.toolCallId === askToolCallId || p.toolName === "askUser"))
+                )
+                if (filteredContent.length === 0) return null
+                if (filteredContent.length === m.content.length) return m
+                return { ...m, content: filteredContent }
+              }).filter(Boolean)
               // Inject user's answer as a proper tool-result
               const userMsg = body.message ?? ""
               session.messages.push({
@@ -809,6 +792,24 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           }
         }
       }
+    }
+
+    session.messages.push({ role: "user", content: userMsgContent })
+    session.status = "active"
+
+    if (session.messages.length > MAX_MESSAGES) {
+      const removed = session.messages.length - MAX_MESSAGES
+      const safeEnd = Math.min(removed, Math.max(1, session.messages.length - 10))
+      const removedMessages = session.messages.splice(1, safeEnd)
+      const removedToolContext = removedMessages.some((m: any) =>
+        m?.role === "assistant" || m?.role === "tool" || Array.isArray(m?.content)
+      )
+      session.messages.splice(1, 0, {
+        role: "user",
+        content: "SYSTEM: " + safeEnd + " old messages were trimmed to stay within the " + MAX_MESSAGES + "-message limit. Earlier context may be lost." +
+          (removedToolContext ? " Some tool call/result pairs were trimmed." : "")
+      })
+      session.messages = repairToolCallPairing(session.messages)
     }
 
     // SYSTEM: COMPILATION RESULT messages should not trigger agent processing
