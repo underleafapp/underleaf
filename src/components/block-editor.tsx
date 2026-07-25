@@ -8,6 +8,7 @@ import "prismjs/components/prism-javascript"
 import "prismjs/components/prism-typescript"
 import "prismjs/components/prism-java"
 import "prismjs/components/prism-c"
+import { logger } from "@/lib/client-logger"
 import "prismjs/components/prism-cpp"
 import "prismjs/components/prism-csharp"
 import "prismjs/components/prism-go"
@@ -1607,7 +1608,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
         })
       }
     } catch (e: any) {
-      console.error("Chart render error:", e)
+      logger.error("Chart render error", { error: e?.message || String(e) })
       setChartValidationError(e?.message || "Failed to render preview")
     }
   }, [d.labels, d.datasets, d.title, d.barBorderRadius, d.showValues, colors])

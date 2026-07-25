@@ -1,5 +1,6 @@
 import posthog from "posthog-js"
 import type { BlockType } from "@/types/block"
+import { logger } from "@/lib/client-logger"
 
 const POSTHOG_KEY = import.meta.env.VITE_POSTHOG_KEY
 const POSTHOG_HOST = import.meta.env.VITE_POSTHOG_HOST
@@ -36,7 +37,7 @@ export function identifyUser(userId: string, properties?: Record<string, unknown
 
 export function trackEvent(event: string, properties?: Record<string, unknown>): void {
   if (import.meta.env.DEV) {
-    console.log(`[Analytics] ${event}`, properties ?? "")
+    logger.debug(`[Analytics] ${event}`, properties ?? undefined)
   }
   if (!POSTHOG_KEY) return
   posthog.capture(event, { ...properties, environment: APP_ENV })

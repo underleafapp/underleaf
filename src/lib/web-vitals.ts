@@ -1,3 +1,5 @@
+import { logger } from "@/lib/client-logger"
+
 export type VitalName = "CLS" | "FCP" | "FID" | "INP" | "LCP" | "TTFB"
 
 interface VitalReport {
@@ -67,7 +69,7 @@ export async function reportWebVitals() {
     onINP(report("INP"))
     onLCP(report("LCP"))
     onTTFB(report("TTFB"))
-  } catch {
-    // web-vitals not available — silently skip
+  } catch (e) {
+    logger.warn("Failed to load web-vitals", { error: e instanceof Error ? e.message : String(e) })
   }
 }

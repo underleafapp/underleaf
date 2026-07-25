@@ -1,6 +1,7 @@
 import { $typst, TypstSnippet } from "@myriaddreamin/typst.ts/contrib/snippet"
 import { CompileFormatEnum } from "@myriaddreamin/typst.ts/compiler"
 import { convertLatexToTypstMath } from "./templates/markdown"
+import { logger } from "@/lib/client-logger"
 
 const WASM_URL =
   "https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-ts-web-compiler@0.7.0/pkg/typst_ts_web_compiler_bg.wasm"
@@ -157,7 +158,7 @@ export async function compileToPdf(
     if (e instanceof DOMException && e.name === "AbortError") {
       throw e
     }
-    console.error("[compileToPdf] error:", e)
+    logger.error("Compile to PDF failed", { error: e instanceof Error ? e.message : String(e) })
     if (e instanceof CompileError) {
       if (!(e as any).__diagnostics) {
         (e as any).__diagnostics = []

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
 import { Skeleton } from "@/components/ui/skeleton"
+import { logger } from "@/lib/client-logger"
 
 import { TextFlip } from "@/components/text-flip"
 import { AnimatePresence, motion } from "motion/react"
@@ -1161,7 +1162,7 @@ export function AgentChat({
            sendMessage(msg, true, true)
         }
       }
-      }).catch(console.error)
+      }).catch((err: unknown) => logger.error("Agent chat promise failed", { error: err instanceof Error ? err.message : String(err) }))
     },
     [
       sessionId,

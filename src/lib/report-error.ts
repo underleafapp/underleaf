@@ -1,3 +1,5 @@
+import { logger } from "@/lib/client-logger"
+
 export interface ErrorReport {
   message: string
   stack?: string
@@ -19,6 +21,11 @@ function sendError(body: Omit<ErrorReport, "url" | "userAgent" | "timestamp">) {
     userAgent: navigator.userAgent,
     timestamp: Date.now(),
   }
+
+  logger.error(body.message, {
+    stack: body.stack,
+    componentStack: body.componentStack,
+  })
 
   if (navigator.sendBeacon) {
     navigator.sendBeacon("/api/log-error", JSON.stringify(payload))
