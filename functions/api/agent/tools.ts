@@ -121,14 +121,14 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "setPdfOption",
-    description: "Set a PDF formatting option.",
+    description: "Set one or more PDF formatting options. Pass a single key/value pair, or use 'options' to set multiple at once.",
     parameters: {
       type: "object",
       properties: {
-        key: { type: "string" },
-        value: { type: "string", description: "The option value as a string (will be cast if boolean or number)" },
+        key: { type: "string", description: "Single option key (use with 'value')" },
+        value: { type: "string", description: "Single option value (will be cast if boolean or number)" },
+        options: { type: "object", description: "Multiple options as key-value pairs. Use instead of key+value when setting several at once. e.g. {\"pageNumbers\":\"true\",\"header\":\"My Header\"}" },
       },
-      required: ["key", "value"],
     },
   },
   {
@@ -148,6 +148,17 @@ export const TOOL_DEFINITIONS = [
     parameters: {
       type: "object",
       properties: { reasoning: { type: "string" } },
+      required: ["reasoning"],
+    },
+  },
+  {
+    name: "showChanges",
+    description: "Show what has changed since the start of this turn: blocks added, removed, modified, or reordered. Call to verify changes before completing.",
+    parameters: {
+      type: "object",
+      properties: {
+        reasoning: { type: "string" },
+      },
       required: ["reasoning"],
     },
   },
@@ -776,13 +787,31 @@ export function executeTool(
       }
 
       case "setPdfOption": {
-        let parsedValue: unknown = args.value
-        if (typeof args.value === "string") {
-          if (args.value === "true") parsedValue = true
-          else if (args.value === "false") parsedValue = false
-          else if (!isNaN(Number(args.value)) && args.value.trim() !== "") parsedValue = Number(args.value)
+        const parsedOptions: Record<string, unknown> = {}
+        if (args.options && typeof args.options === "object") {
+          for (const [k, v] of Object.entries(args.options)) {
+            let parsed: unknown = v
+            if (typeof v === "string") {
+              if (v === "true") parsed = true
+              else if (v === "false") parsed = false
+              else if (!isNaN(Number(v)) && v.trim() !== "") parsed = Number(v)
+            }
+            parsedOptions[k] = parsed
+          }
         }
-        session.pdfOptions = { ...session.pdfOptions, [args.key as string]: parsedValue }
+        if (args.key && args.value !== undefined) {
+          let parsed: unknown = args.value
+          if (typeof args.value === "string") {
+            if (args.value === "true") parsed = true
+            else if (args.value === "false") parsed = false
+            else if (!isNaN(Number(args.value)) && args.value.trim() !== "") parsed = Number(args.value)
+          }
+          parsedOptions[args.key as string] = parsed
+        }
+        if (Object.keys(parsedOptions).length === 0) {
+          return { toolName: name, success: false, error: "setPdfOption requires either key+value or options object." }
+        }
+        session.pdfOptions = { ...session.pdfOptions, ...parsedOptions }
         return { toolName: name, success: true, state: { pdfOptions: session.pdfOptions } }
       }
 
@@ -811,6 +840,46 @@ export function executeTool(
       case "compileDocument": {
         session.status = "waiting"
         return { toolName: name, success: true, state: { blocks: session.blocks, title: session.title, pdfOptions: session.pdfOptions } }
+      }
+
+      case "showChanges": {
+        const initial = JSON.parse(initialBlocks || "[]") as any[]
+        const current = session.blocks
+        const oldMap = new Map(initial.map((b: any) => [b.id, b]))
+        const newMap = new Map(current.map((b: any) => [b.id, b]))
+        const lines: string[] = []
+
+        for (const [id, block] of oldMap) {
+          if (!newMap.has(id)) {
+            lines.push("- Removed: " + (block.type || "unknown") + " block '" + (block.id || id) + "'")
+          }
+        }
+
+        for (const [id, block] of newMap) {
+          if (!oldMap.has(id)) {
+            lines.push("+ Added: " + (block.type || "unknown") + " block '" + (block.id || id) + "'")
+          }
+        }
+
+        for (const [id, block] of newMap) {
+          const old = oldMap.get(id)
+          if (old) {
+            const oldData = JSON.stringify(old.data || {})
+            const newData = JSON.stringify(block.data || {})
+            if (oldData !== newData) {
+              lines.push("~ Modified: " + (block.type || "unknown") + " block '" + (block.id || id) + "'")
+            }
+          }
+        }
+
+        const oldOrder = initial.filter((b: any) => newMap.has(b.id)).map((b: any) => b.id)
+        const newOrder = current.filter((b: any) => oldMap.has(b.id)).map((b: any) => b.id)
+        if (oldOrder.join(",") !== newOrder.join(",")) {
+          lines.push("↻ Reordered: blocks changed position")
+        }
+
+        const summary = lines.length > 0 ? lines.join("\n") : "(no changes made yet)"
+        return { toolName: name, success: true, state: { diff: summary } }
       }
 
       case "readBlocks": {

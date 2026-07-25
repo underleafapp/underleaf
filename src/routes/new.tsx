@@ -185,7 +185,7 @@ function NewAssignment() {
   const navigate = useNavigate()
   const { user, effectiveUserId } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
-  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
+  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, setVariables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
   const { draftSync, setDraftSync } = usePrivacySettings()
   const isDesktop = useBreakpoint("desktop")
 
@@ -506,7 +506,8 @@ function NewAssignment() {
   const handleImportDocxRef = useRef<((file: File) => Promise<void>) | null>(null)
 
   const activeBlocks = blocks.filter(b => !b.disabled)
-  const currentSourceCode = getTypstSource(title, activeBlocks, pdfOptions)
+  const coverBlock = useMemo(() => blocks.find(b => b.type === "cover" && !b.disabled), [blocks])
+  const currentSourceCode = getTypstSource(title, activeBlocks, pdfOptions, variables)
 
   const compile = useCompile()
   const exportDocx = useExportDocx()
@@ -866,7 +867,7 @@ function NewAssignment() {
     setError(null)
     setCulprits(null)
     try {
-      const result = await compile.mutateAsync({ title, blocks, pdfOptions, signal: controller.signal })
+      const result = await compile.mutateAsync({ title, blocks, pdfOptions, variables, signal: controller.signal })
       setCompileDiagnostics(result.diagnostics)
       setCompileElapsedMs(result.elapsedMs)
       const blob = new Blob([result.pdf], { type: "application/pdf" })
@@ -897,7 +898,7 @@ function NewAssignment() {
 
     setError(null)
     try {
-      const result = await compile.mutateAsync({ title: latestTitle, blocks: latestBlocks, pdfOptions: latestPdfOptions, signal: controller.signal })
+      const result = await compile.mutateAsync({ title: latestTitle, blocks: latestBlocks, pdfOptions: latestPdfOptions, variables, signal: controller.signal })
       setCompileDiagnostics(result.diagnostics)
       setCompileElapsedMs(result.elapsedMs)
       const blob = new Blob([result.pdf], { type: "application/pdf" })
@@ -992,7 +993,7 @@ function NewAssignment() {
     compileAbortControllerRef.current = controller
     setError(null)
     setCulprits(null)
-    compile.mutateAsync({ title: revertedTitle, blocks: revertedBlocks, pdfOptions: revertedPdfOptions, signal: controller.signal })
+    compile.mutateAsync({ title: revertedTitle, blocks: revertedBlocks, pdfOptions: revertedPdfOptions, variables, signal: controller.signal })
       .then((result) => {
         setCompileDiagnostics(result.diagnostics)
         setCompileElapsedMs(result.elapsedMs)
@@ -2758,6 +2759,87 @@ function NewAssignment() {
                 placeholder="keyword1, keyword2"
                 className="w-36 text-xs"
               />
+            </div>
+            <Separator />
+            <p className="text-xs font-medium text-muted-foreground/70 uppercase tracking-wider">Variables</p>
+            <div className="flex flex-col gap-2">
+              {coverBlock && (
+                <div className="flex flex-col gap-1">
+                  <span className="text-[11px] text-muted-foreground/70 font-medium">From Cover Page</span>
+                  {(["title", "author", "subject", "date", "college", "registrationNumber"] as const).map((field) => {
+                    const coverData = coverBlock.data as Record<string, unknown>
+                    return (
+                      <div key={field} className="flex items-center justify-between text-xs">
+                        <code className="text-muted-foreground">{`{{${field}}}`}</code>
+                        <span className="text-muted-foreground/50 truncate ml-2 max-w-24 text-right">
+                          {coverData[field] ? String(coverData[field]) : "—"}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+              <div className="flex flex-col gap-1">
+                <span className="text-[11px] text-muted-foreground/70 font-medium">Built-in</span>
+                <div className="flex items-center justify-between text-xs">
+                  <code className="text-muted-foreground">{`{{currentDate}}`}</code>
+                  <span className="text-muted-foreground/50">{new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <code className="text-muted-foreground">{`{{currentYear}}`}</code>
+                  <span className="text-muted-foreground/50">{String(new Date().getFullYear())}</span>
+                </div>
+              </div>
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-muted-foreground/70 font-medium">Custom</span>
+                  <button
+                    onClick={() => {
+                      setVariables((prev) => [...prev, { key: "", value: "" }])
+                    }}
+                    className="text-[11px] text-primary hover:underline"
+                  >
+                    + Add
+                  </button>
+                </div>
+                {variables.length === 0 ? (
+                  <span className="text-[11px] text-muted-foreground/40 italic">No custom variables defined</span>
+                ) : (
+                  variables.map((v, i) => (
+                    <div key={i} className="flex items-center gap-1">
+                      <Input
+                        value={v.key}
+                        onChange={(e) => {
+                          const next = [...variables]
+                          next[i] = { ...next[i], key: e.target.value }
+                          setVariables(next)
+                        }}
+                        placeholder="name"
+                        className="h-6 w-20 text-[11px]"
+                      />
+                      <span className="text-muted-foreground/30">=</span>
+                      <Input
+                        value={v.value}
+                        onChange={(e) => {
+                          const next = [...variables]
+                          next[i] = { ...next[i], value: e.target.value }
+                          setVariables(next)
+                        }}
+                        placeholder="value"
+                        className="h-6 flex-1 text-[11px]"
+                      />
+                      <button
+                        onClick={() => {
+                          setVariables((prev) => prev.filter((_, j) => j !== i))
+                        }}
+                        className="text-[11px] text-destructive/60 hover:text-destructive shrink-0"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
             <Separator />
             <p className="text-xs font-medium text-muted-foreground/70 uppercase tracking-wider">Advanced</p>
