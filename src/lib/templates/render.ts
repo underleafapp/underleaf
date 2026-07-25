@@ -3,7 +3,8 @@ import { renderCover } from "./cover-styles"
 import { renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote, renderDefinition, renderContact, renderExperience, renderEducation, renderProject, renderShape, renderList, renderFootnote, renderRef, renderBibliography } from "./block-variants"
 import { escapeTypst, typstStr } from "./escape-typst"
 import type { TypstRendererMap } from "./renderer"
-import type { StyleDefaults } from "@/types/block"
+import type { StyleDefaults, VariableDefinition } from "@/types/block"
+import { buildVariableContext, resolveBlockData, resolveVariables } from "./variables"
 
 export type PaperSize = "a4" | "us-letter" | "legal" | "a3" | "a5" | "b5"
 export type NumberingStyle = "1" | "1.1" | "1.1.1" | "I" | "I.1" | "a" | "a.1"
@@ -383,17 +384,25 @@ function renderSyntaxHighlighting(_enabled: boolean): string {
 export function renderTemplate(
   title: string,
   blocks: any[],
-  options?: Partial<PdfOptions>
+  options?: Partial<PdfOptions>,
+  variables?: VariableDefinition[]
 ): string {
   const opts = { ...defaultOptions, ...options }
 
+  const context = buildVariableContext(blocks, variables || [])
+  const resolvedTitle = resolveVariables(title, context)
+  const resolvedBlocks = blocks.map((b) => ({
+    ...b,
+    data: resolveBlockData(b.data, context),
+  }))
+
   const parts: string[] = []
-  parts.push(renderPageSetup(title, opts))
+  parts.push(renderPageSetup(resolvedTitle, opts))
   parts.push("")
   parts.push(renderSyntaxHighlighting(opts.syntaxHighlighting))
   parts.push("")
 
-  for (const block of blocks) {
+  for (const block of resolvedBlocks) {
     const render = (renderers as any)[block.type]
     if (!render) continue
     let out = render(block.data, opts)
