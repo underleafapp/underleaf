@@ -4,7 +4,7 @@ import { getCorsHeaders } from "../utils/cors"
 import { getSessionUser } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
 import { reserveBudget } from "../utils/budget"
-import { extractCleanTitle } from "./messages"
+import { extractCleanTitle, compactPastSetBlocks } from "./messages"
 import { runAgentLoop } from "./run-agent"
 import { loadSession, createSession, saveSession } from "./session"
 
@@ -235,15 +235,34 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     session.messages.push({ role: "user", content: userMsgContent })
     session.status = "active"
 
-    // Trim messages
+    // Trim messages — use compaction to preserve meaning instead of blind splice
     if (session.messages.length > MAX_MESSAGES) {
-      const removed = session.messages.length - MAX_MESSAGES
-      const safeEnd = Math.min(removed, Math.max(1, session.messages.length - 10))
-      session.messages.splice(1, safeEnd)
-      session.messages.splice(1, 0, {
-        role: "user",
-        content: "SYSTEM: " + safeEnd + " old messages were trimmed to stay within the " + MAX_MESSAGES + "-message limit.",
-      })
+      const compacted = compactPastSetBlocks(session.messages, session.blocks)
+      if (compacted.length < session.messages.length) {
+        session.messages = compacted
+        session.messages.push({
+          role: "user",
+          content: "SYSTEM: Messages were compacted to stay within the " + MAX_MESSAGES + "-message limit.",
+        })
+      }
+      // If still over limit after compaction, force trim oldest non-essential messages
+      if (session.messages.length > MAX_MESSAGES) {
+        const excess = session.messages.length - MAX_MESSAGES
+        const userMsgCount = session.messages.filter(m => m.role === "user" && typeof m.content === "string" && !m.content.startsWith("SYSTEM")).length
+        const trimTarget = Math.min(excess, Math.max(0, userMsgCount - 2))
+        let trimmed = 0
+        for (let i = session.messages.length - 1; i >= 0 && trimmed < trimTarget; i--) {
+          const m = session.messages[i]
+          if (m.role === "user" && typeof m.content === "string" && !m.content.startsWith("SYSTEM")) {
+            session.messages.splice(i, 1)
+            trimmed++
+          }
+        }
+        session.messages.push({
+          role: "user",
+          content: "SYSTEM: " + trimmed + " old user messages were trimmed to stay within message limit.",
+        })
+      }
     }
 
     // Compilation fix count
