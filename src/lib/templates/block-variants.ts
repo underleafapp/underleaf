@@ -38,11 +38,22 @@ export function renderSection(
 export function renderCode(
   data: { language: string; code: string },
   _variant?: CodeVariant,
-  opts?: PdfOptions,
+  opts?: Partial<PdfOptions>,
 ): string {
   const { language, code } = data
   const lang = opts?.syntaxHighlighting !== false ? (language || "text") : ""
-  return lang ? `\`\`\`${lang}\n${code}\n\`\`\`` : `\`\`\`\n${code}\n\`\`\``
+  const numberedCode = opts?.lineNumbers !== false ? addLineNumbers(code) : code
+  return lang ? `\`\`\`${lang}\n${numberedCode}\n\`\`\`` : `\`\`\`\n${numberedCode}\n\`\`\``
+}
+
+function addLineNumbers(code: string): string {
+  const lines = code.split("\n")
+  const numWidth = String(lines.length).length
+  return lines.map((line, i) => {
+    const num = String(i + 1)
+    const prefix = " ".repeat(numWidth - num.length) + num + " │ "
+    return prefix + line
+  }).join("\n")
 }
 
 export function renderTable(

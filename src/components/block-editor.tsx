@@ -384,7 +384,7 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
                   <SelectItem value="css"><Icon icon="devicon-plain:css3" className="size-4" />CSS</SelectItem>
                   <SelectItem value="json"><Icon icon="devicon-plain:json" className="size-4" />JSON</SelectItem>
                   <SelectItem value="yaml"><Icon icon="devicon-plain:yaml" className="size-4" />YAML</SelectItem>
-                  <SelectItem value="markdown"><Icon icon="devicon:markdown" className="size-4" />Markdown</SelectItem>
+                  <SelectItem value="markdown"><Icon icon="devicon:markdown" className="size-4" color="currentColor" />Markdown</SelectItem>
                 </SelectGroup>
               </SelectContent>
             </Select>
