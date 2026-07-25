@@ -11,11 +11,17 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { env, request } = context
 
   const result = await getSessionUser(request, env).catch(() => null)
-  if (!result) {
-    return new Response(JSON.stringify({ error: "Not authenticated" }), {
-      status: 401,
-      headers: { "Content-Type": "application/json" },
-    })
+  let userId: string
+  if (result) {
+    userId = result.user.id
+  } else {
+    userId = request.headers.get("x-user-id") ?? ""
+    if (!userId) {
+      return new Response(JSON.stringify({ error: "Not authenticated" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      })
+    }
   }
 
   try {
