@@ -1,12 +1,50 @@
 import { getSessionUser } from "../../../utils/auth"
 import { getCorsHeaders, json } from "../../../utils/cors"
-import { requireDraftAccess } from "../../../utils/permissions"
 import { isRateLimited } from "../../../utils/rate-limit"
 
 interface Env {
   DB: D1Database
   AGENT_SESSIONS: KVNamespace
   RELEASES_BUCKET: R2Bucket
+}
+
+function r2Key(userId: string, draftId: string): string {
+  return `drafts/${userId}/${draftId}/draft.json`
+}
+
+async function ensureDraftIndexed(
+  db: D1Database,
+  bucket: R2Bucket,
+  draftId: string,
+  ...userIds: string[]
+): Promise<string | null> {
+  for (const uid of userIds) {
+    if (!uid) continue
+    const existing = await db.prepare("SELECT user_id FROM drafts WHERE id = ?").bind(draftId).first<{ user_id: string }>()
+    if (existing) return existing.user_id
+
+    const obj = await bucket.get(r2Key(uid, draftId))
+    if (obj) {
+      const data = await obj.json() as Record<string, unknown>
+      const blocks = Array.isArray(data.blocks) ? data.blocks : []
+      const now = Date.now()
+      await db.prepare(
+        `INSERT INTO drafts (id, user_id, title, updated_at, block_count, selected_id, pdf_options, template, agent_session_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET user_id = excluded.user_id`
+      ).bind(
+        draftId, uid,
+        String(data.title ?? "Untitled"), now, blocks.length,
+        String(data.selectedId ?? ""),
+        JSON.stringify(data.pdfOptions ?? {}),
+        data.template ? String(data.template) : null,
+        data.agentSessionId ? String(data.agentSessionId) : null,
+        now,
+      ).run()
+      return uid
+    }
+  }
+  return null
 }
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
@@ -22,14 +60,15 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
+  const xUserId = request.headers.get("x-user-id") ?? ""
+  const userId = sessionUser ? sessionUser.user.id : xUserId
   if (!userId) return json({ error: "Authentication required" }, 401, cors)
 
   const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
-  const { allowed } = await requireDraftAccess(env.DB, draftId, userId, "view")
-  if (!allowed) return json({ error: "Draft not found" }, 404, cors)
+  const ownerId = await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
+  if (!ownerId) return json({ error: "Draft not found" }, 404, cors)
 
   try {
     const rows = await env.DB.prepare(
@@ -77,14 +116,18 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
+  const xUserId = request.headers.get("x-user-id") ?? ""
+  const userId = sessionUser ? sessionUser.user.id : xUserId
   if (!userId) return json({ error: "Authentication required" }, 401, cors)
 
   const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
-  const { allowed: isOwner } = await requireDraftAccess(env.DB, draftId, userId, "owner")
-  if (!isOwner) return json({ error: "Only the draft owner can manage shares" }, 403, cors)
+  const ownerId = await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
+  if (!ownerId) return json({ error: "Draft not found" }, 404, cors)
+  if (ownerId !== userId && ownerId !== xUserId) {
+    return json({ error: "Only the draft owner can manage shares" }, 403, cors)
+  }
 
   try {
     const body = await request.json() as { email?: string; permission?: string }
@@ -126,7 +169,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     await env.DB.prepare(
       `INSERT INTO draft_shares (id, draft_id, owner_id, shared_with_user_id, permission, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).bind(shareId, draftId, userId, targetUser.id, permission, now, now).run()
+    ).bind(shareId, draftId, ownerId, targetUser.id, permission, now, now).run()
 
     return json({ success: true, shareId }, 201, cors)
   } catch (err) {

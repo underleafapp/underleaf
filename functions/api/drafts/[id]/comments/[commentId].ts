@@ -1,6 +1,6 @@
 import { getSessionUser } from "../../../utils/auth"
 import { getCorsHeaders, json } from "../../../utils/cors"
-import { requireDraftAccess, checkDraftAccess } from "../../../utils/permissions"
+import { ensureDraftIndexed, requireDraftAccess } from "../../../utils/permissions"
 import { isRateLimited } from "../../../utils/rate-limit"
 
 interface Env {
@@ -22,12 +22,16 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
+  const xUserId = request.headers.get("x-user-id") ?? ""
+  const userId = sessionUser ? sessionUser.user.id : xUserId
   if (!userId) return json({ error: "Authentication required" }, 401, cors)
 
   const draftId = params.id as string
   const commentId = params.commentId as string
   if (!draftId || !commentId) return json({ error: "Missing draft or comment id" }, 400, cors)
+
+  const ownerId = await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
+  if (!ownerId) return json({ error: "Draft not found" }, 404, cors)
 
   try {
     const body = await request.json() as { content?: string; resolve?: boolean }
@@ -49,7 +53,7 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
     }
 
     if (body.resolve !== undefined) {
-      const { allowed } = await requireDraftAccess(env.DB, draftId, userId, "comment")
+      const { allowed } = await requireDraftAccess(env.DB, draftId, userId, "comment", xUserId)
       if (!allowed) {
         return json({ error: "You do not have permission to resolve comments" }, 403, cors)
       }
@@ -80,12 +84,16 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
+  const xUserId = request.headers.get("x-user-id") ?? ""
+  const userId = sessionUser ? sessionUser.user.id : xUserId
   if (!userId) return json({ error: "Authentication required" }, 401, cors)
 
   const draftId = params.id as string
   const commentId = params.commentId as string
   if (!draftId || !commentId) return json({ error: "Missing draft or comment id" }, 400, cors)
+
+  const ownerId = await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
+  if (!ownerId) return json({ error: "Draft not found" }, 404, cors)
 
   try {
     const comment = await env.DB.prepare(
@@ -95,7 +103,7 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
     if (!comment) return json({ error: "Comment not found" }, 404, cors)
 
     const isOwner = userId === comment.author_id
-    const { allowed: isDraftOwner } = await requireDraftAccess(env.DB, draftId, userId, "owner")
+    const { allowed: isDraftOwner } = await requireDraftAccess(env.DB, draftId, userId, "owner", xUserId)
     if (!isOwner && !isDraftOwner.allowed) {
       return json({ error: "Only the comment author or draft owner can delete comments" }, 403, cors)
     }
