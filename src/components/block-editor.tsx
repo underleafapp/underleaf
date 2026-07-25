@@ -79,14 +79,12 @@ interface BlockEditorProps {
   onSaveBlockDefaults?: (type: BlockType, data: Record<string, unknown>) => void
   onClearBlockDefaults?: (type: BlockType) => void
   blockDefaultsExist?: boolean
-  onAppearanceChange?: (id: string, appearance: import("@/types/block").BlockAppearance | undefined) => void
 }
 
-export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory, syntaxHighlighting, onRunCodeBlock, onSaveBlockDefaults, onClearBlockDefaults, blockDefaultsExist, onAppearanceChange }: BlockEditorProps) {
+export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory, syntaxHighlighting, onRunCodeBlock, onSaveBlockDefaults, onClearBlockDefaults, blockDefaultsExist }: BlockEditorProps) {
   return (
     <div className="space-y-4">
       <BlockEditorInner block={block} onUpdate={onUpdate} onNameChange={onNameChange} enforceMandatory={enforceMandatory} syntaxHighlighting={syntaxHighlighting} onRunCodeBlock={onRunCodeBlock} onSaveBlockDefaults={onSaveBlockDefaults} onClearBlockDefaults={onClearBlockDefaults} blockDefaultsExist={blockDefaultsExist} />
-      {block.type !== "pagebreak" && <AppearanceSection block={block} onChange={onAppearanceChange} />}
     </div>
   )
 }
@@ -343,7 +341,16 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
       </Field>
       <Field>
         <FieldLabel>Label (for cross-ref)</FieldLabel>
-        <FieldContent><Input value={d.label || ""} onChange={(e) => onUpdate(block.id, { label: e.target.value })} placeholder="fig:intro" className="text-xs font-mono" /></FieldContent>
+        <FieldContent><Input value={d.label || ""} onChange={(e) => onUpdate(block.id, { label: e.target.value })} placeholder="sec:intro" className="text-xs font-mono" /></FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Background</FieldLabel>
+        <FieldContent>
+          <ColorPicker
+            value={d.backgroundColor || ""}
+            onChange={(v) => onUpdate(block.id, { backgroundColor: v || undefined })}
+          />
+        </FieldContent>
       </Field>
       <Field>
         <FieldLabel>
@@ -465,6 +472,15 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
               <span className="text-[11px] text-muted-foreground/60">Not executable</span>
             )}
           </div>
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Background</FieldLabel>
+        <FieldContent>
+          <ColorPicker
+            value={d.backgroundColor || ""}
+            onChange={(v) => onUpdate(block.id, { backgroundColor: v || undefined })}
+          />
         </FieldContent>
       </Field>
       <Field>
@@ -847,6 +863,28 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
             step={1}
             suffix=" pt"
           />
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Border</FieldLabel>
+        <FieldContent>
+          <div className="flex items-center gap-2">
+            <ColorPicker
+              value={d.borderColor || ""}
+              onChange={(v) => onUpdate(block.id, { borderColor: v || undefined })}
+            />
+            {d.borderColor && (
+              <Input
+                type="number"
+                min={0.5}
+                max={10}
+                step={0.5}
+                value={d.borderWidth ?? 1}
+                onChange={(e) => onUpdate(block.id, { borderWidth: parseFloat(e.target.value) || 1 })}
+                className="w-14 h-7 text-xs"
+              />
+            )}
+          </div>
         </FieldContent>
       </Field>
       <DescriptionSection
@@ -1246,6 +1284,15 @@ function BlockquoteEditor({ block, onUpdate }: BlockEditorProps) {
           <Input value={d.citation || ""} onChange={(e) => onUpdate(block.id, { citation: e.target.value })} placeholder="— Author, Source" />
         </FieldContent>
       </Field>
+      <Field>
+        <FieldLabel>Accent Color</FieldLabel>
+        <FieldContent>
+          <ColorPicker
+            value={d.accentColor || ""}
+            onChange={(v) => onUpdate(block.id, { accentColor: v || undefined })}
+          />
+        </FieldContent>
+      </Field>
     </FieldGroup>
   )
 }
@@ -1279,6 +1326,17 @@ function DefinitionEditor({ block, onUpdate }: BlockEditorProps) {
           <MarkdownEditor value={d.definition} onChange={(v) => onUpdate(block.id, { definition: v })} placeholder="Definition in Markdown..." />
         </FieldContent>
       </Field>
+      {d.variant === "card" && (
+        <Field>
+          <FieldLabel>Card Background</FieldLabel>
+          <FieldContent>
+            <ColorPicker
+              value={d.cardBackground || ""}
+              onChange={(v) => onUpdate(block.id, { cardBackground: v || undefined })}
+            />
+          </FieldContent>
+        </Field>
+      )}
     </FieldGroup>
   )
 }
@@ -2168,66 +2226,6 @@ function BibliographyEditor({ block, onUpdate }: BlockEditorProps) {
         </FieldContent>
       </Field>
     </FieldGroup>
-  )
-}
-
-function AppearanceSection({ block, onChange }: { block: Block; onChange?: (id: string, appearance: import("@/types/block").BlockAppearance | undefined) => void }) {
-  const [open, setOpen] = useState(false)
-  const a = block.appearance
-  const hasAppearance = a && (a.fill || a.stroke || a.radius)
-
-  return (
-    <div className="group/field flex w-full flex-col gap-2">
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-      >
-        <CaretDownIcon className={cn("size-3.5 transition-transform", open ? "rotate-0" : "-rotate-90")} />
-        Appearance
-        {hasAppearance && <span className="size-1.5 rounded-full bg-primary" />}
-      </button>
-      {open && (
-        <div className="flex flex-col gap-3 pl-4 border-l-2 border-muted">
-          <div className="flex items-center gap-2">
-            <label className="text-xs text-muted-foreground w-12">Fill</label>
-            <ColorPicker
-              value={a?.fill || ""}
-              onChange={(v) => onChange?.(block.id, v ? { ...(a || {}), fill: v } : undefined)}
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <label className="text-xs text-muted-foreground w-12">Stroke</label>
-            <ColorPicker
-              value={a?.stroke || ""}
-              onChange={(v) => onChange?.(block.id, v ? { ...(a || {}), stroke: v } : undefined)}
-            />
-            {a?.stroke && (
-              <Input
-                type="number"
-                min={0.5}
-                max={10}
-                step={0.5}
-                value={a?.strokeWidth || 0.5}
-                onChange={(e) => onChange?.(block.id, { ...(a || {}), stroke: a?.stroke || "#000000", strokeWidth: parseFloat(e.target.value) || 0.5 })}
-                className="w-14 h-7 text-xs"
-              />
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <label className="text-xs text-muted-foreground w-12">Radius</label>
-            <Slider
-              value={a?.radius || 0}
-              onValueChange={(v) => onChange?.(block.id, v > 0 ? { ...(a || {}), radius: v } : undefined)}
-              min={0}
-              max={20}
-              step={1}
-              suffix=" pt"
-            />
-          </div>
-        </div>
-      )}
-    </div>
   )
 }
 

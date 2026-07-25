@@ -74,12 +74,14 @@ export interface SectionBlockData extends WithAlignment {
   columns?: 1 | 2 | 3
   dropCap?: boolean
   label?: string
+  backgroundColor?: string
 }
 
 export interface CodeBlockData {
   language: string
   code: string
   variant?: CodeVariant
+  backgroundColor?: string
 }
 
 export interface ImageBlockData extends WithCaption, WithAlignment {
@@ -90,6 +92,8 @@ export interface ImageBlockData extends WithCaption, WithAlignment {
   description?: string
   ocrText?: string
   label?: string
+  borderColor?: string
+  borderWidth?: number
 }
 
 export interface ProblemBlockData {
@@ -151,12 +155,14 @@ export interface DefinitionBlockData {
   term: string
   definition: string
   variant?: DefinitionVariant
+  cardBackground?: string
 }
 
 export interface BlockquoteBlockData {
   quote: string
   citation?: string
   variant?: BlockquoteVariant
+  accentColor?: string
 }
 
 export type ContactLayout = "horizontal" | "stacked"
@@ -277,20 +283,12 @@ export type BlockData =
   | RefBlockData
   | BibliographyBlockData
 
-export interface BlockAppearance {
-  fill?: string
-  stroke?: string
-  strokeWidth?: number
-  radius?: number
-}
-
 export interface Block {
   id: string
   type: BlockType
   name?: string
   disabled?: boolean
   data: BlockData
-  appearance?: BlockAppearance
 }
 
 export function getDefaultBlockName(type: BlockType): string {
