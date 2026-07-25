@@ -32,7 +32,7 @@ describe("ChatInput", () => {
     const textarea = screen.getByPlaceholderText("Type a message...")
     await user.type(textarea, "hello world")
     await user.click(getSendButton())
-    expect(onSend).toHaveBeenCalledWith("hello world")
+    expect(onSend).toHaveBeenCalledWith("hello world", undefined)
   })
 
   it("calls onSend on Enter (without Shift)", async () => {
@@ -41,7 +41,7 @@ describe("ChatInput", () => {
     render(<ChatInput onSend={onSend} />)
     const textarea = screen.getByPlaceholderText("Type a message...")
     await user.type(textarea, "test{Enter}")
-    expect(onSend).toHaveBeenCalledWith("test")
+    expect(onSend).toHaveBeenCalledWith("test", undefined)
   })
 
   it("clears input after sending", async () => {

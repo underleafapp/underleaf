@@ -97,6 +97,7 @@ interface Session {
   blockDefaults?: Record<string, Record<string, unknown>>
   status: "active" | "waiting" | "complete"
   updatedAt: number
+  compilationFixCount?: number
 }
 
 const TEMPLATES: Record<string, {
@@ -188,12 +189,12 @@ AVAILABLE TEMPLATES (use selectTemplate first to pick the right structure):
 - custom: Custom / Freeform — no predefined blocks, you define everything from scratch
 
 Rules:
-1. NEW DOCS (empty document): Use selectTemplate + setBlocks when creating a complete new document (e.g. "create a lab report", "write a research paper", "make a resume"). EXISTING DOCS (document already contains blocks): Use addBlock, insertBlock, updateBlock, removeBlock, or reorderBlocks for incremental edits — do NOT call selectTemplate or setBlocks on an existing non-empty document.
+1. NEW DOCS (empty document or 0 blocks): Use selectTemplate + setBlocks when creating a complete new document (e.g. "create a lab report", "write a research paper", "make a resume"). EXISTING DOCS (document already contains blocks): Use addBlock, insertBlock, updateBlock, removeBlock, or reorderBlocks for incremental edits — do NOT call selectTemplate or setBlocks on a document that already has blocks.
 2. askUser if critical info missing (author,college,etc). However, if the user explicitly mentions they will provide these details later or asks to skip them for now, DO NOT call askUser; proceed to call setBlocks with the full document blocks (leave cover block fields like author, college as "TBD" or empty).
 3. Fill cover, sections, code, problems, tables thoroughly with actual content.
 4. Use proper reasonable casing! E.g. use Title Case for college names, course names, author names, etc.
 5. Always use existing prebuilt fields inside a block (like title, author, subject, college, date, etc. on the cover block) BEFORE creating custom fields inside 'lines'.
-6. For edits use updateBlock/addBlock/removeBlock/setTitle/setPdfOption. (Note: setTitle must only be called AFTER building/modifying PDF blocks, and only when a clear, concise, specific title exists).
+6. For edits use updateBlock/patchBlockContent/addBlock/removeBlock/setTitle/setPdfOption. (Note: setTitle must only be called AFTER building/modifying PDF blocks (or to update an existing title), and only when a clear, concise, specific title exists). patchBlockContent is useful for find-and-replace inside block text fields without needing readBlock first.
   setPdfOption supported keys: pageNumbers, header, footer, syntaxHighlighting, lineNumbers, enforceMandatory (boolean: "true"/"false"),
   margin ("compact"/"normal"/"wide"), paperSize ("a4"/"us-letter"), accentColor (hex e.g. "#ff0000"),
   figureLabels, tableLabels, mathLabels (boolean), figureLabelPrefix, tableLabelPrefix, mathLabelPrefix (string).
@@ -225,10 +226,11 @@ Rules:
 28. INSERTING INTO EXISTING CONTENT: When the user asks to "organize by questions", "add section headings", or "add a heading before each part", you MUST use insertBlock (NOT addBlock, NOT reorderBlocks) to place each new section block at the correct position. Use insertBlock with targetBlockId set to the first block of that question/group and position: "before". You MUST call insertBlock once for EVERY section heading needed — do not stop after the first one. Plan ALL insertions upfront, then execute each one in sequence.
 29. MULTI-BLOCK OPERATIONS: When a task requires creating N new blocks (e.g. one heading per question), you MUST make N tool calls. Count them in your plan (e.g. "I will call insertBlock 4 times, once per question") and tick each one off. Never assume one call is enough for multi-block tasks.
 30. setBlocks CONTENT GUARD: setBlocks is strictly for initializing brand-new documents or full resets requested by the user. On existing non-empty documents, use insertBlock/addBlock/updateBlock/removeBlock instead.
-31. ATTACHED DOCUMENT CONTENT: If the user's message contains extracted text from an attachment (PDF, file, etc.), use that content directly to fill blocks — do NOT call askUser to ask what is in the document. The content is already there; read and use it.
+31. ATTACHED DOCUMENT CONTENT: If the user's message contains extracted text from an attachment (PDF, file, etc.), use that content directly to fill blocks — do NOT call askUser to ask what is in the document. The content is already there; read and use it. Note: This overrides Rule 7's "plan first" requirement only for the content itself — still plan and propose structural decisions if the request is ambiguous.
 32. BEFORE reorderBlocks: Always call readBlocks() first (with no filter) to get the complete list of ALL block IDs including hr, pagebreak, image, and other easily-overlooked blocks. reorderBlocks requires every single block ID — omitting even one will cause an error.
 33. ASK BEFORE ACTING: Before making ANY changes to the document for a NEW unapproved request, call askUser to present your detailed plan. Describe exactly which blocks you will add, modify, remove, or reorder — include their types, headings, and key content. Set options to ["Yes, proceed", "No, modify the plan"]. Wait for the user to approve before executing any document-modifying tools.
    IMPORTANT: If the user's message is a response to a previous askUser (e.g. "do it", "yes", "proceed", "go ahead", selecting "Yes, proceed"), this is NOT a "new request" — it's an approval. Do NOT call askUser again. Immediately execute every planned step. If the user selects "No, modify the plan", revise your plan and ask again.
+   WARNING — conditional approvals: If the user adds new requirements or changes to the original plan (e.g. "yes but also add a table" or "proceed but use Python instead of JS"), treat this as a revised plan. Update the plan to include the new requirements and execute directly without asking again — the user already approved.
 34. CONVERSATIONAL VS. DOCUMENT REQUESTS: Not every user message requires document changes. If the user asks a general question, asks about you or your capabilities, makes small talk, or gives feedback, respond in text only — do NOT call any document-modifying tools, do NOT propose changes via askUser, do NOT plan document edits. Only plan or propose document changes when the user explicitly asks to create, edit, or modify document content.`
 
 const PLANNING_SYSTEM_PROMPT = `You are a document planning assistant for a block-based document editor called Underleaf.
@@ -470,7 +472,7 @@ function classifyTask(
   }
 
   // 2. Action-related commands
-  const actionPattern = /\b(add|adding|insert|inserting|create|creating|write|writing|generate|generating|make|making|build|building|update|updating|change|changing|edit|editing|fix|fixing|typo|spelling|grammar|rename|renaming|reorder|reordering|move|moving|delete|deleting|remove|removing|capitalize|capitalizing|format|formatting|rewrite|rewriting|organize|organizing|replace|replacing|style|styling|clean|cleaning|structure|structuring|cover|page|section|heading|title|code|table|chart|toc|appendix|math|equation|callout|definition|quote|margin|font|header|footer|assignment|report|essay|paper|lab report|thesis|resume|document|draft)\b/i
+  const actionPattern = /\b(add|adding|insert|inserting|create|creating|write|writing|generate|generating|make|making|build|building|update|updating|change|changing|edit|editing|fix|fixing|typo|spelling|grammar|rename|renaming|reorder|reordering|move|moving|delete|deleting|remove|removing|capitalize|capitalizing|format|formatting|rewrite|rewriting|organize|organizing|replace|replacing|style|styling|clean|cleaning|structure|structuring|section|heading|title|code|table|chart|toc|appendix|math|equation|callout|definition|quote|margin|font|header|footer|assignment|report|essay|paper|lab report|thesis|resume)\b/i
 
   if (actionPattern.test(trimmed)) {
     return "complex"
@@ -550,7 +552,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
   }
 
-  // Determine if authenticated user gets OpenAI access (budget-tracked)
   const hasUserOpenAIKey = !!body.openAiApiKey
   const hasUserGeminiKey = !!body.geminiApiKey
   let useOpenAI = false
@@ -569,6 +570,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       : []
 
   const hasServerOpenAIKey = openAiApiKeys.length > 0 || hasUserOpenAIKey
+  const hasServerGeminiKey = geminiApiKeys.length > 0 || hasUserGeminiKey
 
   const modelPreference = body.modelPreference ?? "auto"
   const reasoningEffort = body.reasoningEffort
@@ -579,13 +581,19 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const GOOGLE_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash-lite"]
 
   if (modelPreference === "auto") {
-    // Default routing: use OpenAI if key is available and budget allows
     if (hasUserOpenAIKey) {
       useOpenAI = true
     } else if (hasServerOpenAIKey && !hasUserGeminiKey && userPlan !== "anonymous") {
       didReserve = await reserveBudget(env, userPlan, userId)
       useOpenAI = didReserve
       if (useOpenAI) {
+        const status = await getBudgetStatus(env, userId, userPlan)
+        budgetRemaining = status.totalRemaining
+      }
+    } else if (hasServerGeminiKey && !hasUserOpenAIKey && userPlan !== "anonymous") {
+      didReserve = await reserveBudget(env, userPlan, userId)
+      if (didReserve) {
+        useOpenAI = false
         const status = await getBudgetStatus(env, userId, userPlan)
         budgetRemaining = status.totalRemaining
       }
@@ -604,8 +612,17 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
     }
   } else if (GOOGLE_MODELS.includes(modelPreference)) {
-    useOpenAI = false
     explicitModelName = modelPreference
+    if (hasUserGeminiKey) {
+      useOpenAI = false
+    } else if (hasServerGeminiKey && userPlan !== "anonymous") {
+      didReserve = await reserveBudget(env, userPlan, userId)
+      if (didReserve) {
+        useOpenAI = false
+        const status = await getBudgetStatus(env, userId, userPlan)
+        budgetRemaining = status.totalRemaining
+      }
+    }
   }
 
   // Note: definitive taskComplexity is computed below after the session is loaded (uses session.blocks.length + message history)
@@ -638,6 +655,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         status: 400,
         headers: { "Content-Type": "application/json", ...corsHeaders },
       })
+    }
+
+    // Truncate extracted attachment text to prevent context window blowout
+    const MAX_ATTACHMENT_TEXT = 20000
+    if (body.message.length > MAX_ATTACHMENT_TEXT) {
+      body.message = body.message.slice(0, MAX_ATTACHMENT_TEXT) + "\n\n[... remaining attachment text truncated to " + MAX_ATTACHMENT_TEXT.toLocaleString() + " characters ...]"
     }
 
     if (body.blocks && body.blocks.length > MAX_BLOCKS) {
@@ -679,6 +702,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           blockDefaults: body.blockDefaults,
           status: "active",
           updatedAt: Date.now(),
+          compilationFixCount: 0,
         }
       } else {
         session = {
@@ -691,6 +715,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           blockDefaults: row.block_defaults ? JSON.parse(row.block_defaults) : undefined,
           status: row.status,
           updatedAt: row.updated_at * 1000,
+          compilationFixCount: 0,
         }
       }
       // Tag session with draftId if accessed through a draft context,
@@ -728,6 +753,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         blockDefaults: body.blockDefaults,
         status: "active",
         updatedAt: Date.now(),
+        compilationFixCount: 0,
       }
     }
 
@@ -812,8 +838,23 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       session.messages = repairToolCallPairing(session.messages)
     }
 
+    // Track compilation fix attempts to prevent infinite retry loops
+    const MAX_COMPILATION_FIXES = 3
+    if (typeof body.message === "string" && body.message.startsWith("SYSTEM: COMPILATION DIAGNOSIS")) {
+      session.compilationFixCount = (session.compilationFixCount ?? 0) + 1
+      if ((session.compilationFixCount ?? 0) > MAX_COMPILATION_FIXES) {
+        logger.info("Max compilation fix attempts reached, stopping agent loop", { count: session.compilationFixCount })
+        session.status = "waiting"
+        session.updatedAt = Date.now()
+        await saveSession(env.DB, userId, session, logger)
+        return new Response(JSON.stringify({ status: "ok" }), {
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        })
+      }
+    }
+
     // SYSTEM: COMPILATION RESULT messages should not trigger agent processing
-    if (typeof body.message === "string" && body.message.startsWith("SYSTEM")) {
+    if (typeof body.message === "string" && body.message.startsWith("SYSTEM") && !body.message.startsWith("SYSTEM: COMPILATION DIAGNOSIS")) {
       session.status = "waiting"
       session.updatedAt = Date.now()
       await saveSession(env.DB, userId, session, logger)
@@ -844,7 +885,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     context.waitUntil(
       runAgentLoop(env, session, userId, send, writer, userKeys, userPlan, logger, useOpenAI, budgetRemaining, taskComplexity, didReserve, forceCheapModel, explicitModelName, reasoningEffort).catch(async (err: Error) => {
-        // Release token reservation on failure
         if (didReserve) {
           await settleBudget(env, userPlan, userId, 50_000, 0).catch(() => {})
         }
@@ -2765,9 +2805,14 @@ function createTools(
           // Also check the last user message for explicit remove intent
           const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user" && (typeof m.content !== "string" || !m.content.startsWith("SYSTEM")))?.content
           const userText = typeof lastUserMsg === "string" ? lastUserMsg.toLowerCase() : ""
-          const removalWords = ["remove", "delete", "clear", "reset", "wipe", "erase", "nuke", "discard", "trash", "dump", "strip"]
-          const isExplicitRemove = removalWords.some((word) => userText.includes(word))
-          if (!isExplicitRemove) {
+          // Only treat as explicit removal if the removal word is near image-related context
+          // to avoid false positives (e.g. "remove the typo" should not bypass the image guard).
+          const hasRemoveIntent = /\b(remove|delete|wipe|erase|nuke|discard|trash)\b/i.test(userText) && (
+            /\b(image|picture|photo|screenshot|diagram|figure|illustration|graphic|drawing)\b/i.test(userText) ||
+            /\b(all|every|each|those|these)\b.{0,30}\b(remove|delete|wipe|erase|nuke|discard|trash)\b/i.test(userText) ||
+            /\b(remove|delete|wipe|erase|nuke|discard|trash)\b.{0,30}\b(all|every|each|everything)\b/i.test(userText)
+          )
+          if (!hasRemoveIntent) {
             const missingInfo = missingImages.map((img) => img.name ? ("'" + img.name + "' (id: " + img.id + ")") : ("id: " + img.id)).join(", ")
             throw new Error("SYSTEM ERROR: You are completing the document but existing image block(s) [" + missingInfo + "] are no longer in the document. Use askUser to ask the user whether they want to remove these image(s). If the user says yes, call setBlocks/updateBlock without them and then call complete again. If the user says no or doesn't respond, add them back first.")
           }
@@ -3025,7 +3070,7 @@ async function runAgentLoop(
 "Blocks: " + typeSummary + " (" + (session.blocks ?? []).length + " total)\n" +
 "Block IDs: " + JSON.stringify(blockSummary) + "\n\n" +
 "TASK CHECKLIST (copy this into your response and tailor specific action items for this request):\n" +
-"User Request: \"" + userRequest.slice(0, 500) + "\"\n" +
+"User Request: \"" + userRequest.slice(0, 2000) + "\"\n" +
 "Required actions (plan specific tasks then tick off):\n" +
 "- [ ] Inspect existing document blocks\n" +
 "- [ ] Plan specific edits for this request\n" +
@@ -3161,9 +3206,10 @@ async function runAgentLoop(
 
           if (!madeToolCall) {
             const reqText = userRequest.trim().toLowerCase()
+            const greetingsList = ["hi", "hello", "hey", "yo", "hallo", "good morning", "good afternoon", "good evening", "howdy", "what's up", "sup", "help", "thanks", "thank you"]
             const conversational = reqText.length < 150 && (
-              ["hi", "hello", "hey", "thanks", "thank you"].some(g => reqText === g || reqText.startsWith(g + " ")) ||
-              (reqText.endsWith("?") && !/\b(add|create|write|generate|make|insert|delete|remove|change|update|fix|format)\b/i.test(reqText))
+              greetingsList.includes(reqText) || greetingsList.some(g => reqText === g || reqText.startsWith(g + " ") || reqText.startsWith(g + "!") || reqText.startsWith(g + ".")) ||
+              (reqText.endsWith("?") && !/\b(add|create|write|generate|make|insert|delete|remove|change|update|fix|format|reorder|move|rewrite)\b/i.test(reqText))
             )
             if (conversational) {
               logger.info("No tool calls this step (conversational), breaking agent loop")
@@ -3196,8 +3242,7 @@ async function runAgentLoop(
         await saveSession(env.DB, userId, session, logger).catch(() => {})
       }
 
-      // Settle budget: replace the estimated reservation with actual token usage
-      if (useOpenAI && didReserve) {
+      if (didReserve) {
         await settleBudget(env, userPlan, userId, 50_000, totalTokensUsed)
         const status = await getBudgetStatus(env, userId, userPlan)
         send({
