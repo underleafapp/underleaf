@@ -8,29 +8,26 @@ interface Env {
   DB: D1Database
 }
 
-async function findSessionKey(
+async function findSession(
   env: Env,
   userId: string,
   id: string,
-  draftId?: string | null
-): Promise<{ key: string; data: Record<string, unknown> } | null> {
-  if (draftId) {
-    const key = `${userId}::${draftId}::${id}`
-    const data = await env.AGENT_SESSIONS.get<Record<string, unknown>>(key, "json")
-    if (data) return { key, data }
+): Promise<Record<string, unknown> | null> {
+  const row = await env.DB.prepare(
+    "SELECT * FROM chat_sessions WHERE user_id = ? AND id = ?"
+  ).bind(userId, id).first<any>()
+  if (!row) return null
+  return {
+    id: row.id,
+    draftId: row.draft_id,
+    messages: JSON.parse(row.messages),
+    blocks: JSON.parse(row.blocks),
+    title: row.title,
+    pdfOptions: JSON.parse(row.pdf_options),
+    blockDefaults: row.block_defaults ? JSON.parse(row.block_defaults) : undefined,
+    status: row.status,
+    updatedAt: row.updated_at * 1000,
   }
-  const directKey = `${userId}::${id}`
-  const directData = await env.AGENT_SESSIONS.get<Record<string, unknown>>(directKey, "json")
-  if (directData) return { key: directKey, data: directData }
-
-  const listResult = await env.AGENT_SESSIONS.list({ prefix: `${userId}::`, limit: 100 })
-  for (const k of listResult.keys) {
-    if (k.name === directKey || k.name.endsWith(`::${id}`)) {
-      const data = await env.AGENT_SESSIONS.get<Record<string, unknown>>(k.name, "json")
-      if (data) return { key: k.name, data }
-    }
-  }
-  return null
 }
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
@@ -68,16 +65,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    const url = new URL(request.url)
-    const draftId = url.searchParams.get("draftId")
-    const found = await findSessionKey(env, userId, id, draftId)
+    const found = await findSession(env, userId, id)
     if (!found) {
       return new Response(JSON.stringify({ error: "Session not found" }), {
         status: 404,
         headers: { "Content-Type": "application/json", ...cors },
       })
     }
-    return new Response(JSON.stringify(found.data), {
+    return new Response(JSON.stringify(found), {
       headers: { "Content-Type": "application/json", ...cors },
     })
   } catch (err: unknown) {
@@ -120,16 +115,15 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    const url = new URL(request.url)
-    const draftId = url.searchParams.get("draftId")
-    const found = await findSessionKey(env, userId, id, draftId)
+    const found = await findSession(env, userId, id)
     if (!found) {
       return new Response(JSON.stringify({ error: "Session not found" }), {
         status: 404,
         headers: { "Content-Type": "application/json", ...cors },
       })
     }
-    await env.AGENT_SESSIONS.delete(found.key)
+    await env.DB.prepare("DELETE FROM chat_sessions WHERE user_id = ? AND id = ?")
+      .bind(userId, id).run()
     logger.info("Session deleted", { sessionId: id, userId })
     return new Response(JSON.stringify({ ok: true }), {
       headers: { "Content-Type": "application/json", ...cors },
@@ -184,32 +178,39 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
       })
     }
 
-    const url = new URL(request.url)
-    const draftId = url.searchParams.get("draftId")
-    const found = await findSessionKey(env, userId, id, draftId)
+    const row = await env.DB.prepare(
+      "SELECT * FROM chat_sessions WHERE user_id = ? AND id = ?"
+    ).bind(userId, id).first<any>()
 
-    if (!found) {
+    if (!row) {
       return new Response(JSON.stringify({ error: "Session not found" }), {
         status: 404,
         headers: { "Content-Type": "application/json", ...cors },
       })
     }
 
-    const now = Date.now()
-    const updated = {
-      ...found.data,
-      ...(body.title && typeof body.title === "string" ? { title: body.title.trim() } : {}),
-      ...(Array.isArray(body.blocks) ? { blocks: body.blocks } : {}),
-      ...(body.pdfOptions && typeof body.pdfOptions === "object" ? { pdfOptions: body.pdfOptions } : {}),
-      ...(body.status && typeof body.status === "string" ? { status: body.status } : {}),
-      updatedAt: now,
-    }
+    const nowUnix = Math.floor(Date.now() / 1000)
+    const title = body.title && typeof body.title === "string" ? body.title.trim() : row.title
+    const blocks = Array.isArray(body.blocks) ? JSON.stringify(body.blocks) : row.blocks
+    const pdfOptions = body.pdfOptions && typeof body.pdfOptions === "object" ? JSON.stringify(body.pdfOptions) : row.pdf_options
+    const status = body.status && typeof body.status === "string" ? body.status : row.status
 
-    await env.AGENT_SESSIONS.put(found.key, JSON.stringify(updated), {
-      metadata: { updatedAt: now },
-    })
+    await env.DB.prepare(
+      `UPDATE chat_sessions SET title = ?, blocks = ?, pdf_options = ?, status = ?, updated_at = ?
+       WHERE user_id = ? AND id = ?`
+    ).bind(title, blocks, pdfOptions, status, nowUnix, userId, id).run()
+
     logger.info("Session updated", { sessionId: id, userId })
 
+    const updated = {
+      id: row.id,
+      draftId: row.draft_id,
+      title,
+      blocks: JSON.parse(blocks),
+      pdfOptions: JSON.parse(pdfOptions),
+      status,
+      updatedAt: nowUnix * 1000,
+    }
     return new Response(JSON.stringify(updated), {
       headers: { "Content-Type": "application/json", ...cors },
     })
