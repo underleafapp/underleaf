@@ -79,11 +79,15 @@ interface BlockEditorProps {
   onSaveBlockDefaults?: (type: BlockType, data: Record<string, unknown>) => void
   onClearBlockDefaults?: (type: BlockType) => void
   blockDefaultsExist?: boolean
+  onAppearanceChange?: (id: string, appearance: import("@/types/block").BlockAppearance | undefined) => void
 }
 
-export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory, syntaxHighlighting, onRunCodeBlock, onSaveBlockDefaults, onClearBlockDefaults, blockDefaultsExist }: BlockEditorProps) {
+export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory, syntaxHighlighting, onRunCodeBlock, onSaveBlockDefaults, onClearBlockDefaults, blockDefaultsExist, onAppearanceChange }: BlockEditorProps) {
   return (
-    <BlockEditorInner block={block} onUpdate={onUpdate} onNameChange={onNameChange} enforceMandatory={enforceMandatory} syntaxHighlighting={syntaxHighlighting} onRunCodeBlock={onRunCodeBlock} onSaveBlockDefaults={onSaveBlockDefaults} onClearBlockDefaults={onClearBlockDefaults} blockDefaultsExist={blockDefaultsExist} />
+    <div className="space-y-4">
+      <BlockEditorInner block={block} onUpdate={onUpdate} onNameChange={onNameChange} enforceMandatory={enforceMandatory} syntaxHighlighting={syntaxHighlighting} onRunCodeBlock={onRunCodeBlock} onSaveBlockDefaults={onSaveBlockDefaults} onClearBlockDefaults={onClearBlockDefaults} blockDefaultsExist={blockDefaultsExist} />
+      <AppearanceSection block={block} onChange={onAppearanceChange} />
+    </div>
   )
 }
 
@@ -1928,6 +1932,66 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
         </FieldContent>
       </Field>
     </FieldGroup>
+  )
+}
+
+function AppearanceSection({ block, onChange }: { block: Block; onChange?: (id: string, appearance: import("@/types/block").BlockAppearance | undefined) => void }) {
+  const [open, setOpen] = useState(false)
+  const a = block.appearance
+  const hasAppearance = a && (a.fill || a.stroke || a.radius)
+
+  return (
+    <div className="group/field flex w-full flex-col gap-2">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+      >
+        <CaretDownIcon className={cn("size-3.5 transition-transform", open ? "rotate-0" : "-rotate-90")} />
+        Appearance
+        {hasAppearance && <span className="size-1.5 rounded-full bg-primary" />}
+      </button>
+      {open && (
+        <div className="flex flex-col gap-3 pl-4 border-l-2 border-muted">
+          <div className="flex items-center gap-2">
+            <label className="text-xs text-muted-foreground w-12">Fill</label>
+            <ColorPicker
+              value={a?.fill || ""}
+              onChange={(v) => onChange?.(block.id, v ? { ...(a || {}), fill: v } : undefined)}
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="text-xs text-muted-foreground w-12">Stroke</label>
+            <ColorPicker
+              value={a?.stroke || ""}
+              onChange={(v) => onChange?.(block.id, v ? { ...(a || {}), stroke: v } : undefined)}
+            />
+            {a?.stroke && (
+              <Input
+                type="number"
+                min={0.5}
+                max={10}
+                step={0.5}
+                value={a?.strokeWidth || 0.5}
+                onChange={(e) => onChange?.(block.id, { ...(a || {}), stroke: a?.stroke || "#000000", strokeWidth: parseFloat(e.target.value) || 0.5 })}
+                className="w-14 h-7 text-xs"
+              />
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="text-xs text-muted-foreground w-12">Radius</label>
+            <Slider
+              value={a?.radius || 0}
+              onValueChange={(v) => onChange?.(block.id, v > 0 ? { ...(a || {}), radius: v } : undefined)}
+              min={0}
+              max={20}
+              step={1}
+              suffix=" pt"
+            />
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 
