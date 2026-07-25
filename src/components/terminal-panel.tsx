@@ -266,7 +266,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
           )}
           {onClose && (
             <Button variant="ghost" size="icon-xs" onClick={onClose} className="text-muted-foreground hover:text-foreground">
-              <XIcon className="size-3.5" />
+              <XIcon weight="regular" className="size-3.5" />
             </Button>
           )}
         </div>
