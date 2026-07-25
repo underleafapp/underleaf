@@ -163,10 +163,11 @@ function UserAttachmentCard({ filename, text, preview }: ParsedAttachment) {
 
 function UserMessageContent({ content, attachments: explicitAttachments }: { content: string; attachments?: ParsedAttachment[] }) {
   if (explicitAttachments && explicitAttachments.length > 0) {
+    const promptText = parseUserMessage(content).promptText
     return (
       <div className="flex flex-col gap-1 w-full min-w-[220px]">
-        {content && (
-          <span className="whitespace-pre-wrap">{content}</span>
+        {promptText && (
+          <span className="whitespace-pre-wrap">{promptText}</span>
         )}
         <div className="flex flex-col gap-1.5 w-full">
           {explicitAttachments.map((att, idx) => (

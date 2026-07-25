@@ -5,6 +5,9 @@ import { escapeTypst, typstStr } from "./escape-typst"
 import type { TypstRendererMap } from "./renderer"
 import type { StyleDefaults } from "@/types/block"
 
+export type PaperSize = "a4" | "us-letter" | "legal" | "a3" | "a5" | "b5"
+export type NumberingStyle = "1" | "1.1" | "1.1.1" | "I" | "I.1" | "a" | "a.1"
+
 export interface PdfOptions {
   pageNumbers: boolean
   pageNumberStart: number
@@ -25,9 +28,23 @@ export interface PdfOptions {
   showAgentTab: boolean
   accentColor?: string
   margin?: "compact" | "normal" | "wide"
-  paperSize?: "a4" | "us-letter"
+  paperSize?: PaperSize
   styleDefaults?: StyleDefaults
   pinchToResize?: boolean
+
+  fontFamily?: string
+  fontSize?: number
+  lineSpacing?: number
+  justify?: boolean
+  customMargins?: { top?: string; bottom?: string; left?: string; right?: string }
+  headingNumbering?: NumberingStyle
+  figureNumbering?: NumberingStyle
+  tableNumbering?: NumberingStyle
+  mathNumbering?: NumberingStyle
+  pdfBookmarks?: boolean
+  pdfTitle?: string
+  pdfAuthor?: string
+  pdfKeywords?: string
 }
 
 const defaultOptions: PdfOptions = {
@@ -52,6 +69,19 @@ const defaultOptions: PdfOptions = {
   accentColor: "",
   margin: "normal",
   paperSize: "a4",
+
+  fontFamily: "",
+  fontSize: 0,
+  lineSpacing: 0,
+  justify: false,
+  headingNumbering: "1.1",
+  figureNumbering: "1.1",
+  tableNumbering: "1.1",
+  mathNumbering: "1.1",
+  pdfBookmarks: true,
+  pdfTitle: "",
+  pdfAuthor: "",
+  pdfKeywords: "",
 }
 
 function alignContent(content: string, alignment?: string): string {
@@ -245,18 +275,46 @@ const renderers: TypstRendererMap = {
   project: (data) => renderProject(data),
 }
 
+function pageMarginStr(opts: PdfOptions): string {
+  const { margin, customMargins } = opts
+  if (customMargins) {
+    const t = customMargins.top || "2.5cm"
+    const b = customMargins.bottom || "2.5cm"
+    const l = customMargins.left || "2.5cm"
+    const r = customMargins.right || "2.5cm"
+    return `(top: ${t}, bottom: ${b}, left: ${l}, right: ${r})`
+  }
+  let m = "2.5cm"
+  if (margin === "compact") m = "1.5cm"
+  else if (margin === "wide") m = "3.5cm"
+  return `(top: ${m}, bottom: ${m}, left: ${m}, right: ${m})`
+}
+
+function paperSizeValue(size?: string): string {
+  const valid: Record<string, string> = {
+    a4: '"a4"', "us-letter": '"us-letter"', legal: '"legal"',
+    a3: '"a3"', a5: '"a5"', b5: '"b5"',
+  }
+  return valid[size || "a4"] || '"a4"'
+}
+
+function numberingStyle(s?: string): string {
+  const valid: Record<string, string> = {
+    "1": '"1"', "1.1": '"1.1"', "1.1.1": '"1.1.1"',
+    I: '"I"', "I.1": '"I.1"', a: '"a"', "a.1": '"a.1"',
+  }
+  return valid[s || "1.1"] || '"1.1"'
+}
+
 function renderPageSetup(title: string, opts: PdfOptions): string {
-  const { pageNumbers, pageNumberStart, pageNumberOffset, header, footer, paperSize, margin, accentColor } = opts
+  const { pageNumbers, pageNumberStart, pageNumberOffset, header, footer, accentColor,
+    fontFamily, fontSize, lineSpacing, justify, headingNumbering,
+    pdfTitle, pdfAuthor, pdfKeywords } = opts
   const settings: string[] = []
 
-  const paper = paperSize || "a4"
-  let marginStr = "2.5cm"
-  if (margin === "compact") marginStr = "1.5cm"
-  else if (margin === "wide") marginStr = "3.5cm"
-
   settings.push(`#set page(`)
-  settings.push(`  paper: "${paper}",`)
-  settings.push(`  margin: (top: ${marginStr}, bottom: ${marginStr}, left: ${marginStr}, right: ${marginStr}),`)
+  settings.push(`  paper: ${paperSizeValue(opts.paperSize)},`)
+  settings.push(`  margin: ${pageMarginStr(opts)},`)
   if (header) {
     settings.push(`  header: align(left)[${escapeTypst(title)}],`)
   } else {
@@ -275,8 +333,37 @@ function renderPageSetup(title: string, opts: PdfOptions): string {
     settings.push(`  numbering: none,`)
   }
   settings.push(`)`)
-  settings.push(`#set text(font: "Latin Modern Roman")`)
-  settings.push(`#set heading(numbering: "1.1")`)
+
+  const font = fontFamily?.trim() || "Latin Modern Roman"
+  const textSettings: string[] = [`font: "${escapeTypst(font)}"`]
+  if (fontSize && fontSize > 0) textSettings.push(`size: ${fontSize}pt`)
+  settings.push(`#set text(${textSettings.join(", ")})`)
+
+  if (lineSpacing && lineSpacing > 0) {
+    settings.push(`#set leading(${lineSpacing}em)`)
+  }
+
+  if (justify) {
+    settings.push(`#set align(justify)`)
+  }
+
+  if (opts.pdfBookmarks === false) {
+    settings.push(`#set page(bookmarks: false)`)
+  } else {
+    settings.push(`#set page(bookmarks: true)`)
+  }
+
+  settings.push(`#set heading(numbering: ${numberingStyle(headingNumbering)})`)
+
+  const figureNum = opts.figureNumbering ? numberingStyle(opts.figureNumbering) : null
+  const tableNum = opts.tableNumbering ? numberingStyle(opts.tableNumbering) : null
+  const mathNum = opts.mathNumbering ? numberingStyle(opts.mathNumbering) : null
+  const useFigureNum = (opts.figureLabels !== false) && figureNum
+  const useTableNum = (opts.tableLabels !== false) && tableNum
+  const useMathNum = (opts.mathLabels !== false) && mathNum
+  if (useFigureNum) settings.push(`#set figure(kind: "image", numbering: ${figureNum})`)
+  if (useTableNum) settings.push(`#set figure(kind: "table", numbering: ${tableNum})`)
+  if (useMathNum) settings.push(`#set figure(kind: "equation", numbering: ${mathNum})`)
 
   if (accentColor && accentColor.trim() !== "" && accentColor !== "#000000") {
     settings.push(`#show heading: set text(fill: rgb("${accentColor}"))`)
@@ -286,6 +373,18 @@ function renderPageSetup(title: string, opts: PdfOptions): string {
     settings.push(`#set enum(indent: 0pt, body-indent: 0.5em, numbering: n => text(fill: rgb("${accentColor}"))[#n.])`)
   } else {
     settings.push(`#show link: set text(fill: rgb("#1d4ed8"))`)
+  }
+
+  // Document metadata
+  const metaTitle = pdfTitle?.trim() || title
+  const metaAuthor = pdfAuthor?.trim() || ""
+  const metaKeywords = pdfKeywords?.trim() || ""
+  if (metaTitle || metaAuthor || metaKeywords) {
+    const metaParts: string[] = []
+    if (metaTitle) metaParts.push(`title: [${escapeTypst(metaTitle)}]`)
+    if (metaAuthor) metaParts.push(`author: [${escapeTypst(metaAuthor)}]`)
+    if (metaKeywords) metaParts.push(`keywords: (${metaKeywords.split(/[,\s]+/).filter(Boolean).map(k => `[${escapeTypst(k)}]`).join(", ")})`)
+    settings.push(`#document(${metaParts.join(", ")})`)
   }
 
   return settings.join("\n")
