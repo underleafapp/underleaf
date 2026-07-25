@@ -9,7 +9,7 @@ export function getCorsHeaders(requestOrigin?: string | null): Record<string, st
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS, DELETE, PUT",
-    "Access-Control-Allow-Headers": "Content-Type, x-user-id, x-user-plan, Authorization",
+  "Access-Control-Allow-Headers": "Content-Type, x-user-id, x-user-plan, x-permission, Authorization",
   }
 }
 

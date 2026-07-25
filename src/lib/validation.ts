@@ -238,7 +238,20 @@ export const PdfOptionsSchema = z.object({
   showAgentTab: z.boolean().default(true),
   accentColor: hexColor.default(""),
   margin: z.enum(["compact", "normal", "wide"]).optional(),
-  paperSize: z.enum(["a4", "us-letter"]).optional(),
+  paperSize: z.enum(["a4", "us-letter", "legal", "a3", "a5", "b5"]).optional(),
+  fontFamily: z.string().optional(),
+  fontSize: z.coerce.number().min(0).max(72).optional(),
+  lineSpacing: z.coerce.number().min(0).max(10).optional(),
+  justify: z.boolean().optional(),
+  customMargins: z.object({ top: z.string().optional(), bottom: z.string().optional(), left: z.string().optional(), right: z.string().optional() }).optional(),
+  headingNumbering: z.enum(["1", "1.1", "1.1.1", "I", "I.1", "a", "a.1"]).optional(),
+  figureNumbering: z.enum(["1", "1.1", "1.1.1", "I", "I.1", "a", "a.1"]).optional(),
+  tableNumbering: z.enum(["1", "1.1", "1.1.1", "I", "I.1", "a", "a.1"]).optional(),
+  mathNumbering: z.enum(["1", "1.1", "1.1.1", "I", "I.1", "a", "a.1"]).optional(),
+  pdfBookmarks: z.boolean().optional(),
+  pdfTitle: z.string().optional(),
+  pdfAuthor: z.string().optional(),
+  pdfKeywords: z.string().optional(),
 }).passthrough()
 
 // ── .underleaf file format versioning ─────────────────────────

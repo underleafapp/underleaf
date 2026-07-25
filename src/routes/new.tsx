@@ -2405,6 +2405,10 @@ function NewAssignment() {
                   <SelectGroup>
                     <SelectItem value="a4">A4</SelectItem>
                     <SelectItem value="us-letter">US Letter</SelectItem>
+                    <SelectItem value="legal">Legal</SelectItem>
+                    <SelectItem value="a3">A3</SelectItem>
+                    <SelectItem value="a5">A5</SelectItem>
+                    <SelectItem value="b5">B5</SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -2540,7 +2544,202 @@ function NewAssignment() {
               </div>
             )}
             <Separator />
+            <p className="text-xs font-medium text-muted-foreground/70 uppercase tracking-wider">Typography</p>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="font-family">Font Family</Label>
+              <Input
+                id="font-family"
+                value={pdfOptions.fontFamily || ""}
+                onChange={(e) => setPdfOptions((p) => ({ ...p, fontFamily: e.target.value }))}
+                placeholder="Latin Modern Roman"
+                className="w-36 text-xs"
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="font-size">Font Size</Label>
+              <div className="flex items-center gap-1">
+                <Input
+                  id="font-size"
+                  type="number"
+                  min={0}
+                  max={72}
+                  value={pdfOptions.fontSize || ""}
+                  onChange={(e) => setPdfOptions((p) => ({ ...p, fontSize: e.target.value ? parseInt(e.target.value) : 0 }))}
+                  placeholder="Default"
+                  className="w-16 text-xs text-right"
+                />
+                <span className="text-xs text-muted-foreground">pt</span>
+              </div>
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="line-spacing">Line Spacing</Label>
+              <div className="flex items-center gap-1">
+                <Input
+                  id="line-spacing"
+                  type="number"
+                  min={0}
+                  max={10}
+                  step={0.1}
+                  value={pdfOptions.lineSpacing || ""}
+                  onChange={(e) => setPdfOptions((p) => ({ ...p, lineSpacing: e.target.value ? parseFloat(e.target.value) : 0 }))}
+                  placeholder="Default"
+                  className="w-16 text-xs text-right"
+                />
+                <span className="text-xs text-muted-foreground">em</span>
+              </div>
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="justify">Justify Text</Label>
+              <button
+                id="justify"
+                role="switch"
+                aria-checked={pdfOptions.justify}
+                onClick={() => setPdfOptions((p) => ({ ...p, justify: !p.justify }))}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  pdfOptions.justify ? "bg-primary" : "bg-input"
+                )}
+              >
+                <span
+                  className={cn(
+                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                    pdfOptions.justify ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </button>
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="heading-num">Heading Numbering</Label>
+              <Select
+                value={pdfOptions.headingNumbering || "1.1"}
+                onValueChange={(v) => setPdfOptions((p) => ({ ...p, headingNumbering: v as any }))}
+              >
+                <SelectTrigger className="w-24 h-8 text-xs">
+                  <SelectValue placeholder="1.1" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="1">1, 2, 3</SelectItem>
+                    <SelectItem value="1.1">1.1, 1.2</SelectItem>
+                    <SelectItem value="1.1.1">1.1.1, 1.1.2</SelectItem>
+                    <SelectItem value="I">I, II, III</SelectItem>
+                    <SelectItem value="I.1">I.1, I.2</SelectItem>
+                    <SelectItem value="a">a, b, c</SelectItem>
+                    <SelectItem value="a.1">a.1, a.2</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+            <Separator />
+            <p className="text-xs font-medium text-muted-foreground/70 uppercase tracking-wider">Numbering</p>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="figure-num">Figure Numbering</Label>
+              <Select
+                value={pdfOptions.figureNumbering || "1.1"}
+                onValueChange={(v) => setPdfOptions((p) => ({ ...p, figureNumbering: v as any, figureLabels: p.figureLabels ?? true }))}
+              >
+                <SelectTrigger className="w-24 h-8 text-xs">
+                  <SelectValue placeholder="1.1" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="1">1, 2, 3</SelectItem>
+                    <SelectItem value="1.1">1.1, 1.2</SelectItem>
+                    <SelectItem value="I">I, II, III</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="table-num">Table Numbering</Label>
+              <Select
+                value={pdfOptions.tableNumbering || "1.1"}
+                onValueChange={(v) => setPdfOptions((p) => ({ ...p, tableNumbering: v as any, tableLabels: p.tableLabels ?? true }))}
+              >
+                <SelectTrigger className="w-24 h-8 text-xs">
+                  <SelectValue placeholder="1.1" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="1">1, 2, 3</SelectItem>
+                    <SelectItem value="1.1">1.1, 1.2</SelectItem>
+                    <SelectItem value="I">I, II, III</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="math-num">Math Numbering</Label>
+              <Select
+                value={pdfOptions.mathNumbering || "1.1"}
+                onValueChange={(v) => setPdfOptions((p) => ({ ...p, mathNumbering: v as any, mathLabels: p.mathLabels ?? true }))}
+              >
+                <SelectTrigger className="w-24 h-8 text-xs">
+                  <SelectValue placeholder="1.1" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="1">1, 2, 3</SelectItem>
+                    <SelectItem value="1.1">1.1, 1.2</SelectItem>
+                    <SelectItem value="I">I, II, III</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+            <Separator />
+            <p className="text-xs font-medium text-muted-foreground/70 uppercase tracking-wider">Metadata</p>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="pdf-title">PDF Title</Label>
+              <Input
+                id="pdf-title"
+                value={pdfOptions.pdfTitle || ""}
+                onChange={(e) => setPdfOptions((p) => ({ ...p, pdfTitle: e.target.value }))}
+                placeholder="Use document title"
+                className="w-36 text-xs"
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="pdf-author">PDF Author</Label>
+              <Input
+                id="pdf-author"
+                value={pdfOptions.pdfAuthor || ""}
+                onChange={(e) => setPdfOptions((p) => ({ ...p, pdfAuthor: e.target.value }))}
+                placeholder="Optional"
+                className="w-36 text-xs"
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="pdf-keywords">PDF Keywords</Label>
+              <Input
+                id="pdf-keywords"
+                value={pdfOptions.pdfKeywords || ""}
+                onChange={(e) => setPdfOptions((p) => ({ ...p, pdfKeywords: e.target.value }))}
+                placeholder="keyword1, keyword2"
+                className="w-36 text-xs"
+              />
+            </div>
+            <Separator />
             <p className="text-xs font-medium text-muted-foreground/70 uppercase tracking-wider">Advanced</p>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="pdf-bookmarks">PDF Bookmarks</Label>
+              <button
+                id="pdf-bookmarks"
+                role="switch"
+                aria-checked={pdfOptions.pdfBookmarks !== false}
+                onClick={() => setPdfOptions((p) => ({ ...p, pdfBookmarks: p.pdfBookmarks === false ? true : false }))}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  pdfOptions.pdfBookmarks !== false ? "bg-primary" : "bg-input"
+                )}
+              >
+                <span
+                  className={cn(
+                    "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
+                    pdfOptions.pdfBookmarks !== false ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </button>
+            </div>
             <div className="flex items-center justify-between">
               <Label htmlFor="enforce-mandatory">Enforce Mandatory Fields</Label>
               <button
