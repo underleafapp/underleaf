@@ -1,4 +1,5 @@
 import { logger } from "@/lib/client-logger"
+import { captureSentryException } from "@/lib/sentry"
 
 export interface ErrorReport {
   message: string
@@ -14,6 +15,12 @@ export function generateClientTraceId(): string {
   return crypto.randomUUID()
 }
 
+function toError(body: { message: string; stack?: string }): Error {
+  const err = new Error(body.message)
+  if (body.stack) err.stack = body.stack
+  return err
+}
+
 function sendError(body: Omit<ErrorReport, "url" | "userAgent" | "timestamp">) {
   const payload: ErrorReport = {
     ...body,
@@ -26,6 +33,8 @@ function sendError(body: Omit<ErrorReport, "url" | "userAgent" | "timestamp">) {
     stack: body.stack,
     componentStack: body.componentStack,
   })
+
+  captureSentryException(toError(body), { componentStack: body.componentStack })
 
   if (navigator.sendBeacon) {
     navigator.sendBeacon("/api/log-error", JSON.stringify(payload))

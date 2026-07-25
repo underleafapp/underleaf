@@ -8,6 +8,7 @@ import { ThemeProvider } from "@/lib/theme-provider"
 import { ThemeShortcut } from "@/lib/theme-shortcut"
 import { installGlobalErrorHandlers } from "@/lib/report-error"
 import { reportWebVitals } from "@/lib/web-vitals"
+import { initSentry } from "@/lib/sentry"
 import "./index.css"
 
 // Auto-reload on stale Vite bundle hashes after deployment.
@@ -35,6 +36,7 @@ window.addEventListener("error", (event) => {
   }
 })
 
+initSentry()
 installGlobalErrorHandlers()
 reportWebVitals()
 
