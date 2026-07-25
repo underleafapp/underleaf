@@ -20,7 +20,7 @@ import "prismjs/components/prism-sql"
 import "prismjs/components/prism-json"
 import "prismjs/components/prism-yaml"
 import "prismjs/components/prism-markdown"
-import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SparkleIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon, ArrowClockwiseIcon } from "@phosphor-icons/react"
+import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SparkleIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon, ArrowClockwiseIcon, ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon } from "@phosphor-icons/react"
 
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
@@ -423,6 +423,7 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
           <InlineAiActions
             text={d.code}
             onResult={(newCode) => onUpdate(block.id, { code: newCode })}
+            context="code"
           />
           <div className="w-full min-h-[120px] rounded-lg border border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30 overflow-hidden relative group">
             <button
@@ -477,23 +478,23 @@ function AlignmentPicker({ value, onChange, disabled }: { value?: Alignment; onC
 }
 
 const INLINE_AI_ACTIONS = [
-  { id: "rewrite", label: "Rewrite" },
-  { id: "grammar", label: "Fix Grammar" },
-  { id: "summarize", label: "Summarize" },
-  { id: "formal", label: "Make Formal" },
+  { id: "rewrite", label: "Rewrite", icon: ArrowsClockwiseIcon },
+  { id: "grammar", label: "Fix Grammar", icon: CheckCircleIcon },
+  { id: "summarize", label: "Summarize", icon: ListDashesIcon },
+  { id: "formal", label: "Make Formal", icon: GraduationCapIcon },
 ] as const
 
-function InlineAiActions({ text, onResult }: { text: string; onResult: (newText: string) => void }) {
+function InlineAiActions({ text, onResult, context }: { text: string; onResult: (newText: string) => void; context?: string }) {
   const [loading, setLoading] = useState<string | null>(null)
   const [proposedChange, setProposedChange] = useState<{ original: string; proposed: string } | null>(null)
   const [customPrompt, setCustomPrompt] = useState("")
-  const [showCustomInput, setShowCustomInput] = useState(false)
+  const hasText = text.trim().length > 0
 
   const handleAction = useCallback(async (action: string, prompt?: string) => {
-    if (!text.trim()) return
+    if (!hasText && action !== "custom") return
     setLoading(action)
     try {
-      const body: Record<string, string> = { text, action }
+      const body: Record<string, string> = { text, action, context: context || "text" }
       if (action === "custom" && prompt) body.prompt = prompt
       const res = await fetch(getApiUrl("/api/inline-ai"), {
         method: "POST",
@@ -518,7 +519,7 @@ function InlineAiActions({ text, onResult }: { text: string; onResult: (newText:
     } finally {
       setLoading(null)
     }
-  }, [text, onResult])
+  }, [text, onResult, hasText])
 
   const handleAccept = useCallback(() => {
     if (proposedChange) {
@@ -531,72 +532,58 @@ function InlineAiActions({ text, onResult }: { text: string; onResult: (newText:
     setProposedChange(null)
   }, [])
 
-  if (!text.trim() && !proposedChange) return null
-
   return (
     <div className="space-y-2 mb-2">
       <div className="flex items-center gap-1.5 flex-wrap">
-        {INLINE_AI_ACTIONS.map((action) => (
-          <Button
-            key={action.id}
-            variant="outline"
-            size="xs"
-            onClick={() => handleAction(action.id)}
-            disabled={loading !== null || proposedChange !== null}
-            className="text-xs"
-          >
-            {loading === action.id ? (
-              <SpinnerGapIcon className="size-3 animate-spin" data-icon="inline-start" />
-            ) : (
-              <SparkleIcon className="size-3" data-icon="inline-start" />
-            )}
-            {action.label}
-          </Button>
-        ))}
+        {hasText && INLINE_AI_ACTIONS.map((action) => {
+          const Icon = action.icon
+          return (
+            <Button
+              key={action.id}
+              variant="outline"
+              size="xs"
+              onClick={() => handleAction(action.id)}
+              disabled={loading !== null || proposedChange !== null}
+              className="text-xs"
+            >
+              {loading === action.id ? (
+                <SpinnerGapIcon className="size-3 animate-spin" data-icon="inline-start" />
+              ) : (
+                <Icon className="size-3" data-icon="inline-start" />
+              )}
+              {action.label}
+            </Button>
+          )
+        })}
+      </div>
+      <div className="flex items-center gap-2">
+        <input
+          value={customPrompt}
+          onChange={(e) => setCustomPrompt(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && customPrompt.trim()) {
+              handleAction("custom", customPrompt.trim())
+              setCustomPrompt("")
+            }
+          }}
+          placeholder="Describe what you want..."
+          className="flex-1 h-8 rounded-md border border-input bg-transparent px-2 text-xs font-mono outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        />
         <Button
-          variant="outline"
-          size="xs"
-          onClick={() => setShowCustomInput(!showCustomInput)}
-          disabled={loading !== null || proposedChange !== null}
-          className="text-xs"
+          variant="default"
+          size="sm"
+          onClick={() => {
+            if (customPrompt.trim()) {
+              handleAction("custom", customPrompt.trim())
+              setCustomPrompt("")
+            }
+          }}
+          disabled={loading !== null || !customPrompt.trim()}
         >
-          <SparkleIcon className="size-3" data-icon="inline-start" />
-          Custom
+          {loading === "custom" ? <SpinnerGapIcon className="size-3 animate-spin" /> : <SparkleIcon className="size-3" />}
+          Go
         </Button>
       </div>
-      {showCustomInput && (
-        <div className="flex items-center gap-2">
-          <input
-            value={customPrompt}
-            onChange={(e) => setCustomPrompt(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && customPrompt.trim()) {
-                handleAction("custom", customPrompt.trim())
-                setCustomPrompt("")
-                setShowCustomInput(false)
-              }
-            }}
-            placeholder="Describe what you want..."
-            className="flex-1 h-8 rounded-md border border-input bg-transparent px-2 text-xs font-mono outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            autoFocus
-          />
-          <Button
-            variant="outline"
-            size="xs"
-            onClick={() => {
-              if (customPrompt.trim()) {
-                handleAction("custom", customPrompt.trim())
-                setCustomPrompt("")
-                setShowCustomInput(false)
-              }
-            }}
-            disabled={loading !== null || !customPrompt.trim()}
-          >
-            {loading === "custom" ? <SpinnerGapIcon className="size-3 animate-spin" /> : <SparkleIcon className="size-3" />}
-            Go
-          </Button>
-        </div>
-      )}
       {proposedChange && (
         <InlineAiDiffReview
           original={proposedChange.original}
@@ -654,14 +641,18 @@ function InlineAiDiffReview({
           </Button>
         </div>
       </div>
-      {expanded && (
+      {expanded && (original || proposed) && (
         <div className="px-3 pb-2 space-y-1.5">
-          <div className="text-xs font-mono bg-red-500/10 rounded-md p-2 border border-red-500/20 text-red-700 dark:text-red-300 line-through whitespace-pre-wrap">
-            {original}
-          </div>
-          <div className="text-xs font-mono bg-green-500/10 rounded-md p-2 border border-green-500/20 text-green-700 dark:text-green-300 whitespace-pre-wrap">
-            {proposed}
-          </div>
+          {original && (
+            <div className="text-xs font-mono bg-red-500/10 rounded-md p-2 border border-red-500/20 text-red-700 dark:text-red-300 line-through whitespace-pre-wrap">
+              {original}
+            </div>
+          )}
+          {proposed && (
+            <div className="text-xs font-mono bg-green-500/10 rounded-md p-2 border border-green-500/20 text-green-700 dark:text-green-300 whitespace-pre-wrap">
+              {proposed}
+            </div>
+          )}
         </div>
       )}
     </div>

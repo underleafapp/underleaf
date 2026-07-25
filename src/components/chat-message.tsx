@@ -176,7 +176,7 @@ export function stripAgentScaffolding(text: string): string {
 
   // Remove the full TASK CHECKLIST / TASK PLAN block: starts at header, ends after the last item
   let result = text.replace(
-    /TASK (?:CHECKLIST|PLAN)[^\n]*\n(?:(?:User Request:[^\n]*|Required actions[^\n]*|\s*(?:[-*+]\s+)?\[[\sxX/]\][^\n]*)\n)*/gi,
+    /TASK (?:CHECKLIST|PLAN)[^\n]*\n(?:(?:User Request:[^\n]*|Required actions[^\n]*|\s*(?:[-*+]\s+)?\[[\sxX/]\][^\n]*)(?:\n|$))*/gi,
     ""
   )
 
