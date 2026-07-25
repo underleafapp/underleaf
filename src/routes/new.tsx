@@ -2095,6 +2095,7 @@ function NewAssignment() {
             </>
           )}
 
+          {!(leftSidebarTab === "blocks" && showBlockDock) && (
           <div className="px-3 pt-6 pb-5 shrink-0">
             {leftSidebarTab === "blocks" ? (
               <BlockPickerPopover onAddBlock={addBlock} />
@@ -2114,6 +2115,7 @@ function NewAssignment() {
               </Button>
             )}
           </div>
+          )}
           </div>
 
           <Dialog open={renamingSession !== null} onOpenChange={(open) => { if (!open) { setRenamingSession(null); setRenameInput("") } }}>

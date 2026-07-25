@@ -78,7 +78,7 @@ export function BlockPickerDock({
                         disabled={disabled}
                         onClick={() => onAdd(type)}
                         className={cn(
-                          "p-1.5 rounded-md hover:bg-accent transition-colors",
+                          "p-1.5 rounded-md hover:bg-neutral-200/70 dark:hover:bg-neutral-700/70 transition-colors cursor-pointer",
                           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           "active:scale-[0.92]",
                           disabled &&
