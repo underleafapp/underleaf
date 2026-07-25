@@ -111,7 +111,7 @@ function UserAttachmentCard({ filename, text, preview }: ParsedAttachment) {
           className="bg-primary-foreground/15 text-primary-foreground"
         >
           {preview ? (
-            <img src={preview} alt={filename} />
+            <img src={preview} alt={filename} className="w-full h-full object-cover" />
           ) : isImage ? (
             <ImageIcon className="size-4 text-primary-foreground/80" />
           ) : isPdf ? (
