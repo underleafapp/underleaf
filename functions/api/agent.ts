@@ -1063,7 +1063,7 @@ function cleanResponseMessages(messages: any[]): any[] {
           if (!part || typeof part !== "object") return part
           const cleanPart: Record<string, unknown> = {
             type: "tool-result",
-            toolCallId: part.toolCallId || part.id || "",
+            toolCallId: part.toolCallId || part.id || crypto.randomUUID(),
             toolName: part.toolName || part.name || "unknown",
           }
           if (part.output) {
@@ -1086,7 +1086,7 @@ function cleanResponseMessages(messages: any[]): any[] {
           if (part.type === "tool-call" || part.type === "functionCall") {
             const cleanPart: Record<string, unknown> = {
               type: "tool-call",
-              toolCallId: part.toolCallId || part.id || "",
+              toolCallId: part.toolCallId || part.id || crypto.randomUUID(),
               toolName: part.toolName || part.name || "",
             }
             if (part.input !== undefined) {
@@ -1292,13 +1292,17 @@ export function repairToolCallPairing(messages: any[]): any[] {
   const knownResultCallIds = new Set<string>()
   const toolIdToName = new Map<string, string>()
 
+  function validId(id: unknown): id is string {
+    return typeof id === "string" && id.length > 0
+  }
+
   // Pass 1: Collect all valid tool call IDs, result IDs, and tool names
   for (const msg of messages) {
     if (!msg || typeof msg !== "object") continue
     if (msg.role === "assistant") {
       if (Array.isArray(msg.tool_calls)) {
         for (const tc of msg.tool_calls) {
-          if (tc?.id) {
+          if (validId(tc?.id)) {
             knownToolCallIds.add(tc.id)
             if (tc?.function?.name) toolIdToName.set(tc.id, tc.function.name)
           }
@@ -1308,7 +1312,7 @@ export function repairToolCallPairing(messages: any[]): any[] {
         for (const part of msg.content) {
           if (part && typeof part === "object") {
             const tcId = part.toolCallId || part.id || part.call_id
-            if ((part.type === "tool-call" || part.type === "functionCall") && tcId) {
+            if ((part.type === "tool-call" || part.type === "functionCall") && validId(tcId)) {
               knownToolCallIds.add(tcId)
               const name = part.toolName || part.name || part.function?.name
               if (name) toolIdToName.set(tcId, name)
@@ -1318,12 +1322,12 @@ export function repairToolCallPairing(messages: any[]): any[] {
       }
     } else if (msg.role === "tool") {
       const tcId = msg.tool_call_id || msg.toolCallId
-      if (tcId) knownResultCallIds.add(tcId)
+      if (validId(tcId)) knownResultCallIds.add(tcId)
       if (Array.isArray(msg.content)) {
         for (const part of msg.content) {
           if (part && typeof part === "object" && (part.type === "tool-result" || part.type === "functionResponse")) {
             const partTcId = part.toolCallId || part.id || part.call_id
-            if (partTcId) knownResultCallIds.add(partTcId)
+            if (validId(partTcId)) knownResultCallIds.add(partTcId)
           }
         }
       }
@@ -1331,7 +1335,7 @@ export function repairToolCallPairing(messages: any[]): any[] {
       for (const part of msg.content) {
         if (part && typeof part === "object" && (part.type === "tool-result" || part.type === "functionResponse")) {
           const tcId = part.toolCallId || part.id || part.call_id
-          if (tcId) knownResultCallIds.add(tcId)
+          if (validId(tcId)) knownResultCallIds.add(tcId)
         }
       }
     }
@@ -1344,7 +1348,7 @@ export function repairToolCallPairing(messages: any[]): any[] {
 
     if (msg.role === "tool") {
       const tcId = msg.tool_call_id || msg.toolCallId
-      if (tcId && !knownToolCallIds.has(tcId)) {
+      if (validId(tcId) && !knownToolCallIds.has(tcId)) {
         continue
       }
     }
@@ -1354,7 +1358,7 @@ export function repairToolCallPairing(messages: any[]): any[] {
         if (!part || typeof part !== "object") return true
         if (part.type === "tool-result" || part.type === "functionResponse") {
           const tcId = part.toolCallId || part.id || part.call_id
-          if (tcId && !knownToolCallIds.has(tcId)) {
+          if (validId(tcId) && !knownToolCallIds.has(tcId)) {
             return false
           }
         }
@@ -1374,14 +1378,14 @@ export function repairToolCallPairing(messages: any[]): any[] {
       const toolCallIdsInMsg: { id: string; name: string }[] = []
       if (Array.isArray(msg.tool_calls)) {
         for (const tc of msg.tool_calls) {
-          if (tc?.id) toolCallIdsInMsg.push({ id: tc.id, name: tc?.function?.name || "unknown" })
+          if (validId(tc?.id)) toolCallIdsInMsg.push({ id: tc.id, name: tc?.function?.name || "unknown" })
         }
       }
       if (Array.isArray(msg.content)) {
         for (const part of msg.content) {
           if (part && typeof part === "object") {
             const tcId = part.toolCallId || part.id || part.call_id
-            if ((part.type === "tool-call" || part.type === "functionCall") && tcId) {
+            if ((part.type === "tool-call" || part.type === "functionCall") && validId(tcId)) {
               const name = part.toolName || part.name || part.function?.name || "unknown"
               if (!toolCallIdsInMsg.some(tc => tc.id === tcId)) {
                 toolCallIdsInMsg.push({ id: tcId, name })
