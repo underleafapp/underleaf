@@ -30,9 +30,9 @@ export async function onRequest(context: {
   logger.traceId(traceId)
 
   const rootSpan = logger.startSpan(`${context.request.method} ${url.pathname}`, {
-    http.method: context.request.method,
-    http.url: url.href,
-    http.target: url.pathname,
+    "http.method": context.request.method,
+    "http.url": url.href,
+    "http.target": url.pathname,
   })
 
   context.data.logger = logger
@@ -62,8 +62,8 @@ export async function onRequest(context: {
   })
 
   logger.endSpan(response.status >= 400 ? "error" : "ok", {
-    http.status_code: response.status,
-    http.duration_ms: durationMs,
+    "http.status_code": response.status,
+    "http.duration_ms": durationMs,
   })
 
   const newHeaders = new Headers(response.headers)
