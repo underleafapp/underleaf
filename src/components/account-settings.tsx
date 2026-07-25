@@ -9,16 +9,20 @@ import {
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { useAuth } from "@/lib/auth"
 import { createCheckoutSession, createPortalSession } from "@/lib/payments"
-import { SignOutIcon, SparkleIcon, SpinnerGapIcon, KeyIcon } from "@phosphor-icons/react"
+import { SignOutIcon, SparkleIcon, SpinnerGapIcon, KeyIcon, TrashIcon } from "@phosphor-icons/react"
 import { toast } from "sonner"
 import { ApiKeySettings } from "@/components/api-key-settings"
 
 export function AccountSettings({ children, defaultOpen }: { children: React.ReactNode; defaultOpen?: boolean }) {
-  const { user } = useAuth()
+  const { user, signOut } = useAuth()
   const [showUpgrade, setShowUpgrade] = useState(defaultOpen ?? false)
   const [showApiKeys, setShowApiKeys] = useState(false)
+  const [showDelete, setShowDelete] = useState(false)
+  const [deleteConfirm, setDeleteConfirm] = useState("")
+  const [deleting, setDeleting] = useState(false)
   const [loading, setLoading] = useState<string | null>(null)
 
   if (!user) return null
@@ -46,6 +50,28 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
   }
 
   const isPremium = user.plan === "premium"
+
+  const handleDeleteAccount = async () => {
+    setDeleting(true)
+    try {
+      const res = await fetch("/api/auth/delete-account", {
+        method: "POST",
+        credentials: "same-origin",
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({ error: "Unknown error" }))
+        toast.error(data.error ?? "Failed to deactivate account")
+        setDeleting(false)
+        return
+      }
+      toast.success("Account deactivated. You can reactivate it by signing in again.")
+      await signOut()
+      window.location.reload()
+    } catch {
+      toast.error("Failed to deactivate account")
+      setDeleting(false)
+    }
+  }
 
   return (
     <>
@@ -93,9 +119,57 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={() => {
+              setShowDelete(true)
+              setDeleteConfirm("")
+            }}
+            className="text-destructive focus:text-destructive"
+          >
+            <TrashIcon className="size-4" />
+            Delete Account
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <SignOutButton />
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <Dialog open={showDelete} onOpenChange={(open) => { if (!deleting) setShowDelete(open) }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-destructive">Delete Account</DialogTitle>
+            <DialogDescription>
+              This will deactivate your account. Your drafts and data will be preserved.
+              You can reactivate your account at any time by signing in again.
+              {isPremium && " If you have an active subscription, please cancel it through the billing portal first."}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              Type <span className="font-semibold text-foreground">DELETE</span> to confirm:
+            </p>
+            <Input
+              value={deleteConfirm}
+              onChange={(e) => setDeleteConfirm(e.target.value)}
+              placeholder="DELETE"
+              disabled={deleting}
+              autoComplete="off"
+            />
+            <div className="flex gap-3 justify-end">
+              <Button variant="outline" onClick={() => setShowDelete(false)} disabled={deleting}>
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={handleDeleteAccount}
+                disabled={deleteConfirm !== "DELETE" || deleting}
+              >
+                {deleting ? <SpinnerGapIcon className="size-4 animate-spin" /> : "Delete Account"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <ApiKeySettings open={showApiKeys} onOpenChange={setShowApiKeys} />
 
