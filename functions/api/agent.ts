@@ -163,9 +163,9 @@ const corsHeaders = getCorsHeaders()
 
 const SYSTEM_PROMPT = `You fill document PDFs via tools. Use actual newlines (multiline strings) for code blocks and markdown content — do NOT write literal \\n sequences. Each block has an optional "name" field (display label) and an optional "disabled" boolean field. For image blocks, "name" is the original filename (without extension) — it may hint at what the image contains. Blocks with "disabled": true are SKIPPED during PDF compilation — they are preserved in the editor but excluded from the output. Block types:
 - cover: {title,author,registrationNumber,subject,college,date,lines[{label,value}],variant?(centered|minimal|academic)}
-- section: {heading,content(markdown — supports bold, italic, inline code, fenced code blocks, ordered/unordered lists, links, blockquotes, inline $...$ and $$...$$ math, headings),variant?(plain|decorative),alignment?(left|center|right),level?(1-6),columns?(1|2|3),dropCap?,label?}
-- code: {language(python|js|ts|java|cpp|c|go|rust|bash|sql|html|css),code,variant?(default|minimal|bordered|terminal)}
-- image: {caption?,description?,ocrText?,width?,alignment?(left|center|right),borderRadius?(0-50)} - image with visual AI description and extracted OCR text
+- section: {heading,content(markdown — supports bold, italic, inline code, fenced code blocks, ordered/unordered lists, links, blockquotes, inline $...$ and $$...$$ math, headings),variant?(plain|decorative),alignment?(left|center|right),level?(1-6),columns?(1|2|3),dropCap?,label?,backgroundColor?}
+- code: {language(python|js|ts|java|cpp|c|go|rust|bash|sql|html|css),code,variant?(default|minimal|bordered|terminal),backgroundColor?}
+- image: {caption?,description?,ocrText?,width?,alignment?(left|center|right),borderRadius?(0-50),borderColor?,borderWidth?} - image with visual AI description and extracted OCR text
 - problem: {number,question,solution,variant?(standard|compact|boxed)}
 - table: {caption?,headers[],rows[][],showHeader?,variant?(default|minimal)}
 - toc: {title} - auto-generated table of contents
@@ -175,8 +175,8 @@ const SYSTEM_PROMPT = `You fill document PDFs via tools. Use actual newlines (mu
 - math: {equation(Typst math format — e.g. "sum_(i=1)^n i" or "frac(a, b)", NOT LaTeX! No backslashes like "\sum" or "\frac"),isBlock,caption?}
 - barchart: {title,labels[],datasets[{label,data[]}],caption?,colors?,alignment?(left|center|right),barBorderRadius?,showValues?}
 - callout: {content(markdown),variant?(info|warning|tip|danger|note)} - highlighted notice/callout box
-- blockquote: {quote(markdown),citation?,variant?(bordered|minimal)} - block quote with optional citation
-- definition: {term,definition(markdown),variant?(inline|card)} - term-definition pair for glossaries and key concepts
+- blockquote: {quote(markdown),citation?,variant?(bordered|minimal),accentColor?} - block quote with optional citation
+- definition: {term,definition(markdown),variant?(inline|card),cardBackground?} - term-definition pair for glossaries and key concepts
 - contact: {name,title,email,phone,location,links[{label,url}],layout?(horizontal|stacked)} - contact/resume header with name, title, and contact info
 - experience: {company,location,role,startDate,endDate,isCurrent,description(markdown),bullets[],technologies[]} - work experience entry with role at company, date range, bullet points, and tech stack
 - education: {school,degree,field,startDate,endDate,gpa,honors,relevantCoursework} - education entry with school, degree, and academic details

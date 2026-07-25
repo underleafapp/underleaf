@@ -51,11 +51,6 @@ function sanitizeData(block: Block): Record<string, unknown> {
   return rest
 }
 
-function addAppearance(result: { id: string; type: string; data: Record<string, unknown> }, block: Block) {
-  if (block.appearance) (result as any).appearance = block.appearance
-  return result
-}
-
 export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfOptions): string {
   const validation = validateBlocks(blocks, pdfOptions?.enforceMandatory ?? false)
   if (!validation.valid) {
@@ -81,7 +76,7 @@ export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfO
     } else {
       result = { id: b.id, type: b.type, data: sanitizeData(b) }
     }
-    return addAppearance(result, b)
+    return result
   }
   const sanitized = blocks.filter(b => !b.disabled).map(process)
   return renderTemplate(title, sanitized, pdfOptions)
@@ -119,7 +114,7 @@ export async function submitCompile(
     } else {
       result = { id: b.id, type: b.type, data: sanitizeData(b) }
     }
-    return addAppearance(result, b)
+    return result
   }
 
   const sanitized = await Promise.all(blocks.filter(b => !b.disabled).map(process))
@@ -149,7 +144,7 @@ export async function submitDocxExport(
     } else {
       result = { id: b.id, type: b.type, data: sanitizeData(b) }
     }
-    return addAppearance(result, b)
+    return result
   }
 
   const sanitized = await Promise.all(blocks.filter(b => !b.disabled).map(sanitize))
