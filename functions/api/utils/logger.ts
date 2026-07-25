@@ -147,8 +147,11 @@ export class Logger {
       ...(extraAttrs || {}),
     }
     this.events.push(event)
+    const errorSuffix = status === "error" && extraAttrs?.error
+      ? ` error=${extraAttrs.error}`
+      : ""
     this.info(
-      `span:end ${span.name} ${span.durationMs}ms ${status || "ok"}`
+      `span:end ${span.name} ${span.durationMs}ms ${status || "ok"}${errorSuffix}`
     )
     this.scheduleFlush()
   }
