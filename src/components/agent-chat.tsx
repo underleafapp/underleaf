@@ -390,6 +390,7 @@ export function AgentChat({
 
   const loadSession = useCallback(async (id: string) => {
     activeLoadSessionIdRef.current = id
+    loadedSessionIdRef.current = id
     if (abortRef.current) {
       abortRef.current.abort()
     }
@@ -495,6 +496,12 @@ export function AgentChat({
   const agentTouchedBlockIdsRef = useRef<Set<string>>(new Set())
   const agentRemovedBlockIdsRef = useRef<Set<string>>(new Set())
   const pendingSystemMessageRef = useRef<string | null>(null)
+  const wasAbortedRef = useRef(false)
+  const onAgentAcceptChangesRef = useRef(onAgentAcceptChanges)
+  const onAgentRejectChangesRef = useRef(onAgentRejectChanges)
+
+  useEffect(() => { onAgentAcceptChangesRef.current = onAgentAcceptChanges }, [onAgentAcceptChanges])
+  useEffect(() => { onAgentRejectChangesRef.current = onAgentRejectChanges }, [onAgentRejectChanges])
 
   function deepCloneBlock(b: Block): Block {
     const file = (b.data as any)?.file
@@ -516,6 +523,7 @@ export function AgentChat({
   }, [pendingChanges])
 
   const handleAbort = useCallback(() => {
+    wasAbortedRef.current = true
     if (abortRef.current) {
       abortRef.current.abort()
       abortRef.current = null
@@ -540,6 +548,7 @@ export function AgentChat({
     setSessionId(null)
     setStatus("idle")
     setPendingChanges([])
+    pendingSystemMessageRef.current = null
     untitledChatCounter.current += 1
     setSessionName(`Untitled Chat ${untitledChatCounter.current + 1}`)
   }, [])
@@ -650,6 +659,7 @@ export function AgentChat({
 
       queueRef.current = queueRef.current.then(async () => {
         const gen = ++generationRef.current
+        wasAbortedRef.current = false
 
         const userEntry: ChatEntry = {
           id: nextEntryId(),
@@ -666,13 +676,13 @@ export function AgentChat({
         if (pendingChangesRef.current.length > 0) {
           const isRejection = /^\s*(no|undo|revert|stop|cancel|wrong|bad|dont|don't|fix|reject)\b/i.test(text)
           if (isRejection && blocksSnapshotRef.current) {
-            onAgentRejectChanges?.(
+            onAgentRejectChangesRef.current?.(
               blocksSnapshotRef.current.blocks,
               blocksSnapshotRef.current.title,
               blocksSnapshotRef.current.pdfOptions
             )
           } else {
-            onAgentAcceptChanges?.()
+            onAgentAcceptChangesRef.current?.()
           }
         }
         setPendingChanges([])
@@ -1073,7 +1083,7 @@ export function AgentChat({
           }
         }
       } finally {
-        if (gen === generationRef.current) {
+        if (gen === generationRef.current && !wasAbortedRef.current) {
           if (pendingCompileRef.current) {
             setStatus("compiling")
           } else {
@@ -1100,7 +1110,7 @@ export function AgentChat({
       }
 
       // Handle pending compilation request autonomously
-      if (gen === generationRef.current && pendingCompileRef.current) {
+      if (gen === generationRef.current && pendingCompileRef.current && !wasAbortedRef.current) {
         pendingCompileRef.current = false
         try {
           let compileSuccess = false
@@ -1235,7 +1245,9 @@ export function AgentChat({
           pdfOptions: snap.pdfOptions,
           status: "complete",
         }),
-      }).catch(() => {})
+      }).then(() => loadHistory()).catch(() => loadHistory())
+    } else {
+      loadHistory()
     }
 
     // Stage the rejection feedback locally and defer notifying the agent until the user's next request
@@ -1250,7 +1262,7 @@ export function AgentChat({
         toolLabel: "Reverted proposed changes",
       }
     ])
-  }, [onBlocksChange, onTitleChange, onPdfOptionsChange, onAgentRejectChanges, sessionId, draftId, effectiveUserId, userPlan])
+  }, [onBlocksChange, onTitleChange, onPdfOptionsChange, onAgentRejectChanges, sessionId, draftId, effectiveUserId, userPlan, loadHistory])
 
   useEffect(() => {
     if (pendingChanges.length === 0) return
