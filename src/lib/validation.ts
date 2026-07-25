@@ -23,6 +23,7 @@ export const SectionBlockSchema = z.object({
   alignment: z.enum(["left", "center", "right"]).optional().default("left"),
   columns: z.coerce.number().int().min(1).max(3).optional(),
   dropCap: z.boolean().optional(),
+  label: z.string().optional(),
 }).passthrough()
 
 export const CodeBlockSchema = z.object({
@@ -38,6 +39,7 @@ export const ImageBlockSchema = z.object({
   width: z.string().default("100%"),
   alignment: z.enum(["left", "center", "right"]).optional().default("center"),
   borderRadius: z.coerce.number().min(0).max(50).optional().default(0),
+  label: z.string().optional(),
 }).passthrough()
 
 export const StoredImageBlockSchema = z.object({
@@ -45,6 +47,7 @@ export const StoredImageBlockSchema = z.object({
   width: z.string().default("100%"),
   alignment: z.enum(["left", "center", "right"]).optional().default("center"),
   borderRadius: z.coerce.number().min(0).max(50).optional().default(0),
+  label: z.string().optional(),
 }).passthrough()
 
 export const ProblemBlockSchema = z.object({
@@ -81,6 +84,7 @@ export const MathBlockSchema = z.object({
   equation: z.string().default(""),
   isBlock: z.coerce.boolean().default(true),
   caption: z.string().default(""),
+  label: z.string().optional(),
 }).passthrough()
 
 export const BarChartBlockSchema = z.object({
@@ -163,6 +167,52 @@ export const ProjectBlockSchema = z.object({
   endDate: z.string().default(""),
 }).passthrough()
 
+export const ShapeTypeEnum = z.enum(["rect", "circle", "line"])
+
+export const ShapeBlockSchema = z.object({
+  shapeType: ShapeTypeEnum.default("rect"),
+  width: z.string().default("100%"),
+  height: z.string().default("50pt"),
+  fill: z.string().default(""),
+  stroke: z.string().default("#000000"),
+  strokeWidth: z.coerce.number().default(1),
+}).passthrough()
+
+export const ListBlockSchema = z.object({
+  ordered: z.boolean().default(false),
+  items: z.array(z.string()).default([""]),
+  start: z.coerce.number().optional().default(1),
+}).passthrough()
+
+export const FootnoteBlockSchema = z.object({
+  content: z.string().default(""),
+  label: z.string().optional(),
+}).passthrough()
+
+export const RefBlockSchema = z.object({
+  target: z.string().default(""),
+  supplement: z.string().optional(),
+}).passthrough()
+
+export const BibliographyEntrySchema = z.object({
+  key: z.string().default(""),
+  title: z.string().default(""),
+  author: z.string().default(""),
+  year: z.string().default(""),
+  publisher: z.string().optional(),
+  journal: z.string().optional(),
+  volume: z.string().optional(),
+  issue: z.string().optional(),
+  pages: z.string().optional(),
+  url: z.string().optional(),
+  doi: z.string().optional(),
+})
+
+export const BibliographyBlockSchema = z.object({
+  title: z.string().default("References"),
+  entries: z.array(BibliographyEntrySchema).default([]),
+}).passthrough()
+
 const commonBlockFields = {
   id: z.string(),
   name: z.string().optional(),
@@ -189,6 +239,11 @@ export const StoredBlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ ...commonBlockFields, type: z.literal("experience"), data: ExperienceBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("education"), data: EducationBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("project"), data: ProjectBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("shape"), data: ShapeBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("list"), data: ListBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("footnote"), data: FootnoteBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("ref"), data: RefBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("bibliography"), data: BibliographyBlockSchema }),
 ])
 
 export const BlockTypeEnum = z.enum([
@@ -196,6 +251,7 @@ export const BlockTypeEnum = z.enum([
   "toc", "appendix", "hr", "pagebreak", "math",
   "barchart", "callout", "blockquote", "definition",
   "contact", "experience", "education", "project",
+  "shape", "list", "footnote", "ref", "bibliography",
 ])
 
 export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
@@ -218,6 +274,11 @@ export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ ...commonBlockFields, type: z.literal("experience"), data: ExperienceBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("education"), data: EducationBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("project"), data: ProjectBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("shape"), data: ShapeBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("list"), data: ListBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("footnote"), data: FootnoteBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("ref"), data: RefBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("bibliography"), data: BibliographyBlockSchema }),
 ])
 
 export const PdfOptionsSchema = z.object({
@@ -322,7 +383,7 @@ type ValidationResult = {
   titleError?: string
 }
 
-const KNOWN_TYPES = new Set(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "callout", "blockquote", "definition", "contact", "experience", "education", "project"])
+const KNOWN_TYPES = new Set(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "callout", "blockquote", "definition", "contact", "experience", "education", "project", "shape", "list", "footnote", "ref", "bibliography"])
 
 export function validateBlocks(blocks: Block[], enforceMandatory: boolean): ValidationResult {
   const errors: Record<string, string> = {}
