@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react"
-import { ArrowsClockwiseIcon } from "@phosphor-icons/react"
+import { ArrowsClockwiseIcon, BroomIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { reportError } from "@/lib/report-error"
 import { captureSentryException } from "@/lib/sentry"
@@ -40,6 +40,16 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   handleRetry = () => {
     this.setState({ hasError: false, error: null })
+  }
+
+  handleClearCache = async () => {
+    if ("caches" in window) {
+      const keys = await caches.keys()
+      await Promise.all(keys.map((k) => caches.delete(k)))
+    }
+    sessionStorage.removeItem("underleaf_stale_reload")
+    window.location.href =
+      window.location.pathname + window.location.search + "?_t=" + Date.now()
   }
 
   render() {
@@ -89,6 +99,14 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                 onClick={() => window.location.reload()}
               >
                 Reload page
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={this.handleClearCache}
+              >
+                <BroomIcon data-icon="inline-start" />
+                Clear cache
               </Button>
             </div>
           </div>

@@ -437,7 +437,7 @@ function classifyTask(
   }
 
   // 2. Action-related commands (word boundary regex prevents false positives on "discovered", "comfortable", "lifestyle", etc.)
-  const actionPattern = /\b(add|insert|create|write|generate|make|build|update|change|edit|fix|typo|spelling|grammar|rename|reorder|move|delete|remove|capitalize|format|rewrite|organize|replace|style|clean|structure|cover|page|section|heading|title|code|table|chart|toc|appendix|math|equation|callout|definition|quote|margin|font|header|footer|assignment|report|essay|paper|lab report|thesis|resume|document|draft)\b/i
+  const actionPattern = /\b(add|adding|insert|inserting|create|creating|write|writing|generate|generating|make|making|build|building|update|updating|change|changing|edit|editing|fix|fixing|typo|spelling|grammar|rename|renaming|reorder|reordering|move|moving|delete|deleting|remove|removing|capitalize|capitalizing|format|formatting|rewrite|rewriting|organize|organizing|replace|replacing|style|styling|clean|cleaning|structure|structuring|cover|page|section|heading|title|code|table|chart|toc|appendix|math|equation|callout|definition|quote|margin|font|header|footer|assignment|report|essay|paper|lab report|thesis|resume|document|draft)\b/i
 
   if (actionPattern.test(trimmed)) {
     return "complex"
@@ -704,10 +704,15 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     if (session.messages.length > MAX_MESSAGES) {
       const removed = session.messages.length - MAX_MESSAGES
-      session.messages.splice(1, removed)
+      const safeEnd = Math.min(removed, Math.max(1, session.messages.length - 10))
+      const removedMessages = session.messages.splice(1, safeEnd)
+      const removedToolContext = removedMessages.some((m: any) =>
+        m?.role === "assistant" || m?.role === "tool" || Array.isArray(m?.content)
+      )
       session.messages.splice(1, 0, {
         role: "user",
-        content: "SYSTEM: The oldest " + removed + " messages in this conversation were trimmed to stay within the " + MAX_MESSAGES + "-message limit. Earlier context may be lost."
+        content: "SYSTEM: " + safeEnd + " old messages were trimmed to stay within the " + MAX_MESSAGES + "-message limit. Earlier context may be lost." +
+          (removedToolContext ? " Some tool call/result pairs were trimmed." : "")
       })
       session.messages = repairToolCallPairing(session.messages)
     }
@@ -1340,6 +1345,33 @@ function validateNoEscapedNewlines(blocks: any[]) {
   }
 }
 
+function validateMathEquation(equation: string, blockLabel: string): void {
+  if (!equation || !equation.trim()) return
+
+  // Check for common LaTeX patterns that Typst doesn't accept
+  const latexPatterns = [
+    { pattern: /\\\\[a-zA-Z]+/, hint: "Use Typst math syntax (e.g. 'frac(a,b)' not '\\frac{a}{b}', 'sum_(i=1)^n' not '\\sum_{i=1}^{n}')" },
+    { pattern: /\\\(|\\\)/, hint: "Use $...$ for inline math, not \\(...\\)" },
+    { pattern: /\\\[|\\\]/, hint: "Use $...$ or $$...$$ for display math, not \\[...\\]" },
+    { pattern: /\\begin\{|\\end\{/, hint: "Use Typst functions like 'matrix(a,b;c,d)' not \\begin{matrix}...\\end{matrix}" },
+    { pattern: /\\text\{/, hint: "Use quotes for text in math: `\"text\"` not `\\text{text}`" },
+    { pattern: /\\displaystyle/, hint: "Typst doesn't need \\displaystyle" },
+  ]
+
+  for (const { pattern, hint } of latexPatterns) {
+    if (pattern.test(equation)) {
+      throw new Error(`SYSTEM ERROR: Math block "${blockLabel}" contains LaTeX syntax. ${hint}. Rewrite the equation using Typst math syntax only.`)
+    }
+  }
+
+  // Check for common LaTeX function names with backslash
+  const latexFunctions = /\\[a-z]+/i
+  const match = equation.match(latexFunctions)
+  if (match) {
+    throw new Error(`SYSTEM ERROR: Math block "${blockLabel}" contains LaTeX syntax: '${match[0]}'. Typst math does not use backslash commands. Use Typst function names like 'frac', 'sum', 'integral', 'sqrt', 'sin', 'cos', 'alpha', 'beta' WITHOUT backslashes. Rewrite the entire equation in Typst format.`)
+  }
+}
+
 function validateBlocksForEscapedNewlines(name: string, rawArgs: Record<string, unknown> | null | undefined) {
   if (name === "addBlock" || name === "insertBlock") {
     validateNoEscapedNewlines([rawArgs])
@@ -1596,10 +1628,13 @@ function executeTool(
   switch (name) {
     case "setBlocks": {
       const rawBlocks = args.blocks as Array<Record<string, unknown>> | undefined
-      const processedBlocks = (rawBlocks ?? []).map((b) => ({
-        ...b,
-        data: normalizeBlockData((b.type as string) || "", (b.data as Record<string, unknown>) || {}),
-      }))
+      const processedBlocks = (rawBlocks ?? []).map((b) => {
+        const data = normalizeBlockData((b.type as string) || "", (b.data as Record<string, unknown>) || {})
+        if ((b.type as string) === "math" && typeof data.equation === "string") {
+          validateMathEquation(data.equation, (b.name as string) || "untitled")
+        }
+        return { ...b, data }
+      })
 
       // Check 1: Auto-reconcile and protect existing image blocks from silent removal
       const existingImages = (session.blocks ?? []).filter((b: any) => b?.type === "image")
@@ -1622,15 +1657,15 @@ function executeTool(
               const imgClean = imgName ? cleanName(imgName) : ""
               const imgCap = typeof img.data?.caption === "string" ? img.data.caption.toLowerCase().trim() : ""
 
-              if (bClean && imgClean && (bClean === imgClean || bClean.includes(imgClean) || imgClean.includes(bClean))) return true
+              if (bClean && imgClean && bClean === imgClean) return true
+              if (bClean && imgClean && bClean.length >= 4 && imgClean.length >= 4 && (bClean.includes(imgClean) || imgClean.includes(bClean))) return true
               if (bCap && imgCap && bCap === imgCap) return true
               return false
             })
 
-            // Fallback: If only 1 existing image and 1 new image block, pair them
             if (matchIdx === -1 && unassignedImages.length === 1) {
               const newImageCount = processedBlocks.filter((pb) => pb.type === "image").length
-              if (newImageCount === 1) matchIdx = 0
+              if (newImageCount === 1 && bClean && !bCap) matchIdx = 0
             }
           }
 
@@ -1652,9 +1687,37 @@ function executeTool(
         const isExplicitRemove = !isNegated && /\b(remove|delete|drop|clear|wipe|erase|trash)\s+(the\s+)?(image|photo|picture|figure|illustration|graphic|file)s?\b/.test(userText)
 
         if (unassignedImages.length > 0) {
-          if (!isExplicitRemove) {
+          const newImageCount = processedBlocks.filter((b: any) => b.type === "image").length
+          if (!isExplicitRemove && newImageCount > 0) {
             for (const img of unassignedImages) {
               processedBlocks.push({ ...(img as any), data: { ...(img as any).data } })
+            }
+          }
+        }
+      }
+
+      // Check 2: Guard against silently overwriting code/math blocks with empty content
+      const existingCodeMath = (session.blocks ?? []).filter((b: any) =>
+        (b?.type === "code" && typeof b?.data?.code === "string" && b.data.code.trim().length > 20) ||
+        (b?.type === "math" && typeof b?.data?.equation === "string" && b.data.equation.trim().length > 5)
+      )
+      for (const existing of existingCodeMath) {
+        const eId = (existing as any).id
+        const existingData = (existing as any).data
+        const newBlock = processedBlocks.find((b: any) => b.id === eId)
+        if (newBlock) {
+          const newData = newBlock.data || {}
+          if (existing.type === "code" && typeof existingData.code === "string" && existingData.code.trim().length > 20) {
+            const newCode = typeof newData.code === "string" ? newData.code.trim() : ""
+            if (newCode.length < 10 || newCode !== existingData.code.trim().slice(0, newCode.length)) {
+              const snippet = existingData.code.length > 80 ? existingData.code.slice(0, 80) + "..." : existingData.code
+              throw new Error("SYSTEM ERROR: setBlocks would overwrite existing code block '" + (eId as string) + "' with different content. Current code content: \"" + snippet + "\". Call readBlock('" + eId + "') first to inspect the full content, then include the EXACT same code in your setBlocks call. If you need to modify it, use updateBlock instead.")
+            }
+          }
+          if (existing.type === "math" && typeof existingData.equation === "string" && existingData.equation.trim().length > 5) {
+            const newEq = typeof newData.equation === "string" ? newData.equation.trim() : ""
+            if (newEq !== existingData.equation.trim()) {
+              throw new Error("SYSTEM ERROR: setBlocks would overwrite existing math block '" + (eId as string) + "' with a different equation. Use updateBlock to modify math equations, or include the EXACT original equation in setBlocks. Current equation: \"" + existingData.equation + "\"")
             }
           }
         }
@@ -1681,6 +1744,9 @@ function executeTool(
     case "addBlock": {
       const id = crypto.randomUUID()
       const rawData = normalizeBlockData(args.type as string, args.data as Record<string, unknown> | undefined)
+      if (args.type === "math" && typeof rawData.equation === "string") {
+        validateMathEquation(rawData.equation, args.name as string || "untitled")
+      }
       const data = Object.keys(rawData).length > 0
         ? { ...getDefaultData(args.type as string), ...rawData }
         : getDefaultData(args.type as string)
@@ -1693,6 +1759,9 @@ function executeTool(
     case "insertBlock": {
       const id = crypto.randomUUID()
       const rawData = normalizeBlockData(args.type as string, args.data as Record<string, unknown> | undefined)
+      if (args.type === "math" && typeof rawData.equation === "string") {
+        validateMathEquation(rawData.equation, args.name as string || "untitled")
+      }
       const data = Object.keys(rawData).length > 0
         ? { ...getDefaultData(args.type as string), ...rawData }
         : getDefaultData(args.type as string)
@@ -1758,6 +1827,10 @@ function executeTool(
     }
     case "updateBlock": {
       const blockId = String(args.blockId).replace(/,+$/, "").trim()
+      if (!blockId || blockId === "undefined" || blockId === "null") {
+        const availableIds = session.blocks.map((b) => "'" + (b as Record<string, unknown>).id + "'").join(", ")
+        throw new Error("updateBlock requires a valid blockId. Available IDs: " + availableIds + ". Call readBlocks() to get correct IDs before editing.")
+      }
       const index = session.blocks.findIndex((b) => (b as Record<string, unknown>).id === blockId)
       if (index === -1) {
         const availableIds = session.blocks.map((b) => "'" + (b as Record<string, unknown>).id + "'").join(", ")
@@ -1766,6 +1839,9 @@ function executeTool(
       const block = session.blocks[index] as Record<string, unknown>
       const blockType = block.type as string
       const rawData = normalizeBlockData(blockType, args.data as Record<string, unknown> | undefined)
+      if (blockType === "math" && typeof rawData.equation === "string") {
+        validateMathEquation(rawData.equation, (block.name as string) || "untitled")
+      }
 
       const existingData = { ...(block.data as Record<string, unknown>) }
       const inputData = (args.data as Record<string, unknown>) || {}
@@ -1794,7 +1870,11 @@ function executeTool(
       return { blocks: session.blocks }
     }
     case "removeBlock": {
-      const blockId = String(args.blockId).replace(/,+$/, "").trim()
+      const blockId = String(args.blockId ?? "").replace(/,+$/, "").trim()
+      if (!blockId || blockId === "undefined" || blockId === "null") {
+        const availableIds = session.blocks.map((b) => "'" + (b as Record<string, unknown>).id + "'").join(", ")
+        throw new Error("removeBlock requires a valid blockId. Available IDs: " + availableIds + ". Call readBlocks() to get correct IDs.")
+      }
       const index = session.blocks.findIndex((b) => (b as Record<string, unknown>).id === blockId)
       if (index === -1) {
         const availableIds = session.blocks.map((b) => "'" + (b as Record<string, unknown>).id + "'").join(", ")
@@ -1831,7 +1911,30 @@ function executeTool(
       return { blocks: session.blocks }
     }
     case "setTitle": {
-      session.title = String(args.title ?? "")
+      const newTitle = String(args.title ?? "").trim()
+      if (!newTitle) {
+        throw new Error("setTitle requires a non-empty title string.")
+      }
+      if (newTitle.length < 3) {
+        throw new Error("SYSTEM ERROR: Title '" + newTitle + "' is too short (" + newTitle.length + " chars). Use a descriptive 2-5 word title. Build your document blocks FIRST, then call setTitle with a specific, meaningful title. If you're not sure, skip setTitle and focus on building blocks.")
+      }
+      const hasContentBlocks = (session.blocks ?? []).some((b: any) => {
+        if (!b?.data) return false
+        if (b.type === "section" && typeof b.data.content === "string" && b.data.content.trim().length > 20) return true
+        if (b.type === "code" && typeof b.data.code === "string" && b.data.code.trim().length > 10) return true
+        if (b.type === "problem" && typeof b.data.question === "string" && b.data.question.trim().length > 10) return true
+        if (b.type === "cover" && typeof b.data.title === "string" && b.data.title.trim()) return true
+        if (b.type === "appendix" && typeof b.data.content === "string" && b.data.content.trim().length > 20) return true
+        return false
+      })
+      if (!hasContentBlocks) {
+        throw new Error("SYSTEM ERROR: Cannot set title before building document blocks. Build and populate your blocks FIRST using setBlocks/addBlock/updateBlock, then call setTitle with a specific, concise (2-5 word) title.")
+      }
+      const genericPattern = /^(document|assignment|report|lab report|research paper|thesis|resume|untitled|my document|paper|essay|project|note|article|draft)$/i
+      if (genericPattern.test(newTitle)) {
+        throw new Error("SYSTEM ERROR: Title '" + newTitle + "' is too generic. Use a specific, descriptive title that reflects the document's actual topic (e.g. 'Photosynthesis Lab Report', 'Roman Empire Essay'). Build your blocks first, then pick a meaningful title.")
+      }
+      session.title = newTitle
       return { title: session.title }
     }
     case "setPdfOption": {
@@ -2337,7 +2440,7 @@ function createTools(
       },
     }),
     selectTemplate: tool({
-      description: "Select a template and return its block presets.",
+      description: "Select a template and populate the document with its block presets. This tool is for INITIALIZING brand-new documents ONLY—do NOT call on documents with existing content.",
       inputSchema: jsonSchema(selectTemplateJsonSchema),
       execute: async (rawArgs) => {
         const templateId = rawArgs?.templateId
@@ -2345,12 +2448,27 @@ function createTools(
           throw new Error("Missing or invalid templateId" + (templateId ? ": '" + templateId + "'" : "") + ". Available: " + Object.keys(TEMPLATES).join(", ") + ". Call askUser to ask the user what type of document they want.")
         }
         const template = TEMPLATES[templateId]
+        const hasContentBlocks = (session.blocks ?? []).some((b: any) =>
+          b?.type && b.type !== "pagebreak" && b.type !== "hr" && b.data &&
+          Object.values(b.data).some((v: any) => typeof v === "string" && v.trim().length > 0)
+        )
+        if (hasContentBlocks) {
+          throw new Error("SYSTEM ERROR: Cannot call selectTemplate on a document that already has content blocks. Use addBlock/insertBlock/updateBlock to modify the existing document instead.")
+        }
+        const newBlocks = template.blockPresets.map((preset: any) => ({
+          id: crypto.randomUUID(),
+          type: preset.type,
+          data: { ...getDefaultData(preset.type), ...preset.data },
+        }))
+        session.blocks = newBlocks
+        markDocEdited()
         await send({ type: "tool_call", name: "selectTemplate", args: rawArgs })
+        await send({ type: "state_update", blocks: session.blocks, title: session.title, pdfOptions: session.pdfOptions })
         return {
           templateId,
           name: template.name,
           description: template.description,
-          blockPresets: template.blockPresets,
+          blocks: session.blocks,
         }
       },
     }),
@@ -2426,7 +2544,7 @@ function createTools(
           if (greetings.includes(t) || greetings.some((g) => t.startsWith(g + " ") || t.startsWith(g + "!") || t.startsWith(g + "."))) {
             return true
           }
-          const affirmations = ["thanks", "thank you", "looks good", "ok", "okay", "perfect", "great", "awesome", "sure", "yes", "no", "nice", "done", "got it"]
+          const affirmations = ["thanks", "thank you", "looks good", "ok", "okay", "perfect", "great", "awesome", "sure", "yes", "no", "nice", "done", "got it", "all set", "that's it", "that's all", "that's everything", "i'm done", "finished", "all done", "no more changes", "looks great", "looks perfect", "good to go", "ready to go"]
           if (affirmations.some((a) => t.includes(a))) {
             return true
           }
@@ -2973,13 +3091,18 @@ async function saveSession(
 
   if (size > 900 * 1024) {
     const toRemove = Math.ceil(session.messages.length / 4)
-    session.messages.splice(1, toRemove)
+    const safeEnd = Math.min(toRemove, Math.max(1, session.messages.length - 10))
+    const removedMessages = session.messages.splice(1, safeEnd)
+    const removedToolContext = removedMessages.some((m: any) =>
+      m?.role === "assistant" || m?.role === "tool" || Array.isArray(m?.content)
+    )
     session.messages.splice(1, 0, {
       role: "user",
-      content: "SYSTEM: The oldest " + toRemove + " messages were trimmed because the conversation exceeded storage limits. Earlier context may be lost."
+      content: "SYSTEM: " + safeEnd + " old messages were trimmed because the conversation exceeded storage limits. Earlier context may be lost." +
+        (removedToolContext ? " Some tool call/result pairs were trimmed." : "")
     })
     session.messages = repairToolCallPairing(session.messages)
-    logger.warn("Trimmed old messages to reduce KV size", { sessionId: session.id, removed: toRemove })
+    logger.warn("Trimmed old messages to reduce KV size", { sessionId: session.id, removed: safeEnd })
   }
 
   try {
