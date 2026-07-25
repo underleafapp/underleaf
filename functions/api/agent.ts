@@ -27,7 +27,8 @@ function isReasoningModel(modelName?: string, reasoningEffort?: string): boolean
 }
 
 function formatBlockSummary(blocks: any[]): any[] {
-  return (blocks ?? []).map((b: any) => {
+  if (!blocks?.length) return []
+  return blocks.map((b: any) => {
     if (!b || typeof b !== "object") return b
     const type = b.type
     const data = b.data || {}
@@ -782,6 +783,19 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
               (p: any) => p.type === "tool-call" && p.toolName === "askUser"
             ) as any : null)?.toolCallId
             if (askToolCallId) {
+              // Check if this askUser was already answered in a previous turn
+              // (e.g., after interruption recovery). Prevents re-injecting a user
+              // nudge as a duplicate answer to an already-handled askUser.
+              const wasAnswered = session.messages.some((m: any) =>
+                m?.role === "tool" && Array.isArray(m.content) &&
+                m.content.some((p: any) =>
+                  (p.type === "tool-result" || p.type === "functionResponse") &&
+                  (p.toolCallId === askToolCallId || p.toolName === "askUser") &&
+                  p.output?.value?.status === "answered"
+                )
+              )
+              if (wasAnswered) break
+
               // Remove only the askUser result part(s) from tool messages — never
               // drop entire messages (which may contain results for OTHER tool calls
               // made in the same assistant turn).
@@ -2878,7 +2892,7 @@ async function runAgentLoop(
   const initialPdfOptions = JSON.stringify(session.pdfOptions)
   const initialMessagesLength = session.messages.length
 
-  const maxRetries = 2
+  const maxRetries = 1
 
   const envGeminiKeys: string[] = userKeys?.geminiApiKey
     ? [userKeys.geminiApiKey]
@@ -2987,9 +3001,10 @@ async function runAgentLoop(
       const timeoutController = new AbortController()
       const overallTimeoutId = setTimeout(() => timeoutController.abort(), 120000)
 
-      // Heartbeat interval — sends a keepalive every 5s so the client
+      // Heartbeat interval — sends a keepalive so the client
       // knows the agent is still working during long model calls.
-      const HEARTBEAT_INTERVAL = 5000
+      // Reduced from 5s to 15s to minimize CPU waste on free plan.
+      const HEARTBEAT_INTERVAL = 15000
       const heartbeatTimer = setInterval(() => {
         send({ type: "heartbeat", sessionId: session.id }).catch(() => {})
       }, HEARTBEAT_INTERVAL)
@@ -3038,7 +3053,7 @@ async function runAgentLoop(
           }
         }
 
-        const MAX_STEPS = 25;
+        const MAX_STEPS = 8;
 
         while (loopStep < MAX_STEPS && session.status !== "waiting" && session.status !== "complete") {
           loopStep++;
@@ -3126,21 +3141,24 @@ async function runAgentLoop(
           // Per-step idle timeout — if no chunks arrive within 30s the
           // controller is aborted, causing the SDK to throw so the outer
           // catch can retry with key rotation / model fallback.
+          // Uses a single setTimeout that resets on each chunk (no setInterval waste).
           const STREAM_IDLE_MS = 30000
-          let lastChunkTime = Date.now()
-          const streamIdleTimer = setInterval(() => {
-            if (Date.now() - lastChunkTime > STREAM_IDLE_MS) {
+          let streamIdleTimer: ReturnType<typeof setTimeout> | null = null
+          const resetIdleTimer = () => {
+            if (streamIdleTimer) clearTimeout(streamIdleTimer)
+            streamIdleTimer = setTimeout(() => {
               logger.warn("Stream idle timeout reached, aborting step", {
                 step: loopStep,
-                idleMs: Date.now() - lastChunkTime,
+                idleMs: STREAM_IDLE_MS,
               })
               timeoutController.abort()
-            }
-          }, 2000)
+            }, STREAM_IDLE_MS)
+          }
+          resetIdleTimer()
 
           try {
             for await (const chunk of result.fullStream) {
-              lastChunkTime = Date.now()
+              resetIdleTimer()
               if (chunk.type === "tool-call") {
                 madeToolCall = true;
                 const tc = chunk as any
@@ -3177,7 +3195,7 @@ async function runAgentLoop(
               }
             }
           } finally {
-            clearInterval(streamIdleTimer)
+            if (streamIdleTimer) clearTimeout(streamIdleTimer)
           }
 
           const response = await result.response
@@ -3222,11 +3240,6 @@ async function runAgentLoop(
             continue
           }
 
-          // Periodic save after each successful step to avoid losing progress
-          if (loopStep % 3 === 0) {
-            session.updatedAt = Date.now()
-            await saveSession(env.DB, userId, session, logger).catch(() => {})
-          }
         }
       } finally {
         clearTimeout(overallTimeoutId)
@@ -3271,25 +3284,28 @@ async function runAgentLoop(
           logger.info("Agent turn completed with no document changes. Setting session status to waiting.")
           session.status = "waiting"
         } else {
-          logger.info("Agent made changes but did not call complete(). Auto-completing turn.")
-          session.status = "complete"
+          logger.info("Agent made changes but hit step limit. Setting waiting for user nudge.")
+          session.status = "waiting"
+          session.messages.push({
+            role: "user",
+            content: "SYSTEM: You were interrupted by a processing limit while working on this document. Progress has been saved. Continue working where you left off and complete the user's request when they respond."
+          })
           await send({
-            type: "complete",
-            message: "Document updated!",
+            type: "question",
+            question: "I hit a processing limit while working on your document. All progress is saved — just tell me to continue and I'll finish up.",
             sessionId: session.id,
-            blocks: session.blocks,
-            title: session.title,
-            pdfOptions: session.pdfOptions,
           }).catch(() => {})
         }
       }
 
-      if (session.status !== "waiting") {
+      if (session.status === "complete") {
         session.title = await generateAiSessionSummary(env, userKeys, session)
       }
       session.updatedAt = Date.now()
       await saveSession(env.DB, userId, session, logger)
-      await pruneSessions(env.DB, userId, userPlan)
+      if (session.status === "complete") {
+        await pruneSessions(env.DB, userId, userPlan)
+      }
 
       if (!writer.locked) {
         await writer.close().catch(() => {});
