@@ -325,7 +325,7 @@ function TypographyTab({
       </div>
       <div className="flex items-center justify-between">
         <Label htmlFor="s-dialog-font-size">Font Size</Label>
-        <div className="flex items-center gap-1">
+        <div className="relative">
           <Input
             id="s-dialog-font-size"
             type="number"
@@ -336,15 +336,15 @@ function TypographyTab({
               const v = parseInt(e.target.value)
               setPdfOptions((p) => ({ ...p, fontSize: isNaN(v) ? 0 : Math.max(0, Math.min(72, v)) }))
             }}
-            placeholder="Default"
-            className="w-24 text-xs text-right [&::-webkit-inner-spin-button]:appearance-none [appearance:textfield]"
+            placeholder="11"
+            className="w-24 text-xs text-right pr-7 [&::-webkit-inner-spin-button]:appearance-none [appearance:textfield]"
           />
-          <span className="text-xs text-muted-foreground">pt</span>
+          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">pt</span>
         </div>
       </div>
       <div className="flex items-center justify-between">
         <Label htmlFor="s-dialog-line-spacing">Line Spacing</Label>
-        <div className="flex items-center gap-1">
+        <div className="relative">
           <Input
             id="s-dialog-line-spacing"
             type="number"
@@ -356,10 +356,10 @@ function TypographyTab({
               const v = parseFloat(e.target.value)
               setPdfOptions((p) => ({ ...p, lineSpacing: isNaN(v) ? 0 : Math.max(0, Math.min(10, Math.round(v * 10) / 10)) }))
             }}
-            placeholder="Default"
-            className="w-24 text-xs text-right [&::-webkit-inner-spin-button]:appearance-none [appearance:textfield]"
+            placeholder="0.65"
+            className="w-24 text-xs text-right pr-7 [&::-webkit-inner-spin-button]:appearance-none [appearance:textfield]"
           />
-          <span className="text-xs text-muted-foreground">em</span>
+          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">em</span>
         </div>
       </div>
       <div className="flex items-center justify-between">

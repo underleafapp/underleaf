@@ -116,8 +116,6 @@ export async function diagnoseCompilationErrors(
     }
   }
 
-  const { submitCompile } = await import("@/lib/api")
-  const { CompileError } = await import("@/lib/typst")
   const allIds = blocks.map(b => b.id)
 
   const baselineError = await tryCompile(title, disableBlocks(blocks, new Set(allIds)), pdfOptions)

@@ -44,7 +44,7 @@ interface Attachment {
   note?: string
 }
 
-const FILE_ACCEPT = ".pdf,.docx,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff"
+const FILE_ACCEPT = ".pdf,.docx,image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,image/bmp,image/tiff"
 
 const MAX_ATTACHMENTS = 10
 const MAX_FILE_SIZE = 20 * 1024 * 1024

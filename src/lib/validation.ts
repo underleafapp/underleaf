@@ -450,7 +450,7 @@ export function validatePdfOptions(options: Partial<PdfOptions>): Record<string,
   return {}
 }
 
-const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "svg"])
+const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "svg", "heic", "heif"])
 
 function isImageByExtension(file: File): boolean {
   const ext = file.name.split(".").pop()?.toLowerCase()
@@ -464,6 +464,8 @@ const ALLOWED_IMAGE_TYPES = new Set([
   "image/gif",
   "image/webp",
   "image/svg+xml",
+  "image/heic",
+  "image/heif",
 ])
 
 export function isImageFile(file: File): boolean {
@@ -473,7 +475,7 @@ export function isImageFile(file: File): boolean {
 export function validateImageFile(file: File): string | null {
   const maxSize = 10 * 1024 * 1024
   if (file.size > maxSize) return "Image must be smaller than 10MB"
-  if (!isImageFile(file)) return "Unsupported image type. Use JPEG, PNG, GIF, WebP, or SVG"
+  if (!isImageFile(file)) return "Unsupported image type. Use JPEG, PNG, GIF, WebP, SVG, or HEIC"
   return null
 }
 
