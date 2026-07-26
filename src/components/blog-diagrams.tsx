@@ -70,9 +70,6 @@ export function BlockModelDiagram() {
               <Badge variant="secondary" className="text-[0.55rem] px-1.5 py-0">
                 PDF
               </Badge>
-              <Badge variant="outline" className="text-[0.55rem] px-1.5 py-0">
-                Typst
-              </Badge>
             </div>
           </div>
         </div>

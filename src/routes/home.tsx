@@ -410,11 +410,12 @@ function DocumentsPage() {
   const handleDragEnter = useCallback((e: React.DragEvent) => {
     e.preventDefault()
     e.stopPropagation()
+    if (!user) return
     dragCounterRef.current++
-    if (e.dataTransfer.types.includes("Files")) {
+    if (e.dataTransfer.items && e.dataTransfer.items.length > 0) {
       setDragOver(true)
     }
-  }, [])
+  }, [user])
 
   const handleDragLeave = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -437,6 +438,8 @@ function DocumentsPage() {
       setDragOver(false)
       dragCounterRef.current = 0
 
+      if (!user) return
+
       const files = Array.from(e.dataTransfer.files)
       if (files.length === 0) return
 
@@ -447,17 +450,18 @@ function DocumentsPage() {
 
       await handleFileImport(files[0])
     },
-    [handleFileImport],
+    [handleFileImport, user],
   )
 
   const handleFileSelect = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const files = e.target.files
       if (!files || files.length === 0) return
+      if (!user) return
       await handleFileImport(files[0])
       e.target.value = ""
     },
-    [handleFileImport],
+    [handleFileImport, user],
   )
 
   const templates = getBuiltInTemplates()
@@ -643,23 +647,25 @@ function DocumentsPage() {
               {activeTab === "documents" && (
                 <>
                   <div className="hidden md:flex items-center gap-2">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors focus:outline-none data-open:bg-accent data-open:text-accent-foreground">
-                        Import
-                        <CaretDownIcon className="size-3" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-44">
-                        <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".underleaf"; input.click() } }}>
-                          .underleaf file
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".pdf"; input.click() } }}>
-                          PDF document
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".docx"; input.click() } }}>
-                          Word document
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    {user && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors focus:outline-none data-open:bg-accent data-open:text-accent-foreground">
+                          Import
+                          <CaretDownIcon className="size-3" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-44">
+                          <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".underleaf"; input.click() } }}>
+                            .underleaf file
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".pdf"; input.click() } }}>
+                            PDF document
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".docx"; input.click() } }}>
+                            Word document
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
                     <Button
                       size="sm"
                       className="gap-1.5 text-xs rounded-full h-8.5"

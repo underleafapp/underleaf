@@ -47,7 +47,6 @@ import {
   deleteCachedChatSession,
   revokeImageUrls,
 } from "./draft-storage"
-import type { Block } from "@/types/block"
 
 function makeBlock(id: string, type: string = "section"): Block {
   return { id, type: type as any, data: { heading: "H", content: "C" } } as unknown as Block
@@ -162,7 +161,7 @@ describe("draft-storage", () => {
 
     it("saves variables and loads them back", async () => {
       const blocks = [makeBlock("1")]
-      const variables = [{ name: "author", type: "text" as const, default: "Alice", label: "Author" }]
+      const variables = [{ key: "author", value: "Alice" }]
       await saveDraft("with-vars", "Variables", {} as any, blocks, null, undefined, undefined, undefined, variables)
 
       const loaded = await loadDraft("with-vars")
@@ -336,7 +335,7 @@ describe("draft-storage", () => {
     })
 
     it("round-trips all metadata fields", async () => {
-      const variables = [{ name: "x", type: "text" as const, default: "1", label: "X" }]
+      const variables = [{ key: "x", value: "1" }]
       await saveDraft("full-meta", "Full", { pageNumbers: true, fontSize: 12 } as any, [makeBlock("1")], "1", "blank", "session-1", undefined, variables)
       const loaded = await loadDraft("full-meta")
       expect(loaded!.title).toBe("Full")
@@ -415,7 +414,7 @@ describe("draft-storage", () => {
     })
 
     it("duplicates with variables", async () => {
-      const variables = [{ name: "v", type: "text" as const, default: "val", label: "V" }]
+      const variables = [{ key: "v", value: "val" }]
       await saveDraft("var-src", "Var Draft", {} as any, [makeBlock("1")], null, undefined, undefined, undefined, variables)
       const newId = await duplicateDraft("var-src")
       const copy = await loadDraft(newId)
@@ -461,7 +460,7 @@ describe("draft-storage", () => {
     })
 
     it("stores variables in version snapshot", async () => {
-      const variables = [{ name: "a", type: "text" as const, default: "b", label: "A" }]
+      const variables = [{ key: "a", value: "b" }]
       await saveVersionSnapshot("var-snap", "V1", [], null, {} as any, variables)
       const snaps = await getVersionSnapshots("var-snap")
       expect(snaps[0].data.variables).toEqual(variables)

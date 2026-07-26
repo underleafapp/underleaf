@@ -834,13 +834,13 @@ describe("executeTool — setPdfOption", () => {
     expect(session.pdfOptions.header).toBe("My Header")
   })
 
-  it("strips lineNumbers from options", () => {
+  it("sets lineNumbers via options", () => {
     const session = makeSession()
     const result = executeTool("setPdfOption", {
       options: { lineNumbers: "true", pageNumbers: "false" },
     }, session, EMPTY_INITIAL_BLOCKS)
     expect(result.success).toBe(true)
-    expect(session.pdfOptions.lineNumbers).toBeUndefined()
+    expect(session.pdfOptions.lineNumbers).toBe(true)
     expect(session.pdfOptions.pageNumbers).toBe(false)
   })
 

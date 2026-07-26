@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, beforeEach, vi } from "vitest"
+import { describe, it, expect, afterEach, beforeEach } from "vitest"
 import "fake-indexeddb/auto"
 import {
   saveCustomTemplate,
@@ -95,12 +95,9 @@ describe("template-storage (IndexedDB)", () => {
       pdfDefaults: { pageNumbers: true, fontSize: 12 },
       preamble: "#set text(font: \"Serif\")",
       styleDefaults: {
-        headingFont: "Serif",
-        bodyFont: "Serif",
-        primaryColor: "#1a1a2e",
-        backgroundColor: "#ffffff",
-        fontHeading: "Serif",
-        fontBody: "Serif",
+        cover: "centered",
+        section: "plain",
+        code: "default",
       },
       tags: ["academic", "report"],
     }

@@ -17,14 +17,14 @@ describe("RateLimitDialog", () => {
     expect(screen.getByText(/request limit/i)).toBeInTheDocument()
   })
 
-  it("shows Log in button for anonymous users", () => {
+  it("shows Join the waitlist button for anonymous users", () => {
     render(<RateLimitDialog {...defaultProps} />)
-    expect(screen.getByRole("button", { name: /log in/i })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /join the waitlist/i })).toBeInTheDocument()
   })
 
-  it("does not show Log in for free users", () => {
+  it("does not show Join the waitlist for free users", () => {
     render(<RateLimitDialog {...defaultProps} plan="free" />)
-    expect(screen.queryByRole("button", { name: /log in/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /join the waitlist/i })).not.toBeInTheDocument()
   })
 
   it("shows Start free trial for free users", () => {
@@ -34,7 +34,7 @@ describe("RateLimitDialog", () => {
 
   it("shows no CTAs for premium users", () => {
     render(<RateLimitDialog {...defaultProps} plan="premium" />)
-    expect(screen.queryByRole("button", { name: /log in/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /join the waitlist/i })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /start free trial/i })).not.toBeInTheDocument()
   })
 

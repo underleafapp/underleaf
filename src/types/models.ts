@@ -128,7 +128,7 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     provider: "google",
     supportsReasoning: false,
     serverKeyAvailable: true,
-    description: "Default free model for basic edits. Shares limits with all users",
+    description: "Default free model for basic edits",
   },
 }
 
@@ -140,7 +140,6 @@ export interface AvailableModel extends ModelInfo {
 export function getAvailableModels(userPlan: string, hasOpenAiKey: boolean, hasGeminiKey: boolean = false): AvailableModel[] {
   const models: AvailableModel[] = []
   const canUseServerOpenAi = userPlan === "premium" || userPlan === "free"
-  const isAnonymous = userPlan === "anonymous"
 
   for (const id of MODEL_IDS) {
     const info = MODEL_REGISTRY[id]
@@ -149,12 +148,7 @@ export function getAvailableModels(userPlan: string, hasOpenAiKey: boolean, hasG
 
     if (info.provider === "google" && !info.serverKeyAvailable && !hasGeminiKey) continue
 
-    if (info.provider === "openai" && isAnonymous && !hasOpenAiKey && info.serverKeyAvailable) {
-      models.push({ ...info, locked: true, lockedReason: "Sign in to use" })
-      continue
-    }
-
-    if (info.provider === "openai" && !hasOpenAiKey && !canUseServerOpenAi) continue
+    if (info.provider === "openai" && !info.serverKeyAvailable && !hasOpenAiKey && !canUseServerOpenAi) continue
 
     models.push({ ...info, locked: false })
   }

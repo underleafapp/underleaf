@@ -244,9 +244,9 @@ describe("analytics", () => {
       expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "ai_fix_requested", ENV)
     })
 
-    it("signInClicked captures correct event", () => {
-      Analytics.signInClicked("landing")
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "sign_in_clicked", { location: "landing", ...ENV })
+    it("waitlistClicked captures correct event", () => {
+      Analytics.waitlistClicked("landing")
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "waitlist_clicked", { location: "landing", ...ENV })
     })
 
     it("upgradeDialogViewed captures correct event", () => {
