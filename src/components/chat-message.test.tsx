@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
 import { render, screen, fireEvent } from "@testing-library/react"
 import { ChatMessage, parseUserMessage } from "./chat-message"
 
@@ -72,6 +72,45 @@ describe("ChatMessage", () => {
     const date = new Date("2024-01-15T10:30:00")
     render(<ChatMessage role="user" content="Hi" timestamp={date} />)
     expect(screen.getByText(/10:30/)).toBeInTheDocument()
+  })
+
+  it("renders code blocks with copy button", () => {
+    const content = "```js\nconsole.log('hello')\n```"
+    render(<ChatMessage role="assistant" content={content} />)
+    const codeEl = screen.getByText(/console\.log/)
+    expect(codeEl).toBeInTheDocument()
+    const copyBtns = screen.getAllByRole("button", { name: "Copy message" })
+    expect(copyBtns.length).toBeGreaterThanOrEqual(1)
+  })
+
+  it("renders reasoning content in assistant message", () => {
+    const content = "Here is my answer"
+    render(<ChatMessage role="assistant" content={content} reasoning="I considered both options" />)
+    expect(screen.getByText("Here is my answer")).toBeInTheDocument()
+    const reasoningBtn = screen.getByRole("button", { name: "Thought process" })
+    expect(reasoningBtn).toBeInTheDocument()
+    fireEvent.click(reasoningBtn)
+    expect(screen.getByText(/I considered both/)).toBeInTheDocument()
+  })
+
+  it("copies message content to clipboard", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+      writable: true,
+    })
+
+    render(<ChatMessage role="assistant" content="Copy this text" />)
+    const copyBtn = screen.getByRole("button", { name: "Copy message" })
+    fireEvent.click(copyBtn)
+    expect(writeText).toHaveBeenCalled()
+  })
+
+  it("renders attachments when provided", () => {
+    const attachments = [{ filename: "test.pdf", text: "file content" }]
+    render(<ChatMessage role="user" content="Check this" attachments={attachments} />)
+    expect(screen.getByText("test.pdf")).toBeInTheDocument()
   })
 })
 

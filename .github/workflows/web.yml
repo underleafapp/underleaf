@@ -1,13 +1,7 @@
 name: Web
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - "src-tauri/**"
-      - ".github/workflows/desktop.yml"
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 jobs:
   build:

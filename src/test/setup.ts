@@ -11,7 +11,9 @@ Object.defineProperty(globalThis, "crypto", {
   },
 })
 
-URL.createObjectURL = vi.fn(() => "blob:mock")
+if (typeof URL !== "undefined" && URL.createObjectURL) {
+  URL.createObjectURL = vi.fn(() => "blob:mock")
+}
 
 const store: Record<string, string> = {}
 const localStorageMock: Storage = {
@@ -24,35 +26,37 @@ const localStorageMock: Storage = {
 }
 Object.defineProperty(globalThis, "localStorage", { value: localStorageMock })
 
-Object.defineProperty(window, "matchMedia", {
-  value: vi.fn().mockImplementation((query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    dispatchEvent: vi.fn(),
-  })),
-})
-
-class ResizeObserverMock {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-}
-Object.defineProperty(window, "ResizeObserver", { value: ResizeObserverMock })
-
-class IntersectionObserverMock {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-}
-Object.defineProperty(window, "IntersectionObserver", { value: IntersectionObserverMock })
-
-// Clipboard mock for user-event compatibility
-if (!("clipboard" in navigator)) {
-  Object.defineProperty(navigator, "clipboard", {
-    value: { writeText: vi.fn().mockResolvedValue(undefined) },
-    configurable: true,
+if (typeof window !== "undefined") {
+  Object.defineProperty(window, "matchMedia", {
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
   })
+
+  class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  Object.defineProperty(window, "ResizeObserver", { value: ResizeObserverMock })
+
+  class IntersectionObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  Object.defineProperty(window, "IntersectionObserver", { value: IntersectionObserverMock })
+
+  // Clipboard mock for user-event compatibility
+  if (!("clipboard" in navigator)) {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+      configurable: true,
+    })
+  }
 }

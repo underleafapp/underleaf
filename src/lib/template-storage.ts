@@ -4,7 +4,7 @@ import { getUserId } from "@/lib/utils"
 
 // --- IndexedDB backend ---
 
-type StoredTemplate = TemplateDefinition & {
+type StoredTemplate = Omit<TemplateDefinition, "updatedAt"> & {
   updatedAt: number
 }
 

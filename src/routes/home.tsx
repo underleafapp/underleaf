@@ -18,6 +18,7 @@ import {
   MagnifyingGlassIcon,
   SquaresFourIcon,
   XIcon,
+  ListIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -64,6 +65,7 @@ import { useAuth } from "@/lib/auth"
 import type { Block } from "@/types/block"
 import type { TemplateDefinition } from "@/types/template"
 import type { SharedDraftMeta } from "@/types/share"
+import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { TemplateCard, TemplateCardSkeleton } from "@/components/template-card"
 import { TemplateDetailSheet } from "@/components/template-detail-sheet"
 import { listMarketplaceTemplates, toggleUpvote } from "@/lib/marketplace"
@@ -122,6 +124,8 @@ function DocumentsPage() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dragCounterRef = useRef(0)
   const [activeTab, setActiveTab] = useState<HomeTab>("documents")
+
+  const [sheetOpen, setSheetOpen] = useState(false)
 
   const [sortBy, setSortBy] = useState<SortOption>(() => {
     if (typeof localStorage === "undefined") return "updated-desc"
@@ -576,77 +580,67 @@ function DocumentsPage() {
       />
 
       <div className="flex flex-1 min-h-0 relative">
-        <AppSidebar />
+        <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+          <aside className="hidden md:flex flex-col shrink-0 w-80 bg-muted dark:bg-card">
+            <AppSidebar onClose={() => setSheetOpen(false)} />
+          </aside>
 
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-2xl mb-3 mr-3 mt-3">
-          <div className="flex items-center justify-between px-6 py-3 shrink-0 border-b border-border/50">
-            <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as HomeTab)} className="flex items-center">
-              <TabsList className="h-9 rounded-full p-0 bg-muted/40 dark:bg-neutral-800/50 border border-border/30 shadow-none">
-                <TabsTrigger value="documents" className="h-full rounded-full px-4 text-xs font-medium border-none shadow-none data-active:bg-background dark:data-active:bg-neutral-700 data-active:text-foreground data-active:shadow-sm transition-all duration-200 gap-1.5">
-                  <FileTextIcon className="size-3.5" />
-                  My Documents
-                </TabsTrigger>
-                <TabsTrigger value="templates" className="h-full rounded-full px-4 text-xs font-medium border-none shadow-none data-active:bg-background dark:data-active:bg-neutral-700 data-active:text-foreground data-active:shadow-sm transition-all duration-200 gap-1.5">
-                  <SquaresFourIcon className="size-3.5" />
-                  Templates
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
+          <SheetContent side="left" className="w-80 p-0" showCloseButton={false}>
+            <AppSidebar onClose={() => setSheetOpen(false)} />
+          </SheetContent>
+
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3">
+          <div className="flex items-center justify-between px-4 md:px-6 py-3 shrink-0 border-b border-border/50">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <SheetTrigger className="md:hidden size-8 flex items-center justify-center rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors text-foreground/70 -ml-1 shrink-0">
+                <ListIcon className="size-5" />
+              </SheetTrigger>
+              <div className="flex-1 flex justify-center md:justify-start">
+                <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as HomeTab)} className="flex items-center">
+                <TabsList className="h-9 rounded-full p-0 bg-muted/40 dark:bg-neutral-800/50 border border-border/30 shadow-none">
+                  <TabsTrigger value="documents" className="h-full rounded-full px-4 text-xs font-medium border-none shadow-none data-active:bg-background dark:data-active:bg-neutral-700 data-active:text-foreground data-active:shadow-sm transition-all duration-200 gap-1.5">
+                    <FileTextIcon className="size-3.5" />
+                    My Documents
+                  </TabsTrigger>
+                  <TabsTrigger value="templates" className="h-full rounded-full px-4 text-xs font-medium border-none shadow-none data-active:bg-background dark:data-active:bg-neutral-700 data-active:text-foreground data-active:shadow-sm transition-all duration-200 gap-1.5">
+                    <SquaresFourIcon className="size-3.5" />
+                    Templates
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+              </div>
+          </div>
 
             <div className="flex items-center gap-2">
               {activeTab === "documents" && (
                 <>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors focus:outline-none data-open:bg-accent data-open:text-accent-foreground">
-                      {SORT_OPTIONS.find((o) => o.value === sortBy)?.label ?? "Most Recent"}
-                      <CaretDownIcon className="size-3" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-40">
-                      {SORT_OPTIONS.map((option) => {
-                        const Icon = option.icon
-                        return (
-                          <DropdownMenuItem
-                            key={option.value}
-                            onClick={() => setSortBy(option.value)}
-                            className="gap-2"
-                          >
-                            <Icon className="size-3.5" />
-                            <span className={sortBy === option.value ? "font-medium" : ""}>
-                              {option.label}
-                            </span>
-                            {sortBy === option.value && (
-                              <span className="ml-auto text-primary text-xs">&#10003;</span>
-                            )}
-                          </DropdownMenuItem>
-                        )
-                      })}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors focus:outline-none data-open:bg-accent data-open:text-accent-foreground">
-                      Import
-                      <CaretDownIcon className="size-3" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-44">
-                      <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".underleaf"; input.click() } }}>
-                        .underleaf file
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".pdf"; input.click() } }}>
-                        PDF document
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".docx"; input.click() } }}>
-                        Word document
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                  <Button
-                    size="sm"
-                    className="gap-1.5 text-xs rounded-full h-8.5"
-                    onClick={() => handleNewDraft()}
-                  >
-                    <PlusIcon weight="regular" className="size-3.5" />
-                    New document
-                  </Button>
+                  <div className="hidden md:flex items-center gap-2">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors focus:outline-none data-open:bg-accent data-open:text-accent-foreground">
+                        Import
+                        <CaretDownIcon className="size-3" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-44">
+                        <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".underleaf"; input.click() } }}>
+                          .underleaf file
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".pdf"; input.click() } }}>
+                          PDF document
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".docx"; input.click() } }}>
+                          Word document
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                    <Button
+                      size="sm"
+                      className="gap-1.5 text-xs rounded-full h-8.5"
+                      onClick={() => handleNewDraft()}
+                    >
+                      <PlusIcon weight="regular" className="size-3.5" />
+                      New document
+                    </Button>
+                  </div>
                 </>
               )}
               {activeTab === "templates" && marketTemplates.length > 0 && (
@@ -657,15 +651,41 @@ function DocumentsPage() {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-6 pb-6">
+          <div className="flex-1 overflow-y-auto px-4 md:px-6 pb-6">
             {activeTab === "documents" && (
               <div className="pt-6">
               {sortedDrafts.length > 0 && (
                 <div className="mb-6">
-                  <div className="mb-3">
+                  <div className="mb-3 flex items-center justify-between">
                     <h2 className="text-sm text-muted-foreground">All documents</h2>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger className="text-xs text-muted-foreground/60 hover:text-foreground flex items-center gap-1 transition-colors focus:outline-none">
+                        {SORT_OPTIONS.find((o) => o.value === sortBy)?.label ?? "Most Recent"}
+                        <CaretDownIcon className="size-3" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-40">
+                        {SORT_OPTIONS.map((option) => {
+                          const Icon = option.icon
+                          return (
+                            <DropdownMenuItem
+                              key={option.value}
+                              onClick={() => setSortBy(option.value)}
+                              className="gap-2"
+                            >
+                              <Icon className="size-3.5" />
+                              <span className={sortBy === option.value ? "font-medium" : ""}>
+                                {option.label}
+                              </span>
+                              {sortBy === option.value && (
+                                <span className="ml-auto text-primary text-xs">&#10003;</span>
+                              )}
+                            </DropdownMenuItem>
+                          )
+                        })}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
-                  <div className="flex flex-col gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {sortedDrafts.map((draft) => (
                         <div
                           key={draft.id}
@@ -684,7 +704,7 @@ function DocumentsPage() {
                           <DropdownMenu>
                             <DropdownMenuTrigger
                               onClick={(e) => e.stopPropagation()}
-                              className="size-6 rounded-md flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-all shrink-0 focus:outline-none data-open:opacity-100"
+                              className="size-6 rounded-md flex items-center justify-center max-md:opacity-100 opacity-0 group-hover:opacity-100 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-all shrink-0 focus:outline-none data-open:opacity-100"
                             >
                               <DotsThreeIcon weight="regular" className="size-3.5" />
                             </DropdownMenuTrigger>
@@ -739,7 +759,7 @@ function DocumentsPage() {
                   <div className="mb-3">
                     <h2 className="text-sm text-muted-foreground">Shared with me</h2>
                   </div>
-                  <div className="flex flex-col gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {sharedDrafts.map((draft) => (
                       <div
                         key={draft.id}
@@ -911,6 +931,17 @@ function DocumentsPage() {
             )}
           </div>
         </main>
+        </Sheet>
+      </div>
+
+      <div className="md:hidden fixed bottom-6 right-6 z-40">
+        <Button
+          className="gap-1.5 rounded-full h-11 px-4 shadow-lg"
+          onClick={() => handleNewDraft()}
+        >
+          <PlusIcon weight="regular" className="size-4" />
+          <span className="text-xs font-medium">New</span>
+        </Button>
       </div>
 
       <TemplateDetailSheet

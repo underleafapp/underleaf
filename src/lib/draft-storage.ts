@@ -214,15 +214,18 @@ function collectImageBlockIds(blocks: StoredBlock[]): string[] {
 
 async function getImageMap(db: IDBDatabase, blockIds: string[]): Promise<Map<string, StoredImage>> {
   const map = new Map<string, StoredImage>()
+  if (blockIds.length === 0) return map
   const tx = db.transaction("images", "readonly")
   const store = tx.objectStore("images")
-  for (const id of blockIds) {
-    try {
-      const img = await wrapRequest<StoredImage | undefined>(store.get(id), "getImageMap")
-      if (img) map.set(id, img)
-    } catch {
-      continue
-    }
+  const results = await Promise.all(
+    blockIds.map(id =>
+      wrapRequest<StoredImage | undefined>(store.get(id), "getImageMap")
+        .then(img => ({ id, img }))
+        .catch(() => ({ id, img: undefined }))
+    )
+  )
+  for (const { id, img } of results) {
+    if (img) map.set(id, img)
   }
   return map
 }
@@ -250,6 +253,24 @@ export async function saveDraft(
 
   const currentImageBlockIds = new Set(images.map(img => img.blockId))
 
+  // Read the existing draft's image block IDs so we only clean up
+  // images that belonged to this draft (not other drafts' images)
+  let oldImageBlockIds: string[] = []
+  {
+    const readTx = db.transaction("drafts", "readonly")
+    try {
+      const existing = await wrapRequest<StoredDraft | undefined>(
+        readTx.objectStore("drafts").get(id),
+        "saveDraft:getExisting"
+      )
+      if (existing) {
+        oldImageBlockIds = collectImageBlockIds(existing.blocks)
+      }
+    } catch {
+      oldImageBlockIds = []
+    }
+  }
+
   const tx = db.transaction(["drafts", "images"], "readwrite")
 
   tx.objectStore("drafts").put({
@@ -270,17 +291,9 @@ export async function saveDraft(
     imgStore.put(img)
   }
 
-  let allImageKeys: string[]
-  try {
-    allImageKeys = await wrapRequest<string[]>(imgStore.getAllKeys() as IDBRequest<string[]>, "saveDraft:getAllKeys")
-  } catch (err) {
-    reportOrSuppress(err, "saveDraft:getAllKeys")
-    allImageKeys = []
-  }
-
-  for (const key of allImageKeys) {
-    if (!currentImageBlockIds.has(key)) {
-      imgStore.delete(key)
+  for (const oldId of oldImageBlockIds) {
+    if (!currentImageBlockIds.has(oldId)) {
+      imgStore.delete(oldId)
     }
   }
 
@@ -374,8 +387,6 @@ export async function saveVersionSnapshot(
   variables?: VariableDefinition[]
 ): Promise<void> {
   const db = await openDB()
-  const tx = db.transaction("versions", "readwrite")
-  const store = tx.objectStore("versions")
 
   const serializedBlocks = blocks.map(b => serializeBlock(b).record)
   const snapshot: VersionSnapshot = {
@@ -387,16 +398,35 @@ export async function saveVersionSnapshot(
     data: { blocks: serializedBlocks, title, selectedId, pdfOptions, variables },
   }
 
+  const tx = db.transaction("versions", "readwrite")
+  const store = tx.objectStore("versions")
+
   store.put(snapshot)
 
-  const all = await wrapRequest<VersionSnapshot[]>(store.getAll(), "saveVersionSnapshot").catch((err) => { reportOrSuppress(err, "saveVersionSnapshot:getAll"); return [] as VersionSnapshot[] })
+  // Queue getAll and delete synchronously in the success callback
+  // to avoid the transaction auto-committing before delete runs
+  await new Promise<void>((resolve, reject) => {
+    const req = store.getAll()
+    req.onsuccess = () => {
+      const all = req.result as VersionSnapshot[]
+      const draftVersions = all
+        .filter(v => v.draftId === draftId)
+        .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
 
-  const draftVersions = all.filter(v => v.draftId === draftId)
-    .sort((a, b) => b.timestamp - a.timestamp)
-
-  for (const v of draftVersions.slice(MAX_VERSIONS_PER_DRAFT)) {
-    store.delete(v.id)
-  }
+      for (const v of draftVersions.slice(MAX_VERSIONS_PER_DRAFT)) {
+        store.delete(v.id)
+      }
+      resolve()
+    }
+    req.onerror = () => {
+      const error = req.error
+      if (isQuotaError(error)) {
+        reject(new StorageError("Storage quota exceeded. Try clearing old documents.", error))
+      } else {
+        reject(new StorageError(`Database error: ${error?.message || "Unknown error"}`, error))
+      }
+    }
+  })
 
   await wrapTransaction(tx, "saveVersionSnapshot")
 
@@ -412,7 +442,7 @@ export async function getVersionSnapshots(draftId: string): Promise<VersionSnaps
 
   return all
     .filter(v => v.draftId === draftId)
-    .sort((a, b) => b.timestamp - a.timestamp)
+    .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
 }
 
 export async function getGlobalVersionMetas(): Promise<{ id: string; draftId: string; timestamp: number; title: string; blockCount: number }[]> {
@@ -423,7 +453,7 @@ export async function getGlobalVersionMetas(): Promise<{ id: string; draftId: st
   db.close()
 
   return all
-    .sort((a, b) => b.timestamp - a.timestamp)
+    .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
     .map(v => ({ id: v.id, draftId: v.draftId, timestamp: v.timestamp, title: v.title, blockCount: v.blockCount }))
 }
 

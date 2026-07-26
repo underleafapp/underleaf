@@ -63,7 +63,7 @@ export function createSession(
   extractCleanTitle: (msg?: string) => string,
 ): Session {
   const blocks = body.blocks ?? []
-  const title = extractCleanTitle(body.title || blocks.length > 0 ? "Document" : "New Chat")
+  const title = extractCleanTitle(body.title || (blocks.length > 0 ? "Document" : "New Chat"))
   return {
     id: crypto.randomUUID(),
     draftId: body.draftId,

@@ -116,4 +116,23 @@ describe("ChatInput", () => {
 
     expect(onAuthRequired).toHaveBeenCalled()
   })
+
+  it("renders a hidden file input for attachments", () => {
+    render(<ChatInput onSend={() => {}} />)
+    const fileInput = document.querySelector('input[type="file"]')
+    expect(fileInput).toBeInTheDocument()
+    expect(fileInput).toHaveClass("hidden")
+  })
+
+  it("disables all buttons when disabled", () => {
+    render(<ChatInput onSend={() => {}} disabled />)
+    const buttons = screen.getAllByRole("button")
+    buttons.forEach(btn => expect(btn).toBeDisabled())
+  })
+
+  it("shows spinner indicator in send button when disabled", () => {
+    render(<ChatInput onSend={() => {}} disabled />)
+    const button = screen.getByRole("button", { name: "Send message" })
+    expect(button.querySelector("svg")).toBeTruthy()
+  })
 })

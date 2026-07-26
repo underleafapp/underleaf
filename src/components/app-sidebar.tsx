@@ -20,6 +20,7 @@ import { useState, useEffect } from "react"
 
 interface AppSidebarProps {
   children?: ReactNode
+  onClose?: () => void
 }
 
 const NAV_ITEMS = [
@@ -28,7 +29,7 @@ const NAV_ITEMS = [
   { to: "/privacy" as const, label: "Privacy", icon: ShieldIcon },
 ]
 
-export function AppSidebar({ children }: AppSidebarProps) {
+export function AppSidebar({ children, onClose }: AppSidebarProps) {
   const navigate = useNavigate()
   const location = useLocation()
   const { user, signOut } = useAuth()
@@ -59,10 +60,10 @@ export function AppSidebar({ children }: AppSidebarProps) {
   const showGlobalResults = hasQuery && (matchingDrafts.length > 0 || matchingGuides.length > 0)
 
   return (
-    <aside className="hidden md:flex flex-col shrink-0 w-80 bg-muted dark:bg-card">
-      <div className="flex items-center gap-2 px-4 h-12 shrink-0 border-b border-border/40">
-        <img src="/underleaf-icon.png" alt="Underleaf" className="h-5" />
-        <span className="text-sm font-medium tracking-tight">Underleaf</span>
+    <>
+      <div className="flex items-center gap-2.5 pl-5 pr-4 h-14 shrink-0">
+        <img src="/underleaf-icon.png" alt="Underleaf" className="h-6" />
+        <span className="text-base font-medium tracking-tight">Underleaf</span>
       </div>
 
       <div className="px-3 pt-3 pb-2 shrink-0">
@@ -78,11 +79,13 @@ export function AppSidebar({ children }: AppSidebarProps) {
         </div>
       </div>
 
-      <div className="px-3 pb-1 shrink-0 space-y-0.5">
+      <div className="border-t border-border/40 mx-3" />
+
+      <div className="px-3 pb-1 shrink-0 space-y-0.5 pt-2">
         {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
           <button
             key={to}
-            onClick={() => { setSearchQuery(""); navigate({ to }) }}
+            onClick={() => { setSearchQuery(""); onClose?.(); navigate({ to }) }}
             className={cn(
               "flex w-full items-center gap-2.5 px-3 py-2 rounded-xl transition-colors cursor-pointer text-left text-sm text-foreground/80",
               isActive(to)
@@ -105,7 +108,7 @@ export function AppSidebar({ children }: AppSidebarProps) {
                 {matchingDrafts.map((d) => (
                   <button
                     key={d.id}
-                    onClick={() => { setSearchQuery(""); navigate({ to: "/new", search: { draft: d.id } }) }}
+                    onClick={() => { setSearchQuery(""); onClose?.(); navigate({ to: "/new", search: { draft: d.id } }) }}
                     className="flex w-full items-center gap-2 px-3 py-2 rounded-lg text-left text-sm hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors"
                   >
                     <FileTextIcon className="size-3.5 shrink-0 text-muted-foreground" />
@@ -120,7 +123,7 @@ export function AppSidebar({ children }: AppSidebarProps) {
                 {matchingGuides.map((g) => (
                   <button
                     key={g.slug}
-                    onClick={() => { setSearchQuery(""); navigate({ to: "/help/$topic", params: { topic: g.slug } }) }}
+                    onClick={() => { setSearchQuery(""); onClose?.(); navigate({ to: "/help/$topic", params: { topic: g.slug } }) }}
                     className="flex w-full items-center gap-2 px-3 py-2 rounded-lg text-left text-sm hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors"
                   >
                     <QuestionIcon className="size-3.5 shrink-0 text-muted-foreground" />
@@ -192,6 +195,6 @@ export function AppSidebar({ children }: AppSidebarProps) {
           </Button>
         )}
       </div>
-    </aside>
+    </>
   )
 }
