@@ -1,8 +1,10 @@
 import { useCallback, useState } from "react"
+import { useLocation } from "@tanstack/react-router"
 import { Button } from "@/components/ui/button"
 import { dismissNotice, isNoticeDismissed } from "@/lib/consent-manager"
 
 export function CookieNotice() {
+  const location = useLocation()
   const [hidden, setHidden] = useState(isNoticeDismissed)
 
   const handleDismiss = useCallback(() => {
@@ -10,7 +12,7 @@ export function CookieNotice() {
     setHidden(true)
   }, [])
 
-  if (hidden) return null
+  if (hidden || location.pathname === "/") return null
 
   return (
     <div className="fixed bottom-0 sm:bottom-4 sm:right-4 z-50 sm:max-w-xs w-full sm:w-auto rounded-none sm:rounded-xl border border-border/50 bg-background/95 backdrop-blur-sm shadow-lg p-4">
