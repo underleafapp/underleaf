@@ -408,7 +408,7 @@ export function ChatInput({
       onDragOver={handleDragOver}
       onDrop={handleDrop}
       className={cn(
-        "p-3 shrink-0 transition-all bg-muted dark:bg-card rounded-xl shadow-sm mx-3 mb-3",
+        "p-3 shrink-0 transition-all bg-muted dark:bg-card rounded-xl mx-3 mb-3",
         isDragging && "ring-2 ring-primary/50 bg-primary/5",
       )}
       style={keyboardHeight > 0 ? { paddingBottom: `${keyboardHeight + 12}px` } : undefined}
