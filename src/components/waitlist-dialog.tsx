@@ -17,6 +17,7 @@ export function WaitlistDialog({ open, onOpenChange, feature, source = "waitlist
   const [email, setEmail] = useState("")
   const [joining, setJoining] = useState(false)
   const [joined, setJoined] = useState(false)
+  const [position, setPosition] = useState<number | null>(null)
 
   const handleJoin = async () => {
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -33,6 +34,7 @@ export function WaitlistDialog({ open, onOpenChange, feature, source = "waitlist
       const data = await res.json()
       if (res.ok) {
         setJoined(true)
+        setPosition(data.position)
         Analytics.waitlistClicked(source)
         toast.success(`You're #${data.position} on the waitlist!`)
       } else {
@@ -56,10 +58,12 @@ export function WaitlistDialog({ open, onOpenChange, feature, source = "waitlist
         <DialogHeader className="flex flex-col gap-1 items-start">
           <img src="/underleaf-icon.png" alt="Underleaf" className="size-8 mb-1" />
           <DialogTitle className="text-base font-semibold">Underleaf is invite only</DialogTitle>
-          <DialogDescription className="text-xs text-muted-foreground leading-normal">
-            {feature === "PDF download" ? `Unlimited ${feature}` : feature} is not available for anonymous users.
-            Join the waitlist or sign in with an invite code to get full access.
-          </DialogDescription>
+          {!joined && (
+            <DialogDescription className="text-xs text-muted-foreground leading-normal">
+              {feature === "PDF download" ? `Unlimited ${feature}` : feature} is not available for anonymous users.
+              Join the waitlist or sign in with an invite code to get full access.
+            </DialogDescription>
+          )}
         </DialogHeader>
 
         {!joined && (
@@ -89,19 +93,17 @@ export function WaitlistDialog({ open, onOpenChange, feature, source = "waitlist
         )}
 
         {joined ? (
-          <div className="flex flex-col items-center gap-3 py-2">
+          <div className="flex flex-col items-center gap-4 py-2">
             <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary">
               <CheckIcon className="size-4" weight="regular" />
               <span className="text-sm font-medium">You're on the waitlist!</span>
             </div>
-            <div className="flex gap-2 pt-1">
-              <Button variant="outline" size="sm" onClick={handleSignInWithInvite}>
-                Sign in with invite code
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
-                Got it
-              </Button>
-            </div>
+            <p className="text-sm text-muted-foreground text-center">
+              You're #{position}. We'll email you when it's your turn.
+            </p>
+            <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
+              Got it
+            </Button>
           </div>
         ) : (
           <div className="flex flex-col gap-3 pt-2">
