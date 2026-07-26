@@ -9,6 +9,7 @@ import { ThemeShortcut } from "@/lib/theme-shortcut"
 import { installGlobalErrorHandlers } from "@/lib/report-error"
 import { reportWebVitals } from "@/lib/web-vitals"
 import { initSentry } from "@/lib/sentry"
+import { isAnalyticsOptedOut } from "@/lib/consent-manager"
 import "./index.css"
 
 // Auto-reload on stale Vite bundle hashes after deployment.
@@ -36,9 +37,11 @@ window.addEventListener("error", (event) => {
   }
 })
 
-initSentry()
+if (!isAnalyticsOptedOut()) {
+  initSentry()
+  reportWebVitals()
+}
 installGlobalErrorHandlers()
-reportWebVitals()
 
 const queryClient = new QueryClient()
 
