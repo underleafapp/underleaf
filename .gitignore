@@ -15,3 +15,6 @@ src-tauri/gen/schemas/
 *.dmg
 
 package-lock.json
+
+# Coverage reports
+coverage/
