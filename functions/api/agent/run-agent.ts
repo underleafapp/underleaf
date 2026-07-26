@@ -4,7 +4,6 @@ import { sanitizeMessages, compactPastSetBlocks, extractCleanTitle, generateAcco
 import { streamOpenAI, streamGemini, selectProvider, getApiKeys, getDefaultModel, generatePlanningText } from "./model"
 import { TOOL_DEFINITIONS, executeTool, type ToolResult } from "./tools"
 import { saveSession, pruneSessions } from "./session"
-import { GoogleGenAI } from "@google/genai"
 import { SYSTEM_PROMPT, PLANNING_SYSTEM_PROMPT } from "./prompts"
 
 interface RunAgentParams {
@@ -539,12 +538,20 @@ function formatBlockSummary(blocks: any[]): any[] {
     else if (b.name) label = b.name
 
     const cleanLabel = label ? (label.length > 40 ? label.slice(0, 40) + "…" : label) : undefined
-    return {
+    const summary: Record<string, unknown> = {
       id: b.id,
       type: b.type,
       ...(cleanLabel ? { title: cleanLabel } : {}),
       ...(b.disabled ? { disabled: true } : {}),
     }
+
+    // Include image description/ocrText so the agent knows what images contain
+    if (b.type === "image") {
+      if (data.description) summary.imageDescription = String(data.description).slice(0, 500)
+      if (data.ocrText) summary.imageOcrText = String(data.ocrText).slice(0, 2000)
+    }
+
+    return summary
   })
 }
 
@@ -599,30 +606,55 @@ async function generateAiSessionSummary(
   userKeys: UserKeys | undefined,
   messages: any[],
 ): Promise<string> {
-  const fallback = "Document edited"
+  // Use structured parsing of tool calls instead of an LLM call — more reliable and free
+  const actions: string[] = []
+  const seenActions = new Set<string>()
 
-  try {
-    const geminiKey = userKeys?.geminiApiKey ||
-      env.GEMINI_API_KEY ||
-      (typeof env.GEMINI_API_KEYS === "string" ? env.GEMINI_API_KEYS.split(",")[0]?.trim() : undefined)
-    if (!geminiKey) return fallback
-
-    const ai = new GoogleGenAI({ apiKey: geminiKey })
-    const recentMsgs = messages.slice(-6)
-    const context = JSON.stringify(recentMsgs).slice(0, 3000)
-
-    const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash-lite",
-      contents: `Summarize what was accomplished in this document editing conversation in 3 to 6 words.
-Do NOT use quotes or punctuation at the end. Focus strictly on the edits/actions performed.
-Conversation context: ${context}`,
-      config: { maxOutputTokens: 25 },
-    })
-
-    const clean = response.text?.trim().replace(/^["']|["']$/g, "").trim()
-    return clean || fallback
-  } catch {
-    return fallback
+  function addAction(action: string) {
+    if (seenActions.has(action)) return
+    seenActions.add(action)
+    actions.push(action)
   }
+
+  for (const msg of messages) {
+    if (!msg || msg.role !== "assistant" || !Array.isArray(msg.content)) continue
+    for (const part of msg.content) {
+      if (!part || typeof part !== "object" || part.type !== "tool-call") continue
+      const toolName = part.toolName || ""
+      const args = (part.input || part.args || {}) as Record<string, any>
+
+      if (toolName === "addBlock" || toolName === "insertBlock") {
+        const bt = args.type
+        if (bt === "code") addAction("Added code block")
+        else if (bt === "cover") addAction("Created cover page")
+        else if (bt === "table") addAction("Inserted table")
+        else if (bt === "math") addAction("Added math equation")
+        else if (bt === "section") addAction("Added section")
+        else if (bt) addAction(`Added ${bt} block`)
+      } else if (toolName === "updateBlock" || toolName === "patchBlockContent") {
+        addAction("Edited content")
+      } else if (toolName === "setBlocks") {
+        addAction("Filled document")
+      } else if (toolName === "reorderBlocks") {
+        addAction("Reordered sections")
+      } else if (toolName === "removeBlock") {
+        addAction("Removed block")
+      } else if (toolName === "setTitle") {
+        addAction("Set title")
+      } else if (toolName === "setPdfOption") {
+        addAction("Configured layout")
+      } else if (toolName === "selectTemplate") {
+        addAction("Applied template")
+      }
+    }
+  }
+
+  if (actions.length > 0) {
+    if (actions.length === 1) return actions[0]
+    if (actions.length === 2) return `${actions[0]} & ${actions[1].toLowerCase()}`
+    return `${actions[0]}, ${actions[1].toLowerCase()} & ${actions.length - 2} more`
+  }
+
+  return "Document edited"
 }
 
