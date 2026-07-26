@@ -147,11 +147,12 @@ interface SortableBlockProps {
   onToggleCheck?: () => void
   validationError?: string
   isModified?: boolean
+  isCulprit?: boolean
   commentCount?: number
   onComment?: () => void
 }
 
-export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, showCheckbox, isChecked, onToggleCheck, validationError, isModified, commentCount, onComment }: SortableBlockProps) {
+export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, showCheckbox, isChecked, onToggleCheck, validationError, isModified, isCulprit, commentCount, onComment }: SortableBlockProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useSortable({
     id: block.id,
   })
@@ -201,7 +202,8 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
               "cursor-pointer transition-all duration-200 group/card bg-card dark:bg-neutral-800/90 dark:hover:bg-neutral-800 dark:border-neutral-700/80 py-1.5",
               isSelected && "ring-2 ring-primary bg-card dark:bg-neutral-800 opacity-100",
               isDragging && "invisible",
-              block.disabled && "opacity-50"
+              block.disabled && "opacity-50",
+              isCulprit && !isSelected && "ring-2 ring-red-400 dark:ring-red-500"
             )}
             onClick={onSelect}
           >

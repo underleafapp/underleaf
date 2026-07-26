@@ -878,6 +878,8 @@ function NewAssignment() {
 
   const validationErrors = useMemo(() => validateBlocksFn().errors, [validateBlocksFn])
 
+  const culpritIds = useMemo(() => new Set(culprits?.map(c => c.blockId) ?? []), [culprits])
+
   const modifiedBlocks = useMemo(() => {
     const hashes = lastCompiledBlockHashesRef.current
     if (hashes.size === 0) return new Set<string>()
@@ -1810,6 +1812,7 @@ function NewAssignment() {
           onToggleCheck={() => toggleCheck(block.id)}
           validationError={validationErrors[block.id]}
           isModified={modifiedBlocks.has(block.id)}
+          isCulprit={culpritIds.has(block.id)}
           commentCount={commentCounts[block.id] ?? 0}
           onComment={() => handleCommentBlock(block.id)}
         />
