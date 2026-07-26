@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate, redirect } from "@tanstack/react-router"
 import { isTauri } from "@/lib/is-tauri"
 import { getInitialAuthCheck, claimSession } from "@/lib/auth"
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import {
   ArrowRightIcon,
   ArrowUpRightIcon,
@@ -37,7 +37,7 @@ import {
   DiscordLogo,
 } from "@phosphor-icons/react"
 import { toast } from "sonner"
-import { motion } from "motion/react"
+import { motion, useScroll, useTransform } from "motion/react"
 
 import { useAuth } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
@@ -46,7 +46,7 @@ import { Badge } from "@/components/ui/badge"
 import { Marker, MarkerIcon, MarkerContent } from "@/components/ui/marker"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
-import { ContainerScroll } from "@/components/ui/container-scroll-animation"
+import { PixelHero } from "@/components/ui/pixel-perfect-hero"
 import { MacbookScroll } from "@/components/ui/macbook-scroll"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import {
@@ -84,9 +84,11 @@ import {
 } from "@/components/testimonial"
 import { LogosCarousel } from "@/components/logos-carousel"
 import { SPONSORS } from "@/features/sponsor/data"
-import { MultiStepLoader } from "@/components/ui/multi-step-loader"
 import { TextFlip } from "@/components/text-flip"
+import { MultiStepLoader } from "@/components/ui/multi-step-loader"
+
 import { WaitlistDialog } from "@/components/waitlist-dialog"
+import { CTASection } from "@/components/ui/cta-section"
 
 export const Route = createFileRoute("/")({
   beforeLoad: async () => {
@@ -774,6 +776,28 @@ const MOCK_AGENT_MESSAGES: MockEntry[] = [
   { type: "message", role: "assistant", text: "I've added a new section titled \"Machine Learning\" with an introduction paragraph. You can edit it further in the editor." },
 ]
 
+function ScreenshotTilt() {
+  const ref = useRef<HTMLDivElement>(null)
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ["start end", "start center"],
+  })
+  const rotateX = useTransform(scrollYProgress, [0, 1], [20, 0])
+  const y = useTransform(scrollYProgress, [0, 1], [60, 0])
+
+  return (
+    <div ref={ref} style={{ perspective: "1000px" }} className="relative w-full max-w-4xl mx-auto mt-16 sm:-mt-40 z-10 px-6">
+      <motion.img
+        src="/screenshot.jpeg"
+        alt="Underleaf Editor Preview"
+        style={{ rotateX, y }}
+        className="mx-auto rounded-xl object-contain w-full max-h-[480px] object-top shadow-2xl"
+        draggable={false}
+      />
+    </div>
+  )
+}
+
 function WaitlistCta({ onSignIn }: { onSignIn: () => void }) {
   const { user } = useAuth()
   const [email, setEmail] = useState("")
@@ -836,7 +860,7 @@ function WaitlistCta({ onSignIn }: { onSignIn: () => void }) {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
-          className="h-10 text-sm border-transparent"
+          className="h-10 text-sm border-input/40 dark:border-input/30 bg-muted/30 dark:bg-input/20"
         />
         <Button size="lg" className="h-10 px-5 text-sm rounded-xl shrink-0" onClick={handleSubmit} disabled={loading}>
           {loading ? "..." : "Join Waitlist"}
@@ -844,13 +868,13 @@ function WaitlistCta({ onSignIn }: { onSignIn: () => void }) {
         </Button>
       </div>
       <div className="flex items-center gap-4">
-        <Link to={user ? "/home" : "/new"} className="text-xs text-muted-foreground/60 hover:text-foreground underline underline-offset-2">
+        <Link to={user ? "/home" : "/new"} className="text-xs text-muted-foreground/80 hover:text-foreground underline underline-offset-2">
           Try it now
         </Link>
-        <span className="text-xs text-muted-foreground/30">|</span>
+        <span className="text-xs text-muted-foreground/40">|</span>
         <button
           onClick={onSignIn}
-          className="text-xs text-muted-foreground/60 hover:text-foreground underline underline-offset-2 cursor-pointer"
+          className="text-xs text-muted-foreground/80 hover:text-foreground underline underline-offset-2 cursor-pointer"
         >
           Already have access? Sign in
         </button>
@@ -936,45 +960,30 @@ function Home() {
       </nav>
 
       <main className="relative z-10 flex flex-col items-center w-full max-w-5xl px-6 pb-20 mx-auto">
-        <ContainerScroll
-          titleComponent={
-            <div className="flex flex-col items-center max-w-2xl mx-auto text-center space-y-6 mt-20 md:mt-0">
-              <Badge variant="outline" className="text-[0.65rem] border-primary/40 text-primary font-pixel uppercase tracking-wider px-3 py-1">
-                Block-Based Document Editor
-              </Badge>
-              <h1 className="font-pixel text-3xl leading-snug tracking-normal sm:text-5xl sm:leading-snug text-foreground">
-                Turn your work into
-                <br />
-                beautiful PDFs
-              </h1>
-
-              <div className="text-xs sm:text-sm text-foreground/60 leading-relaxed">
-                <TextFlip
-                  as={motion.span}
-                  className="text-foreground/60"
-                  interval={2.5}
-                  transition={{ duration: 0.25, ease: "easeInOut" }}
-                >
-                  <span>Drag in screenshots, code, and notes.</span>
-                  <span>Arrange blocks on a visual canvas.</span>
-                  <span>Export a polished PDF instantly.</span>
-                  <span>Or let the AI Agent handle it.</span>
-                </TextFlip>
-              </div>
-
-              <WaitlistCta onSignIn={() => setShowWaitlistDialog(true)} />
-            </div>
+        <PixelHero
+          word1="Turn your work into"
+          word2="beautiful PDFs"
+          badge="Early Access"
+          description={
+            <TextFlip
+              as={motion.span}
+              className="text-foreground/60"
+              interval={2.5}
+              transition={{ duration: 0.25, ease: "easeInOut" }}
+            >
+              <span>Drag in screenshots, code, and notes.</span>
+              <span>Arrange blocks on a visual canvas.</span>
+              <span>Export a polished PDF instantly.</span>
+              <span>Or let the AI Agent handle it.</span>
+            </TextFlip>
           }
         >
-          <img
-            src="/screenshot.jpeg"
-            alt="Underleaf Editor Preview"
-            className="mx-auto rounded-lg sm:rounded-xl object-contain w-full h-auto object-top"
-            draggable={false}
-          />
-        </ContainerScroll>
+          <WaitlistCta onSignIn={() => setShowWaitlistDialog(true)} />
+        </PixelHero>
 
-        <div className="w-full max-w-xl mx-auto mt-16 md:mt-48 space-y-4">
+        <ScreenshotTilt />
+
+        <div className="w-full max-w-xl mx-auto mt-16 md:mt-32 space-y-4">
           <p className="text-center text-xs sm:text-sm tracking-widest text-foreground/60 uppercase font-pixel font-medium">
             used by people who also use
           </p>
@@ -1662,54 +1671,13 @@ function Home() {
         </div>
 
         {/* Call to Action Section */}
-        <div className="w-full max-w-4xl mx-auto mt-24 md:mt-48 relative rounded-3xl border border-border/50 bg-card/40 backdrop-blur-sm p-8 md:p-12 overflow-hidden text-center">
-          <div className="absolute -inset-12 bg-gradient-to-b from-primary/[0.04] via-transparent to-transparent rounded-3xl blur-3xl pointer-events-none" />
-          <div className="absolute inset-0 bg-[radial-gradient(var(--border)_1px,transparent_1px)] [background-size:24px_24px] opacity-[0.25] dark:opacity-[0.15] pointer-events-none" />
-          
-          <div className="relative z-10 flex flex-col items-center space-y-6 max-w-xl mx-auto">
-            <Badge variant="outline" className="text-[0.65rem] border-primary/30 text-primary font-pixel uppercase tracking-widest px-3 py-1">
-              Start Writing
-            </Badge>
-            
-            <h2 className="font-pixel text-2xl sm:text-4xl leading-tight text-foreground tracking-normal">
-              Ready to compile
-              <br />
-              your next document?
-            </h2>
-            
-            <p className="text-sm text-foreground/60 leading-relaxed max-w-md">
-              No LaTeX setup. No formatting hell.
-              <br />
-              Just drag blocks, write content, and get a gorgeous PDF in seconds.
-            </p>
-            
-            <div className="flex flex-col items-center gap-4 pt-4">
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full sm:w-auto">
-                <Link to="/new" className="w-full sm:w-auto">
-                  <Button variant="outline" size="lg" className="w-full sm:w-auto h-10 px-5 text-sm rounded-xl">
-                    Try it now
-                    <ArrowRightIcon data-icon="inline-end" />
-                  </Button>
-                </Link>
-                <Button
-                  variant="ghost"
-                  size="lg"
-                  className="w-full sm:w-auto h-10 px-5 text-sm rounded-xl gap-2"
-                  onClick={() => setShowWaitlistDialog(true)}
-                >
-                  <UserPlusIcon className="size-4" />
-                  Get early access
-                </Button>
-              </div>
-              <a
-                href="/api/auth/google"
-                className="text-xs text-foreground/50 hover:text-foreground underline underline-offset-2 transition-colors"
-              >
-                Already have access? Sign in
-              </a>
-            </div>
-          </div>
-        </div>
+        <CTASection
+          badge={{ text: "Start Writing" }}
+          title="Ready to compile your next document?"
+          description="No LaTeX setup. No formatting hell. Just drag blocks, write content, and get a gorgeous PDF in seconds."
+        >
+          <WaitlistCta onSignIn={() => setShowWaitlistDialog(true)} />
+        </CTASection>
 
       </main>
 
