@@ -24,6 +24,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const cursor = url.searchParams.get("cursor") || ""
   const limit = Math.min(parseInt(url.searchParams.get("limit") || "20", 10), 50)
 
+  logger.info("marketplace list request", { category, sort, search: search ? search.slice(0, 50) : "", hasCursor: !!cursor, limit })
+
   try {
     let sql = "SELECT * FROM marketplace_templates WHERE 1=1"
     const params: unknown[] = []
@@ -64,13 +66,18 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       const orderCol = sort === "newest" ? "created_at" : sort === "usage" ? "usage_count" : "upvotes"
       sql = sql.replace("WHERE 1=1", `WHERE 1=1 AND (${orderCol} < ? OR (${orderCol} = ? AND id < ?))`)
       params.unshift(decodedCursor.value, decodedCursor.value, decodedCursor.id)
+      logger.info("marketplace cursor pagination", { orderCol, cursorValue: decodedCursor.value, cursorId: decodedCursor.id })
     }
+
+    logger.info("marketplace SQL", { sql: sql.slice(0, 300), paramCount: params.length })
 
     const stmt = env.DB.prepare(sql).bind(...params)
     const result = await stmt.all<Record<string, unknown>>()
 
     const hasMore = result.results.length > limit
     const templates = hasMore ? result.results.slice(0, limit) : result.results
+
+    logger.info("marketplace query result", { totalResults: result.results.length, returnedCount: templates.length, hasMore })
 
     let nextCursor: string | null = null
     if (hasMore && templates.length > 0) {
@@ -81,7 +88,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     return json({ templates, nextCursor }, 200, cors)
   } catch (err) {
-    logger.error("Failed to list marketplace templates", { error: err instanceof Error ? err.message : String(err) })
+    const errorMessage = err instanceof Error ? err.message : String(err)
+    const errorStack = err instanceof Error ? err.stack : undefined
+    logger.error("Failed to list marketplace templates", { error: errorMessage, stack: errorStack?.slice(0, 500) })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }
