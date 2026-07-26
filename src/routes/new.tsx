@@ -59,13 +59,14 @@ import type { Block, BlockType, ImageBlockData, BarChartBlockData } from "@/type
 import { getDefaultBlockName, getDefaultData } from "@/types/block"
 import { useUserDefaults } from "@/lib/user-defaults"
 import type { BlockDefaultsMap } from "@/lib/user-defaults"
-import { SortableBlock, BlockCardContent, icons, labels as blockLabels, getPreview } from "@/components/sortable-block"
+import { SwipeableBlock, BlockCardContent, icons, labels as blockLabels, getPreview } from "@/components/sortable-block"
 import { BlockPickerPopover } from "@/components/block-picker-popover"
 import { BlockPickerDock } from "@/components/block-picker-dock"
 import { BlockEditor } from "@/components/block-editor"
 import { PdfPreview } from "@/components/pdf-preview"
 import { DotGridSpotlight } from "@/components/dot-grid-spotlight"
 import { motion, AnimatePresence } from "motion/react"
+import { useDrag } from "@use-gesture/react"
 
 import { AgentChat } from "@/components/agent-chat"
 import { useCompile, useExportDocx } from "@/lib/use-compile"
@@ -392,9 +393,11 @@ function NewAssignment() {
   const underleafInputRef = useRef<HTMLInputElement>(null)
   const pdfInputRef = useRef<HTMLInputElement>(null)
   const docxInputRef = useRef<HTMLInputElement>(null)
+  const mainRef = useRef<HTMLElement>(null)
   const [centerTab, setCenterTab] = useState<"editor" | "agent">("editor")
   const [previewOpen, setPreviewOpen] = useState(false)
   const [hasUnviewedCompile, setHasUnviewedCompile] = useState(false)
+  const [swipeIndicator, setSwipeIndicator] = useState<{ direction: "left" | "right"; progress: number } | null>(null)
   const [importDialogOpen, setImportDialogOpen] = useState(false)
   const importDialogRef = useRef<{
     fileName: string
@@ -547,6 +550,51 @@ function NewAssignment() {
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
+
+  const showAgentTabRef = useRef(pdfOptions.showAgentTab)
+  showAgentTabRef.current = pdfOptions.showAgentTab
+
+  useDrag(
+    (state) => {
+      if (!showAgentTabRef.current) return
+
+      if (state.first) {
+        const el = state.event?.target as HTMLElement | null
+        if (el?.closest("[data-block-id], button, input, textarea, [contenteditable], select, [role=\"button\"]")) {
+          state.cancel()
+          return
+        }
+      }
+
+      if (state.active) {
+        const [mx] = state.movement
+        const absX = Math.abs(mx)
+        const progress = Math.min(absX / 160, 1)
+        const direction = mx < 0 ? "left" : "right"
+        setSwipeIndicator({ direction, progress })
+      }
+
+      if (state.last) {
+        const [mx] = state.movement
+        if (Math.abs(mx) > 80) {
+          if (mx < 0) {
+            setCenterTab("agent")
+            setHasUnviewedAgentMessage(false)
+          } else {
+            setCenterTab("editor")
+            setHasUnviewedEditorSelection(false)
+          }
+        }
+        setSwipeIndicator(null)
+      }
+    },
+    {
+    target: mainRef,
+    axis: "x",
+    threshold: 20,
+    rubberband: 0.2,
+    enabled: !isDesktop,
+  })
 
   const handleDragEnterBlocks = useCallback((e: React.DragEvent) => {
     if (e.dataTransfer.types.includes("Files")) {
@@ -1798,7 +1846,7 @@ function NewAssignment() {
   function renderBlockList(blockList: Block[]) {
     return blockList.map((block) => (
       <div key={block.id} data-block-id={block.id}>
-        <SortableBlock
+        <SwipeableBlock
           block={block}
           isSelected={block.id === selectedId}
           onSelect={() => setSelectedId(block.id)}
@@ -2400,7 +2448,7 @@ function NewAssignment() {
           </div>
         )}
 
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background md:rounded-2xl md:mb-3 md:pt-8">
+        <main ref={mainRef} className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background md:rounded-2xl md:mb-3 md:pt-8 touch-pan-y">
 
         {/* Mobile toolbar */}
         <div className="flex md:hidden items-center justify-between px-3 py-2 border-none shrink-0 relative min-h-[44px]">
@@ -2877,7 +2925,25 @@ function NewAssignment() {
               />
             </TabsContent>
           )}
-          
+
+        {swipeIndicator && (
+          <motion.div
+            className="absolute inset-0 z-50 flex items-center justify-center pointer-events-none"
+            style={{ opacity: swipeIndicator.progress }}
+          >
+            <div className="flex items-center gap-2.5 px-5 py-2.5 rounded-full bg-background/90 dark:bg-neutral-900/90 backdrop-blur-md shadow-xl border border-border/50">
+              {swipeIndicator.direction === "left" ? (
+                <ChatTextIcon className="size-4 text-cyan-600 dark:text-cyan-400" />
+              ) : (
+                <PencilIcon className="size-4 text-foreground" />
+              )}
+              <span className="text-sm font-medium">
+                {swipeIndicator.direction === "left" ? "AI Agent" : "Editor"}
+              </span>
+            </div>
+          </motion.div>
+        )}
+
       </main>
       </Tabs>
 
