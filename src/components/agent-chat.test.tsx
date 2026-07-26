@@ -100,8 +100,8 @@ vi.mock("@/components/api-key-settings", () => ({
   ApiKeySettings: () => null,
 }))
 
-vi.mock("@/components/sign-in-dialog", () => ({
-  SignInDialog: () => null,
+vi.mock("@/components/waitlist-dialog", () => ({
+  WaitlistDialog: () => null,
 }))
 
 vi.mock("@/components/rate-limit-dialog", () => ({

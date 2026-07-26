@@ -168,8 +168,8 @@ export const Analytics = {
     trackEvent("ai_fix_requested")
   },
 
-  signInClicked(location: string): void {
-    trackEvent("sign_in_clicked", { location })
+  waitlistClicked(location: string): void {
+    trackEvent("waitlist_clicked", { location })
   },
 
   upgradeDialogViewed(reason: string): void {

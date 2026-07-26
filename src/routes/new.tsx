@@ -20,7 +20,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { MagnifyingGlassIcon, SlidersIcon, SunIcon, MoonIcon, MonitorIcon, ListIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, SignInIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, CheckSquareIcon, RocketIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, SlidersIcon, SunIcon, MoonIcon, MonitorIcon, ListIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, CheckSquareIcon, RocketIcon, UserPlusIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -134,9 +134,9 @@ function MobileAuthButton({ showUpgrade }: { showUpgrade?: boolean }) {
   if (loading) return null
   if (!user) {
     return (
-      <Button variant="secondary" size="sm" className="rounded-full gap-1.5" onClick={() => { Analytics.signInClicked("mobile"); window.location.href = "/api/auth/google" }}>
-        <SignInIcon className="size-3.5" />
-        <span>Sign In</span>
+      <Button variant="secondary" size="sm" className="rounded-full gap-1.5" onClick={() => { Analytics.waitlistClicked("mobile"); window.location.href = "/waitlist" }}>
+        <UserPlusIcon className="size-3.5" />
+        <span>Get access</span>
       </Button>
     )
   }
@@ -3071,9 +3071,9 @@ function NewAssignment() {
           </div>
           {!user && (
             <p className="text-xs text-muted-foreground text-center">
-              <a href="/api/auth/google" onClick={() => Analytics.signInClicked("upgrade_dialog")} className="underline underline-offset-3 hover:text-foreground transition-colors">
-                Sign in first
-              </a>
+              <button onClick={() => setShowWaitlistDialog("upgrade")} className="underline underline-offset-3 hover:text-foreground transition-colors cursor-pointer">
+                Join the waitlist
+              </button>
               {" "}to upgrade your plan.
             </p>
           )}
@@ -3089,7 +3089,8 @@ function NewAssignment() {
       <WaitlistDialog
         open={showWaitlistDialog !== null}
         onOpenChange={(open) => { if (!open) setShowWaitlistDialog(null) }}
-        feature={showWaitlistDialog === "export" ? "DOCX export" : "PDF download"}
+        feature={showWaitlistDialog === "export" ? "DOCX export" : showWaitlistDialog === "download" ? "PDF download" : "Unlimited documents"}
+        source="editor"
       />
 
       <Dialog open={showDocxLimitDialog} onOpenChange={setShowDocxLimitDialog}>
@@ -3113,17 +3114,17 @@ function NewAssignment() {
           <DialogHeader>
             <DialogTitle>Document limit reached</DialogTitle>
             <DialogDescription>
-              You've reached the maximum number of saved documents for anonymous users. Sign in for free to save more documents.
+              You've reached the maximum number of saved documents for anonymous users. Join the waitlist to save more.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3 py-4">
-            <Button variant="default" size="lg" className="justify-center gap-2" onClick={() => { Analytics.signInClicked("draft_limit"); window.location.href = "/api/auth/google" }}>
-              <SignInIcon className="size-4" />
-              Sign in with Google
+            <Button variant="default" size="lg" className="justify-center gap-2" onClick={() => { setShowWaitlistDialog("draft_limit") }}>
+              <UserPlusIcon className="size-4" />
+              Join the waitlist
             </Button>
           </div>
           <p className="text-xs text-muted-foreground text-center">
-            Your documents are saved locally — sign in any time to keep them.
+            Your documents are saved locally — join the waitlist to keep them.
           </p>
         </DialogContent>
       </Dialog>

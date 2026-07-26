@@ -72,8 +72,8 @@ function BlogPostPage() {
   if (!post) return <NotFound />
 
   return (
-    <div className="flex flex-col min-h-dvh bg-background">
-      <nav className="sticky top-0 z-10 flex items-center justify-between w-full max-w-5xl px-6 py-3 md:py-4 mx-auto bg-background/80 backdrop-blur-md">
+    <div className="flex flex-col h-dvh bg-background">
+      <nav className="shrink-0 z-10 flex items-center justify-between w-full max-w-6xl px-6 py-3 md:py-4 mx-auto bg-background/80 backdrop-blur-md">
         <Link
           to="/blog"
           className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
@@ -86,94 +86,106 @@ function BlogPostPage() {
         </Link>
       </nav>
 
-      <div className="flex-1 w-full max-w-6xl mx-auto px-4 md:px-6">
-        <div className="flex gap-8 md:gap-12 lg:gap-16 relative">
-          <aside className="hidden md:block sticky top-20 self-start shrink-0 w-48 pt-12 max-h-[calc(100dvh-8rem)] overflow-y-auto">
-            <div className="space-y-4">
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                On this page
-              </p>
-              <LineNav
-                items={lineNavItems}
-                activeHref={activeId ? `#${activeId}` : undefined}
-                scrollActiveIntoView={false}
-                onItemClick={(item) => {
-                  const id = item.href.replace("#", "")
-                  const el = document.getElementById(id)
-                  if (el) {
-                    el.scrollIntoView({ behavior: "smooth", block: "start" })
+      <div className="flex-1 overflow-y-auto scroll-fade min-h-0">
+        <div className="w-full max-w-6xl mx-auto px-4 md:px-6 pb-20">
+          <div className="flex gap-8 md:gap-12 lg:gap-16 relative">
+            <aside className="hidden md:block sticky top-0 self-start shrink-0 w-48 pt-12">
+              <div className="space-y-4">
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                  On this page
+                </p>
+                <LineNav
+                  items={lineNavItems}
+                  activeHref={activeId ? `#${activeId}` : undefined}
+                  scrollActiveIntoView={false}
+                  onItemClick={(item) => {
+                    const id = item.href.replace("#", "")
+                    const el = document.getElementById(id)
+                    if (el) {
+                      el.scrollIntoView({ behavior: "smooth", block: "start" })
+                    }
+                    setActiveId(id)
+                  }}
+                />
+              </div>
+            </aside>
+
+            <article className="flex-1 min-w-0 pt-10">
+              <header className="mb-8">
+                <Badge variant="outline" className="text-xs font-mono mb-4">
+                  <BookOpenIcon className="size-3 mr-1" />
+                  {post.date}
+                </Badge>
+                <h1 className="text-2xl md:text-3xl lg:text-4xl font-semibold tracking-tight leading-tight">
+                  {post.title}
+                </h1>
+              </header>
+
+              <div className="prose prose-neutral dark:prose-invert max-w-none
+                prose-headings:scroll-mt-24 prose-headings:font-medium
+                prose-code:text-sm
+                prose-pre:bg-muted prose-pre:border
+                prose-a:text-primary prose-a:no-underline hover:prose-a:underline
+                prose-strong:text-foreground prose-strong:font-medium
+                prose-h2:text-xl prose-h2:mt-10
+                prose-h3:text-lg prose-h3:mt-6
+                prose-p:text-foreground/80
+                prose-li:text-foreground/80
+                prose-blockquote:text-muted-foreground prose-blockquote:border-l-primary/40
+              ">
+                {post.blocks.map((block, i) => {
+                  if (block.type === "md") {
+                    return (
+                      <ReactMarkdown
+                        key={i}
+                        remarkPlugins={[remarkGfm]}
+                        components={{
+                          h2: ({ children, ...props }) => (
+                            <h2 id={idFromChildren(children)} {...props}>{children}</h2>
+                          ),
+                          h3: ({ children, ...props }) => (
+                            <h3 id={idFromChildren(children)} {...props}>{children}</h3>
+                          ),
+                          a: ({ href, children, ...props }) => {
+                            if (href?.startsWith("/")) {
+                              return <Link to={href}>{children}</Link>
+                            }
+                            return (
+                              <a href={href} target="_blank" rel="noopener noreferrer" {...props}>
+                                {children}
+                              </a>
+                            )
+                          },
+                          img: ({ src, alt, ...props }) => (
+                            <img src={src} alt={alt} className="rounded-xl border" loading="lazy" {...props} />
+                          ),
+                        }}
+                      >
+                        {block.content}
+                      </ReactMarkdown>
+                    )
                   }
-                  setActiveId(id)
-                }}
-              />
-            </div>
-          </aside>
 
-          <article className="flex-1 min-w-0 pt-10 pb-20">
-            <header className="mb-8">
-              <Badge variant="outline" className="text-xs font-mono mb-4">
-                <BookOpenIcon className="size-3 mr-1" />
-                {post.date}
-              </Badge>
-              <h1 className="text-2xl md:text-3xl lg:text-4xl font-semibold tracking-tight leading-tight">
-                {post.title}
-              </h1>
-            </header>
-
-            <div className="prose prose-neutral dark:prose-invert max-w-none
-              prose-headings:scroll-mt-24
-              prose-code:text-sm
-              prose-pre:bg-muted prose-pre:border
-              prose-a:text-primary prose-a:no-underline hover:prose-a:underline
-              prose-strong:text-foreground
-              prose-h2:text-xl prose-h2:mt-10
-              prose-h3:text-lg prose-h3:mt-6
-              prose-p:text-foreground/80
-              prose-li:text-foreground/80
-              prose-blockquote:text-muted-foreground prose-blockquote:border-l-primary/40
-            ">
-              {post.blocks.map((block, i) => {
-                if (block.type === "md") {
+                  const Component = block.component
                   return (
-                    <ReactMarkdown
-                      key={i}
-                      remarkPlugins={[remarkGfm]}
-                      components={{
-                        h2: ({ children, ...props }) => (
-                          <h2 id={idFromChildren(children)} {...props}>{children}</h2>
-                        ),
-                        h3: ({ children, ...props }) => (
-                          <h3 id={idFromChildren(children)} {...props}>{children}</h3>
-                        ),
-                        a: ({ href, children, ...props }) => {
-                          if (href?.startsWith("/")) {
-                            return <Link to={href}>{children}</Link>
-                          }
-                          return (
-                            <a href={href} target="_blank" rel="noopener noreferrer" {...props}>
-                              {children}
-                            </a>
-                          )
-                        },
-                        img: ({ src, alt, ...props }) => (
-                          <img src={src} alt={alt} className="rounded-xl border" loading="lazy" {...props} />
-                        ),
-                      }}
-                    >
-                      {block.content}
-                    </ReactMarkdown>
+                    <div key={i} className="not-prose">
+                      <Component />
+                    </div>
                   )
-                }
+                })}
+              </div>
+            </article>
+          </div>
 
-                const Component = block.component
-                return (
-                  <div key={i} className="not-prose">
-                    <Component />
-                  </div>
-                )
-              })}
+          <footer className="w-full max-w-3xl px-6 py-8 mx-auto mt-16 border-t border-border/40">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>&copy; {new Date().getFullYear()} Underleaf</span>
+              <div className="flex items-center gap-4">
+                <Link to="/blog" className="hover:text-foreground transition-colors">Blog</Link>
+                <Link to="/" className="hover:text-foreground transition-colors">Home</Link>
+              </div>
             </div>
-          </article>
+          </footer>
         </div>
       </div>
 
@@ -241,16 +253,6 @@ function BlogPostPage() {
           </motion.div>
         )}
       </AnimatePresence>
-
-      <footer className="w-full max-w-3xl px-6 py-8 mx-auto border-t border-border/40">
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span>&copy; {new Date().getFullYear()} Underleaf</span>
-          <div className="flex items-center gap-4">
-            <Link to="/blog" className="hover:text-foreground transition-colors">Blog</Link>
-            <Link to="/" className="hover:text-foreground transition-colors">Home</Link>
-          </div>
-        </div>
-      </footer>
     </div>
   )
 }
