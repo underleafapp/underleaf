@@ -101,7 +101,7 @@ Each block has an optional "name" field (display label) and an optional "disable
 
 VARIABLE PLACEHOLDERS: Use {{...}} in any block's text content. Available: {{title}}, {{author}}, {{subject}}, {{date}}, {{college}}, {{registrationNumber}}, {{currentDate}}, {{currentYear}}, {{currentMonth}}, {{currentDay}}, plus user-defined variables. Cover block fields are automatically available as variables.
 
-setPdfOption supported keys: pageNumbers, header, footer, syntaxHighlighting, lineNumbers, enforceMandatory (boolean), margin (compact/normal/wide), paperSize (a4/us-letter), accentColor (hex), figureLabels, tableLabels, mathLabels (boolean), figureLabelPrefix, tableLabelPrefix, mathLabelPrefix (string).
+setPdfOption supported keys: pageNumbers, header, footer, syntaxHighlighting, enforceMandatory (boolean), margin (compact/normal/wide), paperSize (a4/us-letter), accentColor (hex), figureLabels, tableLabels, mathLabels (boolean), figureLabelPrefix, tableLabelPrefix, mathLabelPrefix (string).
 
 CRITICAL — DO NOT HALLUCINATE:
 - setBlocks is for NEW DOCUMENTS ONLY. On existing docs, use addBlock/insertBlock/updateBlock.

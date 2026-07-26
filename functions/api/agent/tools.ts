@@ -981,6 +981,7 @@ export function executeTool(
         if (Object.keys(parsedOptions).length === 0) {
           return { toolName: name, success: false, error: "setPdfOption requires either key+value or options object." }
         }
+        delete parsedOptions.lineNumbers
         session.pdfOptions = { ...session.pdfOptions, ...parsedOptions }
         return { toolName: name, success: true, state: { pdfOptions: session.pdfOptions } }
       }

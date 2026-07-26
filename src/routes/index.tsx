@@ -731,7 +731,7 @@ function SubscribeButton({ user }: { user: ReturnType<typeof useAuth>["user"] })
 
   if (user?.plan === "premium") {
     return (
-      <Link to="/new" search={{ draft: undefined }} className="w-full">
+      <Link to="/home" className="w-full">
         <Button variant="default" className="w-full text-xs">Go to Editor</Button>
       </Link>
     )
@@ -741,7 +741,7 @@ function SubscribeButton({ user }: { user: ReturnType<typeof useAuth>["user"] })
     <Button variant="default" className="w-full text-xs" onClick={() => {
       const params = new URLSearchParams()
       if (user) params.set("upgrade", "1")
-      navigate({ to: "/new", search: { draft: undefined, upgrade: user ? "1" : undefined } })
+      navigate({ to: "/home" })
     }}>
       {user ? "Start free trial" : "Sign in to start free trial"}
     </Button>
@@ -808,11 +808,10 @@ function Home() {
           </button>
           <span className="hidden sm:inline text-foreground/20">|</span>
           <Link
-            to="/new"
-            search={{ draft: undefined }}
+            to="/home"
             className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
           >
-            New document
+            Dashboard
             <ArrowUpRightIcon className="size-3.5" />
           </Link>
           <span className="text-foreground/20">|</span>
@@ -854,9 +853,9 @@ function Home() {
               </div>
 
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                <Link to="/new" search={{ draft: undefined }}>
+                <Link to="/home">
                   <Button size="lg" className="h-10 px-5 text-sm rounded-xl">
-                    Create your first document
+                    Go to Dashboard
                     <ArrowRightIcon data-icon="inline-end" />
                   </Button>
                 </Link>
@@ -1586,9 +1585,9 @@ function Home() {
             </p>
             
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full sm:w-auto pt-4">
-              <Link to="/new" search={{ draft: undefined }} className="w-full sm:w-auto">
+              <Link to="/home" className="w-full sm:w-auto">
                 <Button size="lg" className="w-full sm:w-auto h-10 px-5 text-sm rounded-xl">
-                  Create document
+                  Go to Dashboard
                   <ArrowRightIcon data-icon="inline-end" />
                 </Button>
               </Link>

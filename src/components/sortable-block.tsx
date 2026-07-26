@@ -390,7 +390,7 @@ export function SwipeableBlock(props: SortableBlockProps) {
   }
 
   return (
-    <div className="relative overflow-x-hidden">
+    <div className="relative">
       <div className="absolute inset-y-0 right-0 flex items-center gap-0.5 pr-1 z-0">
         {onDuplicate && (
           <ActionButton onClick={() => handleAction(onDuplicate)}>
