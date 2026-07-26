@@ -24,6 +24,13 @@
     --font-pixel: 'Geist Pixel Circle', monospace;
     --animate-accordion-down: accordion-down 300ms ease-out;
     --animate-accordion-up: accordion-up 300ms ease-in;
+    --animate-fade-in-up: fade-in-up 0.5s ease-out forwards;
+    --animate-fade-in: fade-in 0.5s ease-out forwards;
+    --animate-scale-in: scale-in 0.5s ease-out forwards;
+    --color-brand: var(--brand);
+    --color-brand-foreground: var(--brand-foreground);
+    --max-width-container: 80rem;
+    --shadow-glow: 0 -16px 128px 0 hsla(var(--brand-foreground) / 0.5) inset, 0 -16px 32px 0 hsla(var(--brand) / 0.5) inset;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -74,9 +81,26 @@
   to { height: 0; }
 }
 
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
 :root {
     color-scheme: light;
     --font-geist: 'Geist Variable', sans-serif;
+    --brand: 27 96% 61%;
+    --brand-foreground: 31 97% 72%;
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0);
@@ -113,6 +137,8 @@
 
 .dark {
     color-scheme: dark;
+    --brand: 31 97% 72%;
+    --brand-foreground: 27 96% 61%;
     --background: oklch(0.17 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.22 0 0);
@@ -176,6 +202,37 @@
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--border) transparent;
+  }
+}
+
+@layer utilities {
+  .delay-100 {
+    animation-delay: 100ms;
+  }
+  .delay-200 {
+    animation-delay: 200ms;
+  }
+  .delay-300 {
+    animation-delay: 300ms;
+  }
+  .delay-500 {
+    animation-delay: 500ms;
+  }
+  .delay-700 {
+    animation-delay: 700ms;
+  }
+
+  .fade-top-lg {
+    mask-image: linear-gradient(to bottom,
+      transparent,
+      rgba(0, 0, 0, 1) 8rem
+    );
+  }
+
+  .animate-in {
+    animation-duration: 1000ms;
+    animation-fill-mode: forwards;
+    animation-timing-function: ease-out;
   }
 }
 

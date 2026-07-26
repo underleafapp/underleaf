@@ -53,17 +53,17 @@ export const blogPosts: BlogPost[] = [
     blocks: [
       {
         type: "md",
-        content: `Underleaf is an AI-powered document editor designed from the ground up to turn assignments into beautiful PDFs. Unlike traditional document editors that force you into either a code-first workflow (LaTeX) or a rigid WYSIWYG interface (Word, Google Docs), Underleaf takes a third path: a **block-based visual canvas** that compiles to Typst — a modern typesetting language.
+        content: `Underleaf is a document editor that compiles to beautiful PDFs. Unlike LaTeX or Google Docs, it uses a **block-based visual canvas** powered by Typst. No markup language required, no fighting with a toolbar.
 
-This post walks through how Underleaf works under the hood and the design principles that shape it.`,
+This post explains how it works under the hood.`,
       },
       {
         type: "md",
         content: `## The Block Model
 
-At the heart of Underleaf is the concept of a **block**. Every document is a sequence of independent, self-contained blocks. There are 14 block types, each carrying its own data, validation rules, and rendering logic. You compose a document by adding, removing, and reordering these blocks on a visual canvas.
+Every document in Underleaf is a sequence of independent blocks. There are 14 block types, and each one carries its own data, validation rules, and rendering logic. You add, remove, and reorder them on a visual canvas.
 
-Each block is an island — it knows how to render itself to Typst source, how to validate its own data, and how to present its editing interface. This separation makes the editor predictable, the data model easy to reason about, and the rendering pipeline embarrassingly parallel.`,
+Each block is self-contained: it knows how to render itself to Typst source, validate its data, and present its editing interface. This separation keeps the editor predictable and lets us compile blocks independently.`,
       },
       {
         type: "component",
@@ -78,31 +78,31 @@ Each block is an island — it knows how to render itself to Typst source, how t
 - **Academic** — definitions, problem/solution pairs, data tables
 - **Utility** — horizontal rules, page breaks, charts, definitions
 
-This categorization isn't just cosmetic — it determines how blocks interact during compilation and how the editor surfaces them in the insert menu.
+This categorization affects how blocks compile and how the editor organizes them in the insert menu.
 
 ### Composing with Blocks
 
-When you drag a block into position, you're building a linear sequence that maps directly to a document outline. The editor maintains this sequence as a flat array in memory, with undo/redo (max 50 steps) and auto-save (1-second debounce) baked in.
+When you drag a block into position, you're building a linear sequence that maps directly to a document outline. The editor maintains this sequence with undo/redo and auto-save built in.
 
-The block model makes collaboration and AI integration straightforward: any transformation — reorder, insert, delete, edit — operates on a single block at a time. There's no complex DOM to reconcile, no conflicting cursor positions.`,
+The block model simplifies collaboration and AI integration: every operation (reorder, insert, delete, edit) touches exactly one block at a time. There's no complex DOM to reconcile, no conflicting cursor positions.`,
       },
       {
         type: "md",
         content: `## Why Typst?
 
-Underleaf compiles documents to PDF using **Typst**, a modern typesetting language designed as a cleaner, faster alternative to LaTeX. We chose Typst over LaTeX for three concrete reasons.
+Underleaf compiles documents to PDF using **Typst**. Here's why we chose it over LaTeX.
 
 ### 1. Compilation Speed
 
-Typst compiles orders of magnitude faster than LaTeX. For a typical academic document, compilation completes in 200-500ms in-browser via WebAssembly. LaTeX, in contrast, often takes 5-30 seconds — even on powerful servers. This speed enables Underleaf's instant preview loop: you edit, and the PDF updates in under a second.
+Typst compiles orders of magnitude faster than LaTeX. For a typical academic document, compilation completes in a few hundred milliseconds in-browser via WebAssembly. LaTeX, in contrast, often takes 5-30 seconds, even on powerful servers. This speed enables Underleaf's instant preview loop: you edit, and the PDF updates in under a second.
 
 ### 2. In-Browser Execution
 
-Typst compiles to WebAssembly, which means the entire compiler runs in your browser. No server round-trips, no queue waiting, no network dependency. We initialize the compiler lazily (via \`requestIdleCallback\` + first interaction) so the page loads fast and compilation is ready when you need it.
+Typst compiles to WebAssembly, which means the entire compiler runs in your browser. No server round-trips, no queue waiting, no network dependency. We initialize the compiler lazily in the background so the page loads fast and compilation is ready when you need it.
 
 ### 3. Better Errors and Syntax
 
-Typst's error messages are human-readable — they tell you exactly what went wrong and where. The syntax is more modern and less verbose than LaTeX, making it approachable for users who want to write custom templates without a PhD in macro expansion.`,
+Typst's error messages are human-readable; they tell you exactly what went wrong and where. The syntax is more modern and less verbose than LaTeX, making it approachable for users who want to write custom templates without a PhD in macro expansion.`,
       },
       {
         type: "component",
@@ -112,9 +112,9 @@ Typst's error messages are human-readable — they tell you exactly what went wr
         type: "md",
         content: `The compilation pipeline has three stages:
 
-1. **Render** — Each block renders itself to Typst source via a template function. Images are embedded as shadow files in the compiler's virtual filesystem.
-2. **Compile** — The assembled Typst source is fed to the WASM compiler, which produces PDF bytes.
-3. **Display** — The PDF is rendered in-browser using \`react-pdf\` and cached for the session.
+1. **Render** — Each block renders itself to Typst source. Images are embedded directly into the compiler.
+2. **Compile** — The assembled Typst source is compiled to PDF in your browser.
+3. **Display** — The PDF is rendered on screen and cached for the session.
 
 All of this happens on your machine, in under a second.`,
       },
@@ -122,7 +122,7 @@ All of this happens on your machine, in under a second.`,
         type: "md",
         content: `## Local-First Architecture
 
-Underleaf stores everything in your browser's **IndexedDB** — documents, images, and version history. Nothing is uploaded to a server unless you explicitly export or share. This was a deliberate architectural decision with three goals in mind: **privacy**, **offline capability**, and **performance**.`,
+Underleaf stores everything in your browser's **IndexedDB**: documents, images, and version history. Nothing reaches a server unless you explicitly export or share. We made this choice for privacy, offline capability, and performance.`,
       },
       {
         type: "component",
@@ -130,23 +130,24 @@ Underleaf stores everything in your browser's **IndexedDB** — documents, image
       },
       {
         type: "md",
-        content: `The storage layer is organized into three IndexedDB object stores:
+        content: `The storage layer uses IndexedDB with four object stores:
 
 - **drafts** — Document metadata and the full block array
-- **images** — Uploaded image files (stored as blobs)
-- **versions** — Automatic snapshots taken every 30 seconds (capped at 50 per document)
+- **images** — Uploaded image files
+- **versions** — Automatic snapshots taken every 30 seconds
+- **chat-cache** — Cached AI chat sessions
 
-Auto-save debounces writes at 1 second, so rapid edits don't thrash the database. Version snapshots use a separate throttle so you always have recovery points without overwhelming storage.
+Auto-save waits before writing, so rapid edits don't overwhelm storage. Version snapshots give you recovery points without wasting space.
 
 ### Why Local-First?
 
-Most document editors treat the cloud as primary storage and the browser as a cache. We inverted this: the browser is primary, and any cloud features are additive layers on top. This means Underleaf works offline by default, with zero setup. There's no "save" button because there's nowhere remote to save to — the document is already persisted.`,
+Most document editors treat the cloud as primary storage and the browser as a cache. Underleaf flips that: the browser is primary, and cloud features are optional. This means it works offline by default. There's no "save" button because there's nowhere to upload to.`,
       },
       {
         type: "md",
         content: `## AI Agent
 
-Underleaf includes an optional AI assistant that can modify documents on your behalf. The agent communicates via **SSE streaming** and uses **tool calling** to make precise, reversible edits to your document.
+Underleaf includes an optional AI assistant that can modify documents on your behalf. The agent communicates via streaming and uses **tool calling** to make precise, reversible edits to your document.
 
 Unlike autocomplete plugins or chat-based assistants, Underleaf's agent operates directly on the block model:
 
@@ -157,63 +158,57 @@ Unlike autocomplete plugins or chat-based assistants, Underleaf's agent operates
 - **setBlocks** — Replaces the entire document (for major restructures)
 - **setTitle** / **setPdfOption** — Modifies document-level metadata
 
-The agent was designed to work within the block model's constraints: every edit is a single atomic operation on a typed data structure. This makes it easy to validate, undo, and audit the agent's changes.
+The agent operates within the block model: every edit touches one block at a time, which keeps validation and undo simple.
 
 ### Session Architecture
 
-When you start a chat, the agent loads the current document state into its context. Each subsequent message includes the latest block array and any tool results. Sessions are persisted to Cloudflare KV for continuity, but the document itself stays local — the agent receives a snapshot, not live access.
-
-The agent uses OpenAI (via Groq) with an optional Google Gemini provider, rate-limited to prevent abuse. We use the Vercel AI SDK for streaming and tool orchestration.`,
+When you start a chat, the agent loads the current document state into its context. Each subsequent message includes the latest block array and any tool results. Sessions are saved for continuity, but the document itself stays local; the agent receives a snapshot, not live access.`,
       },
       {
         type: "md",
         content: `## Design Principles
 
-Underleaf is guided by four design principles that inform every feature decision, from the block model to the AI agent to the typography of the editor itself.
-
 ### Visual over Code
 
-Underleaf prioritizes visual interaction over code. Instead of writing \`\\textbf{bold}\` or setting CSS properties, users select, drag, and configure blocks through a visual interface. The goal is to make typesetting accessible to anyone who can use a drag-and-drop interface — no markup language required.
+Underleaf prioritizes visual interaction over code. Instead of writing \`\\textbf{bold}\` or setting CSS properties, users select, drag, and configure blocks through a visual interface. The goal is to make typesetting accessible to anyone who can use a drag-and-drop interface with no markup language required.
 
-This doesn't mean we hide the underlying engine. Users who want to write custom Typst templates can do so via the source view. But the default path is visual: you see your document as you build it, and every action has a visible, immediate result.
+This doesn't mean we hide the engine. Users who want to write custom Typst templates can export the source and edit it externally. But the default path is visual: you see your document as you build it, and every action has a visible, immediate result.
 
 ### Instant Feedback
 
-The compile cycle — from edit to PDF preview — happens in under a second. We optimized aggressively for this: lazy WASM initialization, debounced auto-save, cached PDF rendering. When you change a block, the editor debounces compilation, cancels in-flight compiles, and only re-renders when the result is ready.
+The compile cycle, from edit to PDF preview, happens in under a second. We built for this: the compiler starts in the background, auto-save waits for pauses, and PDF renders are cached. When you change a block, the editor cancels any in-progress compilation and re-renders when the result is ready.
 
-This tight feedback loop changes how you work. Instead of "edit, save, wait, check, repeat," it's "edit, glance, edit, glance." The latency disappears into the background of your workflow.
+This changes how you work. Instead of "edit, save, wait, check, repeat," it's "edit, glance, edit, glance." The latency fades into the background.
 
 ### Privacy First
 
-Data sovereignty shaped Underleaf's architecture from day one. The local-first storage model means:
+The local-first storage model means:
 
 - Documents never leave your device unless you explicitly export
 - No background telemetry, analytics, or usage tracking
 - The AI agent only sees what you send it — no passive data collection
 - Version history is fully local and under your control
 
-The AI agent is the only feature that communicates with a server, and it's entirely opt-in. When you send a message, only the message and a snapshot of your document's block data are transmitted — nothing more.
+The AI agent is the only feature that communicates with a server, and it's entirely opt-in. When you send a message, only the message and a snapshot of your document's block data are transmitted and nothing more.
 
 ### Progressive Complexity
 
-Underleaf starts simple and scales up. A new user can create a document in seconds: add a title, type some text, press Compile. But as they grow comfortable, the platform reveals deeper capabilities:
+A new user can create a document in seconds: add a title, type some text, press Compile. As they get comfortable, more capabilities become available:
 
 1. **Blocks** — New block types add structure (code blocks, math, charts)
 2. **Templates** — Custom templates via Typst source editing
 3. **AI Agent** — Natural language document manipulation
 4. **Source View** — Raw Typst access for power users
 
-Each layer is optional. The tool adapts to the user's needs, not the other way around.`,
+Each layer is optional.`,
       },
       {
         type: "md",
         content: `## Closing Thoughts
 
-Underleaf is a bet that the best way to create documents isn't through more powerful markup languages or more feature-rich word processors — it's through a fundamentally different interaction model. Blocks as the unit of composition. Typst as the compilation engine. Local-first as the data model. AI as an assistive layer, not a replacement.
+Underleaf bets on a different approach: blocks as the unit of composition, Typst as the engine, local-first storage, and AI as an assistive layer. It's fast, private, and still early enough that there's plenty left to build.
 
-The result is a tool that's fast, private, and genuinely pleasant to use. And it's still early — there's much more to build.
-
-*If you're interested in the technical details, check out the [source code](https://github.com/anomalyco/underleaf) or dive into the [help center](/help) for specific feature guides.*`,
+*Check the [help center](/help) for specific feature guides.*`,
       },
     ],
   },

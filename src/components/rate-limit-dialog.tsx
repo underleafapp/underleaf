@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react"
-import { TimerIcon, SignInIcon, SparkleIcon, KeyIcon, ArrowsClockwiseIcon } from "@phosphor-icons/react"
+import { TimerIcon, SparkleIcon, KeyIcon, ArrowsClockwiseIcon, UserPlusIcon } from "@phosphor-icons/react"
 import {
   Dialog,
   DialogContent,
@@ -62,11 +62,11 @@ secondaryCtaIcon: KeyIcon,
   }
   return {
     title: "Rate Limit Reached",
-    description: "You've hit the request limit. Log in to increase your limit, or bring your own API key to bypass limits entirely.",
+    description: "You've hit the request limit. Join the waitlist to increase your limit, or bring your own API key to bypass limits entirely.",
     retryLabel: "Retry",
     showCtas: true,
-    ctaLabel: "Log in",
-    ctaIcon: SignInIcon,
+    ctaLabel: "Join the waitlist",
+    ctaIcon: UserPlusIcon,
     secondaryCtaLabel: "Use your own key",
     secondaryCtaIcon: KeyIcon,
   }
@@ -110,7 +110,7 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, ha
 
   const handleCta = async () => {
     if (plan === "anonymous") {
-      window.location.href = "/api/auth/google"
+      window.location.href = "/waitlist"
       return
     }
     setSubscribing(true)
