@@ -106,7 +106,7 @@ function BlockPickerPopover({ onAddBlock, pinnedTypes, onTogglePin }: BlockPicke
           <PlusIcon weight="regular" className="size-4" />
           Add Block
         </Button>
-        <DialogContent className="sm:max-w-sm max-h-[70vh] flex flex-col gap-0 p-0">
+        <DialogContent className="max-w-72 sm:max-w-sm max-h-[70vh] flex flex-col gap-0 p-0">
           <DialogHeader className="p-4 pb-2">
             <DialogTitle>Add Block</DialogTitle>
           </DialogHeader>
