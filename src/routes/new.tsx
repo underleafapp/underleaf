@@ -95,6 +95,7 @@ import { setSyncEnabled, loginSync, migrateLocalDrafts } from "@/lib/draft-sync"
 import { usePrivacySettings } from "@/lib/use-privacy-settings"
 import type { TemplateDefinition } from "@/types/template"
 import { ShareDialog } from "@/components/share-dialog"
+import { WaitlistDialog } from "@/components/waitlist-dialog"
 import { SettingsDialog } from "@/components/settings-dialog"
 import { CommentsPanel } from "@/components/comments-panel"
 import { fetchSharedDraftContent, resolveShareToken } from "@/lib/sharing"
@@ -372,8 +373,8 @@ function NewAssignment() {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [isDraggingFile, setIsDraggingFile] = useState(false)
   const [showUpgradeDialog, setShowUpgradeDialog] = useState<string | null>(null)
-  const [showDownloadLimitDialog, setShowDownloadLimitDialog] = useState(false)
   const [showDraftLimitDialog, setShowDraftLimitDialog] = useState(false)
+  const [showWaitlistDialog, setShowWaitlistDialog] = useState<string | null>(null)
   const [blockSearch, setBlockSearch] = useState("")
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
   const [restoredVersionId, setRestoredVersionId] = useState<string | null>(null)
@@ -1177,15 +1178,9 @@ function NewAssignment() {
 
   const handleCompileAndDownload = useCallback(async () => {
     if (!user) {
-      const key = "underleaf:downloadCount"
-      const raw = localStorage.getItem(key)
-      const count = raw ? parseInt(raw, 10) : 0
-      if (count >= 10) {
-        Analytics.downloadLimitHit()
-        setShowDownloadLimitDialog(true)
-        return
-      }
-      localStorage.setItem(key, String(count + 1))
+      Analytics.downloadLimitHit()
+      setShowWaitlistDialog("download")
+      return
     }
 
     setCompileKey((k) => k + 1)
@@ -1258,7 +1253,7 @@ function NewAssignment() {
 
   const handleExportDocx = useCallback(async () => {
     if (userPlan === "anonymous") {
-      setShowUpgradeDialog("export")
+      setShowWaitlistDialog("export")
       return
     }
     const exportCheck = await checkDocxExport()
@@ -3087,25 +3082,11 @@ function NewAssignment() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={showDownloadLimitDialog} onOpenChange={setShowDownloadLimitDialog}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Sign in to keep downloading</DialogTitle>
-            <DialogDescription>
-              You've hit the anonymous download limit. Sign in for free to download unlimited documents and unlock more features.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-3 py-4">
-            <Button variant="default" size="lg" className="justify-center gap-2" onClick={() => { Analytics.signInClicked("download_limit"); window.location.href = "/api/auth/google" }}>
-              <SignInIcon className="size-4" />
-              Sign in with Google
-            </Button>
-          </div>
-          <p className="text-xs text-muted-foreground text-center">
-            Your documents are saved locally — sign in any time to keep them.
-          </p>
-        </DialogContent>
-      </Dialog>
+      <WaitlistDialog
+        open={showWaitlistDialog !== null}
+        onOpenChange={(open) => { if (!open) setShowWaitlistDialog(null) }}
+        feature={showWaitlistDialog === "export" ? "DOCX export" : "PDF download"}
+      />
 
       <Dialog open={showDocxLimitDialog} onOpenChange={setShowDocxLimitDialog}>
         <DialogContent className="sm:max-w-md">
