@@ -2,6 +2,7 @@ import { $typst, TypstSnippet } from "@myriaddreamin/typst.ts/contrib/snippet"
 import { CompileFormatEnum } from "@myriaddreamin/typst.ts/compiler"
 import { convertLatexToTypstMath } from "./templates/markdown"
 import { logger } from "@/lib/client-logger"
+import type { SourceMapEntry } from "@/lib/templates/render"
 
 const WASM_URL =
   "https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-ts-web-compiler@0.7.0/pkg/typst_ts_web_compiler_bg.wasm"
@@ -71,6 +72,7 @@ export interface CompileResult {
   pdf: Uint8Array
   diagnostics: TypstDiagnostic[]
   elapsedMs: number
+  sourceMap: SourceMapEntry[]
 }
 
 export class CompileError extends Error {
