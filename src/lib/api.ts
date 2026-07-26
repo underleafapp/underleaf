@@ -1,10 +1,10 @@
 import type { Block, VariableDefinition } from "@/types/block"
-import { renderTemplate, type PdfOptions } from "./templates/render"
+import { renderTemplate, type PdfOptions, type SourceMapEntry } from "./templates/render"
 import { compileToPdf, warmTypst, CompileError, type CompileResult } from "./typst"
 import { blocksToDocxBlob } from "./export-docx"
 import { validateBlocks } from "./validation"
 
-export type { PdfOptions }
+export type { PdfOptions, SourceMapEntry }
 
 export const defaultPdfOptions: PdfOptions = {
   pageNumbers: true,
@@ -51,7 +51,7 @@ function sanitizeData(block: Block): Record<string, unknown> {
   return rest
 }
 
-export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfOptions, variables?: VariableDefinition[]): string {
+export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfOptions, variables?: VariableDefinition[]): { source: string; sourceMap: SourceMapEntry[] } {
   const validation = validateBlocks(blocks, pdfOptions?.enforceMandatory ?? false)
   if (!validation.valid) {
     const errorMessages = Object.entries(validation.errors)
@@ -120,8 +120,16 @@ export async function submitCompile(
 
   const sanitized = await Promise.all(blocks.filter(b => !b.disabled).map(process))
 
-  const typstSource = renderTemplate(title, sanitized, pdfOptions, variables)
-  return await compileToPdf(typstSource, images, signal)
+  const { source: typstSource, sourceMap } = renderTemplate(title, sanitized, pdfOptions, variables)
+  try {
+    const result = await compileToPdf(typstSource, images, signal)
+    return { ...result, sourceMap }
+  } catch (err) {
+    if (err instanceof CompileError) {
+      ;(err as any).__sourceMap = sourceMap
+    }
+    throw err
+  }
 }
 
 export async function submitDocxExport(

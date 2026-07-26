@@ -72,7 +72,7 @@ import { useCompile, useExportDocx } from "@/lib/use-compile"
 import { toast } from "sonner"
 import { getTypstSource, type PdfOptions } from "@/lib/api"
 import { getApiUrl } from "@/lib/api-url"
-import { createCheckoutSession } from "@/lib/payments"
+import { createCheckoutSession, checkDocxExport } from "@/lib/payments"
 import { getStorage, desktopOpenFile, desktopSaveAs, isTauriEnv, exportToUnderleafBlob, downloadBlob, importFromUnderleafFile } from "@/lib/storage-adapter"
 
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -374,6 +374,7 @@ function NewAssignment() {
   const [permission, setPermission] = useState<string>("owner")
   const [sharedByOwner, setSharedByOwner] = useState<{ id: string; name: string | null; email: string; avatarUrl: string | null } | null>(null)
   const [commentCounts] = useState<Record<string, number>>({})
+  const [showDocxLimitDialog, setShowDocxLimitDialog] = useState(false)
 
   const handleSaveAsTemplate = useCallback(() => {
     setSaveTemplateOpen(true)
@@ -536,7 +537,7 @@ function NewAssignment() {
 
   const activeBlocks = blocks.filter(b => !b.disabled)
   const coverBlock = useMemo(() => blocks.find(b => b.type === "cover" && !b.disabled), [blocks])
-  const currentSourceCode = getTypstSource(title, activeBlocks, pdfOptions, variables)
+  const currentSourceCode = getTypstSource(title, activeBlocks, pdfOptions, variables).source
 
   const compile = useCompile()
   const exportDocx = useExportDocx()
@@ -1193,8 +1194,17 @@ function NewAssignment() {
   }, [])
 
   const handleExportDocx = useCallback(async () => {
-    if (userPlan !== "premium") {
+    if (userPlan === "anonymous") {
       setShowUpgradeDialog("export")
+      return
+    }
+    const exportCheck = await checkDocxExport()
+    if (!exportCheck.allowed) {
+      if (userPlan === "premium") {
+        setShowDocxLimitDialog(true)
+      } else {
+        setShowUpgradeDialog("export")
+      }
       return
     }
     const check = validateBlocksFn()
@@ -1218,12 +1228,12 @@ function NewAssignment() {
       a.href = url
       a.click()
       URL.revokeObjectURL(url)
-      toast.success("Word document downloaded")
+      toast.success(`Word document downloaded (${exportCheck.remaining} remaining this week)`)
     } catch (err: any) {
       toast.error(err?.message || "Word export failed")
       Analytics.compileFailed("ExportError")
     }
-  }, [title, blocks, pdfOptions, exportDocx, validateBlocksFn])
+  }, [title, blocks, pdfOptions, exportDocx, validateBlocksFn, userPlan])
 
   const handleExportUnderleaf = useCallback(async () => {
     if (!title.trim()) {
@@ -2936,7 +2946,9 @@ function NewAssignment() {
                 : showUpgradeDialog === "drafts"
                   ? "You've reached the document limit for your current plan. Upgrade to Premium for unlimited documents."
                   : showUpgradeDialog === "export"
-                    ? "Export to Word is a Premium feature. Upgrade to unlock it."
+                    ? userPlan === "free"
+                      ? "You've reached the weekly DOCX export limit. Upgrade to Premium for 200 exports per week."
+                      : "Export to Word is a Premium feature. Sign in to get started."
                     : showUpgradeDialog === "images"
                       ? userPlan === "free"
                         ? "You've reached the 30-image limit for your current plan. Upgrade to Premium for unlimited images."
@@ -3003,6 +3015,22 @@ function NewAssignment() {
           <p className="text-xs text-muted-foreground text-center">
             Your documents are saved locally — sign in any time to keep them.
           </p>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showDocxLimitDialog} onOpenChange={setShowDocxLimitDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Weekly DOCX export limit reached</DialogTitle>
+            <DialogDescription>
+              You've used all 200 DOCX exports for this week. The limit resets on Monday.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3 py-4">
+            <Button variant="default" size="lg" className="justify-center gap-2" onClick={() => setShowDocxLimitDialog(false)}>
+              Got it
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
 
