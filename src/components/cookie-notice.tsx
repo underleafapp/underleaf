@@ -13,7 +13,7 @@ export function CookieNotice() {
   if (hidden) return null
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 max-w-xs rounded-xl border border-border/50 bg-background/95 backdrop-blur-sm shadow-lg p-4">
+    <div className="fixed bottom-0 sm:bottom-4 sm:right-4 z-50 sm:max-w-xs w-full sm:w-auto rounded-none sm:rounded-xl border border-border/50 bg-background/95 backdrop-blur-sm shadow-lg p-4">
       <p className="text-xs text-muted-foreground leading-relaxed mb-3">
         We use analytics to improve Underleaf. You can disable this in{" "}
         <a href="/privacy" className="text-foreground underline underline-offset-2 hover:text-primary transition-colors">
