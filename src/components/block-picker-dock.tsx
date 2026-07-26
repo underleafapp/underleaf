@@ -16,7 +16,7 @@ export function BlockPickerDock({
   onAdd,
   blocks,
   visible,
-  pinnedTypes,
+  pinnedTypes = [],
   canAddBlocks: _canAddBlocks,
   canAddImages: _canAddImages,
 }: BlockPickerDockProps) {

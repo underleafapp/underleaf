@@ -196,7 +196,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Image",
         content: [
           { type: "p", text: "Fields: image file (drag or pick), caption, alignment (left/center/right), width (25–100% slider), border radius (0–20pt)." },
-          { type: "p", text: "Accepts JPEG, PNG, GIF, WebP, SVG. Max file size: 10 MB. Tip: drag image files directly onto the block list to add them — no Insert menu needed." },
+          { type: "p", text: "Accepts JPEG, PNG, GIF, WebP, SVG, HEIC. Max file size: 10 MB. Tip: drag image files directly onto the block list to add them — no Insert menu needed." },
         ],
       },
       {
@@ -369,7 +369,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Drag Images from Your Computer",
         content: [
-          { type: "p", text: "Drag image files (JPEG, PNG, GIF, WebP, SVG) directly from your file explorer onto the block list. Multiple files can be dropped at once — each becomes an Image block. Much faster than using the Insert menu." },
+          { type: "p", text: "Drag image files (JPEG, PNG, GIF, WebP, SVG, HEIC) directly from your file explorer onto the block list. Multiple files can be dropped at once — each becomes an Image block. Much faster than using the Insert menu." },
         ],
       },
       {
