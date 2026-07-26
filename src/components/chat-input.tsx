@@ -31,6 +31,7 @@ import { useSpeechRecognition } from "@/lib/use-speech-recognition"
 import { cn } from "@/lib/utils"
 import { extractFileText, serverOcrImage } from "@/lib/ocr"
 import { isImageFile } from "@/lib/validation"
+import heic2any from "heic2any"
 
 const MAX_CHARS = 100000
 
@@ -271,6 +272,78 @@ export function ChatInput({
     [addFiles, disabled],
   )
 
+  const handlePaste = useCallback(
+    async (e: React.ClipboardEvent) => {
+      const clipboardData = e.clipboardData
+      if (!clipboardData) return
+
+      if (disabled) return
+
+      const dtFiles = clipboardData.files
+      const pastedFiles: File[] = []
+      if (dtFiles) {
+        for (let i = 0; i < dtFiles.length; i++) {
+          const f = dtFiles[i]
+          const name = f.name.toLowerCase()
+          if (isImageFile(f) || name.endsWith(".pdf") || name.endsWith(".docx")) {
+            pastedFiles.push(f)
+          }
+        }
+      }
+
+      if (pastedFiles.length > 0) {
+        e.preventDefault()
+        addFiles(pastedFiles)
+        return
+      }
+
+      const items = clipboardData.items
+      if (!items) return
+
+      const typePriority = [
+        "image/png",
+        "image/jpeg",
+        "image/webp",
+        "image/gif",
+        "image/bmp",
+        "image/tiff",
+        "image/heic",
+        "image/heif",
+      ]
+      let bestType: string | null = null
+      let bestFile: File | null = null
+      let bestIndex = typePriority.length
+
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i]
+        const idx = typePriority.indexOf(item.type)
+        if (idx >= 0 && idx < bestIndex) {
+          bestIndex = idx
+          bestType = item.type
+          bestFile = item.getAsFile()
+        }
+      }
+
+      if (!bestFile) return
+
+      e.preventDefault()
+
+      if (bestType === "image/heic" || bestType === "image/heif") {
+        try {
+          const converted = await heic2any({ blob: bestFile, toType: "image/png" })
+          const blob = Array.isArray(converted) ? converted[0] : converted
+          addFiles([new File([blob], "pasted-image.png", { type: "image/png" })])
+        } catch {
+          addFiles([new File([bestFile], "pasted-image.heic", { type: bestFile.type || "image/heic" })])
+        }
+      } else {
+        const ext = bestType!.split("/")[1] || "png"
+        addFiles([new File([bestFile], bestFile.name || `pasted-image.${ext}`, { type: bestFile.type })])
+      }
+    },
+    [addFiles, disabled],
+  )
+
   const [isUploading, setIsUploading] = useState(false)
 
   const handleSubmit = useCallback(async () => {
@@ -411,6 +484,7 @@ export function ChatInput({
       onDragLeave={handleDragLeave}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
+      onPaste={handlePaste}
       className={cn(
         "p-3 shrink-0 transition-all bg-muted dark:bg-card rounded-xl mx-3 mb-3",
         isDragging && "ring-2 ring-primary/50 bg-primary/5",
