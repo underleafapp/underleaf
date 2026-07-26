@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { Link } from "@tanstack/react-router"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -129,12 +130,18 @@ export function WaitlistDialog({ open, onOpenChange, feature, source = "waitlist
             >
               Sign in with invite code
             </Button>
-            <p className="text-xs text-center text-muted-foreground/60">
-              Already have access?{" "}
-              <a href="/api/auth/google" className="underline underline-offset-2 hover:text-foreground transition-colors">
-                Sign in
-              </a>
-            </p>
+            <div className="flex items-center justify-center gap-3 text-xs text-muted-foreground/60">
+              <Link to="/waitlist" className="hover:text-foreground underline underline-offset-2 transition-colors">
+                Check your status
+              </Link>
+              <span className="text-muted-foreground/30">|</span>
+              <span>
+                Already have access?{" "}
+                <a href="/api/auth/google" className="hover:text-foreground underline underline-offset-2 transition-colors">
+                  Sign in
+                </a>
+              </span>
+            </div>
           </div>
         )}
       </DialogContent>

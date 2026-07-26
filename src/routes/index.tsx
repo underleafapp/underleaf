@@ -7,7 +7,7 @@ import {
   ArrowUpRightIcon,
   CheckIcon,
   DotsSixVerticalIcon,
-  SignInIcon,
+  UserPlusIcon,
   TerminalIcon,
   LightningIcon,
   SparkleIcon,
@@ -86,6 +86,7 @@ import { LogosCarousel } from "@/components/logos-carousel"
 import { SPONSORS } from "@/features/sponsor/data"
 import { MultiStepLoader } from "@/components/ui/multi-step-loader"
 import { TextFlip } from "@/components/text-flip"
+import { WaitlistDialog } from "@/components/waitlist-dialog"
 
 export const Route = createFileRoute("/")({
   beforeLoad: async () => {
@@ -735,7 +736,7 @@ function PdfPreview({ items }: { items: string[] }) {
   )
 }
 
-function SubscribeButton({ user }: { user: ReturnType<typeof useAuth>["user"] }) {
+function SubscribeButton({ user, onSignIn }: { user: ReturnType<typeof useAuth>["user"]; onSignIn: () => void }) {
   const navigate = useNavigate()
 
   if (user?.plan === "premium") {
@@ -748,9 +749,11 @@ function SubscribeButton({ user }: { user: ReturnType<typeof useAuth>["user"] })
 
   return (
     <Button variant="default" className="w-full text-xs" onClick={() => {
-      const params = new URLSearchParams()
-      if (user) params.set("upgrade", "1")
-      navigate({ to: "/home" })
+      if (user) {
+        navigate({ to: "/home" })
+      } else {
+        onSignIn()
+      }
     }}>
       {user ? "Start free trial" : "Sign in to start free trial"}
     </Button>
@@ -770,7 +773,7 @@ const MOCK_AGENT_MESSAGES: MockEntry[] = [
   { type: "message", role: "assistant", text: "I've added a new section titled \"Machine Learning\" with an introduction paragraph. You can edit it further in the editor." },
 ]
 
-function WaitlistCta() {
+function WaitlistCta({ onSignIn }: { onSignIn: () => void }) {
   const [email, setEmail] = useState("")
   const [joining, setJoining] = useState(false)
   const [joined, setJoined] = useState(false)
@@ -834,12 +837,16 @@ function WaitlistCta() {
         </Button>
       </div>
       <div className="flex items-center gap-4">
+        <Link to="/waitlist" className="text-xs text-muted-foreground/60 hover:text-foreground underline underline-offset-2">
+          Check your status
+        </Link>
+        <span className="text-xs text-muted-foreground/30">|</span>
         <Link to="/home" className="text-xs text-muted-foreground/60 hover:text-foreground underline underline-offset-2">
           Try it free
         </Link>
         <span className="text-xs text-muted-foreground/30">|</span>
         <button
-          onClick={() => window.location.href = "/api/auth/google"}
+          onClick={onSignIn}
           className="text-xs text-muted-foreground/60 hover:text-foreground underline underline-offset-2 cursor-pointer"
         >
           Already have an invite? Sign in
@@ -857,6 +864,7 @@ function Home() {
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false)
   const [agentInView, setAgentInView] = useState(false)
   const [agentLoading, setAgentLoading] = useState(false)
+  const [showWaitlistDialog, setShowWaitlistDialog] = useState(false)
 
   const agentRef = useCallback((node: HTMLDivElement | null) => {
     if (!node) return
@@ -915,11 +923,11 @@ function Home() {
           </Link>
           <span className="text-foreground/20">|</span>
           <button
-            onClick={() => window.location.href = "/api/auth/google"}
+            onClick={() => setShowWaitlistDialog(true)}
             className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
           >
-            <SignInIcon className="size-3.5" />
-            Sign in
+            <UserPlusIcon className="size-3.5" />
+            Join waitlist
           </button>
         </div>
       </nav>
@@ -951,7 +959,7 @@ function Home() {
                 </TextFlip>
               </div>
 
-              <WaitlistCta />
+              <WaitlistCta onSignIn={() => setShowWaitlistDialog(true)} />
             </div>
           }
         >
@@ -1479,7 +1487,7 @@ function Home() {
                   ))}
                 </CardContent>
                 <CardFooter>
-                  <SubscribeButton user={user} />
+                  <SubscribeButton user={user} onSignIn={() => setShowWaitlistDialog(true)} />
                 </CardFooter>
               </Card>
             </div>
@@ -1800,6 +1808,13 @@ function Home() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <WaitlistDialog
+        open={showWaitlistDialog}
+        onOpenChange={setShowWaitlistDialog}
+        feature="Full access"
+        source="landing"
+      />
     </div>
   )
 }
