@@ -6,6 +6,12 @@ import type { TypstRendererMap } from "./renderer"
 import type { StyleDefaults, VariableDefinition } from "@/types/block"
 import { buildVariableContext, resolveBlockData, resolveVariables } from "./variables"
 
+export interface SourceMapEntry {
+  blockId: string
+  startLine: number
+  endLine: number
+}
+
 export type PaperSize = "a4" | "us-letter" | "legal" | "a3" | "a5" | "b5"
 export type NumberingStyle = "1" | "1.1" | "1.1.1" | "I" | "I.1" | "a" | "a.1"
 
@@ -386,7 +392,7 @@ export function renderTemplate(
   blocks: any[],
   options?: Partial<PdfOptions>,
   variables?: VariableDefinition[]
-): string {
+): { source: string; sourceMap: SourceMapEntry[] } {
   const opts = { ...defaultOptions, ...options }
 
   const context = buildVariableContext(blocks, variables || [])
@@ -402,12 +408,35 @@ export function renderTemplate(
   parts.push(renderSyntaxHighlighting(opts.syntaxHighlighting))
   parts.push("")
 
+  const blockOutputs: Array<{ blockId: string; output: string }> = []
   for (const block of resolvedBlocks) {
     const render = (renderers as any)[block.type]
     if (!render) continue
     let out = render(block.data, opts)
+    blockOutputs.push({ blockId: block.id, output: out })
     parts.push(out)
   }
 
-  return parts.join("\n\n")
+  const source = parts.join("\n\n")
+
+  const countLines = (s: string) => s === "" ? 0 : s.split("\n").length
+
+  const sourceMap: SourceMapEntry[] = []
+  let consumed = 0
+
+  for (let i = 0; i < 4; i++) consumed += countLines(parts[i])
+  consumed += 4
+
+  for (const { blockId, output } of blockOutputs) {
+    const lineCount = countLines(output)
+    if (lineCount > 0) {
+      const startLine = 1 + consumed
+      sourceMap.push({ blockId, startLine, endLine: startLine + lineCount - 1 })
+    }
+    consumed += lineCount + 1
+  }
+
+  if (blockOutputs.length > 0) consumed -= 1
+
+  return { source, sourceMap }
 }
