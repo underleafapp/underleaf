@@ -184,8 +184,15 @@ function NewAssignment() {
   const { draft: requestedDraftId, upgrade, share: shareToken } = Route.useSearch()
   const showUpgrade = upgrade === "1"
   const navigate = useNavigate()
-  const { user, effectiveUserId } = useAuth()
+  const { user, effectiveUserId, waitlist, loading } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
+
+  useEffect(() => {
+    if (!loading && user && waitlist && !waitlist.access_granted) {
+      navigate({ to: "/waitlist" })
+    }
+  }, [user, waitlist, loading, navigate])
+
   const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, setVariables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
   const { draftSync, setDraftSync } = usePrivacySettings()
   const isDesktop = useBreakpoint("desktop")

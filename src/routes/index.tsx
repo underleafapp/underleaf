@@ -41,6 +41,7 @@ import { motion } from "motion/react"
 
 import { useAuth } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Marker, MarkerIcon, MarkerContent } from "@/components/ui/marker"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
@@ -105,12 +106,17 @@ export const Route = createFileRoute("/")({
 
     const user = await (sessionToken
       ? fetch("/api/auth/me", { credentials: "same-origin" })
-          .then((r) => r.json() as Promise<{ user: unknown }>)
+          .then((r) => r.json() as Promise<{ user: unknown; waitlist: unknown }>)
           .then((d) => d.user)
       : getInitialAuthCheck())
 
     if (user) {
-      throw redirect({ to: "/home" })
+      const me = await fetch("/api/auth/me", { credentials: "same-origin" })
+        .then((r) => r.json() as Promise<{ user: unknown; waitlist: { access_granted: boolean } }>)
+      if (me.waitlist?.access_granted !== false) {
+        throw redirect({ to: "/home" })
+      }
+      throw redirect({ to: "/waitlist" })
     }
   },
   component: Home,
@@ -764,6 +770,85 @@ const MOCK_AGENT_MESSAGES: MockEntry[] = [
   { type: "message", role: "assistant", text: "I've added a new section titled \"Machine Learning\" with an introduction paragraph. You can edit it further in the editor." },
 ]
 
+function WaitlistCta() {
+  const [email, setEmail] = useState("")
+  const [joining, setJoining] = useState(false)
+  const [joined, setJoined] = useState(false)
+  const [position, setPosition] = useState<number | null>(null)
+
+  const handleJoin = async () => {
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      toast.error("Enter a valid email")
+      return
+    }
+    setJoining(true)
+    try {
+      const res = await fetch("/api/waitlist/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        setJoined(true)
+        setPosition(data.position)
+        toast.success(`You're #${data.position} on the waitlist!`)
+      } else {
+        toast.error(data.error || "Failed to join")
+      }
+    } catch {
+      toast.error("Something went wrong")
+    } finally {
+      setJoining(false)
+    }
+  }
+
+  if (joined) {
+    return (
+      <div className="flex flex-col items-center gap-3 pt-2">
+        <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary">
+          <CheckIcon className="size-4" weight="regular" />
+          <span className="text-sm font-medium">You're #{position} on the waitlist!</span>
+        </div>
+        <Link to="/waitlist" className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2">
+          Check your status
+        </Link>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col items-center gap-3 pt-2">
+      <div className="flex w-full max-w-sm gap-2">
+        <Input
+          type="email"
+          placeholder="you@email.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && handleJoin()}
+          className="h-10 text-sm"
+        />
+        <Button size="lg" className="h-10 px-5 text-sm rounded-xl shrink-0" onClick={handleJoin} disabled={joining}>
+          {joining ? "..." : "Join Waitlist"}
+          <ArrowRightIcon data-icon="inline-end" />
+        </Button>
+      </div>
+      <div className="flex items-center gap-4">
+        <Link to="/home" className="text-xs text-muted-foreground/60 hover:text-foreground underline underline-offset-2">
+          Try it free
+        </Link>
+        <span className="text-xs text-muted-foreground/30">|</span>
+        <button
+          onClick={() => window.location.href = "/api/auth/google"}
+          className="text-xs text-muted-foreground/60 hover:text-foreground underline underline-offset-2 cursor-pointer"
+        >
+          Already have an invite? Sign in
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function Home() {
   const { user } = useAuth()
   const [downloadOpen, setDownloadOpen] = useState(false)
@@ -809,6 +894,10 @@ function Home() {
           >
             Download
           </button>
+          <span className="hidden sm:inline text-foreground/20">|</span>
+          <a className="hidden sm:inline-flex items-center text-sm text-foreground/50 hover:text-foreground transition-colors cursor-pointer">
+            Pricing
+          </a>
           <span className="hidden sm:inline text-foreground/20">|</span>
           <Link
             to="/blog"
@@ -862,18 +951,7 @@ function Home() {
                 </TextFlip>
               </div>
 
-              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                <Link to="/home">
-                  <Button size="lg" className="h-10 px-5 text-sm rounded-xl">
-                    Go to Dashboard
-                    <ArrowRightIcon data-icon="inline-end" />
-                  </Button>
-                </Link>
-              </div>
-
-              <p className="text-xs text-muted-foreground/80 pt-1 font-mono">
-                No sign-in required
-              </p>
+              <WaitlistCta />
             </div>
           }
         >
@@ -1360,8 +1438,8 @@ function Home() {
                   ))}
                 </CardContent>
                 <CardFooter>
-                  <Button variant="outline" className="w-full text-xs" onClick={() => window.location.href = "/api/auth/google"}>
-                    Sign up free
+                  <Button variant="outline" className="w-full text-xs" onClick={() => window.location.href = "/waitlist"}>
+                    Join the waitlist
                   </Button>
                 </CardFooter>
               </Card>
@@ -1596,17 +1674,17 @@ function Home() {
             
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full sm:w-auto pt-4">
               <Link to="/home" className="w-full sm:w-auto">
-                <Button size="lg" className="w-full sm:w-auto h-10 px-5 text-sm rounded-xl">
-                  Go to Dashboard
+                <Button variant="outline" size="lg" className="w-full sm:w-auto h-10 px-5 text-sm rounded-xl">
+                  Try it free
                   <ArrowRightIcon data-icon="inline-end" />
                 </Button>
               </Link>
               
               <button
-                onClick={() => setDownloadOpen(true)}
+                onClick={() => window.location.href = "/api/auth/google"}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 text-xs text-foreground/50 hover:text-foreground transition-colors py-2 px-4 cursor-pointer font-pixel uppercase tracking-wider"
               >
-                Desktop App
+                Join the waitlist
                 <ArrowUpRightIcon className="size-3.5" />
               </button>
             </div>
@@ -1628,37 +1706,32 @@ function Home() {
             <ul className="space-y-2">
               <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Features</a></li>
               <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Pricing</a></li>
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Integrations</a></li>
               <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Changelog</a></li>
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Roadmap</a></li>
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Contact</a></li>
             </ul>
           </div>
           <div className="space-y-3">
             <h4 className="text-xs font-semibold text-foreground/80 font-pixel uppercase tracking-wider">Resources</h4>
             <ul className="space-y-2">
               <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Documentation</a></li>
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Help Center</a></li>
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">API Reference</a></li>
+              <li><Link to="/help" className="text-xs text-foreground/50 hover:text-foreground transition-colors">Help Center</Link></li>
               <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Community</a></li>
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Blog</a></li>
-            </ul>
-          </div>
-          <div className="space-y-3">
-            <h4 className="text-xs font-semibold text-foreground/80 font-pixel uppercase tracking-wider">Company</h4>
-            <ul className="space-y-2">
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">About</a></li>
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Careers</a></li>
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Contact</a></li>
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Press Kit</a></li>
+              <li><Link to="/blog" className="text-xs text-foreground/50 hover:text-foreground transition-colors">Blog</Link></li>
             </ul>
           </div>
           <div className="space-y-3">
             <h4 className="text-xs font-semibold text-foreground/80 font-pixel uppercase tracking-wider">Legal</h4>
             <ul className="space-y-2">
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Privacy Policy</a></li>
+              <li><Link to="/privacy" className="text-xs text-foreground/50 hover:text-foreground transition-colors">Privacy Policy</Link></li>
               <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Terms of Service</a></li>
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Cookie Policy</a></li>
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">GDPR</a></li>
+            </ul>
+          </div>
+          <div className="space-y-3">
+            <h4 className="text-xs font-semibold text-foreground/80 font-pixel uppercase tracking-wider">Social</h4>
+            <ul className="space-y-2">
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Twitter</a></li>
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">GitHub</a></li>
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Discord</a></li>
             </ul>
           </div>
         </div>
@@ -1667,7 +1740,7 @@ function Home() {
           <div className="flex items-center gap-4 text-xs text-foreground/40 font-pixel">
             <span>&copy; {new Date().getFullYear()} Underleaf. All rights reserved.</span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <a className="size-7 flex items-center justify-center rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors cursor-pointer">
               <TwitterLogo weight="fill" className="size-3.5" />
             </a>
@@ -1677,8 +1750,6 @@ function Home() {
             <a className="size-7 flex items-center justify-center rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors cursor-pointer">
               <DiscordLogo weight="fill" className="size-3.5" />
             </a>
-            <span className="w-px h-4 bg-border/50" />
-            <span className="text-xs text-foreground/30 font-pixel">Built with Typst</span>
           </div>
         </div>
       </footer>
