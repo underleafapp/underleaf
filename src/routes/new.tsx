@@ -2146,7 +2146,7 @@ function NewAssignment() {
 
           {leftSidebarTab === "blocks" ? (
             <>
-              <div className="flex-1 overflow-y-auto p-3 space-y-2 scroll-fade-b" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
+              <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-2 scroll-fade-b" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
                 {blocks.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
                     <BookIcon className="size-10 opacity-40" />
@@ -2514,7 +2514,7 @@ function NewAssignment() {
 
                   {leftSidebarTab === "blocks" ? (
                     <>
-                      <div className="flex-1 overflow-y-auto p-3 space-y-2" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
+                      <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-2" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
                         {blocks.length === 0 ? (
                           <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4 py-8">
                             <BookIcon className="size-10 opacity-40" />
@@ -2548,7 +2548,7 @@ function NewAssignment() {
                     </>
                   ) : (
                     <>
-                      <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+                      <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-1.5">
                         {isLoadingChatSessions ? (
                           <p className="text-xs text-muted-foreground text-center py-8">Loading history...</p>
                         ) : chatSessions.length === 0 ? (
