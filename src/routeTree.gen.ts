@@ -13,9 +13,11 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as HomeRouteImport } from './routes/home'
 import { Route as Compare07RouteImport } from './routes/compare-07'
+import { Route as BlogRouteImport } from './routes/blog'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as HelpIndexRouteImport } from './routes/help/index'
 import { Route as HelpTopicRouteImport } from './routes/help.$topic'
+import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
@@ -37,6 +39,11 @@ const Compare07Route = Compare07RouteImport.update({
   path: '/compare-07',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BlogRoute = BlogRouteImport.update({
+  id: '/blog',
+  path: '/blog',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -52,32 +59,43 @@ const HelpTopicRoute = HelpTopicRouteImport.update({
   path: '/help/$topic',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BlogSlugRoute = BlogSlugRouteImport.update({
+  id: '/$slug',
+  path: '/$slug',
+  getParentRoute: () => BlogRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/blog': typeof BlogRouteWithChildren
   '/compare-07': typeof Compare07Route
   '/home': typeof HomeRoute
   '/new': typeof NewRoute
   '/privacy': typeof PrivacyRoute
+  '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
   '/help/': typeof HelpIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/blog': typeof BlogRouteWithChildren
   '/compare-07': typeof Compare07Route
   '/home': typeof HomeRoute
   '/new': typeof NewRoute
   '/privacy': typeof PrivacyRoute
+  '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
   '/help': typeof HelpIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/blog': typeof BlogRouteWithChildren
   '/compare-07': typeof Compare07Route
   '/home': typeof HomeRoute
   '/new': typeof NewRoute
   '/privacy': typeof PrivacyRoute
+  '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
   '/help/': typeof HelpIndexRoute
 }
@@ -85,34 +103,41 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/blog'
     | '/compare-07'
     | '/home'
     | '/new'
     | '/privacy'
+    | '/blog/$slug'
     | '/help/$topic'
     | '/help/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/blog'
     | '/compare-07'
     | '/home'
     | '/new'
     | '/privacy'
+    | '/blog/$slug'
     | '/help/$topic'
     | '/help'
   id:
     | '__root__'
     | '/'
+    | '/blog'
     | '/compare-07'
     | '/home'
     | '/new'
     | '/privacy'
+    | '/blog/$slug'
     | '/help/$topic'
     | '/help/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  BlogRoute: typeof BlogRouteWithChildren
   Compare07Route: typeof Compare07Route
   HomeRoute: typeof HomeRoute
   NewRoute: typeof NewRoute
@@ -151,6 +176,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Compare07RouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/blog': {
+      id: '/blog'
+      path: '/blog'
+      fullPath: '/blog'
+      preLoaderRoute: typeof BlogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -172,11 +204,29 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HelpTopicRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/blog/$slug': {
+      id: '/blog/$slug'
+      path: '/$slug'
+      fullPath: '/blog/$slug'
+      preLoaderRoute: typeof BlogSlugRouteImport
+      parentRoute: typeof BlogRoute
+    }
   }
 }
 
+interface BlogRouteChildren {
+  BlogSlugRoute: typeof BlogSlugRoute
+}
+
+const BlogRouteChildren: BlogRouteChildren = {
+  BlogSlugRoute: BlogSlugRoute,
+}
+
+const BlogRouteWithChildren = BlogRoute._addFileChildren(BlogRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  BlogRoute: BlogRouteWithChildren,
   Compare07Route: Compare07Route,
   HomeRoute: HomeRoute,
   NewRoute: NewRoute,
