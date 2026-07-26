@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { motion } from "motion/react"
 import { ArrowLeftIcon, SunIcon, MoonIcon, MonitorIcon } from "@phosphor-icons/react"
 import { useBreakpoint } from "@/lib/use-media-query"
 import { Analytics } from "@/lib/analytics"
@@ -245,9 +246,9 @@ function LayoutTab({
           value={pdfOptions.pageNumberStart}
           onChange={(e) => {
             const v = parseInt(e.target.value)
-            setPdfOptions((p) => ({ ...p, pageNumberStart: isNaN(v) || v < 1 ? 1 : v }))
+            setPdfOptions((p) => ({ ...p, pageNumberStart: isNaN(v) ? 1 : Math.max(1, Math.min(9999, v)) }))
           }}
-          className="w-20 text-right"
+          className="w-20 text-right [&::-webkit-inner-spin-button]:appearance-none [appearance:textfield]"
         />
       </div>
       <div className="flex items-center justify-between">
@@ -259,9 +260,9 @@ function LayoutTab({
           value={pdfOptions.pageNumberOffset}
           onChange={(e) => {
             const v = parseInt(e.target.value)
-            setPdfOptions((p) => ({ ...p, pageNumberOffset: isNaN(v) || v < 0 ? 0 : v }))
+            setPdfOptions((p) => ({ ...p, pageNumberOffset: isNaN(v) ? 0 : Math.max(0, Math.min(9999, v)) }))
           }}
-          className="w-20 text-right"
+          className="w-20 text-right [&::-webkit-inner-spin-button]:appearance-none [appearance:textfield]"
         />
       </div>
       <Separator />
@@ -293,13 +294,34 @@ function TypographyTab({
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
         <Label htmlFor="s-dialog-font-family">Font Family</Label>
-        <Input
-          id="s-dialog-font-family"
+        <Select
           value={pdfOptions.fontFamily || ""}
-          onChange={(e) => setPdfOptions((p) => ({ ...p, fontFamily: e.target.value }))}
-          placeholder="Latin Modern Roman"
-          className="w-36 text-xs"
-        />
+          onValueChange={(v) => setPdfOptions((p) => ({ ...p, fontFamily: v ?? "" }))}
+        >
+          <SelectTrigger className="w-36 h-8 text-xs" id="s-dialog-font-family">
+            <SelectValue placeholder="Default" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              <SelectItem value="">Default (Latin Modern Roman)</SelectItem>
+              <SelectItem value="Latin Modern Sans">Latin Modern Sans</SelectItem>
+              <SelectItem value="Latin Modern Mono">Latin Modern Mono</SelectItem>
+              <SelectItem value="Times New Roman">Times New Roman</SelectItem>
+              <SelectItem value="Arial">Arial</SelectItem>
+              <SelectItem value="Helvetica">Helvetica</SelectItem>
+              <SelectItem value="Palatino">Palatino</SelectItem>
+              <SelectItem value="New Computer Modern">New Computer Modern</SelectItem>
+              <SelectItem value="DejaVu Serif">DejaVu Serif</SelectItem>
+              <SelectItem value="DejaVu Sans">DejaVu Sans</SelectItem>
+              <SelectItem value="DejaVu Sans Mono">DejaVu Sans Mono</SelectItem>
+              <SelectItem value="Noto Serif">Noto Serif</SelectItem>
+              <SelectItem value="Noto Sans">Noto Sans</SelectItem>
+              <SelectItem value="Source Serif 4">Source Serif 4</SelectItem>
+              <SelectItem value="Source Sans 3">Source Sans 3</SelectItem>
+              <SelectItem value="Georgia">Georgia</SelectItem>
+            </SelectGroup>
+          </SelectContent>
+        </Select>
       </div>
       <div className="flex items-center justify-between">
         <Label htmlFor="s-dialog-font-size">Font Size</Label>
@@ -310,14 +332,12 @@ function TypographyTab({
             min={0}
             max={72}
             value={pdfOptions.fontSize || ""}
-            onChange={(e) =>
-              setPdfOptions((p) => ({
-                ...p,
-                fontSize: e.target.value ? parseInt(e.target.value) : 0,
-              }))
-            }
+            onChange={(e) => {
+              const v = parseInt(e.target.value)
+              setPdfOptions((p) => ({ ...p, fontSize: isNaN(v) ? 0 : Math.max(0, Math.min(72, v)) }))
+            }}
             placeholder="Default"
-            className="w-16 text-xs text-right"
+            className="w-24 text-xs text-right [&::-webkit-inner-spin-button]:appearance-none [appearance:textfield]"
           />
           <span className="text-xs text-muted-foreground">pt</span>
         </div>
@@ -332,14 +352,12 @@ function TypographyTab({
             max={10}
             step={0.1}
             value={pdfOptions.lineSpacing || ""}
-            onChange={(e) =>
-              setPdfOptions((p) => ({
-                ...p,
-                lineSpacing: e.target.value ? parseFloat(e.target.value) : 0,
-              }))
-            }
+            onChange={(e) => {
+              const v = parseFloat(e.target.value)
+              setPdfOptions((p) => ({ ...p, lineSpacing: isNaN(v) ? 0 : Math.max(0, Math.min(10, Math.round(v * 10) / 10)) }))
+            }}
             placeholder="Default"
-            className="w-16 text-xs text-right"
+            className="w-24 text-xs text-right [&::-webkit-inner-spin-button]:appearance-none [appearance:textfield]"
           />
           <span className="text-xs text-muted-foreground">em</span>
         </div>
@@ -710,15 +728,26 @@ function SettingsDialog({
   if (!open) return null
 
   const content = (
-    <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col flex-1 min-h-0">
-      <TabsList className="overflow-x-auto shrink-0 mx-px">
+    <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col flex-1 min-h-0 gap-0">
+      <TabsList className="h-9 rounded-full p-0 bg-neutral-200/50 dark:bg-neutral-800/60 border-none shadow-none inline-flex items-center overflow-hidden relative shrink-0 self-start">
         {tabs.map((t) => (
-          <TabsTrigger key={t.value} value={t.value} className="whitespace-nowrap">
-            {t.label}
+          <TabsTrigger
+            key={t.value}
+            value={t.value}
+            className="!h-full py-0 rounded-full px-3 text-xs font-medium text-muted-foreground hover:text-foreground !border-none !border-transparent dark:!border-transparent dark:data-active:!border-transparent dark:data-[state=active]:!border-transparent data-active:!border-transparent shadow-none !shadow-none relative cursor-pointer select-none !bg-transparent data-[active]:!bg-transparent data-[state=active]:!bg-transparent data-[selected]:!bg-transparent dark:data-[active]:!bg-transparent dark:data-[state=active]:!bg-transparent dark:data-[selected]:!bg-transparent data-[selected]:text-foreground dark:data-[selected]:text-white z-10 transition-colors duration-300 ease-in-out"
+          >
+            {activeTab === t.value && (
+              <motion.div
+                layoutId="settingsTabActivePill"
+                className="absolute inset-0 rounded-full bg-zinc-300 dark:bg-neutral-700 -z-10 transition-colors duration-300 ease-in-out"
+                transition={{ type: "spring", stiffness: 420, damping: 26 }}
+              />
+            )}
+            <span className="relative z-10 transition-colors duration-300 ease-in-out whitespace-nowrap">{t.label}</span>
           </TabsTrigger>
         ))}
       </TabsList>
-      <div className="flex-1 overflow-y-auto min-h-0 py-4">
+      <div className="flex-1 overflow-y-auto min-h-0 pt-4 pb-1">
         <TabsContent value="appearance" className="px-px">
           <AppearanceTab
             theme={theme}
@@ -752,7 +781,7 @@ function SettingsDialog({
   if (isMobile) {
     return (
       <div className="fixed inset-0 z-50 bg-background flex flex-col">
-        <header className="flex items-center gap-2 px-3 h-11 border-b shrink-0">
+        <header className="flex items-center gap-2 px-4 h-11 border-b shrink-0">
           <Button
             variant="ghost"
             size="icon-sm"
@@ -763,7 +792,9 @@ function SettingsDialog({
           </Button>
           <h1 className="font-medium text-sm">Settings</h1>
         </header>
-        {content}
+        <div className="px-4 pt-3 pb-4 flex flex-col flex-1 min-h-0">
+          {content}
+        </div>
       </div>
     )
   }
@@ -771,7 +802,7 @@ function SettingsDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="sm:max-w-xl flex flex-col max-h-[85vh]"
+        className="sm:max-w-xl flex flex-col h-[85vh] max-h-[680px]"
         showCloseButton
       >
         <DialogHeader>

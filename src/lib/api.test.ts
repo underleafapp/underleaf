@@ -109,6 +109,14 @@ describe("getTypstSource", () => {
     const result = getTypstSource("T", blocks).source
     expect(result).toContain(".jpeg")
   })
+
+  it("resolves variables in block data", () => {
+    const blocks = [{ id: "1", type: "section", data: { heading: "Hello {{name}}", content: "Welcome" } }] as any
+    const variables = [{ key: "name", value: "World" }]
+    const result = getTypstSource("Test", blocks, undefined, variables)
+    expect(result.source).toContain("Hello World")
+    expect(result.source).not.toContain("{{name}}")
+  })
 })
 
 describe("submitCompile", () => {
@@ -163,5 +171,40 @@ describe("submitCompile", () => {
     ] as any
     const result = await submitCompile("T", blocks)
     expect(result.pdf).toBeInstanceOf(Uint8Array)
+  })
+
+  it("attaches sourceMap when compileToPdf throws CompileError", async () => {
+    mockCompileToPdf.mockRejectedValueOnce(new CompileError("Typst compilation failed"))
+    const blocks = [{ id: "1", type: "section", data: { heading: "Hi", content: "Content" } }] as any
+
+    const err = await submitCompile("Test", blocks).catch((e) => e)
+
+    expect(err.__sourceMap).toBeDefined()
+    expect(Array.isArray(err.__sourceMap)).toBe(true)
+    expect(err.__sourceMap[0]).toHaveProperty("blockId")
+  })
+
+  it("does not attach sourceMap on AbortError", async () => {
+    mockCompileToPdf.mockRejectedValueOnce(new DOMException("Aborted", "AbortError"))
+    const controller = new AbortController()
+    const blocks = [{ id: "1", type: "section", data: { heading: "Hi", content: "" } }] as any
+
+    const err = await submitCompile("Test", blocks, undefined, undefined, controller.signal).catch((e) => e)
+
+    expect(err.__sourceMap).toBeUndefined()
+  })
+
+  it("passes variables to renderTemplate", async () => {
+    const blocks = [{ id: "1", type: "section", data: { heading: "Hello {{name}}", content: "Welcome to {{place}}" } }] as any
+    const variables = [
+      { key: "name", value: "World" },
+      { key: "place", value: "Earth" },
+    ]
+    await submitCompile("Test", blocks, undefined, variables)
+
+    const compileCall = mockCompileToPdf.mock.lastCall[0]
+    expect(compileCall).toContain("Hello World")
+    expect(compileCall).toContain("Welcome to Earth")
+    expect(compileCall).not.toContain("{{name}}")
   })
 })

@@ -89,4 +89,14 @@ describe("useExportDocx", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(submitDocxExport).toHaveBeenCalledWith("Doc", [], undefined)
   })
+
+  it("propagates errors from submitDocxExport", async () => {
+    const testError = new Error("export failed")
+    vi.mocked(submitDocxExport).mockRejectedValue(testError)
+    const { result } = renderHook(() => useExportDocx(), { wrapper: createWrapper() })
+
+    result.current.mutate({ title: "T", blocks: [] })
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(result.current.error).toBe(testError)
+  })
 })
