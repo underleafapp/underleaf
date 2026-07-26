@@ -4,7 +4,6 @@ import { getInitialAuthCheck, claimSession } from "@/lib/auth"
 import { useState, useEffect, useCallback } from "react"
 import {
   ArrowRightIcon,
-  ArrowUpRightIcon,
   CheckIcon,
   DotsSixVerticalIcon,
   UserPlusIcon,
@@ -934,14 +933,6 @@ function Home() {
             Blog
           </Link>
           <span className="text-foreground/20">|</span>
-          <Link
-            to="/home"
-            className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
-          >
-            Dashboard
-            <ArrowUpRightIcon className="size-3.5" />
-          </Link>
-          <span className="text-foreground/20">|</span>
           <button
             onClick={() => setShowWaitlistDialog(true)}
             className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
@@ -1238,7 +1229,7 @@ function Home() {
         </div>
 
         {/* Core Pillars Feature Spotlight */}
-        <div className="w-full max-w-5xl mx-auto mt-24 md:mt-48">
+        <div id="features" className="w-full max-w-5xl mx-auto mt-24 md:mt-48">
           <div className="relative mb-16">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
@@ -1685,7 +1676,6 @@ function Home() {
           <div className="space-y-3">
             <h4 className="text-xs font-semibold text-foreground/80 font-pixel uppercase tracking-wider">Product</h4>
             <ul className="space-y-2">
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Features</a></li>
               <li><a href="#pricing" className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Pricing</a></li>
               <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Changelog</a></li>
               <li><a href="mailto:contact@underleaf.xyz" className="text-xs text-foreground/50 hover:text-foreground transition-colors">Contact</a></li>
@@ -1695,9 +1685,7 @@ function Home() {
           <div className="space-y-3">
             <h4 className="text-xs font-semibold text-foreground/80 font-pixel uppercase tracking-wider">Resources</h4>
             <ul className="space-y-2">
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Documentation</a></li>
               <li><Link to="/help" className="text-xs text-foreground/50 hover:text-foreground transition-colors">Help Center</Link></li>
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Community</a></li>
               <li><Link to="/blog" className="text-xs text-foreground/50 hover:text-foreground transition-colors">Blog</Link></li>
             </ul>
           </div>
@@ -1705,7 +1693,7 @@ function Home() {
             <h4 className="text-xs font-semibold text-foreground/80 font-pixel uppercase tracking-wider">Legal</h4>
             <ul className="space-y-2">
               <li><Link to="/privacy" className="text-xs text-foreground/50 hover:text-foreground transition-colors">Privacy Policy</Link></li>
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Terms of Service</a></li>
+              <li><Link to="/terms" className="text-xs text-foreground/50 hover:text-foreground transition-colors">Terms of Service</Link></li>
             </ul>
           </div>
           <div className="space-y-3">

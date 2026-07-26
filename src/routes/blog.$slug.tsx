@@ -43,16 +43,18 @@ function BlogPostPage() {
     [toc],
   )
 
+  const scrollContainerRef = useRef<HTMLDivElement>(null)
+
   const handleScroll = useCallback(() => {
     const currentToc = tocRef.current
     if (currentToc.length === 0) return
 
-    const scrollPosition = window.scrollY + 130
+    const scrollPosition = 130
     let current = currentToc[0].href
 
     for (const entry of currentToc) {
       const el = document.getElementById(entry.href)
-      if (el && el.offsetTop <= scrollPosition) {
+      if (el && el.getBoundingClientRect().top <= scrollPosition) {
         current = entry.href
       }
     }
@@ -60,8 +62,10 @@ function BlogPostPage() {
   }, [])
 
   useEffect(() => {
-    window.addEventListener("scroll", handleScroll, { passive: true })
-    return () => window.removeEventListener("scroll", handleScroll)
+    const el = scrollContainerRef.current
+    if (!el) return
+    el.addEventListener("scroll", handleScroll, { passive: true })
+    return () => el.removeEventListener("scroll", handleScroll)
   }, [handleScroll])
 
   useEffect(() => {
@@ -86,31 +90,31 @@ function BlogPostPage() {
         </Link>
       </nav>
 
-      <div className="flex-1 overflow-y-auto scroll-fade min-h-0">
-        <div className="w-full max-w-6xl mx-auto px-4 md:px-6 pb-20">
-          <div className="flex gap-8 md:gap-12 lg:gap-16 relative">
-            <aside className="hidden md:block sticky top-0 self-start shrink-0 w-48 pt-12">
-              <div className="space-y-4">
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  On this page
-                </p>
-                <LineNav
-                  items={lineNavItems}
-                  activeHref={activeId ? `#${activeId}` : undefined}
-                  scrollActiveIntoView={false}
-                  onItemClick={(item) => {
-                    const id = item.href.replace("#", "")
-                    const el = document.getElementById(id)
-                    if (el) {
-                      el.scrollIntoView({ behavior: "smooth", block: "start" })
-                    }
-                    setActiveId(id)
-                  }}
-                />
-              </div>
-            </aside>
+      <div className="flex-1 flex justify-center min-h-0">
+        <div className="flex w-full max-w-6xl px-4 md:px-6 gap-8 md:gap-12 lg:gap-16">
+          <aside className="hidden md:block shrink-0 w-48 pt-12">
+            <div className="space-y-4">
+              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                On this page
+              </p>
+              <LineNav
+                items={lineNavItems}
+                activeHref={activeId ? `#${activeId}` : undefined}
+                scrollActiveIntoView={false}
+                onItemClick={(item) => {
+                  const id = item.href.replace("#", "")
+                  const el = document.getElementById(id)
+                  if (el) {
+                    el.scrollIntoView({ behavior: "smooth", block: "start" })
+                  }
+                  setActiveId(id)
+                }}
+              />
+            </div>
+          </aside>
 
-            <article className="flex-1 min-w-0 pt-10">
+          <div ref={scrollContainerRef} className="flex-1 min-w-0 overflow-y-auto scroll-fade">
+            <article className="pt-10 pb-20">
               <header className="mb-8">
                 <Badge variant="outline" className="text-xs font-mono mb-4">
                   <BookOpenIcon className="size-3 mr-1" />
@@ -175,17 +179,17 @@ function BlogPostPage() {
                 })}
               </div>
             </article>
-          </div>
 
-          <footer className="w-full max-w-3xl px-6 py-8 mx-auto mt-16 border-t border-border/40">
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span>&copy; {new Date().getFullYear()} Underleaf</span>
-              <div className="flex items-center gap-4">
-                <Link to="/blog" className="hover:text-foreground transition-colors">Blog</Link>
-                <Link to="/" className="hover:text-foreground transition-colors">Home</Link>
+            <footer className="w-full max-w-3xl px-6 py-8 mt-16 border-t border-border/40">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span>&copy; {new Date().getFullYear()} Underleaf</span>
+                <div className="flex items-center gap-4">
+                  <Link to="/blog" className="hover:text-foreground transition-colors">Blog</Link>
+                  <Link to="/" className="hover:text-foreground transition-colors">Home</Link>
+                </div>
               </div>
-            </div>
-          </footer>
+            </footer>
+          </div>
         </div>
       </div>
 

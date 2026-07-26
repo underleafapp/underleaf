@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as WaitlistRouteImport } from './routes/waitlist'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as InvitesRouteImport } from './routes/invites'
@@ -25,6 +26,11 @@ import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 const WaitlistRoute = WaitlistRouteImport.update({
   id: '/waitlist',
   path: '/waitlist',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrivacyRoute = PrivacyRouteImport.update({
@@ -91,6 +97,7 @@ export interface FileRoutesByFullPath {
   '/invites': typeof InvitesRoute
   '/new': typeof NewRoute
   '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/waitlist': typeof WaitlistRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
@@ -104,6 +111,7 @@ export interface FileRoutesByTo {
   '/invites': typeof InvitesRoute
   '/new': typeof NewRoute
   '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/waitlist': typeof WaitlistRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
@@ -119,6 +127,7 @@ export interface FileRoutesById {
   '/invites': typeof InvitesRoute
   '/new': typeof NewRoute
   '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/waitlist': typeof WaitlistRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
@@ -135,6 +144,7 @@ export interface FileRouteTypes {
     | '/invites'
     | '/new'
     | '/privacy'
+    | '/terms'
     | '/waitlist'
     | '/blog/$slug'
     | '/help/$topic'
@@ -148,6 +158,7 @@ export interface FileRouteTypes {
     | '/invites'
     | '/new'
     | '/privacy'
+    | '/terms'
     | '/waitlist'
     | '/blog/$slug'
     | '/help/$topic'
@@ -162,6 +173,7 @@ export interface FileRouteTypes {
     | '/invites'
     | '/new'
     | '/privacy'
+    | '/terms'
     | '/waitlist'
     | '/blog/$slug'
     | '/help/$topic'
@@ -177,6 +189,7 @@ export interface RootRouteChildren {
   InvitesRoute: typeof InvitesRoute
   NewRoute: typeof NewRoute
   PrivacyRoute: typeof PrivacyRoute
+  TermsRoute: typeof TermsRoute
   WaitlistRoute: typeof WaitlistRoute
   HelpTopicRoute: typeof HelpTopicRoute
   HelpIndexRoute: typeof HelpIndexRoute
@@ -189,6 +202,13 @@ declare module '@tanstack/react-router' {
       path: '/waitlist'
       fullPath: '/waitlist'
       preLoaderRoute: typeof WaitlistRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/privacy': {
@@ -291,6 +311,7 @@ const rootRouteChildren: RootRouteChildren = {
   InvitesRoute: InvitesRoute,
   NewRoute: NewRoute,
   PrivacyRoute: PrivacyRoute,
+  TermsRoute: TermsRoute,
   WaitlistRoute: WaitlistRoute,
   HelpTopicRoute: HelpTopicRoute,
   HelpIndexRoute: HelpIndexRoute,
