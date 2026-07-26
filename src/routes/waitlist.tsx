@@ -23,20 +23,16 @@ export const Route = createFileRoute("/waitlist")({
 })
 
 function WaitlistPage() {
-  const { user, waitlist, refreshUser } = useAuth()
-  const [inviteCode, setInviteCode] = useState("")
-  const [redeeming, setRedeeming] = useState(false)
-  const [joinEmail, setJoinEmail] = useState("")
+  const { user, waitlist } = useAuth()
+  const [email, setEmail] = useState("")
+  const [checking, setChecking] = useState(false)
   const [joining, setJoining] = useState(false)
-  const [localStatus, setLocalStatus] = useState<WaitlistStatus | null>(null)
-
-  const [checkEmail, setCheckEmail] = useState("")
   const [checkResult, setCheckResult] = useState<{
     on_waitlist: boolean
     position?: number
     status?: string
   } | null>(null)
-  const [checking, setChecking] = useState(false)
+  const [localStatus, setLocalStatus] = useState<WaitlistStatus | null>(null)
 
   useEffect(() => {
     if (waitlist) setLocalStatus(waitlist)
@@ -44,14 +40,14 @@ function WaitlistPage() {
 
   const status = localStatus || waitlist
 
-  const handleCheckStatus = async () => {
-    if (!checkEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(checkEmail)) {
+  const handleCheck = async () => {
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       toast.error("Enter a valid email")
       return
     }
     setChecking(true)
     try {
-      const res = await fetch(`/api/waitlist/status?email=${encodeURIComponent(checkEmail)}`)
+      const res = await fetch(`/api/waitlist/status?email=${encodeURIComponent(email)}`)
       const data = await res.json()
       if (res.ok) {
         setCheckResult(data)
@@ -66,8 +62,8 @@ function WaitlistPage() {
   }
 
   const handleJoin = async () => {
-    if (!joinEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(joinEmail)) {
-      toast.error("Please enter a valid email")
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      toast.error("Enter a valid email")
       return
     }
     setJoining(true)
@@ -75,7 +71,7 @@ function WaitlistPage() {
       const res = await fetch("/api/waitlist/join", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: joinEmail }),
+        body: JSON.stringify({ email }),
       })
       const data = await res.json()
       if (res.ok) {
@@ -93,32 +89,6 @@ function WaitlistPage() {
       toast.error("Something went wrong")
     } finally {
       setJoining(false)
-    }
-  }
-
-  const handleRedeem = async () => {
-    if (!inviteCode.trim()) {
-      toast.error("Enter an invite code")
-      return
-    }
-    setRedeeming(true)
-    try {
-      const res = await fetch("/api/waitlist/redeem", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: inviteCode.trim() }),
-      })
-      if (res.ok) {
-        toast.success("Invite code accepted! You now have access.")
-        await refreshUser()
-      } else {
-        const data = await res.json()
-        toast.error(data.error || "Invalid invite code")
-      }
-    } catch {
-      toast.error("Something went wrong")
-    } finally {
-      setRedeeming(false)
     }
   }
 
@@ -152,7 +122,7 @@ function WaitlistPage() {
   }
 
   const renderPosition = (pos: number, refCode?: string | null) => (
-    <div className="space-y-4 p-6 rounded-xl border bg-card/40">
+    <div className="space-y-4 p-6 rounded-xl bg-muted/30">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold">Your position</h2>
         <span className="font-pixel text-2xl text-primary">#{pos}</span>
@@ -168,35 +138,6 @@ function WaitlistPage() {
           </button>
         </div>
       )}
-    </div>
-  )
-
-  const renderJoinForm = () => (
-    <div className="space-y-4 p-6 rounded-xl border bg-card/40">
-      <h2 className="text-sm font-semibold">Join the waitlist</h2>
-      <div className="flex gap-2">
-        <Input
-          type="email"
-          placeholder="you@email.com"
-          value={joinEmail}
-          onChange={(e) => setJoinEmail(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && handleJoin()}
-        />
-        <Button onClick={handleJoin} disabled={joining} className="shrink-0">
-          {joining ? "..." : "Join"}
-        </Button>
-      </div>
-    </div>
-  )
-
-  const renderOrDivider = () => (
-    <div className="relative">
-      <div className="absolute inset-0 flex items-center">
-        <div className="w-full border-t" />
-      </div>
-      <div className="relative flex justify-center">
-        <span className="bg-background px-3 text-xs text-muted-foreground">or</span>
-      </div>
     </div>
   )
 
@@ -219,31 +160,56 @@ function WaitlistPage() {
           <>
             {status?.position
               ? renderPosition(status.position, status.referral_code)
-              : renderJoinForm()}
+              : (
+                <div className="space-y-4 p-6 rounded-xl bg-muted/30">
+                  <h2 className="text-sm font-semibold">Join the waitlist</h2>
+                  <div className="flex gap-2">
+                    <Input
+                      type="email"
+                      placeholder="you@email.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && handleJoin()}
+                      className="border-transparent"
+                    />
+                    <Button onClick={handleJoin} disabled={joining} className="shrink-0">
+                      {joining ? "..." : "Join"}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            {user && (
+              <div className="text-center">
+                <p className="text-xs text-muted-foreground">
+                  Signed in as {user.email}
+                </p>
+              </div>
+            )}
           </>
         ) : (
           <>
             {!checkResult ? (
-              <div className="space-y-4 p-6 rounded-xl border bg-card/40">
+              <div className="space-y-4 p-6 rounded-xl bg-muted/30">
                 <h2 className="text-sm font-semibold">Check your status</h2>
                 <p className="text-xs text-muted-foreground">
-                  Already on the waitlist? Enter your email to see your position.
+                  Enter your email to see your waitlist position or join the list.
                 </p>
                 <div className="flex gap-2">
                   <Input
                     type="email"
                     placeholder="you@email.com"
-                    value={checkEmail}
-                    onChange={(e) => setCheckEmail(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && handleCheckStatus()}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && handleCheck()}
+                    className="border-transparent"
                   />
-                  <Button onClick={handleCheckStatus} disabled={checking} className="shrink-0">
+                  <Button onClick={handleCheck} disabled={checking} className="shrink-0">
                     {checking ? "..." : "Check"}
                   </Button>
                 </div>
               </div>
             ) : checkResult.on_waitlist ? (
-              <div className="space-y-4 p-6 rounded-xl border bg-card/40">
+              <div className="space-y-4 p-6 rounded-xl bg-muted/30">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-semibold">Your position</h2>
                   <span className="font-pixel text-2xl text-primary">#{checkResult.position}</span>
@@ -253,46 +219,27 @@ function WaitlistPage() {
                 </p>
               </div>
             ) : (
-              <div className="space-y-4 p-6 rounded-xl border border-dashed bg-card/40">
+              <div className="space-y-4 p-6 rounded-xl bg-muted/30">
+                <h2 className="text-sm font-semibold">Join the waitlist</h2>
                 <p className="text-xs text-muted-foreground">
-                  We couldn't find this email on the waitlist.
+                  This email isn't on the waitlist yet.
                 </p>
+                <div className="flex gap-2">
+                  <Input
+                    type="email"
+                    placeholder="you@email.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && handleJoin()}
+                    className="border-transparent"
+                  />
+                  <Button onClick={handleJoin} disabled={joining} className="shrink-0">
+                    {joining ? "..." : "Join"}
+                  </Button>
+                </div>
               </div>
             )}
-
-            {(!checkResult || !checkResult.on_waitlist) && (
-              <>
-                {renderOrDivider()}
-                {renderJoinForm()}
-              </>
-            )}
           </>
-        )}
-
-        {renderOrDivider()}
-
-        <div className="space-y-3 p-6 rounded-xl border bg-card/40">
-          <h2 className="text-sm font-semibold">Have an invite code?</h2>
-          <div className="flex gap-2">
-            <Input
-              placeholder="Enter invite code"
-              value={inviteCode}
-              onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-              onKeyDown={(e) => e.key === "Enter" && handleRedeem()}
-              className="font-mono text-xs uppercase"
-            />
-            <Button onClick={handleRedeem} disabled={redeeming} className="shrink-0">
-              {redeeming ? "..." : "Redeem"}
-            </Button>
-          </div>
-        </div>
-
-        {user && (
-          <div className="text-center">
-            <p className="text-xs text-muted-foreground">
-              Signed in as {user.email}
-            </p>
-          </div>
         )}
       </div>
     </div>
