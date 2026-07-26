@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react"
 import { getUserId } from "@/lib/utils"
+import { toast } from "sonner"
 
 interface User {
   id: string
@@ -112,6 +113,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const data = await fetchFullUser()
       setUser(data.user)
       setWaitlist(data.waitlist)
+
+      const justSignedIn = sessionStorage.getItem("underleaf_just_signed_in") === "true"
+      if (justSignedIn) {
+        sessionStorage.removeItem("underleaf_just_signed_in")
+        if (data.waitlist && !data.waitlist.access_granted && data.waitlist.position) {
+          toast.success(`You're #${data.waitlist.position} on the waitlist!`)
+        }
+      }
 
       if (data.user && anonymousId !== data.user.id) {
         migrateSessions(anonymousId).catch(() => {})

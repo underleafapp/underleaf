@@ -1,5 +1,5 @@
 import { useNavigate, useLocation } from "@tanstack/react-router"
-import { MagnifyingGlassIcon, SunIcon, MoonIcon, MonitorIcon, SignInIcon, CaretDownIcon, QuestionIcon, FileTextIcon, HouseSimpleIcon, ShieldIcon, BookOpenIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, SunIcon, MoonIcon, MonitorIcon, SignInIcon, CaretDownIcon, QuestionIcon, FileTextIcon, HouseSimpleIcon, ShieldIcon, BookOpenIcon, UserPlusIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
@@ -17,6 +17,7 @@ import { loadDraftMetas, type DraftMeta } from "@/lib/draft-storage"
 import { guides } from "@/lib/help-content"
 import type { ReactNode } from "react"
 import { useState, useEffect } from "react"
+import { WaitlistDialog } from "@/components/waitlist-dialog"
 
 interface AppSidebarProps {
   children?: ReactNode
@@ -37,7 +38,7 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
   const { theme, setTheme } = useTheme()
   const [searchQuery, setSearchQuery] = useState("")
   const [draftMetas, setDraftMetas] = useState<DraftMeta[]>([])
-
+  const [showWaitlist, setShowWaitlist] = useState(false)
   useEffect(() => {
     loadDraftMetas().then(setDraftMetas).catch(() => {})
   }, [])
@@ -189,13 +190,14 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
             variant="outline"
             size="sm"
             className="gap-1.5 text-xs w-full h-10"
-            onClick={() => (window.location.href = "/api/auth/google")}
+            onClick={() => setShowWaitlist(true)}
           >
-            <SignInIcon data-icon="inline-start" className="size-4" />
-            Sign in
+            <UserPlusIcon data-icon="inline-start" className="size-4" />
+            Join the waitlist
           </Button>
         )}
       </div>
+        <WaitlistDialog open={showWaitlist} onOpenChange={setShowWaitlist} feature="Full access" source="sidebar" />
     </>
   )
 }

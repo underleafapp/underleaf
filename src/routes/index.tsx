@@ -99,6 +99,7 @@ export const Route = createFileRoute("/")({
 
     if (sessionToken) {
       await claimSession(sessionToken)
+      sessionStorage.setItem("underleaf_just_signed_in", "true")
       const url = new URL(window.location.href)
       url.searchParams.delete("session")
       url.searchParams.delete("is_new")
@@ -755,7 +756,7 @@ function SubscribeButton({ user, onSignIn }: { user: ReturnType<typeof useAuth>[
         onSignIn()
       }
     }}>
-      {user ? "Start free trial" : "Sign in to start free trial"}
+      {user ? "Start free trial" : "Sign in"}
     </Button>
   )
 }
@@ -774,6 +775,7 @@ const MOCK_AGENT_MESSAGES: MockEntry[] = [
 ]
 
 function WaitlistCta({ onSignIn }: { onSignIn: () => void }) {
+  const { user } = useAuth()
   const [email, setEmail] = useState("")
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
@@ -821,9 +823,6 @@ function WaitlistCta({ onSignIn }: { onSignIn: () => void }) {
           <CheckIcon className="size-4" weight="regular" />
           <span className="text-sm font-medium">You're #{position} on the waitlist!</span>
         </div>
-        <Link to="/waitlist" className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2">
-          Check your status
-        </Link>
       </div>
     )
   }
@@ -845,12 +844,8 @@ function WaitlistCta({ onSignIn }: { onSignIn: () => void }) {
         </Button>
       </div>
       <div className="flex items-center gap-4">
-        <Link to="/waitlist" className="text-xs text-muted-foreground/60 hover:text-foreground underline underline-offset-2">
-          Check your status
-        </Link>
-        <span className="text-xs text-muted-foreground/30">|</span>
-        <Link to="/home" className="text-xs text-muted-foreground/60 hover:text-foreground underline underline-offset-2">
-          Try it free
+        <Link to={user ? "/home" : "/new"} className="text-xs text-muted-foreground/60 hover:text-foreground underline underline-offset-2">
+          Try it now
         </Link>
         <span className="text-xs text-muted-foreground/30">|</span>
         <button
@@ -1454,7 +1449,7 @@ function Home() {
                   ))}
                 </CardContent>
                 <CardFooter>
-                  <Button variant="outline" className="w-full text-xs" onClick={() => window.location.href = "/waitlist"}>
+                  <Button variant="outline" className="w-full text-xs" onClick={() => setShowWaitlistDialog(true)}>
                     Join the waitlist
                   </Button>
                 </CardFooter>
@@ -1688,21 +1683,30 @@ function Home() {
               Just drag blocks, write content, and get a gorgeous PDF in seconds.
             </p>
             
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full sm:w-auto pt-4">
-              <Link to="/home" className="w-full sm:w-auto">
-                <Button variant="outline" size="lg" className="w-full sm:w-auto h-10 px-5 text-sm rounded-xl">
-                  Try it free
-                  <ArrowRightIcon data-icon="inline-end" />
+            <div className="flex flex-col items-center gap-4 pt-4">
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full sm:w-auto">
+                <Link to="/new" className="w-full sm:w-auto">
+                  <Button variant="outline" size="lg" className="w-full sm:w-auto h-10 px-5 text-sm rounded-xl">
+                    Try it now
+                    <ArrowRightIcon data-icon="inline-end" />
+                  </Button>
+                </Link>
+                <Button
+                  variant="ghost"
+                  size="lg"
+                  className="w-full sm:w-auto h-10 px-5 text-sm rounded-xl gap-2"
+                  onClick={() => setShowWaitlistDialog(true)}
+                >
+                  <UserPlusIcon className="size-4" />
+                  Get early access
                 </Button>
-              </Link>
-              
-              <button
-                onClick={() => window.location.href = "/api/auth/google"}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 text-xs text-foreground/50 hover:text-foreground transition-colors py-2 px-4 cursor-pointer font-pixel uppercase tracking-wider"
+              </div>
+              <a
+                href="/api/auth/google"
+                className="text-xs text-foreground/50 hover:text-foreground underline underline-offset-2 transition-colors"
               >
-                Join the waitlist
-                <ArrowUpRightIcon className="size-3.5" />
-              </button>
+                Already have access? Sign in
+              </a>
             </div>
           </div>
         </div>

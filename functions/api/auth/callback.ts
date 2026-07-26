@@ -75,8 +75,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   // Upsert user
   const existing = await env.DB.prepare(
-    "SELECT id, deleted_at FROM users WHERE google_sub = ?"
-  ).bind(googleUser.id).first<{ id: string; deleted_at: number | null }>()
+    "SELECT id, deleted_at, whitelisted FROM users WHERE google_sub = ?"
+  ).bind(googleUser.id).first<{ id: string; deleted_at: number | null; whitelisted: number }>()
 
   let dbUserId: string
   let isNew = false
@@ -97,6 +97,26 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     await env.DB.prepare(
       "INSERT INTO users (id, email, name, avatar_url, google_sub, plan, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'free', ?, ?)"
     ).bind(dbUserId, googleUser.email, googleUser.name, googleUser.picture, googleUser.id, now, now).run()
+  }
+
+  // Auto-add to waitlist if not whitelisted
+  const isWhitelisted = existing?.whitelisted === 1
+  if (!isWhitelisted) {
+    const email = googleUser.email.toLowerCase().trim()
+    const waitlistEntry = await env.DB.prepare(
+      "SELECT id FROM waitlist WHERE email = ?"
+    ).bind(email).first<{ id: string }>()
+    if (!waitlistEntry) {
+      const waitlistId = crypto.randomUUID()
+      const referralCode = `UNDER-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
+      const maxPos = await env.DB.prepare(
+        "SELECT COALESCE(MAX(position), 0) as max_pos FROM waitlist"
+      ).first<{ max_pos: number }>()
+      const position = (maxPos?.max_pos ?? 0) + 1
+      await env.DB.prepare(
+        "INSERT INTO waitlist (id, email, position, status, referral_code, created_at, updated_at) VALUES (?, ?, ?, 'waiting', ?, ?, ?)"
+      ).bind(waitlistId, email, position, referralCode, now, now).run()
+    }
   }
 
   // Create session
