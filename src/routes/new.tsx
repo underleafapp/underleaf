@@ -216,6 +216,36 @@ function NewAssignment() {
   useEffect(() => {
     localStorage.setItem("show-block-dock", String(showBlockDock))
   }, [showBlockDock])
+
+  const DEFAULT_PINNED_TYPES: BlockType[] = [
+    "cover", "toc", "section", "appendix", "pagebreak", "hr",
+    "code", "image", "table", "math", "barchart", "problem",
+    "callout", "blockquote", "definition", "list", "footnote",
+  ]
+
+  const [pinnedBlockTypes, setPinnedBlockTypes] = useState<BlockType[]>(() => {
+    if (typeof window === "undefined") return DEFAULT_PINNED_TYPES
+    try {
+      const stored = localStorage.getItem("pinned-block-types")
+      if (stored) {
+        const parsed = JSON.parse(stored)
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed
+      }
+    } catch {}
+    return DEFAULT_PINNED_TYPES
+  })
+  useEffect(() => {
+    localStorage.setItem("pinned-block-types", JSON.stringify(pinnedBlockTypes))
+  }, [pinnedBlockTypes])
+
+  const togglePinnedType = useCallback((type: BlockType) => {
+    setPinnedBlockTypes((prev) =>
+      prev.includes(type)
+        ? prev.filter((t) => t !== type)
+        : [...prev, type],
+    )
+  }, [])
+
   const skipAutoSelectRef = useRef(false)
 
   const agentSessionIdRef = useRef(agentSessionId)
@@ -1964,6 +1994,7 @@ function NewAssignment() {
           onAdd={addBlock}
           blocks={blocks}
           visible={showBlockDock}
+          pinnedTypes={pinnedBlockTypes}
           canAddBlocks={canAddBlocks}
           canAddImages={canAddImages}
         />
@@ -2141,10 +2172,9 @@ function NewAssignment() {
             </>
           )}
 
-          {!(leftSidebarTab === "blocks" && showBlockDock) && (
           <div className="px-3 pt-6 pb-5 shrink-0">
             {leftSidebarTab === "blocks" ? (
-              <BlockPickerPopover onAddBlock={addBlock} />
+              <BlockPickerPopover onAddBlock={addBlock} pinnedTypes={pinnedBlockTypes} onTogglePin={togglePinnedType} />
             ) : (
               <Button
                 variant="default"
@@ -2161,7 +2191,6 @@ function NewAssignment() {
               </Button>
             )}
           </div>
-          )}
           </div>
 
           <Dialog open={renamingSession !== null} onOpenChange={(open) => { if (!open) { setRenamingSession(null); setRenameInput("") } }}>
@@ -3170,7 +3199,7 @@ function NewAssignment() {
 
                   <div className="px-3 pt-3 pb-4 shrink-0">
                     {leftSidebarTab === "blocks" ? (
-                      <BlockPickerPopover onAddBlock={addBlock} />
+                      <BlockPickerPopover onAddBlock={addBlock} pinnedTypes={pinnedBlockTypes} onTogglePin={togglePinnedType} />
                     ) : (
                       <Button
                         variant="default"

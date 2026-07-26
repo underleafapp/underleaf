@@ -139,6 +139,21 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       })
     }
 
+    // Strip base64 images from the message — OCR text + description are sufficient
+    let rawMessage = body.message
+    if (typeof rawMessage === "string") {
+      // Strip inline base64 images
+      const base64Stripped = rawMessage.replace(/data:image\/[a-zA-Z0-9+\/]+;base64,[a-zA-Z0-9+\/=]+/g, "[image description/OCR provided in block data]")
+      // Strip long base64-like strings that aren't caught by the above (e.g. from attachments)
+      const cleaned = base64Stripped.replace(/[a-zA-Z0-9+/=]{200,}/g, (match) => {
+        if (/^[a-zA-Z0-9+/=]+$/.test(match) && match.length % 4 === 0) {
+          return "[base64 data stripped]"
+        }
+        return match
+      })
+      body.message = cleaned
+    }
+
     if (body.message.length > MAX_MESSAGE_LENGTH) {
       return new Response(JSON.stringify({ error: "Message exceeds " + MAX_MESSAGE_LENGTH.toLocaleString() + " character limit" }), {
         status: 400, headers: { "Content-Type": "application/json", ...corsHeaders },

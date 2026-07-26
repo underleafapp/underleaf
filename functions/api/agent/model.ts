@@ -444,7 +444,7 @@ export async function generatePlanningText(
         })),
       ],
       temperature: 0.1,
-      max_tokens: 1500,
+      max_completion_tokens: 1500,
     }, { signal })
     return completion.choices[0]?.message?.content || ""
   }

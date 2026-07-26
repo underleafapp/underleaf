@@ -74,12 +74,11 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   const ownerId = await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
   if (!ownerId) {
     const { allowed, access } = await requireDraftAccess(env.DB, draftId, userId, "edit", xUserId)
-    if (!allowed) {
-      if (access === "view" || access === "comment") {
-        return json({ error: "You only have view/comment access to this draft" }, 403, cors)
-      }
-      return json({ error: "Draft not found" }, 404, cors)
+    if (!allowed && access !== "none") {
+      // "view"/"comment" access means draft exists but user can't edit
+      return json({ error: "You only have view/comment access to this draft" }, 403, cors)
     }
+    // "none" access + no ownerId = first-time save — let it through to the upsert
   }
 
   const effectiveOwnerId = ownerId ?? userId

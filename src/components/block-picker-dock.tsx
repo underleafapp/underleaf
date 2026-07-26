@@ -1,36 +1,13 @@
-import { Fragment } from "react"
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "@/components/ui/tooltip"
 import { icons, labels } from "@/components/sortable-block"
 import { cn } from "@/lib/utils"
 import type { Block, BlockType } from "@/types/block"
 
-const categories: { label: string; types: BlockType[] }[] = [
-  {
-    label: "Structure",
-    types: ["cover", "toc", "section", "appendix", "pagebreak", "hr"],
-  },
-  {
-    label: "Content",
-    types: ["code", "image", "table", "math", "barchart", "problem", "callout", "blockquote", "definition", "list", "footnote"],
-  },
-  {
-    label: "Layout",
-    types: ["shape", "ref"],
-  },
-  {
-    label: "Resume",
-    types: ["contact", "experience", "education", "project"],
-  },
-  {
-    label: "References",
-    types: ["bibliography"],
-  },
-]
-
 interface BlockPickerDockProps {
   onAdd: (type: BlockType) => void
   blocks: Block[]
   visible: boolean
+  pinnedTypes: BlockType[]
   canAddBlocks: (current: Block[], adding: number) => boolean
   canAddImages: (current: Block[], adding: number) => boolean
 }
@@ -39,6 +16,7 @@ export function BlockPickerDock({
   onAdd,
   blocks,
   visible,
+  pinnedTypes,
   canAddBlocks: _canAddBlocks,
   canAddImages: _canAddImages,
 }: BlockPickerDockProps) {
@@ -59,59 +37,58 @@ export function BlockPickerDock({
             !visible && "invisible",
           )}
         >
-          {categories.map((cat, catIndex) => (
-            <Fragment key={cat.label}>
-              {catIndex > 0 && (
-                <div className="w-6 h-px bg-border shrink-0 my-1" />
-              )}
-              {cat.types.map((type) => {
-                const Icon = icons[type]
-                const disabled =
-                  !canAddAny ||
-                  (type === "image" && !_canAddImages(blocks, 1))
+          {pinnedTypes.length === 0 ? (
+            <div className="text-[10px] text-muted-foreground px-1 text-center leading-tight mt-4">
+              No pinned blocks<br />Use Add Block
+            </div>
+          ) : (
+            pinnedTypes.map((type) => {
+              const Icon = icons[type]
+              const disabled =
+                !canAddAny ||
+                (type === "image" && !_canAddImages(blocks, 1))
 
-                let reason: string | null = null
-                if (!canAddAny) {
-                  reason = "Block limit reached"
-                } else if (type === "image" && !_canAddImages(blocks, 1)) {
-                  reason = "Image limit reached"
-                }
+              let reason: string | null = null
+              if (!canAddAny) {
+                reason = "Block limit reached"
+              } else if (type === "image" && !_canAddImages(blocks, 1)) {
+                reason = "Image limit reached"
+              }
 
-                return (
-                  <Tooltip key={type}>
-                    <TooltipTrigger
-                      render={
-                      <button
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => onAdd(type)}
-                        className={cn(
-                          "p-1.5 rounded-md hover:bg-neutral-200/70 dark:hover:bg-neutral-700/70 transition-colors cursor-pointer",
-                          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                          "active:scale-[0.92]",
-                          disabled &&
-                            "opacity-40 cursor-not-allowed hover:bg-transparent",
-                        )}
-                        aria-label={labels[type]}
-                      >
-                        <Icon className="size-4" />
-                      </button>
-                    }
-                  />
-                  <TooltipContent side="right" sideOffset={8}>
-                    <p>{labels[type]}</p>
-                    {reason && (
-                      <p className="text-muted-foreground/70 text-[10px]">
-                        {reason}
-                      </p>
-                    )}
-                  </TooltipContent>
-                </Tooltip>
+              return (
+                <Tooltip key={type}>
+                  <TooltipTrigger
+                    render={
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => onAdd(type)}
+                      className={cn(
+                        "p-1.5 rounded-md hover:bg-neutral-200/70 dark:hover:bg-neutral-700/70 transition-colors cursor-pointer",
+                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "active:scale-[0.92]",
+                        disabled &&
+                          "opacity-40 cursor-not-allowed hover:bg-transparent",
+                      )}
+                      aria-label={labels[type]}
+                    >
+                      <Icon className="size-4" />
+                    </button>
+                  }
+                />
+                <TooltipContent side="right" sideOffset={8}>
+                  <p>{labels[type]}</p>
+                  {reason && (
+                    <p className="text-muted-foreground/70 text-[10px]">
+                      {reason}
+                    </p>
+                  )}
+                </TooltipContent>
+              </Tooltip>
               )
-            })}
-          </Fragment>
-        ))}
-      </div>
+            })
+          )}
+        </div>
       </TooltipProvider>
     </div>
   )

@@ -1339,6 +1339,7 @@ function Home() {
                     "3 PDF downloads",
                     "Limited basic AI Agent usage",
                     "No login required",
+                    "No watermark on PDFs",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
                        <CheckIcon className="mt-0.5 size-3.5 text-muted-foreground/50 shrink-0" weight="regular" />
