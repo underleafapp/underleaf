@@ -294,7 +294,7 @@ function AuthToolbarButton() {
               <SignInIcon className="size-4" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent side="bottom">Get access</TooltipContent>
+          <TooltipContent side="bottom">Join the waitlist</TooltipContent>
         </Tooltip>
         <WaitlistDialog
           open={showWaitlistDialog}
