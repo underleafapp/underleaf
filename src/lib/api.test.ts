@@ -32,13 +32,13 @@ describe("defaultPdfOptions", () => {
 describe("getTypstSource", () => {
   it("generates source for section block", () => {
     const blocks = [{ id: "1", type: "section", data: { heading: "Hello", content: "World" } }] as any
-    const result = getTypstSource("Test", blocks)
+    const result = getTypstSource("Test", blocks).source
     expect(result).toContain("= Hello")
     expect(result).toContain("World")
   })
 
   it("generates source with page setup", () => {
-    const result = getTypstSource("My Doc", [])
+    const result = getTypstSource("My Doc", []).source
     expect(result).toContain("#set page(")
     expect(result).toContain("header: none")
   })
@@ -48,7 +48,7 @@ describe("getTypstSource", () => {
       { id: "1", type: "section", disabled: true, data: { heading: "Hidden", content: "" } },
       { id: "2", type: "section", data: { heading: "Visible", content: "shown" } },
     ] as any
-    const result = getTypstSource("T", blocks)
+    const result = getTypstSource("T", blocks).source
     expect(result).not.toContain("Hidden")
     expect(result).toContain("Visible")
   })
@@ -60,7 +60,7 @@ describe("getTypstSource", () => {
         preview: "blob:...", caption: "Pic", width: "100%",
       },
     }] as any
-    const result = getTypstSource("T", blocks)
+    const result = getTypstSource("T", blocks).source
     expect(result).toContain("/images/image1.png")
     expect(result).toContain("Pic")
   })
@@ -69,18 +69,18 @@ describe("getTypstSource", () => {
     const blocks = [{
       id: "1", type: "image", data: { preview: "", caption: "", width: "100%" },
     }] as any
-    const result = getTypstSource("T", blocks)
+    const result = getTypstSource("T", blocks).source
     expect(result).not.toContain("_imageId")
   })
 
   it("passes pdfOptions to renderTemplate", () => {
-    const result = getTypstSource("T", [], { margin: "compact" } as any)
+    const result = getTypstSource("T", [], { margin: "compact" } as any).source
     expect(result).toContain("1.5cm")
   })
 
   it("passes cover block fields through sanitizeData", () => {
     const blocks = [{ id: "1", type: "cover", data: { title: "Doc", author: "Me" } }] as any
-    const result = getTypstSource("T", blocks)
+    const result = getTypstSource("T", blocks).source
     expect(result).toContain("Doc")
   })
 
@@ -95,7 +95,7 @@ describe("getTypstSource", () => {
 
   it("includes cover block data in output", () => {
     const blocks = [{ id: "1", type: "cover", data: { title: "Cover Title" } }] as any
-    const result = getTypstSource("T", blocks)
+    const result = getTypstSource("T", blocks).source
     expect(result).toContain("Cover Title")
   })
 
@@ -106,7 +106,7 @@ describe("getTypstSource", () => {
         preview: "", caption: "C",
       },
     }] as any
-    const result = getTypstSource("T", blocks)
+    const result = getTypstSource("T", blocks).source
     expect(result).toContain(".jpeg")
   })
 })
