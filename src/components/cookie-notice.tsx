@@ -1,0 +1,28 @@
+import { useCallback, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { dismissNotice, isNoticeDismissed } from "@/lib/consent-manager"
+
+export function CookieNotice() {
+  const [hidden, setHidden] = useState(isNoticeDismissed)
+
+  const handleDismiss = useCallback(() => {
+    dismissNotice()
+    setHidden(true)
+  }, [])
+
+  if (hidden) return null
+
+  return (
+    <div className="fixed bottom-4 right-4 z-50 max-w-xs rounded-xl border border-border/50 bg-background/95 backdrop-blur-sm shadow-lg p-4">
+      <p className="text-xs text-muted-foreground leading-relaxed mb-3">
+        We use analytics to improve Underleaf. You can disable this in{" "}
+        <a href="/privacy" className="text-foreground underline underline-offset-2 hover:text-primary transition-colors">
+          Privacy Settings
+        </a>.
+      </p>
+      <Button size="xs" onClick={handleDismiss} className="w-full">
+        Got it
+      </Button>
+    </div>
+  )
+}
