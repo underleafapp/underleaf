@@ -45,6 +45,7 @@ import type { ModelPreference, ModelId, ReasoningEffort } from "@/types/models"
 import { MODEL_REGISTRY } from "@/types/models"
 import { ApiKeySettings } from "@/components/api-key-settings"
 import { SignInDialog } from "@/components/sign-in-dialog"
+import { WaitlistDialog } from "@/components/waitlist-dialog"
 import { getApiUrl } from "@/lib/api-url"
 import { uploadChatImage } from "@/lib/chat-upload"
 import { cacheChatSession, getCachedChatSession } from "@/lib/draft-storage"
@@ -351,6 +352,7 @@ export function AgentChat({
     type: "kv" | "model" | "both_models"
     retryAfter: number | null
   }>({ open: false, type: "kv", retryAfter: null })
+  const [showWaitlistDialog, setShowWaitlistDialog] = useState(false)
   const { geminiApiKey, openAiApiKey } = useApiKeys()
   const apiKeysRef = useRef({ geminiApiKey: null as string | null, openAiApiKey: null as string | null })
   const [modelName, setModelName] = useState<string>(
@@ -686,6 +688,11 @@ export function AgentChat({
   const sendMessage = useCallback(
     (text: string, isSystemSilent = false, preserveSnapshot = false, attachments?: AttachmentData[]) => {
       if (!text.trim()) return
+
+      if (userPlan === "anonymous" && !isSystemSilent) {
+        setShowWaitlistDialog(true)
+        return
+      }
 
       if (!isSystemSilent) {
         Analytics.chatMessageSent(text.length)
@@ -1770,6 +1777,11 @@ export function AgentChat({
         onOpenChange={setSignInDialogOpen}
         featureName={signInFeature}
         source="agent_chat"
+      />
+      <WaitlistDialog
+        open={showWaitlistDialog}
+        onOpenChange={setShowWaitlistDialog}
+        feature="AI Assistant"
       />
     </>
   )
