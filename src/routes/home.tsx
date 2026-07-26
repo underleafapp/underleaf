@@ -475,6 +475,7 @@ function DocumentsPage() {
 
   // Marketplace data fetching
   const fetchMarketTemplates = useCallback(async (append = false) => {
+    console.log("[home] fetchMarketTemplates", { append, marketCategory, marketSort, marketSearch, marketCursor })
     setMarketLoading(true)
     setMarketError(null)
     try {
@@ -490,25 +491,33 @@ function DocumentsPage() {
         setMarketTemplates(result.templates)
       }
       setMarketCursor(result.nextCursor)
-    } catch {
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      console.error("[home] fetchMarketTemplates failed", { message })
       setMarketError("Failed to load templates")
     } finally {
       setMarketLoading(false)
     }
   }, [marketCategory, marketSort, marketSearch, marketCursor])
 
+  // Keep a ref to the latest fetch function so callbacks always get fresh state
+  const fetchTemplatesRef = useRef(fetchMarketTemplates)
+  fetchTemplatesRef.current = fetchMarketTemplates
+
   useEffect(() => {
+    console.log("[home] active tab effect", { activeTab, marketCategory, marketSort })
     if (activeTab === "templates") {
       setMarketCursor(null)
       fetchMarketTemplates(false)
     }
-  }, [activeTab, marketCategory, marketSort])
+  }, [activeTab, marketCategory, marketSort]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleMarketSearch = useCallback((e: React.FormEvent) => {
     e.preventDefault()
+    console.log("[home] handleMarketSearch", { marketSearch, marketCategory, marketSort })
     setMarketCursor(null)
     fetchMarketTemplates(false)
-  }, [fetchMarketTemplates])
+  }, [fetchMarketTemplates, marketSearch, marketCategory, marketSort])
 
   const handleUseTemplate = useCallback((template: TemplateDefinition) => {
     setDetailOpen(false)
@@ -519,6 +528,16 @@ function DocumentsPage() {
   const handlePreviewTemplate = useCallback((template: TemplateDefinition) => {
     setSelectedTemplate(template)
     setDetailOpen(true)
+  }, [])
+
+  const handleClearSearch = useCallback(() => {
+    console.log("[home] handleClearSearch")
+    setMarketSearch("")
+    setMarketCursor(null)
+    // Use setTimeout(0) to let React flush state updates first, then read fresh state via the ref
+    setTimeout(() => {
+      fetchTemplatesRef.current(false)
+    }, 0)
   }, [])
 
   const handleUpvote = useCallback(async (template: TemplateDefinition) => {
@@ -642,11 +661,6 @@ function DocumentsPage() {
                     </Button>
                   </div>
                 </>
-              )}
-              {activeTab === "templates" && marketTemplates.length > 0 && (
-                <span className="text-xs text-muted-foreground">
-                  {marketTemplates.length} template{marketTemplates.length !== 1 ? "s" : ""}
-                </span>
               )}
             </div>
           </div>
@@ -810,27 +824,10 @@ function DocumentsPage() {
 
             {activeTab === "templates" && (
               <div className="pt-6 space-y-4">
-                <form onSubmit={handleMarketSearch} className="flex items-center gap-2">
-                  <div className="relative flex-1 max-w-sm">
-                    <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
-                    <Input
-                      value={marketSearch}
-                      onChange={(e) => setMarketSearch(e.target.value)}
-                      placeholder="Search templates..."
-                      className="h-8.5 pl-8 text-xs rounded-full border border-input bg-background shadow-none"
-                    />
-                    {marketSearch && (
-                      <button
-                        type="button"
-                        onClick={() => { setMarketSearch(""); setMarketCursor(null); }}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 size-5 flex items-center justify-center text-muted-foreground hover:text-foreground"
-                      >
-                        <XIcon className="size-3" />
-                      </button>
-                    )}
-                  </div>
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="text-sm text-muted-foreground">Templates</h2>
                   <DropdownMenu>
-                    <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors focus:outline-none data-open:bg-accent data-open:text-accent-foreground">
+                    <DropdownMenuTrigger className="text-xs text-muted-foreground/60 hover:text-foreground flex items-center gap-1 transition-colors focus:outline-none">
                       {marketSort === "upvotes" ? "Most Upvoted" : marketSort === "newest" ? "Newest" : marketSort === "name" ? "Name" : "Most Used"}
                       <CaretDownIcon className="size-3" />
                     </DropdownMenuTrigger>
@@ -847,6 +844,26 @@ function DocumentsPage() {
                       ))}
                     </DropdownMenuContent>
                   </DropdownMenu>
+                </div>
+                <form onSubmit={handleMarketSearch} className="flex items-center gap-2">
+                  <div className="relative flex-1 max-w-sm">
+                    <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+                    <Input
+                      value={marketSearch}
+                      onChange={(e) => setMarketSearch(e.target.value)}
+                      placeholder="Search templates..."
+                      className="h-8.5 pl-8 text-xs rounded-full border border-input bg-background shadow-none"
+                    />
+                    {marketSearch && (
+                      <button
+                        type="button"
+                        onClick={handleClearSearch}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 size-5 flex items-center justify-center text-muted-foreground hover:text-foreground"
+                      >
+                        <XIcon className="size-3" />
+                      </button>
+                    )}
+                  </div>
                 </form>
 
                 <div className="flex items-center gap-1.5 flex-wrap">

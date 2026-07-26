@@ -33,17 +33,27 @@ export async function listMarketplaceTemplates(
   if (params.cursor) url.searchParams.set("cursor", params.cursor)
   if (params.limit) url.searchParams.set("limit", String(params.limit))
 
-  const res = await fetch(url.toString(), {
+  const urlStr = url.toString()
+  console.log("[marketplace] fetching templates", { url: urlStr, params })
+
+  const res = await fetch(urlStr, {
     headers: apiHeaders(),
     credentials: "same-origin",
   })
+
+  console.log("[marketplace] response", { status: res.status, ok: res.ok })
+
   if (!res.ok) {
-    throw new Error("Failed to load marketplace templates")
+    let body: Record<string, unknown> | undefined
+    try { body = await res.json() as Record<string, unknown> } catch {}
+    console.error("[marketplace] request failed", { status: res.status, body, statusText: res.statusText })
+    throw new Error(body?.error ? String(body.error) : `Failed to load marketplace templates (${res.status})`)
   }
   const data = (await res.json()) as {
     templates: Record<string, unknown>[]
     nextCursor: string | null
   }
+  console.log("[marketplace] received templates", { count: data.templates.length, nextCursor: data.nextCursor })
   return {
     templates: data.templates.map(normalizeMarketplaceTemplate),
     nextCursor: data.nextCursor,
