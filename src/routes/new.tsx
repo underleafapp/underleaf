@@ -60,6 +60,7 @@ import { getDefaultBlockName, getDefaultData } from "@/types/block"
 import { useUserDefaults } from "@/lib/user-defaults"
 import type { BlockDefaultsMap } from "@/lib/user-defaults"
 import { SwipeableBlock, BlockCardContent, icons, labels as blockLabels, getPreview } from "@/components/sortable-block"
+import { SwipeableChatItem } from "@/components/swipeable-chat-item"
 import { BlockPickerPopover } from "@/components/block-picker-popover"
 import { BlockPickerDock } from "@/components/block-picker-dock"
 import { BlockEditor } from "@/components/block-editor"
@@ -2560,45 +2561,52 @@ function NewAssignment() {
                           (chatSearch ? chatSessions.filter(s => (s.title || "").toLowerCase().includes(chatSearch.toLowerCase())) : chatSessions).map((s) => {
                             const isSelected = agentSessionId === s.id
                             return (
-                              <div
+                              <SwipeableChatItem
                                 key={s.id}
-                                onClick={() => {
-                                  setAgentSessionId(s.id)
-                                  setCenterTab("agent")
-                                  setMobileBlocksOpen(false)
-                                }}
-                                className={cn(
-                                  "group flex items-center justify-between px-3 py-2 rounded-lg transition-colors cursor-pointer text-left select-none gap-2",
-                                  isSelected
-                                    ? "bg-neutral-200/80 dark:bg-neutral-800 text-foreground font-medium"
-                                    : "text-muted-foreground hover:text-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
-                                )}
+                                onRename={() => handleRenameSession(s)}
+                                onDelete={() => handleDeleteSession(s)}
                               >
-                                <span className="text-sm truncate flex-1 min-w-0">{s.title || "Untitled Chat"}</span>
-                                <div className="relative shrink-0">
-                                  {s.updatedAt && (
-                                    <span className={cn("text-[11px] text-muted-foreground/70 whitespace-nowrap transition-opacity", openDropdownId === s.id && "opacity-0")}>
-                                      {formatConciseDistance(s.updatedAt)}
-                                    </span>
+                                <div
+                                  onClick={() => {
+                                    setAgentSessionId(s.id)
+                                    setCenterTab("agent")
+                                    setMobileBlocksOpen(false)
+                                  }}
+                                  className={cn(
+                                    "flex items-center justify-between px-3 py-2 rounded-lg transition-colors cursor-pointer text-left select-none gap-2",
+                                    isSelected
+                                      ? "bg-neutral-200/80 dark:bg-neutral-800 text-foreground font-medium"
+                                      : "text-muted-foreground hover:text-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
                                   )}
-                                  <DropdownMenu onOpenChange={(open) => { setOpenDropdownId(open ? s.id : null) }}>
-                                    <DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className="absolute top-1/2 -translate-y-1/2 right-0 flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all">
-                                      <DotsThreeIcon weight="regular" className="size-3.5" />
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end" className="w-36">
-                                      <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleRenameSession(s) }}>
-                                        <PencilIcon className="size-3.5 mr-2" />
-                                        Rename
-                                      </DropdownMenuItem>
-                                      <DropdownMenuSeparator />
-                                      <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleDeleteSession(s) }} className="text-destructive focus:text-destructive">
-                                        <TrashIcon className="size-3.5 mr-2" />
-                                        Delete
-                                      </DropdownMenuItem>
-                                    </DropdownMenuContent>
-                                  </DropdownMenu>
+                                >
+                                  <span className="text-sm truncate flex-1 min-w-0">{s.title || "Untitled Chat"}</span>
+                                  <div className="relative shrink-0 flex items-center gap-1.5">
+                                    {s.updatedAt && (
+                                      <span className={cn("text-[11px] text-muted-foreground/70 whitespace-nowrap transition-opacity", openDropdownId === s.id && "opacity-0")}>
+                                        {formatConciseDistance(s.updatedAt)}
+                                      </span>
+                                    )}
+                                    <div className="hidden md:block">
+                                      <DropdownMenu onOpenChange={(open) => { setOpenDropdownId(open ? s.id : null) }}>
+                                        <DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className="flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all">
+                                          <DotsThreeIcon weight="regular" className="size-3.5" />
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end" className="w-36">
+                                          <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleRenameSession(s) }}>
+                                            <PencilIcon className="size-3.5 mr-2" />
+                                            Rename
+                                          </DropdownMenuItem>
+                                          <DropdownMenuSeparator />
+                                          <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleDeleteSession(s) }} className="text-destructive focus:text-destructive">
+                                            <TrashIcon className="size-3.5 mr-2" />
+                                            Delete
+                                          </DropdownMenuItem>
+                                        </DropdownMenuContent>
+                                      </DropdownMenu>
+                                    </div>
+                                  </div>
                                 </div>
-                              </div>
+                              </SwipeableChatItem>
                             )
                           })
                         )}

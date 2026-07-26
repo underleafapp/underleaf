@@ -283,8 +283,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
               <DropdownMenuTrigger
                 onClick={(e) => e.stopPropagation()}
                 className={cn(
-                  "shrink-0 transition-opacity inline-flex items-center justify-center size-6 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground",
-                  "md:opacity-0 md:group-hover/card:opacity-100"
+                  "hidden md:inline-flex shrink-0 transition-opacity items-center justify-center size-6 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground"
                 )}
               >
                 <DotsThreeIcon weight="regular" className="size-4" />
@@ -391,7 +390,7 @@ export function SwipeableBlock(props: SortableBlockProps) {
   }
 
   return (
-    <div className="relative overflow-hidden rounded-2xl">
+    <div className="relative overflow-x-hidden">
       <div className="absolute inset-y-0 right-0 flex items-center gap-0.5 pr-1 z-0">
         {onDuplicate && (
           <ActionButton onClick={() => handleAction(onDuplicate)}>
