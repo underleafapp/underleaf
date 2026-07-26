@@ -1,17 +1,7 @@
 name: Desktop (macOS)
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "src/**"
-      - "src-tauri/**"
-      - "public/**"
-      - "package.json"
-      - "vite.config.ts"
-      - ".github/workflows/desktop.yml"
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: desktop-${{ github.ref }}

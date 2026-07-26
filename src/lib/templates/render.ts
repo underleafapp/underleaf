@@ -332,7 +332,7 @@ function numberingStyle(s?: string): string {
 
 function renderPageSetup(title: string, opts: PdfOptions): string {
   const { pageNumbers, pageNumberStart, pageNumberOffset, header, footer, accentColor,
-    fontFamily, fontSize, lineSpacing, justify, headingNumbering } = opts
+    fontFamily, fontSize, lineSpacing, headingNumbering } = opts
   const settings: string[] = []
 
   settings.push(`#set page(`)

@@ -202,7 +202,7 @@ describe("submitCompile", () => {
     ]
     await submitCompile("Test", blocks, undefined, variables)
 
-    const compileCall = mockCompileToPdf.mock.lastCall[0]
+    const compileCall = mockCompileToPdf.mock.lastCall![0]
     expect(compileCall).toContain("Hello World")
     expect(compileCall).toContain("Welcome to Earth")
     expect(compileCall).not.toContain("{{name}}")
