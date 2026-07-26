@@ -878,6 +878,8 @@ function NewAssignment() {
 
   const validationErrors = useMemo(() => validateBlocksFn().errors, [validateBlocksFn])
 
+  const culpritIds = useMemo(() => new Set(culprits?.map(c => c.blockId) ?? []), [culprits])
+
   const modifiedBlocks = useMemo(() => {
     const hashes = lastCompiledBlockHashesRef.current
     if (hashes.size === 0) return new Set<string>()
@@ -951,7 +953,12 @@ function NewAssignment() {
       const details = err instanceof CompileError && err.details ? err.details : undefined
       const fullError = details || message
       setError(fullError)
-      return { success: false, error: fullError }
+      return {
+        success: false,
+        error: fullError,
+        sourceMap: (err as any).__sourceMap,
+        diagnostics: (err as any).__diagnostics,
+      }
     }
   }, [compile, draftId, selectedId])
 
@@ -996,7 +1003,7 @@ function NewAssignment() {
 
       try {
         const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
-        const diagnosis = await diagnoseCompilationErrors(blocks, title, pdfOptions)
+        const diagnosis = await diagnoseCompilationErrors(blocks, title, pdfOptions, err.__sourceMap, err.__diagnostics)
 
         if (diagnosis.nonBlockError) {
           setError(`Template or PDF options error:\n${diagnosis.nonBlockError}`)
@@ -1163,7 +1170,7 @@ function NewAssignment() {
 
       try {
         const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
-        const diagnosis = await diagnoseCompilationErrors(blocks, title, pdfOptions)
+        const diagnosis = await diagnoseCompilationErrors(blocks, title, pdfOptions, err.__sourceMap, err.__diagnostics)
 
         if (diagnosis.nonBlockError) {
           setError(`Template or PDF options error:\n${diagnosis.nonBlockError}`)
@@ -1805,6 +1812,7 @@ function NewAssignment() {
           onToggleCheck={() => toggleCheck(block.id)}
           validationError={validationErrors[block.id]}
           isModified={modifiedBlocks.has(block.id)}
+          isCulprit={culpritIds.has(block.id)}
           commentCount={commentCounts[block.id] ?? 0}
           onComment={() => handleCommentBlock(block.id)}
         />
