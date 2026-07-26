@@ -48,6 +48,7 @@ import { SignInDialog } from "@/components/sign-in-dialog"
 import { getApiUrl } from "@/lib/api-url"
 import { uploadChatImage } from "@/lib/chat-upload"
 import { cacheChatSession, getCachedChatSession } from "@/lib/draft-storage"
+import { play } from "cuelume"
 import { RateLimitDialog } from "@/components/rate-limit-dialog"
 import { isTauri } from "@/lib/is-tauri"
 
@@ -294,7 +295,7 @@ interface AgentChatProps {
   onSessionIdChange?: (id: string | null) => void
   draftId?: string
   onStatusChange?: (status: "idle" | "thinking" | "waiting" | "compiling") => void
-  onComplete?: (blocks: Block[], title: string, pdfOptions: PdfOptions) => Promise<{ success: boolean; error?: string }>
+  onComplete?: (blocks: Block[], title: string, pdfOptions: PdfOptions) => Promise<{ success: boolean; error?: string; sourceMap?: any; diagnostics?: any[] }>
   onAgentAcceptChanges?: () => void
   onAgentRejectChanges?: (blocks: Block[], title: string, pdfOptions: PdfOptions) => void
 }
@@ -953,7 +954,7 @@ export function AgentChat({
                     setStatus("thinking")
                     const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
                     const diagnosis = await diagnoseCompilationErrors(
-                      mergedFinalBlocks, finalTitle, finalPdfOptions,
+                      mergedFinalBlocks, finalTitle, finalPdfOptions, res.sourceMap, res.diagnostics,
                     )
                     if (diagnosis.nonBlockError) {
                       sendMessage(`SYSTEM: COMPILATION DIAGNOSIS: ${diagnosis.nonBlockError}\n\nPlease fix the issue.`, true, true)
@@ -995,6 +996,7 @@ export function AgentChat({
                     ])
                   }
                 }
+                play("success")
                 break
               }
               case "tool_error": {
