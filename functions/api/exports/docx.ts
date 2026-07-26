@@ -1,0 +1,72 @@
+import { getSessionUser } from "../utils/auth"
+import { getCorsHeaders } from "../utils/cors"
+
+interface Env {
+  DB: D1Database
+}
+
+const corsHeaders = getCorsHeaders()
+
+function getCurrentWeek(): string {
+  const now = new Date()
+  const start = new Date(now.getFullYear(), 0, 1)
+  const days = Math.floor((now.getTime() - start.getTime()) / 86400000)
+  const week = Math.ceil((days + start.getDay() + 1) / 7)
+  return `${now.getFullYear()}-W${String(week).padStart(2, "0")}`
+}
+
+function getDocxExportLimit(plan: string): number {
+  if (plan === "premium") return 200
+  if (plan === "free") return 50
+  return 0
+}
+
+export const onRequestOptions: PagesFunction<Env> = async (context) => {
+  return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
+}
+
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  const { env } = context
+
+  const sessionUser = await getSessionUser(context.request, env).catch(() => null)
+  if (!sessionUser) {
+    return new Response(JSON.stringify({ allowed: false, remaining: 0 }), {
+      headers: { "Content-Type": "application/json", ...corsHeaders },
+    })
+  }
+
+  const { user } = sessionUser
+  const plan = user.plan
+  const limit = getDocxExportLimit(plan)
+  if (limit === 0) {
+    return new Response(JSON.stringify({ allowed: false, remaining: 0 }), {
+      headers: { "Content-Type": "application/json", ...corsHeaders },
+    })
+  }
+
+  const week = getCurrentWeek()
+  const now = Date.now()
+
+  const row = await env.DB.prepare(
+    "SELECT count FROM docx_exports WHERE user_id = ? AND week = ?"
+  ).bind(user.id, week).first<{ count: number }>()
+
+  const currentCount = row?.count ?? 0
+  if (currentCount >= limit) {
+    return new Response(JSON.stringify({ allowed: false, remaining: 0 }), {
+      headers: { "Content-Type": "application/json", ...corsHeaders },
+    })
+  }
+
+  await env.DB.prepare(
+    `INSERT INTO docx_exports (user_id, week, count, updated_at)
+     VALUES (?, ?, 1, ?)
+     ON CONFLICT(user_id, week) DO UPDATE SET
+       count = count + 1,
+       updated_at = ?`
+  ).bind(user.id, week, now, now).run()
+
+  return new Response(JSON.stringify({ allowed: true, remaining: limit - currentCount - 1 }), {
+    headers: { "Content-Type": "application/json", ...corsHeaders },
+  })
+}
