@@ -165,17 +165,17 @@ export function PdfPreview({
       <TabsContent value="pdf" className="flex-1 flex flex-col min-h-0 outline-none relative overflow-hidden bg-transparent pt-4">
         {hasError ? (
           <div className="flex-1 flex items-center justify-center bg-transparent p-6">
-            <div className="flex flex-col items-center gap-3 text-destructive text-center max-w-sm">
-              <WarningCircleIcon className="size-8" />
-              <p className="text-sm font-medium">Compilation failed</p>
+            <div className="flex flex-col items-center gap-3 text-center max-w-sm">
+              <WarningCircleIcon className="size-8 text-muted-foreground" />
+              <p className="text-sm font-medium text-foreground">Compilation failed</p>
               <p className="text-xs text-muted-foreground font-mono whitespace-pre-wrap">{error}</p>
               {culprits && culprits.length > 0 && (
                 <div className="w-full text-left space-y-1.5">
-                  <p className="text-xs font-medium text-destructive">
+                  <p className="text-xs font-medium text-foreground">
                     {culprits.length} block{culprits.length > 1 ? "s" : ""} with errors:
                   </p>
                   {culprits.map((c) => (
-                    <div key={c.blockId} className="text-xs font-mono bg-destructive/5 rounded-md p-2 border border-destructive/10">
+                    <div key={c.blockId} className="text-xs font-mono bg-muted/30 rounded-md p-2 border border-border/50">
                       <span className="font-semibold">{c.blockName || c.blockType}</span>
                       <span className="text-muted-foreground">: {c.error}</span>
                     </div>

@@ -2027,7 +2027,7 @@ function ShapeEditor({ block, onUpdate }: BlockEditorProps) {
       </Field>
       <Field>
         <FieldLabel>Width</FieldLabel>
-        <FieldContent><Input value={d.width} onChange={(e) => onUpdate(block.id, { width: e.target.value })} placeholder="100%" /></FieldContent>
+        <FieldContent><Slider value={parseInt(d.width || "100")} onValueChange={(v) => onUpdate(block.id, { width: `${v}%` })} aria-label="Shape width" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Height</FieldLabel>

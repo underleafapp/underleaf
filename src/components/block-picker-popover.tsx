@@ -1,9 +1,10 @@
 import { useState } from "react"
-import { PlusIcon } from "@phosphor-icons/react"
+import { PlusIcon, PushPinIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
+import { cn } from "@/lib/utils"
 import { icons, labels } from "@/components/sortable-block"
 import { useMediaQuery } from "@/lib/use-media-query"
 import type { BlockType } from "@/types/block"
@@ -40,9 +41,11 @@ const shortLabels: Partial<Record<BlockType, string>> = {
 
 interface BlockPickerPopoverProps {
   onAddBlock: (type: BlockType) => void
+  pinnedTypes: BlockType[]
+  onTogglePin: (type: BlockType) => void
 }
 
-function BlockPickerContent({ onAdd, onClose }: { onAdd: (type: BlockType) => void; onClose: () => void }) {
+function BlockPickerContent({ onAdd, onClose, pinnedTypes, onTogglePin }: { onAdd: (type: BlockType) => void; onClose: () => void; pinnedTypes: BlockType[]; onTogglePin: (type: BlockType) => void }) {
   return (
     <>
       {categories.map((cat, i) => (
@@ -51,20 +54,36 @@ function BlockPickerContent({ onAdd, onClose }: { onAdd: (type: BlockType) => vo
           {cat.types.map((type) => {
             const Icon = icons[type]
             const label = shortLabels[type] ?? labels[type]
+            const isPinned = pinnedTypes.includes(type)
             return (
-              <Button
-                key={type}
-                variant="ghost"
-                size="sm"
-                className="w-full justify-start gap-2 h-9 px-2 text-sm font-normal"
-                onClick={() => {
-                  onAdd(type)
-                  onClose()
-                }}
-              >
-                <Icon className="size-4 text-muted-foreground shrink-0" />
-                {label}
-              </Button>
+              <div key={type} className="flex items-center gap-0 group">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="flex-1 justify-start gap-2 h-9 px-2 text-sm font-normal"
+                  onClick={() => {
+                    onAdd(type)
+                    onClose()
+                  }}
+                >
+                  <Icon className="size-4 text-muted-foreground shrink-0" />
+                  {label}
+                </Button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onTogglePin(type)
+                  }}
+                  className="p-1.5 rounded-md opacity-0 group-hover:opacity-100 hover:bg-neutral-200/70 dark:hover:bg-neutral-700/70 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0"
+                  aria-label={isPinned ? "Unpin from dock" : "Pin to dock"}
+                >
+                  <PushPinIcon
+                    className={cn("size-3.5", isPinned ? "text-foreground" : "text-muted-foreground")}
+                    weight={isPinned ? "fill" : "regular"}
+                  />
+                </button>
+              </div>
             )
           })}
         </div>
@@ -73,7 +92,7 @@ function BlockPickerContent({ onAdd, onClose }: { onAdd: (type: BlockType) => vo
   )
 }
 
-function BlockPickerPopover({ onAddBlock }: BlockPickerPopoverProps) {
+function BlockPickerPopover({ onAddBlock, pinnedTypes, onTogglePin }: BlockPickerPopoverProps) {
   const [open, setOpen] = useState(false)
   const isMobile = useMediaQuery("(max-width: 767px)")
 
@@ -93,7 +112,7 @@ function BlockPickerPopover({ onAddBlock }: BlockPickerPopoverProps) {
             <DialogTitle>Add Block</DialogTitle>
           </DialogHeader>
           <div className="flex-1 overflow-y-auto px-4 pb-4">
-            <BlockPickerContent onAdd={onAddBlock} onClose={() => setOpen(false)} />
+            <BlockPickerContent onAdd={onAddBlock} onClose={() => setOpen(false)} pinnedTypes={pinnedTypes} onTogglePin={onTogglePin} />
           </div>
         </DialogContent>
       </Dialog>
@@ -111,7 +130,7 @@ function BlockPickerPopover({ onAddBlock }: BlockPickerPopoverProps) {
         }
       />
       <PopoverContent align="end" className="w-56 p-2 pb-3" sideOffset={8}>
-        <BlockPickerContent onAdd={onAddBlock} onClose={() => setOpen(false)} />
+        <BlockPickerContent onAdd={onAddBlock} onClose={() => setOpen(false)} pinnedTypes={pinnedTypes} onTogglePin={onTogglePin} />
       </PopoverContent>
     </Popover>
   )
