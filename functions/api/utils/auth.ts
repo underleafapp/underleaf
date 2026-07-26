@@ -29,6 +29,8 @@ export interface User {
   dodo_customer_id: string | null
   created_at: number
   updated_at: number
+  whitelisted: number
+  invited_by: string | null
 }
 
 interface SessionRow {
@@ -74,7 +76,7 @@ export async function getSessionUser(
 
   const user = await d1Query(
     env.DB.prepare(
-      "SELECT id, email, name, avatar_url, plan, dodo_customer_id, created_at, updated_at FROM users WHERE id = ? AND deleted_at IS NULL"
+      "SELECT id, email, name, avatar_url, plan, dodo_customer_id, created_at, updated_at, whitelisted, invited_by FROM users WHERE id = ? AND deleted_at IS NULL"
     ).bind(session.user_id).first<User>()
   ).catch(() => null)
   if (!user) return null

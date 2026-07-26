@@ -7,6 +7,14 @@ interface User {
   name: string | null
   avatar_url: string | null
   plan: string
+  whitelisted?: number
+}
+
+export interface WaitlistStatus {
+  access_granted: boolean
+  position: number | null
+  status: string | null
+  referral_code: string | null
 }
 
 interface AuthContext {
@@ -17,6 +25,7 @@ interface AuthContext {
   refreshUser: () => Promise<User | null>
   isNewUser: boolean
   clearIsNewUser: () => void
+  waitlist: WaitlistStatus | null
 }
 
 const AuthContext = createContext<AuthContext | null>(null)
@@ -30,12 +39,17 @@ export async function claimSession(sessionId: string): Promise<void> {
   })
 }
 
+interface MeResponse {
+  user: User | null
+  waitlist: WaitlistStatus | null
+}
+
 let _initialAuthCheck: Promise<User | null> | null = null
 
 export function getInitialAuthCheck(): Promise<User | null> {
   if (!_initialAuthCheck) {
     _initialAuthCheck = fetch("/api/auth/me", { credentials: "same-origin" })
-      .then((r) => r.json() as Promise<{ user: User | null }>)
+      .then((r) => r.json() as Promise<MeResponse>)
       .then((data) => data.user ?? null)
       .catch(() => null)
   }
@@ -51,32 +65,33 @@ async function migrateSessions(anonymousId: string): Promise<void> {
   })
 }
 
+async function fetchFullUser(): Promise<MeResponse> {
+  try {
+    const res = await fetch("/api/auth/me", { credentials: "same-origin" })
+    return await res.json() as MeResponse
+  } catch {
+    return { user: null, waitlist: null }
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
   const [isNewUser, setIsNewUser] = useState(false)
+  const [waitlist, setWaitlist] = useState<WaitlistStatus | null>(null)
 
   const effectiveUserId = user ? user.id : getUserId()
   const anonymousId = getUserId()
   const clearIsNewUser = useCallback(() => setIsNewUser(false), [])
 
-  const fetchUser = useCallback(async (): Promise<User | null> => {
-    try {
-      const res = await fetch("/api/auth/me", { credentials: "same-origin" })
-      const data = await res.json()
-      return data.user ?? null
-    } catch {
-      return null
-    }
-  }, [])
-
   const refreshUser = useCallback(async (): Promise<User | null> => {
     setLoading(true)
-    const u = await fetchUser()
-    setUser(u)
+    const data = await fetchFullUser()
+    setUser(data.user)
+    setWaitlist(data.waitlist)
     setLoading(false)
-    return u
-  }, [fetchUser])
+    return data.user
+  }, [])
 
   useEffect(() => {
     (async () => {
@@ -87,7 +102,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (isNewParam) {
           setIsNewUser(true)
         }
-        // beforeLoad may have already claimed this, but calling again is idempotent
         await claimSession(sessionToken)
         const url = new URL(window.location.href)
         url.searchParams.delete("session")
@@ -95,10 +109,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         window.history.replaceState({}, "", url.toString())
       }
 
-      const authedUser = await fetchUser()
-      setUser(authedUser)
+      const data = await fetchFullUser()
+      setUser(data.user)
+      setWaitlist(data.waitlist)
 
-      if (authedUser && anonymousId !== authedUser.id) {
+      if (data.user && anonymousId !== data.user.id) {
         migrateSessions(anonymousId).catch(() => {})
       }
 
@@ -109,10 +124,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     await fetch("/api/auth/signout", { method: "POST", credentials: "same-origin" })
     setUser(null)
+    setWaitlist(null)
   }, [])
 
   return (
-      <AuthContext value={{ user, loading, effectiveUserId, signOut, refreshUser, isNewUser, clearIsNewUser }}>
+    <AuthContext value={{ user, loading, effectiveUserId, signOut, refreshUser, isNewUser, clearIsNewUser, waitlist }}>
       {children}
     </AuthContext>
   )

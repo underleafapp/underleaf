@@ -61,7 +61,7 @@ import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { Analytics } from "@/lib/analytics"
 import { getApiUrl } from "@/lib/api-url"
 import { getUserId } from "@/lib/utils"
-import { useAuth } from "@/lib/auth"
+import { useAuth, getInitialAuthCheck } from "@/lib/auth"
 import type { Block } from "@/types/block"
 import type { TemplateDefinition } from "@/types/template"
 import type { SharedDraftMeta } from "@/types/share"
@@ -71,9 +71,18 @@ import { TemplateDetailSheet } from "@/components/template-detail-sheet"
 import { listMarketplaceTemplates, toggleUpvote } from "@/lib/marketplace"
 
 export const Route = createFileRoute("/home")({
-  beforeLoad: () => {
+  beforeLoad: async () => {
     if (isTauri()) {
       throw redirect({ to: "/new", search: { draft: undefined } })
+    }
+
+    const user = await getInitialAuthCheck()
+    if (user) {
+      const res = await fetch("/api/auth/me", { credentials: "same-origin" })
+        .then((r) => r.json() as Promise<{ waitlist: { access_granted: boolean } }>)
+      if (res.waitlist && !res.waitlist.access_granted) {
+        throw redirect({ to: "/waitlist" })
+      }
     }
   },
   component: DocumentsPage,
