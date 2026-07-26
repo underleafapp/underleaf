@@ -44,7 +44,6 @@ import { useApiKeys } from "@/lib/api-key-storage"
 import type { ModelPreference, ModelId, ReasoningEffort } from "@/types/models"
 import { MODEL_REGISTRY } from "@/types/models"
 import { ApiKeySettings } from "@/components/api-key-settings"
-import { SignInDialog } from "@/components/sign-in-dialog"
 import { WaitlistDialog } from "@/components/waitlist-dialog"
 import { getApiUrl } from "@/lib/api-url"
 import { uploadChatImage } from "@/lib/chat-upload"
@@ -345,14 +344,12 @@ export function AgentChat({
   const [isLoadingChat, setIsLoadingChat] = useState(false)
   const loadingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false)
-  const [signInDialogOpen, setSignInDialogOpen] = useState(false)
-  const [signInFeature, setSignInFeature] = useState<string>("OpenAI models")
   const [rateLimitDialog, setRateLimitDialog] = useState<{
     open: boolean
     type: "kv" | "model" | "both_models"
     retryAfter: number | null
   }>({ open: false, type: "kv", retryAfter: null })
-  const [showWaitlistDialog, setShowWaitlistDialog] = useState(false)
+  const [showWaitlistDialog, setShowWaitlistDialog] = useState<string | null>(null)
   const { geminiApiKey, openAiApiKey } = useApiKeys()
   const apiKeysRef = useRef({ geminiApiKey: null as string | null, openAiApiKey: null as string | null })
   const [modelName, setModelName] = useState<string>(
@@ -690,7 +687,7 @@ export function AgentChat({
       if (!text.trim()) return
 
       if (userPlan === "anonymous" && !isSystemSilent) {
-        setShowWaitlistDialog(true)
+        setShowWaitlistDialog("AI Agent")
         return
       }
 
@@ -1709,8 +1706,7 @@ export function AgentChat({
           modelPreference={modelPreference}
           onModelChange={(model) => {
             if (userPlan === "anonymous" && MODEL_REGISTRY[model as ModelId]?.provider === "openai" && !openAiApiKey) {
-              setSignInFeature("OpenAI models")
-              setSignInDialogOpen(true)
+              setShowWaitlistDialog("OpenAI models")
               return
             }
             setModelPreference(model)
@@ -1721,8 +1717,7 @@ export function AgentChat({
           hasOpenAiKey={!!openAiApiKey}
           hasGeminiKey={!!geminiApiKey}
           onAuthRequired={() => {
-            setSignInFeature("OpenAI models")
-            setSignInDialogOpen(true)
+            setShowWaitlistDialog("OpenAI models")
           }}
           onUploadImage={(file, attachmentId) =>
             uploadChatImage(file, attachmentId, effectiveUserId)
@@ -1772,16 +1767,11 @@ export function AgentChat({
         hasApiKeys={!!(geminiApiKey || openAiApiKey)}
         onConfigureApiKeys={() => setApiKeyDialogOpen(true)}
       />
-      <SignInDialog
-        open={signInDialogOpen}
-        onOpenChange={setSignInDialogOpen}
-        featureName={signInFeature}
-        source="agent_chat"
-      />
       <WaitlistDialog
-        open={showWaitlistDialog}
-        onOpenChange={setShowWaitlistDialog}
-        feature="AI Assistant"
+        open={showWaitlistDialog !== null}
+        onOpenChange={(open) => { if (!open) setShowWaitlistDialog(null) }}
+        feature={showWaitlistDialog ?? "AI Agent"}
+        source="agent_chat"
       />
     </>
   )
