@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate, redirect } from "@tanstack/react-router"
 import { isTauri } from "@/lib/is-tauri"
 import { getInitialAuthCheck, claimSession } from "@/lib/auth"
-import { useState, useEffect, useCallback, useRef } from "react"
+import { useState, useEffect, useCallback } from "react"
 import {
   ArrowRightIcon,
   ArrowUpRightIcon,
@@ -37,7 +37,7 @@ import {
   DiscordLogo,
 } from "@phosphor-icons/react"
 import { toast } from "sonner"
-import { motion, useScroll, useTransform } from "motion/react"
+import { motion } from "motion/react"
 
 import { useAuth } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
@@ -777,20 +777,11 @@ const MOCK_AGENT_MESSAGES: MockEntry[] = [
 ]
 
 function ScreenshotTilt() {
-  const ref = useRef<HTMLDivElement>(null)
-  const { scrollYProgress } = useScroll({
-    target: ref,
-    offset: ["start end", "start center"],
-  })
-  const rotateX = useTransform(scrollYProgress, [0, 1], [20, 0])
-  const y = useTransform(scrollYProgress, [0, 1], [60, 0])
-
   return (
-    <div ref={ref} style={{ perspective: "1000px" }} className="relative w-full max-w-4xl mx-auto mt-16 sm:-mt-40 z-10 px-6">
-      <motion.img
+    <div className="relative w-full max-w-4xl mx-auto -mt-16 z-10 px-6">
+      <img
         src="/screenshot.jpeg"
         alt="Underleaf Editor Preview"
-        style={{ rotateX, y }}
         className="mx-auto rounded-xl object-contain w-full max-h-[480px] object-top shadow-2xl"
         draggable={false}
       />
@@ -860,7 +851,7 @@ function WaitlistCta({ onSignIn }: { onSignIn: () => void }) {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
-          className="h-10 text-sm border-input/40 dark:border-input/30 bg-muted/30 dark:bg-input/20"
+          className="h-10 text-sm border-input/60 dark:border-input/50 bg-muted/60 dark:bg-input/40"
         />
         <Button size="lg" className="h-10 px-5 text-sm rounded-xl shrink-0" onClick={handleSubmit} disabled={loading}>
           {loading ? "..." : "Join Waitlist"}
