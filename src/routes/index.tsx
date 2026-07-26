@@ -32,6 +32,9 @@ import {
   GitForkIcon,
   UserIcon,
   RocketIcon,
+  TwitterLogo,
+  GithubLogo,
+  DiscordLogo,
 } from "@phosphor-icons/react"
 import { toast } from "sonner"
 import { motion } from "motion/react"
@@ -807,6 +810,13 @@ function Home() {
             Download
           </button>
           <span className="hidden sm:inline text-foreground/20">|</span>
+          <Link
+            to="/blog"
+            className="inline-flex items-center text-sm text-foreground/50 hover:text-foreground transition-colors"
+          >
+            Blog
+          </Link>
+          <span className="text-foreground/20">|</span>
           <Link
             to="/home"
             className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
@@ -1605,16 +1615,71 @@ function Home() {
 
       </main>
 
-      <footer className="relative z-10 w-full max-w-5xl px-6 py-12 mx-auto">
-        <div className="relative w-full text-foreground mb-8">
+      <footer className="relative z-10 w-full max-w-5xl px-6 py-16 mx-auto">
+        <div className="relative w-full text-foreground mb-12">
           <div className="w-full h-32 md:h-48 flex items-end select-none">
             <FluidGradientText text="Underleaf" />
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-foreground/50 font-pixel">
-          <span>Underleaf</span>
-          <span>Built with Typst</span>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-12">
+          <div className="space-y-3">
+            <h4 className="text-xs font-semibold text-foreground/80 font-pixel uppercase tracking-wider">Product</h4>
+            <ul className="space-y-2">
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Features</a></li>
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Pricing</a></li>
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Integrations</a></li>
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Changelog</a></li>
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Roadmap</a></li>
+            </ul>
+          </div>
+          <div className="space-y-3">
+            <h4 className="text-xs font-semibold text-foreground/80 font-pixel uppercase tracking-wider">Resources</h4>
+            <ul className="space-y-2">
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Documentation</a></li>
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Help Center</a></li>
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">API Reference</a></li>
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Community</a></li>
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Blog</a></li>
+            </ul>
+          </div>
+          <div className="space-y-3">
+            <h4 className="text-xs font-semibold text-foreground/80 font-pixel uppercase tracking-wider">Company</h4>
+            <ul className="space-y-2">
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">About</a></li>
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Careers</a></li>
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Contact</a></li>
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Press Kit</a></li>
+            </ul>
+          </div>
+          <div className="space-y-3">
+            <h4 className="text-xs font-semibold text-foreground/80 font-pixel uppercase tracking-wider">Legal</h4>
+            <ul className="space-y-2">
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Privacy Policy</a></li>
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Terms of Service</a></li>
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Cookie Policy</a></li>
+              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">GDPR</a></li>
+            </ul>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-8 border-t border-border/50">
+          <div className="flex items-center gap-4 text-xs text-foreground/40 font-pixel">
+            <span>&copy; {new Date().getFullYear()} Underleaf. All rights reserved.</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <a className="size-7 flex items-center justify-center rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors cursor-pointer">
+              <TwitterLogo weight="fill" className="size-3.5" />
+            </a>
+            <a className="size-7 flex items-center justify-center rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors cursor-pointer">
+              <GithubLogo weight="fill" className="size-3.5" />
+            </a>
+            <a className="size-7 flex items-center justify-center rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors cursor-pointer">
+              <DiscordLogo weight="fill" className="size-3.5" />
+            </a>
+            <span className="w-px h-4 bg-border/50" />
+            <span className="text-xs text-foreground/30 font-pixel">Built with Typst</span>
+          </div>
         </div>
       </footer>
 
