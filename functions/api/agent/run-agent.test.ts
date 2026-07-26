@@ -1,0 +1,341 @@
+// @vitest-environment node
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import { runAgentLoop } from "./run-agent"
+import type { Session, Env } from "./types"
+
+vi.mock("./model", () => ({
+  streamOpenAI: vi.fn(),
+  streamGemini: vi.fn(),
+  selectProvider: vi.fn(),
+  getApiKeys: vi.fn(),
+  getDefaultModel: vi.fn(),
+  generatePlanningText: vi.fn(),
+}))
+
+// These are the mocked versions — vitest hoists the mock before imports
+import * as model from "./model"
+
+beforeEach(() => {
+  vi.restoreAllMocks()
+  let counter = 0
+  vi.spyOn(crypto, "randomUUID").mockImplementation(() => `run-uuid-${++counter}`)
+})
+
+const mockLogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } as any
+
+function makeSession(overrides: Partial<Session> = {}): Session {
+  return {
+    id: "sess_1",
+    messages: [],
+    blocks: [],
+    blocksVersion: 0,
+    title: "Test Document",
+    pdfOptions: {},
+    status: "active",
+    updatedAt: Date.now(),
+    compilationFixCount: 0,
+    ...overrides,
+  }
+}
+
+function makeDb() {
+  const stmt = { run: vi.fn().mockResolvedValue({ meta: { changes: 1 } }), first: vi.fn(), all: vi.fn().mockResolvedValue({ results: [] }) }
+  return { prepare: vi.fn().mockReturnValue({ bind: vi.fn().mockReturnValue(stmt) }) } as any
+}
+
+function makeEnv(overrides: Partial<Env> = {}): Env {
+  return { AGENT_SESSIONS: {} as any, DB: makeDb(), ...overrides }
+}
+
+describe("runAgentLoop", () => {
+  it("throws error when no API keys available", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue([])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "hello" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await expect(runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userKeys: undefined, userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+    })).rejects.toThrow("No API keys available for openai")
+  })
+
+  it("handles conversational response (text only, no tool calls)", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.streamOpenAI).mockResolvedValue({
+      textContent: "Hello! How can I help you today?",
+      toolCalls: [],
+      usage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
+      finishReason: "stop",
+    })
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "hi" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userKeys: undefined, userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+    })
+
+    // Should send model_info event
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "model_info" }))
+    // Session should end in "waiting" status
+    expect(session.status).toBe("waiting")
+  })
+
+  it("executes tool calls and updates session state", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+
+    // First call returns a tool call (addBlock), second returns tool call (complete)
+    vi.mocked(model.streamOpenAI)
+      .mockResolvedValueOnce({
+        textContent: "Let me add a section",
+        toolCalls: [{
+          id: "tc1", name: "addBlock",
+          args: { reasoning: "Adding section", type: "section", data: { heading: "Intro", content: "Hello" } },
+        }],
+        usage: { promptTokens: 20, completionTokens: 30, totalTokens: 50 },
+        finishReason: "tool_calls",
+      })
+      .mockResolvedValueOnce({
+        textContent: "",
+        toolCalls: [{
+          id: "tc2", name: "complete",
+          args: { changesMade: ["Added section"], validation: "ok", message: "Done" },
+        }],
+        usage: { promptTokens: 10, completionTokens: 10, totalTokens: 20 },
+        finishReason: "tool_calls",
+      })
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "add a section called Intro" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userKeys: undefined, userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+    })
+
+    // Should have added a block
+    expect(session.blocks.length).toBeGreaterThan(0)
+    expect((session.blocks[0] as any).type).toBe("section")
+    expect((session.blocks[0] as any).data.heading).toBe("Intro")
+    // Should have sent tool_call and state_update events
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "tool_call" }))
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "state_update" }))
+  })
+
+  it("reports tool errors without crashing", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+
+    vi.mocked(model.streamOpenAI)
+      .mockResolvedValueOnce({
+        textContent: "",
+        toolCalls: [{
+          id: "tc1", name: "removeBlock",
+          args: { blockId: "nonexistent" },
+        }],
+        usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+        finishReason: "tool_calls",
+      })
+      .mockResolvedValueOnce({
+        textContent: "Let me fix that",
+        toolCalls: [{
+          id: "tc2", name: "addBlock",
+          args: { reasoning: "fix", type: "section", data: { heading: "New", content: "Text" } },
+        }],
+        usage: { promptTokens: 5, completionTokens: 5, totalTokens: 10 },
+        finishReason: "tool_calls",
+      })
+      .mockResolvedValueOnce({
+        textContent: "",
+        toolCalls: [{
+          id: "tc3", name: "complete",
+          args: { changesMade: ["Added section"], validation: "ok", message: "Done" },
+        }],
+        usage: { promptTokens: 5, completionTokens: 5, totalTokens: 10 },
+        finishReason: "tool_calls",
+      })
+
+    const env = makeEnv()
+    const session = makeSession({
+      messages: [{ role: "user", content: "fix the document" }],
+      blocks: [{ id: "b1", type: "section", data: { heading: "A", content: "" } }],
+    })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userKeys: undefined, userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+    })
+
+    // Should have sent tool_error for the failed removeBlock
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "tool_error" }))
+    // Should have recovered and added a new block
+    expect(session.blocks.length).toBeGreaterThan(0)
+  })
+
+  it("handles 3 consecutive errors by breaking loop", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+
+    // Return a tool call with invalid language that will be rejected
+    vi.mocked(model.streamOpenAI).mockResolvedValue({
+      textContent: "",
+      toolCalls: [{
+        id: "tc1", name: "addBlock",
+        args: { reasoning: "bad", type: "code", data: { language: "madeuplang", code: "test" } },
+      }],
+      usage: { promptTokens: 5, completionTokens: 5, totalTokens: 10 },
+      finishReason: "tool_calls",
+    })
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "add a section" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userKeys: undefined, userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+    })
+
+    // Should have sent at least one tool_error (after model_info)
+    const toolErrorCalls = send.mock.calls.filter((c: any[]) => c[0]?.type === "tool_error")
+    expect(toolErrorCalls.length).toBeGreaterThan(0)
+  })
+
+  it("updates session from askUser in approval mode", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+
+    const pastMsgs = [
+      { role: "user", content: "add a section" },
+      {
+        role: "assistant",
+        content: [{ type: "tool-call", toolCallId: "tc0", toolName: "askUser", input: { question: "Shall I add a section?" } }],
+      },
+    ]
+
+    vi.mocked(model.streamOpenAI)
+      .mockResolvedValueOnce({
+        textContent: "",
+        toolCalls: [{
+          id: "tc1", name: "addBlock",
+          args: { reasoning: "Adding approved section", type: "section", data: { heading: "Approved", content: "Text" } },
+        }],
+        usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+        finishReason: "tool_calls",
+      })
+      .mockResolvedValueOnce({
+        textContent: "Done",
+        toolCalls: [{
+          id: "tc2", name: "complete",
+          args: { changesMade: ["Added section"], validation: "ok", message: "Done" },
+        }],
+        usage: { promptTokens: 5, completionTokens: 5, totalTokens: 10 },
+        finishReason: "tool_calls",
+      })
+
+    const env = makeEnv()
+    const session = makeSession({
+      messages: [...pastMsgs, { role: "user", content: "yes" }],
+    })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userKeys: undefined, userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+    })
+
+    // Block should be added (approval was granted)
+    expect(session.blocks.length).toBeGreaterThan(0)
+  })
+
+  it("handles rate limiting by rotating keys", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["key1", "key2"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+
+    // First call is rate limited, second succeeds, third completes
+    vi.mocked(model.streamOpenAI)
+      .mockRejectedValueOnce({ status: 429, message: "rate limit exceeded" })
+      .mockResolvedValueOnce({
+        textContent: "Here you go",
+        toolCalls: [{
+          id: "tc2", name: "addBlock",
+          args: { reasoning: "test", type: "section", data: { heading: "H", content: "C" } },
+        }],
+        usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+        finishReason: "tool_calls",
+      })
+      .mockResolvedValueOnce({
+        textContent: "",
+        toolCalls: [{
+          id: "tc3", name: "complete",
+          args: { changesMade: ["Added section"], validation: "ok", message: "Done" },
+        }],
+        usage: { promptTokens: 5, completionTokens: 5, totalTokens: 10 },
+        finishReason: "tool_calls",
+      })
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "add a section" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userKeys: undefined, userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+    })
+
+    // Should eventually succeed (key rotation worked)
+    expect(session.blocks.length).toBeGreaterThan(0)
+  })
+
+  it("throws error when getDefaultModel returns null", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: null })
+    vi.mocked(model.getDefaultModel).mockReturnValue(null)
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "hi" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await expect(runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userKeys: undefined, userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+    })).rejects.toThrow()
+  })
+})
