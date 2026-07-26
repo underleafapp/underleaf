@@ -2,14 +2,13 @@ import { useState, useRef, useCallback, useEffect } from "react"
 import { useMediaQuery } from "@/lib/use-media-query"
 import { ArrowUpIcon, SpinnerGapIcon, MicrophoneIcon, PaperclipIcon, SquareIcon, XIcon, FileTextIcon, ImageIcon, FileIcon, CaretDownIcon } from "@phosphor-icons/react"
 import type { ModelPreference, ModelId, ReasoningEffort } from "@/types/models"
-import { MODEL_REGISTRY, getAvailableModels, type AvailableModel } from "@/types/models"
+import { MODEL_REGISTRY, getAvailableModels } from "@/types/models"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuItem,
   DropdownMenuSub,
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
@@ -171,6 +170,11 @@ export function ChatInput({
       if (files.length === 0) return
       if (disabled) return
 
+      if (userPlan === "anonymous") {
+        onAuthRequired?.()
+        return
+      }
+
       const oversized = files.filter((f) => f.size > MAX_FILE_SIZE)
       if (oversized.length > 0) {
         const names = oversized.map((f) => f.name).join(", ")
@@ -200,7 +204,7 @@ export function ChatInput({
         processAttachmentRef.current(att)
       }
     },
-    [attachments.length],
+    [attachments.length, userPlan, onAuthRequired],
   )
 
   const handleFileChange = useCallback(
@@ -525,18 +529,6 @@ export function ChatInput({
                             <>
                               <DropdownMenuSeparator />
                               {openAiModels.map((m) => {
-                                if ((m as AvailableModel).locked) {
-                                  return (
-                                    <DropdownMenuItem key={m.id} className="opacity-60 data-[popup-open]:opacity-60 data-focused:bg-accent/30" onClick={() => onAuthRequired?.()}>
-                                      <div className="flex flex-col gap-0.5 py-0.5">
-                                        <span className="font-medium text-xs">{m.name}</span>
-                                        <span className="text-[11px] text-muted-foreground font-normal leading-snug whitespace-normal">
-                                          {m.description ?? "Sign in to use"}
-                                        </span>
-                                      </div>
-                                    </DropdownMenuItem>
-                                  )
-                                }
                                 return m.supportsReasoning ? (
                                   <DropdownMenuSub key={m.id}>
                                     <DropdownMenuSubTrigger>
@@ -586,18 +578,6 @@ export function ChatInput({
                             <>
                               <DropdownMenuSeparator />
                               {googleModels.map((m) => {
-                                if ((m as AvailableModel).locked) {
-                                  return (
-                                    <DropdownMenuItem key={m.id} className="opacity-60 data-[popup-open]:opacity-60 data-focused:bg-accent/30" onClick={() => onAuthRequired?.()}>
-                                      <div className="flex flex-col gap-0.5 py-0.5">
-                                        <span className="font-medium text-xs">{m.name}</span>
-                                        <span className="text-[11px] text-muted-foreground font-normal leading-snug whitespace-normal">
-                                          {m.description ?? "Sign in to use"}
-                                        </span>
-                                      </div>
-                                    </DropdownMenuItem>
-                                  )
-                                }
                                 return m.supportsReasoning ? (
                                   <DropdownMenuSub key={m.id}>
                                     <DropdownMenuSubTrigger>
@@ -646,15 +626,7 @@ export function ChatInput({
                         </>
                       )
                     })()}
-                    {userPlan === "anonymous" && !hasOpenAiKey && (
-                      <button
-                        type="button"
-                        onClick={() => onAuthRequired?.()}
-                        className="w-full text-left px-1.5 py-1.5 text-[10px] text-muted-foreground/70 hover:text-foreground border-t border-border/40 mt-1 leading-tight transition-colors"
-                      >
-                        Current model shares rate limits with all users. <span className="underline font-medium text-primary">Sign in</span> for dedicated capacity
-                      </button>
-                    )}
+
                   </DropdownMenuContent>
                 </DropdownMenu>
               )

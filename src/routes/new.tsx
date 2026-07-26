@@ -1178,9 +1178,13 @@ function NewAssignment() {
 
   const handleCompileAndDownload = useCallback(async () => {
     if (!user) {
-      Analytics.downloadLimitHit()
-      setShowWaitlistDialog("download")
-      return
+      const res = await fetch(getApiUrl("/api/exports/download-check"), { method: "POST" })
+      const check = await res.json().catch(() => ({ allowed: true }))
+      if (!check.allowed) {
+        Analytics.downloadLimitHit()
+        setShowWaitlistDialog("download")
+        return
+      }
     }
 
     setCompileKey((k) => k + 1)

@@ -71,52 +71,6 @@ describe("ChatInput", () => {
     expect(spinner).toBeTruthy()
   })
 
-  it("calls onAuthRequired when locked model item is clicked", async () => {
-    const onAuthRequired = vi.fn()
-    const user = userEvent.setup()
-    render(
-      <ChatInput
-        onSend={() => {}}
-        userPlan="anonymous"
-        hasOpenAiKey={false}
-        modelPreference="gemini-3.5-flash-lite"
-        modelName="Gemini 3.5 Flash Lite"
-        onAuthRequired={onAuthRequired}
-      />
-    )
-
-    const modelSelector = screen.getByRole("button", { name: /gemini 3.5 flash lite/i })
-    await user.click(modelSelector)
-
-    const lockedItem = await screen.findByText("GPT-5.4 Mini")
-    await user.click(lockedItem)
-
-    expect(onAuthRequired).toHaveBeenCalled()
-  })
-
-  it("calls onAuthRequired when model menu sign-in prompt is clicked", async () => {
-    const onAuthRequired = vi.fn()
-    const user = userEvent.setup()
-    render(
-      <ChatInput
-        onSend={() => {}}
-        userPlan="anonymous"
-        hasOpenAiKey={false}
-        modelPreference="gemini-3.5-flash-lite"
-        modelName="Gemini 3.5 Flash Lite"
-        onAuthRequired={onAuthRequired}
-      />
-    )
-
-    const modelSelector = screen.getByRole("button", { name: /gemini 3.5 flash lite/i })
-    await user.click(modelSelector)
-
-    const signinPrompt = await screen.findByText(/Sign in/i)
-    await user.click(signinPrompt)
-
-    expect(onAuthRequired).toHaveBeenCalled()
-  })
-
   it("renders a hidden file input for attachments", () => {
     render(<ChatInput onSend={() => {}} />)
     const fileInput = document.querySelector('input[type="file"]')
@@ -135,4 +89,6 @@ describe("ChatInput", () => {
     const button = screen.getByRole("button", { name: "Send message" })
     expect(button.querySelector("svg")).toBeTruthy()
   })
+
+
 })

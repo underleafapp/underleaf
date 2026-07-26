@@ -63,7 +63,6 @@ secondaryCtaIcon: KeyIcon,
   return {
     title: "Rate Limit Reached",
     description: "You've hit the request limit. Log in to increase your limit, or bring your own API key to bypass limits entirely.",
-    note: "Current model shares rate limits with all users. Sign in for dedicated capacity.",
     retryLabel: "Retry",
     showCtas: true,
     ctaLabel: "Log in",
@@ -137,9 +136,9 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, ha
           <DialogDescription>
             {messages.description}
           </DialogDescription>
-          {"note" in messages && (
+          {"note" in (messages as any) && (
             <p className="text-xs text-muted-foreground/70 mt-2 leading-tight">
-              {messages.note}
+              {(messages as any).note}
             </p>
           )}
         </DialogHeader>
