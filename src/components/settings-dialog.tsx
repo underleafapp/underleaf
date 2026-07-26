@@ -3,6 +3,7 @@ import { motion } from "motion/react"
 import { ArrowLeftIcon, SunIcon, MoonIcon, MonitorIcon } from "@phosphor-icons/react"
 import { useBreakpoint } from "@/lib/use-media-query"
 import { Analytics } from "@/lib/analytics"
+import { useAnalyticsConsent } from "@/hooks/use-analytics-consent"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -64,7 +65,7 @@ function Switch({
       onClick={onChange}
       className={cn(
         "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
-        checked ? "bg-primary" : "bg-input"
+        checked ? "bg-foreground/80 dark:bg-foreground/70" : "bg-neutral-200 dark:bg-neutral-700"
       )}
     >
       <span
@@ -92,7 +93,7 @@ function AppearanceTab({
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
         <Label>Theme</Label>
-        <div className="flex gap-1">
+        <div className="flex gap-1 bg-muted dark:bg-neutral-800/60 p-0.5 rounded-full">
           {([
             { value: "light", icon: SunIcon },
             { value: "dark", icon: MoonIcon },
@@ -102,10 +103,10 @@ function AppearanceTab({
               key={value}
               onClick={() => setTheme(value)}
               className={cn(
-                "inline-flex size-7 items-center justify-center rounded-[min(var(--radius-md),12px)] border transition-colors",
+                "inline-flex size-7 items-center justify-center rounded-full transition-all",
                 theme === value
-                  ? "border-primary bg-primary/10 text-primary"
-                  : "border-border bg-background hover:bg-muted hover:text-foreground"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
               )}
               title={value}
             >
@@ -204,7 +205,7 @@ function LayoutTab({
           value={pdfOptions.margin || "normal"}
           onValueChange={(v) => setPdfOptions((p) => ({ ...p, margin: v as any }))}
         >
-          <SelectTrigger className="w-32 h-8 text-xs">
+          <SelectTrigger className="w-32 h-8 text-xs bg-muted dark:bg-neutral-800/50 border-none shadow-none">
             <SelectValue placeholder="Normal" />
           </SelectTrigger>
           <SelectContent>
@@ -222,7 +223,7 @@ function LayoutTab({
           value={pdfOptions.paperSize || "a4"}
           onValueChange={(v) => setPdfOptions((p) => ({ ...p, paperSize: v as any }))}
         >
-          <SelectTrigger className="w-32 h-8 text-xs">
+          <SelectTrigger className="w-32 h-8 text-xs bg-muted dark:bg-neutral-800/50 border-none shadow-none">
             <SelectValue placeholder="A4" />
           </SelectTrigger>
           <SelectContent>
@@ -248,7 +249,7 @@ function LayoutTab({
             const v = parseInt(e.target.value)
             setPdfOptions((p) => ({ ...p, pageNumberStart: isNaN(v) ? 1 : Math.max(1, Math.min(9999, v)) }))
           }}
-          className="w-20 text-right [&::-webkit-inner-spin-button]:appearance-none [appearance:textfield]"
+          className="w-20 h-8 text-xs text-right bg-muted dark:bg-neutral-800/50 border-none shadow-none [&::-webkit-inner-spin-button]:appearance-none [appearance:textfield]"
         />
       </div>
       <div className="flex items-center justify-between">
@@ -262,7 +263,7 @@ function LayoutTab({
             const v = parseInt(e.target.value)
             setPdfOptions((p) => ({ ...p, pageNumberOffset: isNaN(v) ? 0 : Math.max(0, Math.min(9999, v)) }))
           }}
-          className="w-20 text-right [&::-webkit-inner-spin-button]:appearance-none [appearance:textfield]"
+          className="w-20 h-8 text-xs text-right bg-muted dark:bg-neutral-800/50 border-none shadow-none [&::-webkit-inner-spin-button]:appearance-none [appearance:textfield]"
         />
       </div>
       <Separator />
@@ -298,7 +299,7 @@ function TypographyTab({
           value={pdfOptions.fontFamily || ""}
           onValueChange={(v) => setPdfOptions((p) => ({ ...p, fontFamily: v ?? "" }))}
         >
-          <SelectTrigger className="w-36 h-8 text-xs" id="s-dialog-font-family">
+          <SelectTrigger className="w-36 h-8 text-xs bg-muted dark:bg-neutral-800/50 border-none shadow-none" id="s-dialog-font-family">
             <SelectValue placeholder="Default" />
           </SelectTrigger>
           <SelectContent>
@@ -337,7 +338,7 @@ function TypographyTab({
               setPdfOptions((p) => ({ ...p, fontSize: isNaN(v) ? 0 : Math.max(0, Math.min(72, v)) }))
             }}
             placeholder="11"
-            className="w-24 text-xs text-right pr-7 [&::-webkit-inner-spin-button]:appearance-none [appearance:textfield]"
+            className="w-24 h-8 text-xs text-right pr-7 bg-muted dark:bg-neutral-800/50 border-none shadow-none [&::-webkit-inner-spin-button]:appearance-none [appearance:textfield]"
           />
           <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">pt</span>
         </div>
@@ -357,7 +358,7 @@ function TypographyTab({
               setPdfOptions((p) => ({ ...p, lineSpacing: isNaN(v) ? 0 : Math.max(0, Math.min(10, Math.round(v * 10) / 10)) }))
             }}
             placeholder="0.65"
-            className="w-24 text-xs text-right pr-7 [&::-webkit-inner-spin-button]:appearance-none [appearance:textfield]"
+            className="w-24 h-8 text-xs text-right pr-7 bg-muted dark:bg-neutral-800/50 border-none shadow-none [&::-webkit-inner-spin-button]:appearance-none [appearance:textfield]"
           />
           <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">em</span>
         </div>
@@ -377,7 +378,7 @@ function TypographyTab({
           value={pdfOptions.headingNumbering || "1.1"}
           onValueChange={(v) => setPdfOptions((p) => ({ ...p, headingNumbering: v as any }))}
         >
-          <SelectTrigger className="w-24 h-8 text-xs">
+          <SelectTrigger className="w-24 h-8 text-xs bg-muted dark:bg-neutral-800/50 border-none shadow-none">
             <SelectValue placeholder="1.1" />
           </SelectTrigger>
           <SelectContent>
@@ -428,7 +429,7 @@ function ContentTab({
             id="s-dialog-figure-prefix"
             value={pdfOptions.figureLabelPrefix}
             onChange={(e) => setPdfOptions((p) => ({ ...p, figureLabelPrefix: e.target.value }))}
-            className="w-24 text-xs"
+            className="w-24 h-8 text-xs bg-muted dark:bg-neutral-800/50 border-none shadow-none"
           />
         </div>
       )}
@@ -447,7 +448,7 @@ function ContentTab({
             id="s-dialog-table-prefix"
             value={pdfOptions.tableLabelPrefix}
             onChange={(e) => setPdfOptions((p) => ({ ...p, tableLabelPrefix: e.target.value }))}
-            className="w-24 text-xs"
+            className="w-24 h-8 text-xs bg-muted dark:bg-neutral-800/50 border-none shadow-none"
           />
         </div>
       )}
@@ -466,7 +467,7 @@ function ContentTab({
             id="s-dialog-math-prefix"
             value={pdfOptions.mathLabelPrefix}
             onChange={(e) => setPdfOptions((p) => ({ ...p, mathLabelPrefix: e.target.value }))}
-            className="w-24 text-xs"
+            className="w-24 h-8 text-xs bg-muted dark:bg-neutral-800/50 border-none shadow-none"
           />
         </div>
       )}
@@ -483,7 +484,7 @@ function ContentTab({
             }))
           }
         >
-          <SelectTrigger className="w-24 h-8 text-xs">
+          <SelectTrigger className="w-24 h-8 text-xs bg-muted dark:bg-neutral-800/50 border-none shadow-none">
             <SelectValue placeholder="1.1" />
           </SelectTrigger>
           <SelectContent>
@@ -531,7 +532,7 @@ function ContentTab({
             }))
           }
         >
-          <SelectTrigger className="w-24 h-8 text-xs">
+          <SelectTrigger className="w-24 h-8 text-xs bg-muted dark:bg-neutral-800/50 border-none shadow-none">
             <SelectValue placeholder="1.1" />
           </SelectTrigger>
           <SelectContent>
@@ -552,7 +553,7 @@ function ContentTab({
           value={pdfOptions.pdfTitle || ""}
           onChange={(e) => setPdfOptions((p) => ({ ...p, pdfTitle: e.target.value }))}
           placeholder="Use document title"
-          className="w-36 text-xs"
+          className="w-36 h-8 text-xs bg-muted dark:bg-neutral-800/50 border-none shadow-none"
         />
       </div>
       <div className="flex items-center justify-between">
@@ -562,7 +563,7 @@ function ContentTab({
           value={pdfOptions.pdfAuthor || ""}
           onChange={(e) => setPdfOptions((p) => ({ ...p, pdfAuthor: e.target.value }))}
           placeholder="Optional"
-          className="w-36 text-xs"
+          className="w-36 h-8 text-xs bg-muted dark:bg-neutral-800/50 border-none shadow-none"
         />
       </div>
       <div className="flex items-center justify-between">
@@ -572,7 +573,7 @@ function ContentTab({
           value={pdfOptions.pdfKeywords || ""}
           onChange={(e) => setPdfOptions((p) => ({ ...p, pdfKeywords: e.target.value }))}
           placeholder="keyword1, keyword2"
-          className="w-36 text-xs"
+          className="w-36 h-8 text-xs bg-muted dark:bg-neutral-800/50 border-none shadow-none"
         />
       </div>
       <Separator />
@@ -638,7 +639,7 @@ function ContentTab({
                     setVariables(next)
                   }}
                   placeholder="name"
-                  className="h-6 w-20 text-[11px]"
+                  className="h-6 w-20 text-[11px] bg-muted dark:bg-neutral-800/50 border-none shadow-none"
                 />
                 <span className="text-muted-foreground/30">=</span>
                 <Input
@@ -649,7 +650,7 @@ function ContentTab({
                     setVariables(next)
                   }}
                   placeholder="value"
-                  className="h-6 flex-1 text-[11px]"
+                  className="h-6 flex-1 text-[11px] bg-muted dark:bg-neutral-800/50 border-none shadow-none"
                 />
                 <button
                   onClick={() => {
@@ -680,9 +681,13 @@ function ContentTab({
 function PrivacyTab({
   draftSync,
   setDraftSync,
+  analyticsOptedOut,
+  setAnalyticsOptOut,
 }: {
   draftSync: boolean
   setDraftSync: (v: boolean) => void
+  analyticsOptedOut: boolean
+  setAnalyticsOptOut: (v: boolean) => void
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -695,6 +700,17 @@ function PrivacyTab({
           id="s-dialog-cloud-sync"
           checked={draftSync}
           onChange={() => setDraftSync(!draftSync)}
+        />
+      </div>
+      <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-0.5">
+          <Label htmlFor="s-dialog-analytics">Share anonymous usage data</Label>
+          <span className="text-[11px] text-muted-foreground">Help us improve Underleaf with usage analytics</span>
+        </div>
+        <Switch
+          id="s-dialog-analytics"
+          checked={!analyticsOptedOut}
+          onChange={() => setAnalyticsOptOut(!analyticsOptedOut)}
         />
       </div>
     </div>
@@ -724,6 +740,7 @@ function SettingsDialog({
 }: SettingsDialogProps) {
   const isMobile = useBreakpoint("mobile")
   const [activeTab, setActiveTab] = useState("appearance")
+  const { analyticsOptedOut, setAnalyticsOptOut } = useAnalyticsConsent()
 
   if (!open) return null
 
@@ -772,7 +789,12 @@ function SettingsDialog({
           />
         </TabsContent>
         <TabsContent value="privacy" className="px-px">
-          <PrivacyTab draftSync={draftSync} setDraftSync={setDraftSync} />
+          <PrivacyTab
+            draftSync={draftSync}
+            setDraftSync={setDraftSync}
+            analyticsOptedOut={analyticsOptedOut}
+            setAnalyticsOptOut={setAnalyticsOptOut}
+          />
         </TabsContent>
       </div>
     </Tabs>
@@ -780,8 +802,8 @@ function SettingsDialog({
 
   if (isMobile) {
     return (
-      <div className="fixed inset-0 z-50 bg-background flex flex-col">
-        <header className="flex items-center gap-2 px-4 h-11 border-b shrink-0">
+      <div className="fixed inset-0 z-50 bg-muted dark:bg-card flex flex-col">
+        <header className="flex items-center gap-2 px-4 h-11 border-b border-border/30 shrink-0">
           <Button
             variant="ghost"
             size="icon-sm"

@@ -96,6 +96,31 @@ function PrivacyPage() {
 
                 <section>
                   <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
+                    <FileCodeIcon className="size-4 text-primary" />
+                    Cookies & Local Storage
+                  </h2>
+                  <p className="text-sm text-muted-foreground leading-relaxed">
+                    Underleaf uses only essential first-party cookies for authentication and security purposes. These are:
+                  </p>
+                  <div className="space-y-2 text-sm text-muted-foreground mt-3">
+                    <div className="flex items-start gap-2">
+                      <span className="text-muted-foreground/40 mt-1 shrink-0">{"\u2022"}</span>
+                      <span><strong className="text-foreground font-medium">__session</strong> — Authentication cookie (essential, 30 days, HttpOnly, SameSite=Lax)</span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <span className="text-muted-foreground/40 mt-1 shrink-0">{"\u2022"}</span>
+                      <span><strong className="text-foreground font-medium">auth_state</strong> — OAuth security cookie (essential, 10 minutes, HttpOnly, SameSite=Lax)</span>
+                    </div>
+                  </div>
+                  <p className="text-sm text-muted-foreground leading-relaxed mt-3">
+                    No third-party cookies, advertising cookies, or social media pixels are used. Local storage is used solely for user preferences (theme, panel layout, privacy settings) and an anonymous user ID for AI agent sessions. You can clear all local data at any time through your browser settings.
+                  </p>
+                </section>
+
+                <Separator />
+
+                <section>
+                  <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
                     <LockIcon className="size-4 text-primary" />
                     Error Monitoring & Performance
                   </h2>
@@ -136,7 +161,7 @@ function PrivacyPage() {
                     </div>
                   </div>
                   <p className="text-sm text-muted-foreground leading-relaxed mt-3">
-                    This data is used solely to improve the product. It is never sold or shared for marketing purposes. You can opt out at any time by calling <code className="text-xs bg-muted px-1 py-0.5 rounded">posthog.opt_out_capturing()</code> in the browser console.
+                    This data is used solely to improve the product. It is never sold or shared for marketing purposes. You can opt out at any time in your <strong className="text-foreground font-medium">Settings → Privacy</strong> panel.
                   </p>
                   <p className="text-sm text-muted-foreground leading-relaxed mt-3">
                     The application does not include advertising trackers or social media pixels. No data is sold or shared for marketing purposes.
@@ -171,6 +196,9 @@ function PrivacyPage() {
                     </p>
                     <p>
                       <strong className="text-foreground font-medium">Opt out of AI.</strong> You can use the full editor, compile PDFs, and manage documents without ever using the AI Agent. No document data is sent anywhere unless you explicitly open and use the AI chat.
+                    </p>
+                    <p>
+                      <strong className="text-foreground font-medium">Opt out of analytics.</strong> Usage analytics help us improve the product. You can disable them anytime in <strong className="text-foreground font-medium">Settings → Privacy</strong> — no data will be collected after opting out.
                     </p>
                   </div>
                 </section>
