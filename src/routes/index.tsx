@@ -34,7 +34,6 @@ import {
   RocketIcon,
   TwitterLogo,
   GithubLogo,
-  DiscordLogo,
 } from "@phosphor-icons/react"
 import { toast } from "sonner"
 import { motion } from "motion/react"
@@ -789,7 +788,7 @@ function ScreenshotTilt() {
   )
 }
 
-function WaitlistCta({ onSignIn }: { onSignIn: () => void }) {
+function WaitlistCta() {
   const { user } = useAuth()
   const [email, setEmail] = useState("")
   const [loading, setLoading] = useState(false)
@@ -851,7 +850,7 @@ function WaitlistCta({ onSignIn }: { onSignIn: () => void }) {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
-          className="h-10 text-sm border-input/60 dark:border-input/50 bg-muted/60 dark:bg-input/40"
+          className="h-10 text-sm border-input/60 dark:border-input/50 bg-muted/80 dark:bg-input/60"
         />
         <Button size="lg" className="h-10 px-5 text-sm rounded-xl shrink-0" onClick={handleSubmit} disabled={loading}>
           {loading ? "..." : "Join Waitlist"}
@@ -863,12 +862,12 @@ function WaitlistCta({ onSignIn }: { onSignIn: () => void }) {
           Try it now
         </Link>
         <span className="text-xs text-muted-foreground/40">|</span>
-        <button
-          onClick={onSignIn}
-          className="text-xs text-muted-foreground/80 hover:text-foreground underline underline-offset-2 cursor-pointer"
+        <a
+          href="/api/auth/google"
+          className="text-xs text-muted-foreground/80 hover:text-foreground underline underline-offset-2"
         >
           Already have access? Sign in
-        </button>
+        </a>
       </div>
     </div>
   )
@@ -906,7 +905,7 @@ function Home() {
   }, [agentInView, agentLoading])
 
   return (
-    <div className="relative flex flex-col items-center min-h-screen bg-background overflow-hidden">
+    <div className="dark relative flex flex-col items-center min-h-screen bg-background text-foreground overflow-hidden">
 
       <nav className="relative z-10 flex items-center justify-between w-full max-w-5xl px-6 py-3 md:py-5 mx-auto">
         <div className="flex items-center gap-2">
@@ -921,7 +920,10 @@ function Home() {
             Download
           </button>
           <span className="hidden sm:inline text-foreground/20">|</span>
-          <a className="hidden sm:inline-flex items-center text-sm text-foreground/50 hover:text-foreground transition-colors cursor-pointer">
+          <a
+            href="#pricing"
+            className="hidden sm:inline-flex items-center text-sm text-foreground/50 hover:text-foreground transition-colors cursor-pointer"
+          >
             Pricing
           </a>
           <span className="hidden sm:inline text-foreground/20">|</span>
@@ -969,7 +971,7 @@ function Home() {
             </TextFlip>
           }
         >
-          <WaitlistCta onSignIn={() => setShowWaitlistDialog(true)} />
+          <WaitlistCta />
         </PixelHero>
 
         <ScreenshotTilt />
@@ -1409,7 +1411,7 @@ function Home() {
         </div>
 
         {/* Pricing Section */}
-        <div className="relative w-full max-w-5xl mx-auto mt-24 md:mt-48">
+        <div id="pricing" className="relative w-full max-w-5xl mx-auto mt-24 md:mt-48">
           <div className="absolute -inset-12 bg-gradient-to-b from-primary/[0.03] via-transparent to-transparent rounded-3xl blur-3xl pointer-events-none" />
           <div className="relative mb-10 max-w-lg mx-auto">
             <div className="absolute inset-0 flex items-center">
@@ -1667,7 +1669,7 @@ function Home() {
           title="Ready to compile your next document?"
           description="No LaTeX setup. No formatting hell. Just drag blocks, write content, and get a gorgeous PDF in seconds."
         >
-          <WaitlistCta onSignIn={() => setShowWaitlistDialog(true)} />
+          <WaitlistCta />
         </CTASection>
 
       </main>
@@ -1684,9 +1686,10 @@ function Home() {
             <h4 className="text-xs font-semibold text-foreground/80 font-pixel uppercase tracking-wider">Product</h4>
             <ul className="space-y-2">
               <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Features</a></li>
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Pricing</a></li>
+              <li><a href="#pricing" className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Pricing</a></li>
               <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Changelog</a></li>
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Contact</a></li>
+              <li><a href="mailto:contact@underleaf.xyz" className="text-xs text-foreground/50 hover:text-foreground transition-colors">Contact</a></li>
+              <li><a href="mailto:support@underleaf.xyz" className="text-xs text-foreground/50 hover:text-foreground transition-colors">Support</a></li>
             </ul>
           </div>
           <div className="space-y-3">
@@ -1708,9 +1711,8 @@ function Home() {
           <div className="space-y-3">
             <h4 className="text-xs font-semibold text-foreground/80 font-pixel uppercase tracking-wider">Social</h4>
             <ul className="space-y-2">
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Twitter</a></li>
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">GitHub</a></li>
-              <li><a className="text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer">Discord</a></li>
+              <li><a href="https://x.com/underleafapp" className="text-xs text-foreground/50 hover:text-foreground transition-colors">Twitter</a></li>
+              <li><a href="https://github.com/underleafapp" className="text-xs text-foreground/50 hover:text-foreground transition-colors">GitHub</a></li>
             </ul>
           </div>
         </div>
@@ -1720,14 +1722,11 @@ function Home() {
             <span>&copy; {new Date().getFullYear()} Underleaf. All rights reserved.</span>
           </div>
           <div className="flex items-center gap-2">
-            <a className="size-7 flex items-center justify-center rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors cursor-pointer">
+            <a href="https://x.com/underleafapp" className="size-7 flex items-center justify-center rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors">
               <TwitterLogo weight="fill" className="size-3.5" />
             </a>
-            <a className="size-7 flex items-center justify-center rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors cursor-pointer">
+            <a href="https://github.com/underleafapp" className="size-7 flex items-center justify-center rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors">
               <GithubLogo weight="fill" className="size-3.5" />
-            </a>
-            <a className="size-7 flex items-center justify-center rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors cursor-pointer">
-              <DiscordLogo weight="fill" className="size-3.5" />
             </a>
           </div>
         </div>
