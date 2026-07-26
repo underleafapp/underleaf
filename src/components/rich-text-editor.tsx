@@ -15,6 +15,7 @@ import { common, createLowlight } from "lowlight"
 import { marked } from "marked"
 import { logger } from "@/lib/client-logger"
 import TurndownService from "turndown"
+import { DynamicVariable } from "@/components/dynamic-variable-extension"
 import {
   TextBIcon, TextItalicIcon, TextUnderlineIcon as UnderlineIcon, CodeIcon, ListIcon, ListNumbersIcon,
   TextHOneIcon, TextHTwoIcon, TextHThreeIcon, LinkIcon, NotePencilIcon,
@@ -43,7 +44,9 @@ turndownService.addRule("underline", {
 function markdownToHtml(md: string): string {
   if (!md) return ""
   try {
-    return marked.parse(md, { async: false }) as string
+    let html = marked.parse(md, { async: false }) as string
+    html = html.replace(/\{\{(\w+(?::[^}]+)?)\}\}/g, '<span data-dynamic-variable>$&</span>')
+    return html
   } catch {
     return md
   }
@@ -135,6 +138,7 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
         placeholder: placeholder || "Write content here...",
       }),
       CodeBlockLowlight.configure({ lowlight }),
+      DynamicVariable,
     ],
     content: markdownToHtml(value),
     onUpdate: ({ editor }) => {

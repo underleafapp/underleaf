@@ -230,3 +230,12 @@
   height: 0;
   pointer-events: none;
 }
+
+span[data-dynamic-variable] {
+  color: oklch(0.48 0.16 265);
+  font-weight: 500;
+}
+
+.dark span[data-dynamic-variable] {
+  color: oklch(0.72 0.12 265);
+}
