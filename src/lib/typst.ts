@@ -72,7 +72,7 @@ export interface CompileResult {
   pdf: Uint8Array
   diagnostics: TypstDiagnostic[]
   elapsedMs: number
-  sourceMap: SourceMapEntry[]
+  sourceMap?: SourceMapEntry[]
 }
 
 export class CompileError extends Error {
