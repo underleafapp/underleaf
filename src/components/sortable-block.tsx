@@ -2,6 +2,8 @@ import { useState, useRef, useEffect, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, ImageIcon, FileTextIcon, QuestionIcon, TableIcon, BookIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, SquareIcon, CheckSquareIcon, EyeSlashIcon, EyeIcon, TerminalIcon, InfoIcon, WarningIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitForkIcon, ChatCircleIcon, RowsIcon, ListBulletsIcon, NumberCircleOneIcon, LinkIcon, BookOpenTextIcon } from "@phosphor-icons/react"
+import { useDrag } from "@use-gesture/react"
+import { motion, useMotionValue, useSpring } from "motion/react"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
@@ -220,6 +222,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
               <button
                 {...attributes}
                 {...listeners}
+                data-no-swipe
                 onTouchStart={() => { try { navigator.vibrate?.(10) } catch {} }}
                 className="cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground transition-colors shrink-0 flex items-center justify-center min-h-[40px] min-w-[32px] touch-manipulation"
               >
@@ -319,6 +322,96 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+    </div>
+  )
+}
+
+function ActionButton({
+  onClick,
+  destructive,
+  children,
+}: {
+  onClick: () => void
+  destructive?: boolean
+  children: ReactNode
+}) {
+  return (
+    <button
+      onClick={(e) => { e.stopPropagation(); onClick() }}
+      className={cn(
+        "flex items-center justify-center size-9 rounded-lg transition-colors",
+        destructive
+          ? "bg-red-500/10 text-red-500 hover:bg-red-500/20 active:bg-red-500/30"
+          : "bg-muted/80 text-muted-foreground hover:text-foreground hover:bg-muted active:bg-muted/60"
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
+export function SwipeableBlock(props: SortableBlockProps) {
+  const { block, showCheckbox, onDuplicate, onToggleDisabled, onRemove } = props
+
+  const x = useMotionValue(0)
+  const springX = useSpring(x, { stiffness: 300, damping: 30 })
+
+  const bind = useDrag(
+    ({ active, offset: [ox], event }) => {
+      const target = event?.target as HTMLElement | null
+      if (target?.closest("[data-no-swipe]")) return
+
+      if (active) {
+        x.set(Math.max(-120, Math.min(0, ox)))
+      } else {
+        if (ox < -60) {
+          x.set(-120)
+          try { navigator.vibrate?.(15) } catch {}
+        } else {
+          x.set(0)
+        }
+      }
+    },
+    {
+      axis: "x",
+      rubberband: 0.15,
+      from: () => [x.get(), 0],
+      bounds: { left: -120, right: 0 },
+      threshold: 10,
+    },
+  )
+
+  if (showCheckbox) {
+    return <SortableBlock {...props} />
+  }
+
+  const handleAction = (action: () => void) => {
+    action()
+    x.set(0)
+  }
+
+  return (
+    <div className="relative overflow-hidden rounded-2xl">
+      <div className="absolute inset-y-0 right-0 flex items-center gap-0.5 pr-1 z-0">
+        {onDuplicate && (
+          <ActionButton onClick={() => handleAction(onDuplicate)}>
+            <CopyIcon className="size-4" />
+          </ActionButton>
+        )}
+        {onToggleDisabled && (
+          <ActionButton onClick={() => handleAction(onToggleDisabled)}>
+            {block.disabled ? <EyeIcon className="size-4" /> : <EyeSlashIcon className="size-4" />}
+          </ActionButton>
+        )}
+        <ActionButton onClick={() => handleAction(onRemove)} destructive>
+          <TrashIcon className="size-4" />
+        </ActionButton>
+      </div>
+      <div className="relative z-10 touch-pan-y" {...bind()}>
+        <motion.div style={{ x: springX }}>
+          <SortableBlock {...props} />
+        </motion.div>
+      </div>
     </div>
   )
 }
