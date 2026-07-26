@@ -126,30 +126,32 @@ function HelpTopicPage() {
   return (
     <div className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card">
       <div className="flex flex-1 min-h-0 relative">
-        <AppSidebar>
-          {guides.map((guide) => {
-            const Icon = guideIcons[guide.slug]
-            const isActive = guide.slug === topic
-            return (
-              <button
-                key={guide.slug}
-                onClick={() => navigate({ to: "/help/$topic", params: { topic: guide.slug } })}
-                className={cn(
-                  "group flex w-full items-center gap-3 px-5 py-3 rounded-lg transition-colors cursor-pointer text-left",
-                  isActive
-                    ? "bg-neutral-200/60 dark:bg-neutral-800/70"
-                    : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
-                )}
-              >
-                {Icon && <Icon className={cn("size-4 shrink-0", isActive ? "text-primary" : "text-muted-foreground")} />}
-                <div className="flex-1 min-w-0">
-                  <p className={cn("text-sm truncate", isActive ? "font-semibold" : "font-medium")}>{guide.title}</p>
-                  <p className="text-xs text-muted-foreground/70 truncate">{guide.description}</p>
-                </div>
-              </button>
-            )
-          })}
-        </AppSidebar>
+        <aside className="hidden md:flex flex-col shrink-0 w-80 bg-muted dark:bg-card">
+          <AppSidebar>
+            {guides.map((guide) => {
+              const Icon = guideIcons[guide.slug]
+              const isActive = guide.slug === topic
+              return (
+                <button
+                  key={guide.slug}
+                  onClick={() => navigate({ to: "/help/$topic", params: { topic: guide.slug } })}
+                  className={cn(
+                    "group flex w-full items-center gap-3 px-5 py-3 rounded-lg transition-colors cursor-pointer text-left",
+                    isActive
+                      ? "bg-neutral-200/60 dark:bg-neutral-800/70"
+                      : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
+                  )}
+                >
+                  {Icon && <Icon className={cn("size-4 shrink-0", isActive ? "text-primary" : "text-muted-foreground")} />}
+                  <div className="flex-1 min-w-0">
+                    <p className={cn("text-sm truncate", isActive ? "font-semibold" : "font-medium")}>{guide.title}</p>
+                    <p className="text-xs text-muted-foreground/70 truncate">{guide.description}</p>
+                  </div>
+                </button>
+              )
+            })}
+          </AppSidebar>
+        </aside>
 
         <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-2xl mb-3 mr-3 mt-3">
           <div className="flex items-center justify-between px-6 py-3 shrink-0 border-b border-border/50 min-h-14">
