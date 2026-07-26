@@ -11,8 +11,12 @@ export const Route = createFileRoute("/waitlist")({
   beforeLoad: async () => {
     const { getInitialAuthCheck } = await import("@/lib/auth")
     const user = await getInitialAuthCheck()
-    if (!user) {
-      throw redirect({ to: "/" })
+    if (user) {
+      const me = await fetch("/api/auth/me", { credentials: "same-origin" })
+        .then((r) => r.json() as Promise<{ waitlist: { access_granted: boolean } }>)
+      if (me.waitlist?.access_granted) {
+        throw redirect({ to: "/home" })
+      }
     }
   },
   component: WaitlistPage,
@@ -26,11 +30,40 @@ function WaitlistPage() {
   const [joining, setJoining] = useState(false)
   const [localStatus, setLocalStatus] = useState<WaitlistStatus | null>(null)
 
+  const [checkEmail, setCheckEmail] = useState("")
+  const [checkResult, setCheckResult] = useState<{
+    on_waitlist: boolean
+    position?: number
+    status?: string
+  } | null>(null)
+  const [checking, setChecking] = useState(false)
+
   useEffect(() => {
     if (waitlist) setLocalStatus(waitlist)
   }, [waitlist])
 
   const status = localStatus || waitlist
+
+  const handleCheckStatus = async () => {
+    if (!checkEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(checkEmail)) {
+      toast.error("Enter a valid email")
+      return
+    }
+    setChecking(true)
+    try {
+      const res = await fetch(`/api/waitlist/status?email=${encodeURIComponent(checkEmail)}`)
+      const data = await res.json()
+      if (res.ok) {
+        setCheckResult(data)
+      } else {
+        toast.error(data.error || "Failed to check status")
+      }
+    } catch {
+      toast.error("Something went wrong")
+    } finally {
+      setChecking(false)
+    }
+  }
 
   const handleJoin = async () => {
     if (!joinEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(joinEmail)) {
@@ -118,6 +151,55 @@ function WaitlistPage() {
     )
   }
 
+  const renderPosition = (pos: number, refCode?: string | null) => (
+    <div className="space-y-4 p-6 rounded-xl border bg-card/40">
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-semibold">Your position</h2>
+        <span className="font-pixel text-2xl text-primary">#{pos}</span>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        You're on the waitlist. We'll email you when it's your turn.
+      </p>
+      {refCode && (
+        <div className="flex items-center gap-2 p-3 rounded-lg bg-muted/50">
+          <code className="text-xs font-mono flex-1">{refCode}</code>
+          <button onClick={copyReferral} className="shrink-0 text-muted-foreground hover:text-foreground cursor-pointer">
+            <CopySimpleIcon className="size-4" />
+          </button>
+        </div>
+      )}
+    </div>
+  )
+
+  const renderJoinForm = () => (
+    <div className="space-y-4 p-6 rounded-xl border bg-card/40">
+      <h2 className="text-sm font-semibold">Join the waitlist</h2>
+      <div className="flex gap-2">
+        <Input
+          type="email"
+          placeholder="you@email.com"
+          value={joinEmail}
+          onChange={(e) => setJoinEmail(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && handleJoin()}
+        />
+        <Button onClick={handleJoin} disabled={joining} className="shrink-0">
+          {joining ? "..." : "Join"}
+        </Button>
+      </div>
+    </div>
+  )
+
+  const renderOrDivider = () => (
+    <div className="relative">
+      <div className="absolute inset-0 flex items-center">
+        <div className="w-full border-t" />
+      </div>
+      <div className="relative flex justify-center">
+        <span className="bg-background px-3 text-xs text-muted-foreground">or</span>
+      </div>
+    </div>
+  )
+
   return (
     <div className="min-h-screen bg-background flex flex-col items-center p-6">
       <div className="max-w-md w-full space-y-8 mt-16 md:mt-32">
@@ -126,57 +208,68 @@ function WaitlistPage() {
             Early Access
           </Badge>
           <h1 className="font-pixel text-2xl sm:text-3xl tracking-tight">
-            Underleaf is in private beta
+            Underleaf is invite only
           </h1>
           <p className="text-sm text-muted-foreground leading-relaxed">
             We're letting people in gradually. Get on the waitlist or use an invite code from someone who's already in.
           </p>
         </div>
 
-        {!status?.position ? (
-          <div className="space-y-4 p-6 rounded-xl border bg-card/40">
-            <h2 className="text-sm font-semibold">Join the waitlist</h2>
-            <div className="flex gap-2">
-              <Input
-                type="email"
-                placeholder="you@email.com"
-                value={joinEmail}
-                onChange={(e) => setJoinEmail(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleJoin()}
-              />
-              <Button onClick={handleJoin} disabled={joining} className="shrink-0">
-                {joining ? "..." : "Join"}
-              </Button>
-            </div>
-          </div>
+        {user ? (
+          <>
+            {status?.position
+              ? renderPosition(status.position, status.referral_code)
+              : renderJoinForm()}
+          </>
         ) : (
-          <div className="space-y-4 p-6 rounded-xl border bg-card/40">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold">Your position</h2>
-              <span className="font-pixel text-2xl text-primary">#{status.position}</span>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              You're on the waitlist. We'll email you when it's your turn.
-            </p>
-            {status.referral_code && (
-              <div className="flex items-center gap-2 p-3 rounded-lg bg-muted/50">
-                <code className="text-xs font-mono flex-1">{status.referral_code}</code>
-                <button onClick={copyReferral} className="shrink-0 text-muted-foreground hover:text-foreground cursor-pointer">
-                  <CopySimpleIcon className="size-4" />
-                </button>
+          <>
+            {!checkResult ? (
+              <div className="space-y-4 p-6 rounded-xl border bg-card/40">
+                <h2 className="text-sm font-semibold">Check your status</h2>
+                <p className="text-xs text-muted-foreground">
+                  Already on the waitlist? Enter your email to see your position.
+                </p>
+                <div className="flex gap-2">
+                  <Input
+                    type="email"
+                    placeholder="you@email.com"
+                    value={checkEmail}
+                    onChange={(e) => setCheckEmail(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && handleCheckStatus()}
+                  />
+                  <Button onClick={handleCheckStatus} disabled={checking} className="shrink-0">
+                    {checking ? "..." : "Check"}
+                  </Button>
+                </div>
+              </div>
+            ) : checkResult.on_waitlist ? (
+              <div className="space-y-4 p-6 rounded-xl border bg-card/40">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-semibold">Your position</h2>
+                  <span className="font-pixel text-2xl text-primary">#{checkResult.position}</span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  You're on the waitlist. We'll email you when it's your turn.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4 p-6 rounded-xl border border-dashed bg-card/40">
+                <p className="text-xs text-muted-foreground">
+                  We couldn't find this email on the waitlist.
+                </p>
               </div>
             )}
-          </div>
+
+            {(!checkResult || !checkResult.on_waitlist) && (
+              <>
+                {renderOrDivider()}
+                {renderJoinForm()}
+              </>
+            )}
+          </>
         )}
 
-        <div className="relative">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t" />
-          </div>
-          <div className="relative flex justify-center">
-            <span className="bg-background px-3 text-xs text-muted-foreground">or</span>
-          </div>
-        </div>
+        {renderOrDivider()}
 
         <div className="space-y-3 p-6 rounded-xl border bg-card/40">
           <h2 className="text-sm font-semibold">Have an invite code?</h2>
