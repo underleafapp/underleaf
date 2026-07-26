@@ -219,7 +219,7 @@ function getDefaultData(type: string): Record<string, unknown> {
     case "cover":
       return { title: "", author: "", subject: "", date: "", college: "", registrationNumber: "", lines: [], variant: "" }
     case "section":
-      return { heading: "", content: "", variant: "", alignment: "left", level: 1 }
+      return { heading: "", content: "", variant: "", level: 1 }
     case "code":
       return { language: "python", code: "", variant: "" }
     case "image":
@@ -487,7 +487,7 @@ function normalizeBlockData(type: string, data?: Record<string, unknown>): Recor
       const parsedLevel = parseInt(String(norm.level), 10)
       norm.level = !isNaN(parsedLevel) && parsedLevel >= 1 && parsedLevel <= 6 ? parsedLevel : 1
     }
-    if (norm.alignment && !["left", "center", "right"].includes(String(norm.alignment))) {
+    if (norm.alignment) {
       norm.alignment = "left"
     }
   } else if (type === "code") {
