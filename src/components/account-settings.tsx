@@ -194,6 +194,11 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
                 {loading === "monthly" ? <SpinnerGapIcon className="size-4 animate-spin" /> : "7 days free, then ₹99/mo"}
               </span>
             </Button>
+            <p className="text-xs text-center text-muted-foreground/60">
+              <span className="underline underline-offset-2 cursor-pointer hover:text-foreground transition-colors" onClick={() => toast("Ultra is coming soon with 10× higher AI limits, white-label PDFs, and more.")}>
+                Ultra tier
+              </span>{" "}coming soon with 10× higher AI limits.
+            </p>
           </div>
         </DialogContent>
       </Dialog>

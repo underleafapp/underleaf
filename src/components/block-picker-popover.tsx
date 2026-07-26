@@ -56,26 +56,25 @@ function BlockPickerContent({ onAdd, onClose, pinnedTypes, onTogglePin }: { onAd
             const label = shortLabels[type] ?? labels[type]
             const isPinned = pinnedTypes.includes(type)
             return (
-              <div key={type} className="flex items-center gap-0 group">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="flex-1 justify-start gap-2 h-9 px-2 text-sm font-normal"
-                  onClick={() => {
-                    onAdd(type)
-                    onClose()
-                  }}
-                >
-                  <Icon className="size-4 text-muted-foreground shrink-0" />
-                  {label}
-                </Button>
+              <Button
+                key={type}
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start gap-2 h-9 px-2 text-sm font-normal group"
+                onClick={() => {
+                  onAdd(type)
+                  onClose()
+                }}
+              >
+                <Icon className="size-4 text-muted-foreground shrink-0" />
+                <span className="flex-1 text-left">{label}</span>
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation()
                     onTogglePin(type)
                   }}
-                  className="p-1.5 rounded-md opacity-0 group-hover:opacity-100 hover:bg-neutral-200/70 dark:hover:bg-neutral-700/70 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0"
+                  className="p-1 rounded-md opacity-0 group-hover:opacity-100 hover:bg-neutral-300/60 dark:hover:bg-neutral-600/60 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0"
                   aria-label={isPinned ? "Unpin from dock" : "Pin to dock"}
                 >
                   <PushPinIcon
@@ -83,7 +82,7 @@ function BlockPickerContent({ onAdd, onClose, pinnedTypes, onTogglePin }: { onAd
                     weight={isPinned ? "fill" : "regular"}
                   />
                 </button>
-              </div>
+              </Button>
             )
           })}
         </div>
@@ -129,7 +128,7 @@ function BlockPickerPopover({ onAddBlock, pinnedTypes, onTogglePin }: BlockPicke
           </Button>
         }
       />
-      <PopoverContent align="end" className="w-56 p-2 pb-3" sideOffset={8}>
+      <PopoverContent align="end" className="w-56 p-2 pb-3 max-h-[50vh] overflow-y-auto" sideOffset={8}>
         <BlockPickerContent onAdd={onAddBlock} onClose={() => setOpen(false)} pinnedTypes={pinnedTypes} onTogglePin={onTogglePin} />
       </PopoverContent>
     </Popover>

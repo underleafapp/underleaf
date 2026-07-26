@@ -31,7 +31,9 @@ import {
   GraduationCapIcon,
   GitForkIcon,
   UserIcon,
+  RocketIcon,
 } from "@phosphor-icons/react"
+import { toast } from "sonner"
 import { motion } from "motion/react"
 
 import { useAuth } from "@/lib/auth"
@@ -152,7 +154,7 @@ const comparisonData = {
     },
     {
       name: "Pricing",
-      column1: "Free tier, Premium at ₹99/mo with 7-day free trial",
+      column1: "Free tier, Premium at ₹99/mo, Ultra (coming soon)",
       column2: "Limited free, Pro at $15/mo",
     },
     {
@@ -1322,42 +1324,6 @@ function Home() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-4xl mx-auto">
             <div>
-              <Card size="sm" className="relative h-full flex flex-col">
-                <CardHeader>
-                  <CardTitle className="font-pixel text-xs tracking-wider uppercase text-muted-foreground/80">
-                    Anonymous
-                  </CardTitle>
-                  <CardDescription className="mt-1">
-                    <span className="font-pixel text-3xl tracking-tight text-foreground">0 INR</span>
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3 flex-1">
-                  {[
-                    "Up to 50 blocks per document",
-                    "Up to 10 images per document",
-                    "5 saved documents",
-                    "3 PDF downloads",
-                    "Limited basic AI Agent usage",
-                    "No login required",
-                    "No watermark on PDFs",
-                  ].map((feature) => (
-                    <div key={feature} className="flex items-start gap-2.5">
-                       <CheckIcon className="mt-0.5 size-3.5 text-muted-foreground/50 shrink-0" weight="regular" />
-                      <span className="text-xs text-muted-foreground/80">{feature}</span>
-                    </div>
-                  ))}
-                </CardContent>
-                <CardFooter>
-                  <Link to="/new" search={{ draft: undefined }} className="w-full">
-                    <Button variant="outline" className="w-full text-xs">
-                      Try it out
-                    </Button>
-                  </Link>
-                </CardFooter>
-              </Card>
-            </div>
-
-            <div>
               <Card size="sm" className="relative h-full flex flex-col ring-primary/20">
                 <CardHeader>
                   <CardTitle className="font-pixel text-xs tracking-wider uppercase text-muted-foreground/80">
@@ -1365,15 +1331,16 @@ function Home() {
                   </CardTitle>
                   <CardDescription className="mt-1">
                     <span className="font-pixel text-3xl tracking-tight text-foreground">0 INR</span>
-                    <span className="text-xs text-muted-foreground ml-1 font-medium">with account</span>
+                    <span className="text-xs text-muted-foreground ml-1 font-medium">/month</span>
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3 flex-1">
                   {[
-                    "Everything in Anonymous",
+                    "Up to 50 blocks per document",
                     "Up to 30 images per document",
                     "10 saved documents",
                     "Unlimited PDF downloads",
+                    "50 DOCX exports / week",
                     "4x higher AI Agent usage",
                     "Access to intelligent OpenAI models",
                   ].map((feature) => (
@@ -1395,14 +1362,16 @@ function Home() {
               <Card size="sm" className="ring-primary/30 relative h-full flex flex-col overflow-hidden">
                 <div className="absolute inset-0 bg-[radial-gradient(var(--primary)_1px,transparent_1px)] [background-size:20px_20px] opacity-[0.12] dark:opacity-[0.15] pointer-events-none" />
                 <CardHeader>
-                  <CardTitle className="font-pixel text-xs tracking-wider uppercase text-primary">
-                    Premium
-                  </CardTitle>
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="font-pixel text-xs tracking-wider uppercase text-primary">
+                      Premium
+                    </CardTitle>
+                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-600 dark:text-orange-400 dark:bg-orange-500/15 border-none inline-flex items-center shrink-0">7-day free trial</span>
+                  </div>
                   <CardDescription className="mt-1 flex flex-col gap-1">
                     <div className="flex items-center gap-2">
                     <span className="font-pixel text-3xl tracking-tight text-foreground">99 INR</span>
                     <span className="text-xs text-muted-foreground font-medium">/month</span>
-                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-600 dark:text-orange-400 dark:bg-orange-500/15 border-none inline-flex items-center shrink-0">7-day free trial</span>
                     </div>
                   </CardDescription>
                 </CardHeader>
@@ -1412,7 +1381,8 @@ function Home() {
                     "Unlimited blocks & images",
                     "5x higher daily AI Agent usage",
                     "BYOK to access the most powerful AI models",
-                    "DOCX export & Custom Templates",
+                    "200 DOCX exports / week",
+                    "Custom Templates",
                     "Priority support",
                   ].map((feature) => (
                     <div key={feature} className="flex items-start gap-2.5">
@@ -1423,6 +1393,46 @@ function Home() {
                 </CardContent>
                 <CardFooter>
                   <SubscribeButton user={user} />
+                </CardFooter>
+              </Card>
+            </div>
+
+            <div>
+              <Card size="sm" className="relative h-full flex flex-col overflow-hidden ring-1 ring-primary/20 shadow-lg shadow-primary/5">
+                <div className="absolute inset-0 bg-[radial-gradient(var(--primary)_1px,transparent_1px)] [background-size:16px_16px] opacity-[0.06] dark:opacity-[0.08] pointer-events-none" />
+                <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,oklch(0.65_0.15_280/0.12),oklch(0.65_0.15_330/0.06),transparent_60%)] pointer-events-none" />
+                <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-primary/30 to-transparent" />
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="font-pixel text-xs tracking-wider uppercase text-foreground/80">
+                      Ultra
+                    </CardTitle>
+                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 dark:bg-emerald-500/15 inline-flex items-center shrink-0">Coming Soon</span>
+                  </div>
+                  <CardDescription className="mt-1">
+                    <span className="font-pixel text-3xl tracking-tight text-foreground">XXX INR</span>
+                    <span className="text-xs text-muted-foreground font-medium ml-1">/month</span>
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3 flex-1">
+                  {[
+                    "Everything in Premium",
+                    "10× higher AI Agent limits",
+                    "Unlimited saved drafts & version history",
+                    "Unlimited DOCX export",
+                    "Dedicated support with 24h response SLA",
+                  ].map((feature) => (
+                    <div key={feature} className="flex items-start gap-2.5">
+                      <CheckIcon className="mt-0.5 size-3.5 text-primary/60 shrink-0" weight="regular" />
+                      <span className="text-xs text-foreground/80">{feature}</span>
+                    </div>
+                  ))}
+                </CardContent>
+                <CardFooter>
+                  <Button variant="outline" className="w-full text-xs" onClick={() => toast.info("Ultra is coming soon! We'll announce when it's ready.")}>
+                    <RocketIcon data-icon="inline-start" className="size-3" />
+                    Coming Soon
+                  </Button>
                 </CardFooter>
               </Card>
             </div>
@@ -1546,8 +1556,8 @@ function Home() {
               <AccordionTrigger>Is Underleaf free?</AccordionTrigger>
               <AccordionContent>
                 Underleaf has a free plan with up to 50 blocks, 30 images per document, and 10 saved documents.
-                No login needed to try with 10 images per document and 5 saved documents.
                 Premium at ₹99/month unlocks unlimited blocks, unlimited images, DOCX export, and custom templates — with a 7-day free trial.
+                Ultra (coming soon) offers 10× higher AI limits, white-label PDFs, and dedicated support.
               </AccordionContent>
             </AccordionItem>
           </Accordion>

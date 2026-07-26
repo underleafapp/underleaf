@@ -9,6 +9,11 @@ interface PortalResponse {
   portal_url: string
 }
 
+interface DocxExportResponse {
+  allowed: boolean
+  remaining: number
+}
+
 export async function createCheckoutSession(plan: "monthly" | "quarterly"): Promise<string> {
   const res = await fetch(getApiUrl("/api/payments/create-checkout"), {
     method: "POST",
@@ -33,4 +38,12 @@ export async function createPortalSession(): Promise<string> {
   }
   const data = (await res.json()) as PortalResponse
   return data.portal_url
+}
+
+export async function checkDocxExport(): Promise<DocxExportResponse> {
+  const res = await fetch(getApiUrl("/api/exports/docx"), {
+    method: "POST",
+  })
+  if (!res.ok) return { allowed: false, remaining: 0 }
+  return res.json() as Promise<DocxExportResponse>
 }
