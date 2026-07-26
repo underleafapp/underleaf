@@ -40,6 +40,7 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { useTheme } from "@/lib/theme-provider"
 import { useAuth } from "@/lib/auth"
 import { AccountSettings } from "@/components/account-settings"
+import { WaitlistDialog } from "@/components/waitlist-dialog"
 import { usePrivacySettings } from "@/lib/use-privacy-settings"
 import type { DraftMeta } from "@/lib/draft-storage"
 import type { BlockType } from "@/types/block"
@@ -280,19 +281,28 @@ function ToolbarButton({
 
 function AuthToolbarButton() {
   const { user, loading } = useAuth()
+  const [showWaitlistDialog, setShowWaitlistDialog] = useState(false)
 
   if (loading) return null
 
   if (!user) {
     return (
-      <Tooltip>
-        <TooltipTrigger>
-          <Button variant="ghost" size="icon-sm" onClick={() => { Analytics.signInClicked("menubar"); window.location.href = "/api/auth/google" }}>
-            <SignInIcon className="size-4" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">Sign in</TooltipContent>
-      </Tooltip>
+      <>
+        <Tooltip>
+          <TooltipTrigger>
+            <Button variant="ghost" size="icon-sm" onClick={() => { Analytics.waitlistClicked("menubar"); setShowWaitlistDialog(true) }}>
+              <SignInIcon className="size-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">Get access</TooltipContent>
+        </Tooltip>
+        <WaitlistDialog
+          open={showWaitlistDialog}
+          onOpenChange={setShowWaitlistDialog}
+          feature="AI Agent"
+          source="menubar"
+        />
+      </>
     )
   }
 
