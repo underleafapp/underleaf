@@ -144,3 +144,272 @@ describe("renderProblem", () => {
     expect(result).toContain("Answer")
   })
 })
+
+describe("renderCallout", () => {
+  it("renders info callout by default", () => {
+    const result = renderCallout({ content: "Useful info" })
+    expect(result).toContain("3B82F6")
+    expect(result).toContain("DBEAFE")
+    expect(result).toContain("Useful info")
+  })
+
+  it("renders warning callout", () => {
+    const result = renderCallout({ content: "Watch out", variant: "warning" })
+    expect(result).toContain("F59E0B")
+    expect(result).toContain("FEF3C7")
+  })
+
+  it("renders tip callout", () => {
+    const result = renderCallout({ content: "Pro tip", variant: "tip" })
+    expect(result).toContain("10B981")
+    expect(result).toContain("D1FAE5")
+  })
+
+  it("renders danger callout", () => {
+    const result = renderCallout({ content: "Danger", variant: "danger" })
+    expect(result).toContain("EF4444")
+    expect(result).toContain("FEE2E2")
+  })
+
+  it("renders note callout", () => {
+    const result = renderCallout({ content: "Note", variant: "note" })
+    expect(result).toContain("6B7280")
+    expect(result).toContain("F3F4F6")
+  })
+
+  it("handles empty content", () => {
+    const result = renderCallout({ content: "" })
+    expect(result).toBeDefined()
+  })
+})
+
+describe("renderDefinition", () => {
+  it("renders default inline definition", () => {
+    const result = renderDefinition({ term: "AI", definition: "Artificial Intelligence" })
+    expect(result).toContain("*AI:*")
+    expect(result).toContain("Artificial Intelligence")
+  })
+
+  it("renders card variant", () => {
+    const result = renderDefinition({ term: "API", definition: "Application Programming Interface", variant: "card" })
+    expect(result).toContain("stroke: 0.5pt")
+    expect(result).toContain("*API*")
+  })
+
+  it("renders card variant with background", () => {
+    const result = renderDefinition({ term: "TLA", definition: "Three Letter Acronym", variant: "card", cardBackground: "#f0f0f0" })
+    expect(result).toContain('fill: rgb("#f0f0f0")')
+  })
+})
+
+describe("renderBlockquote", () => {
+  it("renders default blockquote", () => {
+    const result = renderBlockquote({ quote: "To be or not to be" })
+    expect(result).toContain("luma(245)")
+    expect(result).toContain("To be or not to be")
+  })
+
+  it("renders bordered variant", () => {
+    const result = renderBlockquote({ quote: "Quote", variant: "bordered" })
+    expect(result).toContain("stroke: 0.3pt")
+    expect(result).toContain("luma(180)")
+  })
+
+  it("renders with citation", () => {
+    const result = renderBlockquote({ quote: "Hello", citation: "Shakespeare" })
+    expect(result).toContain("Shakespeare")
+    expect(result).toContain("align(right)")
+  })
+
+  it("renders bordered variant with custom accent color", () => {
+    const result = renderBlockquote({ quote: "Styled", variant: "bordered", accentColor: "#ff0000" })
+    expect(result).toContain('rgb("#ff0000")')
+  })
+})
+
+describe("renderContact", () => {
+  it("renders full contact info", () => {
+    const result = renderContact({ name: "John", title: "Engineer", email: "j@e.com", phone: "123", location: "NYC", links: [{ label: "GitHub", url: "https://github.com" }] })
+    expect(result).toContain("John")
+    expect(result).toContain("Engineer")
+    expect(result).toContain("j\\@e.com")
+    expect(result).toContain("123")
+    expect(result).toContain("NYC")
+    expect(result).toContain("GitHub")
+  })
+
+  it("returns empty string for empty contact", () => {
+    const result = renderContact({ name: "", title: "", email: "", phone: "", location: "", links: [] })
+    expect(result).toBe("")
+  })
+
+  it("handles links without label", () => {
+    const result = renderContact({ name: "A", title: "", email: "", phone: "", location: "", links: [{ label: "", url: "https://example.com" }] })
+    expect(result).toContain("example.com")
+  })
+})
+
+describe("renderExperience", () => {
+  it("renders full experience entry", () => {
+    const result = renderExperience({ company: "Acme", location: "SF", role: "Dev", startDate: "2020", endDate: "2023", isCurrent: false, description: "Built things", bullets: ["Feature A", "Feature B"], technologies: ["React", "Rust"] })
+    expect(result).toContain("Acme")
+    expect(result).toContain("Dev")
+    expect(result).toContain("2020")
+    expect(result).toContain("2023")
+    expect(result).toContain("Feature A")
+    expect(result).toContain("React")
+  })
+
+  it("returns empty string when company and role are empty", () => {
+    const result = renderExperience({ company: "", location: "", role: "", startDate: "", endDate: "", isCurrent: false, description: "", bullets: [], technologies: [] })
+    expect(result).toBe("")
+  })
+
+  it("renders current position as Present", () => {
+    const result = renderExperience({ company: "Co", location: "", role: "Dev", startDate: "2021", endDate: "", isCurrent: true, description: "", bullets: [], technologies: [] })
+    expect(result).toContain("Present")
+  })
+})
+
+describe("renderEducation", () => {
+  it("renders full education entry", () => {
+    const result = renderEducation({ school: "MIT", degree: "BS", field: "CS", startDate: "2016", endDate: "2020", gpa: "3.9", honors: "Cum Laude", relevantCoursework: "Algorithms" })
+    expect(result).toContain("MIT")
+    expect(result).toContain("BS")
+    expect(result).toContain("CS")
+    expect(result).toContain("2016")
+    expect(result).toContain("2020")
+    expect(result).toContain("3.9")
+    expect(result).toContain("Cum Laude")
+    expect(result).toContain("Algorithms")
+  })
+
+  it("returns empty string when school is empty", () => {
+    const result = renderEducation({ school: "", degree: "", field: "", startDate: "", endDate: "", gpa: "", honors: "", relevantCoursework: "" })
+    expect(result).toBe("")
+  })
+})
+
+describe("renderProject", () => {
+  it("renders full project entry", () => {
+    const result = renderProject({ name: "ProjectX", role: "Lead", url: "https://px.com", description: "A project", technologies: ["Go"], bullets: ["Feature"], startDate: "Jan", endDate: "Mar" })
+    expect(result).toContain("ProjectX")
+    expect(result).toContain("Lead")
+    expect(result).toContain("px.com")
+    expect(result).toContain("A project")
+    expect(result).toContain("Feature")
+    expect(result).toContain("Go")
+  })
+
+  it("returns empty string when name is empty", () => {
+    const result = renderProject({ name: "", role: "", url: "", description: "", technologies: [], bullets: [], startDate: "", endDate: "" })
+    expect(result).toBe("")
+  })
+})
+
+describe("renderList", () => {
+  it("renders unordered list", () => {
+    const result = renderList({ items: ["Alpha", "Beta"] })
+    expect(result).toContain("- Alpha")
+    expect(result).toContain("- Beta")
+  })
+
+  it("renders ordered list", () => {
+    const result = renderList({ ordered: true, items: ["First", "Second"] })
+    expect(result).toContain("+ First")
+    expect(result).toContain("+ Second")
+  })
+
+  it("renders ordered list with custom start", () => {
+    const result = renderList({ ordered: true, items: ["Three"], start: 3 })
+    expect(result).toContain("start: 3")
+    expect(result).toContain("+ Three")
+  })
+
+  it("returns empty string for empty items", () => {
+    expect(renderList({ items: [] })).toBe("")
+  })
+
+  it("skips empty items", () => {
+    const result = renderList({ items: ["A", "", "B"] })
+    expect(result).toBe("- A\n- B")
+  })
+})
+
+describe("renderFootnote", () => {
+  it("renders footnote with content", () => {
+    const result = renderFootnote({ content: "See chapter 2" })
+    expect(result).toContain("#footnote[")
+    expect(result).toContain("See chapter 2")
+  })
+
+  it("returns empty string for empty content", () => {
+    expect(renderFootnote({ content: "" })).toBe("")
+  })
+
+  it("returns empty string for whitespace-only content", () => {
+    expect(renderFootnote({ content: "   " })).toBe("")
+  })
+})
+
+describe("renderRef", () => {
+  it("renders reference with target", () => {
+    const result = renderRef({ target: "fig:chart" })
+    expect(result).toContain('<fig:chart>')
+  })
+
+  it("returns empty string for empty target", () => {
+    expect(renderRef({ target: "" })).toBe("")
+  })
+})
+
+describe("renderBibliography", () => {
+  it("renders entries with all fields", () => {
+    const result = renderBibliography({ entries: [{ key: "k1", title: "Paper", author: "Author", year: "2024", publisher: "Pub", journal: "J", volume: "1", issue: "2", pages: "3-4", url: "https://ex.com", doi: "10.123" }] })
+    expect(result).toContain("Paper")
+    expect(result).toContain("Author")
+    expect(result).toContain("2024")
+    expect(result).toContain("Pub")
+    expect(result).toContain("J")
+  })
+
+  it("renders with title heading", () => {
+    const result = renderBibliography({ title: "References", entries: [{ key: "k1", title: "Paper", author: "A", year: "2024" }] })
+    expect(result).toContain("References")
+  })
+
+  it("returns empty string without entries", () => {
+    expect(renderBibliography({ entries: [] })).toBe("")
+  })
+
+  it("skips entries without key", () => {
+    const result = renderBibliography({ entries: [{ key: "", title: "NoKey", author: "", year: "" }] })
+    expect(result).toBe("")
+  })
+})
+
+describe("renderShape", () => {
+  it("renders default rectangle", () => {
+    const result = renderShape({})
+    expect(result).toContain("#rect(")
+    expect(result).toContain("fill: none")
+  })
+
+  it("renders circle", () => {
+    const result = renderShape({ shapeType: "circle", fill: "#ff0", stroke: "#000", strokeWidth: 2 })
+    expect(result).toContain("#circle(")
+    expect(result).toContain('#ff0')
+    expect(result).toContain('#000')
+  })
+
+  it("renders line", () => {
+    const result = renderShape({ shapeType: "line", stroke: "#333", strokeWidth: 1 })
+    expect(result).toContain("#line(")
+    expect(result).toContain("#333")
+  })
+
+  it("renders with custom dimensions", () => {
+    const result = renderShape({ shapeType: "circle", width: "200pt", height: "200pt" })
+    expect(result).toContain("200pt")
+  })
+})
