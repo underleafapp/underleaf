@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate, redirect } from "@tanstack/react-router"
 import { isTauri } from "@/lib/is-tauri"
 import { getInitialAuthCheck, claimSession } from "@/lib/auth"
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import {
   ArrowRightIcon,
   CheckIcon,
@@ -33,9 +33,10 @@ import {
   RocketIcon,
   TwitterLogo,
   GithubLogo,
+  InstagramLogo,
 } from "@phosphor-icons/react"
 import { toast } from "sonner"
-import { motion } from "motion/react"
+import { motion, useScroll, useTransform } from "motion/react"
 
 import { useAuth } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
@@ -776,14 +777,27 @@ const MOCK_AGENT_MESSAGES: MockEntry[] = [
 ]
 
 function ScreenshotTilt() {
+  const ref = useRef<HTMLDivElement>(null)
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ["start end", "end start"],
+  })
+  const rotateX = useTransform(scrollYProgress, [0, 1], [8, 0])
+  const y = useTransform(scrollYProgress, [0, 1], [0, 120])
+
   return (
-    <div className="relative w-full max-w-4xl mx-auto -mt-16 z-10 px-6">
-      <img
-        src="/screenshot.jpeg"
-        alt="Underleaf Editor Preview"
-        className="mx-auto rounded-xl object-contain w-full max-h-[480px] object-top shadow-2xl"
-        draggable={false}
-      />
+    <div ref={ref} className="relative w-full max-w-4xl mx-auto -mt-16 z-10 px-6 pb-24 md:pb-48" style={{ perspective: 1000 }}>
+      <motion.div
+        style={{ rotateX, y }}
+        className="origin-center"
+      >
+        <img
+          src="/screenshot.jpeg"
+          alt="Underleaf Editor Preview"
+          className="mx-auto rounded-xl object-contain w-full max-h-[480px] object-top shadow-2xl"
+          draggable={false}
+        />
+      </motion.div>
     </div>
   )
 }
@@ -859,13 +873,13 @@ function WaitlistCta() {
         </Button>
       </div>
       <div className="flex items-center gap-4">
-        <Link to={user ? "/home" : "/new"} className="text-xs text-muted-foreground/80 hover:text-foreground underline underline-offset-2">
+        <Link to={user ? "/home" : "/new"} className="text-sm text-muted-foreground hover:text-foreground underline underline-offset-2">
           Try it now
         </Link>
-        <span className="text-xs text-muted-foreground/40">|</span>
+        <span className="text-sm text-muted-foreground/60">|</span>
         <button
           onClick={() => setShowSignIn(true)}
-          className="text-xs text-muted-foreground/80 hover:text-foreground underline underline-offset-2 cursor-pointer"
+          className="text-sm text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer"
         >
           Already have access? Sign in
         </button>
@@ -1704,6 +1718,7 @@ function Home() {
             <ul className="space-y-2">
               <li><a href="https://x.com/underleafapp" className="text-xs text-foreground/50 hover:text-foreground transition-colors">Twitter</a></li>
               <li><a href="https://github.com/underleafapp" className="text-xs text-foreground/50 hover:text-foreground transition-colors">GitHub</a></li>
+              <li><a href="https://instagram.com/underleafapp" className="text-xs text-foreground/50 hover:text-foreground transition-colors">Instagram</a></li>
             </ul>
           </div>
         </div>
@@ -1718,6 +1733,9 @@ function Home() {
             </a>
             <a href="https://github.com/underleafapp" className="size-7 flex items-center justify-center rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors">
               <GithubLogo weight="fill" className="size-3.5" />
+            </a>
+            <a href="https://instagram.com/underleafapp" className="size-7 flex items-center justify-center rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors">
+              <InstagramLogo weight="fill" className="size-3.5" />
             </a>
           </div>
         </div>
