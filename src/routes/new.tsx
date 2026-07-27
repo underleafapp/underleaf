@@ -104,6 +104,7 @@ import type { TemplateDefinition } from "@/types/template"
 import { ShareDialog } from "@/components/share-dialog"
 import { WaitlistDialog } from "@/components/waitlist-dialog"
 import { SignInDialog } from "@/components/sign-in-dialog"
+import { DocumentSettingsSheet } from "@/components/settings-dialog"
 import { CommentsPanel } from "@/components/comments-panel"
 import { fetchSharedDraftContent, resolveShareToken } from "@/lib/sharing"
 import { acquireLock, releaseLock, fetchLocks, type BlockLock } from "@/lib/locks"
@@ -202,8 +203,8 @@ function NewAssignment() {
     }
   }, [user, waitlist, loading, navigate])
 
-  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
-  const { draftSync } = usePrivacySettings()
+  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, setVariables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
+  const { draftSync, setDraftSync } = usePrivacySettings()
   const isDesktop = useBreakpoint("desktop")
 
   const [leftPanelWidth, setLeftPanelWidth] = useState(() => {
@@ -387,6 +388,7 @@ function NewAssignment() {
   const [blockSearch, setBlockSearch] = useState("")
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
   const [restoredVersionId, setRestoredVersionId] = useState<string | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [shareDialogOpen, setShareDialogOpen] = useState(false)
   const [rightPanelTab, setRightPanelTab] = useState<"preview" | "comments">("preview")
   const [permission, setPermission] = useState<string>("owner")
@@ -568,6 +570,7 @@ function NewAssignment() {
   const handleImportDocxRef = useRef<((file: File) => Promise<void>) | null>(null)
 
   const activeBlocks = blocks.filter(b => !b.disabled)
+  const coverBlock = useMemo(() => blocks.find(b => b.type === "cover" && !b.disabled), [blocks])
   const currentSourceCode = getTypstSource(title, activeBlocks, pdfOptions, variables).source
 
   const compile = useCompile()
@@ -2188,7 +2191,7 @@ function NewAssignment() {
           onShare={() => setShareDialogOpen(true)}
           sharedByOwner={sharedByOwner}
         quickActions={[
-          { id: "settings", icon: <SlidersIcon className="size-4" />, label: "Settings", onClick: () => navigate({ to: "/settings", search: { draft: draftId } }) },
+          { id: "settings", icon: <SlidersIcon className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
         ]}
         />
       )}
@@ -2205,7 +2208,7 @@ function NewAssignment() {
           terminalActive={showTerminal}
           onToggleTerminal={() => setShowTerminal((v) => !v)}
           quickActions={[
-            { id: "settings", icon: <SlidersIcon className="size-4" />, label: "Settings", onClick: () => navigate({ to: "/settings", search: { draft: draftId } }) },
+            { id: "settings", icon: <SlidersIcon className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
           ]}
         />
       )}
@@ -2563,6 +2566,20 @@ function NewAssignment() {
         </SheetContent>
       </Sheet>
 
+      <DocumentSettingsSheet
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        theme={theme}
+        setTheme={setTheme}
+        pdfOptions={pdfOptions}
+        setPdfOptions={setPdfOptions}
+        variables={variables}
+        setVariables={setVariables}
+        coverBlock={coverBlock}
+        draftSync={draftSync}
+        setDraftSync={setDraftSync}
+      />
+
       <Sheet open={previewOpen} onOpenChange={(open) => { setPreviewOpen(open); if (open) { Analytics.previewOpened(); setHasUnviewedCompile(false); handleCompile() } else { Analytics.previewClosed() } }}>
         <SheetContent side="right" className="p-0 flex flex-col" showCloseButton={false}>
           <PdfPreview
@@ -2911,7 +2928,7 @@ function NewAssignment() {
           </div>
 
           <div className="flex items-center gap-1.5 z-20 ml-auto">
-          <Button variant="secondary" size="icon-sm" className="rounded-full" onClick={() => navigate({ to: "/settings", search: { draft: draftId } })} data-cuelume-press>
+          <Button variant="secondary" size="icon-sm" className="rounded-full" onClick={() => setSettingsOpen(true)} data-cuelume-press>
             <SlidersIcon className="size-4" />
           </Button>
           <DropdownMenu>
