@@ -965,9 +965,8 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
                     <Button
                       key={p.label}
                       variant={cropAspect === p.value ? "default" : "ghost"}
-                      size="icon-xs"
+                      size="sm"
                       onClick={() => setCropAspect(p.value)}
-                      className="text-[10px] px-1.5 h-6"
                     >
                       {p.label}
                     </Button>
