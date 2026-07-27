@@ -960,28 +960,28 @@ function Home() {
         </div>
       </nav>
 
-      <main className="relative z-10 flex flex-col items-center w-full max-w-5xl px-6 pb-20 mx-auto">
-        <PixelHero
-          word1="Turn your work into"
-          word2="beautiful PDFs"
-          badge="Early Access"
-          description={
-            <TextFlip
-              as={motion.span}
-              className="text-foreground/60"
-              interval={2.5}
-              transition={{ duration: 0.25, ease: "easeInOut" }}
-            >
-              <span>Drag in screenshots, code, and notes.</span>
-              <span>Arrange blocks on a visual canvas.</span>
-              <span>Export a polished PDF instantly.</span>
-              <span>Or let the AI Agent handle it.</span>
-            </TextFlip>
-          }
-        >
-          <WaitlistCta />
-        </PixelHero>
+      <PixelHero
+        word1="Turn your work into"
+        word2="beautiful PDFs"
+        badge="Early Access"
+        description={
+          <TextFlip
+            as={motion.span}
+            className="text-foreground/60"
+            interval={2.5}
+            transition={{ duration: 0.25, ease: "easeInOut" }}
+          >
+            <span>Drag in screenshots, code, and notes.</span>
+            <span>Arrange blocks on a visual canvas.</span>
+            <span>Export a polished PDF instantly.</span>
+            <span>Or let the AI Agent handle it.</span>
+          </TextFlip>
+        }
+      >
+        <WaitlistCta />
+      </PixelHero>
 
+      <main className="relative z-10 flex flex-col items-center w-full max-w-5xl px-6 pb-20 mx-auto">
         <ScreenshotTilt />
 
         <div className="w-full max-w-xl mx-auto mt-16 md:mt-32 space-y-4">

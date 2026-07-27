@@ -24,14 +24,18 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
+  const xUserId = request.headers.get("x-user-id") ?? ""
+  const userId = sessionUser ? sessionUser.user.id : xUserId
   if (!userId) return json({ error: "Authentication required" }, 401, cors)
 
   const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
-  const { allowed } = await requireDraftAccess(env.DB, draftId, userId, "view", request.headers.get("x-user-id") ?? "")
-  if (!allowed) return json({ error: "Draft not found" }, 404, cors)
+  // Try to index draft from R2 if it doesn't exist in D1 yet (e.g. created locally)
+  await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
+
+  const { allowed } = await requireDraftAccess(env.DB, draftId, userId, "view", xUserId)
+  if (!allowed) return json({ locks: [] }, 200, cors)
 
   try {
     const prefix = `block_lock:${draftId}:`
