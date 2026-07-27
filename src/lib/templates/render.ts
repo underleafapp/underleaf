@@ -52,6 +52,7 @@ export interface PdfOptions {
   pdfTitle?: string
   pdfAuthor?: string
   pdfKeywords?: string
+  imageCompression?: { enabled: boolean; level?: number }
 }
 
 const defaultOptions: PdfOptions = {
@@ -89,18 +90,69 @@ const defaultOptions: PdfOptions = {
   pdfTitle: "",
   pdfAuthor: "",
   pdfKeywords: "",
+  imageCompression: { enabled: false, level: 70 },
 }
 
 function alignContent(content: string, alignment?: string): string {
-  if (!alignment || alignment === "center") return content
+  if (!alignment) return content
   return `#align(${alignment})[\n  ${content.replace(/\n/g, "\n  ")}\n]`
 }
 
+const PAPER_SIZES: Record<string, { width: number; height: number }> = {
+  a4: { width: 210, height: 297 },
+  "us-letter": { width: 215.9, height: 279.4 },
+  legal: { width: 215.9, height: 355.6 },
+  a3: { width: 297, height: 420 },
+  a5: { width: 148, height: 210 },
+  b5: { width: 176, height: 250 },
+}
+
+const MARGIN_VALUES: Record<string, number> = {
+  compact: 15,
+  normal: 25,
+  wide: 35,
+}
+
+export function getContentArea(opts?: PdfOptions): { width: number; height: number } {
+  const paper = PAPER_SIZES[opts?.paperSize || "a4"] ?? PAPER_SIZES.a4
+  const marginVal = MARGIN_VALUES[opts?.margin || "normal"] ?? MARGIN_VALUES.normal
+
+  if (opts?.customMargins) {
+    const parseCm = (v?: string): number => {
+      if (!v) return marginVal
+      const num = parseFloat(v)
+      return Number.isFinite(num) ? num * 10 : marginVal
+    }
+    return {
+      width: paper.width - parseCm(opts.customMargins.left) - parseCm(opts.customMargins.right),
+      height: paper.height - parseCm(opts.customMargins.top) - parseCm(opts.customMargins.bottom),
+    }
+  }
+
+  return {
+    width: paper.width - 2 * marginVal,
+    height: paper.height - 2 * marginVal,
+  }
+}
+
 function renderImage(data: any, opts?: PdfOptions): string {
-  const { _imageId, _ext, caption, width, alignment, borderRadius, borderColor, borderWidth } = data
+  const { _imageId, _ext, caption, width, alignment, borderRadius, borderColor, borderWidth, naturalWidth, naturalHeight } = data
   if (!_imageId) return ""
   const path = `/images/${_imageId}.${_ext || "png"}`
-  const imgWidth = width || "100%"
+  let imgWidth = width || "100%"
+
+  if (typeof naturalWidth === "number" && typeof naturalHeight === "number" && naturalWidth > 0 && naturalHeight > 0) {
+    const content = getContentArea(opts)
+    const pct = parseFloat(String(imgWidth).replace("%", ""))
+    if (Number.isFinite(pct) && pct > 0) {
+      const renderedH = content.width * (pct / 100) * (naturalHeight / naturalWidth)
+      if (renderedH > content.height) {
+        const maxPct = (content.height / content.width) * (naturalWidth / naturalHeight) * 100
+        imgWidth = `${Math.min(pct, maxPct).toFixed(1)}%`
+      }
+    }
+  }
+
   const hasBorder = borderColor && borderWidth && borderWidth > 0
   const borderAttr = hasBorder ? `stroke: ${borderWidth}pt + rgb("${borderColor}"),` : ""
   let img: string

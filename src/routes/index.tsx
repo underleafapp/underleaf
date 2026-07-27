@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate, redirect } from "@tanstack/react-router"
 import { isTauri } from "@/lib/is-tauri"
 import { getInitialAuthCheck, claimSession } from "@/lib/auth"
-import { useState, useEffect, useCallback, useRef } from "react"
+import { useState, useEffect, useCallback } from "react"
 import {
   ArrowRightIcon,
   CheckIcon,
@@ -36,7 +36,7 @@ import {
   InstagramLogo,
 } from "@phosphor-icons/react"
 import { toast } from "sonner"
-import { motion, useScroll, useTransform } from "motion/react"
+import { motion } from "motion/react"
 
 import { useAuth } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
@@ -777,27 +777,14 @@ const MOCK_AGENT_MESSAGES: MockEntry[] = [
 ]
 
 function ScreenshotTilt() {
-  const ref = useRef<HTMLDivElement>(null)
-  const { scrollYProgress } = useScroll({
-    target: ref,
-    offset: ["start end", "end start"],
-  })
-  const rotateX = useTransform(scrollYProgress, [0, 1], [8, 0])
-  const y = useTransform(scrollYProgress, [0, 1], [0, 120])
-
   return (
-    <div ref={ref} className="relative w-full max-w-4xl mx-auto -mt-16 z-10 px-6 pb-24 md:pb-48" style={{ perspective: 1000 }}>
-      <motion.div
-        style={{ rotateX, y }}
-        className="origin-center"
-      >
-        <img
-          src="/screenshot.jpeg"
-          alt="Underleaf Editor Preview"
-          className="mx-auto rounded-xl object-contain w-full max-h-[480px] object-top shadow-2xl"
-          draggable={false}
-        />
-      </motion.div>
+    <div className="relative w-full max-w-6xl mx-auto -mt-16 z-10 px-6 pb-24 md:pb-48">
+      <img
+        src="/screenshot.jpeg"
+        alt="Underleaf Editor Preview"
+        className="mx-auto rounded-xl object-contain w-full max-h-[700px] object-top shadow-2xl"
+        draggable={false}
+      />
     </div>
   )
 }
@@ -865,7 +852,7 @@ function WaitlistCta() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
-          className="h-10 text-sm border-input/60 dark:border-input/50 bg-muted/80 dark:bg-input/60"
+          className="h-10 text-base border-input/60 dark:border-input/50 bg-muted/80 dark:bg-input/60"
         />
         <Button size="lg" className="h-10 px-5 text-sm rounded-xl shrink-0" onClick={handleSubmit} disabled={loading}>
           {loading ? "..." : "Join Waitlist"}
