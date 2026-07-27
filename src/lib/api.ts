@@ -119,18 +119,26 @@ export async function submitCompile(
             contentArea.width,
           )
           const quality = qualityFromLevel(level, file.size)
+          const originalFile = file
           try {
             file = await compressImage(file, { maxWidth: targetWidth, quality })
+            if (file.size >= originalFile.size) {
+              file = originalFile
+            }
           } catch {
-            // fallback to original file
+            file = originalFile
           }
         } else if (comp?.enabled) {
           const level = comp.level ?? 70
           const quality = qualityFromLevel(level, file.size)
+          const originalFile = file
           try {
             file = await compressImage(file, { quality })
+            if (file.size >= originalFile.size) {
+              file = originalFile
+            }
           } catch {
-            // fallback to original file
+            file = originalFile
           }
         }
         images.push({ id: imgId, file })

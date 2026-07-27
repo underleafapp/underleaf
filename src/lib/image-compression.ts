@@ -66,6 +66,16 @@ export async function compressImage(file: File, opts: CompressOptions): Promise<
     return file
   }
 
+  const quality = opts.quality ?? 0.85
+
+  if (quality >= 0.9) {
+    const targetW = opts.maxWidth ?? img.naturalWidth
+    const targetH = opts.maxHeight ?? img.naturalHeight
+    if (targetW >= img.naturalWidth * 0.9 && targetH >= img.naturalHeight * 0.9) {
+      return file
+    }
+  }
+
   const format = opts.format ?? (() => {
     if (file.type === "image/jpeg" || file.type === "image/jpg") return "image/jpeg"
     if (file.type === "image/webp") return "image/webp"
@@ -84,7 +94,6 @@ export async function compressImage(file: File, opts: CompressOptions): Promise<
     ctx.imageSmoothingQuality = "high"
   }
   ctx.drawImage(img, 0, 0, width, height)
-  const quality = opts.quality ?? 0.85
   const blob = await new Promise<Blob | null>((resolve) => {
     canvas.toBlob((b) => resolve(b), format, quality)
   })
