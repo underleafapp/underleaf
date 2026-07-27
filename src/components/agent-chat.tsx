@@ -47,7 +47,7 @@ import { ApiKeySettings } from "@/components/api-key-settings"
 import { WaitlistDialog } from "@/components/waitlist-dialog"
 import { getApiUrl } from "@/lib/api-url"
 import { uploadChatImage } from "@/lib/chat-upload"
-import { cacheChatSession, getCachedChatSession, getOrphanedAgentBeforeSnapshots } from "@/lib/draft-storage"
+import { getOrphanedAgentBeforeSnapshots } from "@/lib/draft-storage"
 import { getStorage } from "@/lib/storage-adapter"
 import { play } from "cuelume"
 import { RateLimitDialog } from "@/components/rate-limit-dialog"
@@ -445,22 +445,6 @@ export function AgentChat({
       setIsLoadingChat(false)
     }
 
-    // Try local cache first for instant display
-    try {
-      const cached = await getCachedChatSession(id)
-      if (activeLoadSessionIdRef.current !== id) return
-      if (cached && cached.entries.length > 0) {
-        setEntries(cached.entries as ChatEntry[])
-        loaded()
-        if (cached.sessionName) setSessionName(cached.sessionName)
-        if (cached.status === "waiting") {
-          setStatus("waiting")
-        }
-      }
-    } catch {
-      // Cache miss or error — will fetch from server
-    }
-
     try {
       const sessionUrl = draftId ? `/api/sessions/${id}?draftId=${draftId}` : `/api/sessions/${id}`
       const res = await fetch(getApiUrl(sessionUrl), {
@@ -479,12 +463,6 @@ export function AgentChat({
         if (data.status === "waiting") {
           setStatus("waiting")
         }
-        // Update local cache with fresh server data
-        cacheChatSession(id, {
-          entries: newEntries,
-          sessionName: (data.title as string) || sessionName,
-          status: data.status as string || "idle",
-        }).catch(() => {})
       } else if (res.status === 404) {
         loaded()
         setStatus("idle")
@@ -556,7 +534,7 @@ export function AgentChat({
       const latest = orphaned.reduce((a, b) => a.timestamp > b.timestamp ? a : b)
       const cleanup = () => {
         const storage = getStorage()
-        orphaned.forEach(s => storage.deleteVersionSnapshot(s.id).catch(() => {}))
+        orphaned.forEach(s => storage.deleteVersionSnapshot(s.id, s.draftId).catch(() => {}))
       }
       toast("Agent session appeared interrupted", {
         description: "Would you like to restore the state from before the agent turn?",
@@ -1304,14 +1282,6 @@ export function AgentChat({
             const last = updated[updated.length - 1]
             if (last?.type === "message" && last.isStreaming) {
               updated[updated.length - 1] = { ...last, isStreaming: false }
-            }
-            // Cache latest entries after stream completes
-            if (sessionId) {
-              cacheChatSession(sessionId, {
-                entries: updated,
-                sessionName,
-                status: pendingCompileRef.current ? "compiling" : "idle",
-              }).catch(() => {})
             }
             return updated
           })

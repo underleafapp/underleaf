@@ -9,9 +9,8 @@ import type { PdfOptions } from "@/lib/api"
 import { defaultPdfOptions } from "@/lib/api"
 import { getStorage, isTauriEnv } from "./storage-adapter"
 import type { DraftMeta, VersionSnapshot } from "./draft-storage"
-import { isDataCloneError, isBlobStorageError, getMaxDrafts, revokeImageUrls, restoreBlocksFromSnapshot } from "./draft-storage"
+import { getMaxDrafts, revokeImageUrls, restoreBlocksFromSnapshot } from "./draft-storage"
 import { createDefaultBlocks, getTemplate } from "./template-registry"
-import { scheduleAutoSync, deleteDraftFromCloud } from "./draft-sync"
 
 const MAX_UNDO = 50
 
@@ -109,26 +108,18 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       setSaveStatus("saved")
       return
     }
-    setSaveStatus("saving")
-    const storage = getStorage()
-    let lastError: unknown
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        await storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined, maxDrafts, variables)
-        await storage.saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions, variables, { type: "manual_save" })
-        scheduleAutoSync(draftId)
-        setSaveStatus("saved")
-        return
-      } catch (err) {
-        lastError = err
-        break
-      }
-    }
-    setSaveStatus("error")
-    if (lastError && !isDataCloneError(lastError) && !isBlobStorageError(lastError)) {
-      const msg = lastError instanceof Error ? lastError.message : "Failed to save draft"
-      toast.error(msg)
-    }
+        setSaveStatus("saving")
+        const storage = getStorage()
+        try {
+          await storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined, maxDrafts, variables)
+          await storage.saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions, variables, { type: "manual_save" })
+          setSaveStatus("saved")
+          return
+        } catch (err) {
+          setSaveStatus("error")
+          const msg = err instanceof Error ? err.message : "Failed to save draft"
+          toast.error(msg)
+        }
   }, [])
 
   const lastSaveHashRef = useRef<string | null>(null)
@@ -159,26 +150,18 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       setSaveStatus("saving")
       ;(async () => {
         const storage = getStorage()
-        let lastError: unknown
-        for (let attempt = 0; attempt < 2; attempt++) {
-          try {
-            await storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined, maxDrafts, variables)
-            const now = Date.now()
-            if (now - lastVersionTimeRef.current > 30000) {
-              lastVersionTimeRef.current = now
-              await storage.saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions, variables, { type: "auto_save" })
-            }
-            scheduleAutoSync(draftId)
-            setSaveStatus("saved")
-            return
-          } catch (err) {
-            lastError = err
-            break
+        try {
+          await storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined, maxDrafts, variables)
+          const now = Date.now()
+          if (now - lastVersionTimeRef.current > 30000) {
+            lastVersionTimeRef.current = now
+            await storage.saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions, variables, { type: "auto_save" })
           }
-        }
-        setSaveStatus("error")
-        if (lastError && !isDataCloneError(lastError) && !isBlobStorageError(lastError)) {
-          const msg = lastError instanceof Error ? lastError.message : "Failed to auto-save"
+          setSaveStatus("saved")
+          return
+        } catch (err) {
+          setSaveStatus("error")
+          const msg = err instanceof Error ? err.message : "Failed to auto-save"
           toast.error(msg)
         }
       })()
@@ -198,11 +181,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       if (document.hidden) {
         const { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId, variables } = currentRef.current
         const storage = getStorage()
-        storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined, maxDrafts, variables).catch((err) => {
-          if (isDataCloneError(err) || isBlobStorageError(err)) return
-          const msg = err instanceof Error ? err.message : "Failed to save on close"
-          toast.error(msg)
-        })
+        storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined, maxDrafts, variables).catch(() => {})
       }
     }
     document.addEventListener("visibilitychange", handleVisibility)
@@ -291,18 +270,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     setVersions(snaps)
   }, [])
 
-  // Listen for snapshot changes from other tabs
-  useEffect(() => {
-    try {
-      const bc = new BroadcastChannel("underleaf-snapshots")
-      bc.onmessage = (event) => {
-        if (event.data?.type === "snapshot-added" && event.data?.draftId === currentRef.current.draftId) {
-          loadVersions()
-        }
-      }
-      return () => bc.close()
-    } catch {}
-  }, [loadVersions])
+
 
   const restoreVersion = useCallback(async (snapshot: VersionSnapshot) => {
     const restoredBlocks = await restoreBlocksFromSnapshot(snapshot)
@@ -384,7 +352,6 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   const deleteDraft = useCallback(async (id: string) => {
     const storage = getStorage()
     await storage.delete(id)
-    deleteDraftFromCloud(id).catch(() => {})
     Analytics.draftDeleted()
 
     if (id === currentRef.current.draftId) {

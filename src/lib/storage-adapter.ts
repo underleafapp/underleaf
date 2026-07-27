@@ -3,19 +3,19 @@ import type { PdfOptions } from "@/lib/api"
 import { isTauri } from "@/lib/is-tauri"
 import { validateUnderleafFile, UNDERLEAF_FORMAT, CURRENT_FORMAT_VERSION } from "@/lib/validation"
 import {
-  saveDraft as idbSaveDraft,
-  loadDraft as idbLoadDraft,
-  deleteDraft as idbDeleteDraft,
-  renameDraft as idbRenameDraft,
-  duplicateDraft as idbDuplicateDraft,
-  loadDraftMetas as idbLoadDraftMetas,
-  saveVersionSnapshot as idbSaveVersionSnapshot,
-  getVersionSnapshots as idbGetVersionSnapshots,
-  setCloudVersion as idbSetCloudVersion,
-  getSnapshotsByAgentSession as idbGetSnapshotsByAgentSession,
-  getSnapshotChain as idbGetSnapshotChain,
-  getOrphanedAgentBeforeSnapshots as idbGetOrphanedAgentBeforeSnapshots,
-  deleteVersionSnapshot as idbDeleteVersionSnapshot,
+  saveDraft,
+  loadDraft,
+  deleteDraft,
+  renameDraft,
+  duplicateDraft,
+  loadDraftMetas,
+  saveVersionSnapshot,
+  getVersionSnapshots,
+  setCloudVersion,
+  getSnapshotsByAgentSession,
+  getSnapshotChain,
+  getOrphanedAgentBeforeSnapshots,
+  deleteVersionSnapshot,
   MAX_VERSIONS_PER_DRAFT,
   type DraftMeta,
   type VersionSnapshot,
@@ -283,17 +283,14 @@ const desktopStorage = {
   },
 
   async renameDraft(_id: string, _newTitle: string): Promise<void> {
-    // Not yet implemented for desktop
     throw new Error("renameDraft not available in desktop mode")
   },
 
   async duplicateDraft(_id: string): Promise<string> {
-    // Not yet implemented for desktop
     throw new Error("duplicateDraft not available in desktop mode")
   },
 
   async saveVersionSnapshot(_draftId: string, _title: string, _blocks: Block[], _selectedId: string | null, _pdfOptions: PdfOptions, _variables?: Array<{ key: string; value: string }>, _options?: { type?: string; agentSessionId?: string; agentTurnIndex?: number; parentSnapshotId?: string; label?: string }): Promise<void> {
-    // Desktop sidecar: store snapshots in a companion .underleaf.versions file
     const path = _draftId.replace(/\.underleaf$/, "") + ".underleaf.versions"
     try {
       const raw = await invoke<string>("read_underleaf_file", { path }).catch(() => "[]")
@@ -329,7 +326,6 @@ const desktopStorage = {
 
       existing.push(snapshot)
 
-      // Cap at 100
       const sorted = existing.sort((a, b) => b.timestamp - a.timestamp)
       const pruned = sorted.slice(0, MAX_VERSIONS_PER_DRAFT)
 
@@ -353,7 +349,6 @@ const desktopStorage = {
   },
 
   async getSnapshotsByAgentSession(_sessionId: string): Promise<VersionSnapshot[]> {
-    // Desktop: scan all version files for matching session
     try {
       const dir = await invoke<string>("get_documents_dir")
       const files = await invoke<string[]>("list_directory", { path: dir })
@@ -405,7 +400,6 @@ const desktopStorage = {
   },
 
   async deleteVersionSnapshot(_id: string): Promise<void> {
-    // Desktop: scan all version files to find and remove
     try {
       const dir = await invoke<string>("get_documents_dir")
       const files = await invoke<string[]>("list_directory", { path: dir })
@@ -426,7 +420,6 @@ const desktopStorage = {
   },
 
   async setCloudVersion(_draftId: string, _version: number): Promise<void> {
-    // cloud version tracking not applicable for desktop file storage
   },
 }
 
@@ -479,40 +472,24 @@ export async function openInBrowser(url: string) {
 
 // --- Unified API ---
 
-const idbStorage = {
-  save: idbSaveDraft,
-  load: idbLoadDraft,
-  delete: idbDeleteDraft,
-  renameDraft: idbRenameDraft,
-  duplicateDraft: idbDuplicateDraft,
-  list: idbLoadDraftMetas,
-  saveVersionSnapshot: idbSaveVersionSnapshot,
-  getVersionSnapshots: idbGetVersionSnapshots,
-  getSnapshotsByAgentSession: idbGetSnapshotsByAgentSession,
-  getSnapshotChain: idbGetSnapshotChain,
-  getOrphanedAgentBeforeSnapshots: idbGetOrphanedAgentBeforeSnapshots,
-  deleteVersionSnapshot: idbDeleteVersionSnapshot,
-  setCloudVersion: idbSetCloudVersion,
+const webStorage = {
+  save: saveDraft,
+  load: loadDraft,
+  delete: deleteDraft,
+  renameDraft: renameDraft,
+  duplicateDraft: duplicateDraft,
+  list: loadDraftMetas,
+  saveVersionSnapshot: saveVersionSnapshot,
+  getVersionSnapshots: getVersionSnapshots,
+  getSnapshotsByAgentSession: getSnapshotsByAgentSession,
+  getSnapshotChain: getSnapshotChain,
+  getOrphanedAgentBeforeSnapshots: getOrphanedAgentBeforeSnapshots,
+  deleteVersionSnapshot: deleteVersionSnapshot,
+  setCloudVersion: setCloudVersion,
 }
 
-export type StorageBackend = typeof idbStorage
+export type StorageBackend = typeof webStorage
 
 export function getStorage(): StorageBackend {
-  return isTauriEnv() ? (desktopStorage as unknown as StorageBackend) : idbStorage
-}
-
-export {
-  idbSaveDraft,
-  idbLoadDraft,
-  idbDeleteDraft,
-  idbRenameDraft,
-  idbDuplicateDraft,
-  idbLoadDraftMetas,
-  idbSaveVersionSnapshot,
-  idbGetVersionSnapshots,
-  idbGetSnapshotsByAgentSession,
-  idbGetSnapshotChain,
-  idbGetOrphanedAgentBeforeSnapshots,
-  idbDeleteVersionSnapshot,
-  idbSetCloudVersion,
+  return isTauriEnv() ? (desktopStorage as unknown as StorageBackend) : webStorage
 }

@@ -98,8 +98,7 @@ import { SaveTemplateDialog } from "@/components/save-template-dialog"
 import { ImportDialog } from "@/components/import-dialog"
 import { extractTextFromPdf } from "@/lib/pdf-extract"
 import { extractDocx } from "@/lib/docx-extract"
-import { loadCustomTemplates, deleteCustomTemplate, setUseRemoteStorage, migrateLocalTemplates } from "@/lib/template-storage"
-import { setSyncEnabled, loginSync, migrateLocalDrafts, onPermissionRevoked } from "@/lib/draft-sync"
+import { loadCustomTemplates, deleteCustomTemplate } from "@/lib/template-storage"
 import { usePrivacySettings } from "@/lib/use-privacy-settings"
 import type { TemplateDefinition } from "@/types/template"
 import { ShareDialog } from "@/components/share-dialog"
@@ -516,26 +515,16 @@ function NewAssignment() {
   }, [])
 
   useEffect(() => {
-    if (!isLoaded) return
-    const isAuth = user !== null
-    setUseRemoteStorage(isAuth)
-    setSyncEnabled(isAuth && draftSync)
-    if (isAuth) {
-      migrateLocalTemplates().catch(() => {})
-      migrateLocalDrafts().catch(() => {})
-      loginSync().catch(() => {})
-    }
-  }, [user, isLoaded, draftSync])
-
-  useEffect(() => {
-    onPermissionRevoked((id) => {
-      if (id === draftId) {
-        setPermission("view")
-        toast.error("Your access to this draft was changed by the owner")
+    if (typeof indexedDB === "undefined") return
+    const key = "underleaf:migration:cleaned-idb"
+    if (localStorage?.getItem(key)) return
+    try {
+      for (const name of ["underleaf-drafts", "underleaf-templates", "underleaf-keys"]) {
+        indexedDB.deleteDatabase(name)
       }
-    })
-    return () => onPermissionRevoked(null)
-  }, [draftId])
+      localStorage?.setItem(key, "true")
+    } catch {}
+  }, [])
 
   useEffect(() => {
     if (!shareToken || !user) return
