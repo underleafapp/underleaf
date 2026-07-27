@@ -12,8 +12,13 @@ import {
   saveVersionSnapshot as idbSaveVersionSnapshot,
   getVersionSnapshots as idbGetVersionSnapshots,
   setCloudVersion as idbSetCloudVersion,
+  getSnapshotsByAgentSession as idbGetSnapshotsByAgentSession,
+  getSnapshotChain as idbGetSnapshotChain,
+  getOrphanedAgentBeforeSnapshots as idbGetOrphanedAgentBeforeSnapshots,
+  deleteVersionSnapshot as idbDeleteVersionSnapshot,
   type DraftMeta,
   type VersionSnapshot,
+  type SnapshotType,
 } from "./draft-storage"
 
 export interface BlockData {

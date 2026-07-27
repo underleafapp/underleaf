@@ -67,12 +67,25 @@ function wrapTransaction(tx: IDBTransaction, _context: string): Promise<void> {
   })
 }
 
+export type SnapshotType =
+  | "agent_before"
+  | "agent_after"
+  | "agent_question"
+  | "manual_save"
+  | "auto_save"
+  | "session_restore"
+
 export interface VersionSnapshot {
   id: string
   draftId: string
   timestamp: number
   title: string
   blockCount: number
+  type: SnapshotType
+  agentSessionId?: string
+  agentTurnIndex?: number
+  parentSnapshotId?: string
+  label?: string
   data: {
     blocks: StoredBlock[]
     title: string
@@ -82,7 +95,7 @@ export interface VersionSnapshot {
   }
 }
 
-export const MAX_VERSIONS_PER_DRAFT = 50
+export const MAX_VERSIONS_PER_DRAFT = 100
 
 export function getMaxDrafts(plan: string = "anonymous"): number {
   if (plan === "premium") return 50
@@ -297,9 +310,14 @@ export async function saveDraft(
     imgStore.put(img)
   }
 
-  for (const oldId of oldImageBlockIds) {
-    if (!currentImageBlockIds.has(oldId)) {
-      imgStore.delete(oldId)
+  // Retain orphaned images so version history can restore them.
+  // Users can opt into cleanup via the settings toggle (cleanupImages).
+  const shouldCleanup = typeof localStorage !== "undefined" && localStorage.getItem("underleaf_cleanup_orphaned_images") === "true"
+  if (shouldCleanup) {
+    for (const oldId of oldImageBlockIds) {
+      if (!currentImageBlockIds.has(oldId)) {
+        imgStore.delete(oldId)
+      }
     }
   }
 
@@ -405,7 +423,14 @@ export async function saveVersionSnapshot(
   blocks: Block[],
   selectedId: string | null,
   pdfOptions: PdfOptions,
-  variables?: VariableDefinition[]
+  variables?: VariableDefinition[],
+  options?: {
+    type?: SnapshotType
+    agentSessionId?: string
+    agentTurnIndex?: number
+    parentSnapshotId?: string
+    label?: string
+  },
 ): Promise<void> {
   const db = await openDB()
 
@@ -416,6 +441,11 @@ export async function saveVersionSnapshot(
     timestamp: Date.now(),
     title,
     blockCount: blocks.length,
+    type: options?.type ?? "auto_save",
+    agentSessionId: options?.agentSessionId,
+    agentTurnIndex: options?.agentTurnIndex,
+    parentSnapshotId: options?.parentSnapshotId,
+    label: options?.label,
     data: { blocks: serializedBlocks, title, selectedId, pdfOptions, variables },
   }
 
@@ -466,7 +496,7 @@ export async function getVersionSnapshots(draftId: string): Promise<VersionSnaps
     .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
 }
 
-export async function getGlobalVersionMetas(): Promise<{ id: string; draftId: string; timestamp: number; title: string; blockCount: number }[]> {
+export async function getGlobalVersionMetas(): Promise<{ id: string; draftId: string; timestamp: number; title: string; blockCount: number; type: string }[]> {
   const db = await openDB()
   const tx = db.transaction("versions", "readonly")
   const store = tx.objectStore("versions")
@@ -475,7 +505,77 @@ export async function getGlobalVersionMetas(): Promise<{ id: string; draftId: st
 
   return all
     .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
-    .map(v => ({ id: v.id, draftId: v.draftId, timestamp: v.timestamp, title: v.title, blockCount: v.blockCount }))
+    .map(v => ({ id: v.id, draftId: v.draftId, timestamp: v.timestamp, title: v.title, blockCount: v.blockCount, type: v.type }))
+}
+
+export async function getSnapshotsByAgentSession(sessionId: string): Promise<VersionSnapshot[]> {
+  const db = await openDB()
+  const tx = db.transaction("versions", "readonly")
+  const store = tx.objectStore("versions")
+  const all = await wrapRequest<VersionSnapshot[]>(store.getAll(), "getSnapshotsByAgentSession").catch((err) => { reportOrSuppress(err, "getSnapshotsByAgentSession"); return [] as VersionSnapshot[] })
+  db.close()
+
+  return all
+    .filter(v => v.agentSessionId === sessionId)
+    .sort((a, b) => (a.agentTurnIndex ?? 0) - (b.agentTurnIndex ?? 0) || a.timestamp - b.timestamp)
+}
+
+export async function getSnapshotChain(draftId: string): Promise<VersionSnapshot[]> {
+  const db = await openDB()
+  const tx = db.transaction("versions", "readonly")
+  const store = tx.objectStore("versions")
+  const all = await wrapRequest<VersionSnapshot[]>(store.getAll(), "getSnapshotChain").catch((err) => { reportOrSuppress(err, "getSnapshotChain"); return [] as VersionSnapshot[] })
+  db.close()
+
+  const snapshots = all
+    .filter(v => v.draftId === draftId)
+    .sort((a, b) => a.timestamp - b.timestamp)
+
+  // Build linked list from parent references
+  const byParent = new Map<string, VersionSnapshot>()
+  const roots: VersionSnapshot[] = []
+  for (const s of snapshots) {
+    if (s.parentSnapshotId) {
+      byParent.set(s.parentSnapshotId, s)
+    } else {
+      roots.push(s)
+    }
+  }
+
+  // Follow primary chain from earliest root
+  if (roots.length === 0) return []
+  const primaryRoot = roots.reduce((a, b) => a.timestamp < b.timestamp ? a : b)
+  const chain: VersionSnapshot[] = [primaryRoot]
+  let current = primaryRoot
+  while (byParent.has(current.id)) {
+    current = byParent.get(current.id)!
+    chain.push(current)
+  }
+
+  return chain
+}
+
+export async function getOrphanedAgentBeforeSnapshots(draftId: string): Promise<VersionSnapshot[]> {
+  const db = await openDB()
+  const tx = db.transaction("versions", "readonly")
+  const store = tx.objectStore("versions")
+  const all = await wrapRequest<VersionSnapshot[]>(store.getAll(), "getOrphanedAgentBeforeSnapshots").catch((err) => { reportOrSuppress(err, "getOrphanedAgentBeforeSnapshots"); return [] as VersionSnapshot[] })
+  db.close()
+
+  const beforeSnaps = all.filter(v => v.draftId === draftId && v.type === "agent_before")
+  const afterSnapIds = new Set(
+    all.filter(v => v.draftId === draftId && v.type === "agent_after").map(v => v.parentSnapshotId)
+  )
+
+  return beforeSnaps.filter(v => !afterSnapIds.has(v.id))
+}
+
+export async function deleteVersionSnapshot(id: string): Promise<void> {
+  const db = await openDB()
+  const tx = db.transaction("versions", "readwrite")
+  tx.objectStore("versions").delete(id)
+  await wrapTransaction(tx, "deleteVersionSnapshot")
+  db.close()
 }
 
 const CHAT_CACHE_TTL = 24 * 60 * 60 * 1000 // 24 hours

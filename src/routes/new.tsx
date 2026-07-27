@@ -798,7 +798,12 @@ function NewAssignment() {
     setCheckedBlocks((prev) => { const next = new Set(prev); next.delete(id); return next })
     setBlocks((prev) => removeBlockById(prev, id))
     if (block) Analytics.blockRemoved(block.type, blocks.length - 1)
-  }, [blocks, pushUndo])
+    if (draftId) {
+      import("@/lib/comments").then(({ deleteCommentsForBlock }) =>
+        deleteCommentsForBlock(draftId, id)
+      ).catch(() => {})
+    }
+  }, [blocks, pushUndo, draftId])
 
   const deleteCheckedBlocks = useCallback(() => {
     pushUndo()
@@ -806,7 +811,12 @@ function NewAssignment() {
     setSelectedId((prev) => ids.includes(prev!) ? null : prev)
     setCheckedBlocks(new Set())
     setBlocks((prev) => ids.reduce((acc, id) => removeBlockById(acc, id), prev))
-  }, [pushUndo, checkedBlocks])
+    if (draftId) {
+      import("@/lib/comments").then(({ deleteCommentsForBlock }) =>
+        Promise.all(ids.map(id => deleteCommentsForBlock(draftId, id)))
+      ).catch(() => {})
+    }
+  }, [pushUndo, checkedBlocks, draftId])
 
   const removeBlockById = useCallback((blocks: Block[], id: string): Block[] => {
     return blocks.filter(b => b.id !== id)
