@@ -23,8 +23,8 @@ export async function ensureDraftIndexed(
       const blocks = Array.isArray(data.blocks) ? data.blocks : []
       const now = Date.now()
       await db.prepare(
-        `INSERT INTO drafts (id, user_id, title, updated_at, block_count, selected_id, pdf_options, template, agent_session_id, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO drafts (id, user_id, title, updated_at, block_count, selected_id, pdf_options, template, agent_session_id, created_at, version)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
          ON CONFLICT (id) DO UPDATE SET user_id = excluded.user_id`
       ).bind(
         draftId, uid,

@@ -98,7 +98,7 @@ import { ImportDialog } from "@/components/import-dialog"
 import { extractTextFromPdf } from "@/lib/pdf-extract"
 import { extractDocx } from "@/lib/docx-extract"
 import { loadCustomTemplates, deleteCustomTemplate, setUseRemoteStorage, migrateLocalTemplates } from "@/lib/template-storage"
-import { setSyncEnabled, loginSync, migrateLocalDrafts } from "@/lib/draft-sync"
+import { setSyncEnabled, loginSync, migrateLocalDrafts, onPermissionRevoked } from "@/lib/draft-sync"
 import { usePrivacySettings } from "@/lib/use-privacy-settings"
 import type { TemplateDefinition } from "@/types/template"
 import { ShareDialog } from "@/components/share-dialog"
@@ -524,6 +524,16 @@ function NewAssignment() {
   }, [user, isLoaded, draftSync])
 
   useEffect(() => {
+    onPermissionRevoked((id) => {
+      if (id === draftId) {
+        setPermission("view")
+        toast.error("Your access to this draft was changed by the owner")
+      }
+    })
+    return () => onPermissionRevoked(null)
+  }, [draftId])
+
+  useEffect(() => {
     if (!shareToken || !user) return
     ;(async () => {
       const info = await resolveShareToken(shareToken)
@@ -798,7 +808,12 @@ function NewAssignment() {
     setCheckedBlocks((prev) => { const next = new Set(prev); next.delete(id); return next })
     setBlocks((prev) => removeBlockById(prev, id))
     if (block) Analytics.blockRemoved(block.type, blocks.length - 1)
-  }, [blocks, pushUndo])
+    if (draftId) {
+      import("@/lib/comments").then(({ deleteCommentsForBlock }) =>
+        deleteCommentsForBlock(draftId, id)
+      ).catch(() => {})
+    }
+  }, [blocks, pushUndo, draftId])
 
   const deleteCheckedBlocks = useCallback(() => {
     pushUndo()
@@ -806,7 +821,12 @@ function NewAssignment() {
     setSelectedId((prev) => ids.includes(prev!) ? null : prev)
     setCheckedBlocks(new Set())
     setBlocks((prev) => ids.reduce((acc, id) => removeBlockById(acc, id), prev))
-  }, [pushUndo, checkedBlocks])
+    if (draftId) {
+      import("@/lib/comments").then(({ deleteCommentsForBlock }) =>
+        Promise.all(ids.map(id => deleteCommentsForBlock(draftId, id)))
+      ).catch(() => {})
+    }
+  }, [pushUndo, checkedBlocks, draftId])
 
   const removeBlockById = useCallback((blocks: Block[], id: string): Block[] => {
     return blocks.filter(b => b.id !== id)
