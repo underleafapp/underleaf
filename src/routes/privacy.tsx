@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { ListBulletsIcon } from "@phosphor-icons/react"
 
@@ -29,7 +29,7 @@ function PrivacyPage() {
   const [mobileTocOpen, setMobileTocOpen] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
 
-  const handleScroll = useCallback(() => {
+  const handleScroll = () => {
     const scrollPosition = 140
     let current = TOC_ITEMS[0].href.replace("#", "")
 
@@ -41,7 +41,7 @@ function PrivacyPage() {
       }
     }
     setActiveId(current)
-  }, [])
+  }
 
   useEffect(() => {
     const el = scrollRef.current

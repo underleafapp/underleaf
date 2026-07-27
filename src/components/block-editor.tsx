@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react"
+import { useState, useRef, useEffect } from "react"
 import { compileEquationPreview } from "@/lib/typst"
 import Editor from "react-simple-code-editor"
 import Prism from "prismjs"
@@ -393,29 +393,29 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
   const [running, setRunning] = useState(false)
   const [copied, setCopied] = useState(false)
 
-  const handleCopy = useCallback(async () => {
+  const handleCopy = async () => {
     await navigator.clipboard.writeText(d.code)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
-  }, [d.code])
-  const highlight = useCallback((code: string) => {
+  }
+  const highlight = (code: string) => {
     if (!syntaxHighlighting) return code
     const lang = Prism.languages[d.language] || Prism.languages.javascript
     return Prism.highlight(code, lang, d.language)
-  }, [d.language, syntaxHighlighting])
+  }
 
   const runner = getRunner(d.language || "python")
   const isTauriEnv = checkIsTauri()
   const canRun = isTauriEnv && runner !== null && d.code.trim().length > 0
 
-  const handleRun = useCallback(async () => {
+  const handleRun = async () => {
     if (!onRunCodeBlock || !d.code.trim()) return
     setRunning(true)
     try {
       await onRunCodeBlock(block.id, d.code, d.language || "python", cliArgs)
     } catch {}
     setRunning(false)
-  }, [onRunCodeBlock, block.id, d.code, d.language, cliArgs])
+  }
 
   return (
     <FieldGroup>
@@ -560,7 +560,7 @@ function InlineAiActions({ text, onResult, context }: { text: string; onResult: 
   const [customPrompt, setCustomPrompt] = useState("")
   const hasText = text.trim().length > 0
 
-  const handleAction = useCallback(async (action: string, prompt?: string) => {
+  const handleAction = async (action: string, prompt?: string) => {
     if (!hasText && action !== "custom") return
     setLoading(action)
     try {
@@ -589,18 +589,18 @@ function InlineAiActions({ text, onResult, context }: { text: string; onResult: 
     } finally {
       setLoading(null)
     }
-  }, [text, onResult, hasText])
+  }
 
-  const handleAccept = useCallback(() => {
+  const handleAccept = () => {
     if (proposedChange) {
       onResult(proposedChange.proposed)
       setProposedChange(null)
     }
-  }, [proposedChange, onResult])
+  }
 
-  const handleReject = useCallback(() => {
+  const handleReject = () => {
     setProposedChange(null)
-  }, [])
+  }
 
   return (
     <div className="space-y-2 mb-2">
@@ -788,14 +788,13 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
     onUpdate(block.id, { crop: undefined })
   }
 
-  const processFile = useCallback((f: File) => {
+  const processFile = (f: File) => {
     const preview = URL.createObjectURL(f)
     onUpdate(block.id, { file: f, preview })
 
     const img = new Image()
     img.onload = () => {
       onUpdate(block.id, { naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight })
-      URL.revokeObjectURL(img.src)
     }
     img.src = preview
 
@@ -804,7 +803,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
         onUpdate(block.id, meta)
       }
     }).catch(() => {})
-  }, [block.id, onUpdate, isAuthenticated])
+  }
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]
@@ -822,7 +821,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
     }
   }
 
-  const handleRetryOcr = useCallback(async () => {
+  const handleRetryOcr = async () => {
     if (!d.file || ocrLoading) return
     setOcrLoading(true)
     try {
@@ -832,7 +831,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
       }
     } catch {}
     setOcrLoading(false)
-  }, [d.file, isAuthenticated, ocrLoading, block.id, onUpdate])
+  }
 
   const handleDragOver = (e: React.DragEvent) => {
     if (e.dataTransfer.types.includes("Files")) {
@@ -966,9 +965,8 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
                     <Button
                       key={p.label}
                       variant={cropAspect === p.value ? "default" : "ghost"}
-                      size="icon-xs"
+                      size="sm"
                       onClick={() => setCropAspect(p.value)}
-                      className="text-[10px] px-1.5 h-6"
                     >
                       {p.label}
                     </Button>
@@ -1865,7 +1863,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
 
   const colors = d.colors?.length ? d.colors : defaultChartColors
 
-  const renderChart = useCallback(() => {
+  const renderChart = () => {
     const canvas = canvasRef.current
     if (!canvas) return
 
@@ -1935,7 +1933,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
       logger.error("Chart render error", { error: e?.message || String(e) })
       setChartValidationError(e?.message || "Failed to render preview")
     }
-  }, [d.labels, d.datasets, d.title, d.barBorderRadius, d.showValues, colors])
+  }
 
   useEffect(() => {
     renderChart()

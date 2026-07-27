@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react"
+import { createContext, useContext, useState, useEffect, type ReactNode } from "react"
 import { getUserId } from "@/lib/utils"
 import { toast } from "sonner"
 
@@ -83,16 +83,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const effectiveUserId = user ? user.id : getUserId()
   const anonymousId = getUserId()
-  const clearIsNewUser = useCallback(() => setIsNewUser(false), [])
+  const clearIsNewUser = () => setIsNewUser(false)
 
-  const refreshUser = useCallback(async (): Promise<User | null> => {
+  const refreshUser = async (): Promise<User | null> => {
     setLoading(true)
     const data = await fetchFullUser()
     setUser(data.user)
     setWaitlist(data.waitlist)
     setLoading(false)
     return data.user
-  }, [])
+  }
 
   useEffect(() => {
     (async () => {
@@ -130,11 +130,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const signOut = useCallback(async () => {
+  const signOut = async () => {
     await fetch("/api/auth/signout", { method: "POST", credentials: "same-origin" })
     setUser(null)
     setWaitlist(null)
-  }, [])
+  }
 
   return (
     <AuthContext value={{ user, loading, effectiveUserId, signOut, refreshUser, isNewUser, clearIsNewUser, waitlist }}>

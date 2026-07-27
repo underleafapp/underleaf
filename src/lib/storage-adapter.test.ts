@@ -1,5 +1,4 @@
 import { describe, it, expect, vi } from "vitest"
-import "fake-indexeddb/auto"
 import {
   parseUnderleafFile,
   fileToBase64,

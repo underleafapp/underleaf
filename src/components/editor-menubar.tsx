@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { modDisplay } from "@/lib/platform"
 import { Analytics } from "@/lib/analytics"
 import {
@@ -285,11 +285,7 @@ function AuthToolbarButton() {
     return (
       <>
         <Tooltip>
-          <TooltipTrigger>
-            <Button variant="ghost" size="icon-sm" onClick={() => { Analytics.waitlistClicked("menubar"); setShowWaitlistDialog(true) }}>
-              <SignInIcon className="size-4" />
-            </Button>
-          </TooltipTrigger>
+          <TooltipTrigger render={<Button variant="ghost" size="icon-sm" onClick={() => { Analytics.waitlistClicked("menubar"); setShowWaitlistDialog(true) }}><SignInIcon className="size-4" /></Button>} />
           <TooltipContent side="bottom">Join the waitlist</TooltipContent>
         </Tooltip>
         <WaitlistDialog
@@ -305,17 +301,7 @@ function AuthToolbarButton() {
   return (
     <AccountSettings>
       <Tooltip>
-        <TooltipTrigger>
-          <Button variant="ghost" size="icon-sm" className="rounded-full">
-            <Avatar className="size-5">
-              {user.avatar_url ? (
-                <AvatarImage src={user.avatar_url} alt={user.name ?? user.email} />
-              ) : (
-                <AvatarFallback className="text-[10px]">{user.email.charAt(0).toUpperCase()}</AvatarFallback>
-              )}
-            </Avatar>
-          </Button>
-        </TooltipTrigger>
+        <TooltipTrigger render={<Button variant="ghost" size="icon-sm" className="rounded-full"><Avatar className="size-5">{user.avatar_url ? (<AvatarImage src={user.avatar_url} alt={user.name ?? user.email} />) : (<AvatarFallback className="text-[10px]">{user.email.charAt(0).toUpperCase()}</AvatarFallback>)}</Avatar></Button>} />
         <TooltipContent side="bottom">Account</TooltipContent>
       </Tooltip>
     </AccountSettings>
@@ -390,32 +376,32 @@ export function EditorMenubar({
   const [actionState, setActionState] = useState<Record<string, ActionState>>(() => loadActionState())
   const [actionOrder, setActionOrder] = useState<string[]>(() => loadActionOrder())
 
-  const titleLeft = useMemo(() => {
+  const titleLeft = (() => {
     if (leftPanelWidth == null || rightPanelWidth == null) return undefined
     return `calc(50% + ${(leftPanelWidth - rightPanelWidth) / 2 + 5}px)`
-  }, [leftPanelWidth, rightPanelWidth])
+  })()
 
-  const getAction = useCallback((id: string): ActionState => {
+  const getAction = (id: string): ActionState => {
     return actionState[id] ?? { visible: true }
-  }, [actionState])
+  }
 
-  const toggleVisibility = useCallback((id: string) => {
+  const toggleVisibility = (id: string) => {
     setActionState((prev) => {
       const cur = prev[id] ?? { visible: true }
       const next = { ...prev, [id]: { ...cur, visible: !cur.visible } }
       saveActionState(next)
       return next
     })
-  }, [])
+  }
 
   const sensors = useSensors(useSensor(CmdPointerSensor))
 
-  const orderedIds = useMemo(() => {
+  const orderedIds = (() => {
     const stored = actionOrder.length > 0 ? actionOrder : []
     const allDefault = ["history", "download", "theme", ...quickActions.map((a) => a.id)]
     if (stored.length === 0) return allDefault
     return computeOrderedIds(stored, quickActions)
-  }, [actionOrder, quickActions])
+  })()
 
   function computeOrderedIds(order: string[], actions: QuickAction[]): string[] {
     const allDefault = ["history", "download", "theme", ...actions.map((a) => a.id)]
@@ -441,7 +427,7 @@ export function EditorMenubar({
     return result
   }
 
-  const handleDragEnd = useCallback((event: DragEndEvent) => {
+  const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event
     if (!over || active.id === over.id) return
     const fromId = String(active.id)
@@ -458,9 +444,9 @@ export function EditorMenubar({
       saveActionOrder(next)
       return next
     })
-  }, [quickActions])
+  }
 
-  const addSeparator = useCallback(() => {
+  const addSeparator = () => {
     const id = `__separator__${crypto.randomUUID()}`
     setActionOrder((prev) => {
       const currentOrder = prev.length > 0 ? prev : ["history", "download", "theme", ...quickActions.map((a) => a.id)]
@@ -472,15 +458,15 @@ export function EditorMenubar({
       saveActionOrder(next)
       return next
     })
-  }, [quickActions])
+  }
 
-  const removeSeparator = useCallback((sepId: string) => {
+  const removeSeparator = (sepId: string) => {
     setActionOrder((prev) => {
       const next = prev.filter((id) => id !== sepId)
       saveActionOrder(next)
       return next
     })
-  }, [])
+  }
 
   const allExtraActions = actionOrder.length > 0
     ? actionOrder.map((id) => quickActions.find((a) => a.id === id)).filter(Boolean) as QuickAction[]
@@ -949,11 +935,7 @@ export function EditorMenubar({
         )}
         {permission === "owner" && (
           <Tooltip>
-            <TooltipTrigger>
-              <Button variant="ghost" size="icon-sm" onClick={onShare}>
-                <ShareNetworkIcon className="size-4" />
-              </Button>
-            </TooltipTrigger>
+            <TooltipTrigger render={<Button variant="ghost" size="icon-sm" onClick={onShare}><ShareNetworkIcon className="size-4" /></Button>} />
             <TooltipContent side="bottom">Share</TooltipContent>
           </Tooltip>
         )}

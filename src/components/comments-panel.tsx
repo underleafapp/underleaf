@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react"
+import { useState, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { InputBorderless } from "@/components/ui/input-borderless"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
@@ -160,13 +160,13 @@ export function CommentsPanel({ open, draftId, blocks, selectedBlockId, permissi
   const canComment = permission === "owner" || permission === "edit" || permission === "comment"
   const canResolve = canComment
 
-  const loadComments = useCallback(async () => {
+  const loadComments = async () => {
     if (!draftId) return
     setLoading(true)
     const result = await listComments(draftId, filterBlockId ?? undefined)
     setComments(result)
     setLoading(false)
-  }, [draftId, filterBlockId])
+  }
 
   useEffect(() => {
     if (open) loadComments()

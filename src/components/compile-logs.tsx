@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from "react"
+import { useState } from "react"
 import { WarningCircleIcon, WarningIcon, InfoIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretRightIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
@@ -21,21 +21,21 @@ export function CompileLogs({ diagnostics, elapsedMs }: CompileLogsProps) {
   const [expanded, setExpanded] = useState<Set<number>>(new Set())
   const [copied, setCopied] = useState(false)
 
-  const filtered = useMemo(() => {
+  const filtered = (() => {
     if (filter === "all") return diagnostics
     return diagnostics.filter((d) => d.severity === filter)
-  }, [diagnostics, filter])
+  })()
 
-  const toggleExpand = useCallback((idx: number) => {
+  const toggleExpand = (idx: number) => {
     setExpanded((prev) => {
       const next = new Set(prev)
       if (next.has(idx)) next.delete(idx)
       else next.add(idx)
       return next
     })
-  }, [])
+  }
 
-  const handleCopyAll = useCallback(async () => {
+  const handleCopyAll = async () => {
     const text = diagnostics
       .map((d) => `[${d.severity.toUpperCase()}] ${d.message}${d.range ? ` (${d.range})` : ""}${d.package && d.package !== "none" ? ` [${d.package}]` : ""}`)
       .join("\n")
@@ -47,14 +47,14 @@ export function CompileLogs({ diagnostics, elapsedMs }: CompileLogsProps) {
     } catch {
       toast.error("Failed to copy logs")
     }
-  }, [diagnostics])
+  }
 
-  const counts = useMemo(() => {
+  const counts = (() => {
     const errors = diagnostics.filter((d) => d.severity === "error").length
     const warnings = diagnostics.filter((d) => d.severity === "warning").length
     const info = diagnostics.filter((d) => d.severity === "info").length
     return { errors, warnings, info }
-  }, [diagnostics])
+  })()
 
   if (diagnostics.length === 0) {
     return (

@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react"
+import { useState } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { BookIcon, FileTextIcon, CodeSimpleIcon, NotePencilIcon, SquaresFourIcon, TrashIcon } from "@phosphor-icons/react"
@@ -30,24 +30,24 @@ interface TemplatePickerProps {
 }
 
 export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, customTemplates }: TemplatePickerProps) {
-  const builtIn = useMemo(() => getBuiltInTemplates(), [])
-  const allTemplates = useMemo(() => {
+  const builtIn = getBuiltInTemplates()
+  const allTemplates = (() => {
     if (!customTemplates?.length) return builtIn
     const existingIds = new Set(builtIn.map(t => t.id))
     return [...builtIn, ...customTemplates.filter(t => !existingIds.has(t.id))]
-  }, [builtIn, customTemplates])
+  })()
 
-  const categories = useMemo(() => {
+  const categories = (() => {
     const cats = new Set(allTemplates.map(t => t.category))
     return ["all", ...cats]
-  }, [allTemplates])
+  })()
 
   const [activeCategory, setActiveCategory] = useState("all")
 
-  const filtered = useMemo(() => {
+  const filtered = (() => {
     if (activeCategory === "all") return allTemplates
     return allTemplates.filter(t => t.category === activeCategory)
-  }, [allTemplates, activeCategory])
+  })()
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

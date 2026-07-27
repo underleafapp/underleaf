@@ -10,7 +10,7 @@ interface Env {
   RELEASES_BUCKET: R2Bucket
 }
 
-const LOCK_TTL = 60
+const COMBINED_TTL = 120
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
@@ -40,25 +40,31 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { allowed } = await requireDraftAccess(env.DB, draftId, userId, "edit", xUserId)
   if (!allowed) return json({ error: "You do not have permission to edit this draft" }, 403, cors)
 
-  const kvKey = `block_lock:${draftId}:${blockId}`
+  const kvKey = `block_locks:${draftId}`
 
   try {
-    const existing = await env.AGENT_SESSIONS.get(kvKey)
-    if (existing) {
-      const lock = JSON.parse(existing) as { userId: string; userName: string | null; userEmail: string }
-      if (lock.userId !== userId) {
-        const userName = sessionUser?.user?.name ?? request.headers.get("x-user-name") ?? lock.userName
-        return json({
-          error: "Block is locked",
-          lockedBy: { id: lock.userId, name: lock.userName, email: lock.userEmail },
-        }, 409, cors)
-      }
+    const raw = await env.AGENT_SESSIONS.get(kvKey)
+    const allLocks: Record<string, { userId: string; userName: string | null; userEmail: string; acquiredAt: number; expiresAt: number }> = raw ? JSON.parse(raw) : {}
+
+    const existing = allLocks[blockId]
+    if (existing && existing.userId !== userId) {
+      const userName = sessionUser?.user?.name ?? request.headers.get("x-user-name") ?? existing.userName
+      return json({
+        error: "Block is locked",
+        lockedBy: { id: existing.userId, name: existing.userName, email: existing.userEmail },
+      }, 409, cors)
     }
 
     const userName = sessionUser?.user?.name ?? request.headers.get("x-user-name") ?? "Unknown"
     const userEmail = sessionUser?.user?.email ?? request.headers.get("x-user-email") ?? ""
-    const lockValue = JSON.stringify({ userId, userName, userEmail, acquiredAt: Date.now() })
-    await env.AGENT_SESSIONS.put(kvKey, lockValue, { expirationTtl: LOCK_TTL })
+    allLocks[blockId] = {
+      userId,
+      userName,
+      userEmail,
+      acquiredAt: Date.now(),
+      expiresAt: Date.now() + 60000,
+    }
+    await env.AGENT_SESSIONS.put(kvKey, JSON.stringify(allLocks), { expirationTtl: COMBINED_TTL })
 
     return json({ success: true }, 200, cors)
   } catch (err) {
@@ -81,21 +87,29 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   const blockId = params.blockId as string
   if (!draftId || !blockId) return json({ error: "Missing draft or block id" }, 400, cors)
 
-  const kvKey = `block_lock:${draftId}:${blockId}`
+  const kvKey = `block_locks:${draftId}`
 
   try {
-    const existing = await env.AGENT_SESSIONS.get(kvKey)
-    if (existing) {
-      const lock = JSON.parse(existing) as { userId: string }
-      if (lock.userId !== userId) {
-        const { allowed } = await requireDraftAccess(env.DB, draftId, userId, "edit", xUserId)
-        if (!allowed) {
-          return json({ error: "You cannot release another user's lock" }, 403, cors)
-        }
+    const raw = await env.AGENT_SESSIONS.get(kvKey)
+    if (!raw) return json({ success: true }, 200, cors)
+
+    const allLocks: Record<string, { userId: string; userName: string | null; userEmail: string; acquiredAt: number; expiresAt: number }> = JSON.parse(raw)
+    const existing = allLocks[blockId]
+    if (existing && existing.userId !== userId) {
+      const { allowed } = await requireDraftAccess(env.DB, draftId, userId, "edit", xUserId)
+      if (!allowed) {
+        return json({ error: "You cannot release another user's lock" }, 403, cors)
       }
     }
 
-    await env.AGENT_SESSIONS.delete(kvKey)
+    delete allLocks[blockId]
+
+    if (Object.keys(allLocks).length === 0) {
+      await env.AGENT_SESSIONS.delete(kvKey)
+    } else {
+      await env.AGENT_SESSIONS.put(kvKey, JSON.stringify(allLocks), { expirationTtl: COMBINED_TTL })
+    }
+
     return json({ success: true }, 200, cors)
   } catch (err) {
     logger.error("Failed to release lock", { error: err instanceof Error ? err.message : String(err), draftId, blockId })

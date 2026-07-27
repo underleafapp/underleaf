@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
-import "fake-indexeddb/auto"
 import {
   setApiKey,
   getApiKey,
@@ -8,9 +7,6 @@ import {
   clearAllApiKeys,
 } from "./api-key-storage"
 
-// Real encrypt/decrypt roundtrip using AES-GCM via the Web Crypto API.
-// We mock subtle.importKey and subtle.deriveKey to return a real AES-GCM key,
-// then let encrypt/decrypt work naturally.
 async function makeKey(): Promise<CryptoKey> {
   return crypto.subtle.generateKey(
     { name: "AES-GCM", length: 256 },
@@ -19,10 +15,13 @@ async function makeKey(): Promise<CryptoKey> {
   )
 }
 
+beforeEach(() => {
+  localStorage.clear()
+})
+
 afterEach(() => {
+  localStorage.clear()
   vi.restoreAllMocks()
-  indexedDB.deleteDatabase("underleaf-keys")
-  localStorage.removeItem("underleaf_key_salt")
 })
 
 const subtleAvailable = typeof crypto !== "undefined" && !!crypto.subtle
@@ -32,15 +31,8 @@ describe.runIf(subtleAvailable)("api-key-storage", () => {
 
   beforeEach(async () => {
     realKey = await makeKey()
-    // Intercept importKey/deriveKey to return our key so PBKDF2 derivation is skipped
     vi.spyOn(crypto.subtle, "importKey").mockResolvedValue(realKey)
     vi.spyOn(crypto.subtle, "deriveKey").mockResolvedValue(realKey)
-  })
-
-  afterEach(() => {
-    vi.restoreAllMocks()
-    indexedDB.deleteDatabase("underleaf-keys")
-    localStorage.removeItem("underleaf_key_salt")
   })
 
   it("stores and retrieves an API key", async () => {
@@ -97,17 +89,8 @@ describe("api-key-storage (CRUD without crypto)", () => {
   })
 
   it("getApiKey returns null when storage is corrupted", async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open("underleaf-keys", 1)
-      req.onupgradeneeded = () => {
-        req.result.createObjectStore("keys")
-      }
-      req.onsuccess = () => resolve(req.result)
-      req.onerror = () => reject(req.error)
-    })
-    db.transaction("keys", "readwrite").objectStore("keys").put("not-encrypted-data", "openai")
-    db.close()
-    expect(await getApiKey("openai")).toBeNull()
+    localStorage.setItem("underleaf_key_gemini", "not-json")
+    expect(await getApiKey("gemini")).toBeNull()
   })
 
   it("clearApiKey does not throw for missing key", async () => {

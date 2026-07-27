@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useState } from "react"
 import { useLocation } from "@tanstack/react-router"
 import { Button } from "@/components/ui/button"
 import { dismissNotice, isNoticeDismissed } from "@/lib/consent-manager"
@@ -7,10 +7,10 @@ export function CookieNotice() {
   const location = useLocation()
   const [hidden, setHidden] = useState(isNoticeDismissed)
 
-  const handleDismiss = useCallback(() => {
+  const handleDismiss = () => {
     dismissNotice()
     setHidden(true)
-  }, [])
+  }
 
   if (hidden || location.pathname === "/") return null
 

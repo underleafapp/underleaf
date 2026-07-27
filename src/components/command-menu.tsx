@@ -52,7 +52,7 @@ function CommandMenuProvider({ children }: { children: React.ReactNode }) {
   const [extraGroups, setExtraGroups] = React.useState<Map<string, Command[]>>(new Map())
   const inputRef = React.useRef<HTMLInputElement>(null)
 
-  const registerCommands = React.useCallback((group: string, commands: Command[]) => {
+  const registerCommands = (group: string, commands: Command[]) => {
     setExtraGroups((prev) => {
       const next = new Map(prev)
       next.set(group, commands)
@@ -65,7 +65,7 @@ function CommandMenuProvider({ children }: { children: React.ReactNode }) {
         return next
       })
     }
-  }, [])
+  }
 
   React.useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -176,8 +176,7 @@ function CommandMenu({
     }
   }, [open])
 
-  const globalCommands: Array<{ group: string; commands: Command[] }> = React.useMemo(
-    () => [
+  const globalCommands: Array<{ group: string; commands: Command[] }> = [
       {
         group: "Navigation",
         commands: [
@@ -237,9 +236,7 @@ function CommandMenu({
           },
         ],
       },
-    ],
-    [navigate, setOpen]
-  )
+    ]
 
   return (
     <CommandDialog open={open} onOpenChange={setOpen}>

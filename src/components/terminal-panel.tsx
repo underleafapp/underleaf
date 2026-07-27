@@ -1,4 +1,4 @@
-import { useRef, useEffect, useCallback, forwardRef, useImperativeHandle, useState } from "react"
+import { useRef, useEffect, forwardRef, useImperativeHandle, useState } from "react"
 import { Terminal } from "@xterm/xterm"
 import { FitAddon } from "@xterm/addon-fit"
 import "@xterm/xterm/css/xterm.css"
@@ -31,7 +31,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
     const isRunning = useRef(false)
     const [connected, setConnected] = useState(false)
 
-    const startTerminal = useCallback(async () => {
+    const startTerminal = async () => {
       if (!isTauri()) return
       try {
         const { invoke } = await import("@tauri-apps/api/core")
@@ -42,9 +42,9 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
         logger.error("Failed to start terminal", { error: err instanceof Error ? err.message : String(err) })
         setConnected(false)
       }
-    }, [])
+    }
 
-    const stopTerminal = useCallback(async () => {
+    const stopTerminal = async () => {
       if (!isTauri()) return
       try {
         const { invoke } = await import("@tauri-apps/api/core")
@@ -54,7 +54,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
       }
       isRunning.current = false
       setConnected(false)
-    }, [])
+    }
 
     const darkTheme = {
       background: "#0d0d0d",

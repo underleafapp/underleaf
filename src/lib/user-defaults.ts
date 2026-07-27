@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react"
+import { useState, useEffect } from "react"
 import type { BlockType } from "@/types/block"
 
 const STORAGE_KEY = "underleaf-block-defaults"
@@ -38,23 +38,23 @@ export function useUserDefaults() {
     saveBlockDefaults(blockDefaults)
   }, [blockDefaults])
 
-  const saveBlockDefault = useCallback((type: BlockType, data: Record<string, unknown>) => {
+  const saveBlockDefault = (type: BlockType, data: Record<string, unknown>) => {
     setBlockDefaults((prev) => ({ ...prev, [type]: { ...prev[type], ...data } }))
-  }, [])
+  }
 
-  const clearBlockDefault = useCallback((type: BlockType) => {
+  const clearBlockDefault = (type: BlockType) => {
     setBlockDefaults((prev) => {
       const next = { ...prev }
       delete next[type]
       return next
     })
-  }, [])
+  }
 
-  const mergeDefaults = useCallback((type: BlockType, defaultData: Record<string, unknown>): Record<string, unknown> => {
+  const mergeDefaults = (type: BlockType, defaultData: Record<string, unknown>): Record<string, unknown> => {
     const defaults = blockDefaults[type]
     if (!defaults) return defaultData
     return { ...defaultData, ...defaults }
-  }, [blockDefaults])
+  }
 
   return { blockDefaults, saveBlockDefault, clearBlockDefault, mergeDefaults }
 }

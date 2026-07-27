@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react"
+import { useState, useEffect } from "react"
 
 const DRAFT_SYNC_KEY = "underleaf:privacy:draft-sync"
 
@@ -20,12 +20,12 @@ export function usePrivacySettings() {
     } catch {}
   }, [draftSync])
 
-  const setDraftSync = useCallback((val: boolean | ((prev: boolean) => boolean)) => {
+  const setDraftSync = (val: boolean | ((prev: boolean) => boolean)) => {
     setDraftSyncState((prev) => {
       const next = typeof val === "function" ? val(prev) : val
       return next
     })
-  }, [])
+  }
 
   return { draftSync, setDraftSync }
 }

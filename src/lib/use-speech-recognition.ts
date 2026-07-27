@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from "react"
+import { useState, useRef, useEffect } from "react"
 
 interface SpeechRecognitionEvent extends Event {
   results: SpeechRecognitionResultList
@@ -45,7 +45,7 @@ export function useSpeechRecognition() {
   const recognitionRef = useRef<SpeechRecognition | null>(null)
   const isRecordingRef = useRef(false)
 
-  const stop = useCallback(() => {
+  const stop = () => {
     const recognition = recognitionRef.current
     if (recognition) {
       isRecordingRef.current = false
@@ -54,9 +54,9 @@ export function useSpeechRecognition() {
       recognition.abort()
     }
     setIsRecording(false)
-  }, [])
+  }
 
-  const start = useCallback(() => {
+  const start = () => {
     if (!isSupported) return
     setError(null)
 
@@ -129,21 +129,21 @@ export function useSpeechRecognition() {
       isRecordingRef.current = false
       setIsRecording(false)
     }
-  }, [isSupported])
+  }
 
-  const toggle = useCallback(() => {
+  const toggle = () => {
     if (isRecordingRef.current) {
       stop()
     } else {
       start()
     }
-  }, [start, stop])
+  }
 
-  const resetTranscript = useCallback(() => {
+  const resetTranscript = () => {
     setTranscript("")
     setInterimTranscript("")
     setError(null)
-  }, [])
+  }
 
   useEffect(() => {
     return () => {

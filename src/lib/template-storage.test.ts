@@ -1,11 +1,8 @@
-import { describe, it, expect, afterEach, beforeEach } from "vitest"
-import "fake-indexeddb/auto"
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import {
   saveCustomTemplate,
   loadCustomTemplates,
   deleteCustomTemplate,
-  setUseRemoteStorage,
-  migrateLocalTemplates,
 } from "./template-storage"
 import type { TemplateDefinition } from "@/types/template"
 
@@ -21,165 +18,89 @@ function makeTemplate(id: string, overrides: Partial<TemplateDefinition> = {}): 
   }
 }
 
-async function clearAll() {
-  const templates = await loadCustomTemplates()
-  for (const t of templates) {
-    await deleteCustomTemplate(t.id)
-  }
+let fetchSpy: ReturnType<typeof vi.fn>
+
+beforeEach(() => {
+  fetchSpy = vi.fn()
+  vi.stubGlobal("fetch", fetchSpy)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+function mockFetchOnce(status: number, body: unknown) {
+  fetchSpy.mockResolvedValueOnce({
+    ok: status >= 200 && status < 300,
+    status,
+    json: () => Promise.resolve(body),
+  } as Response)
 }
 
-describe("template-storage (IndexedDB)", () => {
-  beforeEach(() => {
-    setUseRemoteStorage(false)
-  })
-
-  beforeEach(clearAll)
-
-  afterEach(() => {
-    indexedDB.deleteDatabase("underleaf-templates")
-  })
-
-  it("saves and loads custom templates", async () => {
-    const t = makeTemplate("custom-1")
-    await saveCustomTemplate(t)
-    const loaded = await loadCustomTemplates()
-    expect(loaded).toHaveLength(1)
-    expect(loaded[0].id).toBe("custom-1")
-    expect(loaded[0].name).toBe("Template custom-1")
-    expect(loaded[0].initialBlocks).toEqual(t.initialBlocks)
-  })
-
-  it("saves multiple templates", async () => {
-    await saveCustomTemplate(makeTemplate("a"))
-    await saveCustomTemplate(makeTemplate("b"))
-    const loaded = await loadCustomTemplates()
-    expect(loaded).toHaveLength(2)
-  })
-
-  it("returns empty array when no templates exist", async () => {
-    const loaded = await loadCustomTemplates()
-    expect(loaded).toEqual([])
-  })
-
-  it("overwrites template with same id", async () => {
-    await saveCustomTemplate(makeTemplate("overwrite", { name: "Original" }))
-    await saveCustomTemplate(makeTemplate("overwrite", { name: "Updated" }))
-    const loaded = await loadCustomTemplates()
-    expect(loaded).toHaveLength(1)
-    expect(loaded[0].name).toBe("Updated")
-  })
-
-  it("deletes a custom template", async () => {
-    await saveCustomTemplate(makeTemplate("del-me"))
-    await deleteCustomTemplate("del-me")
-    const loaded = await loadCustomTemplates()
-    expect(loaded).toHaveLength(0)
-  })
-
-  it("handles deleting non-existent template", async () => {
-    await expect(deleteCustomTemplate("nonexistent")).resolves.not.toThrow()
-  })
-
-  it("preserves all template fields after round-trip", async () => {
-    const full: TemplateDefinition = {
-      id: "full-test",
-      name: "Full Template",
-      description: "Full description",
-      icon: "🚀",
-      category: "academic",
-      initialBlocks: [
-        { type: "cover", overrides: { title: "Title", author: "Author" } },
-        { type: "section", overrides: { heading: "Intro" } },
-        { type: "code", overrides: { language: "rust", code: "fn main() {}" } },
-      ],
-      pdfDefaults: { pageNumbers: true, fontSize: 12 },
-      preamble: "#set text(font: \"Serif\")",
-      styleDefaults: {
-        cover: "centered",
-        section: "plain",
-        code: "default",
-      },
-      tags: ["academic", "report"],
-    }
-    await saveCustomTemplate(full)
-    const loaded = await loadCustomTemplates()
-    expect(loaded).toHaveLength(1)
-    // idbSave always forces category to "custom" for local storage
-    expect(loaded[0]).toMatchObject({
-      id: "full-test",
-      name: "Full Template",
-      description: "Full description",
-      icon: "🚀",
-      category: "custom",
-      preamble: "#set text(font: \"Serif\")",
-    })
-    expect(loaded[0].initialBlocks).toHaveLength(3)
-    expect(loaded[0].pdfDefaults).toMatchObject({ pageNumbers: true, fontSize: 12 })
-    expect(loaded[0].tags).toEqual(["academic", "report"])
-  })
-
-  it("handles template without optional fields", async () => {
-    const minimal: TemplateDefinition = {
-      id: "minimal",
-      name: "Minimal",
-      description: "Minimal template",
-      category: "custom",
-      initialBlocks: [],
-    }
-    await saveCustomTemplate(minimal)
-    const loaded = await loadCustomTemplates()
-    expect(loaded).toHaveLength(1)
-    expect(loaded[0].initialBlocks).toEqual([])
-  })
-
-  it("returns distinct copies (not same reference)", async () => {
-    const t = makeTemplate("ref-test")
-    await saveCustomTemplate(t)
-    const loaded = await loadCustomTemplates()
-    loaded[0].name = "Mutated"
-    const reloaded = await loadCustomTemplates()
-    expect(reloaded[0].name).toBe("Template ref-test")
-  })
-
-  it("persists across multiple open/close cycles", async () => {
-    await saveCustomTemplate(makeTemplate("persist"))
-    const first = await loadCustomTemplates()
-    expect(first).toHaveLength(1)
-    const second = await loadCustomTemplates()
-    expect(second).toHaveLength(1)
-  })
-
-  it("store is empty after deleting last template", async () => {
-    await saveCustomTemplate(makeTemplate("last"))
-    await deleteCustomTemplate("last")
-    expect(await loadCustomTemplates()).toEqual([])
-  })
-
-  describe("migrateLocalTemplates", () => {
-    beforeEach(() => {
-      setUseRemoteStorage(false)
+describe("template-storage", () => {
+  describe("saveCustomTemplate", () => {
+    it("sends POST request with template data", async () => {
+      mockFetchOnce(200, { success: true })
+      const t = makeTemplate("custom-1")
+      await saveCustomTemplate(t)
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+      const [url, req] = fetchSpy.mock.calls[0]
+      expect(url).toContain("/api/templates")
+      expect(req.method).toBe("POST")
+      const body = JSON.parse(req.body)
+      expect(body.id).toBe("custom-1")
+      expect(body.name).toBe("Template custom-1")
+      expect(body.initialBlocks).toEqual(t.initialBlocks)
     })
 
-    it("migrates nothing when no local templates", async () => {
-      await migrateLocalTemplates()
-    })
-
-    it("skips migration after already migrated", async () => {
-      await saveCustomTemplate(makeTemplate("migrate-me"))
-      await migrateLocalTemplates()
-      // Second call should skip
-      await migrateLocalTemplates()
+    it("throws on server error", async () => {
+      mockFetchOnce(500, { error: "Server error" })
+      await expect(saveCustomTemplate(makeTemplate("fail"))).rejects.toThrow("Server error")
     })
   })
 
-  describe("remote storage", () => {
-    beforeEach(() => {
-      setUseRemoteStorage(true)
+  describe("loadCustomTemplates", () => {
+    it("returns parsed templates", async () => {
+      mockFetchOnce(200, {
+        templates: [
+          { id: "a", name: "A", description: "Desc", icon: "📄", category: "custom", initialBlocks: [] },
+        ],
+      })
+      const loaded = await loadCustomTemplates()
+      expect(loaded).toHaveLength(1)
+      expect(loaded[0].id).toBe("a")
+      expect(loaded[0].name).toBe("A")
     })
 
-    it("throws on remote save if fetch fails", async () => {
-      const t = makeTemplate("remote-fail")
-      await expect(saveCustomTemplate(t)).rejects.toThrow()
+    it("returns empty array when no templates", async () => {
+      mockFetchOnce(200, { templates: [] })
+      expect(await loadCustomTemplates()).toEqual([])
+    })
+
+    it("throws on server error", async () => {
+      mockFetchOnce(500, { error: "Server error" })
+      await expect(loadCustomTemplates()).rejects.toThrow("Server error")
+    })
+  })
+
+  describe("deleteCustomTemplate", () => {
+    it("sends DELETE request", async () => {
+      mockFetchOnce(200, { success: true })
+      await deleteCustomTemplate("del-me")
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+      const [url, req] = fetchSpy.mock.calls[0]
+      expect(url).toContain("/api/templates/del-me")
+      expect(req.method).toBe("DELETE")
+    })
+
+    it("does not throw on 404", async () => {
+      mockFetchOnce(404, { error: "Not found" })
+      await expect(deleteCustomTemplate("nonexistent")).resolves.not.toThrow()
+    })
+
+    it("throws on other server errors", async () => {
+      mockFetchOnce(500, { error: "Server error" })
+      await expect(deleteCustomTemplate("fail")).rejects.toThrow("Server error")
     })
   })
 })

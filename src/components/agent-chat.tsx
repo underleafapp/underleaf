@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from "react"
+import { useState, useRef, useEffect } from "react"
 import {
   Sheet,
   SheetContent,
@@ -47,7 +47,7 @@ import { ApiKeySettings } from "@/components/api-key-settings"
 import { WaitlistDialog } from "@/components/waitlist-dialog"
 import { getApiUrl } from "@/lib/api-url"
 import { uploadChatImage } from "@/lib/chat-upload"
-import { cacheChatSession, getCachedChatSession, getOrphanedAgentBeforeSnapshots } from "@/lib/draft-storage"
+import { getOrphanedAgentBeforeSnapshots } from "@/lib/draft-storage"
 import { getStorage } from "@/lib/storage-adapter"
 import { play } from "cuelume"
 import { RateLimitDialog } from "@/components/rate-limit-dialog"
@@ -383,7 +383,7 @@ export function AgentChat({
     }
   }, [])
 
-  const loadHistory = useCallback(async () => {
+  const loadHistory = async () => {
     setIsLoadingHistory(true)
     try {
       const res = await fetch(getApiUrl("/api/sessions"), {
@@ -397,7 +397,7 @@ export function AgentChat({
       toast.error("Failed to load chat history")
     }
     setIsLoadingHistory(false)
-  }, [effectiveUserId])
+  }
 
   useEffect(() => {
     if (isOpen || embedded) {
@@ -424,7 +424,7 @@ export function AgentChat({
 
   const activeLoadSessionIdRef = useRef<string | null>(null)
 
-  const loadSession = useCallback(async (id: string) => {
+  const loadSession = async (id: string) => {
     activeLoadSessionIdRef.current = id
     loadedSessionIdRef.current = id
     setAnimationKey(crypto.randomUUID())
@@ -445,22 +445,6 @@ export function AgentChat({
       setIsLoadingChat(false)
     }
 
-    // Try local cache first for instant display
-    try {
-      const cached = await getCachedChatSession(id)
-      if (activeLoadSessionIdRef.current !== id) return
-      if (cached && cached.entries.length > 0) {
-        setEntries(cached.entries as ChatEntry[])
-        loaded()
-        if (cached.sessionName) setSessionName(cached.sessionName)
-        if (cached.status === "waiting") {
-          setStatus("waiting")
-        }
-      }
-    } catch {
-      // Cache miss or error — will fetch from server
-    }
-
     try {
       const sessionUrl = draftId ? `/api/sessions/${id}?draftId=${draftId}` : `/api/sessions/${id}`
       const res = await fetch(getApiUrl(sessionUrl), {
@@ -479,12 +463,6 @@ export function AgentChat({
         if (data.status === "waiting") {
           setStatus("waiting")
         }
-        // Update local cache with fresh server data
-        cacheChatSession(id, {
-          entries: newEntries,
-          sessionName: (data.title as string) || sessionName,
-          status: data.status as string || "idle",
-        }).catch(() => {})
       } else if (res.status === 404) {
         loaded()
         setStatus("idle")
@@ -498,7 +476,7 @@ export function AgentChat({
     } catch {
       loaded()
     }
-  }, [setSessionId, effectiveUserId, draftId])
+  }
 
   const loadedSessionIdRef = useRef<string | null>(null)
   const isCreatingNewSessionRef = useRef(false)
@@ -556,7 +534,7 @@ export function AgentChat({
       const latest = orphaned.reduce((a, b) => a.timestamp > b.timestamp ? a : b)
       const cleanup = () => {
         const storage = getStorage()
-        orphaned.forEach(s => storage.deleteVersionSnapshot(s.id).catch(() => {}))
+        orphaned.forEach(s => storage.deleteVersionSnapshot(s.id, s.draftId).catch(() => {}))
       }
       toast("Agent session appeared interrupted", {
         description: "Would you like to restore the state from before the agent turn?",
@@ -609,7 +587,7 @@ export function AgentChat({
     pendingChangesRef.current = pendingChanges
   }, [pendingChanges])
 
-  const handleAbort = useCallback(() => {
+  const handleAbort = () => {
     wasAbortedRef.current = true
     if (abortRef.current) {
       abortRef.current.abort()
@@ -625,9 +603,9 @@ export function AgentChat({
       }
       return updated
     })
-  }, [])
+  }
 
-  const newChat = useCallback(() => {
+  const newChat = () => {
     if (abortRef.current) {
       abortRef.current.abort()
     }
@@ -642,13 +620,13 @@ export function AgentChat({
     agentTurnCounterRef.current = 0
     latestBeforeSnapshotIdRef.current = null
     hasAgentSnapshotChangesRef.current = false
-  }, [])
+  }
 
   function nextEntryId(): string {
     return crypto.randomUUID()
   }
 
-  const applyAgentBlocks = useCallback((newBlocks: Block[]) => {
+  const applyAgentBlocks = (newBlocks: Block[]) => {
     const prevBlocks = latestBlocksRef.current
 
     // 1. Separate previous image blocks that have valid files
@@ -732,9 +710,9 @@ export function AgentChat({
 
     onBlocksChange(mergedBlocks)
     latestBlocksRef.current = mergedBlocks
-  }, [onBlocksChange])
+  }
 
-  const sendMessage = useCallback(
+  const sendMessage = 
     (text: string, isSystemSilent = false, preserveSnapshot = false, attachments?: AttachmentData[]) => {
       if (!text.trim()) return
 
@@ -805,7 +783,9 @@ export function AgentChat({
               agentTurnIndex: agentTurnCounterRef.current,
               label: `Agent turn ${agentTurnCounterRef.current}`,
             },
-          ).then(() => {}).catch(() => {})
+          ).then((snapshotId) => {
+            if (snapshotId) latestBeforeSnapshotIdRef.current = snapshotId
+          }).catch(() => {})
         }
       }
 
@@ -1305,14 +1285,6 @@ export function AgentChat({
             if (last?.type === "message" && last.isStreaming) {
               updated[updated.length - 1] = { ...last, isStreaming: false }
             }
-            // Cache latest entries after stream completes
-            if (sessionId) {
-              cacheChatSession(sessionId, {
-                entries: updated,
-                sessionName,
-                status: pendingCompileRef.current ? "compiling" : "idle",
-              }).catch(() => {})
-            }
             return updated
           })
           loadHistory()
@@ -1383,19 +1355,9 @@ export function AgentChat({
         }
       }
       }).catch((err: unknown) => logger.error("Agent chat promise failed", { error: err instanceof Error ? err.message : String(err) }))
-    },
-    [
-      sessionId,
-      effectiveUserId,
-      loadHistory,
-      onBlocksChange,
-      onTitleChange,
-      onPdfOptionsChange,
-      onComplete,
-    ],
-  )
+    }
 
-  const handleAcceptChanges = useCallback(() => {
+  const handleAcceptChanges = () => {
     blocksSnapshotRef.current = {
       blocks: latestBlocksRef.current.map(deepCloneBlock),
       title: latestTitleRef.current,
@@ -1403,9 +1365,9 @@ export function AgentChat({
     }
     setPendingChanges([])
     onAgentAcceptChanges?.()
-  }, [onAgentAcceptChanges])
+  }
 
-  const handleRejectChanges = useCallback(() => {
+  const handleRejectChanges = () => {
     const snap = blocksSnapshotRef.current
     const touched = agentTouchedBlockIdsRef.current
     const removed = agentRemovedBlockIdsRef.current
@@ -1472,7 +1434,7 @@ export function AgentChat({
         toolLabel: "Reverted proposed changes",
       }
     ])
-  }, [onBlocksChange, onTitleChange, onPdfOptionsChange, onAgentRejectChanges, sessionId, draftId, effectiveUserId, userPlan, loadHistory])
+  }
 
   useEffect(() => {
     if (pendingChanges.length === 0) return

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react"
+import { useState, useRef, useEffect, useLayoutEffect } from "react"
 import {
   FileTextIcon, WarningCircleIcon, PlayIcon, DownloadSimpleIcon,   MagnifyingGlassPlusIcon,   MagnifyingGlassMinusIcon,
   SpinnerGapIcon, CursorIcon, ArrowCounterClockwiseIcon, ImageIcon,
@@ -75,29 +75,29 @@ export function PdfPreview({
     }
   }, [showOverlay, isCompiling])
 
-  const zoomIn = useCallback(() => {
+  const zoomIn = () => {
     setZoom((z) => {
       const next = ZOOM_STEPS.find((step) => step > z)
       return next ?? z
     })
-  }, [])
+  }
 
-  const zoomOut = useCallback(() => {
+  const zoomOut = () => {
     setZoom((z) => {
       const next = [...ZOOM_STEPS].reverse().find((step) => step < z)
       return next ?? z
     })
-  }, [])
+  }
 
-  const zoomReset = useCallback(() => setZoom(1), [])
+  const zoomReset = () => setZoom(1)
 
-  const handleDownloadPdf = useCallback(() => {
+  const handleDownloadPdf = () => {
     if (!pdfUrl) return
     const a = document.createElement("a")
     a.href = pdfUrl
     a.download = `${title?.replace(/\s+/g, "_") || "document"}.pdf`
     a.click()
-  }, [pdfUrl, title])
+  }
 
   const hasLogs = diagnostics && diagnostics.length > 0
   const hasError = error && !isCompiling

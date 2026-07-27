@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -35,7 +35,7 @@ export function ShareDialog({ open, onOpenChange, draftId, frontendUrl }: ShareD
   const [linkCopied, setLinkCopied] = useState(false)
   const [creatingLink, setCreatingLink] = useState(false)
 
-  const loadShares = useCallback(async () => {
+  const loadShares = async () => {
     const result = await listShares(draftId)
     setShares(result)
     const linkShare = result.find(s => s.token)
@@ -46,7 +46,7 @@ export function ShareDialog({ open, onOpenChange, draftId, frontendUrl }: ShareD
       setLinkToken(null)
     }
     setLoading(false)
-  }, [draftId])
+  }
 
   useEffect(() => {
     if (open) loadShares()
