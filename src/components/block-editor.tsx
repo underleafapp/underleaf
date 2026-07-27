@@ -733,9 +733,16 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
   const auth = useAuth()
   const isAuthenticated = Boolean(auth?.user && auth.user.plan !== "anonymous")
 
-  const processFile = useCallback((f: File) => {
-    onUpdate(block.id, { file: f, preview: URL.createObjectURL(f) })
-    enrichImageBlock(f, isAuthenticated).then((meta) => {
+  const processFile = useCallback(async (f: File) => {
+    let stableFile: File
+    try {
+      const buf = await f.arrayBuffer()
+      stableFile = new File([buf], f.name, { type: f.type })
+    } catch {
+      stableFile = f
+    }
+    onUpdate(block.id, { file: stableFile, preview: URL.createObjectURL(stableFile) })
+    enrichImageBlock(stableFile, isAuthenticated).then((meta) => {
       if (meta.description || meta.ocrText) {
         onUpdate(block.id, meta)
       }
@@ -809,7 +816,8 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
           >
             {d.preview ? (
               <div className={cn("relative", isDragOver && "opacity-70")}>
-                <img src={d.preview} alt="preview" className="max-h-48 rounded-lg object-contain border" />
+                <img src={d.preview} alt="preview" className="max-h-48 rounded-lg object-contain border" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; (e.currentTarget.parentElement?.querySelector(".img-fallback") as HTMLElement)?.classList.remove("hidden") }} />
+                <div className="hidden img-fallback flex items-center justify-center h-32 rounded-lg border border-dashed text-sm text-muted-foreground">Image failed to load</div>
                 <Button variant="ghost" size="icon-xs" className="absolute top-1 right-1" onClick={() => onUpdate(block.id, { file: null, preview: "" })} aria-label="Remove image"><XIcon weight="regular" /></Button>
                 {isDragOver && (
                   <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/60">

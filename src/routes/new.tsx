@@ -726,13 +726,22 @@ function NewAssignment() {
         continue
       }
       const id = crypto.randomUUID()
-      const preview = URL.createObjectURL(file)
       const imgName = file.name.replace(/\.[^.]+$/, "")
-      newBlocks.push({ id, type: "image" as const, data: { file, preview, caption: "", width: "100%" }, name: imgName })
+
+      // Read into stable in-memory File to avoid drag-drop File detachment on Windows Chrome
+      let stableFile: File
+      try {
+        const buf = await file.arrayBuffer()
+        stableFile = new File([buf], file.name, { type: file.type })
+      } catch {
+        stableFile = file
+      }
+      const preview = URL.createObjectURL(stableFile)
+      newBlocks.push({ id, type: "image" as const, data: { file: stableFile, preview, caption: "", width: "100%" }, name: imgName })
       Analytics.imageUploaded()
 
       const isAuth = Boolean(user && user.plan !== "anonymous")
-      enrichImageBlock(file, isAuth).then((meta) => {
+      enrichImageBlock(stableFile, isAuth).then((meta) => {
         if (meta.description || meta.ocrText) {
           setBlocks((prev) => prev.map((b) => b.id === id && b.type === "image" ? { ...b, data: { ...b.data, ...meta } } as Block : b))
         }
