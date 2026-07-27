@@ -795,7 +795,6 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
     const img = new Image()
     img.onload = () => {
       onUpdate(block.id, { naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight })
-      URL.revokeObjectURL(img.src)
     }
     img.src = preview
 

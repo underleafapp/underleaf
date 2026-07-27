@@ -234,44 +234,56 @@ export async function setCloudVersion(_draftId: string, _version: number): Promi
 }
 
 export async function loadDraft(id: string): Promise<DraftOutput | null> {
-  const res = await fetch(getApiUrl(`/api/drafts/${id}`), {
-    headers: apiHeaders(),
-    credentials: "same-origin",
-  })
+  let lastErr: unknown
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) {
+      await new Promise(r => setTimeout(r, 500 * attempt))
+    }
+    try {
+      const res = await fetch(getApiUrl(`/api/drafts/${id}`), {
+        headers: apiHeaders(),
+        credentials: "same-origin",
+      })
 
-  if (res.status === 404) return null
-  if (!res.ok) {
-    const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
-    throw new StorageError((errorBody.error as string) || `Failed to load draft (${res.status})`, res)
+      if (res.status === 404) return null
+      if (!res.ok) {
+        const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
+        lastErr = new StorageError((errorBody.error as string) || `Failed to load draft (${res.status})`, res)
+        continue
+      }
+
+      const data = await res.json() as {
+        title: string
+        pdfOptions: PdfOptions
+        blocks: StoredBlock[]
+        selectedId: string | null
+        template?: string
+        agentSessionId?: string
+        updatedAt: number
+        _version?: number
+      }
+
+      const imageBlockIds = collectImageBlockIds(data.blocks)
+      const imageMap = await fetchImageMap(id, imageBlockIds)
+      const blocks = data.blocks.map((r) => deserializeBlock(r, imageMap))
+
+      return {
+        id,
+        title: data.title,
+        pdfOptions: data.pdfOptions,
+        blocks,
+        selectedId: data.selectedId ?? null,
+        updatedAt: data.updatedAt,
+        template: data.template,
+        agentSessionId: data.agentSessionId,
+        variables: undefined,
+        cloudVersion: data._version,
+      }
+    } catch (err) {
+      lastErr = err
+    }
   }
-
-  const data = await res.json() as {
-    title: string
-    pdfOptions: PdfOptions
-    blocks: StoredBlock[]
-    selectedId: string | null
-    template?: string
-    agentSessionId?: string
-    updatedAt: number
-    _version?: number
-  }
-
-  const imageBlockIds = collectImageBlockIds(data.blocks)
-  const imageMap = await fetchImageMap(id, imageBlockIds)
-  const blocks = data.blocks.map((r) => deserializeBlock(r, imageMap))
-
-  return {
-    id,
-    title: data.title,
-    pdfOptions: data.pdfOptions,
-    blocks,
-    selectedId: data.selectedId ?? null,
-    updatedAt: data.updatedAt,
-    template: data.template,
-    agentSessionId: data.agentSessionId,
-    variables: undefined,
-    cloudVersion: data._version,
-  }
+  throw lastErr ?? new StorageError("Failed to load draft after retries")
 }
 
 export async function loadLatestDraft(): Promise<DraftOutput | null> {
@@ -321,6 +333,8 @@ export async function deleteDraft(id: string): Promise<void> {
   }
 }
 
+export const snapshotThrottleMap = new Map<string, number>()
+
 export async function saveVersionSnapshot(
   draftId: string,
   title: string,
@@ -336,11 +350,18 @@ export async function saveVersionSnapshot(
     label?: string
   },
 ): Promise<void> {
+  const now = Date.now()
+  const lastCall = snapshotThrottleMap.get(draftId)
+  if (lastCall && now - lastCall < 2000) {
+    return
+  }
+  snapshotThrottleMap.set(draftId, now)
+
   const serializedBlocks = serializeBlocksForSave(blocks)
   const snapshot: VersionSnapshot = {
     id: crypto.randomUUID(),
     draftId,
-    timestamp: Date.now(),
+    timestamp: now,
     title,
     blockCount: blocks.length,
     type: options?.type ?? "auto_save",
@@ -351,16 +372,21 @@ export async function saveVersionSnapshot(
     data: { blocks: serializedBlocks, title, selectedId, pdfOptions, variables },
   }
 
-  const res = await fetch(getApiUrl(`/api/drafts/${draftId}/snapshots`), {
-    method: "POST",
-    headers: apiHeaders(),
-    credentials: "same-origin",
-    body: JSON.stringify(snapshot),
-  })
+  try {
+    const res = await fetch(getApiUrl(`/api/drafts/${draftId}/snapshots`), {
+      method: "POST",
+      headers: apiHeaders(),
+      credentials: "same-origin",
+      body: JSON.stringify(snapshot),
+    })
 
-  if (!res.ok) {
-    const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
-    throw new StorageError((errorBody.error as string) || `Failed to save snapshot (${res.status})`, res)
+    if (!res.ok && res.status !== 429) {
+      const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
+      throw new StorageError((errorBody.error as string) || `Failed to save snapshot (${res.status})`, res)
+    }
+  } catch (err) {
+    if (err instanceof StorageError) throw err
+    reportOrSuppress(err, "saveVersionSnapshot")
   }
 }
 

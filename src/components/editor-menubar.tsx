@@ -285,11 +285,7 @@ function AuthToolbarButton() {
     return (
       <>
         <Tooltip>
-          <TooltipTrigger>
-            <Button variant="ghost" size="icon-sm" onClick={() => { Analytics.waitlistClicked("menubar"); setShowWaitlistDialog(true) }}>
-              <SignInIcon className="size-4" />
-            </Button>
-          </TooltipTrigger>
+          <TooltipTrigger render={<Button variant="ghost" size="icon-sm" onClick={() => { Analytics.waitlistClicked("menubar"); setShowWaitlistDialog(true) }}><SignInIcon className="size-4" /></Button>} />
           <TooltipContent side="bottom">Join the waitlist</TooltipContent>
         </Tooltip>
         <WaitlistDialog
@@ -305,17 +301,7 @@ function AuthToolbarButton() {
   return (
     <AccountSettings>
       <Tooltip>
-        <TooltipTrigger>
-          <Button variant="ghost" size="icon-sm" className="rounded-full">
-            <Avatar className="size-5">
-              {user.avatar_url ? (
-                <AvatarImage src={user.avatar_url} alt={user.name ?? user.email} />
-              ) : (
-                <AvatarFallback className="text-[10px]">{user.email.charAt(0).toUpperCase()}</AvatarFallback>
-              )}
-            </Avatar>
-          </Button>
-        </TooltipTrigger>
+        <TooltipTrigger render={<Button variant="ghost" size="icon-sm" className="rounded-full"><Avatar className="size-5">{user.avatar_url ? (<AvatarImage src={user.avatar_url} alt={user.name ?? user.email} />) : (<AvatarFallback className="text-[10px]">{user.email.charAt(0).toUpperCase()}</AvatarFallback>)}</Avatar></Button>} />
         <TooltipContent side="bottom">Account</TooltipContent>
       </Tooltip>
     </AccountSettings>
@@ -949,11 +935,7 @@ export function EditorMenubar({
         )}
         {permission === "owner" && (
           <Tooltip>
-            <TooltipTrigger>
-              <Button variant="ghost" size="icon-sm" onClick={onShare}>
-                <ShareNetworkIcon className="size-4" />
-              </Button>
-            </TooltipTrigger>
+            <TooltipTrigger render={<Button variant="ghost" size="icon-sm" onClick={onShare}><ShareNetworkIcon className="size-4" /></Button>} />
             <TooltipContent side="bottom">Share</TooltipContent>
           </Tooltip>
         )}

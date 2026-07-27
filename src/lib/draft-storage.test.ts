@@ -32,6 +32,7 @@ import {
   cacheChatSession,
   getCachedChatSession,
   deleteCachedChatSession,
+  snapshotThrottleMap,
 } from "./draft-storage"
 import type { VersionSnapshot } from "./draft-storage"
 
@@ -54,6 +55,7 @@ let fetchSpy: ReturnType<typeof vi.fn>
 beforeEach(() => {
   fetchSpy = vi.fn()
   vi.stubGlobal("fetch", fetchSpy)
+  snapshotThrottleMap.clear()
 })
 
 afterEach(() => {
@@ -151,7 +153,13 @@ describe("draft-storage", () => {
     })
 
     it("throws StorageError on error", async () => {
-      mockFetchOnce(500, { error: "Server error" })
+      fetchSpy.mockResolvedValue({
+        ok: false,
+        status: 500,
+        json: () => Promise.resolve({ error: "Server error" }),
+        blob: () => Promise.resolve(new Blob()),
+        headers: new Map(),
+      } as unknown as Response)
       await expect(loadDraft("d-1")).rejects.toThrow(StorageError)
     })
   })
