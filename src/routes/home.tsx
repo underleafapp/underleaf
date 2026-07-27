@@ -501,7 +501,7 @@ function DocumentsPage() {
 
   // Keep a ref to the latest fetch function so callbacks always get fresh state
   const fetchTemplatesRef = useRef(fetchMarketTemplates)
-  fetchTemplatesRef.current = fetchMarketTemplates
+  useEffect(() => { fetchTemplatesRef.current = fetchMarketTemplates }, [fetchMarketTemplates])
 
   useEffect(() => {
     console.log("[home] active tab effect", { activeTab, marketCategory, marketSort })

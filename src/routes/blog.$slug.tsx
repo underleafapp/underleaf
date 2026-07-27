@@ -33,7 +33,7 @@ function BlogPostPage() {
 
   const toc = (post ? extractHeadings(post.blocks) : [])
   const tocRef = useRef(toc)
-  tocRef.current = toc
+  useEffect(() => { tocRef.current = toc }, [toc])
 
   const [activeId, setActiveId] = useState(toc[0]?.href ?? "")
   const [mobileTocOpen, setMobileTocOpen] = useState(false)
