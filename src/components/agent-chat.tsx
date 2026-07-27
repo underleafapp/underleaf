@@ -770,7 +770,7 @@ export function AgentChat({
         if (draftId) {
           agentTurnCounterRef.current++
           const storage = getStorage()
-          storage.saveVersionSnapshot(
+          const snapshotId = await storage.saveVersionSnapshot(
             draftId,
             latestTitleRef.current,
             latestBlocksRef.current,
@@ -783,9 +783,8 @@ export function AgentChat({
               agentTurnIndex: agentTurnCounterRef.current,
               label: `Agent turn ${agentTurnCounterRef.current}`,
             },
-          ).then((snapshotId) => {
-            if (snapshotId) latestBeforeSnapshotIdRef.current = snapshotId
-          }).catch(() => {})
+          ).catch(() => undefined)
+          if (snapshotId) latestBeforeSnapshotIdRef.current = snapshotId
         }
       }
 
