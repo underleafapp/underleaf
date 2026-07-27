@@ -1,0 +1,92 @@
+import { create } from "zustand"
+import type { Block, VariableDefinition } from "@/types/block"
+import type { PdfOptions } from "@/lib/api"
+import { defaultPdfOptions } from "@/lib/api"
+import type { DraftMeta, VersionSnapshot } from "./draft-storage"
+import { getDefaultVariables } from "@/types/block"
+
+type PdfOptionsOrUpdater = PdfOptions | ((prev: PdfOptions) => PdfOptions)
+
+export interface DraftState {
+  isLoaded: boolean
+  draftId: string
+  template: string
+  blocks: Block[]
+  selectedId: string | null
+  title: string
+  pdfOptions: PdfOptions
+  agentSessionId: string | null
+  variables: VariableDefinition[]
+  saveStatus: "idle" | "saving" | "saved" | "error"
+  recentDrafts: DraftMeta[]
+  versions: VersionSnapshot[]
+}
+
+export interface DraftActions {
+  setIsLoaded: (v: boolean) => void
+  setDraftId: (id: string) => void
+  setTemplate: (t: string) => void
+  setBlocks: (b: Block[] | ((prev: Block[]) => Block[])) => void
+  setSelectedId: (id: string | null) => void
+  setTitle: (t: string) => void
+  setPdfOptions: (v: PdfOptionsOrUpdater) => void
+  setAgentSessionId: (id: string | null) => void
+  setVariables: (v: VariableDefinition[]) => void
+  setSaveStatus: (s: "idle" | "saving" | "saved" | "error") => void
+  setRecentDrafts: (d: DraftMeta[]) => void
+  setVersions: (v: VersionSnapshot[]) => void
+
+  replaceDraftState: (s: Partial<{
+    draftId: string; template: string; blocks: Block[]; selectedId: string | null
+    title: string; pdfOptions: PdfOptions; agentSessionId: string | null
+    variables: VariableDefinition[]
+  }>) => void
+
+  captureSnapshot: () => DraftSnapshot
+
+  resetDraftStore: () => void
+}
+
+export type DraftSnapshot = Pick<DraftState, "blocks" | "title" | "selectedId" | "pdfOptions" | "template" | "variables">
+
+const initialState: DraftState = {
+  isLoaded: false,
+  draftId: "",
+  template: "blank",
+  blocks: [],
+  selectedId: null,
+  title: "Untitled Document",
+  pdfOptions: defaultPdfOptions,
+  agentSessionId: null,
+  variables: getDefaultVariables(),
+  saveStatus: "idle",
+  recentDrafts: [],
+  versions: [],
+}
+
+export const useDraftStore = create<DraftState & DraftActions>((set, get) => ({
+  ...initialState,
+
+  setIsLoaded: (v) => set({ isLoaded: v }),
+  setDraftId: (draftId) => set({ draftId }),
+  setTemplate: (template) => set({ template }),
+  setBlocks: (b) => set((s) => ({ blocks: typeof b === "function" ? b(s.blocks) : b })),
+  setSelectedId: (selectedId) => set({ selectedId }),
+  setTitle: (title) => set({ title }),
+  setPdfOptions: (v) => set((s) => ({
+    pdfOptions: { ...defaultPdfOptions, ...(typeof v === "function" ? v(s.pdfOptions) : v) },
+  })),
+  setAgentSessionId: (agentSessionId) => set({ agentSessionId }),
+  setVariables: (variables) => set({ variables }),
+  setSaveStatus: (saveStatus) => set({ saveStatus }),
+  setRecentDrafts: (recentDrafts) => set({ recentDrafts }),
+  setVersions: (versions) => set({ versions }),
+
+  replaceDraftState: (s) => set(s),
+  captureSnapshot: () => {
+    const { blocks, title, selectedId, pdfOptions, template, variables } = get()
+    return { blocks: blocks.map(b => ({ ...b, data: { ...b.data } })), title, selectedId, pdfOptions: { ...pdfOptions }, template, variables: [...variables] }
+  },
+
+  resetDraftStore: () => set(initialState),
+}))
