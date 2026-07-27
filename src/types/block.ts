@@ -94,6 +94,8 @@ export interface ImageBlockData extends WithCaption, WithAlignment {
   label?: string
   borderColor?: string
   borderWidth?: number
+  naturalWidth?: number
+  naturalHeight?: number
 }
 
 export interface ProblemBlockData {

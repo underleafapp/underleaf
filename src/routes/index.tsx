@@ -33,6 +33,7 @@ import {
   RocketIcon,
   TwitterLogo,
   GithubLogo,
+  InstagramLogo,
 } from "@phosphor-icons/react"
 import { toast } from "sonner"
 import { motion } from "motion/react"
@@ -777,11 +778,11 @@ const MOCK_AGENT_MESSAGES: MockEntry[] = [
 
 function ScreenshotTilt() {
   return (
-    <div className="relative w-full max-w-4xl mx-auto -mt-16 z-10 px-6">
+    <div className="relative w-full max-w-6xl mx-auto -mt-16 z-10 px-6 pb-24 md:pb-48">
       <img
         src="/screenshot.jpeg"
         alt="Underleaf Editor Preview"
-        className="mx-auto rounded-xl object-contain w-full max-h-[480px] object-top shadow-2xl"
+        className="mx-auto rounded-xl object-contain w-full max-h-[700px] object-top shadow-2xl"
         draggable={false}
       />
     </div>
@@ -851,7 +852,7 @@ function WaitlistCta() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
-          className="h-10 text-sm border-input/60 dark:border-input/50 bg-muted/80 dark:bg-input/60"
+          className="h-10 text-base border-input/60 dark:border-input/50 bg-muted/80 dark:bg-input/60"
         />
         <Button size="lg" className="h-10 px-5 text-sm rounded-xl shrink-0" onClick={handleSubmit} disabled={loading}>
           {loading ? "..." : "Join Waitlist"}
@@ -859,13 +860,13 @@ function WaitlistCta() {
         </Button>
       </div>
       <div className="flex items-center gap-4">
-        <Link to={user ? "/home" : "/new"} className="text-xs text-muted-foreground/80 hover:text-foreground underline underline-offset-2">
+        <Link to={user ? "/home" : "/new"} className="text-sm text-muted-foreground hover:text-foreground underline underline-offset-2">
           Try it now
         </Link>
-        <span className="text-xs text-muted-foreground/40">|</span>
+        <span className="text-sm text-muted-foreground/60">|</span>
         <button
           onClick={() => setShowSignIn(true)}
-          className="text-xs text-muted-foreground/80 hover:text-foreground underline underline-offset-2 cursor-pointer"
+          className="text-sm text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer"
         >
           Already have access? Sign in
         </button>
@@ -946,28 +947,28 @@ function Home() {
         </div>
       </nav>
 
-      <main className="relative z-10 flex flex-col items-center w-full max-w-5xl px-6 pb-20 mx-auto">
-        <PixelHero
-          word1="Turn your work into"
-          word2="beautiful PDFs"
-          badge="Early Access"
-          description={
-            <TextFlip
-              as={motion.span}
-              className="text-foreground/60"
-              interval={2.5}
-              transition={{ duration: 0.25, ease: "easeInOut" }}
-            >
-              <span>Drag in screenshots, code, and notes.</span>
-              <span>Arrange blocks on a visual canvas.</span>
-              <span>Export a polished PDF instantly.</span>
-              <span>Or let the AI Agent handle it.</span>
-            </TextFlip>
-          }
-        >
-          <WaitlistCta />
-        </PixelHero>
+      <PixelHero
+        word1="Turn your work into"
+        word2="beautiful PDFs"
+        badge="Early Access"
+        description={
+          <TextFlip
+            as={motion.span}
+            className="text-foreground/60"
+            interval={2.5}
+            transition={{ duration: 0.25, ease: "easeInOut" }}
+          >
+            <span>Drag in screenshots, code, and notes.</span>
+            <span>Arrange blocks on a visual canvas.</span>
+            <span>Export a polished PDF instantly.</span>
+            <span>Or let the AI Agent handle it.</span>
+          </TextFlip>
+        }
+      >
+        <WaitlistCta />
+      </PixelHero>
 
+      <main className="relative z-10 flex flex-col items-center w-full max-w-5xl px-6 pb-20 mx-auto">
         <ScreenshotTilt />
 
         <div className="w-full max-w-xl mx-auto mt-16 md:mt-32 space-y-4">
@@ -1704,6 +1705,7 @@ function Home() {
             <ul className="space-y-2">
               <li><a href="https://x.com/underleafapp" className="text-xs text-foreground/50 hover:text-foreground transition-colors">Twitter</a></li>
               <li><a href="https://github.com/underleafapp" className="text-xs text-foreground/50 hover:text-foreground transition-colors">GitHub</a></li>
+              <li><a href="https://instagram.com/underleafapp" className="text-xs text-foreground/50 hover:text-foreground transition-colors">Instagram</a></li>
             </ul>
           </div>
         </div>
@@ -1718,6 +1720,9 @@ function Home() {
             </a>
             <a href="https://github.com/underleafapp" className="size-7 flex items-center justify-center rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors">
               <GithubLogo weight="fill" className="size-3.5" />
+            </a>
+            <a href="https://instagram.com/underleafapp" className="size-7 flex items-center justify-center rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors">
+              <InstagramLogo weight="fill" className="size-3.5" />
             </a>
           </div>
         </div>

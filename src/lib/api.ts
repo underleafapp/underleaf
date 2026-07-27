@@ -1,8 +1,9 @@
 import type { Block, VariableDefinition } from "@/types/block"
-import { renderTemplate, type PdfOptions, type SourceMapEntry } from "./templates/render"
+import { renderTemplate, getContentArea, type PdfOptions, type SourceMapEntry } from "./templates/render"
 import { compileToPdf, warmTypst, CompileError, type CompileResult } from "./typst"
 import { blocksToDocxBlob } from "./export-docx"
 import { validateBlocks } from "./validation"
+import { compressImage, getTargetWidth, qualityFromLevel } from "./image-compression"
 
 export type { PdfOptions, SourceMapEntry }
 
@@ -41,6 +42,7 @@ export const defaultPdfOptions: PdfOptions = {
   pdfTitle: "",
   pdfAuthor: "",
   pdfKeywords: "",
+  imageCompression: { enabled: false, level: 70 },
 }
 
 function sanitizeData(block: Block): Record<string, unknown> {
@@ -98,6 +100,7 @@ export async function submitCompile(
   }
 
   const images: Array<{ id: string; file: File }> = []
+  const contentArea = getContentArea(pdfOptions)
 
   async function process(b: Block): Promise<{ id: string; type: string; data: Record<string, unknown> }> {
     let result: any
@@ -105,8 +108,41 @@ export async function submitCompile(
       const imgData = b.data as any
       if (imgData.file && typeof imgData.file.name === "string") {
         const imgId = crypto.randomUUID()
-        images.push({ id: imgId, file: imgData.file })
-        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: imgData.file.name.split(".").pop() || "png" } }
+        let file = imgData.file
+        const comp = pdfOptions?.imageCompression
+        if (comp?.enabled && imgData.naturalWidth && imgData.naturalHeight) {
+          const level = comp.level ?? 70
+          const pct = parseFloat(String(imgData.width || "100").replace("%", ""))
+          const targetWidth = getTargetWidth(
+            Number.isFinite(pct) && pct > 0 ? pct : 100,
+            imgData.naturalWidth,
+            contentArea.width,
+          )
+          const quality = qualityFromLevel(level, file.size)
+          const originalFile = file
+          try {
+            file = await compressImage(file, { maxWidth: targetWidth, quality })
+            if (file.size >= originalFile.size) {
+              file = originalFile
+            }
+          } catch {
+            file = originalFile
+          }
+        } else if (comp?.enabled) {
+          const level = comp.level ?? 70
+          const quality = qualityFromLevel(level, file.size)
+          const originalFile = file
+          try {
+            file = await compressImage(file, { quality })
+            if (file.size >= originalFile.size) {
+              file = originalFile
+            }
+          } catch {
+            file = originalFile
+          }
+        }
+        images.push({ id: imgId, file })
+        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: file.name.split(".").pop() || "png" } }
       } else {
         result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
       }

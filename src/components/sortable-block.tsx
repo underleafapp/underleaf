@@ -76,8 +76,8 @@ function renderRichPreview(block: Block): ReactNode {
     case "image":
       if (d.preview) {
         return (
-          <div className="size-5 shrink-0 rounded overflow-hidden bg-muted ring-1 ring-border/50">
-            <img src={d.preview} alt="" className="w-full h-full object-cover" />
+          <div className="size-5 shrink-0 rounded overflow-hidden bg-muted ring-1 ring-border/50 flex items-center justify-center">
+            <img src={d.preview} alt="" className="w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none" }} />
           </div>
         )
       }

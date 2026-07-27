@@ -102,9 +102,19 @@ export async function compileToPdf(
 
   if (images) {
     for (const img of images) {
-      const buf = await img.file.arrayBuffer()
-      const ext = img.file.name.split(".").pop() || "png"
-      await compiler.mapShadow(`/images/${img.id}.${ext}`, new Uint8Array(buf))
+      if (!img.file) continue
+      try {
+        const buf = await img.file.arrayBuffer()
+        if (!buf || buf.byteLength === 0) continue
+        const ext = img.file.name.split(".").pop() || "png"
+        await compiler.mapShadow(`/images/${img.id}.${ext}`, new Uint8Array(buf))
+      } catch (e) {
+        logger.warn("Failed to map image to Typst virtual filesystem", {
+          id: img.id,
+          name: img.file?.name,
+          error: e instanceof Error ? e.message : String(e),
+        })
+      }
     }
   }
 

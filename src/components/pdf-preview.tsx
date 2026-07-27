@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react"
 import {
   FileTextIcon, WarningCircleIcon, PlayIcon, DownloadSimpleIcon,   MagnifyingGlassPlusIcon,   MagnifyingGlassMinusIcon,
-  SpinnerGapIcon, SparkleIcon, ArrowCounterClockwiseIcon,
+  SpinnerGapIcon, SparkleIcon, ArrowCounterClockwiseIcon, ImageIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -11,6 +11,7 @@ import { CompileLogs } from "./compile-logs"
 import { DotGridSpotlight } from "./dot-grid-spotlight"
 import { useTheme } from "@/lib/theme-provider"
 import { motion, AnimatePresence } from "motion/react"
+import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
 import type { BlockCulprit } from "@/lib/compile-diagnostics"
 import type { TypstDiagnostic } from "@/lib/typst"
@@ -34,11 +35,14 @@ interface PdfPreviewProps {
   elapsedMs?: number
   sheet?: boolean
   pinchToResize?: boolean
+  imageCompression?: { enabled: boolean; level?: number }
+  onImageCompressionChange?: (c: { enabled: boolean; level?: number }) => void
 }
 
 export function PdfPreview({
   pdfUrl, isCompiling, isAiFixing, compileKey, error, culprits, onCompile, onFixWithAi,
   showSourceTab, sourceCode, title, diagnostics, elapsedMs, sheet, pinchToResize,
+  imageCompression, onImageCompressionChange,
 }: PdfPreviewProps) {
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme === "dark"
@@ -90,37 +94,76 @@ export function PdfPreview({
   const hasSource = showSourceTab && sourceCode
   const hasError = error && !isCompiling
 
-  const zoomControls = previewTab === "pdf" && (
+  const [pdfSize, setPdfSize] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (!pdfUrl) {
+      setPdfSize(null)
+      return
+    }
+    fetch(pdfUrl)
+      .then((res) => res.blob())
+      .then((blob) => setPdfSize(blob.size))
+      .catch(() => setPdfSize(null))
+  }, [pdfUrl])
+
+  function formatBytes(bytes: number): string {
+    if (bytes < 1024) return `${bytes} B`
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  }
+
+  const zoomControls = previewTab === "pdf" && (sheet ? (
+    <Popover>
+      <PopoverTrigger render={
+        <button className="h-8 rounded-full px-2 inline-flex items-center border-0 bg-neutral-200/80 hover:bg-neutral-300/80 dark:bg-neutral-800/90 dark:hover:bg-neutral-700 text-foreground dark:text-white cursor-pointer">
+          <MagnifyingGlassPlusIcon className="size-3.5" />
+        </button>
+      } />
+      <PopoverContent align="end" className="w-52 p-3">
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-medium">Zoom</span>
+            <span className="text-muted-foreground">{Math.round(zoom * 100)}%</span>
+          </div>
+          <div className="flex items-center justify-center gap-3">
+            <button
+              onClick={zoomOut}
+              disabled={zoom <= ZOOM_STEPS[0]}
+              className="size-8 rounded-full inline-flex items-center justify-center bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 disabled:opacity-30 cursor-pointer border-0"
+            >
+              <MagnifyingGlassMinusIcon className="size-4" />
+            </button>
+            <button
+              onClick={zoomReset}
+              className="text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer border-0 bg-transparent"
+            >
+              Reset
+            </button>
+            <button
+              onClick={zoomIn}
+              disabled={zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
+              className="size-8 rounded-full inline-flex items-center justify-center bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 disabled:opacity-30 cursor-pointer border-0"
+            >
+              <MagnifyingGlassPlusIcon className="size-4" />
+            </button>
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  ) : (
     <div className="flex items-center gap-1">
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        onClick={zoomOut}
-        disabled={zoom <= ZOOM_STEPS[0]}
-        title="Zoom out"
-      >
+      <Button variant="ghost" size="icon-sm" onClick={zoomOut} disabled={zoom <= ZOOM_STEPS[0]} title="Zoom out">
         <MagnifyingGlassMinusIcon className="size-3.5" />
       </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={zoomReset}
-        className="min-w-[44px] px-1.5 text-[11px] font-medium"
-        title="Reset zoom"
-      >
+      <Button variant="ghost" size="sm" onClick={zoomReset} className="min-w-[44px] px-1.5 text-[11px] font-medium" title="Reset zoom">
         {Math.round(zoom * 100)}%
       </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        onClick={zoomIn}
-        disabled={zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
-        title="Zoom in"
-      >
+      <Button variant="ghost" size="icon-sm" onClick={zoomIn} disabled={zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]} title="Zoom in">
         <MagnifyingGlassPlusIcon className="size-3.5" />
       </Button>
     </div>
-  )
+  ))
 
   return (
     <Tabs value={previewTab} onValueChange={(v) => setPreviewTab(v)} className="flex flex-col h-full gap-0">
@@ -136,13 +179,68 @@ export function PdfPreview({
           {isCompiling ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <PlayIcon weight="regular" className="size-3.5 fill-current" />}
           {isCompiling ? "Compiling..." : "Compile"}
         </Button>
+        <Popover>
+          <PopoverTrigger render={
+            <button
+              className={cn(
+                "h-8 rounded-full px-2.5 text-xs font-normal gap-1.5 transition-all duration-200 shrink-0 cursor-pointer active:scale-[0.98] inline-flex items-center border-0",
+                imageCompression?.enabled
+                  ? "bg-amber-100 hover:bg-amber-200 dark:bg-amber-900/40 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-200"
+                  : "bg-neutral-200/80 hover:bg-neutral-300/80 dark:bg-neutral-800/90 dark:hover:bg-neutral-700 text-foreground dark:text-white"
+              )}
+            >
+              <ImageIcon weight="regular" className="size-3.5" />
+              Compress
+            </button>
+          } />
+          <PopoverContent align="end" className="w-64 p-3">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-medium">Compress Images</span>
+              <button
+                role="switch"
+                aria-checked={imageCompression?.enabled ?? false}
+                onClick={() => onImageCompressionChange?.({ enabled: !imageCompression?.enabled, level: imageCompression?.level ?? 70 })}
+                className={cn(
+                  "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                  imageCompression?.enabled ? "bg-amber-500" : "bg-neutral-300 dark:bg-neutral-600"
+                )}
+              >
+                <span className={cn(
+                  "pointer-events-none block size-4 rounded-full bg-white shadow-sm ring-0 transition-transform",
+                  imageCompression?.enabled ? "translate-x-4" : "translate-x-0"
+                )} />
+              </button>
+            </div>
+            {imageCompression?.enabled && onImageCompressionChange && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                  <span>Smaller</span>
+                  <span className="font-medium text-foreground">{imageCompression.level ?? 70}</span>
+                  <span>Quality</span>
+                </div>
+                <input
+                  type="range"
+                  min={1}
+                  max={100}
+                  value={imageCompression.level ?? 70}
+                  onChange={(e) => onImageCompressionChange({ enabled: true, level: parseInt(e.target.value) })}
+                  className="w-full h-1.5 accent-amber-500 cursor-pointer rounded-full appearance-none bg-neutral-200 dark:bg-neutral-700 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-amber-500 [&::-webkit-slider-thumb]:shadow-sm"
+                />
+                <p className="text-[10px] text-muted-foreground/60">
+                  Larger images get compressed more aggressively at the same setting.
+                </p>
+              </div>
+            )}
+          </PopoverContent>
+        </Popover>
         <Button
           onClick={handleDownloadPdf}
-          title="Download PDF"
+          title={pdfSize ? `Download PDF (${formatBytes(pdfSize)})` : "Download PDF"}
           disabled={!pdfUrl}
-          className="size-8 rounded-full p-0 flex items-center justify-center transition-all duration-200 bg-neutral-200/80 hover:bg-neutral-300/80 dark:bg-neutral-800/90 dark:hover:bg-neutral-700 text-foreground dark:text-white border-none shadow-none shrink-0 cursor-pointer disabled:opacity-50 active:scale-[0.98]"
+          className="h-8 rounded-full px-3 text-xs font-normal gap-1.5 transition-all duration-200 bg-neutral-200/80 hover:bg-neutral-300/80 dark:bg-neutral-800/90 dark:hover:bg-neutral-700 text-foreground dark:text-white border-none shadow-none shrink-0 cursor-pointer disabled:opacity-50 active:scale-[0.98]"
         >
           <DownloadSimpleIcon weight="regular" className="size-3.5" />
+          {pdfSize ? formatBytes(pdfSize) : "Download"}
         </Button>
         {(hasSource || hasLogs) && zoomControls}
         <div className="flex-1" />
