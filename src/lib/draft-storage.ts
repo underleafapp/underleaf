@@ -207,7 +207,7 @@ function serializeBlock(block: Block, imageAccum: StoredImage[] = []): { record:
   }
 }
 
-function deserializeBlock(r: StoredBlock, imageMap?: ReadonlyMap<string, StoredImage>): Block {
+export function storedBlockToBlock(r: StoredBlock, imageMap?: ReadonlyMap<string, StoredImage>): Block {
   if (r.type === "image") {
     const stored = imageMap?.get(r.id)
     if (stored) {
@@ -218,6 +218,10 @@ function deserializeBlock(r: StoredBlock, imageMap?: ReadonlyMap<string, StoredI
     return { id: r.id, type: "image", name: r.name, disabled: r.disabled, data: { ...r.data, file: null, preview: "" } } as unknown as Block
   }
   return { id: r.id, type: r.type, name: r.name, disabled: r.disabled, data: r.data } as unknown as Block
+}
+
+function deserializeBlock(r: StoredBlock, imageMap?: ReadonlyMap<string, StoredImage>): Block {
+  return storedBlockToBlock(r, imageMap)
 }
 
 function collectImageBlockIds(blocks: StoredBlock[]): string[] {
@@ -272,7 +276,6 @@ export async function saveDraft(
   // Read the existing draft's image block IDs so we only clean up
   // images that belonged to this draft (not other drafts' images)
   let oldImageBlockIds: string[] = []
-  let existingCloudVersion: number | undefined
   {
     const readTx = db.transaction("drafts", "readonly")
     try {
@@ -282,7 +285,6 @@ export async function saveDraft(
       )
       if (existing) {
         oldImageBlockIds = collectImageBlockIds(existing.blocks)
-        existingCloudVersion = existing.cloudVersion
       }
     } catch {
       oldImageBlockIds = []
@@ -301,7 +303,6 @@ export async function saveDraft(
     template,
     agentSessionId,
     variables,
-    cloudVersion: existingCloudVersion,
   } satisfies StoredDraft)
 
   const imgStore = tx.objectStore("images")
@@ -311,7 +312,7 @@ export async function saveDraft(
   }
 
   // Retain orphaned images so version history can restore them.
-  // Users can opt into cleanup via the settings toggle (cleanupImages).
+  // Users can opt into cleanup via the settings toggle (underleaf_cleanup_orphaned_images).
   const shouldCleanup = typeof localStorage !== "undefined" && localStorage.getItem("underleaf_cleanup_orphaned_images") === "true"
   if (shouldCleanup) {
     for (const oldId of oldImageBlockIds) {
@@ -482,6 +483,15 @@ export async function saveVersionSnapshot(
   await wrapTransaction(tx, "saveVersionSnapshot")
 
   db.close()
+
+  // Notify other tabs about snapshot changes
+  try {
+    const bc = new BroadcastChannel("underleaf-snapshots")
+    bc.postMessage({ type: "snapshot-added", draftId, snapshotId: snapshot.id, timestamp: snapshot.timestamp })
+    bc.close()
+  } catch {
+    // BroadcastChannel not available
+  }
 }
 
 export async function getVersionSnapshots(draftId: string): Promise<VersionSnapshot[]> {
@@ -568,6 +578,14 @@ export async function getOrphanedAgentBeforeSnapshots(draftId: string): Promise<
   )
 
   return beforeSnaps.filter(v => !afterSnapIds.has(v.id))
+}
+
+export async function restoreBlocksFromSnapshot(snapshot: VersionSnapshot): Promise<Block[]> {
+  const db = await openDB()
+  const imageBlockIds = collectImageBlockIds(snapshot.data.blocks)
+  const imageMap = await getImageMap(db, imageBlockIds)
+  db.close()
+  return snapshot.data.blocks.map(r => storedBlockToBlock(r, imageMap))
 }
 
 export async function deleteVersionSnapshot(id: string): Promise<void> {
