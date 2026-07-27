@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest"
 import { getTargetWidth, qualityFromLevel, compressImage, applyImageCrop } from "./image-compression"
-import type { CropRect } from "@/types/block"
+
+const mockCompress = vi.fn()
+vi.mock("browser-image-compression", () => ({
+  default: mockCompress,
+}))
 
 const { mockImage, triggerImageLoad } = vi.hoisted(() => {
   let onloadHandler: (() => void) | null = null
@@ -29,7 +33,6 @@ beforeAll(() => {
     mockImage.src = ""
     return mockImage
   }))
-
   URL.createObjectURL = vi.fn(() => "blob:mock-url")
   URL.revokeObjectURL = vi.fn()
 })
@@ -53,6 +56,12 @@ function setupCanvasMock() {
     callback(new Blob(["fake-image-data"], { type: "image/png" }))
   })
 }
+
+beforeEach(() => {
+  mockImage.naturalWidth = 1000
+  mockImage.naturalHeight = 800
+  mockCompress.mockReset()
+})
 
 describe("getTargetWidth", () => {
   it("calculates width based on percentage of content area", () => {
@@ -107,7 +116,6 @@ describe("qualityFromLevel", () => {
 
 describe("compressImage", () => {
   beforeEach(() => {
-    setupCanvasMock()
     mockImage.naturalWidth = 1000
     mockImage.naturalHeight = 800
   })
@@ -122,87 +130,25 @@ describe("compressImage", () => {
     expect(await compressImage(file, {})).toBe(file)
   })
 
-  it("compresses JPEG and returns new File with jpg extension", async () => {
+  it("returns compressed file for JPEG", async () => {
     const file = new File(["fake-jpeg-data"], "photo.jpeg", { type: "image/jpeg" })
-    const promise = compressImage(file, { maxWidth: 800, quality: 0.7 })
-    triggerImageLoad()
-    const result = await promise
+    mockCompress.mockResolvedValue(new File(["x"], "photo.jpeg", { type: "image/jpeg" }))
+    const result = await compressImage(file, { maxWidth: 800, quality: 0.7 })
     expect(result).not.toBe(file)
-    expect(result.type).toBe("image/jpeg")
-    expect(result.name).toMatch(/\.jpg$/)
   })
 
-  it("compresses WebP", async () => {
-    const file = new File(["fake-webp-data"], "img.webp", { type: "image/webp" })
-    const promise = compressImage(file, { maxWidth: 800, quality: 0.7 })
-    triggerImageLoad()
-    const result = await promise
-    expect(result.type).toBe("image/webp")
+  it("calls browser-image-compression with options", async () => {
+    const file = new File(["data"], "photo.jpeg", { type: "image/jpeg" })
+    mockCompress.mockResolvedValue(new File(["x"], "photo.jpeg", { type: "image/jpeg" }))
+    await compressImage(file, { maxWidth: 500, quality: 0.5, format: "image/webp" })
+    expect(mockCompress).toHaveBeenCalledWith(file, { maxWidthOrHeight: 500, initialQuality: 0.5, fileType: "image/webp" })
   })
 
-  it("converts PNG without alpha to JPEG", async () => {
-    mockCanvasCtx.getImageData = vi.fn(() => ({
-      data: new Uint8ClampedArray(400).fill(255),
-    }))
-    const file = new File(["fake-png-data"], "diagram.png", { type: "image/png" })
-    const promise = compressImage(file, { maxWidth: 800, quality: 0.7 })
-    triggerImageLoad()
-    const result = await promise
-    expect(result.type).toBe("image/jpeg")
-  })
-
-  it("keeps PNG with alpha as PNG", async () => {
-    const data = new Uint8ClampedArray(400)
-    data[3] = 128
-    mockCanvasCtx.getImageData = vi.fn(() => ({ data }))
-    const file = new File(["fake-alpha-png"], "transparent.png", { type: "image/png" })
-    const promise = compressImage(file, { maxWidth: 800, quality: 0.7 })
-    triggerImageLoad()
-    const result = await promise
-    expect(result.type).toBe("image/png")
-  })
-
-  it("returns original file when canvas context is null", async () => {
-    let ctxCalls = 0
-    HTMLCanvasElement.prototype.getContext = vi.fn(() => {
-      ctxCalls++
-      if (ctxCalls <= 1) return mockCanvasCtx as unknown as CanvasRenderingContext2D
-      return null
-    })
-    const file = new File(["data"], "test.png", { type: "image/png" })
-    const promise = compressImage(file, { maxWidth: 800 })
-    triggerImageLoad()
-    expect(await promise).toBe(file)
-  })
-
-  it("returns original file when toBlob produces null", async () => {
-    HTMLCanvasElement.prototype.toBlob = vi.fn((callback: BlobCallback) => callback(null))
-    const file = new File(["data"], "test.jpeg", { type: "image/jpeg" })
-    const promise = compressImage(file, { maxWidth: 800, quality: 0.7 })
-    triggerImageLoad()
-    expect(await promise).toBe(file)
-  })
-
-  it("respects explicit format option", async () => {
-    const file = new File(["data"], "test.jpeg", { type: "image/jpeg" })
-    const promise = compressImage(file, { format: "image/webp", maxWidth: 800, quality: 0.7 })
-    triggerImageLoad()
-    const result = await promise
-    expect(result.type).toBe("image/webp")
-  })
-
-  it("skips compression when quality >= 0.9 and dimensions are close to natural", async () => {
-    const file = new File(["data"], "test.jpeg", { type: "image/jpeg" })
-    const promise = compressImage(file, { maxWidth: 950, maxHeight: 750, quality: 0.95 })
-    triggerImageLoad()
-    expect(await promise).toBe(file)
-  })
-
-  it("compresses when quality >= 0.9 but dimensions are smaller", async () => {
-    const file = new File(["data"], "test.jpeg", { type: "image/jpeg" })
-    const promise = compressImage(file, { maxWidth: 500, quality: 0.95 })
-    triggerImageLoad()
-    expect(await promise).not.toBe(file)
+  it("returns original file when compressed is larger", async () => {
+    const file = new File(["data"], "photo.jpeg", { type: "image/jpeg" })
+    mockCompress.mockResolvedValue(new File(["larger-data-here"], "photo.jpeg", { type: "image/jpeg" }))
+    const result = await compressImage(file, { maxWidth: 800 })
+    expect(result).toBe(file)
   })
 })
 
