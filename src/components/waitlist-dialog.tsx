@@ -42,13 +42,10 @@ export function WaitlistDialog({ open, onOpenChange, feature, source = "waitlist
         })
         if (!joinRes.ok) throw new Error("Failed to join waitlist")
         const joinData = await joinRes.json()
-          setDone(true)
-          setPosition(joinData.position)
-          Analytics.waitlistClicked(source)
-          toast.success(`You're #${joinData.position} on the waitlist!`)
-        } else {
-          toast.error(joinData.error || "Failed to join waitlist")
-        }
+        setDone(true)
+        setPosition(joinData.position)
+        Analytics.waitlistClicked(source)
+        toast.success(`You're #${joinData.position} on the waitlist!`)
       }
     } catch {
       toast.error("Something went wrong")

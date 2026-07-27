@@ -106,7 +106,7 @@ describe("extractTextFromPdf", () => {
   it("detects bold fonts and formats as headings", async () => {
     mockGetDocument.mockReturnValue({
       promise: Promise.resolve(makeMockPdf([
-        [{ str: "Bold Title", transform: [1, 0, 0, 1, 0, 100], height: 16, fontName: "Helvetica-Bold" },
+        [{ str: "Bold Title", transform: [1, 0, 0, 1, 0, 100], height: 20, fontName: "Helvetica-Bold" },
          { str: "Regular", transform: [1, 0, 0, 1, 0, 85], height: 12, fontName: "Helvetica" }],
       ])),
     })

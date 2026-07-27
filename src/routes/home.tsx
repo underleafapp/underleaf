@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router"
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, useCallback } from "react"
 import {
   PlusIcon,
   UploadIcon,
@@ -154,14 +154,14 @@ function DocumentsPage() {
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateDefinition | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
 
-  const loadDrafts = async () => {
+  const loadDrafts = useCallback(async () => {
     try {
       const metas = await loadDraftMetas()
       setDrafts(metas)
     } catch {
       toast.error("Failed to load documents")
     }
-  }
+  }, [])
 
   useEffect(() => {
     loadDrafts()
