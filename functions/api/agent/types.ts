@@ -54,6 +54,7 @@ export interface Session {
   status: "active" | "waiting" | "complete"
   updatedAt: number
   compilationFixCount?: number
+  turnIndex?: number
 }
 
 export function computeBlocksVersion(blocks: unknown[]): number {

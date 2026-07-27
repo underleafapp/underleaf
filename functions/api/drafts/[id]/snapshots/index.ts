@@ -1,0 +1,155 @@
+import { getSessionUser } from "../../../utils/auth"
+import { getCorsHeaders, json } from "../../../utils/cors"
+import { isRateLimited } from "../../../utils/rate-limit"
+import type { Logger } from "../../../utils/logger"
+
+interface Env {
+  DB: D1Database
+}
+
+export const onRequestOptions: PagesFunction<Env> = async (context) => {
+  return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
+}
+
+export const onRequestGet: PagesFunction<Env> = async (context) => {
+  const logger = context.data.logger as Logger
+  const { env, request, params } = context
+  const cors = getCorsHeaders(request.headers.get("Origin"))
+
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+  const { limited } = await isRateLimited(env.DB, ip, 120, 60, "snapshots")
+  if (limited) return json({ error: "Too many requests" }, 429, cors)
+
+  const sessionUser = await getSessionUser(request, env).catch(() => null)
+  const xUserId = request.headers.get("x-user-id") ?? ""
+  const userId = sessionUser ? sessionUser.user.id : xUserId
+  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+
+  const draftId = params.id as string
+  if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
+
+  try {
+    const rows = await env.DB.prepare(
+      `SELECT id, draft_id, timestamp, title, block_count, type,
+              agent_session_id, agent_turn_index, parent_snapshot_id, label, data
+       FROM version_snapshots
+       WHERE user_id = ? AND draft_id = ?
+       ORDER BY timestamp DESC`
+    ).bind(userId, draftId).all<any>()
+
+    const snapshots = (rows.results || []).map(r => ({
+      id: r.id,
+      draftId: r.draft_id,
+      timestamp: r.timestamp * 1000,
+      title: r.title,
+      blockCount: r.block_count,
+      type: r.type,
+      agentSessionId: r.agent_session_id,
+      agentTurnIndex: r.agent_turn_index,
+      parentSnapshotId: r.parent_snapshot_id,
+      label: r.label,
+      data: JSON.parse(r.data),
+    }))
+
+    return json({ snapshots }, 200, cors)
+  } catch (err) {
+    logger.error("Failed to list snapshots", { error: err instanceof Error ? err.message : String(err), draftId })
+    return json({ error: "Internal server error" }, 500, cors)
+  }
+}
+
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  const logger = context.data.logger as Logger
+  const { env, request, params } = context
+  const cors = getCorsHeaders(request.headers.get("Origin"))
+
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+  const { limited } = await isRateLimited(env.DB, ip, 30, 60, "snapshots")
+  if (limited) return json({ error: "Too many requests" }, 429, cors)
+
+  const sessionUser = await getSessionUser(request, env).catch(() => null)
+  const xUserId = request.headers.get("x-user-id") ?? ""
+  const userId = sessionUser ? sessionUser.user.id : xUserId
+  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+
+  const draftId = params.id as string
+  if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
+
+  try {
+    const body = await request.json() as Record<string, unknown>
+
+    if (!body.id || !body.data) {
+      return json({ error: "Missing required fields: id, data" }, 400, cors)
+    }
+
+    const now = Math.floor(Date.now() / 1000)
+
+    await env.DB.prepare(
+      `INSERT INTO version_snapshots (id, user_id, draft_id, timestamp, title, block_count, type,
+        agent_session_id, agent_turn_index, parent_snapshot_id, label, data, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, id) DO UPDATE SET
+         timestamp = excluded.timestamp,
+         title = excluded.title,
+         block_count = excluded.block_count,
+         type = excluded.type,
+         agent_session_id = excluded.agent_session_id,
+         agent_turn_index = excluded.agent_turn_index,
+         parent_snapshot_id = excluded.parent_snapshot_id,
+         label = excluded.label,
+         data = excluded.data`
+    ).bind(
+      String(body.id),
+      userId,
+      draftId,
+      now,
+      String(body.title ?? "Snapshot"),
+      typeof body.blockCount === "number" ? body.blockCount : 0,
+      String(body.type ?? "auto_save"),
+      body.agentSessionId ? String(body.agentSessionId) : null,
+      typeof body.agentTurnIndex === "number" ? body.agentTurnIndex : null,
+      body.parentSnapshotId ? String(body.parentSnapshotId) : null,
+      body.label ? String(body.label) : null,
+      JSON.stringify(body.data),
+      now,
+    ).run()
+
+    return json({ success: true, id: body.id }, 200, cors)
+  } catch (err) {
+    logger.error("Failed to save snapshot", { error: err instanceof Error ? err.message : String(err), draftId })
+    return json({ error: "Internal server error" }, 500, cors)
+  }
+}
+
+export const onRequestDelete: PagesFunction<Env> = async (context) => {
+  const logger = context.data.logger as Logger
+  const { env, request, params } = context
+  const cors = getCorsHeaders(request.headers.get("Origin"))
+
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+  const { limited } = await isRateLimited(env.DB, ip, 30, 60, "snapshots")
+  if (limited) return json({ error: "Too many requests" }, 429, cors)
+
+  const sessionUser = await getSessionUser(request, env).catch(() => null)
+  const xUserId = request.headers.get("x-user-id") ?? ""
+  const userId = sessionUser ? sessionUser.user.id : xUserId
+  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+
+  const draftId = params.id as string
+  if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
+
+  try {
+    const body = await request.json() as Record<string, unknown>
+    const snapshotId = body.id as string
+    if (!snapshotId) return json({ error: "Missing snapshot id" }, 400, cors)
+
+    await env.DB.prepare(
+      "DELETE FROM version_snapshots WHERE user_id = ? AND id = ? AND draft_id = ?"
+    ).bind(userId, snapshotId, draftId).run()
+
+    return json({ success: true }, 200, cors)
+  } catch (err) {
+    logger.error("Failed to delete snapshot", { error: err instanceof Error ? err.message : String(err), draftId })
+    return json({ error: "Internal server error" }, 500, cors)
+  }
+}

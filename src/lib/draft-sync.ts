@@ -1,9 +1,10 @@
 import { getApiUrl } from "@/lib/api-url"
 import { getUserId } from "@/lib/utils"
 import { getStorage, fileToBase64 } from "@/lib/storage-adapter"
-import { revokeImageUrls, setCloudVersion } from "@/lib/draft-storage"
+import { revokeImageUrls, setCloudVersion, getVersionSnapshots } from "@/lib/draft-storage"
 import type { Block } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
+import type { VersionSnapshot } from "@/lib/draft-storage"
 
 let _syncEnabled = false
 let _onPermissionRevoked: ((draftId: string) => void) | null = null
@@ -41,6 +42,25 @@ export interface PushDraftInput {
   template?: string
   agentSessionId?: string
   clientVersion?: number
+}
+
+function patchBlocksOnCloud(draftId: string, blocks: Block[], selectedId: string | null, clientVersion?: number): Promise<Response> {
+  const serialized = serializeBlocks(blocks)
+  const patches = serialized.map(b => ({
+    blockId: b.id as string,
+    data: b.data as Record<string, unknown>,
+  }))
+
+  const body: Record<string, unknown> = { patches }
+  if (clientVersion !== undefined) body.clientVersion = clientVersion
+  if (selectedId !== undefined) body.selectedId = selectedId
+
+  return fetch(getApiUrl(`/api/drafts/${draftId}/blocks`), {
+    method: "PATCH",
+    headers: apiHeaders(),
+    credentials: "same-origin",
+    body: JSON.stringify(body),
+  })
 }
 
 function serializeBlocks(blocks: Block[]): Record<string, unknown>[] {
@@ -360,6 +380,71 @@ export async function migrateLocalDrafts(): Promise<{ imported: number; skipped:
   return (await res.json()) as { imported: number; skipped: number }
 }
 
+async function pushSnapshotToCloud(snapshot: VersionSnapshot): Promise<void> {
+  if (!_syncEnabled) return
+  try {
+    const res = await fetch(getApiUrl(`/api/drafts/${snapshot.draftId}/snapshots`), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-user-id": getUserId(),
+      },
+      credentials: "same-origin",
+      body: JSON.stringify({
+        id: snapshot.id,
+        draftId: snapshot.draftId,
+        timestamp: snapshot.timestamp,
+        title: snapshot.title,
+        blockCount: snapshot.blockCount,
+        type: snapshot.type,
+        agentSessionId: snapshot.agentSessionId,
+        agentTurnIndex: snapshot.agentTurnIndex,
+        parentSnapshotId: snapshot.parentSnapshotId,
+        label: snapshot.label,
+        data: snapshot.data,
+      }),
+    })
+    if (res.status === 401) return
+    if (!res.ok) console.warn("[draft-sync] Failed to push snapshot")
+  } catch {}
+}
+
+export async function pushSnapshotsToCloud(draftId: string): Promise<void> {
+  if (!_syncEnabled) return
+  try {
+    const snaps = await getVersionSnapshots(draftId)
+    for (const snap of snaps) {
+      await pushSnapshotToCloud(snap)
+    }
+  } catch {}
+}
+
+export async function pullSnapshotsFromCloud(draftId: string): Promise<void> {
+  if (!_syncEnabled) return
+  try {
+    const res = await fetch(getApiUrl(`/api/drafts/${draftId}/snapshots`), {
+      headers: { "x-user-id": getUserId() },
+      credentials: "same-origin",
+    })
+    if (!res.ok) return
+    const data = await res.json() as { snapshots: VersionSnapshot[] }
+    if (!data.snapshots?.length) return
+    const storage = getStorage()
+    const localSnaps = await storage.getVersionSnapshots(draftId)
+    const localIds = new Set(localSnaps.map(s => s.id))
+    for (const snap of data.snapshots) {
+      if (!localIds.has(snap.id)) {
+        await storage.saveVersionSnapshot(
+          draftId, snap.title,
+          snap.data.blocks.map(b => ({ id: b.id, type: b.type, name: b.name, disabled: b.disabled, data: b.data })) as Block[],
+          snap.data.selectedId, snap.data.pdfOptions as PdfOptions, snap.data.variables,
+          { type: snap.type, agentSessionId: snap.agentSessionId, agentTurnIndex: snap.agentTurnIndex, parentSnapshotId: snap.parentSnapshotId, label: snap.label },
+        )
+      }
+    }
+  } catch {}
+}
+
 let autoSyncTimeout: ReturnType<typeof setTimeout> | null = null
 
 export function scheduleAutoSync(draftId: string, delayMs = 2000): void {
@@ -369,19 +454,24 @@ export function scheduleAutoSync(draftId: string, delayMs = 2000): void {
   autoSyncTimeout = setTimeout(() => {
     autoSyncTimeout = null
     const storage = getStorage()
-    storage.load(draftId).then(draft => {
+    storage.load(draftId).then(async draft => {
       if (!draft) return
-      pushDraftToCloud({
-        id: draft.id,
-        title: draft.title,
-        pdfOptions: draft.pdfOptions,
-        blocks: draft.blocks,
-        selectedId: draft.selectedId,
-        updatedAt: draft.updatedAt,
-        template: draft.template,
-        agentSessionId: draft.agentSessionId,
-        clientVersion: draft.cloudVersion,
-      }).catch(() => {})
+      try {
+        const res = await patchBlocksOnCloud(draft.id, draft.blocks, draft.selectedId, draft.cloudVersion)
+        if (res.status === 401) return
+        if (res.status === 403) { _onPermissionRevoked?.(draft.id); return }
+        if (res.status === 409) {
+          const body = await res.json().catch(() => ({})) as { currentVersion?: number }
+          if (body.currentVersion) await setCloudVersion(draft.id, body.currentVersion)
+          return
+        }
+        if (res.ok) {
+          const body = await res.json() as { version?: number }
+          if (body.version) await setCloudVersion(draft.id, body.version)
+        }
+      } catch {}
+      // Also push snapshots to cloud
+      pushSnapshotsToCloud(draftId).catch(() => {})
     }).catch(() => {})
   }, delayMs)
 }
