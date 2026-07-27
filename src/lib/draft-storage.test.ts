@@ -257,6 +257,13 @@ describe("draft-storage", () => {
   })
 
   describe("saveDraft image cleanup", () => {
+    beforeEach(() => {
+      localStorage.setItem("underleaf_cleanup_orphaned_images", "true")
+    })
+    afterEach(() => {
+      localStorage.removeItem("underleaf_cleanup_orphaned_images")
+    })
+
     it("removes stale images when saving with updated image blocks", async () => {
       const img1 = makeImageBlock("img-old")
       await saveDraft("img-clean", "Test", {} as any, [img1], null)
