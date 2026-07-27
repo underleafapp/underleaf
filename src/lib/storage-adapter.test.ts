@@ -253,3 +253,124 @@ describe("downloadBlob", () => {
     removeChild.mockRestore()
   })
 })
+
+describe("parseUnderleafFile edge cases", () => {
+  it("handles missing metadata gracefully", () => {
+    const json = JSON.stringify({
+      format: "underleaf", version: 3, title: "T",
+      blocks: [], pdfOptions: {}, images: {},
+    })
+    const result = parseUnderleafFile(json)
+    expect(result).toHaveProperty("error")
+  })
+
+  it("handles null metadata fields", () => {
+    const json = JSON.stringify({
+      format: "underleaf", version: 3, title: "T",
+      blocks: [], pdfOptions: {},
+      images: {}, metadata: { createdAt: null, updatedAt: null },
+    })
+    const result = parseUnderleafFile(json)
+    expect(result).toHaveProperty("error")
+  })
+
+  it("handles extra unknown fields without error", () => {
+    const json = JSON.stringify({
+      format: "underleaf", version: 3, title: "T",
+      blocks: [{ id: "1", type: "section", data: { heading: "H", content: "C" } }],
+      pdfOptions: { pageNumbers: true },
+      images: {},
+      metadata: { createdAt: 100, updatedAt: 200, extraField: "ignored" },
+    })
+    const result = parseUnderleafFile(json)
+    expect(result).not.toHaveProperty("error")
+  })
+
+  it("handles empty blocks array", () => {
+    const json = JSON.stringify({
+      format: "underleaf", version: 3, title: "T",
+      blocks: [], pdfOptions: {},
+      images: {}, metadata: { createdAt: 100, updatedAt: 200 },
+    })
+    const result = parseUnderleafFile(json)
+    expect(result).not.toHaveProperty("error")
+    if (!("error" in result)) {
+      expect(result.blocks).toEqual([])
+    }
+  })
+
+  it("handles empty images object", () => {
+    const json = JSON.stringify({
+      format: "underleaf", version: 3, title: "T",
+      blocks: [], pdfOptions: {},
+      images: {}, metadata: { createdAt: 100, updatedAt: 200 },
+    })
+    const result = parseUnderleafFile(json)
+    expect(result).not.toHaveProperty("error")
+  })
+
+  it("handles missing pdfOptions", () => {
+    const json = JSON.stringify({
+      format: "underleaf", version: 3, title: "T",
+      blocks: [], images: {},
+      metadata: { createdAt: 100, updatedAt: 200 },
+    })
+    const result = parseUnderleafFile(json)
+    expect(result).toHaveProperty("error")
+  })
+})
+
+describe("buildUnderleafDraftData with images", () => {
+  it("builds draft data with image blob", async () => {
+    const file = new File(["fake-png"], "photo.png", { type: "image/png" })
+    const imgBlock = {
+      id: "img1", type: "image",
+      data: { file, preview: "", caption: "A photo", width: "100%" },
+    } as unknown as Block
+    const data = await buildUnderleafDraftData([imgBlock], "Img Test", {} as any)
+    expect(data.images).toHaveProperty("img1")
+    expect(data.images.img1).toBeTruthy()
+    expect(typeof data.images.img1).toBe("string")
+  })
+
+  it("builds draft data with text blocks only", async () => {
+    const blocks = [
+      makeBlock("1", "section"),
+      makeBlock("2", "code"),
+    ]
+    const data = await buildUnderleafDraftData(blocks, "Text Only", {} as any)
+    expect(data.blocks).toHaveLength(2)
+    expect(Object.keys(data.images)).toHaveLength(0)
+  })
+
+  it("uses title for filename in export", async () => {
+    const data = await buildUnderleafDraftData([], "Report 2024", {} as any)
+    expect(data.title).toBe("Report 2024")
+  })
+})
+
+async function readBlobText(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(new Error("Failed to read blob"))
+    reader.readAsText(blob)
+  })
+}
+
+describe("exportToUnderleafBlob edge cases", () => {
+  it("exports with special characters in title", async () => {
+    const blob = await exportToUnderleafBlob([], "My <Doc> & \"File\"", {} as any)
+    const text = await readBlobText(blob)
+    const parsed = JSON.parse(text)
+    expect(parsed.title).toBe('My <Doc> & "File"')
+  })
+
+  it("exports with many blocks", async () => {
+    const blocks = Array.from({ length: 100 }, (_, i) => makeBlock(`b${i}`))
+    const blob = await exportToUnderleafBlob(blocks, "Large", {} as any)
+    const text = await readBlobText(blob)
+    const parsed = JSON.parse(text)
+    expect(parsed.blocks).toHaveLength(100)
+  })
+})

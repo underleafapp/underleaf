@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { renderHook, act, waitFor } from "@testing-library/react"
 import { useDraft } from "./use-draft"
+import { useDraftStore } from "./draft-store"
 
 const mockStorage = {
   save: vi.fn().mockResolvedValue(undefined),
@@ -24,6 +25,7 @@ vi.mock("./draft-storage", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  useDraftStore.getState().resetDraftStore()
 })
 
 describe("useDraft", () => {
