@@ -14,8 +14,9 @@ import { useApiKeys } from "@/lib/api-key-storage"
 import { cn } from "@/lib/utils"
 
 interface ApiKeySettingsProps {
-  open: boolean
-  onOpenChange: (open: boolean) => void
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  variant?: "dialog" | "inline"
 }
 
 function KeyField({
@@ -61,7 +62,7 @@ function KeyField({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder={placeholder}
-            className="pr-8"
+            className="pr-8 border-none"
             id={inputId}
           />
           <button
@@ -88,15 +89,40 @@ function KeyField({
       {!hasStored && (
         <p className="flex items-center gap-1 text-xs text-muted-foreground">
           <InfoIcon className="size-3" />
-          Not configured — will use server key
+          Not configured · Will use server key
         </p>
       )}
     </div>
   )
 }
 
-export function ApiKeySettings({ open, onOpenChange }: ApiKeySettingsProps) {
+export function ApiKeySettings({ open, onOpenChange, variant = "dialog" }: ApiKeySettingsProps) {
   const { geminiApiKey, openAiApiKey, isLoaded, setKey, clearKey } = useApiKeys()
+
+  const content = !isLoaded ? (
+    <div className="flex items-center justify-center py-6 text-sm text-muted-foreground">
+      Loading...
+    </div>
+  ) : (
+    <div className="space-y-5">
+      <KeyField
+        label="OpenAI API Key"
+        placeholder="Enter your OpenAI API key (sk-...)"
+        storedKey={openAiApiKey}
+        onSave={(key) => setKey("openai", key)}
+        onClear={() => clearKey("openai")}
+      />
+      <KeyField
+        label="Gemini API Key"
+        placeholder="Enter your Gemini API key"
+        storedKey={geminiApiKey}
+        onSave={(key) => setKey("gemini", key)}
+        onClear={() => clearKey("gemini")}
+      />
+    </div>
+  )
+
+  if (variant === "inline") return content
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -112,29 +138,7 @@ export function ApiKeySettings({ open, onOpenChange }: ApiKeySettingsProps) {
             server key if not configured.
           </DialogDescription>
         </DialogHeader>
-
-        {!isLoaded ? (
-          <div className="flex items-center justify-center py-6 text-sm text-muted-foreground">
-            Loading...
-          </div>
-        ) : (
-          <div className={cn("space-y-5", !open && "hidden")}>
-            <KeyField
-            label="OpenAI API Key"
-            placeholder="Enter your OpenAI API key (sk-...)"
-            storedKey={openAiApiKey}
-            onSave={(key) => setKey("openai", key)}
-            onClear={() => clearKey("openai")}
-          />
-          <KeyField
-            label="Gemini API Key"
-            placeholder="Enter your Gemini API key"
-              storedKey={geminiApiKey}
-              onSave={(key) => setKey("gemini", key)}
-              onClear={() => clearKey("gemini")}
-            />
-          </div>
-        )}
+        {content}
       </DialogContent>
     </Dialog>
   )
