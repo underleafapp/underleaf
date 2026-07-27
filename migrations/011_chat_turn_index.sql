@@ -1,0 +1,1 @@
+ALTER TABLE chat_sessions ADD COLUMN turn_index INTEGER NOT NULL DEFAULT 0;

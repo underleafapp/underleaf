@@ -107,6 +107,7 @@ import { SignInDialog } from "@/components/sign-in-dialog"
 import { SettingsDialog } from "@/components/settings-dialog"
 import { CommentsPanel } from "@/components/comments-panel"
 import { fetchSharedDraftContent, resolveShareToken } from "@/lib/sharing"
+import { acquireLock, releaseLock, fetchLocks, type BlockLock } from "@/lib/locks"
 
 export const Route = createFileRoute("/new")({
   validateSearch: (search: Record<string, unknown>) => {
@@ -394,6 +395,8 @@ function NewAssignment() {
   const [sharedByOwner, setSharedByOwner] = useState<{ id: string; name: string | null; email: string; avatarUrl: string | null } | null>(null)
   const [commentCounts] = useState<Record<string, number>>({})
   const [showDocxLimitDialog, setShowDocxLimitDialog] = useState(false)
+  const [lockedBlocks, setLockedBlocks] = useState<Record<string, BlockLock>>({})
+  const lockedBlockIdRef = useRef<string | null>(null)
 
   const handleSaveAsTemplate = useCallback(() => {
     setSaveTemplateOpen(true)
@@ -783,6 +786,55 @@ function NewAssignment() {
   }, [pushUndo, blocks.length])
 
   const canEdit = permission === "owner" || permission === "edit"
+
+  // Lock management: acquire on select, release on deselect
+  useEffect(() => {
+    if (!draftId || !canEdit) return
+    const prevId = lockedBlockIdRef.current
+    lockedBlockIdRef.current = null
+
+    ;(async () => {
+      if (prevId) {
+        await releaseLock(draftId, prevId)
+      }
+      if (selectedId && canEdit) {
+        const result = await acquireLock(draftId, selectedId)
+        if (result.success) {
+          lockedBlockIdRef.current = selectedId
+        }
+      }
+    })()
+
+    return () => {
+      if (lockedBlockIdRef.current) {
+        releaseLock(draftId, lockedBlockIdRef.current)
+      }
+    }
+  }, [selectedId, draftId, canEdit])
+
+  // Lock heartbeat: renew every 15s
+  useEffect(() => {
+    if (!draftId || !canEdit) return
+    const interval = setInterval(async () => {
+      const currentLockedId = lockedBlockIdRef.current
+      if (currentLockedId) {
+        await acquireLock(draftId, currentLockedId)
+      }
+    }, 15000)
+    return () => clearInterval(interval)
+  }, [draftId, canEdit])
+
+  // Fetch locks from other users every 10s
+  useEffect(() => {
+    if (!draftId) return
+    const fetch = async () => {
+      const locks = await fetchLocks(draftId)
+      setLockedBlocks(locks.reduce((acc, l) => ({ ...acc, [l.blockId]: l }), {} as Record<string, BlockLock>))
+    }
+    fetch()
+    const interval = setInterval(fetch, 10000)
+    return () => clearInterval(interval)
+  }, [draftId])
 
   const updateBlock = useCallback((id: string, data: Record<string, unknown>) => {
     if (!canEdit) return
@@ -1954,6 +2006,7 @@ function NewAssignment() {
           onMoveToBottom={() => moveBlockToBottom(block.id)}
           onInsertAbove={() => insertBlockAbove(block.id)}
           onInsertBelow={() => insertBlockBelow(block.id)}
+          lockedBy={lockedBlocks[block.id] ? lockedBlocks[block.id].userName ?? lockedBlocks[block.id].userEmail : undefined}
         />
       </div>
     ))

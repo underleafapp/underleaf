@@ -550,34 +550,44 @@ export function AgentChat({
   // Detect orphaned agent_before snapshots on mount (page refresh during agent turn)
   useEffect(() => {
     if (!draftId) return
+    let cancelled = false
     getOrphanedAgentBeforeSnapshots(draftId).then(orphaned => {
-      if (orphaned.length > 0) {
-        const latest = orphaned.reduce((a, b) => a.timestamp > b.timestamp ? a : b)
-        toast("Agent session appeared interrupted", {
-          description: "Would you like to restore the state from before the agent turn?",
-          action: {
-            label: "Restore",
-            onClick: async () => {
-              const storage = getStorage()
-              const full = await storage.getVersionSnapshots(draftId)
-              const restored = full.find(s => s.id === latest.id)
-              if (restored && restored.data) {
-                const restoredBlocks = restored.data.blocks.map(r => ({
-                  id: r.id,
-                  type: r.type,
-                  data: { ...r.data },
-                })) as Block[]
-                onBlocksChange(restoredBlocks)
-                onTitleChange(restored.data.title)
-                onPdfOptionsChange(restored.data.pdfOptions as PdfOptions)
-                toast.success("State restored")
-              }
-            },
-          },
-          duration: 10000,
-        })
+      if (cancelled || orphaned.length === 0) return
+      const latest = orphaned.reduce((a, b) => a.timestamp > b.timestamp ? a : b)
+      const cleanup = () => {
+        const storage = getStorage()
+        orphaned.forEach(s => storage.deleteVersionSnapshot(s.id).catch(() => {}))
       }
+      toast("Agent session appeared interrupted", {
+        description: "Would you like to restore the state from before the agent turn?",
+        action: {
+          label: "Restore",
+          onClick: async () => {
+            const storage = getStorage()
+            const full = await storage.getVersionSnapshots(draftId)
+            const restored = full.find(s => s.id === latest.id)
+            if (restored && restored.data) {
+              const restoredBlocks = restored.data.blocks.map(r => ({
+                id: r.id,
+                type: r.type,
+                data: { ...r.data },
+              })) as Block[]
+              onBlocksChange(restoredBlocks)
+              onTitleChange(restored.data.title)
+              onPdfOptionsChange(restored.data.pdfOptions as PdfOptions)
+              toast.success("State restored")
+            }
+            cleanup()
+          },
+        },
+        cancel: {
+          label: "Dismiss",
+          onClick: cleanup,
+        },
+        duration: 10000,
+      })
     }).catch(() => {})
+    return () => { cancelled = true }
   }, [draftId, onBlocksChange, onTitleChange, onPdfOptionsChange])
 
   function deepCloneBlock(b: Block): Block {
