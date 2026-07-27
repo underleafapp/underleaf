@@ -531,10 +531,12 @@ export function AgentChat({
     let cancelled = false
     getOrphanedAgentBeforeSnapshots(draftId).then(orphaned => {
       if (cancelled || orphaned.length === 0) return
-      const latest = orphaned.reduce((a, b) => a.timestamp > b.timestamp ? a : b)
+      const trulyOrphaned = orphaned.filter(s => s.id !== latestBeforeSnapshotIdRef.current)
+      if (trulyOrphaned.length === 0) return
+      const latest = trulyOrphaned.reduce((a, b) => a.timestamp > b.timestamp ? a : b)
       const cleanup = () => {
         const storage = getStorage()
-        orphaned.forEach(s => storage.deleteVersionSnapshot(s.id, s.draftId).catch(() => {}))
+        trulyOrphaned.forEach(s => storage.deleteVersionSnapshot(s.id, s.draftId).catch(() => {}))
       }
       toast("Agent session appeared interrupted", {
         description: "Would you like to restore the state from before the agent turn?",
@@ -770,7 +772,7 @@ export function AgentChat({
         if (draftId) {
           agentTurnCounterRef.current++
           const storage = getStorage()
-          storage.saveVersionSnapshot(
+          const snapshotId = await storage.saveVersionSnapshot(
             draftId,
             latestTitleRef.current,
             latestBlocksRef.current,
@@ -783,9 +785,8 @@ export function AgentChat({
               agentTurnIndex: agentTurnCounterRef.current,
               label: `Agent turn ${agentTurnCounterRef.current}`,
             },
-          ).then((snapshotId) => {
-            if (snapshotId) latestBeforeSnapshotIdRef.current = snapshotId
-          }).catch(() => {})
+          ).catch(() => undefined)
+          if (snapshotId) latestBeforeSnapshotIdRef.current = snapshotId
         }
       }
 

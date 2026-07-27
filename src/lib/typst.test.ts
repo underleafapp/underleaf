@@ -325,7 +325,7 @@ describe("compileToPdf", () => {
 
   describe("images", () => {
     function mockFile(name: string) {
-      return { name, arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) } as File
+      return { name, arrayBuffer: () => Promise.resolve(new ArrayBuffer(1)) } as File
     }
 
     it("maps image shadow files", async () => {

@@ -1,13 +1,11 @@
-import { useState, useRef, useEffect } from "react"
+import { useState, useRef, useEffect, useCallback } from "react"
 import { Document, Page, pdfjs } from "react-pdf"
 import { WarningCircleIcon } from "@phosphor-icons/react"
 import { motion } from "motion/react"
+import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url"
 
 
-pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-  "pdfjs-dist/build/pdf.worker.min.mjs",
-  import.meta.url,
-).toString()
+pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
 interface PdfFallbackViewerProps {
   pdfUrl: string
@@ -47,11 +45,11 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
     setRatio(scale / committedScale)
   }, [scale, committedScale])
 
-  const handleScroll = () => {
+  const handleScroll = useCallback(() => {
     if (containerRef.current) {
       scrollPositionRef.current = containerRef.current.scrollTop
     }
-  }
+  }, [])
 
   useEffect(() => {
     const el = containerRef.current
