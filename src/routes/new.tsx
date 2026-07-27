@@ -103,6 +103,7 @@ import { usePrivacySettings } from "@/lib/use-privacy-settings"
 import type { TemplateDefinition } from "@/types/template"
 import { ShareDialog } from "@/components/share-dialog"
 import { WaitlistDialog } from "@/components/waitlist-dialog"
+import { SignInDialog } from "@/components/sign-in-dialog"
 import { SettingsDialog } from "@/components/settings-dialog"
 import { CommentsPanel } from "@/components/comments-panel"
 import { fetchSharedDraftContent, resolveShareToken } from "@/lib/sharing"
@@ -382,6 +383,7 @@ function NewAssignment() {
   const [showUpgradeDialog, setShowUpgradeDialog] = useState<string | null>(null)
   const [showDraftLimitDialog, setShowDraftLimitDialog] = useState(false)
   const [showWaitlistDialog, setShowWaitlistDialog] = useState<string | null>(null)
+  const [showUpgradeSignInDialog, setShowUpgradeSignInDialog] = useState(false)
   const [blockSearch, setBlockSearch] = useState("")
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
   const [restoredVersionId, setRestoredVersionId] = useState<string | null>(null)
@@ -3185,7 +3187,7 @@ function NewAssignment() {
               onClick={async () => {
                 Analytics.upgradeClicked()
                 if (!user) {
-                  window.location.href = "/api/auth/google"
+                  setShowUpgradeSignInDialog(true)
                   return
                 }
                 try {
@@ -3222,6 +3224,12 @@ function NewAssignment() {
         onOpenChange={(open) => { if (!open) setShowWaitlistDialog(null) }}
         feature={showWaitlistDialog === "export" ? "DOCX export" : showWaitlistDialog === "download" ? "PDF download" : "Unlimited documents"}
         source="editor"
+      />
+
+      <SignInDialog
+        open={showUpgradeSignInDialog}
+        onOpenChange={setShowUpgradeSignInDialog}
+        title="Sign in to continue"
       />
 
       <Dialog open={showDocxLimitDialog} onOpenChange={setShowDocxLimitDialog}>

@@ -86,6 +86,7 @@ import { TextFlip } from "@/components/text-flip"
 import { MultiStepLoader } from "@/components/ui/multi-step-loader"
 
 import { WaitlistDialog } from "@/components/waitlist-dialog"
+import { SignInDialog } from "@/components/sign-in-dialog"
 import { CTASection } from "@/components/ui/cta-section"
 
 export const Route = createFileRoute("/")({
@@ -793,6 +794,7 @@ function WaitlistCta() {
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
   const [position, setPosition] = useState<number | null>(null)
+  const [showSignIn, setShowSignIn] = useState(false)
 
   const handleSubmit = async () => {
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -861,12 +863,13 @@ function WaitlistCta() {
           Try it now
         </Link>
         <span className="text-xs text-muted-foreground/40">|</span>
-        <a
-          href="/api/auth/google"
-          className="text-xs text-muted-foreground/80 hover:text-foreground underline underline-offset-2"
+        <button
+          onClick={() => setShowSignIn(true)}
+          className="text-xs text-muted-foreground/80 hover:text-foreground underline underline-offset-2 cursor-pointer"
         >
           Already have access? Sign in
-        </a>
+        </button>
+        <SignInDialog open={showSignIn} onOpenChange={setShowSignIn} title="Sign in to Underleaf" />
       </div>
     </div>
   )
