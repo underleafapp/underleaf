@@ -245,12 +245,7 @@ describe("applyImageCrop", () => {
   })
 
   it("returns original when canvas context is null", async () => {
-    let ctxCalls = 0
-    HTMLCanvasElement.prototype.getContext = vi.fn(() => {
-      ctxCalls++
-      if (ctxCalls <= 1) return mockCanvasCtx as unknown as CanvasRenderingContext2D
-      return null
-    })
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => null)
     const file = new File(["data"], "photo.png", { type: "image/png" })
     const promise = applyImageCrop(file, { x: 0.1, y: 0.1, width: 0.8, height: 0.8 })
     triggerImageLoad()

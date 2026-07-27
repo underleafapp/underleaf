@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest"
-import { renderSection, renderCode, renderTable, renderHr, renderProblem } from "./block-variants"
+import {
+  renderSection, renderCode, renderTable, renderHr, renderProblem,
+  renderCallout, renderDefinition, renderBlockquote, renderContact,
+  renderExperience, renderEducation, renderProject, renderList,
+  renderFootnote, renderRef, renderBibliography, renderShape,
+} from "./block-variants"
 
 describe("renderSection", () => {
   it("renders plain section with heading and content", () => {
