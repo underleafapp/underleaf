@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { InputBorderless } from "@/components/ui/input-borderless"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ChatCircleIcon, CheckCircleIcon, TrashIcon, ArrowBendUpLeftIcon, PaperPlaneTiltIcon, XIcon } from "@phosphor-icons/react"
@@ -113,7 +113,7 @@ function CommentThread({ comment, replies, draftId, canResolve, onUpdate }: Comm
 
       {showReplyInput && (
         <div className="ml-8 flex items-center gap-2">
-          <Input
+          <InputBorderless
             value={replyText}
             onChange={(e) => setReplyText(e.target.value)}
             placeholder="Write a reply..."
@@ -260,7 +260,7 @@ export function CommentsPanel({ open, draftId, blocks, selectedBlockId, permissi
       {canComment && (
         <div className="p-3 border-t border-border/40">
           <div className="flex items-center gap-2">
-            <Input
+            <InputBorderless
               ref={inputRef}
               value={newComment}
               onChange={(e) => setNewComment(e.target.value)}

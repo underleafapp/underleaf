@@ -845,7 +845,7 @@ function DocumentSettingsSheet(props: SettingsDialogProps) {
       <SheetContent side="right" className="sm:max-w-lg w-full flex flex-col gap-0 p-0">
         <SheetHeader className="px-5 pt-4 pb-2 shrink-0 border-b border-border/30">
           <div className="flex items-center justify-between">
-            <SheetTitle className="text-sm font-medium">Document Preferences</SheetTitle>
+            <SheetTitle className="text-sm font-medium">Document Settings</SheetTitle>
             <SheetDescription className="sr-only">Configure document layout, typography, and content options</SheetDescription>
           </div>
         </SheetHeader>
@@ -855,25 +855,25 @@ function DocumentSettingsSheet(props: SettingsDialogProps) {
   )
 }
 
+const sheetTabs = [
+  { value: "layout", label: "Layout" },
+  { value: "content", label: "Content" },
+] as const
+
 function DocumentSettingsContent({
-  theme,
-  setTheme,
   pdfOptions,
   setPdfOptions,
   variables,
   setVariables,
   coverBlock,
-  draftSync,
-  setDraftSync,
-}: Omit<SettingsDialogProps, "open" | "onOpenChange">) {
-  const [activeTab, setActiveTab] = useState("appearance")
-  const { analyticsOptedOut, setAnalyticsOptOut } = useAnalyticsConsent()
+}: Pick<SettingsDialogProps, "pdfOptions" | "setPdfOptions" | "variables" | "setVariables" | "coverBlock">) {
+  const [activeTab, setActiveTab] = useState("layout")
 
   return (
     <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col flex-1 min-h-0 gap-0">
       <div className="px-5 pt-3 pb-2 shrink-0 overflow-x-auto">
         <TabsList className="h-9 rounded-full p-0 bg-neutral-200/50 dark:bg-neutral-800/60 border-none shadow-none inline-flex items-center overflow-hidden relative shrink-0">
-          {tabs.map((t) => (
+          {sheetTabs.map((t) => (
             <TabsTrigger
               key={t.value}
               value={t.value}
@@ -892,20 +892,12 @@ function DocumentSettingsContent({
         </TabsList>
       </div>
       <div className="flex-1 overflow-y-auto min-h-0 px-5 pt-3 pb-5">
-        <TabsContent value="appearance" className="px-px">
-          <AppearanceTab theme={theme} setTheme={setTheme} pdfOptions={pdfOptions} setPdfOptions={setPdfOptions} />
-        </TabsContent>
-        <TabsContent value="layout" className="px-px">
+        <TabsContent value="layout" className="space-y-4">
           <LayoutTab pdfOptions={pdfOptions} setPdfOptions={setPdfOptions} />
-        </TabsContent>
-        <TabsContent value="typography" className="px-px">
           <TypographyTab pdfOptions={pdfOptions} setPdfOptions={setPdfOptions} />
         </TabsContent>
-        <TabsContent value="content" className="px-px">
+        <TabsContent value="content">
           <ContentTab pdfOptions={pdfOptions} setPdfOptions={setPdfOptions} variables={variables} setVariables={setVariables} coverBlock={coverBlock} />
-        </TabsContent>
-        <TabsContent value="privacy" className="px-px">
-          <PrivacyTab draftSync={draftSync} setDraftSync={setDraftSync} analyticsOptedOut={analyticsOptedOut} setAnalyticsOptOut={setAnalyticsOptOut} />
         </TabsContent>
       </div>
     </Tabs>

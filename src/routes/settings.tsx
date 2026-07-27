@@ -13,19 +13,20 @@ import {
   ArrowLeftIcon,
   ShieldIcon,
   CreditCardIcon,
-  ClockIcon,
+
   UserCircleIcon,
   RobotIcon,
   CheckIcon,
   ListIcon,
 } from "@phosphor-icons/react"
-import { AreaChart } from "@/components/dither-kit/area-chart"
-import { Area } from "@/components/dither-kit/area"
+import { BarChart } from "@/components/dither-kit/bar-chart"
+import { Bar } from "@/components/dither-kit/bar"
 import { XAxis } from "@/components/dither-kit/x-axis"
 import { YAxis } from "@/components/dither-kit/y-axis"
 import { Tooltip } from "@/components/dither-kit/tooltip"
 import { Grid } from "@/components/dither-kit/grid"
 import { useUsageHistory } from "@/hooks/use-usage-history"
+import { useSubscription } from "@/hooks/use-subscription"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Input } from "@/components/ui/input"
@@ -52,7 +53,6 @@ const SECTIONS = [
   { id: "privacy", label: "Privacy", icon: ShieldIcon },
   { id: "ai-usage", label: "AI & Usage", icon: RobotIcon },
   { id: "billing", label: "Billing", icon: CreditCardIcon },
-  { id: "activity", label: "Activity", icon: ClockIcon },
 ] as const
 
 type SectionId = (typeof SECTIONS)[number]["id"]
@@ -240,7 +240,6 @@ function AccountSection() {
       </CardGroup>
 
       <CardGroup title="Account">
-        <ApiKeySettings variant="inline" />
         {isPremium ? (
           <SettingRow
             label="Subscription"
@@ -347,36 +346,13 @@ function fmt(n: number) {
   return String(n)
 }
 
-function shortDate(dateStr: string) {
-  const d = new Date(dateStr + "T00:00:00Z")
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
-}
-
-function Gauge({ used, limit, color }: { used: number; limit: number; color: string }) {
-  const pct = limit > 0 ? Math.min(100, (used / limit) * 100) : 0
-  return (
-    <div>
-      <div className="flex justify-between text-xs text-muted-foreground mb-1">
-        <span>{fmt(used)}</span>
-        <span>of {fmt(limit)}</span>
-      </div>
-      <div className="h-2 rounded-full bg-muted overflow-hidden">
-        <div
-          className="h-full rounded-full transition-[width] duration-500"
-          style={{ width: `${pct}%`, backgroundColor: color }}
-        />
-      </div>
-    </div>
-  )
-}
-
 function AiUsageSection() {
   const { data, isLoading, isError } = useUsageHistory()
 
   if (isLoading) {
     return (
       <div className="space-y-4">
-        <CardGroup title="AI Usage">
+        <CardGroup title="AI Provider Keys">
           <div className="flex items-center justify-center py-8">
             <SpinnerGapIcon className="size-5 animate-spin text-muted-foreground" />
           </div>
@@ -400,6 +376,11 @@ function AiUsageSection() {
   const { history, today } = data
   const hasData = history.length > 0
 
+  const dayLabel = (date: string) => {
+    const d = new Date(date + "T00:00:00Z")
+    return d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })
+  }
+
   const chartConfig = {
     total: { label: "Total", color: "green" as const },
     user: { label: "Your usage", color: "blue" as const },
@@ -407,24 +388,31 @@ function AiUsageSection() {
 
   return (
     <div className="space-y-4">
+      <CardGroup title="AI Provider Keys">
+        <p className="text-xs text-muted-foreground/70 leading-relaxed">
+          Use your own API keys to avoid global rate limits. Keys are encrypted and stored locally. Falls back to the built-in server key if not configured.
+        </p>
+        <ApiKeySettings variant="inline" />
+      </CardGroup>
+
       <CardGroup title="AI Usage">
         {hasData ? (
           <div className="h-48">
-            <AreaChart data={history} config={chartConfig} bloom="aura">
+            <BarChart data={history.slice(-7)} config={chartConfig} bloom="aura" stackType="stacked">
               <Grid />
               <XAxis
                 dataKey="date"
-                tickFormatter={(v: unknown) => shortDate(v as string)}
-                maxTicks={6}
+                tickFormatter={(v: unknown) => dayLabel(v as string)}
+                maxTicks={7}
               />
               <YAxis tickFormatter={(v: number) => fmt(v)} tickCount={4} />
               <Tooltip
                 labelKey="date"
                 valueFormatter={(v: number) => v.toLocaleString()}
               />
-              <Area dataKey="total" variant="gradient" />
-              <Area dataKey="user" variant="dotted" />
-            </AreaChart>
+              <Bar dataKey="total" variant="gradient" />
+              <Bar dataKey="user" variant="dotted" />
+            </BarChart>
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center py-6 text-center">
@@ -434,41 +422,22 @@ function AiUsageSection() {
         )}
       </CardGroup>
 
-      <CardGroup title="Today">
-        <div className="space-y-3">
-          <div>
-            <div className="flex justify-between text-xs font-medium mb-1">
-              <span>Total</span>
-              <span>{fmt(today.totalUsed)} / {fmt(today.totalLimit)}</span>
-            </div>
-            <Gauge used={today.totalUsed} limit={today.totalLimit} color="oklch(0.62 0.19 150)" />
-            <p className="text-[11px] text-muted-foreground/70 mt-0.5">
-              {fmt(today.totalRemaining)} remaining
-            </p>
-          </div>
-          <div>
-            <div className="flex justify-between text-xs font-medium mb-1">
-              <span>Your limit</span>
-              <span>{fmt(today.userUsed)} / {fmt(today.userLimit)}</span>
-            </div>
-            <Gauge used={today.userUsed} limit={today.userLimit} color="oklch(0.62 0.19 260)" />
-            <p className="text-[11px] text-muted-foreground/70 mt-0.5">
-              {fmt(today.userRemaining)} remaining
-            </p>
-          </div>
-        </div>
-      </CardGroup>
+      <div className="text-xs text-muted-foreground px-1">
+        <p>Today: <span className="text-foreground font-medium">{fmt(today.userUsed)}</span> of {fmt(today.userLimit)} (<span className="text-foreground font-medium">{fmt(today.userRemaining)}</span> remaining)</p>
+      </div>
     </div>
   )
 }
 
 function BillingSection() {
   const { user } = useAuth()
+  const { data: subData } = useSubscription()
   const [loading, setLoading] = useState<string | null>(null)
 
   if (!user) return null
 
   const isPremium = user.plan === "premium"
+  const sub = subData?.subscription
 
   const handleUpgrade = async (plan: "monthly" | "quarterly") => {
     setLoading(plan)
@@ -492,36 +461,61 @@ function BillingSection() {
     }
   }
 
+  const statusBadge = (status: string) => {
+    const styles: Record<string, string> = {
+      active: "bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400",
+      past_due: "bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400",
+      cancelled: "bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400",
+      failed: "bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400",
+    }
+    return (
+      <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${styles[status] ?? "bg-muted text-muted-foreground"}`}>
+        {status === "past_due" ? "Past due" : status}
+      </span>
+    )
+  }
+
   return (
     <div className="space-y-4">
       <CardGroup title="Current Plan">
         <div className="py-2">
           <div className="flex items-center justify-between">
             <div>
-              <p className="font-semibold text-base capitalize">{user.plan}</p>
+              <p className="font-semibold text-base capitalize">{isPremium ? "Premium" : user.plan}</p>
               <p className="text-sm text-muted-foreground">
                 {isPremium ? "You have access to all Premium features" : "You are on the free plan"}
               </p>
             </div>
-            {isPremium ? (
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400">Active</span>
-            ) : (
+            {isPremium && sub ? statusBadge(sub.status) : (
               <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground">Free</span>
             )}
           </div>
+          {sub && (
+            <div className="mt-3 text-xs text-muted-foreground space-y-0.5">
+              <p>Next billing: {new Date(sub.currentPeriodEnd * 1000).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</p>
+            </div>
+          )}
         </div>
       </CardGroup>
 
       {isPremium ? (
         <CardGroup title="Subscription">
-          <SettingRow label="Manage Subscription" description="View or change your plan, billing details, and payment history"
-            control={
-              <Button variant="secondary" className="text-xs gap-1.5 rounded-full" onClick={handlePortal} disabled={loading === "portal"}>
-                {loading === "portal" ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <SparkleIcon className="size-3.5" />}
-                Open portal
-              </Button>
-            }
-          />
+          <div className="space-y-3">
+            <SettingRow label="Status"
+              control={sub ? statusBadge(sub.status) : <SpinnerGapIcon className="size-4 animate-spin text-muted-foreground" />}
+            />
+            {sub && (
+              <SettingRow label="Current period"
+                description={`${new Date(sub.currentPeriodStart * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${new Date(sub.currentPeriodEnd * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`}
+                control={
+                  <Button variant="secondary" className="text-xs gap-1.5 rounded-full" onClick={handlePortal} disabled={loading === "portal"}>
+                    {loading === "portal" ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <SparkleIcon className="size-3.5" />}
+                    Manage
+                  </Button>
+                }
+              />
+            )}
+          </div>
         </CardGroup>
       ) : (
         <CardGroup title="Upgrade">
@@ -561,29 +555,17 @@ function BillingSection() {
         </CardGroup>
       )}
 
-      <CardGroup title="Payment Method">
-        <div className="flex flex-col items-center justify-center py-6 text-center">
-          <CreditCardIcon className="size-8 text-muted-foreground/20 mb-2" />
-          <p className="text-sm text-muted-foreground">No payment method on file</p>
-          <p className="text-xs text-muted-foreground/50 mt-0.5">
-            {isPremium ? "Your subscription is managed through Dodo Payments" : "Payment information will appear after upgrading"}
-          </p>
-        </div>
-      </CardGroup>
-    </div>
-  )
-}
-
-function ActivitySection() {
-  return (
-    <div className="space-y-4">
-      <CardGroup title="Recent Activity">
-        <div className="flex flex-col items-center justify-center py-10 text-center">
-          <ClockIcon className="size-10 text-muted-foreground/20 mb-3" />
-          <p className="text-sm text-muted-foreground">Activity log coming soon</p>
-          <p className="text-xs text-muted-foreground/50 mt-1">Your recent document edits, exports, and other actions will appear here.</p>
-        </div>
-      </CardGroup>
+      {isPremium && (
+        <CardGroup title="Payment Method">
+          <div className="flex items-center gap-3 py-1">
+            <CreditCardIcon className="size-8 text-muted-foreground/20 shrink-0" />
+            <div>
+              <p className="text-sm text-foreground">Managed through Dodo Payments</p>
+              <p className="text-xs text-muted-foreground/70">View or update your payment method in the customer portal</p>
+            </div>
+          </div>
+        </CardGroup>
+      )}
     </div>
   )
 }
@@ -626,7 +608,6 @@ function SectionContent({ activeSection }: { activeSection: SectionId }) {
         {activeSection === "privacy" && <PrivacySection />}
         {activeSection === "ai-usage" && <AiUsageSection />}
         {activeSection === "billing" && <BillingSection />}
-        {activeSection === "activity" && <ActivitySection />}
       </motion.div>
     </div>
   )

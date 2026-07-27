@@ -6,7 +6,6 @@ import {
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { PdfFallbackViewer } from "./pdf-fallback-viewer"
-import { SourceView } from "./source-view"
 import { CompileLogs } from "./compile-logs"
 import { DotGridSpotlight } from "./dot-grid-spotlight"
 import { useTheme } from "@/lib/theme-provider"
@@ -28,8 +27,6 @@ interface PdfPreviewProps {
   culprits?: BlockCulprit[] | null
   onCompile?: () => void
   onFixWithAi?: () => void
-  showSourceTab?: boolean
-  sourceCode?: string
   title?: string
   diagnostics?: TypstDiagnostic[]
   elapsedMs?: number
@@ -41,16 +38,28 @@ interface PdfPreviewProps {
 
 export function PdfPreview({
   pdfUrl, isCompiling, isAiFixing, compileKey, error, culprits, onCompile, onFixWithAi,
-  showSourceTab, sourceCode, title, diagnostics, elapsedMs, sheet, pinchToResize,
+  title, diagnostics, elapsedMs, sheet, pinchToResize,
   imageCompression, onImageCompressionChange,
 }: PdfPreviewProps) {
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme === "dark"
 
+  const toolbarRef = useRef<HTMLDivElement>(null)
   const [showOverlay, setShowOverlay] = useState(false)
   const compileStartRef = useRef(0)
   const [previewTab, setPreviewTab] = useState("pdf")
   const [zoom, setZoom] = useState(1)
+  const [isNarrow, setIsNarrow] = useState(false)
+
+  useEffect(() => {
+    const el = toolbarRef.current
+    if (!el) return
+    const ro = new ResizeObserver(([entry]) => {
+      setIsNarrow(entry.contentRect.width < 480)
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   useLayoutEffect(() => {
     compileStartRef.current = Date.now()
@@ -91,7 +100,6 @@ export function PdfPreview({
   }, [pdfUrl, title])
 
   const hasLogs = diagnostics && diagnostics.length > 0
-  const hasSource = showSourceTab && sourceCode
   const hasError = error && !isCompiling
 
   const [pdfSize, setPdfSize] = useState<number | null>(null)
@@ -113,7 +121,7 @@ export function PdfPreview({
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
   }
 
-  const zoomControls = previewTab === "pdf" && (sheet ? (
+  const zoomControls = previewTab === "pdf" && (sheet || isNarrow ? (
     <Popover>
       <PopoverTrigger render={
         <button className="h-8 rounded-full px-2 inline-flex items-center border-0 bg-neutral-200/80 hover:bg-neutral-300/80 dark:bg-neutral-800/90 dark:hover:bg-neutral-700 text-foreground dark:text-white cursor-pointer">
@@ -167,7 +175,7 @@ export function PdfPreview({
 
   return (
     <Tabs value={previewTab} onValueChange={(v) => setPreviewTab(v)} className="flex flex-col h-full gap-0">
-      <div className={cn(
+      <div ref={toolbarRef} className={cn(
         "flex items-center gap-2 px-3.5 pt-1.5 pb-2.5 shrink-0",
         sheet ? "min-h-[52px]" : "min-h-[48px]",
       )}>
@@ -242,18 +250,15 @@ export function PdfPreview({
           <DownloadSimpleIcon weight="regular" className="size-3.5" />
           {pdfSize ? formatBytes(pdfSize) : "Download"}
         </Button>
-        {(hasSource || hasLogs) && zoomControls}
+        {hasLogs && zoomControls}
         <div className="flex-1" />
-        {hasSource || hasLogs ? (
+        {hasLogs ? (
           <TabsList variant="line" className="h-7">
             <TabsTrigger value="pdf" className="text-xs px-2">PDF</TabsTrigger>
-            {hasSource && <TabsTrigger value="source" className="text-xs px-2">Source</TabsTrigger>}
-            {hasLogs && (
-              <TabsTrigger value="logs" className="text-xs px-2 relative">
-                Logs
-                <span className="ml-1 text-[10px] opacity-60">{diagnostics!.length}</span>
-              </TabsTrigger>
-            )}
+            <TabsTrigger value="logs" className="text-xs px-2 relative">
+              Logs
+              <span className="ml-1 text-[10px] opacity-60">{diagnostics!.length}</span>
+            </TabsTrigger>
           </TabsList>
         ) : (
           zoomControls
@@ -358,12 +363,6 @@ export function PdfPreview({
           </div>
         )}
       </TabsContent>
-
-      {hasSource && (
-        <TabsContent value="source" className="flex-1 flex flex-col min-h-0 outline-none overflow-hidden">
-          <SourceView source={sourceCode!} title={title || ""} />
-        </TabsContent>
-      )}
 
       {hasLogs && (
         <TabsContent value="logs" className="flex-1 flex flex-col min-h-0 outline-none">
