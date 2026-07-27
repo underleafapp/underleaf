@@ -4,6 +4,7 @@ import { InputBorderless } from "@/components/ui/input-borderless"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ChatCircleIcon, CheckCircleIcon, TrashIcon, ArrowBendUpLeftIcon, PaperPlaneTiltIcon, XIcon } from "@phosphor-icons/react"
+import { toast } from "sonner"
 import { listComments, createComment, resolveComment, deleteComment } from "@/lib/comments"
 import { useAuth } from "@/lib/auth"
 import type { DraftComment } from "@/types/comment"
@@ -42,11 +43,16 @@ function CommentThread({ comment, replies, draftId, canResolve, onUpdate }: Comm
   const handleReply = async () => {
     if (!replyText.trim()) return
     setSubmitting(true)
-    await createComment(draftId, { parentId: comment.id, content: replyText.trim() })
-    setReplyText("")
-    setShowReplyInput(false)
-    setSubmitting(false)
-    onUpdate()
+    try {
+      await createComment(draftId, { parentId: comment.id, content: replyText.trim() })
+      setReplyText("")
+      setShowReplyInput(false)
+      onUpdate()
+    } catch {
+      toast.error("Failed to add reply")
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const handleResolve = async () => {
@@ -163,9 +169,14 @@ export function CommentsPanel({ open, draftId, blocks, selectedBlockId, permissi
   const loadComments = async () => {
     if (!draftId) return
     setLoading(true)
-    const result = await listComments(draftId, filterBlockId ?? undefined)
-    setComments(result)
-    setLoading(false)
+    try {
+      const result = await listComments(draftId, filterBlockId ?? undefined)
+      setComments(result)
+    } catch {
+      toast.error("Failed to load comments")
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => {
@@ -181,14 +192,19 @@ export function CommentsPanel({ open, draftId, blocks, selectedBlockId, permissi
   const handleAddComment = async () => {
     if (!newComment.trim() || !canComment) return
     setSubmitting(true)
-    await createComment(draftId, {
-      blockId: filterBlockId ?? undefined,
-      content: newComment.trim(),
-    })
-    setNewComment("")
-    setSubmitting(false)
-    await loadComments()
-    inputRef.current?.focus()
+    try {
+      await createComment(draftId, {
+        blockId: filterBlockId ?? undefined,
+        content: newComment.trim(),
+      })
+      setNewComment("")
+      await loadComments()
+      inputRef.current?.focus()
+    } catch {
+      toast.error("Failed to add comment")
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const topLevel = comments.filter(c => !c.parentId)

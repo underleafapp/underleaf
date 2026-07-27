@@ -383,8 +383,8 @@ export function AgentChat({
   }, [])
 
   const loadHistory = async () => {
-    setIsLoadingHistory(true)
     try {
+      setIsLoadingHistory(true)
       const res = await fetch(getApiUrl("/api/sessions"), {
         headers: { "x-user-id": effectiveUserId },
         credentials: "include",
@@ -394,8 +394,9 @@ export function AgentChat({
       }
     } catch {
       toast.error("Failed to load chat history")
+    } finally {
+      setIsLoadingHistory(false)
     }
-    setIsLoadingHistory(false)
   }
 
   useEffect(() => {
