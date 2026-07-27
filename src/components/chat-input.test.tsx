@@ -1,6 +1,9 @@
 import { describe, it, expect, vi } from "vitest"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+
+vi.mock("heic2any", () => ({ default: vi.fn() }))
+
 import { ChatInput } from "./chat-input"
 
 const getSendButton = () => screen.getByRole("button", { name: "Send message" })

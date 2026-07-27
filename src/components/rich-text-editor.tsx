@@ -200,7 +200,7 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
         }
       }}
       onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
+        if ((e.key === "Enter" || e.key === " ") && e.currentTarget === e.target) {
           e.preventDefault()
           editor?.commands.focus("end")
         }
