@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest"
 import { getTargetWidth, qualityFromLevel, compressImage, applyImageCrop } from "./image-compression"
 
-const mockCompress = vi.fn()
+const mockCompress = vi.hoisted(() => vi.fn())
 vi.mock("browser-image-compression", () => ({
   default: mockCompress,
 }))
@@ -44,6 +44,7 @@ const mockCanvasCtx = vi.hoisted(() => ({
   getImageData: vi.fn(() => ({
     data: new Uint8ClampedArray(400),
   })),
+  transferFromImageBitmap: vi.fn(),
 }))
 
 function setupCanvasMock() {
@@ -51,7 +52,7 @@ function setupCanvasMock() {
   mockCanvasCtx.imageSmoothingEnabled = false
   mockCanvasCtx.imageSmoothingQuality = "low"
 
-  HTMLCanvasElement.prototype.getContext = vi.fn(() => mockCanvasCtx as unknown as CanvasRenderingContext2D)
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => mockCanvasCtx as unknown as CanvasRenderingContext2D) as unknown as typeof HTMLCanvasElement.prototype.getContext
   HTMLCanvasElement.prototype.toBlob = vi.fn((callback: BlobCallback) => {
     callback(new Blob(["fake-image-data"], { type: "image/png" }))
   })
