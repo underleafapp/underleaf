@@ -8,6 +8,7 @@ import { AuthProvider, useAuth } from "@/lib/auth"
 import { AnalyticsProvider } from "@/components/analytics-provider"
 import { PrivacyConsentDialog } from "@/components/privacy-consent-dialog"
 import { CookieNotice } from "@/components/cookie-notice"
+import { CommandMenuProvider } from "@/components/command-menu"
 import { isTauri } from "@/lib/is-tauri"
 import { bind } from "cuelume"
 import { toast } from "sonner"
@@ -72,7 +73,9 @@ export const Route = createRootRoute({
             <div className="min-h-screen bg-background text-foreground antialiased">
               <OfflineBanner />
               <CookieNotice />
-              <Outlet />
+              <CommandMenuProvider>
+                <Outlet />
+              </CommandMenuProvider>
               <CheckoutHandler />
               <PrivacyConsentDialog />
             </div>
