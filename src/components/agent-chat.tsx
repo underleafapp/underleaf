@@ -4,7 +4,7 @@ import {
   SheetContent,
   SheetTitle,
 } from "@/components/ui/sheet"
-import { SpinnerGapIcon, SpinnerIcon, SparkleIcon, PlusIcon, CheckSquareIcon, NotePencilIcon, TrashIcon, ArrowsDownUpIcon, FileTextIcon, SlidersHorizontalIcon, LayoutIcon, CaretDownIcon, KeyIcon, ArrowsInIcon, PlayIcon, ArrowCounterClockwiseIcon, SigmaIcon, WarningIcon, ImageIcon, ChartBarHorizontalIcon, QuotesIcon, BookOpenIcon, ListChecksIcon, ListIcon, FolderOpenIcon } from "@phosphor-icons/react"
+import { SpinnerGapIcon, SpinnerIcon, PlusIcon, CheckSquareIcon, NotePencilIcon, TrashIcon, ArrowsDownUpIcon, FileTextIcon, SlidersHorizontalIcon, LayoutIcon, CaretDownIcon, KeyIcon, ArrowsInIcon, PlayIcon, ArrowCounterClockwiseIcon, SigmaIcon, WarningIcon, ImageIcon, ChartBarHorizontalIcon, QuotesIcon, BookOpenIcon, ListChecksIcon, ListIcon, FolderOpenIcon, CursorIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
@@ -1607,7 +1607,7 @@ export function AgentChat({
                   </div>
                 ) : (
                 <div className="flex flex-col items-center justify-center text-center py-8 px-6 min-h-[260px] mt-24">
-                  <SparkleIcon className="size-8 mb-3 opacity-50" />
+                  <CursorIcon className="size-8 mb-3 opacity-50" />
                   <p className="text-sm font-medium text-foreground mb-3">
                     What can I help you with?
                   </p>
@@ -1876,7 +1876,7 @@ export function AgentChat({
           {status === "thinking" ? (
             <SpinnerGapIcon className="size-4 animate-spin" />
           ) : (
-            <SparkleIcon className="size-4" />
+            <CursorIcon className="size-4" />
           )}
         </Button>
       )}

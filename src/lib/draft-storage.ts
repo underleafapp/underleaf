@@ -42,7 +42,8 @@ function reportOrSuppress(err: unknown, context: string): void {
 function wrapRequest<T>(req: IDBRequest<T>, _context: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     req.onsuccess = () => resolve(req.result)
-    req.onerror = () => {
+    req.onerror = (ev) => {
+      ev.preventDefault()
       const error = req.error
       const name = error?.name ?? ""
       const message = error?.message ?? ""
@@ -73,6 +74,9 @@ function wrapTransaction(tx: IDBTransaction, _context: string): Promise<void> {
       } else {
         reject(new StorageError(`Transaction error${_context ? ` (${_context})` : ""}: ${message || name || "Unknown error"}`, error))
       }
+    }
+    tx.onabort = () => {
+      reject(new StorageError(`Transaction error${_context ? ` (${_context})` : ""}: Transaction was aborted`, null))
     }
   })
 }
@@ -303,40 +307,44 @@ export async function saveDraft(
 
   const tx = db.transaction(["drafts", "images"], "readwrite")
 
-  tx.objectStore("drafts").put({
-    id,
-    title,
-    pdfOptions,
-    blocks: serialized,
-    selectedId,
-    updatedAt: Date.now(),
-    template,
-    agentSessionId,
-    variables,
-  } satisfies StoredDraft)
+  try {
+    await wrapRequest(tx.objectStore("drafts").put({
+      id,
+      title,
+      pdfOptions,
+      blocks: serialized,
+      selectedId,
+      updatedAt: Date.now(),
+      template,
+      agentSessionId,
+      variables,
+    } satisfies StoredDraft), "saveDraft")
 
-  const imgStore = tx.objectStore("images")
+    const imgStore = tx.objectStore("images")
 
-  for (const img of images) {
-    imgStore.put(img)
-  }
+    for (const img of images) {
+      await wrapRequest(imgStore.put(img), "saveDraft:image")
+    }
 
-  // Retain orphaned images so version history can restore them.
-  // Users can opt into cleanup via the settings toggle (underleaf_cleanup_orphaned_images).
-  const shouldCleanup = typeof localStorage !== "undefined" && localStorage.getItem("underleaf_cleanup_orphaned_images") === "true"
-  if (shouldCleanup) {
-    for (const oldId of oldImageBlockIds) {
-      if (!currentImageBlockIds.has(oldId)) {
-        imgStore.delete(oldId)
+    // Retain orphaned images so version history can restore them.
+    // Users can opt into cleanup via the settings toggle (underleaf_cleanup_orphaned_images).
+    const shouldCleanup = typeof localStorage !== "undefined" && localStorage.getItem("underleaf_cleanup_orphaned_images") === "true"
+    if (shouldCleanup) {
+      for (const oldId of oldImageBlockIds) {
+        if (!currentImageBlockIds.has(oldId)) {
+          await wrapRequest(imgStore.delete(oldId), "saveDraft:cleanup")
+        }
       }
     }
+
+    await wrapTransaction(tx, "saveDraft")
+  } catch (err) {
+    try { tx.abort() } catch { /* transaction already complete */ }
+    throw err
+  } finally {
+    db.close()
+    await pruneHistory(maxDrafts)
   }
-
-  await wrapTransaction(tx, "saveDraft")
-
-  db.close()
-
-  await pruneHistory(maxDrafts)
 }
 
 export async function setCloudVersion(draftId: string, version: number): Promise<void> {

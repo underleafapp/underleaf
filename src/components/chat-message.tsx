@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { CopyIcon, CheckIcon, SparkleIcon, CaretDownIcon, CaretRightIcon, FileTextIcon, ImageIcon, FileIcon } from "@phosphor-icons/react"
+import { CopyIcon, CheckIcon, CaretDownIcon, CaretRightIcon, FileTextIcon, ImageIcon, FileIcon, CursorIcon } from "@phosphor-icons/react"
 import { ErrorBoundary } from "@/components/error-boundary"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
@@ -273,7 +273,7 @@ function ThoughtProcess({ reasoning, isStreaming }: { reasoning: string; isStrea
         onClick={() => setCollapsed(!collapsed)}
         className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full bg-muted/40 hover:bg-muted/70 border border-border/40 text-muted-foreground hover:text-foreground transition-all select-none cursor-pointer focus:outline-none group/thought text-xs font-normal"
       >
-        <SparkleIcon className={cn("size-3.5 text-primary/70 group-hover/thought:text-primary transition-colors", isStreaming && "animate-pulse")} />
+        <CursorIcon className={cn("size-3.5 text-primary/70 group-hover/thought:text-primary transition-colors", isStreaming && "animate-pulse")} />
         <span>{isStreaming ? "Thinking..." : "Thought process"}</span>
         {collapsed ? (
           <CaretRightIcon className="size-3 text-muted-foreground/60 transition-transform" />

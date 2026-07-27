@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react"
 import {
   FileTextIcon, WarningCircleIcon, PlayIcon, DownloadSimpleIcon,   MagnifyingGlassPlusIcon,   MagnifyingGlassMinusIcon,
-  SpinnerGapIcon, SparkleIcon, ArrowCounterClockwiseIcon, ImageIcon,
+  SpinnerGapIcon, CursorIcon, ArrowCounterClockwiseIcon, ImageIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -315,7 +315,7 @@ export function PdfPreview({
                       </>
                     ) : (
                       <>
-                        <SparkleIcon className="size-3.5" data-icon="inline-start" />
+                        <CursorIcon className="size-3.5" data-icon="inline-start" />
                         Fix with AI
                       </>
                     )}

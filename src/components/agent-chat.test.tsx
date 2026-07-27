@@ -111,7 +111,7 @@ vi.mock("@/components/rate-limit-dialog", () => ({
 vi.mock("@phosphor-icons/react", () => ({
   SpinnerGapIcon: () => <svg data-testid="spinner" />,
   SpinnerIcon: () => <svg data-testid="spinner" />,
-  SparkleIcon: () => <svg data-testid="sparkle" />,
+  CursorIcon: () => <svg data-testid="cursor" />,
   PlusIcon: () => <svg />,
   CheckSquareIcon: () => <svg />,
   NotePencilIcon: () => <svg />,

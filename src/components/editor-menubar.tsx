@@ -267,11 +267,7 @@ function ToolbarButton({
         </Tooltip>
       ) : (
         <Tooltip>
-          <TooltipTrigger>
-            <Button variant="ghost" size="icon-sm" onClick={onClick} disabled={disabled} className={isActive ? "bg-accent" : undefined} data-cuelume-press={id === "agent" ? "sparkle" : ""}>
-              {icon}
-            </Button>
-          </TooltipTrigger>
+          <TooltipTrigger render={<Button variant="ghost" size="icon-sm" onClick={onClick} disabled={disabled} className={isActive ? "bg-accent" : undefined} data-cuelume-press={id === "agent" ? "sparkle" : ""}>{icon}</Button>} />
           <TooltipContent side="bottom">{label}</TooltipContent>
         </Tooltip>
       )}
