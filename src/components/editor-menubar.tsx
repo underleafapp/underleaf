@@ -411,21 +411,25 @@ export function EditorMenubar({
     const allItems = new Set(allDefault)
     const maxSeparators = allDefault.length - 1
     const result: string[] = []
+    const seen = new Set<string>()
     let separatorCount = 0
     for (const id of order) {
+      if (seen.has(id)) continue
       if (isSeparator(id)) {
-        if (separatorCount < maxSeparators && !result.includes(id)) {
+        if (separatorCount < maxSeparators) {
+          seen.add(id)
           result.push(id)
           separatorCount++
         }
-      } else if (allItems.has(id) && !result.includes(id)) {
+      } else if (allItems.has(id)) {
+        seen.add(id)
         result.push(id)
       }
     }
     for (const id of allDefault) {
-      if (!result.includes(id)) {
-        result.push(id)
-      }
+      if (seen.has(id)) continue
+      seen.add(id)
+      result.push(id)
     }
     return result
   }
