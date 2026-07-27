@@ -36,6 +36,13 @@ export interface WithAlignment {
   alignment?: Alignment
 }
 
+export interface CropRect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 export type CoverVariant = "centered" | "minimal" | "academic"
 export type SectionVariant = "plain" | "decorative"
 export type CodeVariant = "default" | "minimal" | "bordered" | "terminal"
@@ -96,6 +103,7 @@ export interface ImageBlockData extends WithCaption, WithAlignment {
   borderWidth?: number
   naturalWidth?: number
   naturalHeight?: number
+  crop?: CropRect
 }
 
 export interface ProblemBlockData {

@@ -34,6 +34,13 @@ export const CodeBlockSchema = z.object({
   backgroundColor: z.string().optional(),
 }).passthrough()
 
+const CropRectSchema = z.object({
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  width: z.number().min(0.01).max(1),
+  height: z.number().min(0.01).max(1),
+})
+
 export const ImageBlockSchema = z.object({
   file: z.custom<File | null>().nullable().optional(),
   preview: z.string().default(""),
@@ -44,6 +51,7 @@ export const ImageBlockSchema = z.object({
   label: z.string().optional(),
   borderColor: z.string().optional(),
   borderWidth: z.coerce.number().min(0).max(20).optional(),
+  crop: CropRectSchema.optional(),
 }).passthrough()
 
 export const StoredImageBlockSchema = z.object({
@@ -54,6 +62,7 @@ export const StoredImageBlockSchema = z.object({
   label: z.string().optional(),
   borderColor: z.string().optional(),
   borderWidth: z.coerce.number().min(0).max(20).optional(),
+  crop: CropRectSchema.optional(),
 }).passthrough()
 
 export const ProblemBlockSchema = z.object({

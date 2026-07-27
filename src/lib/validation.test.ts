@@ -109,6 +109,14 @@ describe("ImageBlockSchema", () => {
   it("rejects borderRadius > 50", () => {
     expect(() => ImageBlockSchema.parse({ preview: "", caption: "", width: "100%", borderRadius: 51 })).toThrow()
   })
+
+  it("accepts crop rect", () => {
+    const r = ImageBlockSchema.parse({
+      preview: "", caption: "", width: "100%",
+      crop: { x: 0, y: 0, width: 1, height: 1 },
+    })
+    expect(r.crop).toEqual({ x: 0, y: 0, width: 1, height: 1 })
+  })
 })
 
 describe("ProblemBlockSchema", () => {
@@ -392,6 +400,28 @@ describe("StoredImageBlockSchema", () => {
     expect(r.width).toBe("100%")
     expect(r.alignment).toBe("center")
     expect(r.borderRadius).toBe(0)
+  })
+
+  it("accepts valid crop rect", () => {
+    const r = StoredImageBlockSchema.parse({
+      crop: { x: 0.1, y: 0.1, width: 0.8, height: 0.8 },
+    })
+    expect(r.crop).toEqual({ x: 0.1, y: 0.1, width: 0.8, height: 0.8 })
+  })
+
+  it("rejects crop rect with values outside 0-1", () => {
+    expect(() =>
+      StoredImageBlockSchema.parse({ crop: { x: -0.1, y: 0, width: 1, height: 1 } })
+    ).toThrow()
+    expect(() =>
+      StoredImageBlockSchema.parse({ crop: { x: 0, y: 0, width: 1.1, height: 1 } })
+    ).toThrow()
+  })
+
+  it("rejects crop rect with zero width or height", () => {
+    expect(() =>
+      StoredImageBlockSchema.parse({ crop: { x: 0, y: 0, width: 0, height: 0.5 } })
+    ).toThrow()
   })
 })
 
