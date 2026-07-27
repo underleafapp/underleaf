@@ -246,7 +246,7 @@ function NewAssignment() {
   const [pinnedBlockTypes, setPinnedBlockTypes] = useState<BlockType[]>(() => {
     if (typeof window === "undefined") return DEFAULT_PINNED_TYPES
     try {
-      const stored = localStorage.getItem("pinned-block-types")
+      const stored = localStorage.getItem("pinned-block-types:v1")
       if (stored) {
         const parsed = JSON.parse(stored)
         if (Array.isArray(parsed) && parsed.length > 0) return parsed
@@ -255,7 +255,7 @@ function NewAssignment() {
     return DEFAULT_PINNED_TYPES
   })
   useEffect(() => {
-    localStorage.setItem("pinned-block-types", JSON.stringify(pinnedBlockTypes))
+    localStorage.setItem("pinned-block-types:v1", JSON.stringify(pinnedBlockTypes))
   }, [pinnedBlockTypes])
 
   const togglePinnedType = (type: BlockType) => {
