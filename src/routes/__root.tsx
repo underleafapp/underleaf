@@ -56,33 +56,35 @@ function CheckoutHandler() {
   return null
 }
 
+function RootLayout() {
+  useEffect(() => {
+    bind()
+    if (isTauri()) {
+      document.documentElement.dataset.tauri = ""
+    }
+  }, [])
+
+  return (
+    <ErrorBoundary>
+      <AuthProvider>
+        <AnalyticsProvider>
+          <div className="min-h-screen bg-background text-foreground antialiased">
+            <OfflineBanner />
+            <CookieNotice />
+            <CommandMenuProvider>
+              <Outlet />
+            </CommandMenuProvider>
+            <CheckoutHandler />
+            <PrivacyConsentDialog />
+          </div>
+        </AnalyticsProvider>
+        <Toaster />
+      </AuthProvider>
+    </ErrorBoundary>
+  )
+}
+
 export const Route = createRootRoute({
   notFoundComponent: NotFoundPage,
-  component: () => {
-    useEffect(() => {
-      bind()
-      if (isTauri()) {
-        document.documentElement.dataset.tauri = ""
-      }
-    }, [])
-
-    return (
-      <ErrorBoundary>
-        <AuthProvider>
-          <AnalyticsProvider>
-            <div className="min-h-screen bg-background text-foreground antialiased">
-              <OfflineBanner />
-              <CookieNotice />
-              <CommandMenuProvider>
-                <Outlet />
-              </CommandMenuProvider>
-              <CheckoutHandler />
-              <PrivacyConsentDialog />
-            </div>
-          </AnalyticsProvider>
-          <Toaster />
-        </AuthProvider>
-      </ErrorBoundary>
-    )
-  },
+  component: RootLayout,
 })
