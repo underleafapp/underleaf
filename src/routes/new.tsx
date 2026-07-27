@@ -269,7 +269,7 @@ function NewAssignment() {
   const skipAutoSelectRef = useRef(false)
 
   const agentSessionIdRef = useRef(agentSessionId)
-  agentSessionIdRef.current = agentSessionId
+  useEffect(() => { agentSessionIdRef.current = agentSessionId }, [agentSessionId])
 
   const loadChatSessions = useCallback(async () => {
     setIsLoadingChatSessions(true)
@@ -412,7 +412,7 @@ function NewAssignment() {
   const [showTerminal, setShowTerminal] = useState(false)
   const terminalRef = useRef<TerminalPanelHandle>(null)
   const blocksRef = useRef(blocks)
-  blocksRef.current = blocks
+  useEffect(() => { blocksRef.current = blocks }, [blocks])
   const underleafInputRef = useRef<HTMLInputElement>(null)
   const pdfInputRef = useRef<HTMLInputElement>(null)
   const docxInputRef = useRef<HTMLInputElement>(null)
@@ -575,7 +575,7 @@ function NewAssignment() {
   )
 
   const showAgentTabRef = useRef(pdfOptions.showAgentTab)
-  showAgentTabRef.current = pdfOptions.showAgentTab
+  useEffect(() => { showAgentTabRef.current = pdfOptions.showAgentTab }, [pdfOptions.showAgentTab])
 
   useDrag(
     (state) => {
@@ -1453,7 +1453,7 @@ function NewAssignment() {
     importDialogRef.current = params
     setImportDialogOpen(true)
   }
-  openImportDialogRef.current = openImportDialog
+  useEffect(() => { openImportDialogRef.current = openImportDialog }, [openImportDialog])
 
   const handleImportUnderleaf = async (file: File) => {
     if (!file.name.endsWith(".underleaf")) {
@@ -1554,7 +1554,7 @@ function NewAssignment() {
       toast.error(err?.message || "Failed to import PDF")
     }
   }
-  handleImportPdfRef.current = handleImportPdf
+  useEffect(() => { handleImportPdfRef.current = handleImportPdf }, [handleImportPdf])
 
   const handleImportDocx = async (file: File) => {
     const validationError = validateDocxFile(file)
@@ -1612,7 +1612,7 @@ function NewAssignment() {
       toast.error(err?.message || "Failed to import Word document")
     }
   }
-  handleImportDocxRef.current = handleImportDocx
+  useEffect(() => { handleImportDocxRef.current = handleImportDocx }, [handleImportDocx])
 
   const handleOpenFileBrowser = () => {
     underleafInputRef.current?.click()
@@ -1830,7 +1830,7 @@ function NewAssignment() {
     handleStartSelection,
     deleteCheckedBlocks,
   })
-  menuHandlersRef.current = {
+  useEffect(() => { menuHandlersRef.current = {
     addBlock,
     createNewDraft,
     handleOpenFile,
@@ -1849,7 +1849,7 @@ function NewAssignment() {
     handleDeselectAll,
     handleStartSelection,
     deleteCheckedBlocks,
-  }
+  }}, [addBlock, createNewDraft, handleOpenFile, handleOpenFileBrowser, saveNow, handleSaveAs, handleExportUnderleaf, handleCompile, handleCompileAndDownload, undo, redo, handleOpenVersionHistory, setPdfOptions, setTheme, handleSelectAll, handleDeselectAll, handleStartSelection, deleteCheckedBlocks])
 
   useEffect(() => {
     if (!isTauriEnv()) return
@@ -2481,14 +2481,8 @@ function NewAssignment() {
               <p className="text-xs text-muted-foreground text-center py-8">No versions saved yet. Versions are created automatically when you save.</p>
             ) : (
               versions.map((v) => {
-                const isAgent = v.type === "agent_before" || v.type === "agent_after"
-                const typeLabel = v.type === "agent_before" ? "Agent Start"
-                  : v.type === "agent_after" ? "Agent Result"
-                  : v.type === "manual_save" ? "Manual Save"
-                  : v.type === "session_restore" ? "Session Restore"
-                  : v.type === "auto_save" ? "Auto Save"
-                  : v.type === "agent_question" ? "Agent Question"
-                  : ""
+                const typeLabel = v.type === "manual_save" ? "Manual Save"
+                  : "Auto Save"
                 return (
                 <ContextMenu key={v.id}>
                   <ContextMenuTrigger>
@@ -2501,20 +2495,15 @@ function NewAssignment() {
                       }}
                       className={cn(
                         "w-full text-left p-3.5 rounded-2xl border-none transition-all cursor-pointer select-none active:scale-[0.98]",
-                        isAgent
-                          ? "bg-indigo-50/80 hover:bg-indigo-100/70 dark:bg-indigo-950/30 dark:hover:bg-indigo-950/50 border border-indigo-200/50 dark:border-indigo-800/30"
-                          : "bg-neutral-100/80 hover:bg-neutral-200/70 dark:bg-neutral-800/60 dark:hover:bg-neutral-800",
-                        restoredVersionId === v.id && (isAgent ? "bg-indigo-100 dark:bg-indigo-900/40" : "bg-zinc-200 dark:bg-neutral-700/90")
+                        "bg-neutral-100/80 hover:bg-neutral-200/70 dark:bg-neutral-800/60 dark:hover:bg-neutral-800",
+                        restoredVersionId === v.id && "bg-zinc-200 dark:bg-neutral-700/90"
                       )}
                     >
                       <div className="flex items-center gap-2">
-                        {isAgent && <CursorIcon className="size-3.5 shrink-0 text-indigo-500" weight="regular" />}
                         <p className="text-sm font-medium truncate flex-1">{v.title || "Untitled Document"}</p>
                         <span className={cn(
                           "text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0",
-                          isAgent
-                            ? "bg-indigo-200/60 text-indigo-700 dark:bg-indigo-800/40 dark:text-indigo-300"
-                            : v.type === "manual_save"
+                          v.type === "manual_save"
                             ? "bg-emerald-200/60 text-emerald-700 dark:bg-emerald-800/40 dark:text-emerald-300"
                             : "bg-neutral-200/60 text-neutral-600 dark:bg-neutral-700/40 dark:text-neutral-400"
                         )}>{typeLabel}</span>

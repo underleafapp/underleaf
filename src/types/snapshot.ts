@@ -1,10 +1,6 @@
 export type SnapshotType =
-  | "agent_before"
-  | "agent_after"
-  | "agent_question"
   | "manual_save"
   | "auto_save"
-  | "session_restore"
 
 export interface SnapshotData {
   blocks: StoredSnapshotBlock[]
@@ -30,8 +26,6 @@ export interface VersionSnapshot {
   title: string
   blockCount: number
   type: SnapshotType
-  agentSessionId?: string
-  agentTurnIndex?: number
   parentSnapshotId?: string
   label?: string
   data: SnapshotData

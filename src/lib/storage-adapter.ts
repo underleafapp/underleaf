@@ -12,9 +12,7 @@ import {
   saveVersionSnapshot,
   getVersionSnapshots,
   setCloudVersion,
-  getSnapshotsByAgentSession,
   getSnapshotChain,
-  getOrphanedAgentBeforeSnapshots,
   deleteVersionSnapshot,
   MAX_VERSIONS_PER_DRAFT,
   type DraftMeta,
@@ -290,7 +288,7 @@ const desktopStorage = {
     throw new Error("duplicateDraft not available in desktop mode")
   },
 
-  async saveVersionSnapshot(_draftId: string, _title: string, _blocks: Block[], _selectedId: string | null, _pdfOptions: PdfOptions, _variables?: Array<{ key: string; value: string }>, _options?: { type?: string; agentSessionId?: string; agentTurnIndex?: number; parentSnapshotId?: string; label?: string }): Promise<string> {
+  async saveVersionSnapshot(_draftId: string, _title: string, _blocks: Block[], _selectedId: string | null, _pdfOptions: PdfOptions, _variables?: Array<{ key: string; value: string }>, _options?: { type?: string; parentSnapshotId?: string; label?: string }): Promise<string> {
     const path = _draftId.replace(/\.underleaf$/, "") + ".underleaf.versions"
     try {
       const raw = await invoke<string>("read_underleaf_file", { path }).catch(() => "[]")
@@ -312,8 +310,6 @@ const desktopStorage = {
         title: _title,
         blockCount: _blocks.length,
         type: (_options?.type as SnapshotType) ?? "auto_save",
-        agentSessionId: _options?.agentSessionId,
-        agentTurnIndex: _options?.agentTurnIndex,
         parentSnapshotId: _options?.parentSnapshotId,
         label: _options?.label,
         data: {
@@ -351,27 +347,6 @@ const desktopStorage = {
     }
   },
 
-  async getSnapshotsByAgentSession(_sessionId: string): Promise<VersionSnapshot[]> {
-    try {
-      const dir = await invoke<string>("get_documents_dir")
-      const files = await invoke<string[]>("list_directory", { path: dir })
-      const results: VersionSnapshot[] = []
-      for (const file of files) {
-        if (!file.endsWith(".underleaf.versions")) continue
-        try {
-          const raw = await invoke<string>("read_underleaf_file", { path: file })
-          const snaps: VersionSnapshot[] = JSON.parse(raw)
-          for (const s of snaps) {
-            if (s.agentSessionId === _sessionId) results.push(s)
-          }
-        } catch { continue }
-      }
-      return results.sort((a, b) => (a.agentTurnIndex ?? 0) - (b.agentTurnIndex ?? 0))
-    } catch {
-      return []
-    }
-  },
-
   async getSnapshotChain(_draftId: string): Promise<VersionSnapshot[]> {
     const snaps = await this.getVersionSnapshots(_draftId)
     const sorted = snaps.sort((a, b) => a.timestamp - b.timestamp)
@@ -393,13 +368,6 @@ const desktopStorage = {
       chain.push(current)
     }
     return chain
-  },
-
-  async getOrphanedAgentBeforeSnapshots(_draftId: string): Promise<VersionSnapshot[]> {
-    const snaps = await this.getVersionSnapshots(_draftId)
-    const beforeSnaps = snaps.filter(v => v.type === "agent_before")
-    const afterSnapIds = new Set(snaps.filter(v => v.type === "agent_after").map(v => v.parentSnapshotId))
-    return beforeSnaps.filter(v => !afterSnapIds.has(v.id))
   },
 
   async deleteVersionSnapshot(_id: string): Promise<void> {
@@ -484,9 +452,7 @@ const webStorage = {
   list: loadDraftMetas,
   saveVersionSnapshot: saveVersionSnapshot,
   getVersionSnapshots: getVersionSnapshots,
-  getSnapshotsByAgentSession: getSnapshotsByAgentSession,
   getSnapshotChain: getSnapshotChain,
-  getOrphanedAgentBeforeSnapshots: getOrphanedAgentBeforeSnapshots,
   deleteVersionSnapshot: deleteVersionSnapshot,
   setCloudVersion: setCloudVersion,
 }

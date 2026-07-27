@@ -47,7 +47,6 @@ import { ApiKeySettings } from "@/components/api-key-settings"
 import { WaitlistDialog } from "@/components/waitlist-dialog"
 import { getApiUrl } from "@/lib/api-url"
 import { uploadChatImage } from "@/lib/chat-upload"
-import { getOrphanedAgentBeforeSnapshots } from "@/lib/draft-storage"
 import { getStorage } from "@/lib/storage-adapter"
 import { play } from "cuelume"
 import { RateLimitDialog } from "@/components/rate-limit-dialog"
@@ -520,56 +519,6 @@ export function AgentChat({
   useEffect(() => { onAgentAcceptChangesRef.current = onAgentAcceptChanges }, [onAgentAcceptChanges])
   useEffect(() => { onAgentRejectChangesRef.current = onAgentRejectChanges }, [onAgentRejectChanges])
 
-  // Snapshot tracking for agent turns
-  const agentTurnCounterRef = useRef(0)
-  const latestBeforeSnapshotIdRef = useRef<string | null>(null)
-  const hasAgentSnapshotChangesRef = useRef(false)
-
-  // Detect orphaned agent_before snapshots on mount (page refresh during agent turn)
-  useEffect(() => {
-    if (!draftId) return
-    let cancelled = false
-    getOrphanedAgentBeforeSnapshots(draftId).then(orphaned => {
-      if (cancelled || orphaned.length === 0) return
-      const trulyOrphaned = orphaned.filter(s => s.id !== latestBeforeSnapshotIdRef.current)
-      if (trulyOrphaned.length === 0) return
-      const latest = trulyOrphaned.reduce((a, b) => a.timestamp > b.timestamp ? a : b)
-      const cleanup = () => {
-        const storage = getStorage()
-        trulyOrphaned.forEach(s => storage.deleteVersionSnapshot(s.id, s.draftId).catch(() => {}))
-      }
-      toast("Agent session appeared interrupted", {
-        description: "Would you like to restore the state from before the agent turn?",
-        action: {
-          label: "Restore",
-          onClick: async () => {
-            const storage = getStorage()
-            const full = await storage.getVersionSnapshots(draftId)
-            const restored = full.find(s => s.id === latest.id)
-            if (restored && restored.data) {
-              const restoredBlocks = restored.data.blocks.map(r => ({
-                id: r.id,
-                type: r.type,
-                data: { ...r.data },
-              })) as Block[]
-              onBlocksChange(restoredBlocks)
-              onTitleChange(restored.data.title)
-              onPdfOptionsChange(restored.data.pdfOptions as PdfOptions)
-              toast.success("State restored")
-            }
-            cleanup()
-          },
-        },
-        cancel: {
-          label: "Dismiss",
-          onClick: cleanup,
-        },
-        duration: 10000,
-      })
-    }).catch(() => {})
-    return () => { cancelled = true }
-  }, [draftId, onBlocksChange, onTitleChange, onPdfOptionsChange])
-
   function deepCloneBlock(b: Block): Block {
     const file = (b.data as any)?.file
     const preview = (b.data as any)?.preview
@@ -619,9 +568,6 @@ export function AgentChat({
     untitledChatCounter.current += 1
     setSessionName(`Untitled Chat ${untitledChatCounter.current + 1}`)
     setAnimationKey(crypto.randomUUID())
-    agentTurnCounterRef.current = 0
-    latestBeforeSnapshotIdRef.current = null
-    hasAgentSnapshotChangesRef.current = false
   }
 
   function nextEntryId(): string {
@@ -767,27 +713,6 @@ export function AgentChat({
         agentTouchedBlockIdsRef.current.clear()
         agentRemovedBlockIdsRef.current.clear()
         blocksSnapshotRef.current = { blocks: latestBlocksRef.current.map(deepCloneBlock), title: latestTitleRef.current, pdfOptions: { ...latestPdfOptionsRef.current } }
-
-        // Also save a persistent agent_before snapshot for rollback across page reloads
-        if (draftId) {
-          agentTurnCounterRef.current++
-          const storage = getStorage()
-          const snapshotId = await storage.saveVersionSnapshot(
-            draftId,
-            latestTitleRef.current,
-            latestBlocksRef.current,
-            null,
-            latestPdfOptionsRef.current,
-            undefined,
-            {
-              type: "agent_before",
-              agentSessionId: sessionId ?? undefined,
-              agentTurnIndex: agentTurnCounterRef.current,
-              label: `Agent turn ${agentTurnCounterRef.current}`,
-            },
-          ).catch(() => undefined)
-          if (snapshotId) latestBeforeSnapshotIdRef.current = snapshotId
-        }
       }
 
       const controller = new AbortController()
@@ -1053,28 +978,6 @@ export function AgentChat({
                     ])
                   }
                 }
-                // Save agent_after snapshot for rollback
-                if (draftId && latestBeforeSnapshotIdRef.current) {
-                  hasAgentSnapshotChangesRef.current = true
-                  const storage = getStorage()
-                  storage.saveVersionSnapshot(
-                    draftId,
-                    latestTitleRef.current,
-                    latestBlocksRef.current,
-                    null,
-                    latestPdfOptionsRef.current,
-                    undefined,
-                    {
-                      type: "agent_after",
-                      agentSessionId: sessionId ?? undefined,
-                      agentTurnIndex: agentTurnCounterRef.current,
-                      parentSnapshotId: latestBeforeSnapshotIdRef.current,
-                      label: `Agent result turn ${agentTurnCounterRef.current}`,
-                    },
-                  ).then(() => {
-                    latestBeforeSnapshotIdRef.current = null
-                  }).catch(() => {})
-                }
                 play("success")
                 break
               }
@@ -1160,27 +1063,6 @@ export function AgentChat({
                   break
                 }
 
-                // Save agent_after snapshot on error (partial state)
-                if (draftId && latestBeforeSnapshotIdRef.current) {
-                  const storage = getStorage()
-                  storage.saveVersionSnapshot(
-                    draftId,
-                    latestTitleRef.current,
-                    latestBlocksRef.current,
-                    null,
-                    latestPdfOptionsRef.current,
-                    undefined,
-                    {
-                      type: "agent_after",
-                      agentSessionId: sessionId ?? undefined,
-                      agentTurnIndex: agentTurnCounterRef.current,
-                      parentSnapshotId: latestBeforeSnapshotIdRef.current,
-                      label: `Agent error turn ${agentTurnCounterRef.current}`,
-                    },
-                  ).then(() => {
-                    latestBeforeSnapshotIdRef.current = null
-                  }).catch(() => {})
-                }
                 setEntries((prev) => [
                   ...prev,
                   {
@@ -1210,27 +1092,6 @@ export function AgentChat({
           err.name !== "AbortError" &&
           gen === generationRef.current
         ) {
-          // Save agent_after snapshot on connection error
-          if (draftId && latestBeforeSnapshotIdRef.current) {
-            const storage = getStorage()
-            storage.saveVersionSnapshot(
-              draftId,
-              latestTitleRef.current,
-              latestBlocksRef.current,
-              null,
-              latestPdfOptionsRef.current,
-              undefined,
-              {
-                type: "agent_after",
-                agentSessionId: sessionId ?? undefined,
-                agentTurnIndex: agentTurnCounterRef.current,
-                parentSnapshotId: latestBeforeSnapshotIdRef.current,
-                label: `Agent disconnected turn ${agentTurnCounterRef.current}`,
-              },
-            ).then(() => {
-              latestBeforeSnapshotIdRef.current = null
-            }).catch(() => {})
-          }
           if (!navigator.onLine) {
             toast.error("You are offline. Please check your internet connection.")
             setEntries((prev) => [
