@@ -33,11 +33,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   try {
     const share = await env.DB.prepare(
-      `SELECT s.draft_id, s.permission, s.owner_id
+      `SELECT s.draft_id, s.permission, s.owner_id, d.version
        FROM draft_shares s
+       JOIN drafts d ON s.draft_id = d.id
        WHERE s.token = ? AND s.shared_with_user_id IS NULL
        AND (s.expires_at IS NULL OR s.expires_at > unixepoch())`
-    ).bind(token).first<{ draft_id: string; permission: string; owner_id: string }>()
+    ).bind(token).first<{ draft_id: string; permission: string; owner_id: string; version: number }>()
 
     if (!share) return json({ error: "Share link not found or expired" }, 404, cors)
 
@@ -50,6 +51,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       ...data,
       _permission: share.permission,
       _sharedBy: share.owner_id,
+      _version: share.version ?? 1,
     }, 200, cors)
   } catch (err) {
     return json({ error: "Internal server error" }, 500, cors)

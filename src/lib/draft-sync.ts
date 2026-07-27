@@ -1,11 +1,16 @@
 import { getApiUrl } from "@/lib/api-url"
 import { getUserId } from "@/lib/utils"
 import { getStorage, fileToBase64 } from "@/lib/storage-adapter"
-import { revokeImageUrls } from "@/lib/draft-storage"
+import { revokeImageUrls, setCloudVersion } from "@/lib/draft-storage"
 import type { Block } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 
 let _syncEnabled = false
+let _onPermissionRevoked: ((draftId: string) => void) | null = null
+
+export function onPermissionRevoked(cb: ((draftId: string) => void) | null): void {
+  _onPermissionRevoked = cb
+}
 
 export function setSyncEnabled(enabled: boolean): void {
   _syncEnabled = enabled
@@ -23,9 +28,10 @@ interface DraftMetaRemote {
   title: string
   updatedAt: number
   blockCount: number
+  version?: number
 }
 
-interface PushDraftInput {
+export interface PushDraftInput {
   id: string
   title: string
   pdfOptions: PdfOptions
@@ -34,6 +40,7 @@ interface PushDraftInput {
   updatedAt: number
   template?: string
   agentSessionId?: string
+  clientVersion?: number
 }
 
 function serializeBlocks(blocks: Block[]): Record<string, unknown>[] {
@@ -65,25 +72,47 @@ export async function pushDraftToCloud(draft: PushDraftInput): Promise<void> {
 
   const serializedBlocks = serializeBlocks(draft.blocks)
 
+  const body: Record<string, unknown> = {
+    title: draft.title,
+    pdfOptions: draft.pdfOptions,
+    blocks: serializedBlocks,
+    selectedId: draft.selectedId,
+    template: draft.template,
+    agentSessionId: draft.agentSessionId,
+    updatedAt: draft.updatedAt,
+  }
+  if (draft.clientVersion !== undefined) {
+    body.clientVersion = draft.clientVersion
+  }
+
   const res = await fetch(getApiUrl(`/api/drafts/${draft.id}`), {
     method: "PUT",
     headers: apiHeaders(),
     credentials: "same-origin",
-    body: JSON.stringify({
-      title: draft.title,
-      pdfOptions: draft.pdfOptions,
-      blocks: serializedBlocks,
-      selectedId: draft.selectedId,
-      template: draft.template,
-      agentSessionId: draft.agentSessionId,
-      updatedAt: draft.updatedAt,
-    }),
+    body: JSON.stringify(body),
   })
 
   if (res.status === 401) return
+
+  if (res.status === 403) {
+    _onPermissionRevoked?.(draft.id)
+    return
+  }
+
+  if (res.status === 409) {
+    const errorBody = await res.json().catch(() => ({})) as { currentVersion?: number; message?: string }
+    throw new ConflictError(errorBody.currentVersion ?? 0, errorBody.message ?? "Version conflict")
+  }
+
   if (!res.ok) {
-    const body = await res.json().catch(() => ({})) as Record<string, unknown>
-    throw new Error((body.error as string) || "Failed to save draft to cloud")
+    const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
+    throw new Error((errorBody.error as string) || "Failed to save draft to cloud")
+  }
+
+  const result = await res.json() as { success: boolean; version?: number }
+
+  if (result.version) {
+    await setCloudVersion(draft.id, result.version)
   }
 
   for (const block of draft.blocks) {
@@ -93,6 +122,16 @@ export async function pushDraftToCloud(draft: PushDraftInput): Promise<void> {
         await uploadImage(draft.id, block.id, file)
       }
     }
+  }
+}
+
+export class ConflictError extends Error {
+  constructor(
+    public readonly currentVersion: number,
+    message: string,
+  ) {
+    super(message)
+    this.name = "ConflictError"
   }
 }
 
@@ -129,6 +168,7 @@ export async function pullDraftFromCloud(id: string): Promise<void> {
     template?: string
     agentSessionId?: string
     updatedAt: number
+    _version?: number
   }
 
   const blocks: Block[] = []
@@ -154,6 +194,9 @@ export async function pullDraftFromCloud(id: string): Promise<void> {
 
   const storage = getStorage()
   await storage.save(id, data.title, data.pdfOptions, blocks, data.selectedId, data.template, data.agentSessionId)
+  if (data._version) {
+    await storage.setCloudVersion(id, data._version)
+  }
   revokeImageUrls(blocks)
 }
 
@@ -185,7 +228,8 @@ export async function loginSync(): Promise<void> {
 
   for (const local of localMetas) {
     const remote = remoteMap.get(local.id)
-    if (!remote || local.updatedAt > remote.updatedAt) {
+    if (!remote) {
+      // Local-only draft — push to cloud
       try {
         const draft = await storage.load(local.id)
         if (draft) {
@@ -198,23 +242,62 @@ export async function loginSync(): Promise<void> {
             updatedAt: draft.updatedAt,
             template: draft.template,
             agentSessionId: draft.agentSessionId,
+            clientVersion: draft.cloudVersion,
           })
         }
       } catch (err) {
         storageErrors.push(`Failed to push draft ${local.id}: ${err instanceof Error ? err.message : String(err)}`)
       }
+    } else {
+      // Both local and remote exist — use version-based comparison
+      const localVersion = local.version ?? 0
+      const remoteVersion = remote.version ?? 0
+      if (remoteVersion > localVersion) {
+        // Remote is newer — pull
+        try {
+          await pullDraftFromCloud(remote.id)
+        } catch (err) {
+          storageErrors.push(`Failed to pull draft ${remote.id}: ${err instanceof Error ? err.message : String(err)}`)
+        }
+      } else if (localVersion === remoteVersion && local.updatedAt > remote.updatedAt) {
+        // Same version but local has newer timestamp — push
+        try {
+          const draft = await storage.load(local.id)
+          if (draft) {
+            await pushDraftToCloud({
+              id: draft.id,
+              title: draft.title,
+              pdfOptions: draft.pdfOptions,
+              blocks: draft.blocks,
+              selectedId: draft.selectedId,
+              updatedAt: draft.updatedAt,
+              template: draft.template,
+              agentSessionId: draft.agentSessionId,
+              clientVersion: localVersion || undefined,
+            })
+          }
+        } catch (err) {
+          storageErrors.push(`Failed to push draft ${local.id}: ${err instanceof Error ? err.message : String(err)}`)
+        }
+      }
+      // If remoteVersion < localVersion, local is ahead — skip, next auto-sync will push it
     }
   }
 
   for (const remote of remoteMetas) {
     const local = localMap.get(remote.id)
-    if (!local || remote.updatedAt > local.updatedAt) {
+    if (!local) {
+      // Remote-only — pull
       try {
         await pullDraftFromCloud(remote.id)
       } catch (err) {
         storageErrors.push(`Failed to pull draft ${remote.id}: ${err instanceof Error ? err.message : String(err)}`)
       }
     }
+  }
+
+  if (storageErrors.length > 0) {
+    console.warn("Sync errors:", storageErrors)
   }
 }
 
@@ -297,6 +380,7 @@ export function scheduleAutoSync(draftId: string, delayMs = 2000): void {
         updatedAt: draft.updatedAt,
         template: draft.template,
         agentSessionId: draft.agentSessionId,
+        clientVersion: draft.cloudVersion,
       }).catch(() => {})
     }).catch(() => {})
   }, delayMs)

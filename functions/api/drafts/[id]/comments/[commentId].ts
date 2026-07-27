@@ -53,9 +53,16 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
     }
 
     if (body.resolve !== undefined) {
-      const { allowed } = await requireDraftAccess(env.DB, draftId, userId, "comment", xUserId)
-      if (!allowed) {
-        return json({ error: "You do not have permission to resolve comments" }, 403, cors)
+      const { allowed: canEditDraft } = await requireDraftAccess(env.DB, draftId, userId, "edit", xUserId)
+      const comment = await env.DB.prepare(
+        "SELECT author_id FROM draft_comments WHERE id = ? AND draft_id = ?"
+      ).bind(commentId, draftId).first<{ author_id: string }>()
+
+      if (!comment) return json({ error: "Comment not found" }, 404, cors)
+
+      const isAuthor = comment.author_id === userId
+      if (!canEditDraft && !isAuthor) {
+        return json({ error: "Only the comment author or users with edit access can resolve comments" }, 403, cors)
       }
 
       if (body.resolve) {
@@ -102,10 +109,10 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
 
     if (!comment) return json({ error: "Comment not found" }, 404, cors)
 
-    const isOwner = userId === comment.author_id
-    const { allowed: isDraftOwner } = await requireDraftAccess(env.DB, draftId, userId, "owner", xUserId)
-    if (!isOwner && !isDraftOwner.allowed) {
-      return json({ error: "Only the comment author or draft owner can delete comments" }, 403, cors)
+    const isAuthor = userId === comment.author_id
+    const { allowed: canEditDraft } = await requireDraftAccess(env.DB, draftId, userId, "edit", xUserId)
+    if (!isAuthor && !canEditDraft) {
+      return json({ error: "Only the comment author or users with edit access can delete comments" }, 403, cors)
     }
 
     await env.DB.prepare(

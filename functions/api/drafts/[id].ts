@@ -43,11 +43,15 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     const { access } = await requireDraftAccess(env.DB, draftId, userId, "view", xUserId)
 
+    const draftRow = await env.DB.prepare(
+      "SELECT version FROM drafts WHERE id = ?"
+    ).bind(draftId).first<{ version: number }>()
+
     const obj = await env.RELEASES_BUCKET.get(r2Key(ownerId, draftId))
     if (!obj) return json({ error: "Draft not found" }, 404, cors)
 
     const data = await obj.json() as Record<string, unknown>
-    return json({ ...data, _permission: access }, 200, cors)
+    return json({ ...data, _permission: access, _version: draftRow?.version ?? 1 }, 200, cors)
   } catch (err) {
     logger.error("Failed to get draft", { error: err instanceof Error ? err.message : String(err), draftId })
     return json({ error: "Internal server error" }, 500, cors)
@@ -93,13 +97,28 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     const blocks = Array.isArray(body.blocks) ? body.blocks : []
     const now = Date.now()
 
+    const clientVersion = typeof body.clientVersion === "number" ? body.clientVersion : null
+    if (clientVersion !== null) {
+      const current = await env.DB.prepare(
+        "SELECT version, user_id FROM drafts WHERE id = ?"
+      ).bind(draftId).first<{ version: number; user_id: string }>()
+
+      if (current && current.version !== clientVersion) {
+        return json({
+          error: "Version conflict",
+          currentVersion: current.version,
+          message: "This draft has been modified by someone else. Refresh to see the latest changes.",
+        }, 409, cors)
+      }
+    }
+
     await env.RELEASES_BUCKET.put(r2Key(effectiveOwnerId, draftId), JSON.stringify(body), {
       httpMetadata: { contentType: "application/json" },
     })
 
-    await env.DB.prepare(
-      `INSERT INTO drafts (id, user_id, title, updated_at, block_count, selected_id, pdf_options, template, agent_session_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    const result = await env.DB.prepare(
+      `INSERT INTO drafts (id, user_id, title, updated_at, block_count, selected_id, pdf_options, template, agent_session_id, created_at, version)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
        ON CONFLICT (id) DO UPDATE SET
          title = excluded.title,
          updated_at = excluded.updated_at,
@@ -107,7 +126,8 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
          selected_id = excluded.selected_id,
          pdf_options = excluded.pdf_options,
          template = excluded.template,
-         agent_session_id = excluded.agent_session_id`
+         agent_session_id = excluded.agent_session_id,
+         version = version + 1`
     ).bind(
       draftId,
       effectiveOwnerId,
@@ -121,7 +141,11 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       now,
     ).run()
 
-    return json({ success: true }, 200, cors)
+    const updated = await env.DB.prepare(
+      "SELECT version FROM drafts WHERE id = ?"
+    ).bind(draftId).first<{ version: number }>()
+
+    return json({ success: true, version: updated?.version ?? 1 }, 200, cors)
   } catch (err) {
     logger.error("Failed to save draft", { error: err instanceof Error ? err.message : String(err), draftId })
     return json({ error: "Internal server error" }, 500, cors)

@@ -54,6 +54,15 @@ export async function deleteComment(draftId: string, commentId: string): Promise
   return res.ok
 }
 
+export async function deleteCommentsForBlock(draftId: string, blockId: string): Promise<boolean> {
+  const res = await fetch(getApiUrl(`/api/drafts/${draftId}/comments/by-block/${blockId}`), {
+    method: "DELETE",
+    headers: headers(),
+    credentials: "same-origin",
+  })
+  return res.ok
+}
+
 export async function resolveComment(draftId: string, commentId: string, resolved: boolean): Promise<boolean> {
   const res = await fetch(getApiUrl(`/api/drafts/${draftId}/comments/${commentId}`), {
     method: "PATCH",
