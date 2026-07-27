@@ -70,7 +70,7 @@ function HelpPage() {
                     {guides.map((guide) => {
                       const Icon = guideIcons[guide.slug]
                       return (
-                        <button
+                        <button type="button"
                           key={guide.slug}
                           onClick={() => navigate({ to: "/help/$topic", params: { topic: guide.slug } })}
                           className="flex w-full items-center gap-3 px-4 py-3 rounded-lg text-left transition-colors hover:bg-neutral-200/40 dark:hover:bg-neutral-800/40"
@@ -121,7 +121,7 @@ function HelpPage() {
                   <div className="mt-10 flex items-center justify-center gap-4 text-xs text-muted-foreground border-t border-border/40 pt-6">
                     <span>© {new Date().getFullYear()} Underleaf</span>
                     <span className="text-muted-foreground/30">·</span>
-                    <button onClick={() => window.open("/privacy", "_self")} className="hover:text-foreground transition-colors">
+                    <button type="button" onClick={() => window.open("/privacy", "_self")} className="hover:text-foreground transition-colors">
                       Privacy Policy
                     </button>
                   </div>
@@ -149,7 +149,7 @@ function HelpPage() {
                         {matchingGuides.map((guide) => {
                           const Icon = guideIcons[guide.slug]
                           return (
-                            <button
+                            <button type="button"
                               key={guide.slug}
                               onClick={() => navigate({ to: "/help/$topic", params: { topic: guide.slug } })}
                             >
@@ -167,7 +167,7 @@ function HelpPage() {
                     <div className="space-y-2">
                       {groupResults(results).map((group) => (
                         <div key={group.topic}>
-                          <button
+                          <button type="button"
                             onClick={() => navigate({ to: "/help/$topic", params: { topic: group.topic } })}
                             className="block text-sm font-semibold text-primary hover:underline mb-1"
                           >
@@ -175,7 +175,7 @@ function HelpPage() {
                           </button>
                           <div className="space-y-1">
                             {group.matches.map((match, i) => (
-                              <button
+                              <button type="button"
                                 key={i}
                                 onClick={() => navigate({ to: "/help/$topic", params: { topic: match.topic }, hash: match.sectionSlug })}
                                 className="block w-full text-left rounded-lg border p-3 hover:bg-muted/50 transition-colors"

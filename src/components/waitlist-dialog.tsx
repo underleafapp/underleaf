@@ -28,6 +28,7 @@ export function WaitlistDialog({ open, onOpenChange, feature, source = "waitlist
     setLoading(true)
     try {
       const statusRes = await fetch(`/api/waitlist/status?email=${encodeURIComponent(email)}`)
+      if (!statusRes.ok) throw new Error("Failed to check waitlist status")
       const statusData = await statusRes.json()
       if (statusData.on_waitlist) {
         setDone(true)
@@ -39,8 +40,8 @@ export function WaitlistDialog({ open, onOpenChange, feature, source = "waitlist
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email }),
         })
+        if (!joinRes.ok) throw new Error("Failed to join waitlist")
         const joinData = await joinRes.json()
-        if (joinRes.ok) {
           setDone(true)
           setPosition(joinData.position)
           Analytics.waitlistClicked(source)

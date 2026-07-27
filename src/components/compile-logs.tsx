@@ -76,7 +76,7 @@ export function CompileLogs({ diagnostics, elapsedMs }: CompileLogsProps) {
         {(["all", "error", "warning", "info"] as const).map((f) => {
           const count = f === "all" ? diagnostics.length : counts[f as keyof typeof counts]
           return (
-            <button
+            <button type="button"
               key={f}
               onClick={() => setFilter(f)}
               className={cn(
@@ -114,7 +114,7 @@ export function CompileLogs({ diagnostics, elapsedMs }: CompileLogsProps) {
                 cfg.class,
               )}
             >
-              <button
+              <button type="button"
                 onClick={() => isLong && toggleExpand(idx)}
                 className={cn(
                   "flex items-start gap-2 w-full text-left p-2.5",

@@ -106,7 +106,7 @@ function Switch({
   onChange: () => void
 }) {
   return (
-    <button
+    <button type="button"
       id={id}
       role="switch"
       aria-checked={checked}
@@ -217,7 +217,7 @@ function AccountSection() {
                 { value: "dark" as const, icon: MoonIcon },
                 { value: "system" as const, icon: MonitorIcon },
               ]).map(({ value, icon: Icon }) => (
-                <button
+                <button type="button"
                   key={value}
                   onClick={() => {
                     setTheme(value)
@@ -582,7 +582,7 @@ function SectionNav({
   return (
     <nav className="space-y-0.5">
       {SECTIONS.map(({ id, label, icon: Icon }) => (
-        <button
+        <button type="button"
           key={id}
           onClick={() => { onSectionChange(id); onClose?.() }}
           className={cn(
@@ -649,7 +649,7 @@ function SettingsPage() {
           <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3">
             {isMobile && (
               <div className="flex items-center gap-2 px-4 h-11 border-b border-border/30 shrink-0">
-                <button
+                <button type="button"
                   onClick={() => setSheetOpen(true)}
                   className="size-8 flex items-center justify-center rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors text-foreground/70 -ml-1 shrink-0"
                   aria-label="Open navigation"

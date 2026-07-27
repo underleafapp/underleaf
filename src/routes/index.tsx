@@ -110,13 +110,13 @@ export const Route = createFileRoute("/")({
 
     const user = await (sessionToken
       ? fetch("/api/auth/me", { credentials: "same-origin" })
-          .then((r) => r.json() as Promise<{ user: unknown; waitlist: unknown }>)
+          .then((r) => r.ok ? r.json() as Promise<{ user: unknown; waitlist: unknown }> : { user: null })
           .then((d) => d.user)
       : getInitialAuthCheck())
 
     if (user) {
       const me = await fetch("/api/auth/me", { credentials: "same-origin" })
-        .then((r) => r.json() as Promise<{ user: unknown; waitlist: { access_granted: boolean } }>)
+        .then((r) => r.ok ? r.json() as Promise<{ user: unknown; waitlist: { access_granted: boolean } }> : { waitlist: null })
       if (me.waitlist?.access_granted !== false) {
         throw redirect({ to: "/home" })
       }
@@ -864,7 +864,7 @@ function WaitlistCta() {
           Try it now
         </Link>
         <span className="text-sm text-muted-foreground/60">|</span>
-        <button
+        <button type="button"
           onClick={() => setShowSignIn(true)}
           className="text-sm text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer"
         >
@@ -917,7 +917,7 @@ function Home() {
           <span className="text-sm font-medium tracking-tight">Underleaf</span>
         </div>
         <div className="flex items-center gap-3">
-          <button
+          <button type="button"
             onClick={() => setDownloadOpen(true)}
             className="hidden sm:inline-flex items-center text-sm text-foreground/50 hover:text-foreground transition-colors cursor-pointer"
           >
@@ -938,7 +938,7 @@ function Home() {
             Blog
           </Link>
           <span className="text-foreground/20">|</span>
-          <button
+          <button type="button"
             onClick={() => setShowWaitlistDialog(true)}
             className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
           >
@@ -1071,8 +1071,8 @@ function Home() {
                     </Sheet>
                   </div>
                   <div className="flex flex-1 items-center justify-center gap-0.5">
-                    <button onClick={() => setCenterTab("editor")} className={cn("text-xs px-2 py-1 rounded-t-md transition-colors", centerTab === "editor" ? "border-b-2 border-foreground/60 text-foreground/80 font-medium" : "text-muted-foreground/40 hover:text-muted-foreground/60")}>Editor</button>
-                    <button onClick={() => setCenterTab("agent")} className={cn("text-xs px-2 py-1 rounded-t-md transition-colors", centerTab === "agent" ? "bg-cyan-100 text-cyan-950 dark:bg-cyan-950 dark:text-cyan-100 font-medium" : "text-muted-foreground/40 hover:text-muted-foreground/60")}>AI Agent</button>
+                    <button type="button" onClick={() => setCenterTab("editor")} className={cn("text-xs px-2 py-1 rounded-t-md transition-colors", centerTab === "editor" ? "border-b-2 border-foreground/60 text-foreground/80 font-medium" : "text-muted-foreground/40 hover:text-muted-foreground/60")}>Editor</button>
+                    <button type="button" onClick={() => setCenterTab("agent")} className={cn("text-xs px-2 py-1 rounded-t-md transition-colors", centerTab === "agent" ? "bg-cyan-100 text-cyan-950 dark:bg-cyan-950 dark:text-cyan-100 font-medium" : "text-muted-foreground/40 hover:text-muted-foreground/60")}>AI Agent</button>
                   </div>
                   <div className="flex sm:hidden items-center gap-1">
                     <Sheet open={mobilePreviewOpen} onOpenChange={setMobilePreviewOpen}>

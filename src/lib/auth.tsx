@@ -50,7 +50,7 @@ let _initialAuthCheck: Promise<User | null> | null = null
 export function getInitialAuthCheck(): Promise<User | null> {
   if (!_initialAuthCheck) {
     _initialAuthCheck = fetch("/api/auth/me", { credentials: "same-origin" })
-      .then((r) => r.json() as Promise<MeResponse>)
+      .then((r) => r.ok ? r.json() as Promise<MeResponse> : { user: null })
       .then((data) => data.user ?? null)
       .catch(() => null)
   }
@@ -69,6 +69,7 @@ async function migrateSessions(anonymousId: string): Promise<void> {
 async function fetchFullUser(): Promise<MeResponse> {
   try {
     const res = await fetch("/api/auth/me", { credentials: "same-origin" })
+    if (!res.ok) return { user: null, waitlist: null }
     return await res.json() as MeResponse
   } catch {
     return { user: null, waitlist: null }

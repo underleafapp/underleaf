@@ -59,7 +59,9 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
 
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const currentRef = useRef({ draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId, variables })
-  currentRef.current = { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId, variables }
+  useEffect(() => {
+    currentRef.current = { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId, variables }
+  }, [draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId, variables])
 
   useEffect(() => {
     if (requestedDraftId === lastLoadedIdRef.current && (requestedDraftId || lastLoadedIdRef.current)) {

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useState, useEffect, type ReactNode } from "react"
 import { modDisplay } from "@/lib/platform"
 import { Analytics } from "@/lib/analytics"
 import {
@@ -57,19 +57,21 @@ function loadActionState(): Record<string, ActionState> {
   return {}
 }
 
+const ACTION_ORDER_KEY = "underleaf-quick-actions-order:v1"
+
 function saveActionState(_state: Record<string, ActionState>) {
 }
 
 function loadActionOrder(): string[] {
   try {
-    const raw = localStorage.getItem("underleaf-quick-actions-order")
+    const raw = localStorage.getItem(ACTION_ORDER_KEY)
     if (raw) return JSON.parse(raw)
   } catch {}
   return []
 }
 
 function saveActionOrder(order: string[]) {
-  localStorage.setItem("underleaf-quick-actions-order", JSON.stringify(order))
+  localStorage.setItem(ACTION_ORDER_KEY, JSON.stringify(order))
 }
 
 const blockIcon: Record<BlockType, typeof FileTextIcon> = {
@@ -375,6 +377,7 @@ export function EditorMenubar({
   const { draftSync, setDraftSync } = usePrivacySettings()
   const [actionState, setActionState] = useState<Record<string, ActionState>>(() => loadActionState())
   const [actionOrder, setActionOrder] = useState<string[]>(() => loadActionOrder())
+  useEffect(() => { saveActionOrder(actionOrder) }, [actionOrder])
 
   const titleLeft = (() => {
     if (leftPanelWidth == null || rightPanelWidth == null) return undefined
@@ -441,7 +444,6 @@ export function EditorMenubar({
       const next = [...ordered]
       const [moved] = next.splice(fromIdx, 1)
       next.splice(toIdx, 0, moved)
-      saveActionOrder(next)
       return next
     })
   }
@@ -455,17 +457,12 @@ export function EditorMenubar({
       if (currentOrder.filter(isSeparator).length >= nonSeparators.length - 1) return prev
       const next = [...currentOrder]
       next.push(id)
-      saveActionOrder(next)
       return next
     })
   }
 
   const removeSeparator = (sepId: string) => {
-    setActionOrder((prev) => {
-      const next = prev.filter((id) => id !== sepId)
-      saveActionOrder(next)
-      return next
-    })
+    setActionOrder((prev) => prev.filter((id) => id !== sepId))
   }
 
   const allExtraActions = actionOrder.length > 0
@@ -498,7 +495,7 @@ export function EditorMenubar({
                     <MenubarItem onClick={() => onOpenDraft(d.id)} className="flex-1 min-w-0">
                       <span className="truncate">{d.title}</span>
                     </MenubarItem>
-                    <button
+                    <button type="button"
                       className="delete-btn flex items-center justify-center size-7 rounded-md opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all shrink-0 mr-0.5"
                       onClick={(e) => { e.stopPropagation(); onDeleteDraft(d.id) }}
                       title="Delete document"

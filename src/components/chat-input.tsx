@@ -354,17 +354,21 @@ export function ChatInput({
       const imageAttachments = doneAttachments.filter((a) => isImageFile(a.file))
 
       if (imageAttachments.length > 0 && onUploadImageRef.current) {
+        let results: { id: string; url: string | null }[] = []
         setIsUploading(true)
-        const uploads = imageAttachments.map(async (a) => {
-          try {
-            const url = await onUploadImageRef.current!(a.file, a.id)
-            return { id: a.id, url }
-          } catch {
-            return { id: a.id, url: null }
-          }
-        })
-        const results = await Promise.all(uploads)
-        setIsUploading(false)
+        try {
+          const uploads = imageAttachments.map(async (a) => {
+            try {
+              const url = await onUploadImageRef.current!(a.file, a.id)
+              return { id: a.id, url }
+            } catch {
+              return { id: a.id, url: null }
+            }
+          })
+          results = await Promise.all(uploads)
+        } finally {
+          setIsUploading(false)
+        }
         const urlMap = new Map(results.map((r) => [r.id, r.url]))
 
         const attachmentTexts = doneAttachments

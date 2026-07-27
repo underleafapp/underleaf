@@ -217,7 +217,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
           >
             <CardContent className="flex items-center gap-1.5 px-2 min-h-[38px]">
               {showCheckbox && (
-                <button
+                <button type="button"
                   onClick={(e) => { e.stopPropagation(); onToggleCheck?.() }}
                   className="shrink-0 text-muted-foreground hover:text-foreground"
                 >
@@ -225,7 +225,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
                 </button>
               )}
 
-              <button
+              <button type="button"
                 {...attributes}
                 {...listeners}
                 data-no-swipe
@@ -256,7 +256,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
                   onClick={(e) => e.stopPropagation()}
                 />
               ) : (
-                <button
+                <button type="button"
                   className="block w-full text-left"
                   onDoubleClick={(e) => {
                     e.stopPropagation()
@@ -284,7 +284,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
                 </span>
               )}
               {onComment && (
-                <button
+                <button type="button"
                   onClick={(e) => { e.stopPropagation(); onComment() }}
                   className={cn(
                     "shrink-0 inline-flex items-center justify-center size-6 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-all",
@@ -390,7 +390,7 @@ function ActionButton({
   children: ReactNode
 }) {
   return (
-    <button
+    <button type="button"
       onClick={(e) => { e.stopPropagation(); onClick() }}
       className={cn(
         "flex items-center justify-center size-9 rounded-lg transition-colors",

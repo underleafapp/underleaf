@@ -13,7 +13,7 @@ export const Route = createFileRoute("/waitlist")({
     const user = await getInitialAuthCheck()
     if (user) {
       const me = await fetch("/api/auth/me", { credentials: "same-origin" })
-        .then((r) => r.json() as Promise<{ waitlist: { access_granted: boolean } }>)
+        .then((r) => r.ok ? r.json() as Promise<{ waitlist: { access_granted: boolean } }> : { waitlist: null })
       if (me.waitlist?.access_granted) {
         throw redirect({ to: "/home" })
       }
@@ -133,7 +133,7 @@ function WaitlistPage() {
       {refCode && (
         <div className="flex items-center gap-2 p-3 rounded-lg bg-muted/50">
           <code className="text-xs font-mono flex-1">{refCode}</code>
-          <button onClick={copyReferral} className="shrink-0 text-muted-foreground hover:text-foreground cursor-pointer">
+          <button type="button" onClick={copyReferral} className="shrink-0 text-muted-foreground hover:text-foreground cursor-pointer">
             <CopySimpleIcon className="size-4" />
           </button>
         </div>

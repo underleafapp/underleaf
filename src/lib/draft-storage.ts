@@ -36,12 +36,8 @@ export function revokeImageUrls(blocks: Block[]): void {
 }
 
 export type SnapshotType =
-  | "agent_before"
-  | "agent_after"
-  | "agent_question"
   | "manual_save"
   | "auto_save"
-  | "session_restore"
 
 export interface VersionSnapshot {
   id: string
@@ -50,8 +46,6 @@ export interface VersionSnapshot {
   title: string
   blockCount: number
   type: SnapshotType
-  agentSessionId?: string
-  agentTurnIndex?: number
   parentSnapshotId?: string
   label?: string
   data: {
@@ -344,8 +338,6 @@ export async function saveVersionSnapshot(
   variables?: VariableDefinition[],
   options?: {
     type?: SnapshotType
-    agentSessionId?: string
-    agentTurnIndex?: number
     parentSnapshotId?: string
     label?: string
   },
@@ -366,8 +358,6 @@ export async function saveVersionSnapshot(
     title,
     blockCount: blocks.length,
     type: options?.type ?? "auto_save",
-    agentSessionId: options?.agentSessionId,
-    agentTurnIndex: options?.agentTurnIndex,
     parentSnapshotId: options?.parentSnapshotId,
     label: options?.label,
     data: { blocks: serializedBlocks, title, selectedId, pdfOptions, variables },
@@ -414,10 +404,6 @@ export async function getGlobalVersionMetas(): Promise<{ id: string; draftId: st
   return []
 }
 
-export async function getSnapshotsByAgentSession(_sessionId: string): Promise<VersionSnapshot[]> {
-  return []
-}
-
 export async function getSnapshotChain(draftId: string): Promise<VersionSnapshot[]> {
   const snapshots = await getVersionSnapshots(draftId)
   const sorted = snapshots.sort((a, b) => a.timestamp - b.timestamp)
@@ -439,15 +425,6 @@ export async function getSnapshotChain(draftId: string): Promise<VersionSnapshot
     chain.push(current)
   }
   return chain
-}
-
-export async function getOrphanedAgentBeforeSnapshots(draftId: string): Promise<VersionSnapshot[]> {
-  const snaps = await getVersionSnapshots(draftId)
-  const beforeSnaps = snaps.filter(v => v.type === "agent_before")
-  const afterSnapIds = new Set(
-    snaps.filter(v => v.type === "agent_after").map(v => v.parentSnapshotId),
-  )
-  return beforeSnaps.filter(v => !afterSnapIds.has(v.id))
 }
 
 export async function restoreBlocksFromSnapshot(snapshot: VersionSnapshot): Promise<Block[]> {

@@ -11,7 +11,7 @@ interface CheckboxProps {
 
 function Checkbox({ checked, onCheckedChange, className, disabled, id }: CheckboxProps) {
   return (
-    <button
+    <button type="button"
       role="checkbox"
       aria-checked={checked}
       data-state={checked ? "checked" : "unchecked"}

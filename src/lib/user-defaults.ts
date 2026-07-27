@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react"
 import type { BlockType } from "@/types/block"
 
-const STORAGE_KEY = "underleaf-block-defaults"
+const STORAGE_KEY = "underleaf-block-defaults:v1"
 
 export type BlockDefaultsMap = Partial<Record<BlockType, Record<string, unknown>>>
 

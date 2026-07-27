@@ -14,7 +14,7 @@ function ActionButton({
   children: ReactNode
 }) {
   return (
-    <button
+    <button type="button"
       onClick={(e) => { e.stopPropagation(); onClick() }}
       className={cn(
         "flex items-center justify-center size-9 rounded-lg transition-colors",

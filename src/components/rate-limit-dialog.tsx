@@ -83,25 +83,17 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, ha
   }, [retryAfter, open])
 
   useEffect(() => {
-    if (countdown > 0 && !intervalRef.current) {
-      intervalRef.current = setInterval(() => {
-        setCountdown((prev) => {
-          if (prev <= 1) {
-            if (intervalRef.current) clearInterval(intervalRef.current)
-            intervalRef.current = null
-            return 0
-          }
-          return prev - 1
-        })
-      }, 1000)
-    }
+    if (countdown <= 0) return
+
+    intervalRef.current = setInterval(() => {
+      setCountdown((prev) => prev - 1)
+    }, 1000)
+
     return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current)
-        intervalRef.current = null
-      }
+      clearInterval(intervalRef.current)
+      intervalRef.current = null
     }
-  }, [countdown])
+  }, [countdown > 0])
 
   const messages = getMessages(plan, type, hasApiKeys)
   const CtaIcon = messages.ctaIcon

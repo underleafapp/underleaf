@@ -28,9 +28,11 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
   const scaleRef = useRef(scale)
   const committedRef = useRef(scale)
   const pinchEnabledRef = useRef(enablePinchToResize)
-  scaleRef.current = scale
-  committedRef.current = committedScale
-  pinchEnabledRef.current = enablePinchToResize
+  useEffect(() => {
+    scaleRef.current = scale
+    committedRef.current = committedScale
+    pinchEnabledRef.current = enablePinchToResize
+  }, [scale, committedScale, enablePinchToResize])
 
   useEffect(() => {
     const timer = setTimeout(() => setCommittedScale(scale), 600)

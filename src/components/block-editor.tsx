@@ -141,7 +141,7 @@ function VariantPicker({ options, value, onChange }: { options: { value: string;
   return (
     <div className="overflow-x-auto flex gap-2 py-1 -mx-1 px-1">
       {options.map((opt) => (
-        <button
+        <button type="button"
           key={opt.value}
           onClick={() => onChange(opt.value)}
           className={cn(
@@ -496,7 +496,7 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
             context="code"
           />
           <div className="w-full min-h-[120px] rounded-lg border border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30 overflow-hidden relative group">
-            <button
+            <button type="button"
               onClick={handleCopy}
               className="absolute top-2 right-2 z-10 size-7 flex items-center justify-center rounded-md bg-background/80 border opacity-0 group-hover:opacity-100 transition-opacity hover:bg-accent"
             >
@@ -527,7 +527,7 @@ function AlignmentPicker({ value, onChange, disabled }: { value?: Alignment; onC
   return (
     <div className="flex gap-1">
       {options.map((opt) => (
-        <button
+        <button type="button"
           key={opt.value}
           disabled={disabled}
           onClick={() => onChange(opt.value)}
@@ -682,7 +682,7 @@ function InlineAiDiffReview({
   return (
     <div className="rounded-lg border bg-card text-card-foreground shadow-xs">
       <div className="flex items-center justify-between gap-2 px-3 py-2">
-        <button
+        <button type="button"
           onClick={() => setExpanded(!expanded)}
           className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
@@ -1265,7 +1265,7 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
                         <th className="w-6 p-0 border-r border-b bg-muted/40" />
                         {Array.from({ length: numCols }).map((_, ci) => (
                           <th key={ci} className={cn("border-b p-1 font-normal relative pt-4 bg-muted/40", ci < numCols - 1 && "border-r")}>
-                          <button
+                          <button type="button"
                             tabIndex={-1}
                             onClick={() => removeCol(ci)}
                             className="absolute top-0 left-1/2 -translate-x-1/2 text-xs text-muted-foreground hover:text-destructive leading-none"
@@ -1293,7 +1293,7 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
                     ) : rows.map((row, ri) => (
                       <tr key={ri} className="border-b last:border-b-0">
                         <td className="w-6 p-0 border-r relative">
-                          <button
+                          <button type="button"
                             tabIndex={-1}
                             onClick={() => removeRow(ri)}
                             className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-destructive leading-none"
@@ -1316,7 +1316,7 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
                   </tbody>
                 </table>
               </div>
-              <button
+              <button type="button"
                 onClick={addCol}
                 className="mt-5 shrink-0 w-6 h-6 flex items-center justify-center text-xs text-muted-foreground hover:text-primary hover:bg-muted/50 rounded-full border border-border transition-colors"
               >
@@ -1324,7 +1324,7 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
               </button>
             </div>
             <div className="flex justify-center mt-1">
-              <button
+              <button type="button"
                 onClick={addRow}
                 className="w-6 h-6 flex items-center justify-center text-xs text-muted-foreground hover:text-primary hover:bg-muted/50 rounded-full border border-border transition-colors"
               >
