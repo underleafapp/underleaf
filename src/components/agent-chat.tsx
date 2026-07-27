@@ -523,10 +523,7 @@ export function AgentChat({
   function deepCloneBlock(b: Block): Block {
     const file = (b.data as any)?.file
     const preview = (b.data as any)?.preview
-    const clonedData = JSON.parse(JSON.stringify(b.data, (_key, value) => {
-      if (value instanceof File || value instanceof Blob) return undefined
-      return value
-    }))
+    const clonedData = structuredClone(b.data) as Record<string, unknown>
     if (file) clonedData.file = file
     if (preview) clonedData.preview = preview
     return {

@@ -122,17 +122,10 @@ function ThemeToggleItem() {
   )
 }
 
+import { formatDistanceToNow } from "date-fns"
+
 function formatDate(ts: number): string {
-  const date = new Date(ts)
-  const now = new Date()
-  const diff = now.getTime() - date.getTime()
-  const day = 86400000
-
-  if (diff < day) return "Today"
-  if (diff < 2 * day) return "Yesterday"
-  if (diff < 7 * day) return `${Math.floor(diff / day)} days ago`
-
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" })
+  return formatDistanceToNow(ts, { addSuffix: true })
 }
 
 function RecentDocumentsItem({

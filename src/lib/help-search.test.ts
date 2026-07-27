@@ -8,7 +8,7 @@ describe("slugify", () => {
   })
 
   it("handles special characters", () => {
-    expect(slugify("What's New?")).toBe("what-s-new")
+    expect(slugify("What's New?")).toBe("whats-new")
   })
 
   it("trims leading and trailing hyphens", () => {

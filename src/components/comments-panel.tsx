@@ -7,21 +7,13 @@ import { ChatCircleIcon, CheckCircleIcon, TrashIcon, ArrowBendUpLeftIcon, PaperP
 import { toast } from "sonner"
 import { listComments, createComment, resolveComment, deleteComment } from "@/lib/comments"
 import { useAuth } from "@/lib/auth"
+import { useDraftStore } from "@/lib/draft-store"
 import type { DraftComment } from "@/types/comment"
-import type { Block } from "@/types/block"
+
+import { formatDistanceToNow } from "date-fns"
 
 function formatTimestamp(unixSeconds: number): string {
-  const date = new Date(unixSeconds * 1000)
-  const now = new Date()
-  const diffMs = now.getTime() - date.getTime()
-  const diffMin = Math.floor(diffMs / 60000)
-  if (diffMin < 1) return "just now"
-  if (diffMin < 60) return `${diffMin}m ago`
-  const diffHr = Math.floor(diffMin / 60)
-  if (diffHr < 24) return `${diffHr}h ago`
-  const diffDay = Math.floor(diffHr / 24)
-  if (diffDay < 7) return `${diffDay}d ago`
-  return date.toLocaleDateString()
+  return formatDistanceToNow(new Date(unixSeconds * 1000), { addSuffix: true })
 }
 
 interface CommentThreadProps {
@@ -149,12 +141,12 @@ function CommentThread({ comment, replies, draftId, canResolve, onUpdate }: Comm
 interface CommentsPanelProps {
   open: boolean
   draftId: string
-  blocks: Block[]
-  selectedBlockId: string | null
   permission: string
 }
 
-export function CommentsPanel({ open, draftId, blocks, selectedBlockId, permission }: CommentsPanelProps) {
+export function CommentsPanel({ open, draftId, permission }: CommentsPanelProps) {
+  const blocks = useDraftStore((s) => s.blocks)
+  const selectedBlockId = useDraftStore((s) => s.selectedId)
   useAuth()
   const [comments, setComments] = useState<DraftComment[]>([])
   const [loading, setLoading] = useState(false)

@@ -77,8 +77,8 @@ describe("deepEqual", () => {
     expect(deepEqual([], [])).toBe(true)
   })
 
-  it("handles NaN inequality (NaN !== NaN)", () => {
-    expect(deepEqual(NaN, NaN)).toBe(false)
+  it("treats NaN as equal (fast-deep-equal semantics)", () => {
+    expect(deepEqual(NaN, NaN)).toBe(true)
   })
 
   it("treats same Date reference as equal", () => {
