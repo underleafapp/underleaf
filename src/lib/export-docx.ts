@@ -463,9 +463,20 @@ function renderImageBlock(data: any, imageMap: Map<string, ArrayBuffer>, labels?
       imgWidth = Math.round(widthStr * 20)
     }
 
-    const imgHeight = Math.round(imgWidth * 0.75)
+    const aspectRatio =
+      data.naturalWidth && data.naturalHeight
+        ? data.naturalHeight / data.naturalWidth
+        : 0.75
+    const imgHeight = Math.round(imgWidth * aspectRatio)
 
-    const imgType = data._ext === "png" ? "png" as const : "jpg" as const
+    const imgType = (() => {
+      const ext = (data._ext || "").toLowerCase()
+      if (ext === "png") return "png" as const
+      if (ext === "jpg" || ext === "jpeg") return "jpg" as const
+      if (ext === "gif") return "gif" as const
+      if (ext === "bmp") return "bmp" as const
+      return "png" as const
+    })()
     paragraphs.push(new Paragraph({
       children: [new ImageRun({
         data: buf,

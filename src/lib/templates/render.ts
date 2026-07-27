@@ -52,6 +52,7 @@ export interface PdfOptions {
   pdfTitle?: string
   pdfAuthor?: string
   pdfKeywords?: string
+  imageCompression?: { enabled: boolean; level?: number }
 }
 
 const defaultOptions: PdfOptions = {
@@ -89,6 +90,7 @@ const defaultOptions: PdfOptions = {
   pdfTitle: "",
   pdfAuthor: "",
   pdfKeywords: "",
+  imageCompression: { enabled: false, level: 70 },
 }
 
 function alignContent(content: string, alignment?: string): string {
@@ -111,7 +113,7 @@ const MARGIN_VALUES: Record<string, number> = {
   wide: 35,
 }
 
-function getContentArea(opts?: PdfOptions): { width: number; height: number } {
+export function getContentArea(opts?: PdfOptions): { width: number; height: number } {
   const paper = PAPER_SIZES[opts?.paperSize || "a4"] ?? PAPER_SIZES.a4
   const marginVal = MARGIN_VALUES[opts?.margin || "normal"] ?? MARGIN_VALUES.normal
 

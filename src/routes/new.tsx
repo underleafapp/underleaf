@@ -2597,6 +2597,8 @@ function NewAssignment() {
             diagnostics={compileDiagnostics}
             elapsedMs={compileElapsedMs}
             sheet
+            imageCompression={pdfOptions.imageCompression}
+            onImageCompressionChange={(c) => setPdfOptions((p) => ({ ...p, imageCompression: c }))}
           />
         </SheetContent>
       </Sheet>
@@ -3252,6 +3254,8 @@ function NewAssignment() {
             diagnostics={compileDiagnostics}
             elapsedMs={compileElapsedMs}
             pinchToResize={pdfOptions.pinchToResize ?? false}
+            imageCompression={pdfOptions.imageCompression}
+            onImageCompressionChange={(c) => setPdfOptions((p) => ({ ...p, imageCompression: c }))}
           />
           ) : (
             <CommentsPanel

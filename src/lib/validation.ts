@@ -323,6 +323,7 @@ export const PdfOptionsSchema = z.object({
   pdfTitle: z.string().optional(),
   pdfAuthor: z.string().optional(),
   pdfKeywords: z.string().optional(),
+  imageCompression: z.object({ enabled: z.boolean(), level: z.number().min(1).max(100).optional() }).optional(),
 }).passthrough()
 
 export const VariableDefinitionSchema = z.object({
