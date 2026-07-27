@@ -246,7 +246,7 @@ function NewAssignment() {
   const [pinnedBlockTypes, setPinnedBlockTypes] = useState<BlockType[]>(() => {
     if (typeof window === "undefined") return DEFAULT_PINNED_TYPES
     try {
-      const stored = localStorage.getItem("pinned-block-types")
+      const stored = localStorage.getItem("pinned-block-types:v1")
       if (stored) {
         const parsed = JSON.parse(stored)
         if (Array.isArray(parsed) && parsed.length > 0) return parsed
@@ -255,7 +255,7 @@ function NewAssignment() {
     return DEFAULT_PINNED_TYPES
   })
   useEffect(() => {
-    localStorage.setItem("pinned-block-types", JSON.stringify(pinnedBlockTypes))
+    localStorage.setItem("pinned-block-types:v1", JSON.stringify(pinnedBlockTypes))
   }, [pinnedBlockTypes])
 
   const togglePinnedType = (type: BlockType) => {
@@ -269,7 +269,7 @@ function NewAssignment() {
   const skipAutoSelectRef = useRef(false)
 
   const agentSessionIdRef = useRef(agentSessionId)
-  agentSessionIdRef.current = agentSessionId
+  useEffect(() => { agentSessionIdRef.current = agentSessionId }, [agentSessionId])
 
   const loadChatSessions = useCallback(async () => {
     setIsLoadingChatSessions(true)
@@ -412,7 +412,7 @@ function NewAssignment() {
   const [showTerminal, setShowTerminal] = useState(false)
   const terminalRef = useRef<TerminalPanelHandle>(null)
   const blocksRef = useRef(blocks)
-  blocksRef.current = blocks
+  useEffect(() => { blocksRef.current = blocks }, [blocks])
   const underleafInputRef = useRef<HTMLInputElement>(null)
   const pdfInputRef = useRef<HTMLInputElement>(null)
   const docxInputRef = useRef<HTMLInputElement>(null)
@@ -575,7 +575,7 @@ function NewAssignment() {
   )
 
   const showAgentTabRef = useRef(pdfOptions.showAgentTab)
-  showAgentTabRef.current = pdfOptions.showAgentTab
+  useEffect(() => { showAgentTabRef.current = pdfOptions.showAgentTab }, [pdfOptions.showAgentTab])
 
   useDrag(
     (state) => {
@@ -1453,7 +1453,7 @@ function NewAssignment() {
     importDialogRef.current = params
     setImportDialogOpen(true)
   }
-  openImportDialogRef.current = openImportDialog
+  useEffect(() => { openImportDialogRef.current = openImportDialog }, [openImportDialog])
 
   const handleImportUnderleaf = async (file: File) => {
     if (!file.name.endsWith(".underleaf")) {
@@ -1554,7 +1554,7 @@ function NewAssignment() {
       toast.error(err?.message || "Failed to import PDF")
     }
   }
-  handleImportPdfRef.current = handleImportPdf
+  useEffect(() => { handleImportPdfRef.current = handleImportPdf }, [handleImportPdf])
 
   const handleImportDocx = async (file: File) => {
     const validationError = validateDocxFile(file)
@@ -1612,7 +1612,7 @@ function NewAssignment() {
       toast.error(err?.message || "Failed to import Word document")
     }
   }
-  handleImportDocxRef.current = handleImportDocx
+  useEffect(() => { handleImportDocxRef.current = handleImportDocx }, [handleImportDocx])
 
   const handleOpenFileBrowser = () => {
     underleafInputRef.current?.click()
@@ -1830,7 +1830,7 @@ function NewAssignment() {
     handleStartSelection,
     deleteCheckedBlocks,
   })
-  menuHandlersRef.current = {
+  useEffect(() => { menuHandlersRef.current = {
     addBlock,
     createNewDraft,
     handleOpenFile,
@@ -1849,7 +1849,7 @@ function NewAssignment() {
     handleDeselectAll,
     handleStartSelection,
     deleteCheckedBlocks,
-  }
+  }}, [addBlock, createNewDraft, handleOpenFile, handleOpenFileBrowser, saveNow, handleSaveAs, handleExportUnderleaf, handleCompile, handleCompileAndDownload, undo, redo, handleOpenVersionHistory, setPdfOptions, setTheme, handleSelectAll, handleDeselectAll, handleStartSelection, deleteCheckedBlocks])
 
   useEffect(() => {
     if (!isTauriEnv()) return
@@ -2250,7 +2250,7 @@ function NewAssignment() {
                   className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
                 />
                 {blockSearch && (
-                  <button
+                  <button type="button"
                     onClick={() => setBlockSearch("")}
                     className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                   >
@@ -2268,7 +2268,7 @@ function NewAssignment() {
                   className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
                 />
                 {chatSearch && (
-                  <button
+                  <button type="button"
                     onClick={() => setChatSearch("")}
                     className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                   >
@@ -2481,18 +2481,12 @@ function NewAssignment() {
               <p className="text-xs text-muted-foreground text-center py-8">No versions saved yet. Versions are created automatically when you save.</p>
             ) : (
               versions.map((v) => {
-                const isAgent = v.type === "agent_before" || v.type === "agent_after"
-                const typeLabel = v.type === "agent_before" ? "Agent Start"
-                  : v.type === "agent_after" ? "Agent Result"
-                  : v.type === "manual_save" ? "Manual Save"
-                  : v.type === "session_restore" ? "Session Restore"
-                  : v.type === "auto_save" ? "Auto Save"
-                  : v.type === "agent_question" ? "Agent Question"
-                  : ""
+                const typeLabel = v.type === "manual_save" ? "Manual Save"
+                  : "Auto Save"
                 return (
                 <ContextMenu key={v.id}>
                   <ContextMenuTrigger>
-                    <button
+                    <button type="button"
                       onClick={async () => {
                         await restoreVersion(v)
                         setRestoredVersionId(v.id)
@@ -2501,20 +2495,15 @@ function NewAssignment() {
                       }}
                       className={cn(
                         "w-full text-left p-3.5 rounded-2xl border-none transition-all cursor-pointer select-none active:scale-[0.98]",
-                        isAgent
-                          ? "bg-indigo-50/80 hover:bg-indigo-100/70 dark:bg-indigo-950/30 dark:hover:bg-indigo-950/50 border border-indigo-200/50 dark:border-indigo-800/30"
-                          : "bg-neutral-100/80 hover:bg-neutral-200/70 dark:bg-neutral-800/60 dark:hover:bg-neutral-800",
-                        restoredVersionId === v.id && (isAgent ? "bg-indigo-100 dark:bg-indigo-900/40" : "bg-zinc-200 dark:bg-neutral-700/90")
+                        "bg-neutral-100/80 hover:bg-neutral-200/70 dark:bg-neutral-800/60 dark:hover:bg-neutral-800",
+                        restoredVersionId === v.id && "bg-zinc-200 dark:bg-neutral-700/90"
                       )}
                     >
                       <div className="flex items-center gap-2">
-                        {isAgent && <CursorIcon className="size-3.5 shrink-0 text-indigo-500" weight="regular" />}
                         <p className="text-sm font-medium truncate flex-1">{v.title || "Untitled Document"}</p>
                         <span className={cn(
                           "text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0",
-                          isAgent
-                            ? "bg-indigo-200/60 text-indigo-700 dark:bg-indigo-800/40 dark:text-indigo-300"
-                            : v.type === "manual_save"
+                          v.type === "manual_save"
                             ? "bg-emerald-200/60 text-emerald-700 dark:bg-emerald-800/40 dark:text-emerald-300"
                             : "bg-neutral-200/60 text-neutral-600 dark:bg-neutral-700/40 dark:text-neutral-400"
                         )}>{typeLabel}</span>
@@ -2694,7 +2683,7 @@ function NewAssignment() {
                           className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
                         />
                         {blockSearch && (
-                          <button
+                          <button type="button"
                             onClick={() => setBlockSearch("")}
                             className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                           >
@@ -2712,7 +2701,7 @@ function NewAssignment() {
                           className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
                         />
                         {chatSearch && (
-                          <button
+                          <button type="button"
                             onClick={() => setChatSearch("")}
                             className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                           >
@@ -3210,13 +3199,13 @@ function NewAssignment() {
           <div className="flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden">
           <div className="flex items-center justify-between px-3 py-1.5 border-b border-border/30 shrink-0">
             <div className="flex items-center gap-1">
-              <button
+              <button type="button"
                 onClick={() => setRightPanelTab("preview")}
                 className={`text-xs px-2.5 py-1 rounded-md transition-colors ${rightPanelTab === "preview" ? "bg-accent text-accent-foreground font-medium" : "text-muted-foreground hover:text-foreground"}`}
               >
                 Preview
               </button>
-              <button
+              <button type="button"
                 onClick={() => setRightPanelTab("comments")}
                 className={`text-xs px-2.5 py-1 rounded-md transition-colors flex items-center gap-1 ${rightPanelTab === "comments" ? "bg-accent text-accent-foreground font-medium" : "text-muted-foreground hover:text-foreground"}`}
               >
@@ -3226,7 +3215,7 @@ function NewAssignment() {
                 )}
               </button>
               {pdfOptions.showSourceTab && currentSourceCode && (
-                <button
+                <button type="button"
                   onClick={() => setRightPanelTab("source")}
                   className={`text-xs px-2.5 py-1 rounded-md transition-colors ${rightPanelTab === "source" ? "bg-accent text-accent-foreground font-medium" : "text-muted-foreground hover:text-foreground"}`}
                 >
@@ -3319,7 +3308,7 @@ function NewAssignment() {
           </div>
           {!user && (
             <p className="text-xs text-muted-foreground text-center">
-              <button onClick={() => setShowWaitlistDialog("upgrade")} className="underline underline-offset-3 hover:text-foreground transition-colors cursor-pointer">
+              <button type="button" onClick={() => setShowWaitlistDialog("upgrade")} className="underline underline-offset-3 hover:text-foreground transition-colors cursor-pointer">
                 Join the waitlist
               </button>
               {" "}to upgrade your plan.

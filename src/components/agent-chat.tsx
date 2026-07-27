@@ -47,7 +47,6 @@ import { ApiKeySettings } from "@/components/api-key-settings"
 import { WaitlistDialog } from "@/components/waitlist-dialog"
 import { getApiUrl } from "@/lib/api-url"
 import { uploadChatImage } from "@/lib/chat-upload"
-import { getOrphanedAgentBeforeSnapshots } from "@/lib/draft-storage"
 import { getStorage } from "@/lib/storage-adapter"
 import { play } from "cuelume"
 import { RateLimitDialog } from "@/components/rate-limit-dialog"
@@ -247,7 +246,7 @@ function ToolCallMarker({ entry, hasBorder }: { entry: ChatEntry; hasBorder: boo
           {entry.toolLabel}
         </MarkerContent>
         {(planReasoning || thoughtReasoning) && (
-          <button
+          <button type="button"
             onClick={() => setIsOpen(!isOpen)}
             className="text-xs text-muted-foreground/70 hover:text-foreground transition-colors ml-auto cursor-pointer focus:outline-none select-none py-0.5 px-1.5 rounded hover:bg-muted"
           >
@@ -384,8 +383,8 @@ export function AgentChat({
   }, [])
 
   const loadHistory = async () => {
-    setIsLoadingHistory(true)
     try {
+      setIsLoadingHistory(true)
       const res = await fetch(getApiUrl("/api/sessions"), {
         headers: { "x-user-id": effectiveUserId },
         credentials: "include",
@@ -395,8 +394,9 @@ export function AgentChat({
       }
     } catch {
       toast.error("Failed to load chat history")
+    } finally {
+      setIsLoadingHistory(false)
     }
-    setIsLoadingHistory(false)
   }
 
   useEffect(() => {
@@ -520,56 +520,6 @@ export function AgentChat({
   useEffect(() => { onAgentAcceptChangesRef.current = onAgentAcceptChanges }, [onAgentAcceptChanges])
   useEffect(() => { onAgentRejectChangesRef.current = onAgentRejectChanges }, [onAgentRejectChanges])
 
-  // Snapshot tracking for agent turns
-  const agentTurnCounterRef = useRef(0)
-  const latestBeforeSnapshotIdRef = useRef<string | null>(null)
-  const hasAgentSnapshotChangesRef = useRef(false)
-
-  // Detect orphaned agent_before snapshots on mount (page refresh during agent turn)
-  useEffect(() => {
-    if (!draftId) return
-    let cancelled = false
-    getOrphanedAgentBeforeSnapshots(draftId).then(orphaned => {
-      if (cancelled || orphaned.length === 0) return
-      const trulyOrphaned = orphaned.filter(s => s.id !== latestBeforeSnapshotIdRef.current)
-      if (trulyOrphaned.length === 0) return
-      const latest = trulyOrphaned.reduce((a, b) => a.timestamp > b.timestamp ? a : b)
-      const cleanup = () => {
-        const storage = getStorage()
-        trulyOrphaned.forEach(s => storage.deleteVersionSnapshot(s.id, s.draftId).catch(() => {}))
-      }
-      toast("Agent session appeared interrupted", {
-        description: "Would you like to restore the state from before the agent turn?",
-        action: {
-          label: "Restore",
-          onClick: async () => {
-            const storage = getStorage()
-            const full = await storage.getVersionSnapshots(draftId)
-            const restored = full.find(s => s.id === latest.id)
-            if (restored && restored.data) {
-              const restoredBlocks = restored.data.blocks.map(r => ({
-                id: r.id,
-                type: r.type,
-                data: { ...r.data },
-              })) as Block[]
-              onBlocksChange(restoredBlocks)
-              onTitleChange(restored.data.title)
-              onPdfOptionsChange(restored.data.pdfOptions as PdfOptions)
-              toast.success("State restored")
-            }
-            cleanup()
-          },
-        },
-        cancel: {
-          label: "Dismiss",
-          onClick: cleanup,
-        },
-        duration: 10000,
-      })
-    }).catch(() => {})
-    return () => { cancelled = true }
-  }, [draftId, onBlocksChange, onTitleChange, onPdfOptionsChange])
-
   function deepCloneBlock(b: Block): Block {
     const file = (b.data as any)?.file
     const preview = (b.data as any)?.preview
@@ -619,9 +569,6 @@ export function AgentChat({
     untitledChatCounter.current += 1
     setSessionName(`Untitled Chat ${untitledChatCounter.current + 1}`)
     setAnimationKey(crypto.randomUUID())
-    agentTurnCounterRef.current = 0
-    latestBeforeSnapshotIdRef.current = null
-    hasAgentSnapshotChangesRef.current = false
   }
 
   function nextEntryId(): string {
@@ -767,27 +714,6 @@ export function AgentChat({
         agentTouchedBlockIdsRef.current.clear()
         agentRemovedBlockIdsRef.current.clear()
         blocksSnapshotRef.current = { blocks: latestBlocksRef.current.map(deepCloneBlock), title: latestTitleRef.current, pdfOptions: { ...latestPdfOptionsRef.current } }
-
-        // Also save a persistent agent_before snapshot for rollback across page reloads
-        if (draftId) {
-          agentTurnCounterRef.current++
-          const storage = getStorage()
-          const snapshotId = await storage.saveVersionSnapshot(
-            draftId,
-            latestTitleRef.current,
-            latestBlocksRef.current,
-            null,
-            latestPdfOptionsRef.current,
-            undefined,
-            {
-              type: "agent_before",
-              agentSessionId: sessionId ?? undefined,
-              agentTurnIndex: agentTurnCounterRef.current,
-              label: `Agent turn ${agentTurnCounterRef.current}`,
-            },
-          ).catch(() => undefined)
-          if (snapshotId) latestBeforeSnapshotIdRef.current = snapshotId
-        }
       }
 
       const controller = new AbortController()
@@ -1053,28 +979,6 @@ export function AgentChat({
                     ])
                   }
                 }
-                // Save agent_after snapshot for rollback
-                if (draftId && latestBeforeSnapshotIdRef.current) {
-                  hasAgentSnapshotChangesRef.current = true
-                  const storage = getStorage()
-                  storage.saveVersionSnapshot(
-                    draftId,
-                    latestTitleRef.current,
-                    latestBlocksRef.current,
-                    null,
-                    latestPdfOptionsRef.current,
-                    undefined,
-                    {
-                      type: "agent_after",
-                      agentSessionId: sessionId ?? undefined,
-                      agentTurnIndex: agentTurnCounterRef.current,
-                      parentSnapshotId: latestBeforeSnapshotIdRef.current,
-                      label: `Agent result turn ${agentTurnCounterRef.current}`,
-                    },
-                  ).then(() => {
-                    latestBeforeSnapshotIdRef.current = null
-                  }).catch(() => {})
-                }
                 play("success")
                 break
               }
@@ -1160,27 +1064,6 @@ export function AgentChat({
                   break
                 }
 
-                // Save agent_after snapshot on error (partial state)
-                if (draftId && latestBeforeSnapshotIdRef.current) {
-                  const storage = getStorage()
-                  storage.saveVersionSnapshot(
-                    draftId,
-                    latestTitleRef.current,
-                    latestBlocksRef.current,
-                    null,
-                    latestPdfOptionsRef.current,
-                    undefined,
-                    {
-                      type: "agent_after",
-                      agentSessionId: sessionId ?? undefined,
-                      agentTurnIndex: agentTurnCounterRef.current,
-                      parentSnapshotId: latestBeforeSnapshotIdRef.current,
-                      label: `Agent error turn ${agentTurnCounterRef.current}`,
-                    },
-                  ).then(() => {
-                    latestBeforeSnapshotIdRef.current = null
-                  }).catch(() => {})
-                }
                 setEntries((prev) => [
                   ...prev,
                   {
@@ -1210,27 +1093,6 @@ export function AgentChat({
           err.name !== "AbortError" &&
           gen === generationRef.current
         ) {
-          // Save agent_after snapshot on connection error
-          if (draftId && latestBeforeSnapshotIdRef.current) {
-            const storage = getStorage()
-            storage.saveVersionSnapshot(
-              draftId,
-              latestTitleRef.current,
-              latestBlocksRef.current,
-              null,
-              latestPdfOptionsRef.current,
-              undefined,
-              {
-                type: "agent_after",
-                agentSessionId: sessionId ?? undefined,
-                agentTurnIndex: agentTurnCounterRef.current,
-                parentSnapshotId: latestBeforeSnapshotIdRef.current,
-                label: `Agent disconnected turn ${agentTurnCounterRef.current}`,
-              },
-            ).then(() => {
-              latestBeforeSnapshotIdRef.current = null
-            }).catch(() => {})
-          }
           if (!navigator.onLine) {
             toast.error("You are offline. Please check your internet connection.")
             setEntries((prev) => [
@@ -1504,7 +1366,7 @@ export function AgentChat({
             </DropdownMenu>
           </div>
           <div className="flex items-center gap-1">
-            <button
+            <button type="button"
               onClick={() => setApiKeyDialogOpen(true)}
               className={cn(
                 "text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted",
@@ -1514,14 +1376,14 @@ export function AgentChat({
             >
               <KeyIcon className="size-4" />
             </button>
-            <button
+            <button type="button"
               onClick={newChat}
               className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
               title="New chat"
             >
               <PlusIcon weight="regular" className="size-4" />
             </button>
-            <button
+            <button type="button"
               onClick={() => setIsOpen(false)}
               className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
               title="Minimize"
@@ -1592,7 +1454,7 @@ export function AgentChat({
                     <MarqueeFade side="left" />
                     <MarqueeContent speed={40}>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Create a cover page with title 'My Document'")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1601,7 +1463,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Add a code block with Python")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1610,7 +1472,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Insert a table with 3 columns and 4 rows")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1619,7 +1481,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Write a report about climate change with sections")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1628,7 +1490,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Add a math equation")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1637,7 +1499,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Add a callout with a warning")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1652,7 +1514,7 @@ export function AgentChat({
                     <MarqueeFade side="right" />
                     <MarqueeContent speed={40} direction="right">
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Add an image with a caption")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1661,7 +1523,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Create a bar chart showing sales data")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1670,7 +1532,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Add a blockquote with a citation")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1679,7 +1541,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Add a definition card for a key term")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1688,7 +1550,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Add a problem set with 5 questions")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1697,7 +1559,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Insert a table of contents")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1706,7 +1568,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Add an appendix with supporting data")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >

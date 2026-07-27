@@ -33,7 +33,7 @@ function BlogPostPage() {
 
   const toc = (post ? extractHeadings(post.blocks) : [])
   const tocRef = useRef(toc)
-  tocRef.current = toc
+  useEffect(() => { tocRef.current = toc }, [toc])
 
   const [activeId, setActiveId] = useState(toc[0]?.href ?? "")
   const [mobileTocOpen, setMobileTocOpen] = useState(false)
@@ -226,7 +226,7 @@ function BlogPostPage() {
                 {toc.map((entry) => {
                   const isActive = activeId === entry.href
                   return (
-                    <button
+                    <button type="button"
                       key={entry.href}
                       className={cn(
                         "block w-full text-left text-sm px-3 py-1.5 rounded-lg transition-colors",

@@ -12,7 +12,7 @@ import { usePrivacySettings } from "@/lib/use-privacy-settings"
 
 function Toggle({ checked, onCheckedChange, id }: { checked: boolean; onCheckedChange: (v: boolean) => void; id: string }) {
   return (
-    <button
+    <button type="button"
       id={id}
       role="switch"
       aria-checked={checked}

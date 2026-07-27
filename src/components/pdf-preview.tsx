@@ -112,7 +112,7 @@ export function PdfPreview({
       return
     }
     fetch(pdfUrl)
-      .then((res) => res.blob())
+      .then((res) => res.ok ? res.blob() : Promise.reject())
       .then((blob) => setPdfSize(blob.size))
       .catch(() => setPdfSize(null))
   }, [pdfUrl])
@@ -126,7 +126,7 @@ export function PdfPreview({
   const zoomControls = previewTab === "pdf" && (sheet || isNarrow ? (
     <Popover>
       <PopoverTrigger render={
-        <button className="h-8 rounded-full px-2 inline-flex items-center border-0 bg-neutral-200/80 hover:bg-neutral-300/80 dark:bg-neutral-800/90 dark:hover:bg-neutral-700 text-foreground dark:text-white cursor-pointer">
+        <button type="button" className="h-8 rounded-full px-2 inline-flex items-center border-0 bg-neutral-200/80 hover:bg-neutral-300/80 dark:bg-neutral-800/90 dark:hover:bg-neutral-700 text-foreground dark:text-white cursor-pointer">
           <MagnifyingGlassPlusIcon className="size-3.5" />
         </button>
       } />
@@ -137,20 +137,20 @@ export function PdfPreview({
             <span className="text-muted-foreground">{Math.round(zoom * 100)}%</span>
           </div>
           <div className="flex items-center justify-center gap-3">
-            <button
+            <button type="button"
               onClick={zoomOut}
               disabled={zoom <= ZOOM_STEPS[0]}
               className="size-8 rounded-full inline-flex items-center justify-center bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 disabled:opacity-30 cursor-pointer border-0"
             >
               <MagnifyingGlassMinusIcon className="size-4" />
             </button>
-            <button
+            <button type="button"
               onClick={zoomReset}
               className="text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer border-0 bg-transparent"
             >
               Reset
             </button>
-            <button
+            <button type="button"
               onClick={zoomIn}
               disabled={zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
               className="size-8 rounded-full inline-flex items-center justify-center bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 disabled:opacity-30 cursor-pointer border-0"
@@ -191,7 +191,7 @@ export function PdfPreview({
         </Button>
         <Popover>
           <PopoverTrigger render={
-            <button
+            <button type="button"
               className={cn(
                 "h-8 rounded-full px-2.5 text-xs font-normal gap-1.5 transition-all duration-200 shrink-0 cursor-pointer active:scale-[0.98] inline-flex items-center border-0",
                 imageCompression?.enabled
@@ -206,7 +206,7 @@ export function PdfPreview({
           <PopoverContent align="end" className="w-64 p-3">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-medium">Compress Images</span>
-              <button
+              <button type="button"
                 role="switch"
                 aria-checked={imageCompression?.enabled ?? false}
                 onClick={() => onImageCompressionChange?.({ enabled: !imageCompression?.enabled, level: imageCompression?.level ?? 70 })}

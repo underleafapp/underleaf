@@ -86,7 +86,7 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
 
       <div className="px-3 pb-1 shrink-0 space-y-0.5 pt-2">
         {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-          <button
+          <button type="button"
             key={to}
             onClick={() => { setSearchQuery(""); onClose?.(); navigate({ to }) }}
             className={cn(
@@ -109,7 +109,7 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
               <div>
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5 px-1">Documents</p>
                 {matchingDrafts.map((d) => (
-                  <button
+                  <button type="button"
                     key={d.id}
                     onClick={() => { setSearchQuery(""); onClose?.(); navigate({ to: "/new", search: { draft: d.id } }) }}
                     className="flex w-full items-center gap-2 px-3 py-2 rounded-lg text-left text-sm hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors"
@@ -124,7 +124,7 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
               <div>
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5 px-1">Guides</p>
                 {matchingGuides.map((g) => (
-                  <button
+                  <button type="button"
                     key={g.slug}
                     onClick={() => { setSearchQuery(""); onClose?.(); navigate({ to: "/help/$topic", params: { topic: g.slug } }) }}
                     className="flex w-full items-center gap-2 px-3 py-2 rounded-lg text-left text-sm hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors"

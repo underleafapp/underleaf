@@ -32,7 +32,7 @@ export function ChangeReview({
   return (
     <div className="rounded-lg border bg-card text-card-foreground shadow-xs">
       <div className="flex items-center justify-between gap-2 px-3 py-2">
-        <button
+        <button type="button"
           onClick={() => setExpanded(!expanded)}
           className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
         >

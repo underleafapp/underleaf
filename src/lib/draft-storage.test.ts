@@ -20,7 +20,6 @@ import {
   getVersionSnapshots,
   deleteVersionSnapshot,
   getSnapshotChain,
-  getOrphanedAgentBeforeSnapshots,
   restoreBlocksFromSnapshot,
   revokeImageUrls,
   getMaxDrafts,
@@ -323,21 +322,6 @@ describe("draft-storage", () => {
       expect(chain).toHaveLength(3)
       expect(chain[0].id).toBe("s1")
       expect(chain[2].id).toBe("s3")
-    })
-  })
-
-  describe("getOrphanedAgentBeforeSnapshots", () => {
-    it("finds orphaned before-snapshots", async () => {
-      mockFetchOnce(200, {
-        snapshots: [
-          { id: "before1", draftId: "d-1", timestamp: 100, title: "Before", blockCount: 1, type: "agent_before", data: { blocks: [], title: "", selectedId: null, pdfOptions: opts } },
-          { id: "after1", draftId: "d-1", timestamp: 200, title: "After", blockCount: 2, type: "agent_after", parentSnapshotId: "before1", data: { blocks: [], title: "", selectedId: null, pdfOptions: opts } },
-          { id: "before2", draftId: "d-1", timestamp: 300, title: "Orphan", blockCount: 3, type: "agent_before", data: { blocks: [], title: "", selectedId: null, pdfOptions: opts } },
-        ],
-      })
-      const orphaned = await getOrphanedAgentBeforeSnapshots("d-1")
-      expect(orphaned).toHaveLength(1)
-      expect(orphaned[0].id).toBe("before2")
     })
   })
 
