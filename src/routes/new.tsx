@@ -20,7 +20,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { MagnifyingGlassIcon, SlidersIcon, SunIcon, MoonIcon, MonitorIcon, ListIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, CheckSquareIcon, RocketIcon, UserPlusIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, SlidersIcon, SunIcon, MoonIcon, MonitorIcon, ListIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, CheckSquareIcon, RocketIcon, UserPlusIcon, ClipboardIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -55,6 +55,13 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
 } from "@/components/ui/dropdown-menu"
+import {
+  ContextMenu,
+  ContextMenuTrigger,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+} from "@/components/ui/context-menu"
 import type { Block, BlockType, ImageBlockData, BarChartBlockData } from "@/types/block"
 import { getDefaultBlockName, getDefaultData } from "@/types/block"
 import { useUserDefaults } from "@/lib/user-defaults"
@@ -854,6 +861,57 @@ function NewAssignment() {
     pushUndo()
     setBlocks((prev) => prev.map((b) => b.id === id ? { ...b, disabled: !b.disabled } : b))
   }, [pushUndo])
+
+  const moveBlockToTop = useCallback((id: string) => {
+    pushUndo()
+    setBlocks((prev) => {
+      const idx = prev.findIndex((b) => b.id === id)
+      if (idx <= 0) return prev
+      const result = [...prev]
+      const [block] = result.splice(idx, 1)
+      result.unshift(block)
+      return result
+    })
+  }, [pushUndo])
+
+  const moveBlockToBottom = useCallback((id: string) => {
+    pushUndo()
+    setBlocks((prev) => {
+      const idx = prev.findIndex((b) => b.id === id)
+      if (idx === -1 || idx === prev.length - 1) return prev
+      const result = [...prev]
+      const [block] = result.splice(idx, 1)
+      result.push(block)
+      return result
+    })
+  }, [pushUndo])
+
+  const insertBlockAt = useCallback((id: string, type: BlockType, offset: number) => {
+    if (!canAddBlocks(blocks, 1)) return
+    if (type === "image" && !canAddImages(blocks, 1)) return
+    pushUndo()
+    const newId = crypto.randomUUID()
+    const defaults = blockDefaults[type as keyof BlockDefaultsMap] as Record<string, unknown> | undefined
+    const data = defaults ? { ...getDefaultData(type), ...defaults } : getDefaultData(type)
+    const newBlock: Block = { id: newId, type, data, name: getDefaultBlockName(type) }
+    setBlocks((prev) => {
+      const idx = prev.findIndex((b) => b.id === id)
+      if (idx === -1) return [...prev, newBlock]
+      const result = [...prev]
+      result.splice(idx + offset, 0, newBlock)
+      return result
+    })
+    setSelectedId(newId)
+    Analytics.blockAdded(type, blocks.length + 1)
+  }, [blocks, blockDefaults, pushUndo])
+
+  const insertBlockAbove = useCallback((id: string) => {
+    insertBlockAt(id, "section", 0)
+  }, [insertBlockAt])
+
+  const insertBlockBelow = useCallback((id: string) => {
+    insertBlockAt(id, "section", 1)
+  }, [insertBlockAt])
 
   const toggleCheck = useCallback((id: string) => {
     setCheckedBlocks((prev) => {
@@ -1870,6 +1928,10 @@ function NewAssignment() {
           isCulprit={culpritIds.has(block.id)}
           commentCount={commentCounts[block.id] ?? 0}
           onComment={() => handleCommentBlock(block.id)}
+          onMoveToTop={() => moveBlockToTop(block.id)}
+          onMoveToBottom={() => moveBlockToBottom(block.id)}
+          onInsertAbove={() => insertBlockAbove(block.id)}
+          onInsertBelow={() => insertBlockBelow(block.id)}
         />
       </div>
     ))
@@ -2069,6 +2131,7 @@ function NewAssignment() {
           pinnedTypes={pinnedBlockTypes}
           canAddBlocks={canAddBlocks}
           canAddImages={canAddImages}
+          onTogglePin={togglePinnedType}
         />
         <div className={cn("flex-col mb-3", isDesktop ? "flex" : "hidden md:flex shrink-0 w-80")} style={isDesktop ? { width: leftPanelWidth, flexShrink: 0 } : undefined}>
           <div className={cn("flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden relative transition-opacity duration-200", isDraggingFile && "opacity-50")}>
@@ -2199,44 +2262,67 @@ function NewAssignment() {
                   (chatSearch ? chatSessions.filter(s => (s.title || "").toLowerCase().includes(chatSearch.toLowerCase())) : chatSessions).map((s) => {
                     const isSelected = agentSessionId === s.id
                     return (
-                      <div
-                        key={s.id}
-                        onClick={() => {
-                          setAgentSessionId(s.id)
-                          setCenterTab("agent")
-                        }}
-                        className={cn(
-                          "group flex items-center justify-between px-3 py-2 rounded-lg transition-colors cursor-pointer text-left select-none gap-2",
-                          isSelected
-                            ? "bg-neutral-200/80 dark:bg-neutral-800 text-foreground font-medium"
-                            : "text-muted-foreground hover:text-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
-                        )}
-                      >
-                        <span className="text-sm truncate flex-1 min-w-0">{s.title || "Untitled Chat"}</span>
-                        <div className="relative shrink-0">
-                          {s.updatedAt && (
-                            <span className={cn("text-[11px] text-muted-foreground/70 whitespace-nowrap transition-opacity", openDropdownId === s.id && "opacity-0")}>
-                              {formatConciseDistance(s.updatedAt)}
-                            </span>
-                          )}
-                          <DropdownMenu onOpenChange={(open) => { setOpenDropdownId(open ? s.id : null) }}>
-                            <DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className="absolute top-1/2 -translate-y-1/2 right-0 flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all">
-                              <DotsThreeIcon weight="regular" className="size-3.5" />
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-36">
-                              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleRenameSession(s) }}>
-                                <PencilIcon className="size-3.5 mr-2" />
-                                Rename
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleDeleteSession(s) }} className="text-destructive focus:text-destructive">
-                                <TrashIcon className="size-3.5 mr-2" />
-                                Delete
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-                      </div>
+                      <ContextMenu key={s.id}>
+                        <ContextMenuTrigger>
+                          <div
+                            onClick={() => {
+                              setAgentSessionId(s.id)
+                              setCenterTab("agent")
+                            }}
+                            className={cn(
+                              "group flex items-center justify-between px-3 py-2 rounded-lg transition-colors cursor-pointer text-left select-none gap-2",
+                              isSelected
+                                ? "bg-neutral-200/80 dark:bg-neutral-800 text-foreground font-medium"
+                                : "text-muted-foreground hover:text-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
+                            )}
+                          >
+                            <span className="text-sm truncate flex-1 min-w-0">{s.title || "Untitled Chat"}</span>
+                            <div className="relative shrink-0">
+                              {s.updatedAt && (
+                                <span className={cn("text-[11px] text-muted-foreground/70 whitespace-nowrap transition-opacity", openDropdownId === s.id && "opacity-0")}>
+                                  {formatConciseDistance(s.updatedAt)}
+                                </span>
+                              )}
+                              <DropdownMenu onOpenChange={(open) => { setOpenDropdownId(open ? s.id : null) }}>
+                                <DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className="absolute top-1/2 -translate-y-1/2 right-0 flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all">
+                                  <DotsThreeIcon weight="regular" className="size-3.5" />
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-36">
+                                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleRenameSession(s) }}>
+                                    <PencilIcon className="size-3.5 mr-2" />
+                                    Rename
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleDeleteSession(s) }} className="text-destructive focus:text-destructive">
+                                    <TrashIcon className="size-3.5 mr-2" />
+                                    Delete
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </div>
+                          </div>
+                        </ContextMenuTrigger>
+                        <ContextMenuContent align="start" className="w-40">
+                          <ContextMenuItem onClick={() => { setAgentSessionId(s.id); setCenterTab("agent") }}>
+                            <ChatTextIcon className="size-4" />
+                            Open Chat
+                          </ContextMenuItem>
+                          <ContextMenuItem onClick={() => handleRenameSession(s)}>
+                            <PencilIcon className="size-4" />
+                            Rename
+                          </ContextMenuItem>
+                          <ContextMenuSeparator />
+                          <ContextMenuItem onClick={() => { navigator.clipboard.writeText(s.id); toast.success("Session ID copied") }}>
+                            <ClipboardIcon className="size-4" />
+                            Copy Session ID
+                          </ContextMenuItem>
+                          <ContextMenuSeparator />
+                          <ContextMenuItem variant="destructive" onClick={() => handleDeleteSession(s)}>
+                            <TrashIcon className="size-4" />
+                            Delete
+                          </ContextMenuItem>
+                        </ContextMenuContent>
+                      </ContextMenu>
                     )
                   })
                 )}
@@ -2315,28 +2401,49 @@ function NewAssignment() {
               <p className="text-xs text-muted-foreground text-center py-8">No versions saved yet. Versions are created automatically when you save.</p>
             ) : (
               versions.map((v) => (
-                <button
-                  key={v.id}
-                  onClick={() => {
-                    restoreVersion(v)
-                    setRestoredVersionId(v.id)
-                    Analytics.versionRestored(versions.length)
-                    toast.success(`Restored version from ${new Date(v.timestamp).toLocaleString()}`)
-                  }}
-                  className={cn(
-                    "w-full text-left p-3.5 rounded-2xl border-none bg-neutral-100/80 hover:bg-neutral-200/70 dark:bg-neutral-800/60 dark:hover:bg-neutral-800 transition-all cursor-pointer select-none active:scale-[0.98]",
-                    restoredVersionId === v.id && "bg-zinc-200 dark:bg-neutral-700/90"
-                  )}
-                >
-                  <p className="text-sm font-medium truncate">{v.title || "Untitled Document"}</p>
-                  <div className="flex items-center justify-between gap-2 mt-1.5 text-muted-foreground">
-                    <div className="flex items-center gap-1.5 min-w-0 truncate">
-                      <ClockIcon className="size-3.5 shrink-0" />
-                      <span className="text-xs truncate">{new Date(v.timestamp).toLocaleString()}</span>
-                    </div>
-                    <span className="text-xs shrink-0 text-muted-foreground/80 font-normal">{v.blockCount} block{v.blockCount !== 1 ? "s" : ""}</span>
-                  </div>
-                </button>
+                <ContextMenu key={v.id}>
+                  <ContextMenuTrigger>
+                    <button
+                      onClick={() => {
+                        restoreVersion(v)
+                        setRestoredVersionId(v.id)
+                        Analytics.versionRestored(versions.length)
+                        toast.success(`Restored version from ${new Date(v.timestamp).toLocaleString()}`)
+                      }}
+                      className={cn(
+                        "w-full text-left p-3.5 rounded-2xl border-none bg-neutral-100/80 hover:bg-neutral-200/70 dark:bg-neutral-800/60 dark:hover:bg-neutral-800 transition-all cursor-pointer select-none active:scale-[0.98]",
+                        restoredVersionId === v.id && "bg-zinc-200 dark:bg-neutral-700/90"
+                      )}
+                    >
+                      <p className="text-sm font-medium truncate">{v.title || "Untitled Document"}</p>
+                      <div className="flex items-center justify-between gap-2 mt-1.5 text-muted-foreground">
+                        <div className="flex items-center gap-1.5 min-w-0 truncate">
+                          <ClockIcon className="size-3.5 shrink-0" />
+                          <span className="text-xs truncate">{new Date(v.timestamp).toLocaleString()}</span>
+                        </div>
+                        <span className="text-xs shrink-0 text-muted-foreground/80 font-normal">{v.blockCount} block{v.blockCount !== 1 ? "s" : ""}</span>
+                      </div>
+                    </button>
+                  </ContextMenuTrigger>
+                  <ContextMenuContent align="start" className="w-44">
+                    <ContextMenuItem onClick={() => {
+                      restoreVersion(v)
+                      setRestoredVersionId(v.id)
+                      Analytics.versionRestored(versions.length)
+                      toast.success(`Restored version from ${new Date(v.timestamp).toLocaleString()}`)
+                    }}>
+                      <ClockCounterClockwiseIcon className="size-4" />
+                      Restore
+                    </ContextMenuItem>
+                    <ContextMenuItem onClick={() => {
+                      navigator.clipboard.writeText(v.id)
+                      toast.success("Version ID copied")
+                    }}>
+                      <ClipboardIcon className="size-4" />
+                      Copy Version ID
+                    </ContextMenuItem>
+                  </ContextMenuContent>
+                </ContextMenu>
               ))
             )}
           </div>
@@ -2572,46 +2679,70 @@ function NewAssignment() {
                                 onRename={() => handleRenameSession(s)}
                                 onDelete={() => handleDeleteSession(s)}
                               >
-                                <div
-                                  onClick={() => {
-                                    setAgentSessionId(s.id)
-                                    setCenterTab("agent")
-                                    setMobileBlocksOpen(false)
-                                  }}
-                                  className={cn(
-                                    "flex items-center justify-between px-3 py-2 rounded-lg transition-colors cursor-pointer text-left select-none gap-2",
-                                    isSelected
-                                      ? "bg-neutral-200/80 dark:bg-neutral-800 text-foreground font-medium"
-                                      : "text-muted-foreground hover:text-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
-                                  )}
-                                >
-                                  <span className="text-sm truncate flex-1 min-w-0">{s.title || "Untitled Chat"}</span>
-                                  <div className="relative shrink-0 flex items-center gap-1.5">
-                                    {s.updatedAt && (
-                                      <span className={cn("text-[11px] text-muted-foreground/70 whitespace-nowrap transition-opacity", openDropdownId === s.id && "opacity-0")}>
-                                        {formatConciseDistance(s.updatedAt)}
-                                      </span>
-                                    )}
-                                    <div className="hidden md:block">
-                                      <DropdownMenu onOpenChange={(open) => { setOpenDropdownId(open ? s.id : null) }}>
-                                        <DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className="flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all">
-                                          <DotsThreeIcon weight="regular" className="size-3.5" />
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end" className="w-36">
-                                          <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleRenameSession(s) }}>
-                                            <PencilIcon className="size-3.5 mr-2" />
-                                            Rename
-                                          </DropdownMenuItem>
-                                          <DropdownMenuSeparator />
-                                          <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleDeleteSession(s) }} className="text-destructive focus:text-destructive">
-                                            <TrashIcon className="size-3.5 mr-2" />
-                                            Delete
-                                          </DropdownMenuItem>
-                                        </DropdownMenuContent>
-                                      </DropdownMenu>
+                                <ContextMenu>
+                                  <ContextMenuTrigger>
+                                    <div
+                                      onClick={() => {
+                                        setAgentSessionId(s.id)
+                                        setCenterTab("agent")
+                                        setMobileBlocksOpen(false)
+                                      }}
+                                      className={cn(
+                                        "flex items-center justify-between px-3 py-2 rounded-lg transition-colors cursor-pointer text-left select-none gap-2",
+                                        isSelected
+                                          ? "bg-neutral-200/80 dark:bg-neutral-800 text-foreground font-medium"
+                                          : "text-muted-foreground hover:text-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
+                                      )}
+                                    >
+                                      <span className="text-sm truncate flex-1 min-w-0">{s.title || "Untitled Chat"}</span>
+                                      <div className="relative shrink-0 flex items-center gap-1.5">
+                                        {s.updatedAt && (
+                                          <span className={cn("text-[11px] text-muted-foreground/70 whitespace-nowrap transition-opacity", openDropdownId === s.id && "opacity-0")}>
+                                            {formatConciseDistance(s.updatedAt)}
+                                          </span>
+                                        )}
+                                        <div className="hidden md:block">
+                                          <DropdownMenu onOpenChange={(open) => { setOpenDropdownId(open ? s.id : null) }}>
+                                            <DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className="flex items-center justify-center size-5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all">
+                                              <DotsThreeIcon weight="regular" className="size-3.5" />
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent align="end" className="w-36">
+                                              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleRenameSession(s) }}>
+                                                <PencilIcon className="size-3.5 mr-2" />
+                                                Rename
+                                              </DropdownMenuItem>
+                                              <DropdownMenuSeparator />
+                                              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleDeleteSession(s) }} className="text-destructive focus:text-destructive">
+                                                <TrashIcon className="size-3.5 mr-2" />
+                                                Delete
+                                              </DropdownMenuItem>
+                                            </DropdownMenuContent>
+                                          </DropdownMenu>
+                                        </div>
+                                      </div>
                                     </div>
-                                  </div>
-                                </div>
+                                  </ContextMenuTrigger>
+                                  <ContextMenuContent align="start" className="w-40">
+                                    <ContextMenuItem onClick={() => { setAgentSessionId(s.id); setCenterTab("agent"); setMobileBlocksOpen(false) }}>
+                                      <ChatTextIcon className="size-4" />
+                                      Open Chat
+                                    </ContextMenuItem>
+                                    <ContextMenuItem onClick={() => handleRenameSession(s)}>
+                                      <PencilIcon className="size-4" />
+                                      Rename
+                                    </ContextMenuItem>
+                                    <ContextMenuSeparator />
+                                    <ContextMenuItem onClick={() => { navigator.clipboard.writeText(s.id); toast.success("Session ID copied") }}>
+                                      <ClipboardIcon className="size-4" />
+                                      Copy Session ID
+                                    </ContextMenuItem>
+                                    <ContextMenuSeparator />
+                                    <ContextMenuItem variant="destructive" onClick={() => handleDeleteSession(s)}>
+                                      <TrashIcon className="size-4" />
+                                      Delete
+                                    </ContextMenuItem>
+                                  </ContextMenuContent>
+                                </ContextMenu>
                               </SwipeableChatItem>
                             )
                           })

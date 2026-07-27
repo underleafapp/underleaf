@@ -1,7 +1,15 @@
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "@/components/ui/tooltip"
 import { icons, labels } from "@/components/sortable-block"
 import { cn } from "@/lib/utils"
+import { PlusIcon, XIcon } from "@phosphor-icons/react"
 import type { Block, BlockType } from "@/types/block"
+import {
+  ContextMenu,
+  ContextMenuTrigger,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+} from "@/components/ui/context-menu"
 
 interface BlockPickerDockProps {
   onAdd: (type: BlockType) => void
@@ -10,6 +18,7 @@ interface BlockPickerDockProps {
   pinnedTypes: BlockType[]
   canAddBlocks: (current: Block[], adding: number) => boolean
   canAddImages: (current: Block[], adding: number) => boolean
+  onTogglePin?: (type: BlockType) => void
 }
 
 export function BlockPickerDock({
@@ -19,6 +28,7 @@ export function BlockPickerDock({
   pinnedTypes = [],
   canAddBlocks: _canAddBlocks,
   canAddImages: _canAddImages,
+  onTogglePin,
 }: BlockPickerDockProps) {
   const canAddAny = _canAddBlocks(blocks, 1)
 
@@ -56,35 +66,50 @@ export function BlockPickerDock({
               }
 
               return (
-                <Tooltip key={type}>
-                  <TooltipTrigger
-                    render={
-                    <button
-                      type="button"
-                      disabled={disabled}
-                      onClick={() => onAdd(type)}
-                      className={cn(
-                        "p-1.5 rounded-md hover:bg-neutral-200/70 dark:hover:bg-neutral-700/70 transition-colors cursor-pointer",
-                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        "active:scale-[0.92]",
-                        disabled &&
-                          "opacity-40 cursor-not-allowed hover:bg-transparent",
+                <ContextMenu key={type}>
+                  <ContextMenuTrigger>
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => onAdd(type)}
+                          className={cn(
+                            "p-1.5 rounded-md hover:bg-neutral-200/70 dark:hover:bg-neutral-700/70 transition-colors cursor-pointer",
+                            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            "active:scale-[0.92]",
+                            disabled &&
+                              "opacity-40 cursor-not-allowed hover:bg-transparent",
+                          )}
+                          aria-label={labels[type]}
+                        >
+                          <Icon className="size-4" />
+                        </button>
+                      }
+                    />
+                    <TooltipContent side="right" sideOffset={8}>
+                      <p>{labels[type]}</p>
+                      {reason && (
+                        <p className="text-muted-foreground/70 text-[10px]">
+                          {reason}
+                        </p>
                       )}
-                      aria-label={labels[type]}
-                    >
-                      <Icon className="size-4" />
-                    </button>
-                  }
-                />
-                <TooltipContent side="right" sideOffset={8}>
-                  <p>{labels[type]}</p>
-                  {reason && (
-                    <p className="text-muted-foreground/70 text-[10px]">
-                      {reason}
-                    </p>
-                  )}
-                </TooltipContent>
-              </Tooltip>
+                    </TooltipContent>
+                  </Tooltip>
+                  </ContextMenuTrigger>
+                  <ContextMenuContent align="start" className="w-40">
+                    <ContextMenuItem onClick={() => onAdd(type)}>
+                      <PlusIcon className="size-4" />
+                      Add Block
+                    </ContextMenuItem>
+                    <ContextMenuSeparator />
+                    <ContextMenuItem onClick={() => onTogglePin?.(type)}>
+                      <XIcon className="size-4" />
+                      Unpin from Dock
+                    </ContextMenuItem>
+                  </ContextMenuContent>
+                </ContextMenu>
               )
             })
           )}

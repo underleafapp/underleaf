@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, ImageIcon, FileTextIcon, QuestionIcon, TableIcon, BookIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, SquareIcon, CheckSquareIcon, EyeSlashIcon, EyeIcon, TerminalIcon, InfoIcon, WarningIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitForkIcon, ChatCircleIcon, RowsIcon, ListBulletsIcon, NumberCircleOneIcon, LinkIcon, BookOpenTextIcon } from "@phosphor-icons/react"
+import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, ImageIcon, FileTextIcon, QuestionIcon, TableIcon, BookIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, SquareIcon, CheckSquareIcon, EyeSlashIcon, EyeIcon, TerminalIcon, InfoIcon, WarningIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitForkIcon, ChatCircleIcon, RowsIcon, ListBulletsIcon, NumberCircleOneIcon, LinkIcon, BookOpenTextIcon, PencilIcon, ArrowFatLineUpIcon, ArrowFatLineDownIcon, ArrowUpIcon, ArrowDownIcon } from "@phosphor-icons/react"
 import { useDrag } from "@use-gesture/react"
 import { motion, useMotionValue, useSpring } from "motion/react"
 import { cn } from "@/lib/utils"
@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import type { Block, BlockType } from "@/types/block"
 
@@ -152,9 +153,13 @@ interface SortableBlockProps {
   isCulprit?: boolean
   commentCount?: number
   onComment?: () => void
+  onMoveToTop?: () => void
+  onMoveToBottom?: () => void
+  onInsertAbove?: () => void
+  onInsertBelow?: () => void
 }
 
-export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, showCheckbox, isChecked, onToggleCheck, validationError, isModified, isCulprit, commentCount, onComment }: SortableBlockProps) {
+export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, showCheckbox, isChecked, onToggleCheck, validationError, isModified, isCulprit, commentCount, onComment, onMoveToTop, onMoveToBottom, onInsertAbove, onInsertBelow }: SortableBlockProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useSortable({
     id: block.id,
   })
@@ -292,7 +297,29 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
           </Card>
         </div>
 
-        <DropdownMenuContent align="end" className="min-w-36">
+        <DropdownMenuContent align="end" className="min-w-40">
+          <DropdownMenuItem onClick={() => { setEditingName(true); setContextMenuOpen(false) }}>
+            <PencilIcon className="size-4" />
+            Rename
+          </DropdownMenuItem>
+
+          <DropdownMenuSeparator />
+
+          {onInsertAbove && (
+            <DropdownMenuItem onClick={() => { onInsertAbove(); setContextMenuOpen(false) }}>
+              <ArrowUpIcon className="size-4" />
+              Insert Above
+            </DropdownMenuItem>
+          )}
+          {onInsertBelow && (
+            <DropdownMenuItem onClick={() => { onInsertBelow(); setContextMenuOpen(false) }}>
+              <ArrowDownIcon className="size-4" />
+              Insert Below
+            </DropdownMenuItem>
+          )}
+
+          <DropdownMenuSeparator />
+
           {block.type === "code" && onRunCodeBlock && (
             <DropdownMenuItem onClick={() => { const d = block.data as any; onRunCodeBlock(d.code || "", d.language || "python"); setContextMenuOpen(false) }}>
               <TerminalIcon className="size-4" />
@@ -312,6 +339,24 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
                 : <><EyeSlashIcon className="size-4" /> Disable</>}
             </DropdownMenuItem>
           )}
+
+          <DropdownMenuSeparator />
+
+          {onMoveToTop && (
+            <DropdownMenuItem onClick={() => { onMoveToTop(); setContextMenuOpen(false) }}>
+              <ArrowFatLineUpIcon className="size-4" />
+              Move to Top
+            </DropdownMenuItem>
+          )}
+          {onMoveToBottom && (
+            <DropdownMenuItem onClick={() => { onMoveToBottom(); setContextMenuOpen(false) }}>
+              <ArrowFatLineDownIcon className="size-4" />
+              Move to Bottom
+            </DropdownMenuItem>
+          )}
+
+          <DropdownMenuSeparator />
+
           <DropdownMenuItem
             variant="destructive"
             onClick={() => { onRemove(); setContextMenuOpen(false) }}
