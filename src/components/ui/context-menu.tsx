@@ -21,13 +21,13 @@ function ContextMenu({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = React.useState(false)
   const triggerRef = React.useRef<HTMLButtonElement>(null)
 
-  const setPosition = React.useCallback((x: number, y: number) => {
+  const setPosition = (x: number, y: number) => {
     if (triggerRef.current) {
       triggerRef.current.style.left = `${x}px`
       triggerRef.current.style.top = `${y}px`
     }
     setOpen(true)
-  }, [])
+  }
 
   return (
     <MenuPrimitive.Root open={open} onOpenChange={setOpen}>

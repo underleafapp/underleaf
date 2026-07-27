@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router"
-import { useState, useEffect, useCallback, useRef, useMemo } from "react"
+import { useState, useEffect, useRef } from "react"
 import {
   PlusIcon,
   UploadIcon,
@@ -154,14 +154,14 @@ function DocumentsPage() {
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateDefinition | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
 
-  const loadDrafts = useCallback(async () => {
+  const loadDrafts = async () => {
     try {
       const metas = await loadDraftMetas()
       setDrafts(metas)
     } catch {
       toast.error("Failed to load documents")
     }
-  }, [])
+  }
 
   useEffect(() => {
     loadDrafts()
@@ -193,7 +193,7 @@ function DocumentsPage() {
     }
   }, [renameTarget])
 
-  const handleNewDraft = useCallback(
+  const handleNewDraft = 
     async (template?: string | TemplateDefinition) => {
       const def =
         !template
@@ -212,18 +212,14 @@ function DocumentsPage() {
       await storage.save(newId, def.name, mergedOptions, defaultBlocks, null, tid, undefined)
       Analytics.draftCreated(tid)
       navigate({ to: "/new", search: { draft: newId } })
-    },
-    [navigate],
-  )
+    }
 
-  const handleOpenDraft = useCallback(
+  const handleOpenDraft = 
     (id: string) => {
       navigate({ to: "/new", search: { draft: id } })
-    },
-    [navigate],
-  )
+    }
 
-  const handleDeleteDraft = useCallback(
+  const handleDeleteDraft = 
     async (id: string) => {
       try {
         await deleteDraft(id)
@@ -234,11 +230,9 @@ function DocumentsPage() {
         toast.error("Failed to delete document")
       }
       setDeleteTarget(null)
-    },
-    [],
-  )
+    }
 
-  const handleRenameDraft = useCallback(
+  const handleRenameDraft = 
     async (id: string, newTitle: string) => {
       if (!newTitle.trim()) {
         toast.error("Title cannot be empty")
@@ -254,11 +248,9 @@ function DocumentsPage() {
         toast.error("Failed to rename document")
       }
       setRenameTarget(null)
-    },
-    [],
-  )
+    }
 
-  const handleFileImport = useCallback(
+  const handleFileImport = 
     async (file: File) => {
       if (file.name.endsWith(".underleaf")) {
         const result = await importFromUnderleafFile(file)
@@ -403,11 +395,9 @@ function DocumentsPage() {
       }
 
       toast.error("Unsupported file type. Accepted: .underleaf, .pdf, .docx, code files, and images.")
-    },
-    [navigate],
-  )
+    }
 
-  const handleDragEnter = useCallback((e: React.DragEvent) => {
+  const handleDragEnter = (e: React.DragEvent) => {
     e.preventDefault()
     e.stopPropagation()
     if (!user) return
@@ -415,23 +405,23 @@ function DocumentsPage() {
     if (e.dataTransfer.items && e.dataTransfer.items.length > 0) {
       setDragOver(true)
     }
-  }, [user])
+  }
 
-  const handleDragLeave = useCallback((e: React.DragEvent) => {
+  const handleDragLeave = (e: React.DragEvent) => {
     e.preventDefault()
     e.stopPropagation()
     dragCounterRef.current--
     if (dragCounterRef.current === 0) {
       setDragOver(false)
     }
-  }, [])
+  }
 
-  const handleDragOver = useCallback((e: React.DragEvent) => {
+  const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault()
     e.stopPropagation()
-  }, [])
+  }
 
-  const handleDrop = useCallback(
+  const handleDrop = 
     async (e: React.DragEvent) => {
       e.preventDefault()
       e.stopPropagation()
@@ -449,20 +439,16 @@ function DocumentsPage() {
       }
 
       await handleFileImport(files[0])
-    },
-    [handleFileImport, user],
-  )
+    }
 
-  const handleFileSelect = useCallback(
+  const handleFileSelect = 
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const files = e.target.files
       if (!files || files.length === 0) return
       if (!user) return
       await handleFileImport(files[0])
       e.target.value = ""
-    },
-    [handleFileImport, user],
-  )
+    }
 
   const templates = getBuiltInTemplates()
 
@@ -474,7 +460,7 @@ function DocumentsPage() {
     "flask": FlaskIcon,
   }
 
-  const sortedDrafts = useMemo(() => {
+  const sortedDrafts = (() => {
     const sorted = [...drafts]
     switch (sortBy) {
       case "updated-desc": return sorted.sort((a, b) => b.updatedAt - a.updatedAt)
@@ -484,10 +470,10 @@ function DocumentsPage() {
       case "blocks-desc": return sorted.sort((a, b) => b.blockCount - a.blockCount)
       case "blocks-asc": return sorted.sort((a, b) => a.blockCount - b.blockCount)
     }
-  }, [drafts, sortBy])
+  })()
 
   // Marketplace data fetching
-  const fetchMarketTemplates = useCallback(async (append = false) => {
+  const fetchMarketTemplates = async (append = false) => {
     console.log("[home] fetchMarketTemplates", { append, marketCategory, marketSort, marketSearch, marketCursor })
     setMarketLoading(true)
     setMarketError(null)
@@ -511,7 +497,7 @@ function DocumentsPage() {
     } finally {
       setMarketLoading(false)
     }
-  }, [marketCategory, marketSort, marketSearch, marketCursor])
+  }
 
   // Keep a ref to the latest fetch function so callbacks always get fresh state
   const fetchTemplatesRef = useRef(fetchMarketTemplates)
@@ -525,25 +511,25 @@ function DocumentsPage() {
     }
   }, [activeTab, marketCategory, marketSort]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleMarketSearch = useCallback((e: React.FormEvent) => {
+  const handleMarketSearch = (e: React.FormEvent) => {
     e.preventDefault()
     console.log("[home] handleMarketSearch", { marketSearch, marketCategory, marketSort })
     setMarketCursor(null)
     fetchMarketTemplates(false)
-  }, [fetchMarketTemplates, marketSearch, marketCategory, marketSort])
+  }
 
-  const handleUseTemplate = useCallback((template: TemplateDefinition) => {
+  const handleUseTemplate = (template: TemplateDefinition) => {
     setDetailOpen(false)
     setSelectedTemplate(null)
     handleNewDraft(template)
-  }, [handleNewDraft])
+  }
 
-  const handlePreviewTemplate = useCallback((template: TemplateDefinition) => {
+  const handlePreviewTemplate = (template: TemplateDefinition) => {
     setSelectedTemplate(template)
     setDetailOpen(true)
-  }, [])
+  }
 
-  const handleClearSearch = useCallback(() => {
+  const handleClearSearch = () => {
     console.log("[home] handleClearSearch")
     setMarketSearch("")
     setMarketCursor(null)
@@ -551,9 +537,9 @@ function DocumentsPage() {
     setTimeout(() => {
       fetchTemplatesRef.current(false)
     }, 0)
-  }, [])
+  }
 
-  const handleUpvote = useCallback(async (template: TemplateDefinition) => {
+  const handleUpvote = async (template: TemplateDefinition) => {
     try {
       const result = await toggleUpvote(template.id)
       setMarketTemplates((prev) =>
@@ -571,7 +557,7 @@ function DocumentsPage() {
     } catch {
       toast.error("Failed to toggle upvote")
     }
-  }, [selectedTemplate])
+  }
 
   const categoryFilters = ["all", "academic", "technical", "report", "blank", "custom"]
   const categoryLabels: Record<string, string> = {

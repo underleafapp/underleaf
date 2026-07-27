@@ -31,24 +31,25 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
-  // Try to index draft from R2 if it doesn't exist in D1 yet (e.g. created locally)
   await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
 
   const { allowed } = await requireDraftAccess(env.DB, draftId, userId, "view", xUserId)
   if (!allowed) return json({ locks: [] }, 200, cors)
 
   try {
-    const prefix = `block_lock:${draftId}:`
-    const listResult = await env.AGENT_SESSIONS.list({ prefix })
+    const kvKey = `block_locks:${draftId}`
+    const raw = await env.AGENT_SESSIONS.get(kvKey)
     const locks: Array<{ blockId: string; userId: string; userName: string | null; userEmail: string; acquiredAt: number }> = []
 
-    for (const key of listResult.keys) {
-      const val = await env.AGENT_SESSIONS.get(key.name)
-      if (!val) continue
+    if (raw) {
       try {
-        const lock = JSON.parse(val) as { userId: string; userName: string | null; userEmail: string; acquiredAt: number }
-        const blockId = key.name.slice(prefix.length)
-        locks.push({ blockId, ...lock })
+        const allLocks = JSON.parse(raw) as Record<string, { userId: string; userName: string | null; userEmail: string; acquiredAt: number; expiresAt: number }>
+        const now = Date.now()
+        for (const [blockId, lock] of Object.entries(allLocks)) {
+          if (lock.expiresAt > now) {
+            locks.push({ blockId, userId: lock.userId, userName: lock.userName, userEmail: lock.userEmail, acquiredAt: lock.acquiredAt })
+          }
+        }
       } catch {}
     }
 

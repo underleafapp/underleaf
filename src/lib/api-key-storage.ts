@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react"
+import { useState, useEffect } from "react"
 
 function storageKey(provider: string): string {
   return `underleaf_key_${provider}`
@@ -119,18 +119,18 @@ export function useApiKeys() {
     return () => { listeners.delete(cb) }
   }, [])
 
-  const setKey = useCallback(async (provider: "gemini" | "openai", key: string) => {
+  const setKey = async (provider: "gemini" | "openai", key: string) => {
     await setApiKey(provider, key)
     sharedKeys = { ...sharedKeys, [provider]: key }
     sharedLoaded = true
     notify()
-  }, [])
+  }
 
-  const clearKey = useCallback(async (provider: "gemini" | "openai") => {
+  const clearKey = async (provider: "gemini" | "openai") => {
     await clearApiKey(provider)
     sharedKeys = { ...sharedKeys, [provider]: null }
     notify()
-  }, [])
+  }
 
   return {
     geminiApiKey: sharedKeys.gemini,

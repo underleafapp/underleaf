@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input"
 import { AppSidebar } from "@/components/app-sidebar"
 import { guides } from "@/lib/help-content"
 import { searchHelpContent } from "@/lib/help-search"
-import { useState, useMemo } from "react"
+import { useState } from "react"
 
 export const Route = createFileRoute("/help/")({
   component: HelpPage,
@@ -22,17 +22,14 @@ const guideIcons: Record<string, typeof BookIcon> = {
 function HelpPage() {
   const navigate = useNavigate()
   const [query, setQuery] = useState("")
-  const results = useMemo(() => searchHelpContent(query), [query])
+  const results = searchHelpContent(query)
   const hasQuery = query.trim().length > 0
 
-  const matchingGuides = useMemo(
-    () => guides.filter((g) => {
+  const matchingGuides = guides.filter((g) => {
       const q = query.toLowerCase().trim()
       if (!q) return true
       return g.title.toLowerCase().includes(q) || g.description.toLowerCase().includes(q)
-    }),
-    [query],
-  )
+    })
 
   return (
     <div className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card">

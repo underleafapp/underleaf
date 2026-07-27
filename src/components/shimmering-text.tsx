@@ -29,7 +29,7 @@ export function ShimmeringText({
   className,
   ...props
 }: ShimmeringTextProps) {
-  const createCharVariants = React.useCallback(
+  const createCharVariants = 
     (charIndex: number): Variants => ({
       running: {
         color: ["var(--color)", "var(--shimmering-color)", "var(--color)"],
@@ -49,9 +49,7 @@ export function ShimmeringText({
           ease: "easeOut",
         },
       },
-    }),
-    [duration, text.length]
-  )
+    })
 
   return (
     <motion.span

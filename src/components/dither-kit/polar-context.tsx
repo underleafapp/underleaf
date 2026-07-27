@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, use, useCallback, useMemo, useState } from "react"
+import { createContext, use, useState } from "react"
 import {
   type AreaVariant,
   type ChartConfig,
@@ -129,7 +129,7 @@ export function usePolarController({
   // cheap scalars (radii, ready) are left bare as plain recomputed reads.
 
   // Memoized: drives `pie`/`radar`/`common` — a fresh array would bust them.
-  const configKeys = useMemo(() => Object.keys(config), [config])
+  const configKeys = Object.keys(config)
   const revision = useRevision(data, replayToken)
 
   const [selectedDataKey, setSelectedDataKey] = useState<string | null>(
@@ -141,45 +141,40 @@ export function usePolarController({
   const [cursorY, setCursorY] = useState(0)
   const [isMouseInChart, setMouseInChart] = useState(false)
   // Stable (only wraps two useState setters) so the value keeps its identity.
-  const setCursor = useCallback((px: number, py: number) => {
+  const setCursor = (px: number, py: number) => {
     setCursorX(px)
     setCursorY(py)
-  }, [])
+  }
   const [variants, setVariants] = useState<Record<string, AreaVariant>>({})
 
   // useCallback for the same reason as registerSeries in chart-context.tsx:
   // pie.tsx/radar.tsx list these as effect deps, so without stable identities
   // the unregister/register effect re-fires and its setState pair loops.
-  const registerVariant = useCallback((key: string, variant: AreaVariant) => {
+  const registerVariant = (key: string, variant: AreaVariant) => {
     setVariants((prev) =>
       prev[key] === variant ? prev : { ...prev, [key]: variant }
     )
-  }, [])
-  const unregisterVariant = useCallback((key: string) => {
+  }
+  const unregisterVariant = (key: string) => {
     setVariants((prev) => {
       if (!(key in prev)) return prev
       const next = { ...prev }
       delete next[key]
       return next
     })
-  }, [])
+  }
 
   // Stable so the value keeps its identity; re-created only on config change.
-  const selectDataKey = useCallback(
+  const selectDataKey = 
     (key: string | null) => {
       setSelectedDataKey(key)
       onSelectionChange?.(key)
-    },
-    [onSelectionChange]
-  )
+    }
 
   // The root spreads margins fresh every render; pin a stable object off the
   // four numbers so it doesn't, on its own, invalidate the value.
   const { top: mTop, right: mRight, bottom: mBottom, left: mLeft } = margins
-  const stableMargins = useMemo(
-    () => ({ top: mTop, right: mRight, bottom: mBottom, left: mLeft }),
-    [mTop, mRight, mBottom, mLeft]
-  )
+  const stableMargins = { top: mTop, right: mRight, bottom: mBottom, left: mLeft }
 
   const plotWidth = Math.max(0, dimensions.width - mLeft - mRight)
   const plotHeight = Math.max(0, dimensions.height - mTop - mBottom)
@@ -191,25 +186,18 @@ export function usePolarController({
   const centerY = plotHeight / 2
 
   // Stable so `common` and the value stay stable; re-created only on config.
-  const seedOf = useCallback(
-    (key: string) => seedOfColor(config[key]?.color ?? "grey"),
-    [config]
-  )
+  const seedOf = 
+    (key: string) => seedOfColor(config[key]?.color ?? "grey")
   // "*" is the pie-wide variant set by <Pie>; radar registers per series key.
-  const variantOf = useCallback(
-    (key: string) => variants[key] ?? variants["*"] ?? "gradient",
-    [variants]
-  )
+  const variantOf = 
+    (key: string) => variants[key] ?? variants["*"] ?? "gradient"
 
   // Memoized: slice geometry — recomputing it on every hover/cursor tick would
   // rebuild the pie layout needlessly.
-  const pie = useMemo(
-    () => (chartType === "pie" ? pieSlices(data, dataKey, nameKey) : null),
-    [chartType, data, dataKey, nameKey]
-  )
+  const pie = (chartType === "pie" ? pieSlices(data, dataKey, nameKey) : null)
 
   // Memoized: walks every row × series for the axis max, then builds the axes.
-  const radar = useMemo(() => {
+  const radar = (() => {
     if (chartType !== "radar") return null
     let max = 0
     for (const row of data) {
@@ -219,11 +207,11 @@ export function usePolarController({
       }
     }
     return { axes: radarAxes(data, nameKey), max: max || 1 }
-  }, [chartType, data, configKeys, nameKey])
+  })()
 
   // Memoized: this is the value handed to CommonChartContext (Legend/Tooltip),
   // so it needs its own stable identity independent of the parent value.
-  const common: CommonChart = useMemo<CommonChart>(() => {
+  const common: CommonChart = (() => {
     const tooltipLeft = Math.max(48, Math.min(plotWidth + mLeft - 48, cursorX))
     const tooltipTop = Math.max(mTop + 44, cursorY)
     const emphasis = selectedDataKey ?? focusDataKey
@@ -283,33 +271,13 @@ export function usePolarController({
           }
         }),
     }
-  }, [
-    chartType,
-    config,
-    configKeys,
-    data,
-    pie,
-    radar,
-    seedOf,
-    selectedDataKey,
-    selectDataKey,
-    focusDataKey,
-    setFocusDataKey,
-    hoverIndex,
-    ready,
-    plotWidth,
-    mLeft,
-    mTop,
-    cursorX,
-    cursorY,
-  ])
+  })()
 
   // Memoized: this is the PolarChartContext value. A fresh object here would
   // re-render every consumer on every parent render — the reason the pieces
   // above are stabilized. Rebuilds only when a listed input changes. The
   // useState setters are listed but never change identity.
-  return useMemo<PolarChartContextValue>(
-    () => ({
+  return {
       chartType,
       config,
       configKeys,
@@ -342,41 +310,5 @@ export function usePolarController({
       pie,
       radar,
       common,
-    }),
-    [
-      chartType,
-      config,
-      configKeys,
-      data,
-      ready,
-      plotWidth,
-      plotHeight,
-      stableMargins,
-      centerX,
-      centerY,
-      outerRadius,
-      innerRadius,
-      animate,
-      animationDuration,
-      revision,
-      bloom,
-      bloomOnHover,
-      seedOf,
-      variantOf,
-      registerVariant,
-      unregisterVariant,
-      selectedDataKey,
-      selectDataKey,
-      focusDataKey,
-      setFocusDataKey,
-      hoverIndex,
-      setHoverIndex,
-      setCursor,
-      isMouseInChart,
-      setMouseInChart,
-      pie,
-      radar,
-      common,
-    ]
-  )
+    }
 }

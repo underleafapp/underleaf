@@ -290,7 +290,7 @@ const desktopStorage = {
     throw new Error("duplicateDraft not available in desktop mode")
   },
 
-  async saveVersionSnapshot(_draftId: string, _title: string, _blocks: Block[], _selectedId: string | null, _pdfOptions: PdfOptions, _variables?: Array<{ key: string; value: string }>, _options?: { type?: string; agentSessionId?: string; agentTurnIndex?: number; parentSnapshotId?: string; label?: string }): Promise<void> {
+  async saveVersionSnapshot(_draftId: string, _title: string, _blocks: Block[], _selectedId: string | null, _pdfOptions: PdfOptions, _variables?: Array<{ key: string; value: string }>, _options?: { type?: string; agentSessionId?: string; agentTurnIndex?: number; parentSnapshotId?: string; label?: string }): Promise<string> {
     const path = _draftId.replace(/\.underleaf$/, "") + ".underleaf.versions"
     try {
       const raw = await invoke<string>("read_underleaf_file", { path }).catch(() => "[]")
@@ -304,8 +304,9 @@ const desktopStorage = {
         return { id: b.id, type: b.type, name: b.name, disabled: b.disabled, data: { ...b.data as Record<string, unknown> } }
       })
 
+      const snapshotId = crypto.randomUUID()
       const snapshot: VersionSnapshot = {
-        id: crypto.randomUUID(),
+        id: snapshotId,
         draftId: _draftId,
         timestamp: Date.now(),
         title: _title,
@@ -330,8 +331,10 @@ const desktopStorage = {
       const pruned = sorted.slice(0, MAX_VERSIONS_PER_DRAFT)
 
       await invoke("write_underleaf_file", { path, data: JSON.stringify(pruned, null, 2) })
+      return snapshotId
     } catch {
       // Fail silently for snapshots
+      return ""
     }
   },
 

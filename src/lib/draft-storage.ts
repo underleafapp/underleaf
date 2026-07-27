@@ -349,17 +349,18 @@ export async function saveVersionSnapshot(
     parentSnapshotId?: string
     label?: string
   },
-): Promise<void> {
+): Promise<string> {
   const now = Date.now()
   const lastCall = snapshotThrottleMap.get(draftId)
   if (lastCall && now - lastCall < 2000) {
-    return
+    return ""
   }
   snapshotThrottleMap.set(draftId, now)
 
   const serializedBlocks = serializeBlocksForSave(blocks)
+  const snapshotId = crypto.randomUUID()
   const snapshot: VersionSnapshot = {
-    id: crypto.randomUUID(),
+    id: snapshotId,
     draftId,
     timestamp: now,
     title,
@@ -384,9 +385,11 @@ export async function saveVersionSnapshot(
       const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
       throw new StorageError((errorBody.error as string) || `Failed to save snapshot (${res.status})`, res)
     }
+    return snapshotId
   } catch (err) {
     if (err instanceof StorageError) throw err
     reportOrSuppress(err, "saveVersionSnapshot")
+    return ""
   }
 }
 

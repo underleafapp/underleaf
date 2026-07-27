@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from "react"
+import { useState, useRef, useEffect } from "react"
 import {
   Sheet,
   SheetContent,
@@ -383,7 +383,7 @@ export function AgentChat({
     }
   }, [])
 
-  const loadHistory = useCallback(async () => {
+  const loadHistory = async () => {
     setIsLoadingHistory(true)
     try {
       const res = await fetch(getApiUrl("/api/sessions"), {
@@ -397,7 +397,7 @@ export function AgentChat({
       toast.error("Failed to load chat history")
     }
     setIsLoadingHistory(false)
-  }, [effectiveUserId])
+  }
 
   useEffect(() => {
     if (isOpen || embedded) {
@@ -424,7 +424,7 @@ export function AgentChat({
 
   const activeLoadSessionIdRef = useRef<string | null>(null)
 
-  const loadSession = useCallback(async (id: string) => {
+  const loadSession = async (id: string) => {
     activeLoadSessionIdRef.current = id
     loadedSessionIdRef.current = id
     setAnimationKey(crypto.randomUUID())
@@ -476,7 +476,7 @@ export function AgentChat({
     } catch {
       loaded()
     }
-  }, [setSessionId, effectiveUserId, draftId])
+  }
 
   const loadedSessionIdRef = useRef<string | null>(null)
   const isCreatingNewSessionRef = useRef(false)
@@ -587,7 +587,7 @@ export function AgentChat({
     pendingChangesRef.current = pendingChanges
   }, [pendingChanges])
 
-  const handleAbort = useCallback(() => {
+  const handleAbort = () => {
     wasAbortedRef.current = true
     if (abortRef.current) {
       abortRef.current.abort()
@@ -603,9 +603,9 @@ export function AgentChat({
       }
       return updated
     })
-  }, [])
+  }
 
-  const newChat = useCallback(() => {
+  const newChat = () => {
     if (abortRef.current) {
       abortRef.current.abort()
     }
@@ -620,13 +620,13 @@ export function AgentChat({
     agentTurnCounterRef.current = 0
     latestBeforeSnapshotIdRef.current = null
     hasAgentSnapshotChangesRef.current = false
-  }, [])
+  }
 
   function nextEntryId(): string {
     return crypto.randomUUID()
   }
 
-  const applyAgentBlocks = useCallback((newBlocks: Block[]) => {
+  const applyAgentBlocks = (newBlocks: Block[]) => {
     const prevBlocks = latestBlocksRef.current
 
     // 1. Separate previous image blocks that have valid files
@@ -710,9 +710,9 @@ export function AgentChat({
 
     onBlocksChange(mergedBlocks)
     latestBlocksRef.current = mergedBlocks
-  }, [onBlocksChange])
+  }
 
-  const sendMessage = useCallback(
+  const sendMessage = 
     (text: string, isSystemSilent = false, preserveSnapshot = false, attachments?: AttachmentData[]) => {
       if (!text.trim()) return
 
@@ -783,7 +783,9 @@ export function AgentChat({
               agentTurnIndex: agentTurnCounterRef.current,
               label: `Agent turn ${agentTurnCounterRef.current}`,
             },
-          ).then(() => {}).catch(() => {})
+          ).then((snapshotId) => {
+            if (snapshotId) latestBeforeSnapshotIdRef.current = snapshotId
+          }).catch(() => {})
         }
       }
 
@@ -1353,19 +1355,9 @@ export function AgentChat({
         }
       }
       }).catch((err: unknown) => logger.error("Agent chat promise failed", { error: err instanceof Error ? err.message : String(err) }))
-    },
-    [
-      sessionId,
-      effectiveUserId,
-      loadHistory,
-      onBlocksChange,
-      onTitleChange,
-      onPdfOptionsChange,
-      onComplete,
-    ],
-  )
+    }
 
-  const handleAcceptChanges = useCallback(() => {
+  const handleAcceptChanges = () => {
     blocksSnapshotRef.current = {
       blocks: latestBlocksRef.current.map(deepCloneBlock),
       title: latestTitleRef.current,
@@ -1373,9 +1365,9 @@ export function AgentChat({
     }
     setPendingChanges([])
     onAgentAcceptChanges?.()
-  }, [onAgentAcceptChanges])
+  }
 
-  const handleRejectChanges = useCallback(() => {
+  const handleRejectChanges = () => {
     const snap = blocksSnapshotRef.current
     const touched = agentTouchedBlockIdsRef.current
     const removed = agentRemovedBlockIdsRef.current
@@ -1442,7 +1434,7 @@ export function AgentChat({
         toolLabel: "Reverted proposed changes",
       }
     ])
-  }, [onBlocksChange, onTitleChange, onPdfOptionsChange, onAgentRejectChanges, sessionId, draftId, effectiveUserId, userPlan, loadHistory])
+  }
 
   useEffect(() => {
     if (pendingChanges.length === 0) return

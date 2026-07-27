@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from "react"
+import { useState, useRef, useEffect } from "react"
 import { useMediaQuery } from "@/lib/use-media-query"
 import { ArrowUpIcon, SpinnerGapIcon, MicrophoneIcon, PaperclipIcon, SquareIcon, XIcon, FileTextIcon, ImageIcon, FileIcon, CaretDownIcon } from "@phosphor-icons/react"
 import type { ModelPreference, ModelId, ReasoningEffort } from "@/types/models"
@@ -120,11 +120,11 @@ export function ChatInput({
     return () => window.visualViewport?.removeEventListener("resize", handler)
   }, [isMobile])
 
-  const removeAttachment = useCallback((id: string) => {
+  const removeAttachment = (id: string) => {
     setAttachments((prev) => prev.filter((a) => a.id !== id))
-  }, [])
+  }
 
-  const processAttachment = useCallback(async (attachment: Attachment) => {
+  const processAttachment = async (attachment: Attachment) => {
     setAttachments((prev) =>
       prev.map((a) => (a.id === attachment.id ? { ...a, status: "processing" } : a)),
     )
@@ -158,7 +158,7 @@ export function ChatInput({
         ),
       )
     }
-  }, [userPlan])
+  }
 
   const processAttachmentRef = useRef(processAttachment)
   useEffect(() => { processAttachmentRef.current = processAttachment }, [processAttachment])
@@ -166,7 +166,7 @@ export function ChatInput({
   const onUploadImageRef = useRef(onUploadImage)
   useEffect(() => { onUploadImageRef.current = onUploadImage }, [onUploadImage])
 
-  const addFiles = useCallback(
+  const addFiles = 
     (files: File[]) => {
       if (files.length === 0) return
       if (disabled) return
@@ -204,44 +204,40 @@ export function ChatInput({
       for (const att of newAttachments) {
         processAttachmentRef.current(att)
       }
-    },
-    [attachments.length, userPlan, onAuthRequired],
-  )
+    }
 
-  const handleFileChange = useCallback(
+  const handleFileChange = 
     (e: React.ChangeEvent<HTMLInputElement>) => {
       if (!e.target.files) return
       const files = Array.from(e.target.files)
       e.target.value = ""
       addFiles(files)
-    },
-    [addFiles],
-  )
+    }
 
-  const handleDragEnter = useCallback((e: React.DragEvent) => {
+  const handleDragEnter = (e: React.DragEvent) => {
     e.preventDefault()
     e.stopPropagation()
     dragCounter.current++
     if (e.dataTransfer.items && e.dataTransfer.items.length > 0) {
       setIsDragging(true)
     }
-  }, [])
+  }
 
-  const handleDragLeave = useCallback((e: React.DragEvent) => {
+  const handleDragLeave = (e: React.DragEvent) => {
     e.preventDefault()
     e.stopPropagation()
     dragCounter.current--
     if (dragCounter.current === 0) {
       setIsDragging(false)
     }
-  }, [])
+  }
 
-  const handleDragOver = useCallback((e: React.DragEvent) => {
+  const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault()
     e.stopPropagation()
-  }, [])
+  }
 
-  const handleDrop = useCallback(
+  const handleDrop = 
     (e: React.DragEvent) => {
       e.preventDefault()
       e.stopPropagation()
@@ -268,11 +264,9 @@ export function ChatInput({
       }
 
       addFiles(accepted)
-    },
-    [addFiles, disabled],
-  )
+    }
 
-  const handlePaste = useCallback(
+  const handlePaste = 
     async (e: React.ClipboardEvent) => {
       const clipboardData = e.clipboardData
       if (!clipboardData) return
@@ -340,13 +334,11 @@ export function ChatInput({
         const ext = bestType!.split("/")[1] || "png"
         addFiles([new File([bestFile], bestFile.name || `pasted-image.${ext}`, { type: bestFile.type })])
       }
-    },
-    [addFiles, disabled],
-  )
+    }
 
   const [isUploading, setIsUploading] = useState(false)
 
-  const handleSubmit = useCallback(async () => {
+  const handleSubmit = async () => {
     if (disabled || blockSend || isUploading) return
 
     const hasProcessing = attachments.some((a) => a.status === "pending" || a.status === "processing")
@@ -428,7 +420,7 @@ export function ChatInput({
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto"
     }
-  }, [input, disabled, blockSend, isUploading, onSend, isRecording, toggleRecording, resetTranscript, attachments])
+  }
 
   useEffect(() => {
     if (isRecording) {

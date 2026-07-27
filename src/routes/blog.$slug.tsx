@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router"
 import { ArrowLeftIcon, BookOpenIcon, ListBulletsIcon } from "@phosphor-icons/react"
-import { useState, useEffect, useMemo, useCallback, useRef } from "react"
+import { useState, useEffect, useRef } from "react"
 import { motion, AnimatePresence } from "motion/react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
@@ -31,21 +31,18 @@ function BlogPostPage() {
   const { slug } = useParams({ from: "/blog/$slug" })
   const post = getBlogPost(slug)
 
-  const toc = useMemo(() => (post ? extractHeadings(post.blocks) : []), [post])
+  const toc = (post ? extractHeadings(post.blocks) : [])
   const tocRef = useRef(toc)
   tocRef.current = toc
 
   const [activeId, setActiveId] = useState(toc[0]?.href ?? "")
   const [mobileTocOpen, setMobileTocOpen] = useState(false)
 
-  const lineNavItems: LineNavItem[] = useMemo(
-    () => toc.map((t) => ({ title: t.title, href: `#${t.href}` })),
-    [toc],
-  )
+  const lineNavItems: LineNavItem[] = toc.map((t) => ({ title: t.title, href: `#${t.href}` }))
 
   const scrollContainerRef = useRef<HTMLDivElement>(null)
 
-  const handleScroll = useCallback(() => {
+  const handleScroll = () => {
     const currentToc = tocRef.current
     if (currentToc.length === 0) return
 
@@ -59,7 +56,7 @@ function BlogPostPage() {
       }
     }
     setActiveId(current)
-  }, [])
+  }
 
   useEffect(() => {
     const el = scrollContainerRef.current

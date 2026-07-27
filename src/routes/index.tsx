@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate, redirect } from "@tanstack/react-router"
 import { isTauri } from "@/lib/is-tauri"
 import { getInitialAuthCheck, claimSession } from "@/lib/auth"
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect } from "react"
 import {
   ArrowRightIcon,
   CheckIcon,
@@ -886,7 +886,7 @@ function Home() {
   const [agentLoading, setAgentLoading] = useState(false)
   const [showWaitlistDialog, setShowWaitlistDialog] = useState(false)
 
-  const agentRef = useCallback((node: HTMLDivElement | null) => {
+  const agentRef = (node: HTMLDivElement | null) => {
     if (!node) return
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -898,7 +898,7 @@ function Home() {
       { threshold: 0 }
     )
     observer.observe(node)
-  }, [])
+  }
 
   useEffect(() => {
     if (agentInView && !agentLoading) {
