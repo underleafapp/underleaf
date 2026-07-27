@@ -731,7 +731,6 @@ function NewAssignment() {
       const dimImg = new Image()
       dimImg.onload = () => {
         setBlocks((prev) => prev.map((b) => b.id === id && b.type === "image" ? { ...b, data: { ...b.data, naturalWidth: dimImg.naturalWidth, naturalHeight: dimImg.naturalHeight } } as Block : b))
-        URL.revokeObjectURL(dimImg.src)
       }
       dimImg.src = preview
     }
@@ -1791,7 +1790,6 @@ function NewAssignment() {
         const dimImg = new Image()
         dimImg.onload = () => {
           setBlocks((prev) => prev.map((b) => b.id === id && b.type === "image" ? { ...b, data: { ...b.data, naturalWidth: dimImg.naturalWidth, naturalHeight: dimImg.naturalHeight } } as Block : b))
-          URL.revokeObjectURL(dimImg.src)
         }
         dimImg.src = preview
       }
