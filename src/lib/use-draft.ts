@@ -9,7 +9,7 @@ import type { PdfOptions } from "@/lib/api"
 import { defaultPdfOptions } from "@/lib/api"
 import { getStorage, isTauriEnv } from "./storage-adapter"
 import type { DraftMeta, VersionSnapshot } from "./draft-storage"
-import { isDataCloneError, getMaxDrafts, revokeImageUrls } from "./draft-storage"
+import { isDataCloneError, getMaxDrafts, revokeImageUrls, restoreBlocksFromSnapshot } from "./draft-storage"
 import { createDefaultBlocks, getTemplate } from "./template-registry"
 import { scheduleAutoSync, deleteDraftFromCloud } from "./draft-sync"
 
@@ -115,7 +115,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         await storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined, maxDrafts, variables)
-        await storage.saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions, variables)
+        await storage.saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions, variables, { type: "manual_save" })
         scheduleAutoSync(draftId)
         setSaveStatus("saved")
         return
@@ -166,7 +166,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
             const now = Date.now()
             if (now - lastVersionTimeRef.current > 30000) {
               lastVersionTimeRef.current = now
-              await storage.saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions, variables)
+              await storage.saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions, variables, { type: "auto_save" })
             }
             scheduleAutoSync(draftId)
             setSaveStatus("saved")
@@ -291,12 +291,21 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     setVersions(snaps)
   }, [])
 
+  // Listen for snapshot changes from other tabs
+  useEffect(() => {
+    try {
+      const bc = new BroadcastChannel("underleaf-snapshots")
+      bc.onmessage = (event) => {
+        if (event.data?.type === "snapshot-added" && event.data?.draftId === currentRef.current.draftId) {
+          loadVersions()
+        }
+      }
+      return () => bc.close()
+    } catch {}
+  }, [loadVersions])
+
   const restoreVersion = useCallback(async (snapshot: VersionSnapshot) => {
-    const restoredBlocks = snapshot.data.blocks.map((r: any) => ({
-      id: r.id,
-      type: r.type,
-      data: { ...r.data },
-    })) as Block[]
+    const restoredBlocks = await restoreBlocksFromSnapshot(snapshot)
     pushUndo()
     revokeImageUrls(currentRef.current.blocks)
     setBlocks(restoredBlocks)

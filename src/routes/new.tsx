@@ -2422,22 +2422,48 @@ function NewAssignment() {
             {versions.length === 0 ? (
               <p className="text-xs text-muted-foreground text-center py-8">No versions saved yet. Versions are created automatically when you save.</p>
             ) : (
-              versions.map((v) => (
+              versions.map((v) => {
+                const isAgent = v.type === "agent_before" || v.type === "agent_after"
+                const typeLabel = v.type === "agent_before" ? "Agent Start"
+                  : v.type === "agent_after" ? "Agent Result"
+                  : v.type === "manual_save" ? "Manual Save"
+                  : v.type === "session_restore" ? "Session Restore"
+                  : v.type === "auto_save" ? "Auto Save"
+                  : v.type === "agent_question" ? "Agent Question"
+                  : ""
+                return (
                 <ContextMenu key={v.id}>
                   <ContextMenuTrigger>
                     <button
-                      onClick={() => {
-                        restoreVersion(v)
+                      onClick={async () => {
+                        await restoreVersion(v)
                         setRestoredVersionId(v.id)
                         Analytics.versionRestored(versions.length)
                         toast.success(`Restored version from ${new Date(v.timestamp).toLocaleString()}`)
                       }}
                       className={cn(
-                        "w-full text-left p-3.5 rounded-2xl border-none bg-neutral-100/80 hover:bg-neutral-200/70 dark:bg-neutral-800/60 dark:hover:bg-neutral-800 transition-all cursor-pointer select-none active:scale-[0.98]",
-                        restoredVersionId === v.id && "bg-zinc-200 dark:bg-neutral-700/90"
+                        "w-full text-left p-3.5 rounded-2xl border-none transition-all cursor-pointer select-none active:scale-[0.98]",
+                        isAgent
+                          ? "bg-indigo-50/80 hover:bg-indigo-100/70 dark:bg-indigo-950/30 dark:hover:bg-indigo-950/50 border border-indigo-200/50 dark:border-indigo-800/30"
+                          : "bg-neutral-100/80 hover:bg-neutral-200/70 dark:bg-neutral-800/60 dark:hover:bg-neutral-800",
+                        restoredVersionId === v.id && (isAgent ? "bg-indigo-100 dark:bg-indigo-900/40" : "bg-zinc-200 dark:bg-neutral-700/90")
                       )}
                     >
-                      <p className="text-sm font-medium truncate">{v.title || "Untitled Document"}</p>
+                      <div className="flex items-center gap-2">
+                        {isAgent && <SparkleIcon className="size-3.5 shrink-0 text-indigo-500" weight="fill" />}
+                        <p className="text-sm font-medium truncate flex-1">{v.title || "Untitled Document"}</p>
+                        <span className={cn(
+                          "text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0",
+                          isAgent
+                            ? "bg-indigo-200/60 text-indigo-700 dark:bg-indigo-800/40 dark:text-indigo-300"
+                            : v.type === "manual_save"
+                            ? "bg-emerald-200/60 text-emerald-700 dark:bg-emerald-800/40 dark:text-emerald-300"
+                            : "bg-neutral-200/60 text-neutral-600 dark:bg-neutral-700/40 dark:text-neutral-400"
+                        )}>{typeLabel}</span>
+                      </div>
+                      {v.label && (
+                        <p className="text-xs text-muted-foreground/70 mt-0.5 truncate">{v.label}</p>
+                      )}
                       <div className="flex items-center justify-between gap-2 mt-1.5 text-muted-foreground">
                         <div className="flex items-center gap-1.5 min-w-0 truncate">
                           <ClockIcon className="size-3.5 shrink-0" />
@@ -2448,8 +2474,8 @@ function NewAssignment() {
                     </button>
                   </ContextMenuTrigger>
                   <ContextMenuContent align="start" className="w-44">
-                    <ContextMenuItem onClick={() => {
-                      restoreVersion(v)
+                    <ContextMenuItem onClick={async () => {
+                      await restoreVersion(v)
                       setRestoredVersionId(v.id)
                       Analytics.versionRestored(versions.length)
                       toast.success(`Restored version from ${new Date(v.timestamp).toLocaleString()}`)
@@ -2466,7 +2492,8 @@ function NewAssignment() {
                     </ContextMenuItem>
                   </ContextMenuContent>
                 </ContextMenu>
-              ))
+                )
+              })
             )}
           </div>
         </SheetContent>
