@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { diagnoseCompilationErrors, type BlockCulprit, type DiagnosisResult } from "./compile-diagnostics"
 import type { SourceMapEntry } from "@/lib/templates/render"
 import type { TypstDiagnostic } from "@/lib/typst"
 import type { Block } from "@/types/block"
@@ -8,103 +7,67 @@ function makeBlock(id: string, type = "section", name?: string): Block {
   return { id, type: type as any, name, data: {} } as unknown as Block
 }
 
-describe("findBlockInfo", () => {
-  const blocks = [makeBlock("b1", "section", "Intro"), makeBlock("b2", "code", "Snippet")]
+describe("parseDiagnosticLine via sourceMap matching", () => {
+  const blocks = [makeBlock("b1", "section", "Block 1")]
 
-  it("finds block by ID", () => {
-    const { findBlockInfo } = vi.hoisted(() => {
-      return { findBlockInfo: () => undefined }
-    })
-  })
-
-  it("returns undefined for unknown ID", async () => {
+  it("matches line:col-line:col format", async () => {
     const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
-
     const result = await diagnose(
-      [makeBlock("b1", "section", "Intro")],
-      "test",
-      {},
-      [
-        { blockId: "b1", startLine: 1, endLine: 10 },
-        { blockId: "b2", startLine: 11, endLine: 20 },
-      ],
-      [{ severity: "error", message: "err", range: "5:1" }],
-    )
-
-    expect(result.culprits).toHaveLength(1)
-    expect(result.culprits[0].blockType).toBe("section")
-  })
-})
-
-describe("parseDiagnosticLine", () => {
-  it("parses line:col-line:col format", async () => {
-    const mod = await import("./compile-diagnostics")
-    const result = await mod.diagnoseCompilationErrors(
-      [makeBlock("b1")],
-      "test",
-      {},
+      blocks, "test", {},
       [{ blockId: "b1", startLine: 3, endLine: 10 }],
       [{ severity: "error", message: "err", range: "3:5-3:10" }],
     )
     expect(result.culprits).toHaveLength(1)
+    expect(result.culprits[0].blockId).toBe("b1")
   })
 
-  it("parses line:col format", async () => {
-    const mod = await import("./compile-diagnostics")
-    const result = await mod.diagnoseCompilationErrors(
-      [makeBlock("b1")],
-      "test",
-      {},
+  it("matches line:col format", async () => {
+    const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
+    const result = await diagnose(
+      blocks, "test", {},
       [{ blockId: "b1", startLine: 7, endLine: 15 }],
       [{ severity: "error", message: "err", range: "7:3" }],
     )
     expect(result.culprits).toHaveLength(1)
   })
 
-  it("parses bare line number", async () => {
-    const mod = await import("./compile-diagnostics")
-    const result = await mod.diagnoseCompilationErrors(
-      [makeBlock("b1")],
-      "test",
-      {},
+  it("matches bare line number", async () => {
+    const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
+    const result = await diagnose(
+      blocks, "test", {},
       [{ blockId: "b1", startLine: 12, endLine: 20 }],
       [{ severity: "error", message: "err", range: "12" }],
     )
     expect(result.culprits).toHaveLength(1)
   })
 
-  it("parses 'line N' format", async () => {
-    const mod = await import("./compile-diagnostics")
-    const result = await mod.diagnoseCompilationErrors(
-      [makeBlock("b1")],
-      "test",
-      {},
+  it("matches 'line N' format", async () => {
+    const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
+    const result = await diagnose(
+      blocks, "test", {},
       [{ blockId: "b1", startLine: 42, endLine: 50 }],
       [{ severity: "error", message: "err", range: "line 42" }],
     )
     expect(result.culprits).toHaveLength(1)
   })
 
-  it("returns null for undefined range", async () => {
-    const mod = await import("./compile-diagnostics")
-    const result = await mod.diagnoseCompilationErrors(
-      [makeBlock("b1")],
-      "test",
-      {},
-      [{ blockId: "b1", startLine: 1, endLine: 10 }],
-      [{ severity: "error", message: "err", range: undefined }],
-    )
-    expect(result.nonBlockError).toBeDefined()
-  })
-
-  it("returns null for unparseable range", async () => {
-    const mod = await import("./compile-diagnostics")
-    const result = await mod.diagnoseCompilationErrors(
-      [makeBlock("b1")],
-      "test",
-      {},
+  it("puts unmatchable range in nonBlockError", async () => {
+    const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
+    const result = await diagnose(
+      blocks, "test", {},
       [{ blockId: "b1", startLine: 1, endLine: 10 }],
       [{ severity: "error", message: "err", range: "abc-def" }],
+    )
+    expect(result.nonBlockError).toBeDefined()
+    expect(result.culprits).toHaveLength(0)
+  })
+
+  it("puts undefined range in nonBlockError", async () => {
+    const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
+    const result = await diagnose(
+      blocks, "test", {},
+      [{ blockId: "b1", startLine: 1, endLine: 10 }],
+      [{ severity: "error", message: "err", range: undefined }],
     )
     expect(result.nonBlockError).toBeDefined()
   })
@@ -122,8 +85,8 @@ describe("findCulpritBlocks with sourceMap", () => {
       { severity: "error", message: "Undefined variable", range: "15:3" },
     ]
 
-    const mod = await import("./compile-diagnostics")
-    const result = await mod.diagnoseCompilationErrors(blocks, "test", {}, sourceMap, diagnostics)
+    const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
+    const result = await diagnose(blocks, "test", {}, sourceMap, diagnostics)
 
     expect(result.culprits).toHaveLength(2)
     expect(result.culprits[0].blockId).toBe("b1")
@@ -140,8 +103,8 @@ describe("findCulpritBlocks with sourceMap", () => {
       { severity: "error", message: "Error 2", range: "10:1" },
     ]
 
-    const mod = await import("./compile-diagnostics")
-    const result = await mod.diagnoseCompilationErrors(blocks, "test", {}, sourceMap, diagnostics)
+    const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
+    const result = await diagnose(blocks, "test", {}, sourceMap, diagnostics)
 
     expect(result.culprits).toHaveLength(1)
     expect(result.culprits[0].error).toContain("Error 1")
@@ -156,19 +119,17 @@ describe("findCulpritBlocks with sourceMap", () => {
       { severity: "error", message: "Hit", range: "7:1" },
     ]
 
-    const mod = await import("./compile-diagnostics")
-    const result = await mod.diagnoseCompilationErrors(blocks, "test", {}, sourceMap, diagnostics)
+    const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
+    const result = await diagnose(blocks, "test", {}, sourceMap, diagnostics)
 
     expect(result.culprits).toHaveLength(1)
     expect(result.nonBlockError).toContain("Missed")
   })
 
   it("returns allClean true when no error diagnostics exist", async () => {
-    const mod = await import("./compile-diagnostics")
-    const result = await mod.diagnoseCompilationErrors(
-      [makeBlock("b1")],
-      "test",
-      {},
+    const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
+    const result = await diagnose(
+      [makeBlock("b1")], "test", {},
       [{ blockId: "b1", startLine: 1, endLine: 10 }],
       [{ severity: "warning", message: "Unused variable", range: "3:1" }],
     )
@@ -184,11 +145,30 @@ describe("findCulpritBlocks with sourceMap", () => {
       { severity: "error", message: "err", range: "3:1" },
     ]
 
-    const mod = await import("./compile-diagnostics")
-    const result = await mod.diagnoseCompilationErrors(blocks, "test", {}, sourceMap, diagnostics)
+    const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
+    const result = await diagnose(blocks, "test", {}, sourceMap, diagnostics)
 
     expect(result.culprits[0].blockType).toBe("cover")
     expect(result.culprits[0].blockName).toBe("Title Page")
+  })
+
+  it("labels unknown block IDs when block not in list", async () => {
+    const sourceMap: SourceMapEntry[] = [
+      { blockId: "missing-block", startLine: 1, endLine: 10 },
+    ]
+    const diagnostics: TypstDiagnostic[] = [
+      { severity: "error", message: "err", range: "5:1" },
+    ]
+
+    const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
+    const result = await diagnose(
+      [makeBlock("b1")], "test", {},
+      sourceMap, diagnostics,
+    )
+
+    expect(result.culprits).toHaveLength(1)
+    expect(result.culprits[0].blockId).toBe("missing-block")
+    expect(result.culprits[0].blockType).toBe("unknown")
   })
 })
 
@@ -198,110 +178,93 @@ describe("diagnoseCompilationErrors with tryCompile", () => {
   })
 
   it("returns nonBlockError when all blocks disabled still fails", async () => {
-    const mockSubmitCompile = vi.fn()
     vi.doMock("@/lib/api", () => ({
-      submitCompile: mockSubmitCompile.mockRejectedValue(new Error("Template error")),
-      CompileError: class extends Error { name = "CompileError"; details?: string },
+      submitCompile: vi.fn().mockRejectedValue(new Error("Template error")),
     }))
-
     const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
     const result = await diagnose([makeBlock("b1")], "test")
-
     expect(result.culprits).toHaveLength(0)
     expect(result.nonBlockError).toBeDefined()
     expect(result.allClean).toBe(false)
   })
 
-  it("reports culprit block individually", async () => {
-    let disabledBlockIds = new Set<string>()
-
-    const mockSubmitCompile = vi.fn().mockImplementation((_title: string, blocks: Block[]) => {
-      const anyDisabled = blocks.filter((b) => b.disabled)
-      if (!anyDisabled.length) {
-        throw Object.assign(new Error("Block b1 fails"), {
-          name: "CompileError",
-          details: "b1 has an error",
-        })
-      }
-      return { pdf: new Uint8Array([1]), diagnostics: [] }
-    })
-
+  it("finds culprit block via binary search", async () => {
     vi.doMock("@/lib/api", () => ({
-      submitCompile: mockSubmitCompile,
+      submitCompile: vi.fn().mockImplementation((_title: string, blocks: Block[]) => {
+        const disabled = blocks.filter(b => b.disabled).map(b => b.id)
+        const enabled = blocks.filter(b => !b.disabled).map(b => b.id)
+        // b2 is the culprit: succeeds only when b2 is disabled
+        if (disabled.includes("b2")) return { pdf: new Uint8Array([1]), diagnostics: [] }
+        throw Object.assign(new Error("compilation error"), {
+          name: "CompileError",
+          details: `${enabled.join(",")} causes failure`,
+        })
+      }),
     }))
-
     const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
-    const result = await diagnose([makeBlock("b1", "section", "Problem Block"), makeBlock("b2", "code")], "test")
-
+    const result = await diagnose([
+      makeBlock("ok1"), makeBlock("b2", "code", "Bad Block"),
+    ], "test")
     expect(result.culprits).toHaveLength(1)
-    expect(result.culprits[0].blockId).toBe("b1")
-    expect(result.culprits[0].blockType).toBe("section")
-    expect(result.culprits[0].blockName).toBe("Problem Block")
+    expect(result.culprits[0].blockId).toBe("b2")
+    expect(result.culprits[0].blockType).toBe("code")
+    expect(result.culprits[0].blockName).toBe("Bad Block")
     expect(result.allClean).toBe(false)
   })
 
   it("reports allClean when no blocks cause errors", async () => {
-    const mockSubmitCompile = vi.fn().mockResolvedValue({ pdf: new Uint8Array([1]), diagnostics: [] })
     vi.doMock("@/lib/api", () => ({
-      submitCompile: mockSubmitCompile,
+      submitCompile: vi.fn().mockResolvedValue({ pdf: new Uint8Array([1]), diagnostics: [] }),
     }))
-
     const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
     const result = await diagnose([makeBlock("b1"), makeBlock("b2")], "test")
-
     expect(result.allClean).toBe(true)
     expect(result.culprits).toHaveLength(0)
   })
 
-  it("handles unknown block IDs in culprit list", async () => {
-    const mockSubmitCompile = vi.fn()
-    let callCount = 0
-    mockSubmitCompile.mockImplementation(() => {
-      callCount++
-      if (callCount === 1) return { pdf: new Uint8Array([1]), diagnostics: [] }
-      throw Object.assign(new Error("Some error"), {
-        name: "CompileError",
-        details: "block error",
-      })
-    })
-
+  it("wraps non-Error thrown values as Unknown compilation error", async () => {
     vi.doMock("@/lib/api", () => ({
-      submitCompile: mockSubmitCompile,
+      submitCompile: vi.fn().mockRejectedValue("string error"),
     }))
-
     const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
     const result = await diagnose([makeBlock("b1")], "test")
-
-    expect(result.culprits[0].blockType).toBe("unknown")
+    expect(result.nonBlockError).toBe("Unknown compilation error")
   })
 
-  it("wraps non-Error thrown values", async () => {
-    const mockSubmitCompile = vi.fn().mockRejectedValue("string error")
+  it("extracts CompileError details", async () => {
     vi.doMock("@/lib/api", () => ({
-      submitCompile: mockSubmitCompile,
+      submitCompile: vi.fn().mockImplementation(() => {
+        const err = new Error("compile failed")
+        ;(err as any).name = "CompileError"
+        ;(err as any).details = "specific detail"
+        throw err
+      }),
     }))
-
     const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
     const result = await diagnose([makeBlock("b1")], "test")
-
-    expect(result.nonBlockError).toBe("string error")
+    expect(result.nonBlockError).toBe("specific detail")
   })
 
-  it("handles CompileError without details", async () => {
-    const mockSubmitCompile = vi.fn()
-    mockSubmitCompile.mockImplementation(() => {
-      const err = new Error("compile failed")
-      ;(err as any).name = "CompileError"
-      throw err
-    })
-
+  it("uses err.message when CompileError has no details", async () => {
     vi.doMock("@/lib/api", () => ({
-      submitCompile: mockSubmitCompile,
+      submitCompile: vi.fn().mockImplementation(() => {
+        const err = new Error("bare compile error")
+        ;(err as any).name = "CompileError"
+        throw err
+      }),
     }))
-
     const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
     const result = await diagnose([makeBlock("b1")], "test")
+    expect(result.nonBlockError).toBe("bare compile error")
+  })
 
-    expect(result.nonBlockError).toBe("compile failed")
+  it("handles error on first compile call", async () => {
+    vi.doMock("@/lib/api", () => ({
+      submitCompile: vi.fn().mockRejectedValue(new Error("first call fails")),
+    }))
+    const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
+    const result = await diagnose([makeBlock("b1")], "test")
+    expect(result.nonBlockError).toBe("first call fails")
+    expect(result.culprits).toHaveLength(0)
   })
 })

@@ -44,11 +44,16 @@ export function computeChanges(snapshot: Block[], current: Block[]): ChangeRecor
     }
   }
 
-  const stableIds = snapshot.filter(b => {
+  const stableIds = snapshot.reduce<string[]>((acc, b) => {
     const nb = newMap.get(b.id)
-    return nb && deepEqual(b.data, nb.data)
-  }).map(b => b.id)
-  const currentStableIds = current.filter(b => stableIds.includes(b.id)).map(b => b.id)
+    if (nb && deepEqual(b.data, nb.data)) acc.push(b.id)
+    return acc
+  }, [])
+  const stableSet = new Set(stableIds)
+  const currentStableIds = current.reduce<string[]>((acc, b) => {
+    if (stableSet.has(b.id)) acc.push(b.id)
+    return acc
+  }, [])
   if (stableIds.length > 0 && stableIds.join(",") !== currentStableIds.join(",")) {
     changes.push({
       id: crypto.randomUUID(),
