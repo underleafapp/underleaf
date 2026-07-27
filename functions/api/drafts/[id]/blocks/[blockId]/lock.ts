@@ -10,7 +10,7 @@ interface Env {
   RELEASES_BUCKET: R2Bucket
 }
 
-const LOCK_TTL = 30
+const LOCK_TTL = 60
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
