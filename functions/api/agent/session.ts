@@ -27,6 +27,7 @@ export async function loadSession(
     status: row.status,
     updatedAt: row.updated_at * 1000,
     compilationFixCount: 0,
+    turnIndex: row.turn_index ?? 0,
   }
 
   if (body.draftId && !session.draftId) {
@@ -93,9 +94,11 @@ export async function saveSession(
     const now = Math.floor(Date.now() / 1000)
     const draftId = session.draftId ?? null
 
+    const turnIndex = session.turnIndex ?? 0
+
     await db.prepare(
-      `INSERT INTO chat_sessions (id, user_id, draft_id, title, messages, blocks, pdf_options, block_defaults, status, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO chat_sessions (id, user_id, draft_id, title, messages, blocks, pdf_options, block_defaults, status, updated_at, turn_index)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (user_id, id) DO UPDATE SET
          draft_id = COALESCE(excluded.draft_id, chat_sessions.draft_id),
          title = excluded.title,
@@ -104,10 +107,11 @@ export async function saveSession(
          pdf_options = excluded.pdf_options,
          block_defaults = excluded.block_defaults,
          status = excluded.status,
-         updated_at = excluded.updated_at`
+         updated_at = excluded.updated_at,
+         turn_index = excluded.turn_index`
     ).bind(
       session.id, userId, draftId, session.title,
-      messages, blocks, pdfOptions, blockDefaults, session.status, now
+      messages, blocks, pdfOptions, blockDefaults, session.status, now, turnIndex
     ).run()
   } catch (err) {
     logger.error("Failed to save session", { sessionId: session.id, error: err instanceof Error ? err.message : String(err) })
