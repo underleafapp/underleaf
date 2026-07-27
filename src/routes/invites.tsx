@@ -115,13 +115,13 @@ function InvitesPage() {
                   >
                     <code className="text-sm font-mono tracking-wider">{c.code}</code>
                     <div className="flex items-center gap-1">
-                      <button
+                      <button type="button"
                         onClick={() => copyCode(c.code)}
                         className="size-8 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
                       >
                         <CopySimpleIcon className="size-4" />
                       </button>
-                      <button
+                      <button type="button"
                         onClick={() => shareCode(c.code)}
                         className="size-8 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
                       >

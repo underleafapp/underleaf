@@ -2250,7 +2250,7 @@ function NewAssignment() {
                   className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
                 />
                 {blockSearch && (
-                  <button
+                  <button type="button"
                     onClick={() => setBlockSearch("")}
                     className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                   >
@@ -2268,7 +2268,7 @@ function NewAssignment() {
                   className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
                 />
                 {chatSearch && (
-                  <button
+                  <button type="button"
                     onClick={() => setChatSearch("")}
                     className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                   >
@@ -2486,7 +2486,7 @@ function NewAssignment() {
                 return (
                 <ContextMenu key={v.id}>
                   <ContextMenuTrigger>
-                    <button
+                    <button type="button"
                       onClick={async () => {
                         await restoreVersion(v)
                         setRestoredVersionId(v.id)
@@ -2683,7 +2683,7 @@ function NewAssignment() {
                           className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
                         />
                         {blockSearch && (
-                          <button
+                          <button type="button"
                             onClick={() => setBlockSearch("")}
                             className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                           >
@@ -2701,7 +2701,7 @@ function NewAssignment() {
                           className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
                         />
                         {chatSearch && (
-                          <button
+                          <button type="button"
                             onClick={() => setChatSearch("")}
                             className="absolute right-2 top-1/2 -translate-y-1/2 size-4 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                           >
@@ -3199,13 +3199,13 @@ function NewAssignment() {
           <div className="flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden">
           <div className="flex items-center justify-between px-3 py-1.5 border-b border-border/30 shrink-0">
             <div className="flex items-center gap-1">
-              <button
+              <button type="button"
                 onClick={() => setRightPanelTab("preview")}
                 className={`text-xs px-2.5 py-1 rounded-md transition-colors ${rightPanelTab === "preview" ? "bg-accent text-accent-foreground font-medium" : "text-muted-foreground hover:text-foreground"}`}
               >
                 Preview
               </button>
-              <button
+              <button type="button"
                 onClick={() => setRightPanelTab("comments")}
                 className={`text-xs px-2.5 py-1 rounded-md transition-colors flex items-center gap-1 ${rightPanelTab === "comments" ? "bg-accent text-accent-foreground font-medium" : "text-muted-foreground hover:text-foreground"}`}
               >
@@ -3215,7 +3215,7 @@ function NewAssignment() {
                 )}
               </button>
               {pdfOptions.showSourceTab && currentSourceCode && (
-                <button
+                <button type="button"
                   onClick={() => setRightPanelTab("source")}
                   className={`text-xs px-2.5 py-1 rounded-md transition-colors ${rightPanelTab === "source" ? "bg-accent text-accent-foreground font-medium" : "text-muted-foreground hover:text-foreground"}`}
                 >
@@ -3308,7 +3308,7 @@ function NewAssignment() {
           </div>
           {!user && (
             <p className="text-xs text-muted-foreground text-center">
-              <button onClick={() => setShowWaitlistDialog("upgrade")} className="underline underline-offset-3 hover:text-foreground transition-colors cursor-pointer">
+              <button type="button" onClick={() => setShowWaitlistDialog("upgrade")} className="underline underline-offset-3 hover:text-foreground transition-colors cursor-pointer">
                 Join the waitlist
               </button>
               {" "}to upgrade your plan.

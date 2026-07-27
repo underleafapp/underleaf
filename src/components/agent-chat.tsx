@@ -246,7 +246,7 @@ function ToolCallMarker({ entry, hasBorder }: { entry: ChatEntry; hasBorder: boo
           {entry.toolLabel}
         </MarkerContent>
         {(planReasoning || thoughtReasoning) && (
-          <button
+          <button type="button"
             onClick={() => setIsOpen(!isOpen)}
             className="text-xs text-muted-foreground/70 hover:text-foreground transition-colors ml-auto cursor-pointer focus:outline-none select-none py-0.5 px-1.5 rounded hover:bg-muted"
           >
@@ -1366,7 +1366,7 @@ export function AgentChat({
             </DropdownMenu>
           </div>
           <div className="flex items-center gap-1">
-            <button
+            <button type="button"
               onClick={() => setApiKeyDialogOpen(true)}
               className={cn(
                 "text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted",
@@ -1376,14 +1376,14 @@ export function AgentChat({
             >
               <KeyIcon className="size-4" />
             </button>
-            <button
+            <button type="button"
               onClick={newChat}
               className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
               title="New chat"
             >
               <PlusIcon weight="regular" className="size-4" />
             </button>
-            <button
+            <button type="button"
               onClick={() => setIsOpen(false)}
               className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
               title="Minimize"
@@ -1454,7 +1454,7 @@ export function AgentChat({
                     <MarqueeFade side="left" />
                     <MarqueeContent speed={40}>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Create a cover page with title 'My Document'")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1463,7 +1463,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Add a code block with Python")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1472,7 +1472,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Insert a table with 3 columns and 4 rows")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1481,7 +1481,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Write a report about climate change with sections")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1490,7 +1490,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Add a math equation")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1499,7 +1499,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Add a callout with a warning")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1514,7 +1514,7 @@ export function AgentChat({
                     <MarqueeFade side="right" />
                     <MarqueeContent speed={40} direction="right">
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Add an image with a caption")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1523,7 +1523,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Create a bar chart showing sales data")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1532,7 +1532,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Add a blockquote with a citation")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1541,7 +1541,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Add a definition card for a key term")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1550,7 +1550,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Add a problem set with 5 questions")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1559,7 +1559,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Insert a table of contents")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >
@@ -1568,7 +1568,7 @@ export function AgentChat({
                         </button>
                       </MarqueeItem>
                       <MarqueeItem>
-                        <button
+                        <button type="button"
                           onClick={() => sendMessage("Add an appendix with supporting data")}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                         >

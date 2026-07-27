@@ -107,7 +107,7 @@ function CommentThread({ comment, replies, draftId, canResolve, onUpdate }: Comm
         </div>
         <p className={`text-sm mt-1.5 ${comment.resolvedAt ? "line-through" : ""}`}>{comment.content}</p>
         {!comment.parentId && !comment.resolvedAt && (
-          <button
+          <button type="button"
             className="text-xs text-muted-foreground hover:text-foreground mt-2 flex items-center gap-1"
             onClick={() => setShowReplyInput(!showReplyInput)}
           >
@@ -237,7 +237,7 @@ export function CommentsPanel({ open, draftId, blocks, selectedBlockId, permissi
           </p>
         )}
         {!filterBlockId && selectedBlockId && (
-          <button
+          <button type="button"
             className="text-xs text-muted-foreground hover:text-foreground mt-1"
             onClick={() => setFilterBlockId(selectedBlockId)}
           >

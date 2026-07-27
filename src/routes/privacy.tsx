@@ -261,7 +261,7 @@ function PrivacyPage() {
                 {TOC_ITEMS.map((entry) => {
                   const isActive = activeId === entry.href.replace("#", "")
                   return (
-                    <button
+                    <button type="button"
                       key={entry.href}
                       className={cn(
                         "block w-full text-left text-sm px-3 py-1.5 rounded-lg transition-colors",

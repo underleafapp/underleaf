@@ -59,7 +59,7 @@ function Switch({
   onChange: () => void
 }) {
   return (
-    <button
+    <button type="button"
       id={id}
       role="switch"
       aria-checked={checked}
@@ -100,7 +100,7 @@ function AppearanceTab({
             { value: "dark", icon: MoonIcon },
             { value: "system", icon: MonitorIcon },
           ] as const).map(({ value, icon: Icon }) => (
-            <button
+            <button type="button"
               key={value}
               onClick={() => setTheme(value)}
               className={cn(
@@ -618,7 +618,7 @@ function ContentTab({
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between">
             <span className="text-[11px] text-muted-foreground/70 font-medium">Custom</span>
-            <button
+            <button type="button"
               onClick={() => {
                 setVariables([...variables, { key: "", value: "" }])
               }}
@@ -653,7 +653,7 @@ function ContentTab({
                   placeholder="value"
                   className="h-6 flex-1 text-[11px] bg-muted dark:bg-neutral-800/50 border-none shadow-none"
                 />
-                <button
+                <button type="button"
                   onClick={() => {
                     setVariables(variables.filter((_, j) => j !== i))
                   }}

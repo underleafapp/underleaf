@@ -133,7 +133,7 @@ function WaitlistPage() {
       {refCode && (
         <div className="flex items-center gap-2 p-3 rounded-lg bg-muted/50">
           <code className="text-xs font-mono flex-1">{refCode}</code>
-          <button onClick={copyReferral} className="shrink-0 text-muted-foreground hover:text-foreground cursor-pointer">
+          <button type="button" onClick={copyReferral} className="shrink-0 text-muted-foreground hover:text-foreground cursor-pointer">
             <CopySimpleIcon className="size-4" />
           </button>
         </div>

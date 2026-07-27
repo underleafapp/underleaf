@@ -800,7 +800,7 @@ function DocumentsPage() {
                   {templates.map((template) => {
                     const TplIcon = TEMPLATE_ICONS[template.icon ?? "file-text"]
                     return (
-                      <button
+                      <button type="button"
                         key={template.id}
                         onClick={() => handleNewDraft(template)}
                         className="flex items-start gap-3 p-4 rounded-xl bg-neutral-100/70 dark:bg-neutral-800/50 hover:bg-neutral-200/60 dark:hover:bg-neutral-700/60 transition-colors text-left"
@@ -865,7 +865,7 @@ function DocumentsPage() {
 
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {categoryFilters.map((cat) => (
-                    <button
+                    <button type="button"
                       key={cat}
                       onClick={() => setMarketCategory(cat)}
                       className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${

@@ -258,7 +258,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
           <span className="text-xs font-medium text-muted-foreground">Terminal</span>
           <div className="flex-1" />
           {!connected && isRunning.current === false && (
-            <button
+            <button type="button"
               onClick={startTerminal}
               className="text-[10px] px-2 py-0.5 rounded bg-secondary text-muted-foreground hover:text-foreground transition-colors"
             >

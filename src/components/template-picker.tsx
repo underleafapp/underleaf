@@ -82,7 +82,7 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
                       key={template.id}
                       className="group relative rounded-2xl bg-muted/30 dark:bg-muted/10 p-4 hover:bg-muted/60 dark:hover:bg-muted/30 transition-all cursor-pointer"
                     >
-                      <button
+                      <button type="button"
                         onClick={() => {
                           onSelect(template)
                           onOpenChange(false)
@@ -112,7 +112,7 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
                         </div>
                       </button>
                       {template.category === "custom" && onDeleteCustom && (
-                        <button
+                        <button type="button"
                           onClick={(e) => {
                             e.stopPropagation()
                             onDeleteCustom(template)

@@ -46,7 +46,7 @@ vi.mock("@/components/ui/message-scroller", () => ({
 vi.mock("@/components/ui/dropdown-menu", () => ({
   DropdownMenu: ({ children }: any) => <div>{children}</div>,
   DropdownMenuContent: ({ children }: any) => <div>{children}</div>,
-  DropdownMenuItem: ({ children, onClick }: any) => <button onClick={onClick}>{children}</button>,
+  DropdownMenuItem: ({ children, onClick }: any) => <button type="button" onClick={onClick}>{children}</button>,
   DropdownMenuTrigger: ({ children }: any) => <div>{children}</div>,
   DropdownMenuRadioGroup: ({ children }: any) => <div>{children}</div>,
   DropdownMenuRadioItem: ({ children }: any) => <div>{children}</div>,
@@ -78,7 +78,7 @@ vi.mock("@/components/kibo-ui/marquee", () => ({
 vi.mock("@/components/chat-input", () => ({
   ChatInput: ({ onSend }: any) => (
     <div data-testid="chat-input">
-      <button onClick={() => onSend("test message")} data-testid="mock-send">Send</button>
+      <button type="button" onClick={() => onSend("test message")} data-testid="mock-send">Send</button>
     </div>
   ),
 }))
@@ -141,7 +141,7 @@ vi.mock("@phosphor-icons/react", () => ({
 }))
 
 vi.mock("@/components/ui/button", () => ({
-  Button: ({ children, ...props }: any) => <button {...props}>{children}</button>,
+  Button: ({ children, ...props }: any) => <button type="button" {...props}>{children}</button>,
 }))
 
 import { AgentChat } from "./agent-chat"

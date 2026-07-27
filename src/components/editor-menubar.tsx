@@ -495,7 +495,7 @@ export function EditorMenubar({
                     <MenubarItem onClick={() => onOpenDraft(d.id)} className="flex-1 min-w-0">
                       <span className="truncate">{d.title}</span>
                     </MenubarItem>
-                    <button
+                    <button type="button"
                       className="delete-btn flex items-center justify-center size-7 rounded-md opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all shrink-0 mr-0.5"
                       onClick={(e) => { e.stopPropagation(); onDeleteDraft(d.id) }}
                       title="Delete document"

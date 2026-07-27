@@ -78,7 +78,7 @@ export function TemplateCard({ template, onUse, onPreview, onUpvote, showUpvote 
 
   return (
     <div className="group relative flex flex-col rounded-2xl border border-border/50 bg-card hover:border-border/80 hover:shadow-sm transition-all cursor-pointer">
-      <button
+      <button type="button"
         onClick={() => onPreview(template)}
         className="flex flex-col items-start gap-2.5 p-4 text-left"
       >

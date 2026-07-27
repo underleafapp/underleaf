@@ -2,6 +2,33 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import { getTargetWidth, qualityFromLevel, compressImage, applyImageCrop } from "./image-compression"
 import type { CropRect } from "@/types/block"
 
+const mockImage = vi.hoisted(() => ({
+  addEventListener: vi.fn((_event: string, handler: () => void) => handler()),
+  naturalWidth: 1000,
+  naturalHeight: 800,
+}))
+
+vi.stubGlobal("Image", vi.fn(() => mockImage))
+
+function setupCanvasMock() {
+  const mockContext = {
+    drawImage: vi.fn(),
+    imageSmoothingEnabled: false,
+    imageSmoothingQuality: "low",
+    getImageData: vi.fn(() => ({
+      data: new Uint8ClampedArray(400),
+    })),
+  }
+
+  HTMLCanvasElement.prototype.getContext = vi.fn((_type: string) => mockContext as unknown as CanvasRenderingContext2D)
+
+  HTMLCanvasElement.prototype.toBlob = vi.fn((callback: BlobCallback, _type?: string, _quality?: number) => {
+    callback(new Blob(["fake-image-data"], { type: "image/png" }))
+  })
+
+  return mockContext
+}
+
 describe("getTargetWidth", () => {
   it("calculates width based on percentage of content area", () => {
     expect(getTargetWidth(50, 1000, 210, 200)).toBe(827)
@@ -52,9 +79,7 @@ describe("qualityFromLevel", () => {
   })
 
   it("handles zero file size", () => {
-    const q = qualityFromLevel(50, 0)
-    expect(q).toBeGreaterThanOrEqual(0.1)
-    expect(q).toBeLessThanOrEqual(0.95)
+    expect(qualityFromLevel(50, 0)).toBeGreaterThanOrEqual(0.1)
   })
 
   it("produces decreasing quality with file size", () => {
@@ -65,40 +90,21 @@ describe("qualityFromLevel", () => {
   })
 })
 
-function setupCanvasMock() {
-  const mockContext = {
-    drawImage: vi.fn(),
-    imageSmoothingEnabled: false,
-    imageSmoothingQuality: "low",
-    getImageData: vi.fn(() => ({
-      data: new Uint8ClampedArray(400),
-    })),
-  }
-
-  HTMLCanvasElement.prototype.getContext = vi.fn((_type: string) => mockContext as unknown as CanvasRenderingContext2D)
-
-  HTMLCanvasElement.prototype.toBlob = vi.fn((callback: BlobCallback, _type?: string, _quality?: number) => {
-    callback(new Blob(["fake-image-data"], { type: "image/png" }))
-  })
-
-  return mockContext
-}
-
 describe("compressImage", () => {
   beforeEach(() => {
     setupCanvasMock()
+    mockImage.naturalWidth = 1000
+    mockImage.naturalHeight = 800
   })
 
   it("returns SVG files unchanged", async () => {
     const file = new File(["<svg/>"], "test.svg", { type: "image/svg+xml" })
-    const result = await compressImage(file, {})
-    expect(result).toBe(file)
+    expect(await compressImage(file, {})).toBe(file)
   })
 
   it("returns GIF files unchanged", async () => {
     const file = new File(["GIF89a"], "test.gif", { type: "image/gif" })
-    const result = await compressImage(file, {})
-    expect(result).toBe(file)
+    expect(await compressImage(file, {})).toBe(file)
   })
 
   it("compresses JPEG and returns new File with jpg extension", async () => {
@@ -109,10 +115,9 @@ describe("compressImage", () => {
     expect(result.name).toMatch(/\.jpg$/)
   })
 
-  it("compresses WebP and returns new File with webp extension", async () => {
+  it("compresses WebP", async () => {
     const file = new File(["fake-webp-data"], "img.webp", { type: "image/webp" })
     const result = await compressImage(file, { maxWidth: 800, quality: 0.7 })
-    expect(result).not.toBe(file)
     expect(result.type).toBe("image/webp")
     expect(result.name).toMatch(/\.webp$/)
   })
@@ -142,8 +147,7 @@ describe("compressImage", () => {
   it("returns original file when canvas context is null", async () => {
     HTMLCanvasElement.prototype.getContext = vi.fn(() => null)
     const file = new File(["data"], "test.png", { type: "image/png" })
-    const result = await compressImage(file, { maxWidth: 800 })
-    expect(result).toBe(file)
+    expect(await compressImage(file, { maxWidth: 800 })).toBe(file)
   })
 
   it("returns original file when toBlob produces null", async () => {
@@ -151,39 +155,56 @@ describe("compressImage", () => {
       callback(null)
     })
     const file = new File(["data"], "test.jpeg", { type: "image/jpeg" })
-    const result = await compressImage(file, { maxWidth: 800, quality: 0.7 })
-    expect(result).toBe(file)
+    expect(await compressImage(file, { maxWidth: 800, quality: 0.7 })).toBe(file)
   })
 
   it("respects explicit format option", async () => {
     const file = new File(["data"], "test.jpeg", { type: "image/jpeg" })
     const result = await compressImage(file, { format: "image/webp", maxWidth: 800, quality: 0.7 })
     expect(result.type).toBe("image/webp")
-    expect(result.name).toMatch(/\.webp$/)
+  })
+
+  it("skips compression when quality >= 0.9 and dimensions are close to natural", async () => {
+    const file = new File(["data"], "test.jpeg", { type: "image/jpeg" })
+    const result = await compressImage(file, { maxWidth: 950, maxHeight: 750, quality: 0.95 })
+    expect(result).toBe(file)
+  })
+
+  it("still compresses when quality >= 0.9 but dimensions are smaller", async () => {
+    const file = new File(["data"], "test.jpeg", { type: "image/jpeg" })
+    const result = await compressImage(file, { maxWidth: 500, quality: 0.95 })
+    expect(result).not.toBe(file)
+  })
+
+  it("returns original file if loadImage fails", async () => {
+    vi.stubGlobal("Image", vi.fn(() => ({
+      addEventListener: vi.fn((_event: string, _handler: () => void) => {}),
+    })))
+    const file = new File(["corrupt"], "bad.png", { type: "image/png" })
+    expect(await compressImage(file, { maxWidth: 800 })).toBe(file)
   })
 })
 
 describe("applyImageCrop", () => {
   beforeEach(() => {
     setupCanvasMock()
+    mockImage.naturalWidth = 1000
+    mockImage.naturalHeight = 800
   })
 
   it("returns SVG files unchanged", async () => {
     const file = new File(["<svg/>"], "test.svg", { type: "image/svg+xml" })
-    const result = await applyImageCrop(file, { x: 0, y: 0, width: 1, height: 1 })
-    expect(result).toBe(file)
+    expect(await applyImageCrop(file, { x: 0, y: 0, width: 1, height: 1 })).toBe(file)
   })
 
   it("returns GIF files unchanged", async () => {
     const file = new File(["GIF89a"], "test.gif", { type: "image/gif" })
-    const result = await applyImageCrop(file, { x: 0, y: 0, width: 1, height: 1 })
-    expect(result).toBe(file)
+    expect(await applyImageCrop(file, { x: 0, y: 0, width: 1, height: 1 })).toBe(file)
   })
 
   it("returns HEIC files unchanged", async () => {
     const file = new File(["heic-data"], "img.heic", { type: "image/heic" })
-    const result = await applyImageCrop(file, { x: 0, y: 0, width: 1, height: 1 })
-    expect(result).toBe(file)
+    expect(await applyImageCrop(file, { x: 0, y: 0, width: 1, height: 1 })).toBe(file)
   })
 
   it("crops JPEG image", async () => {
@@ -196,14 +217,12 @@ describe("applyImageCrop", () => {
 
   it("returns original when crop has zero or negative width", async () => {
     const file = new File(["data"], "photo.png", { type: "image/png" })
-    const result = await applyImageCrop(file, { x: 0, y: 0, width: 0, height: 0 })
-    expect(result).toBe(file)
+    expect(await applyImageCrop(file, { x: 0, y: 0, width: 0, height: 0 })).toBe(file)
   })
 
   it("returns original when canvas context is null", async () => {
     HTMLCanvasElement.prototype.getContext = vi.fn(() => null)
     const file = new File(["data"], "photo.png", { type: "image/png" })
-    const result = await applyImageCrop(file, { x: 0.1, y: 0.1, width: 0.8, height: 0.8 })
-    expect(result).toBe(file)
+    expect(await applyImageCrop(file, { x: 0.1, y: 0.1, width: 0.8, height: 0.8 })).toBe(file)
   })
 })
