@@ -27,7 +27,7 @@ export interface DraftActions {
   setDraftId: (id: string) => void
   setTemplate: (t: string) => void
   setBlocks: (b: Block[] | ((prev: Block[]) => Block[])) => void
-  setSelectedId: (id: string | null) => void
+  setSelectedId: (id: string | null | ((prev: string | null) => string | null)) => void
   setTitle: (t: string) => void
   setPdfOptions: (v: PdfOptionsOrUpdater) => void
   setAgentSessionId: (id: string | null) => void
@@ -71,7 +71,7 @@ export const useDraftStore = create<DraftState & DraftActions>((set, get) => ({
   setDraftId: (draftId) => set({ draftId }),
   setTemplate: (template) => set({ template }),
   setBlocks: (b) => set((s) => ({ blocks: typeof b === "function" ? b(s.blocks) : b })),
-  setSelectedId: (selectedId) => set({ selectedId }),
+  setSelectedId: (selectedId) => set((s) => ({ selectedId: typeof selectedId === "function" ? (selectedId as (prev: string | null) => string | null)(s.selectedId) : selectedId })),
   setTitle: (title) => set({ title }),
   setPdfOptions: (v) => set((s) => ({
     pdfOptions: { ...defaultPdfOptions, ...(typeof v === "function" ? v(s.pdfOptions) : v) },
