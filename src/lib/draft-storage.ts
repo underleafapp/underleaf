@@ -44,10 +44,14 @@ function wrapRequest<T>(req: IDBRequest<T>, _context: string): Promise<T> {
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => {
       const error = req.error
+      const name = error?.name ?? ""
+      const message = error?.message ?? ""
       if (isQuotaError(error)) {
         reject(new StorageError("Storage quota exceeded. Try clearing old documents.", error))
+      } else if (isDataCloneError(error)) {
+        reject(new StorageError(`Database error: Image data could not be stored (DataCloneError). Try using smaller images.`, error))
       } else {
-        reject(new StorageError(`Database error: ${error?.message || "Unknown error"}`, error))
+        reject(new StorageError(`Database error: ${message || name || "Unknown error"}`, error))
       }
     }
   })
@@ -58,10 +62,16 @@ function wrapTransaction(tx: IDBTransaction, _context: string): Promise<void> {
     tx.oncomplete = () => resolve()
     tx.onerror = () => {
       const error = tx.error
+      const name = error?.name ?? ""
+      const message = error?.message ?? ""
       if (isQuotaError(error)) {
         reject(new StorageError("Storage quota exceeded. Try clearing old documents.", error))
+      } else if (isDataCloneError(error)) {
+        reject(new StorageError(`Transaction error${_context ? ` (${_context})` : ""}: Image data could not be stored (DataCloneError). Try using smaller images.`, error))
+      } else if (name === "AbortError") {
+        reject(new StorageError(`Transaction error${_context ? ` (${_context})` : ""}: Save was aborted. ${message || ""}`, error))
       } else {
-        reject(new StorageError(`Transaction error${_context ? ` (${_context})` : ""}: ${error?.message || "Unknown error"}`, error))
+        reject(new StorageError(`Transaction error${_context ? ` (${_context})` : ""}: ${message || name || "Unknown error"}`, error))
       }
     }
   })

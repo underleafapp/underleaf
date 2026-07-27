@@ -102,9 +102,15 @@ export async function compileToPdf(
 
   if (images) {
     for (const img of images) {
-      const buf = await img.file.arrayBuffer()
-      const ext = img.file.name.split(".").pop() || "png"
-      await compiler.mapShadow(`/images/${img.id}.${ext}`, new Uint8Array(buf))
+      if (!img.file) continue
+      try {
+        const buf = await img.file.arrayBuffer()
+        if (!buf || buf.byteLength === 0) continue
+        const ext = img.file.name.split(".").pop() || "png"
+        await compiler.mapShadow(`/images/${img.id}.${ext}`, new Uint8Array(buf))
+      } catch {
+        continue
+      }
     }
   }
 
