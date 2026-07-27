@@ -26,7 +26,8 @@ import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon,
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
+import { InputBorderless } from "@/components/ui/input-borderless"
+import { TextareaBorderless } from "@/components/ui/textarea-borderless"
 import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
 
@@ -35,6 +36,7 @@ import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
 import { enrichImageBlock } from "@/lib/ocr"
+
 import { useAuth } from "@/lib/auth"
 import type { Block, BlockType, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, ShapeBlockData, ListBlockData, FootnoteBlockData, RefBlockData, BibliographyBlockData, Alignment, HeadingLevel } from "@/types/block"
 import { getRunner } from "@/lib/code-runners"
@@ -220,35 +222,35 @@ function CoverEditor({ block, onUpdate, enforceMandatory, onSaveBlockDefaults, o
       </Field>
       <Field>
         <FieldLabel htmlFor={`cover-title-${block.id}`}>{enforceMandatory ? <span className="text-destructive">Title *</span> : "Title"}</FieldLabel>
-        <FieldContent><Input id={`cover-title-${block.id}`} value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Document Title" /></FieldContent>
+        <FieldContent><InputBorderless id={`cover-title-${block.id}`} value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Document Title" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel htmlFor={`cover-author-${block.id}`}>{enforceMandatory ? <span className="text-destructive">Author *</span> : "Author"}</FieldLabel>
-        <FieldContent><Input id={`cover-author-${block.id}`} value={d.author} onChange={(e) => onUpdate(block.id, { author: e.target.value })} placeholder="Author Name" /></FieldContent>
+        <FieldContent><InputBorderless id={`cover-author-${block.id}`} value={d.author} onChange={(e) => onUpdate(block.id, { author: e.target.value })} placeholder="Author Name" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel htmlFor={`cover-subject-${block.id}`}>Subject</FieldLabel>
-        <FieldContent><Input id={`cover-subject-${block.id}`} value={d.subject} onChange={(e) => onUpdate(block.id, { subject: e.target.value })} placeholder="Subject" /></FieldContent>
+        <FieldContent><InputBorderless id={`cover-subject-${block.id}`} value={d.subject} onChange={(e) => onUpdate(block.id, { subject: e.target.value })} placeholder="Subject" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel htmlFor={`cover-date-${block.id}`}>Date</FieldLabel>
-        <FieldContent><Input id={`cover-date-${block.id}`} value={d.date} onChange={(e) => onUpdate(block.id, { date: e.target.value })} placeholder="2025-01-01" /></FieldContent>
+        <FieldContent><InputBorderless id={`cover-date-${block.id}`} value={d.date} onChange={(e) => onUpdate(block.id, { date: e.target.value })} placeholder="2025-01-01" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel htmlFor={`cover-college-${block.id}`}>College</FieldLabel>
-        <FieldContent><Input id={`cover-college-${block.id}`} value={d.college} onChange={(e) => onUpdate(block.id, { college: e.target.value })} placeholder="University Name" /></FieldContent>
+        <FieldContent><InputBorderless id={`cover-college-${block.id}`} value={d.college} onChange={(e) => onUpdate(block.id, { college: e.target.value })} placeholder="University Name" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel htmlFor={`cover-regno-${block.id}`}>Reg. No.</FieldLabel>
-        <FieldContent><Input id={`cover-regno-${block.id}`} value={d.registrationNumber} onChange={(e) => onUpdate(block.id, { registrationNumber: e.target.value })} placeholder="Registration Number" /></FieldContent>
+        <FieldContent><InputBorderless id={`cover-regno-${block.id}`} value={d.registrationNumber} onChange={(e) => onUpdate(block.id, { registrationNumber: e.target.value })} placeholder="Registration Number" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Custom Lines</FieldLabel>
         <FieldContent>
           {lines.map((l, i) => (
             <div key={i} className="flex gap-2 items-center mb-1">
-              <Input className="flex-[2]" value={l.label} onChange={(e) => updateLine(i, "label", e.target.value)} placeholder="Label" aria-label={`Custom line ${i + 1} label`} />
-              <Input className="flex-[3]" value={l.value} onChange={(e) => updateLine(i, "value", e.target.value)} placeholder="Value" aria-label={`Custom line ${i + 1} value`} />
+              <InputBorderless className="flex-[2]" value={l.label} onChange={(e) => updateLine(i, "label", e.target.value)} placeholder="Label" aria-label={`Custom line ${i + 1} label`} />
+              <InputBorderless className="flex-[3]" value={l.value} onChange={(e) => updateLine(i, "value", e.target.value)} placeholder="Value" aria-label={`Custom line ${i + 1} value`} />
               <Button variant="ghost" size="icon-xs" onClick={() => removeLine(i)} aria-label="Remove line"><XIcon weight="regular" /></Button>
             </div>
           ))}
@@ -289,7 +291,7 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
       </Field>
       <Field>
         <FieldLabel>Heading</FieldLabel>
-        <FieldContent><Input value={d.heading} onChange={(e) => onUpdate(block.id, { heading: e.target.value })} placeholder="Section heading" /></FieldContent>
+        <FieldContent><InputBorderless value={d.heading} onChange={(e) => onUpdate(block.id, { heading: e.target.value })} placeholder="Section heading" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Level</FieldLabel>
@@ -341,7 +343,7 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
       </Field>
       <Field>
         <FieldLabel>Label (for cross-ref)</FieldLabel>
-        <FieldContent><Input value={d.label || ""} onChange={(e) => onUpdate(block.id, { label: e.target.value })} placeholder="sec:intro" className="text-xs font-mono" /></FieldContent>
+        <FieldContent><InputBorderless value={d.label || ""} onChange={(e) => onUpdate(block.id, { label: e.target.value })} placeholder="sec:intro" className="text-xs font-mono" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Background</FieldLabel>
@@ -458,7 +460,7 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
                 </Button>
                 <div className="flex items-center gap-1 text-xs text-muted-foreground">
                   <span className="font-mono text-[11px] text-muted-foreground/60">{runner?.command || ""}</span>
-                  <Input
+                  <InputBorderless
                     value={cliArgs}
                     onChange={(e) => setCliArgs(e.target.value)}
                     placeholder="args"
@@ -623,7 +625,7 @@ function InlineAiActions({ text, onResult, context }: { text: string; onResult: 
         })}
       </div>
       <div className="flex items-center gap-2">
-        <input
+        <InputBorderless
           value={customPrompt}
           onChange={(e) => setCustomPrompt(e.target.value)}
           onKeyDown={(e) => {
@@ -633,7 +635,7 @@ function InlineAiActions({ text, onResult, context }: { text: string; onResult: 
             }
           }}
           placeholder="Describe what you want..."
-          className="flex-1 h-8 rounded-md border border-input bg-transparent px-2 text-xs font-mono outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="flex-1 h-8 px-2 text-xs font-mono"
         />
         <Button
           variant="default"
@@ -845,11 +847,11 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
       </Field>
       <Field>
         <FieldLabel>Caption</FieldLabel>
-        <FieldContent><Input value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Image caption" /></FieldContent>
+        <FieldContent><InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Image caption" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Label (for cross-ref)</FieldLabel>
-        <FieldContent><Input value={d.label || ""} onChange={(e) => onUpdate(block.id, { label: e.target.value })} placeholder="fig:my-image" className="text-xs font-mono" /></FieldContent>
+        <FieldContent><InputBorderless value={d.label || ""} onChange={(e) => onUpdate(block.id, { label: e.target.value })} placeholder="fig:my-image" className="text-xs font-mono" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Alignment</FieldLabel>
@@ -884,7 +886,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
               onChange={(v) => onUpdate(block.id, { borderColor: v || undefined })}
             />
             {d.borderColor && (
-              <Input
+              <InputBorderless
                 type="number"
                 min={0.5}
                 max={10}
@@ -970,7 +972,7 @@ function ProblemEditor({ block, onUpdate }: BlockEditorProps) {
       <Field>
         <FieldLabel>Number</FieldLabel>
         <FieldContent>
-          <Input
+          <InputBorderless
             type="number"
             min={1}
             value={d.number}
@@ -1007,7 +1009,7 @@ function TocEditor({ block, onUpdate }: BlockEditorProps) {
     <FieldGroup>
       <Field>
         <FieldLabel>Title</FieldLabel>
-        <FieldContent><Input value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Table of Contents" /></FieldContent>
+        <FieldContent><InputBorderless value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Table of Contents" /></FieldContent>
       </Field>
       <p className="text-xs text-muted-foreground">The table of contents is auto-generated from section headings.</p>
     </FieldGroup>
@@ -1020,7 +1022,7 @@ function AppendixEditor({ block, onUpdate }: BlockEditorProps) {
     <FieldGroup>
       <Field>
         <FieldLabel>Title</FieldLabel>
-        <FieldContent><Input value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Appendix title" /></FieldContent>
+        <FieldContent><InputBorderless value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Appendix title" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Content (Markdown)</FieldLabel>
@@ -1094,7 +1096,7 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
       </Field>
       <Field>
         <FieldLabel>Caption</FieldLabel>
-        <FieldContent><Input value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Table caption" /></FieldContent>
+        <FieldContent><InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Table caption" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>
@@ -1291,7 +1293,7 @@ function BlockquoteEditor({ block, onUpdate }: BlockEditorProps) {
       <Field>
         <FieldLabel>Citation (optional)</FieldLabel>
         <FieldContent>
-          <Input value={d.citation || ""} onChange={(e) => onUpdate(block.id, { citation: e.target.value })} placeholder="— Author, Source" />
+          <InputBorderless value={d.citation || ""} onChange={(e) => onUpdate(block.id, { citation: e.target.value })} placeholder="— Author, Source" />
         </FieldContent>
       </Field>
       <Field>
@@ -1327,7 +1329,7 @@ function DefinitionEditor({ block, onUpdate }: BlockEditorProps) {
       <Field>
         <FieldLabel>Term</FieldLabel>
         <FieldContent>
-          <Input value={d.term} onChange={(e) => onUpdate(block.id, { term: e.target.value })} placeholder="Term to define" />
+          <InputBorderless value={d.term} onChange={(e) => onUpdate(block.id, { term: e.target.value })} placeholder="Term to define" />
         </FieldContent>
       </Field>
       <Field>
@@ -1390,7 +1392,7 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
       <Field>
         <FieldLabel>Equation (Typst math)</FieldLabel>
         <FieldContent>
-          <Textarea
+          <TextareaBorderless
             value={d.equation}
             onChange={(e) => onUpdate(block.id, { equation: e.target.value })}
             placeholder="x^2 + y^2 = z^2"
@@ -1406,7 +1408,7 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
           <select
             value={d.isBlock ? "block" : "inline"}
             onChange={(e) => onUpdate(block.id, { isBlock: e.target.value === "block" })}
-            className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
+            className="h-8 rounded-lg border-none bg-muted shadow-none dark:bg-neutral-800/50 px-2 text-sm"
           >
             <option value="block">Block (centered)</option>
             <option value="inline">Inline</option>
@@ -1415,7 +1417,7 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
       </Field>
       <Field>
         <FieldLabel>Caption</FieldLabel>
-        <FieldContent><Input value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Equation caption (optional)" /></FieldContent>
+        <FieldContent><InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Equation caption (optional)" /></FieldContent>
       </Field>
       {d.equation.trim() && (
         <Field>
@@ -1451,8 +1453,8 @@ const defaultChartColors = [
 function LinkInput({ value, onChange, onRemove }: { value: { label: string; url: string }; onChange: (v: { label: string; url: string }) => void; onRemove: () => void }) {
   return (
     <div className="flex gap-2 items-center mb-1">
-      <Input className="flex-1" value={value.label} onChange={(e) => onChange({ ...value, label: e.target.value })} placeholder="Label" />
-      <Input className="flex-[2]" value={value.url} onChange={(e) => onChange({ ...value, url: e.target.value })} placeholder="https://..." />
+      <InputBorderless className="flex-1" value={value.label} onChange={(e) => onChange({ ...value, label: e.target.value })} placeholder="Label" />
+      <InputBorderless className="flex-[2]" value={value.url} onChange={(e) => onChange({ ...value, url: e.target.value })} placeholder="https://..." />
       <Button variant="ghost" size="icon-xs" onClick={onRemove}><XIcon weight="regular" /></Button>
     </div>
   )
@@ -1466,7 +1468,7 @@ function BulletListEditor({ bullets, onChange }: { bullets: string[]; onChange: 
         <div key={i} className="flex gap-2 items-start">
           <span className="text-xs text-muted-foreground mt-1.5 shrink-0">•</span>
           <div className="flex-1">
-          <Textarea
+          <TextareaBorderless
             value={b}
             onChange={(e) => {
               const next = [...items]
@@ -1492,7 +1494,7 @@ function TagsEditor({ tags, onChange, placeholder }: { tags: string[]; onChange:
     <div className="space-y-1">
       {items.map((t, i) => (
         <div key={i} className="flex gap-2 items-center">
-          <Input value={t} onChange={(e) => { const next = [...items]; next[i] = e.target.value; onChange(next) }} placeholder={placeholder || "Tag"} className="h-7 text-xs flex-1" />
+          <InputBorderless value={t} onChange={(e) => { const next = [...items]; next[i] = e.target.value; onChange(next) }} placeholder={placeholder || "Tag"} className="h-7 text-xs flex-1" />
           <Button variant="ghost" size="icon-xs" onClick={() => onChange(items.filter((_, j) => j !== i))}><XIcon weight="regular" /></Button>
         </div>
       ))}
@@ -1541,23 +1543,23 @@ function ContactEditor({ block, onUpdate }: BlockEditorProps) {
       </Field>
       <Field>
         <FieldLabel>Name</FieldLabel>
-        <FieldContent><Input value={d.name} onChange={(e) => onUpdate(block.id, { name: e.target.value })} placeholder="John Doe" /></FieldContent>
+        <FieldContent><InputBorderless value={d.name} onChange={(e) => onUpdate(block.id, { name: e.target.value })} placeholder="John Doe" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Title</FieldLabel>
-        <FieldContent><Input value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Software Engineer" /></FieldContent>
+        <FieldContent><InputBorderless value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="Software Engineer" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Email</FieldLabel>
-        <FieldContent><Input value={d.email} onChange={(e) => onUpdate(block.id, { email: e.target.value })} placeholder="john@example.com" /></FieldContent>
+        <FieldContent><InputBorderless value={d.email} onChange={(e) => onUpdate(block.id, { email: e.target.value })} placeholder="john@example.com" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Phone</FieldLabel>
-        <FieldContent><Input value={d.phone} onChange={(e) => onUpdate(block.id, { phone: e.target.value })} placeholder="(555) 123-4567" /></FieldContent>
+        <FieldContent><InputBorderless value={d.phone} onChange={(e) => onUpdate(block.id, { phone: e.target.value })} placeholder="(555) 123-4567" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Location</FieldLabel>
-        <FieldContent><Input value={d.location} onChange={(e) => onUpdate(block.id, { location: e.target.value })} placeholder="San Francisco, CA" /></FieldContent>
+        <FieldContent><InputBorderless value={d.location} onChange={(e) => onUpdate(block.id, { location: e.target.value })} placeholder="San Francisco, CA" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Links</FieldLabel>
@@ -1578,25 +1580,25 @@ function ExperienceEditor({ block, onUpdate }: BlockEditorProps) {
     <FieldGroup>
       <Field>
         <FieldLabel>Company</FieldLabel>
-        <FieldContent><Input value={d.company} onChange={(e) => onUpdate(block.id, { company: e.target.value })} placeholder="Company name" /></FieldContent>
+        <FieldContent><InputBorderless value={d.company} onChange={(e) => onUpdate(block.id, { company: e.target.value })} placeholder="Company name" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Location</FieldLabel>
-        <FieldContent><Input value={d.location} onChange={(e) => onUpdate(block.id, { location: e.target.value })} placeholder="City, State" /></FieldContent>
+        <FieldContent><InputBorderless value={d.location} onChange={(e) => onUpdate(block.id, { location: e.target.value })} placeholder="City, State" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Role</FieldLabel>
-        <FieldContent><Input value={d.role} onChange={(e) => onUpdate(block.id, { role: e.target.value })} placeholder="Software Engineer" /></FieldContent>
+        <FieldContent><InputBorderless value={d.role} onChange={(e) => onUpdate(block.id, { role: e.target.value })} placeholder="Software Engineer" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Start Date</FieldLabel>
-        <FieldContent><Input value={d.startDate} onChange={(e) => onUpdate(block.id, { startDate: e.target.value })} placeholder="Jan 2020" /></FieldContent>
+        <FieldContent><InputBorderless value={d.startDate} onChange={(e) => onUpdate(block.id, { startDate: e.target.value })} placeholder="Jan 2020" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>End Date</FieldLabel>
         <FieldContent>
           <div className="flex items-center gap-2">
-            <Input value={d.endDate} onChange={(e) => onUpdate(block.id, { endDate: e.target.value })} placeholder="Dec 2022" disabled={d.isCurrent} className="flex-1" />
+            <InputBorderless value={d.endDate} onChange={(e) => onUpdate(block.id, { endDate: e.target.value })} placeholder="Dec 2022" disabled={d.isCurrent} className="flex-1" />
             <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer shrink-0">
               <input type="checkbox" checked={d.isCurrent} onChange={(e) => onUpdate(block.id, { isCurrent: e.target.checked })} className="size-3.5" />
               Present
@@ -1632,35 +1634,35 @@ function EducationEditor({ block, onUpdate }: BlockEditorProps) {
     <FieldGroup>
       <Field>
         <FieldLabel>School</FieldLabel>
-        <FieldContent><Input value={d.school} onChange={(e) => onUpdate(block.id, { school: e.target.value })} placeholder="University name" /></FieldContent>
+        <FieldContent><InputBorderless value={d.school} onChange={(e) => onUpdate(block.id, { school: e.target.value })} placeholder="University name" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Degree</FieldLabel>
-        <FieldContent><Input value={d.degree} onChange={(e) => onUpdate(block.id, { degree: e.target.value })} placeholder="B.S." /></FieldContent>
+        <FieldContent><InputBorderless value={d.degree} onChange={(e) => onUpdate(block.id, { degree: e.target.value })} placeholder="B.S." /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Field of Study</FieldLabel>
-        <FieldContent><Input value={d.field} onChange={(e) => onUpdate(block.id, { field: e.target.value })} placeholder="Computer Science" /></FieldContent>
+        <FieldContent><InputBorderless value={d.field} onChange={(e) => onUpdate(block.id, { field: e.target.value })} placeholder="Computer Science" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Start Date</FieldLabel>
-        <FieldContent><Input value={d.startDate} onChange={(e) => onUpdate(block.id, { startDate: e.target.value })} placeholder="Sep 2016" /></FieldContent>
+        <FieldContent><InputBorderless value={d.startDate} onChange={(e) => onUpdate(block.id, { startDate: e.target.value })} placeholder="Sep 2016" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>End Date</FieldLabel>
-        <FieldContent><Input value={d.endDate} onChange={(e) => onUpdate(block.id, { endDate: e.target.value })} placeholder="Jun 2020" /></FieldContent>
+        <FieldContent><InputBorderless value={d.endDate} onChange={(e) => onUpdate(block.id, { endDate: e.target.value })} placeholder="Jun 2020" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>GPA</FieldLabel>
-        <FieldContent><Input value={d.gpa} onChange={(e) => onUpdate(block.id, { gpa: e.target.value })} placeholder="3.8 / 4.0" /></FieldContent>
+        <FieldContent><InputBorderless value={d.gpa} onChange={(e) => onUpdate(block.id, { gpa: e.target.value })} placeholder="3.8 / 4.0" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Honors</FieldLabel>
-        <FieldContent><Input value={d.honors} onChange={(e) => onUpdate(block.id, { honors: e.target.value })} placeholder="Cum Laude, Dean's List" /></FieldContent>
+        <FieldContent><InputBorderless value={d.honors} onChange={(e) => onUpdate(block.id, { honors: e.target.value })} placeholder="Cum Laude, Dean's List" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Relevant Coursework</FieldLabel>
-        <FieldContent><Textarea value={d.relevantCoursework} onChange={(e) => onUpdate(block.id, { relevantCoursework: e.target.value })} placeholder="Algorithms, Data Structures, OS..." className="min-h-[60px]" onKeyDown={handleTabKey} /></FieldContent>
+        <FieldContent><TextareaBorderless value={d.relevantCoursework} onChange={(e) => onUpdate(block.id, { relevantCoursework: e.target.value })} placeholder="Algorithms, Data Structures, OS..." className="min-h-[60px]" onKeyDown={handleTabKey} /></FieldContent>
       </Field>
     </FieldGroup>
   )
@@ -1672,23 +1674,23 @@ function ProjectEditor({ block, onUpdate }: BlockEditorProps) {
     <FieldGroup>
       <Field>
         <FieldLabel>Project Name</FieldLabel>
-        <FieldContent><Input value={d.name} onChange={(e) => onUpdate(block.id, { name: e.target.value })} placeholder="Project name" /></FieldContent>
+        <FieldContent><InputBorderless value={d.name} onChange={(e) => onUpdate(block.id, { name: e.target.value })} placeholder="Project name" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Role</FieldLabel>
-        <FieldContent><Input value={d.role} onChange={(e) => onUpdate(block.id, { role: e.target.value })} placeholder="Lead Developer" /></FieldContent>
+        <FieldContent><InputBorderless value={d.role} onChange={(e) => onUpdate(block.id, { role: e.target.value })} placeholder="Lead Developer" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>URL</FieldLabel>
-        <FieldContent><Input value={d.url} onChange={(e) => onUpdate(block.id, { url: e.target.value })} placeholder="https://github.com/user/project" /></FieldContent>
+        <FieldContent><InputBorderless value={d.url} onChange={(e) => onUpdate(block.id, { url: e.target.value })} placeholder="https://github.com/user/project" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Start Date</FieldLabel>
-        <FieldContent><Input value={d.startDate} onChange={(e) => onUpdate(block.id, { startDate: e.target.value })} placeholder="Jan 2021" /></FieldContent>
+        <FieldContent><InputBorderless value={d.startDate} onChange={(e) => onUpdate(block.id, { startDate: e.target.value })} placeholder="Jan 2021" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>End Date</FieldLabel>
-        <FieldContent><Input value={d.endDate} onChange={(e) => onUpdate(block.id, { endDate: e.target.value })} placeholder="Jun 2021" /></FieldContent>
+        <FieldContent><InputBorderless value={d.endDate} onChange={(e) => onUpdate(block.id, { endDate: e.target.value })} placeholder="Jun 2021" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Description (Markdown)</FieldLabel>
@@ -1859,7 +1861,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
         <FieldLabel>Title</FieldLabel>
         <FieldContent>
           <div className="flex items-center gap-2">
-            <Input
+            <InputBorderless
               value={d.title}
               onChange={(e) => onUpdate(block.id, { title: e.target.value })}
               placeholder="Chart title"
@@ -1902,7 +1904,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
                   {d.labels.map((label, i) => (
                     <th key={i} className="p-1 align-top">
                       <div className="relative">
-                        <Input
+                        <InputBorderless
                           value={label}
                           onChange={(e) => updateLabel(i, e.target.value)}
                           className="h-7 text-xs font-mono pr-6"
@@ -1932,7 +1934,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
                           onChange={(color) => updateColor(i, color)}
                         />
                         <div className="relative flex-1 min-w-0">
-                          <Input
+                          <InputBorderless
                             value={ds.label}
                             onChange={(e) => updateDatasetLabel(i, e.target.value)}
                             placeholder="Series name"
@@ -1952,7 +1954,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
                     </td>
                     {d.labels.map((_, j) => (
                       <td key={j} className="p-1">
-                        <Input
+                        <InputBorderless
                           type="number"
                           value={ds.data[j] ?? 0}
                           onChange={(e) => updateDataValue(i, j, e.target.value)}
@@ -1969,7 +1971,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
       </Field>
       <Field>
         <FieldLabel>Caption</FieldLabel>
-        <FieldContent><Input value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Figure caption (optional)" /></FieldContent>
+        <FieldContent><InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Figure caption (optional)" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Design</FieldLabel>
@@ -1977,7 +1979,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
           <div className="flex items-center gap-4">
             <label className="flex items-center gap-2 text-xs text-muted-foreground">
               <span>Corner radius</span>
-              <Input
+              <InputBorderless
                 type="number"
                 min={0}
                 max={10}
@@ -2041,7 +2043,7 @@ function ShapeEditor({ block, onUpdate }: BlockEditorProps) {
       </Field>
       <Field>
         <FieldLabel>Height</FieldLabel>
-        <FieldContent><Input value={d.height} onChange={(e) => onUpdate(block.id, { height: e.target.value })} placeholder="50pt" /></FieldContent>
+        <FieldContent><InputBorderless value={d.height} onChange={(e) => onUpdate(block.id, { height: e.target.value })} placeholder="50pt" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Fill</FieldLabel>
@@ -2060,7 +2062,7 @@ function ShapeEditor({ block, onUpdate }: BlockEditorProps) {
               value={d.stroke || ""}
               onChange={(v) => onUpdate(block.id, { stroke: v })}
             />
-            <Input
+            <InputBorderless
               type="number"
               min={0.5}
               max={10}
@@ -2132,7 +2134,7 @@ function ListEditor({ block, onUpdate }: BlockEditorProps) {
         <Field>
           <FieldLabel>Start at</FieldLabel>
           <FieldContent>
-            <Input type="number" min={1} value={d.start || 1} onChange={(e) => onUpdate(block.id, { start: parseInt(e.target.value) || 1 })} className="w-20" />
+            <InputBorderless type="number" min={1} value={d.start || 1} onChange={(e) => onUpdate(block.id, { start: parseInt(e.target.value) || 1 })} className="w-20" />
           </FieldContent>
         </Field>
       )}
@@ -2142,7 +2144,7 @@ function ListEditor({ block, onUpdate }: BlockEditorProps) {
           {items.map((item, i) => (
             <div key={i} className="flex gap-2 items-center mb-1">
               <span className="text-xs text-muted-foreground w-4 shrink-0">{d.ordered ? `${i + 1}.` : "•"}</span>
-              <Input value={item} onChange={(e) => updateItem(i, e.target.value)} placeholder={`Item ${i + 1}`} className="flex-1" />
+              <InputBorderless value={item} onChange={(e) => updateItem(i, e.target.value)} placeholder={`Item ${i + 1}`} className="flex-1" />
               <Button variant="ghost" size="icon-xs" onClick={() => removeItem(i)} disabled={items.length <= 1}><XIcon weight="regular" /></Button>
             </div>
           ))}
@@ -2177,7 +2179,7 @@ function RefEditor({ block, onUpdate }: BlockEditorProps) {
     <FieldGroup>
       <Field>
         <FieldLabel>Target Label</FieldLabel>
-        <FieldContent><Input value={d.target} onChange={(e) => onUpdate(block.id, { target: e.target.value })} placeholder="fig:my-image" className="text-xs font-mono" /></FieldContent>
+        <FieldContent><InputBorderless value={d.target} onChange={(e) => onUpdate(block.id, { target: e.target.value })} placeholder="fig:my-image" className="text-xs font-mono" /></FieldContent>
       </Field>
     </FieldGroup>
   )
@@ -2210,7 +2212,7 @@ function BibliographyEditor({ block, onUpdate }: BlockEditorProps) {
     <FieldGroup>
       <Field>
         <FieldLabel>Title</FieldLabel>
-        <FieldContent><Input value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="References" /></FieldContent>
+        <FieldContent><InputBorderless value={d.title} onChange={(e) => onUpdate(block.id, { title: e.target.value })} placeholder="References" /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Entries</FieldLabel>
@@ -2222,13 +2224,13 @@ function BibliographyEditor({ block, onUpdate }: BlockEditorProps) {
                 <Button variant="ghost" size="icon-xs" onClick={() => removeEntry(i)}><TrashIcon className="size-3" /></Button>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <Input value={e.key} onChange={(v) => updateEntry(i, "key", v.target.value)} placeholder="Key" className="text-xs font-mono" />
-                <Input value={e.author} onChange={(v) => updateEntry(i, "author", v.target.value)} placeholder="Author" className="text-xs" />
-                <Input value={e.title} onChange={(v) => updateEntry(i, "title", v.target.value)} placeholder="Title" className="text-xs col-span-2" />
-                <Input value={e.year} onChange={(v) => updateEntry(i, "year", v.target.value)} placeholder="Year" className="text-xs" />
-                <Input value={e.journal || e.publisher || ""} onChange={(v) => updateEntry(i, e.journal !== undefined ? "journal" : "publisher", v.target.value)} placeholder="Journal/Publisher" className="text-xs" />
-                {e.journal !== undefined && <Input value={e.volume || ""} onChange={(v) => updateEntry(i, "volume", v.target.value)} placeholder="Volume" className="text-xs" />}
-                <Input value={e.url || ""} onChange={(v) => updateEntry(i, "url", v.target.value)} placeholder="URL" className="text-xs col-span-2" />
+                <InputBorderless value={e.key} onChange={(v) => updateEntry(i, "key", v.target.value)} placeholder="Key" className="text-xs font-mono" />
+                <InputBorderless value={e.author} onChange={(v) => updateEntry(i, "author", v.target.value)} placeholder="Author" className="text-xs" />
+                <InputBorderless value={e.title} onChange={(v) => updateEntry(i, "title", v.target.value)} placeholder="Title" className="text-xs col-span-2" />
+                <InputBorderless value={e.year} onChange={(v) => updateEntry(i, "year", v.target.value)} placeholder="Year" className="text-xs" />
+                <InputBorderless value={e.journal || e.publisher || ""} onChange={(v) => updateEntry(i, e.journal !== undefined ? "journal" : "publisher", v.target.value)} placeholder="Journal/Publisher" className="text-xs" />
+                {e.journal !== undefined && <InputBorderless value={e.volume || ""} onChange={(v) => updateEntry(i, "volume", v.target.value)} placeholder="Volume" className="text-xs" />}
+                <InputBorderless value={e.url || ""} onChange={(v) => updateEntry(i, "url", v.target.value)} placeholder="URL" className="text-xs col-span-2" />
               </div>
             </div>
           ))}

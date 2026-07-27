@@ -54,8 +54,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     customer,
     billing_currency: "INR",
     minimal_address: true,
-    return_url: `${frontendUrl}/new?checkout=success`,
-    cancel_url: `${frontendUrl}/new?checkout=cancelled`,
+    return_url: `${frontendUrl}/settings?checkout=success`,
+    cancel_url: `${frontendUrl}/settings?checkout=cancelled`,
     subscription_data: {
       trial_period_days: 7,
     },

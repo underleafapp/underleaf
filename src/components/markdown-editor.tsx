@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { RichTextEditor } from "@/components/rich-text-editor"
-import { Textarea } from "@/components/ui/textarea"
+import { TextareaBorderless } from "@/components/ui/textarea-borderless"
 import { cn } from "@/lib/utils"
 
 interface MarkdownEditorProps {
@@ -62,7 +62,7 @@ export function MarkdownEditor({ value, onChange, placeholder }: MarkdownEditorP
           placeholder={placeholder}
         />
       ) : (
-        <Textarea
+        <TextareaBorderless
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}

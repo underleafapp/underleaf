@@ -6,19 +6,27 @@ import {
   MoonIcon,
   MonitorIcon,
   SignOutIcon,
-  KeyIcon,
+
   SparkleIcon,
   TrashIcon,
   SpinnerGapIcon,
   ArrowLeftIcon,
   ShieldIcon,
   CreditCardIcon,
-  ClockIcon,
+
   UserCircleIcon,
   RobotIcon,
   CheckIcon,
   ListIcon,
 } from "@phosphor-icons/react"
+import { BarChart } from "@/components/dither-kit/bar-chart"
+import { Bar } from "@/components/dither-kit/bar"
+import { XAxis } from "@/components/dither-kit/x-axis"
+import { YAxis } from "@/components/dither-kit/y-axis"
+import { Tooltip } from "@/components/dither-kit/tooltip"
+import { Grid } from "@/components/dither-kit/grid"
+import { useUsageHistory } from "@/hooks/use-usage-history"
+import { useSubscription } from "@/hooks/use-subscription"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Input } from "@/components/ui/input"
@@ -45,14 +53,13 @@ const SECTIONS = [
   { id: "privacy", label: "Privacy", icon: ShieldIcon },
   { id: "ai-usage", label: "AI & Usage", icon: RobotIcon },
   { id: "billing", label: "Billing", icon: CreditCardIcon },
-  { id: "activity", label: "Activity", icon: ClockIcon },
 ] as const
 
 type SectionId = (typeof SECTIONS)[number]["id"]
 
 function CardGroup({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl bg-neutral-100/70 dark:bg-neutral-800/40 border border-border/30">
+    <div className="rounded-xl bg-neutral-100/70 dark:bg-neutral-800/40">
       {title && (
         <div className="px-4 pt-3 pb-1">
           <p className="text-xs font-medium text-muted-foreground/70 uppercase tracking-wider">{title}</p>
@@ -122,7 +129,6 @@ function Switch({
 function AccountSection() {
   const { user, signOut } = useAuth()
   const { theme, setTheme } = useTheme()
-  const [showApiKeys, setShowApiKeys] = useState(false)
   const [showDelete, setShowDelete] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState("")
   const [deleting, setDeleting] = useState(false)
@@ -234,23 +240,12 @@ function AccountSection() {
       </CardGroup>
 
       <CardGroup title="Account">
-        <SettingRow
-          label="API Keys"
-          description="Configure OpenAI and Gemini API keys"
-          control={
-            <Button variant="outline" size="sm" className="text-xs gap-1.5" onClick={() => setShowApiKeys(true)}>
-              <KeyIcon className="size-3.5" />
-              Manage
-            </Button>
-          }
-        />
         {isPremium ? (
           <SettingRow
             label="Subscription"
             description="Manage your Premium plan"
             control={
-              <Button variant="outline" size="sm" className="text-xs gap-1.5" onClick={handlePortal} disabled={loading === "portal"}>
-                {loading === "portal" ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <SparkleIcon className="size-3.5" />}
+              <Button variant="secondary" className="text-xs rounded-full" onClick={handlePortal} disabled={loading === "portal"}>
                 Manage
               </Button>
             }
@@ -274,7 +269,7 @@ function AccountSection() {
           label="Sign out"
           description="Sign out of your account"
           control={
-            <Button variant="outline" size="sm" className="text-xs gap-1.5" onClick={async () => { await signOut(); window.location.reload() }}>
+            <Button variant="secondary" className="text-xs gap-1.5 rounded-full" onClick={async () => { await signOut(); window.location.reload() }}>
               <SignOutIcon className="size-3.5" />
               Sign out
             </Button>
@@ -288,14 +283,12 @@ function AccountSection() {
             <Label className="text-sm font-medium text-destructive">Delete Account</Label>
             <span className="text-[11px] text-muted-foreground/70">Deactivate your account and all associated data</span>
           </div>
-          <Button variant="destructive" size="sm" className="text-xs gap-1.5 shrink-0" onClick={() => { setShowDelete(true); setDeleteConfirm("") }}>
+          <Button variant="destructive" className="text-xs gap-1.5 shrink-0 rounded-full" onClick={() => { setShowDelete(true); setDeleteConfirm("") }}>
             <TrashIcon className="size-3.5" />
             Delete
           </Button>
         </div>
       </CardGroup>
-
-      <ApiKeySettings open={showApiKeys} onOpenChange={setShowApiKeys} />
 
       {showDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-sm">
@@ -313,8 +306,8 @@ function AccountSection() {
             </p>
             <Input value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)} placeholder="DELETE" disabled={deleting} autoComplete="off" />
             <div className="flex gap-3 justify-end">
-              <Button variant="outline" onClick={() => setShowDelete(false)} disabled={deleting}>Cancel</Button>
-              <Button variant="destructive" onClick={handleDeleteAccount} disabled={deleteConfirm !== "DELETE" || deleting}>
+              <Button variant="secondary" className="rounded-full" onClick={() => setShowDelete(false)} disabled={deleting}>Cancel</Button>
+              <Button variant="destructive" className="rounded-full" onClick={handleDeleteAccount} disabled={deleteConfirm !== "DELETE" || deleting}>
                 {deleting ? <SpinnerGapIcon className="size-4 animate-spin" /> : "Delete Account"}
               </Button>
             </div>
@@ -347,27 +340,104 @@ function PrivacySection() {
   )
 }
 
+function fmt(n: number) {
+  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + "M"
+  if (n >= 1_000) return (n / 1_000).toFixed(n >= 10_000 ? 0 : 1) + "K"
+  return String(n)
+}
+
 function AiUsageSection() {
+  const { data, isLoading, isError } = useUsageHistory()
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <CardGroup title="AI Provider Keys">
+          <div className="flex items-center justify-center py-8">
+            <SpinnerGapIcon className="size-5 animate-spin text-muted-foreground" />
+          </div>
+        </CardGroup>
+      </div>
+    )
+  }
+
+  if (isError || !data) {
+    return (
+      <div className="space-y-4">
+        <CardGroup title="AI Usage">
+          <div className="flex flex-col items-center justify-center py-8 text-center">
+            <p className="text-sm text-muted-foreground">Failed to load usage data.</p>
+          </div>
+        </CardGroup>
+      </div>
+    )
+  }
+
+  const { history, today } = data
+  const hasData = history.length > 0
+
+  const dayLabel = (date: string) => {
+    const d = new Date(date + "T00:00:00Z")
+    return d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })
+  }
+
+  const chartConfig = {
+    total: { label: "Total", color: "green" as const },
+    user: { label: "Your usage", color: "blue" as const },
+  }
+
   return (
     <div className="space-y-4">
-      <CardGroup title="AI Usage">
-        <div className="flex flex-col items-center justify-center py-8 text-center">
-          <RobotIcon className="size-10 text-muted-foreground/20 mb-3" />
-          <p className="text-sm text-muted-foreground">AI usage tracking coming soon</p>
-          <p className="text-xs text-muted-foreground/50 mt-1">Your AI agent usage and limits will appear here once the feature is available.</p>
-        </div>
+      <CardGroup title="AI Provider Keys">
+        <p className="text-xs text-muted-foreground/70 leading-relaxed">
+          Use your own API keys to avoid global rate limits. Keys are encrypted and stored locally. Falls back to the built-in server key if not configured.
+        </p>
+        <ApiKeySettings variant="inline" />
       </CardGroup>
+
+      <CardGroup title="AI Usage">
+        {hasData ? (
+          <div className="h-48">
+            <BarChart data={history.slice(-7)} config={chartConfig} bloom="aura" stackType="stacked">
+              <Grid />
+              <XAxis
+                dataKey="date"
+                tickFormatter={(v: unknown) => dayLabel(v as string)}
+                maxTicks={7}
+              />
+              <YAxis tickFormatter={(v: number) => fmt(v)} tickCount={4} />
+              <Tooltip
+                labelKey="date"
+                valueFormatter={(v: number) => v.toLocaleString()}
+              />
+              <Bar dataKey="total" variant="gradient" />
+              <Bar dataKey="user" variant="dotted" />
+            </BarChart>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-6 text-center">
+            <p className="text-sm text-muted-foreground">No usage data yet.</p>
+            <p className="text-xs text-muted-foreground/50 mt-1">Start using the AI agent to see usage.</p>
+          </div>
+        )}
+      </CardGroup>
+
+      <div className="text-xs text-muted-foreground px-1">
+        <p>Today: <span className="text-foreground font-medium">{fmt(today.userUsed)}</span> of {fmt(today.userLimit)} (<span className="text-foreground font-medium">{fmt(today.userRemaining)}</span> remaining)</p>
+      </div>
     </div>
   )
 }
 
 function BillingSection() {
   const { user } = useAuth()
+  const { data: subData } = useSubscription()
   const [loading, setLoading] = useState<string | null>(null)
 
   if (!user) return null
 
   const isPremium = user.plan === "premium"
+  const sub = subData?.subscription
 
   const handleUpgrade = async (plan: "monthly" | "quarterly") => {
     setLoading(plan)
@@ -391,36 +461,61 @@ function BillingSection() {
     }
   }
 
+  const statusBadge = (status: string) => {
+    const styles: Record<string, string> = {
+      active: "bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400",
+      past_due: "bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400",
+      cancelled: "bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400",
+      failed: "bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400",
+    }
+    return (
+      <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${styles[status] ?? "bg-muted text-muted-foreground"}`}>
+        {status === "past_due" ? "Past due" : status}
+      </span>
+    )
+  }
+
   return (
     <div className="space-y-4">
       <CardGroup title="Current Plan">
         <div className="py-2">
           <div className="flex items-center justify-between">
             <div>
-              <p className="font-semibold text-base capitalize">{user.plan}</p>
+              <p className="font-semibold text-base capitalize">{isPremium ? "Premium" : user.plan}</p>
               <p className="text-sm text-muted-foreground">
                 {isPremium ? "You have access to all Premium features" : "You are on the free plan"}
               </p>
             </div>
-            {isPremium ? (
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400">Active</span>
-            ) : (
+            {isPremium && sub ? statusBadge(sub.status) : (
               <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground">Free</span>
             )}
           </div>
+          {sub && (
+            <div className="mt-3 text-xs text-muted-foreground space-y-0.5">
+              <p>Next billing: {new Date(sub.currentPeriodEnd * 1000).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</p>
+            </div>
+          )}
         </div>
       </CardGroup>
 
       {isPremium ? (
         <CardGroup title="Subscription">
-          <SettingRow label="Manage Subscription" description="View or change your plan, billing details, and payment history"
-            control={
-              <Button variant="outline" size="sm" className="text-xs gap-1.5" onClick={handlePortal} disabled={loading === "portal"}>
-                {loading === "portal" ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <SparkleIcon className="size-3.5" />}
-                Open portal
-              </Button>
-            }
-          />
+          <div className="space-y-3">
+            <SettingRow label="Status"
+              control={sub ? statusBadge(sub.status) : <SpinnerGapIcon className="size-4 animate-spin text-muted-foreground" />}
+            />
+            {sub && (
+              <SettingRow label="Current period"
+                description={`${new Date(sub.currentPeriodStart * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${new Date(sub.currentPeriodEnd * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`}
+                control={
+                  <Button variant="secondary" className="text-xs gap-1.5 rounded-full" onClick={handlePortal} disabled={loading === "portal"}>
+                    {loading === "portal" ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <SparkleIcon className="size-3.5" />}
+                    Manage
+                  </Button>
+                }
+              />
+            )}
+          </div>
         </CardGroup>
       ) : (
         <CardGroup title="Upgrade">
@@ -434,7 +529,7 @@ function BillingSection() {
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Local drafts</li>
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Basic templates</li>
                 </ul>
-                <Button variant="outline" size="sm" className="w-full text-xs" disabled>Current plan</Button>
+                <Button variant="secondary" className="w-full text-xs rounded-full" disabled>Current plan</Button>
               </div>
               <div className="rounded-lg border border-amber-200 dark:border-amber-800/40 bg-amber-50/50 dark:bg-amber-900/10 p-3 space-y-2">
                 <p className="text-xs font-medium text-amber-600 dark:text-amber-400 uppercase tracking-wider">Premium</p>
@@ -460,29 +555,17 @@ function BillingSection() {
         </CardGroup>
       )}
 
-      <CardGroup title="Payment Method">
-        <div className="flex flex-col items-center justify-center py-6 text-center">
-          <CreditCardIcon className="size-8 text-muted-foreground/20 mb-2" />
-          <p className="text-sm text-muted-foreground">No payment method on file</p>
-          <p className="text-xs text-muted-foreground/50 mt-0.5">
-            {isPremium ? "Your subscription is managed through Dodo Payments" : "Payment information will appear after upgrading"}
-          </p>
-        </div>
-      </CardGroup>
-    </div>
-  )
-}
-
-function ActivitySection() {
-  return (
-    <div className="space-y-4">
-      <CardGroup title="Recent Activity">
-        <div className="flex flex-col items-center justify-center py-10 text-center">
-          <ClockIcon className="size-10 text-muted-foreground/20 mb-3" />
-          <p className="text-sm text-muted-foreground">Activity log coming soon</p>
-          <p className="text-xs text-muted-foreground/50 mt-1">Your recent document edits, exports, and other actions will appear here.</p>
-        </div>
-      </CardGroup>
+      {isPremium && (
+        <CardGroup title="Payment Method">
+          <div className="flex items-center gap-3 py-1">
+            <CreditCardIcon className="size-8 text-muted-foreground/20 shrink-0" />
+            <div>
+              <p className="text-sm text-foreground">Managed through Dodo Payments</p>
+              <p className="text-xs text-muted-foreground/70">View or update your payment method in the customer portal</p>
+            </div>
+          </div>
+        </CardGroup>
+      )}
     </div>
   )
 }
@@ -519,13 +602,12 @@ function SectionNav({
 
 function SectionContent({ activeSection }: { activeSection: SectionId }) {
   return (
-    <div className="flex-1 overflow-y-auto px-6 py-6">
-      <motion.div key={activeSection} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.15 }}>
+    <div className="flex-1 overflow-y-auto pl-0 pr-6 py-6">
+      <motion.div key={activeSection} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.15 }} className="max-w-xl mx-auto">
         {activeSection === "account" && <AccountSection />}
         {activeSection === "privacy" && <PrivacySection />}
         {activeSection === "ai-usage" && <AiUsageSection />}
         {activeSection === "billing" && <BillingSection />}
-        {activeSection === "activity" && <ActivitySection />}
       </motion.div>
     </div>
   )
@@ -584,8 +666,8 @@ function SettingsPage() {
                 </div>
               ) : (
                 <>
-                  <aside className="w-48 shrink-0 border-r border-border/30 bg-muted/30 dark:bg-neutral-900/20 overflow-y-auto">
-                    <div className="p-4 pt-5">
+                  <aside className="w-48 shrink-0 bg-background overflow-y-auto">
+                    <div className="pl-4 pt-5">
                       <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider px-1 pb-3">Settings</p>
                       <SectionNav activeSection={activeSection} onSectionChange={setActiveSection} />
                     </div>

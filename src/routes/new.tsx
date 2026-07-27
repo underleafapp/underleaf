@@ -28,6 +28,7 @@ import { Input } from "@/components/ui/input"
 
 import { EditorMenubar } from "@/components/editor-menubar"
 import { MacosToolbar } from "@/components/macos-toolbar"
+import { SourceView } from "@/components/source-view"
 import { TerminalPanel, type TerminalPanelHandle } from "@/components/terminal-panel"
 
 import {
@@ -390,7 +391,7 @@ function NewAssignment() {
   const [restoredVersionId, setRestoredVersionId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [shareDialogOpen, setShareDialogOpen] = useState(false)
-  const [rightPanelTab, setRightPanelTab] = useState<"preview" | "comments">("preview")
+  const [rightPanelTab, setRightPanelTab] = useState<"preview" | "comments" | "source">("preview")
   const [permission, setPermission] = useState<string>("owner")
   const [sharedByOwner, setSharedByOwner] = useState<{ id: string; name: string | null; email: string; avatarUrl: string | null } | null>(null)
   const [commentCounts] = useState<Record<string, number>>({})
@@ -2591,8 +2592,6 @@ function NewAssignment() {
             culprits={culprits}
             onCompile={handleCompile}
             onFixWithAi={handleFixWithAi}
-            showSourceTab={pdfOptions.showSourceTab}
-            sourceCode={currentSourceCode}
             title={title}
             diagnostics={compileDiagnostics}
             elapsedMs={compileElapsedMs}
@@ -3236,6 +3235,14 @@ function NewAssignment() {
                   <span className="size-1.5 rounded-full bg-primary" />
                 )}
               </button>
+              {pdfOptions.showSourceTab && currentSourceCode && (
+                <button
+                  onClick={() => setRightPanelTab("source")}
+                  className={`text-xs px-2.5 py-1 rounded-md transition-colors ${rightPanelTab === "source" ? "bg-accent text-accent-foreground font-medium" : "text-muted-foreground hover:text-foreground"}`}
+                >
+                  Typst Source
+                </button>
+              )}
             </div>
           </div>
           {rightPanelTab === "preview" ? (
@@ -3248,8 +3255,6 @@ function NewAssignment() {
             culprits={culprits}
             onCompile={handleCompile}
             onFixWithAi={handleFixWithAi}
-            showSourceTab={pdfOptions.showSourceTab}
-            sourceCode={currentSourceCode}
             title={title}
             diagnostics={compileDiagnostics}
             elapsedMs={compileElapsedMs}
@@ -3257,6 +3262,8 @@ function NewAssignment() {
             imageCompression={pdfOptions.imageCompression}
             onImageCompressionChange={(c) => setPdfOptions((p) => ({ ...p, imageCompression: c }))}
           />
+          ) : rightPanelTab === "source" ? (
+            <SourceView source={currentSourceCode!} title={title} />
           ) : (
             <CommentsPanel
               open={rightPanelTab === "comments"}
