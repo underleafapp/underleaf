@@ -6,6 +6,11 @@ import type { Block } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 
 let _syncEnabled = false
+let _onPermissionRevoked: ((draftId: string) => void) | null = null
+
+export function onPermissionRevoked(cb: ((draftId: string) => void) | null): void {
+  _onPermissionRevoked = cb
+}
 
 export function setSyncEnabled(enabled: boolean): void {
   _syncEnabled = enabled
@@ -88,6 +93,11 @@ export async function pushDraftToCloud(draft: PushDraftInput): Promise<void> {
   })
 
   if (res.status === 401) return
+
+  if (res.status === 403) {
+    _onPermissionRevoked?.(draft.id)
+    return
+  }
 
   if (res.status === 409) {
     const errorBody = await res.json().catch(() => ({})) as { currentVersion?: number; message?: string }

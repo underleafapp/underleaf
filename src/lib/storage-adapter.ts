@@ -16,6 +16,7 @@ import {
   getSnapshotChain as idbGetSnapshotChain,
   getOrphanedAgentBeforeSnapshots as idbGetOrphanedAgentBeforeSnapshots,
   deleteVersionSnapshot as idbDeleteVersionSnapshot,
+  MAX_VERSIONS_PER_DRAFT,
   type DraftMeta,
   type VersionSnapshot,
   type SnapshotType,
@@ -291,12 +292,137 @@ const desktopStorage = {
     throw new Error("duplicateDraft not available in desktop mode")
   },
 
-  async saveVersionSnapshot(_draftId: string, _title: string, _blocks: Block[], _selectedId: string | null, _pdfOptions: PdfOptions): Promise<void> {
-    // Version snapshots not yet implemented for desktop file storage
+  async saveVersionSnapshot(_draftId: string, _title: string, _blocks: Block[], _selectedId: string | null, _pdfOptions: PdfOptions, _variables?: Array<{ key: string; value: string }>, _options?: { type?: string; agentSessionId?: string; agentTurnIndex?: number; parentSnapshotId?: string; label?: string }): Promise<void> {
+    // Desktop sidecar: store snapshots in a companion .underleaf.versions file
+    const path = _draftId.replace(/\.underleaf$/, "") + ".underleaf.versions"
+    try {
+      const raw = await invoke<string>("read_underleaf_file", { path }).catch(() => "[]")
+      const existing: VersionSnapshot[] = JSON.parse(raw)
+
+      const serializedBlocks = _blocks.map(b => {
+        if (b.type === "image") {
+          const { file, preview, ...rest } = b.data as Record<string, unknown> & { file: File | null; preview: string }
+          return { id: b.id, type: b.type, name: b.name, disabled: b.disabled, data: rest, _hasImage: !!file }
+        }
+        return { id: b.id, type: b.type, name: b.name, disabled: b.disabled, data: { ...b.data as Record<string, unknown> } }
+      })
+
+      const snapshot: VersionSnapshot = {
+        id: crypto.randomUUID(),
+        draftId: _draftId,
+        timestamp: Date.now(),
+        title: _title,
+        blockCount: _blocks.length,
+        type: (_options?.type as SnapshotType) ?? "auto_save",
+        agentSessionId: _options?.agentSessionId,
+        agentTurnIndex: _options?.agentTurnIndex,
+        parentSnapshotId: _options?.parentSnapshotId,
+        label: _options?.label,
+        data: {
+          blocks: serializedBlocks as any,
+          title: _title,
+          selectedId: _selectedId,
+          pdfOptions: _pdfOptions,
+          variables: _variables,
+        },
+      }
+
+      existing.push(snapshot)
+
+      // Cap at 100
+      const sorted = existing.sort((a, b) => b.timestamp - a.timestamp)
+      const pruned = sorted.slice(0, MAX_VERSIONS_PER_DRAFT)
+
+      await invoke("write_underleaf_file", { path, data: JSON.stringify(pruned, null, 2) })
+    } catch {
+      // Fail silently for snapshots
+    }
   },
 
   async getVersionSnapshots(_draftId: string): Promise<VersionSnapshot[]> {
-    return []
+    const path = _draftId.replace(/\.underleaf$/, "") + ".underleaf.versions"
+    try {
+      const raw = await invoke<string>("read_underleaf_file", { path })
+      const all: VersionSnapshot[] = JSON.parse(raw)
+      return all
+        .filter(v => v.draftId === _draftId)
+        .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
+    } catch {
+      return []
+    }
+  },
+
+  async getSnapshotsByAgentSession(_sessionId: string): Promise<VersionSnapshot[]> {
+    // Desktop: scan all version files for matching session
+    try {
+      const dir = await invoke<string>("get_documents_dir")
+      const files = await invoke<string[]>("list_directory", { path: dir })
+      const results: VersionSnapshot[] = []
+      for (const file of files) {
+        if (!file.endsWith(".underleaf.versions")) continue
+        try {
+          const raw = await invoke<string>("read_underleaf_file", { path: file })
+          const snaps: VersionSnapshot[] = JSON.parse(raw)
+          for (const s of snaps) {
+            if (s.agentSessionId === _sessionId) results.push(s)
+          }
+        } catch { continue }
+      }
+      return results.sort((a, b) => (a.agentTurnIndex ?? 0) - (b.agentTurnIndex ?? 0))
+    } catch {
+      return []
+    }
+  },
+
+  async getSnapshotChain(_draftId: string): Promise<VersionSnapshot[]> {
+    const snaps = await this.getVersionSnapshots(_draftId)
+    const sorted = snaps.sort((a, b) => a.timestamp - b.timestamp)
+    const byParent = new Map<string, VersionSnapshot>()
+    const roots: VersionSnapshot[] = []
+    for (const s of sorted) {
+      if (s.parentSnapshotId) {
+        byParent.set(s.parentSnapshotId, s)
+      } else {
+        roots.push(s)
+      }
+    }
+    if (roots.length === 0) return []
+    const primaryRoot = roots.reduce((a, b) => a.timestamp < b.timestamp ? a : b)
+    const chain: VersionSnapshot[] = [primaryRoot]
+    let current = primaryRoot
+    while (byParent.has(current.id)) {
+      current = byParent.get(current.id)!
+      chain.push(current)
+    }
+    return chain
+  },
+
+  async getOrphanedAgentBeforeSnapshots(_draftId: string): Promise<VersionSnapshot[]> {
+    const snaps = await this.getVersionSnapshots(_draftId)
+    const beforeSnaps = snaps.filter(v => v.type === "agent_before")
+    const afterSnapIds = new Set(snaps.filter(v => v.type === "agent_after").map(v => v.parentSnapshotId))
+    return beforeSnaps.filter(v => !afterSnapIds.has(v.id))
+  },
+
+  async deleteVersionSnapshot(_id: string): Promise<void> {
+    // Desktop: scan all version files to find and remove
+    try {
+      const dir = await invoke<string>("get_documents_dir")
+      const files = await invoke<string[]>("list_directory", { path: dir })
+      for (const file of files) {
+        if (!file.endsWith(".underleaf.versions")) continue
+        try {
+          const raw = await invoke<string>("read_underleaf_file", { path: file })
+          const snaps: VersionSnapshot[] = JSON.parse(raw)
+          const idx = snaps.findIndex(s => s.id === _id)
+          if (idx !== -1) {
+            snaps.splice(idx, 1)
+            await invoke("write_underleaf_file", { path: file, data: JSON.stringify(snaps, null, 2) })
+            return
+          }
+        } catch { continue }
+      }
+    } catch {}
   },
 
   async setCloudVersion(_draftId: string, _version: number): Promise<void> {
@@ -362,6 +488,10 @@ const idbStorage = {
   list: idbLoadDraftMetas,
   saveVersionSnapshot: idbSaveVersionSnapshot,
   getVersionSnapshots: idbGetVersionSnapshots,
+  getSnapshotsByAgentSession: idbGetSnapshotsByAgentSession,
+  getSnapshotChain: idbGetSnapshotChain,
+  getOrphanedAgentBeforeSnapshots: idbGetOrphanedAgentBeforeSnapshots,
+  deleteVersionSnapshot: idbDeleteVersionSnapshot,
   setCloudVersion: idbSetCloudVersion,
 }
 
@@ -380,5 +510,9 @@ export {
   idbLoadDraftMetas,
   idbSaveVersionSnapshot,
   idbGetVersionSnapshots,
+  idbGetSnapshotsByAgentSession,
+  idbGetSnapshotChain,
+  idbGetOrphanedAgentBeforeSnapshots,
+  idbDeleteVersionSnapshot,
   idbSetCloudVersion,
 }
