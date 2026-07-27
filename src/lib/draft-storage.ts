@@ -201,7 +201,7 @@ function serializeBlock(block: Block, imageAccum: StoredImage[] = []): { record:
       _hasImage: !!file,
     }
     if (file) {
-      imageAccum.push({ blockId: block.id, blob: file.slice(), name: file.name, type: file.type })
+      imageAccum.push({ blockId: block.id, blob: file, name: file.name, type: file.type })
     }
     return { record, images: imageAccum }
   }
