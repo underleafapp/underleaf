@@ -147,9 +147,15 @@ describe("renderTemplate - syntax highlighting", () => {
 
 describe("renderTemplate - image", () => {
   it("renders image with _imageId and caption", () => {
-    const result = renderTemplate("T", [{ type: "image", data: { _imageId: "img1", _ext: "png", caption: "Figure 1", width: "50%", alignment: "center" } }]).source
+    const result = renderTemplate("T", [{ type: "image", data: { _imageId: "img1", _ext: "png", caption: "Figure 1", width: "50%", alignment: "left" } }]).source
     expect(result).toContain("image(\"/images/img1.png\"")
     expect(result).toContain("Figure 1")
+  })
+
+  it("wraps center-aligned image in #align(center)", () => {
+    const result = renderTemplate("T", [{ type: "image", data: { _imageId: "img1", _ext: "png", caption: "Fig", width: "50%", alignment: "center" } }]).source
+    expect(result).toContain("#align(center)[")
+    expect(result).toContain("image(\"/images/img1.png\"")
   })
 
   it("renders image without _imageId as empty", () => {
@@ -161,6 +167,17 @@ describe("renderTemplate - image", () => {
     const result = renderTemplate("T", [{ type: "image", data: { _imageId: "i", _ext: "jpg", caption: "", width: "100%", borderRadius: 5 } }]).source
     expect(result).toContain("radius: 5pt")
     expect(result).toContain("clip: true")
+  })
+
+  it("caps width to prevent vertical overflow for tall images", () => {
+    const result = renderTemplate("T", [{ type: "image", data: { _imageId: "tall", _ext: "png", caption: "", width: "100%", naturalWidth: 100, naturalHeight: 300 } }]).source
+    expect(result).toMatch(/width: (?:[0-4]?\d|5[0-1])\.\d%/)
+  })
+
+  it("does not cap width for images that fit the page", () => {
+    const result = renderTemplate("T", [{ type: "image", data: { _imageId: "wide", _ext: "png", caption: "", width: "100%", naturalWidth: 300, naturalHeight: 100 } }]).source
+    expect(result).toContain("width: 100%")
+    expect(result).not.toContain("min(")
   })
 })
 

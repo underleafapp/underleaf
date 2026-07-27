@@ -734,7 +734,16 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
   const isAuthenticated = Boolean(auth?.user && auth.user.plan !== "anonymous")
 
   const processFile = useCallback((f: File) => {
-    onUpdate(block.id, { file: f, preview: URL.createObjectURL(f) })
+    const preview = URL.createObjectURL(f)
+    onUpdate(block.id, { file: f, preview })
+
+    const img = new Image()
+    img.onload = () => {
+      onUpdate(block.id, { naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight })
+      URL.revokeObjectURL(img.src)
+    }
+    img.src = preview
+
     enrichImageBlock(f, isAuthenticated).then((meta) => {
       if (meta.description || meta.ocrText) {
         onUpdate(block.id, meta)
