@@ -828,7 +828,7 @@ function NewAssignment() {
     if (!draftId || !user) return
     const fetch = async () => {
       const locks = await fetchLocks(draftId)
-      setLockedBlocks(locks.reduce((acc, l) => ({ ...acc, [l.blockId]: l }), {} as Record<string, BlockLock>))
+      setLockedBlocks(Object.fromEntries(locks.map(l => [l.blockId, l])))
     }
     fetch()
     const interval = setInterval(fetch, 10000)
