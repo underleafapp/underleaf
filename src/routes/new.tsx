@@ -104,7 +104,7 @@ import type { TemplateDefinition } from "@/types/template"
 import { ShareDialog } from "@/components/share-dialog"
 import { WaitlistDialog } from "@/components/waitlist-dialog"
 import { SignInDialog } from "@/components/sign-in-dialog"
-import { SettingsDialog } from "@/components/settings-dialog"
+import { DocumentSettingsSheet } from "@/components/settings-dialog"
 import { CommentsPanel } from "@/components/comments-panel"
 import { fetchSharedDraftContent, resolveShareToken } from "@/lib/sharing"
 import { acquireLock, releaseLock, fetchLocks, type BlockLock } from "@/lib/locks"
@@ -2566,7 +2566,7 @@ function NewAssignment() {
         </SheetContent>
       </Sheet>
 
-      <SettingsDialog
+      <DocumentSettingsSheet
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         theme={theme}
