@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react"
-import { KeyIcon, EyeIcon, EyeSlashIcon, TrashIcon, CheckCircleIcon, InfoIcon } from "@phosphor-icons/react"
+import { KeyIcon, EyeIcon, EyeSlashIcon, TrashIcon, CheckCircleIcon } from "@phosphor-icons/react"
 import {
   Dialog,
   DialogContent,
@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useApiKeys } from "@/lib/api-key-storage"
-import { cn } from "@/lib/utils"
 
 interface ApiKeySettingsProps {
   open?: boolean
@@ -86,12 +85,7 @@ function KeyField({
           </Button>
         )}
       </div>
-      {!hasStored && (
-        <p className="flex items-center gap-1 text-xs text-muted-foreground">
-          <InfoIcon className="size-3" />
-          Not configured · Will use server key
-        </p>
-      )}
+
     </div>
   )
 }

@@ -5,7 +5,7 @@ import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, Imag
 import { useDrag } from "@use-gesture/react"
 import { motion, useMotionValue, useSpring } from "motion/react"
 import { cn } from "@/lib/utils"
-import { Input } from "@/components/ui/input"
+import { InputBorderless } from "@/components/ui/input-borderless"
 import { Card, CardContent } from "@/components/ui/card"
 import {
   DropdownMenu,
@@ -239,7 +239,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
                 block={block}
                 showRichPreview
                 nameSlot={editingName ? (
-                <Input
+                <InputBorderless
                   ref={inputRef}
                   value={draftName}
                   onChange={(e) => setDraftName(e.target.value)}
