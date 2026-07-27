@@ -1,3 +1,5 @@
+"use no memo"
+
 import { useState } from "react"
 import { WarningCircleIcon, WarningIcon, InfoIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretRightIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
