@@ -56,7 +56,7 @@ function CommandInput({
   return (
     <div
       data-slot="command-input-wrapper"
-      className="flex items-center gap-2 border-b border-border px-4"
+      className="flex items-center gap-2 px-4"
     >
       <MagnifyingGlassIcon weight="regular" className="size-4 shrink-0 opacity-50" />
       <CommandPrimitive.Input

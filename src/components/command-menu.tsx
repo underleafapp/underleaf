@@ -9,6 +9,7 @@ import {
   Article,
   ArticleNyTimes,
   Palette,
+  FileText,
 } from "@phosphor-icons/react"
 
 import {
@@ -20,7 +21,7 @@ import {
   CommandList,
 } from "@/components/ui/command"
 import { useTheme } from "@/lib/theme-provider"
-import { isMac } from "@/lib/platform"
+import { loadDraftMetas, type DraftMeta } from "@/lib/draft-storage"
 
 type Command = {
   id: string
@@ -91,10 +92,6 @@ function CommandMenuProvider({ children }: { children: React.ReactNode }) {
   )
 }
 
-function mod(shortcut: string) {
-  return isMac() ? shortcut.replace("⌘", "⌘") : shortcut.replace("⌘", "Ctrl+")
-}
-
 function ThemeToggleItem() {
   const { theme, setTheme, resolvedTheme } = useTheme()
 
@@ -124,6 +121,41 @@ function ThemeToggleItem() {
   )
 }
 
+function formatDate(ts: number): string {
+  const date = new Date(ts)
+  const now = new Date()
+  const diff = now.getTime() - date.getTime()
+  const day = 86400000
+
+  if (diff < day) return "Today"
+  if (diff < 2 * day) return "Yesterday"
+  if (diff < 7 * day) return `${Math.floor(diff / day)} days ago`
+
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" })
+}
+
+function RecentDocumentsItem({
+  draft,
+  onSelect,
+}: {
+  draft: DraftMeta
+  onSelect: () => void
+}) {
+  return (
+    <CommandItem
+      value={draft.title}
+      keywords={[draft.title, "draft", "document"]}
+      onSelect={onSelect}
+    >
+      <FileText className="size-4" />
+      <div className="flex flex-1 items-center justify-between gap-2 min-w-0">
+        <span className="truncate">{draft.title || "Untitled"}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{formatDate(draft.updatedAt)}</span>
+      </div>
+    </CommandItem>
+  )
+}
+
 function CommandMenu({
   open,
   setOpen,
@@ -136,6 +168,13 @@ function CommandMenu({
   inputRef: React.RefObject<HTMLInputElement | null>
 }) {
   const navigate = useNavigate()
+  const [recentDrafts, setRecentDrafts] = React.useState<DraftMeta[]>([])
+
+  React.useEffect(() => {
+    if (open) {
+      loadDraftMetas().then(setRecentDrafts).catch(() => {})
+    }
+  }, [open])
 
   const globalCommands: Array<{ group: string; commands: Command[] }> = React.useMemo(
     () => [
@@ -146,7 +185,6 @@ function CommandMenu({
             id: "new-draft",
             label: "New Draft",
             icon: FilePlus,
-            shortcut: "⌘N",
             onSelect: () => {
               setOpen(false)
               navigate({ to: "/new" })
@@ -208,6 +246,20 @@ function CommandMenu({
       <CommandInput ref={inputRef} placeholder="Type a command or search..." />
       <CommandList>
         <CommandEmpty>No results found.</CommandEmpty>
+        {recentDrafts.length > 0 && (
+          <CommandGroup heading="Recent Documents">
+            {recentDrafts.slice(0, 5).map((draft) => (
+              <RecentDocumentsItem
+                key={draft.id}
+                draft={draft}
+                onSelect={() => {
+                  setOpen(false)
+                  navigate({ to: "/new", search: { draft: draft.id } })
+                }}
+              />
+            ))}
+          </CommandGroup>
+        )}
         {globalCommands.map((group) => (
           <CommandGroup key={group.group} heading={group.group}>
             {group.commands.map((cmd) => (
@@ -224,7 +276,7 @@ function CommandMenu({
                 <span>{cmd.label}</span>
                 {cmd.shortcut && (
                   <span className="ml-auto text-xs tracking-widest text-muted-foreground">
-                    {mod(cmd.shortcut)}
+                    {cmd.shortcut}
                   </span>
                 )}
               </CommandItem>
@@ -250,7 +302,7 @@ function CommandMenu({
                 <span>{cmd.label}</span>
                 {cmd.shortcut && (
                   <span className="ml-auto text-xs tracking-widest text-muted-foreground">
-                    {mod(cmd.shortcut)}
+                    {cmd.shortcut}
                   </span>
                 )}
               </CommandItem>
