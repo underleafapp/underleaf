@@ -42,8 +42,8 @@ import { useAuth } from "@/lib/auth"
 import { AccountSettings } from "@/components/account-settings"
 import { WaitlistDialog } from "@/components/waitlist-dialog"
 import { usePrivacySettings } from "@/lib/use-privacy-settings"
-import type { DraftMeta } from "@/lib/draft-storage"
 import type { BlockType } from "@/types/block"
+import { useDraftStore } from "@/lib/draft-store"
 
 interface ActionState {
   visible: boolean
@@ -148,18 +148,6 @@ interface QuickAction {
 }
 
 interface EditorMenubarProps {
-  title?: string
-  onTitleChange?: (title: string) => void
-  recentDrafts: DraftMeta[]
-  canUndo: boolean
-  canRedo: boolean
-  showSourceTab: boolean
-  showAgentTab: boolean
-  pageNumbers: boolean
-  header: boolean
-  footer: boolean
-  syntaxHighlighting: boolean
-  lineNumbers: boolean
   compilePending: boolean
   onNewDraft: () => void
   onNewFromTemplate?: () => void
@@ -177,13 +165,6 @@ interface EditorMenubarProps {
   onImportDocx: () => void
   onExportUnderleaf: () => void
   onOpenVersionHistory: () => void
-  onShowSourceTabChange: (show: boolean) => void
-  onShowAgentTabChange: (show: boolean) => void
-  onPageNumbersChange: (show: boolean) => void
-  onHeaderChange: (show: boolean) => void
-  onFooterChange: (show: boolean) => void
-  onSyntaxHighlightingChange: (show: boolean) => void
-  onLineNumbersChange: (show: boolean) => void
   onAddBlock: (type: BlockType) => void
   selectionMode?: boolean
   checkedCount?: number
@@ -193,14 +174,6 @@ interface EditorMenubarProps {
   onDeleteSelected?: () => void
   onStartSelection?: () => void
   quickActions?: QuickAction[]
-  enforceMandatory?: boolean
-  margin?: string
-  paperSize?: string
-  pinchToResize?: boolean
-  onEnforceMandatoryChange?: (show: boolean) => void
-  onMarginChange?: (margin: string) => void
-  onPaperSizeChange?: (paperSize: string) => void
-  onPinchToResizeChange?: (show: boolean) => void
   showBlockDock?: boolean
   onShowBlockDockChange?: (show: boolean) => void
   leftPanelWidth?: number
@@ -311,18 +284,6 @@ function AuthToolbarButton() {
 }
 
 export function EditorMenubar({
-  title,
-  onTitleChange,
-  recentDrafts,
-  canUndo,
-  canRedo,
-  showSourceTab,
-  showAgentTab,
-  pageNumbers,
-  header,
-  footer,
-  syntaxHighlighting,
-  lineNumbers,
   compilePending,
   onNewDraft,
   onNewFromTemplate,
@@ -340,13 +301,6 @@ export function EditorMenubar({
   onImportDocx,
   onExportUnderleaf,
   onOpenVersionHistory,
-  onShowSourceTabChange,
-  onShowAgentTabChange,
-  onPageNumbersChange,
-  onHeaderChange,
-  onFooterChange,
-  onSyntaxHighlightingChange,
-  onLineNumbersChange,
   onAddBlock,
   selectionMode,
   checkedCount = 0,
@@ -356,14 +310,6 @@ export function EditorMenubar({
   onDeleteSelected = () => {},
   onStartSelection = () => {},
   quickActions = [],
-  enforceMandatory,
-  margin = "normal",
-  paperSize = "a4",
-  pinchToResize,
-  onEnforceMandatoryChange,
-  onMarginChange,
-  onPaperSizeChange,
-  onPinchToResizeChange,
   showBlockDock = true,
   onShowBlockDockChange = () => {},
   leftPanelWidth,
@@ -375,6 +321,13 @@ export function EditorMenubar({
   const { theme, setTheme } = useTheme()
   const { user } = useAuth()
   const { draftSync, setDraftSync } = usePrivacySettings()
+  const title = useDraftStore((s) => s.title)
+  const setTitle = useDraftStore((s) => s.setTitle)
+  const recentDrafts = useDraftStore((s) => s.recentDrafts)
+  const canUndo = useDraftStore((s) => s.canUndo)
+  const canRedo = useDraftStore((s) => s.canRedo)
+  const pdfOptions = useDraftStore((s) => s.pdfOptions)
+  const setPdfOptions = useDraftStore((s) => s.setPdfOptions)
   const [actionState, setActionState] = useState<Record<string, ActionState>>(() => loadActionState())
   const [actionOrder, setActionOrder] = useState<string[]>(() => loadActionOrder())
   useEffect(() => { saveActionOrder(actionOrder) }, [actionOrder])
@@ -646,10 +599,10 @@ export function EditorMenubar({
             </MenubarRadioGroup>
           </MenubarGroup>
           <MenubarSeparator />
-          <MenubarCheckboxItem checked={showSourceTab} onCheckedChange={onShowSourceTabChange}>
+          <MenubarCheckboxItem checked={pdfOptions.showSourceTab ?? false} onCheckedChange={(show) => { Analytics.sourceViewToggled(show); setPdfOptions((p) => ({ ...p, showSourceTab: show })) }}>
             Show Source Tab
           </MenubarCheckboxItem>
-          <MenubarCheckboxItem checked={showAgentTab} onCheckedChange={onShowAgentTabChange}>
+          <MenubarCheckboxItem checked={pdfOptions.showAgentTab ?? true} onCheckedChange={(show) => setPdfOptions((p) => ({ ...p, showAgentTab: show }))}>
             Show AI Agent Tab
           </MenubarCheckboxItem>
           <MenubarCheckboxItem checked={showBlockDock} onCheckedChange={onShowBlockDockChange}>
@@ -767,33 +720,33 @@ export function EditorMenubar({
       <MenubarMenu>
         <MenubarTrigger data-cuelume-hover="tick">Document</MenubarTrigger>
         <MenubarContent className="min-w-56">
-          <MenubarCheckboxItem checked={pageNumbers} onCheckedChange={onPageNumbersChange}>
+          <MenubarCheckboxItem checked={pdfOptions.pageNumbers ?? true} onCheckedChange={(show) => { Analytics.pdfOptionChanged("pageNumbers", show); setPdfOptions((p) => ({ ...p, pageNumbers: show })) }}>
             Page Numbers
           </MenubarCheckboxItem>
-          <MenubarCheckboxItem checked={header} onCheckedChange={onHeaderChange}>
+          <MenubarCheckboxItem checked={pdfOptions.header ?? false} onCheckedChange={(show) => { Analytics.pdfOptionChanged("header", show); setPdfOptions((p) => ({ ...p, header: show })) }}>
             Header
           </MenubarCheckboxItem>
-          <MenubarCheckboxItem checked={footer} onCheckedChange={onFooterChange}>
+          <MenubarCheckboxItem checked={pdfOptions.footer ?? true} onCheckedChange={(show) => { Analytics.pdfOptionChanged("footer", show); setPdfOptions((p) => ({ ...p, footer: show })) }}>
             Footer
           </MenubarCheckboxItem>
-          <MenubarCheckboxItem checked={syntaxHighlighting} onCheckedChange={onSyntaxHighlightingChange}>
+          <MenubarCheckboxItem checked={pdfOptions.syntaxHighlighting ?? true} onCheckedChange={(show) => { Analytics.pdfOptionChanged("syntaxHighlighting", show); setPdfOptions((p) => ({ ...p, syntaxHighlighting: show })) }}>
             Syntax Highlighting
           </MenubarCheckboxItem>
-          <MenubarCheckboxItem checked={lineNumbers} onCheckedChange={onLineNumbersChange}>
+          <MenubarCheckboxItem checked={pdfOptions.lineNumbers ?? true} onCheckedChange={(show) => { Analytics.pdfOptionChanged("lineNumbers", show); setPdfOptions((p) => ({ ...p, lineNumbers: show })) }}>
             Code Line Numbers
           </MenubarCheckboxItem>
-          <MenubarCheckboxItem checked={pinchToResize ?? false} onCheckedChange={onPinchToResizeChange}>
+          <MenubarCheckboxItem checked={pdfOptions.pinchToResize ?? false} onCheckedChange={(show) => { Analytics.pdfOptionChanged("pinchToResize", show); setPdfOptions((p) => ({ ...p, pinchToResize: show })) }}>
             Pinch to Resize
           </MenubarCheckboxItem>
           <MenubarSeparator />
-          <MenubarCheckboxItem checked={enforceMandatory} onCheckedChange={onEnforceMandatoryChange}>
+          <MenubarCheckboxItem checked={pdfOptions.enforceMandatory ?? false} onCheckedChange={(show) => { Analytics.pdfOptionChanged("enforceMandatory", show); setPdfOptions((p) => ({ ...p, enforceMandatory: show })) }}>
             Enforce Mandatory Fields
           </MenubarCheckboxItem>
           <MenubarSeparator />
           <MenubarSub>
             <MenubarSubTrigger>Page Margins</MenubarSubTrigger>
             <MenubarSubContent>
-              <MenubarRadioGroup value={margin} onValueChange={onMarginChange}>
+              <MenubarRadioGroup value={pdfOptions.margin ?? "normal"} onValueChange={(v) => { Analytics.pdfOptionChanged("margin", v); setPdfOptions((p) => ({ ...p, margin: v as any })) }}>
                 <MenubarRadioItem value="compact">Compact (1.5cm)</MenubarRadioItem>
                 <MenubarRadioItem value="normal">Normal (2.5cm)</MenubarRadioItem>
                 <MenubarRadioItem value="wide">Wide (3.5cm)</MenubarRadioItem>
@@ -803,7 +756,7 @@ export function EditorMenubar({
           <MenubarSub>
             <MenubarSubTrigger>Paper Size</MenubarSubTrigger>
             <MenubarSubContent>
-              <MenubarRadioGroup value={paperSize} onValueChange={onPaperSizeChange}>
+              <MenubarRadioGroup value={pdfOptions.paperSize ?? "a4"} onValueChange={(v) => { Analytics.pdfOptionChanged("paperSize", v); setPdfOptions((p) => ({ ...p, paperSize: v as any })) }}>
                 <MenubarRadioItem value="a4">A4</MenubarRadioItem>
                 <MenubarRadioItem value="us-letter">US Letter</MenubarRadioItem>
               </MenubarRadioGroup>
@@ -869,7 +822,7 @@ export function EditorMenubar({
       <div className="absolute -translate-x-1/2 top-1/2 -translate-y-1/2 max-w-sm w-full pointer-events-auto flex justify-center z-10 transition-all duration-200" style={titleLeft ? { left: titleLeft } : undefined}>
         <Input
           value={title || ""}
-          onChange={(e) => onTitleChange?.(e.target.value.slice(0, 100))}
+          onChange={(e) => setTitle(e.target.value.slice(0, 100))}
           placeholder="Document title"
           className="text-sm font-semibold text-center border-none bg-transparent dark:bg-transparent hover:bg-muted/40 dark:hover:bg-transparent focus:bg-background dark:focus:bg-transparent focus:ring-1 focus:ring-ring/40 transition-colors h-7 px-2 py-0 shadow-none truncate max-w-xs"
         />

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react"
+import { useState, useRef, useEffect, useCallback } from "react"
 import {
   Sheet,
   SheetContent,
@@ -47,7 +47,6 @@ import { ApiKeySettings } from "@/components/api-key-settings"
 import { WaitlistDialog } from "@/components/waitlist-dialog"
 import { getApiUrl } from "@/lib/api-url"
 import { uploadChatImage } from "@/lib/chat-upload"
-import { getStorage } from "@/lib/storage-adapter"
 import { play } from "cuelume"
 import { RateLimitDialog } from "@/components/rate-limit-dialog"
 import { isTauri } from "@/lib/is-tauri"
@@ -382,7 +381,7 @@ export function AgentChat({
     }
   }, [])
 
-  const loadHistory = async () => {
+  const loadHistory = useCallback(async () => {
     try {
       setIsLoadingHistory(true)
       const res = await fetch(getApiUrl("/api/sessions"), {
@@ -397,7 +396,7 @@ export function AgentChat({
     } finally {
       setIsLoadingHistory(false)
     }
-  }
+  }, [effectiveUserId])
 
   useEffect(() => {
     if (isOpen || embedded) {
