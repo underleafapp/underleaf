@@ -16,6 +16,7 @@ import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover
 import { cn } from "@/lib/utils"
 import type { BlockCulprit } from "@/lib/compile-diagnostics"
 import type { TypstDiagnostic } from "@/lib/typst"
+import prettyBytes from "pretty-bytes"
 
 const MIN_COMPILE_MS = 500
 const ZOOM_STEPS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2]
@@ -116,12 +117,6 @@ export function PdfPreview({
       .then((blob) => setPdfSize(blob.size))
       .catch(() => setPdfSize(null))
   }, [pdfUrl])
-
-  function formatBytes(bytes: number): string {
-    if (bytes < 1024) return `${bytes} B`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-  }
 
   const zoomControls = previewTab === "pdf" && (sheet || isNarrow ? (
     <Popover>
@@ -245,12 +240,12 @@ export function PdfPreview({
         </Popover>
         <Button
           onClick={handleDownloadPdf}
-          title={pdfSize ? `Download PDF (${formatBytes(pdfSize)})` : "Download PDF"}
+          title={pdfSize ? `Download PDF (${prettyBytes(pdfSize)})` : "Download PDF"}
           disabled={!pdfUrl}
           className="h-8 rounded-full px-3 text-xs font-normal gap-1.5 transition-all duration-200 bg-neutral-200/80 hover:bg-neutral-300/80 dark:bg-neutral-800/90 dark:hover:bg-neutral-700 text-foreground dark:text-white border-none shadow-none shrink-0 cursor-pointer disabled:opacity-50 active:scale-[0.98]"
         >
           <DownloadSimpleIcon weight="regular" className="size-3.5" />
-          {pdfSize ? formatBytes(pdfSize) : "Download"}
+          {pdfSize ? prettyBytes(pdfSize) : "Download"}
         </Button>
         {hasLogs && zoomControls}
         <div className="flex-1" />

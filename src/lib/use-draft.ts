@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef } from "react"
 import { genDraftId } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
 import { toast } from "sonner"
@@ -42,13 +42,13 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   const undoStack = useRef<DraftSnapshot[]>([])
   const redoStack = useRef<DraftSnapshot[]>([])
   const undoDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [canUndo, setCanUndo] = useState(false)
-  const [canRedo, setCanRedo] = useState(false)
+  const canUndo = useDraftStore((s) => s.canUndo)
+  const canRedo = useDraftStore((s) => s.canRedo)
   const lastLoadedIdRef = useRef<string | null>(null)
 
   const updateUndoButtons = () => {
-    setCanUndo(undoStack.current.length > 0)
-    setCanRedo(redoStack.current.length > 0)
+    useDraftStore.getState().setCanUndo(undoStack.current.length > 0)
+    useDraftStore.getState().setCanRedo(redoStack.current.length > 0)
   }
 
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)

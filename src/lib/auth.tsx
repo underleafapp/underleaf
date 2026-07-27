@@ -50,7 +50,10 @@ let _initialAuthCheck: Promise<User | null> | null = null
 export function getInitialAuthCheck(): Promise<User | null> {
   if (!_initialAuthCheck) {
     _initialAuthCheck = fetch("/api/auth/me", { credentials: "same-origin" })
-      .then((r) => r.ok ? r.json() as Promise<MeResponse> : { user: null })
+      .then(async (r) => {
+        if (!r.ok) return { user: null, waitlist: null } satisfies MeResponse
+        return r.json() as Promise<MeResponse>
+      })
       .then((data) => data.user ?? null)
       .catch(() => null)
   }

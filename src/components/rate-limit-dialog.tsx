@@ -85,12 +85,13 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, ha
   useEffect(() => {
     if (countdown <= 0) return
 
-    intervalRef.current = setInterval(() => {
+    const id = setInterval(() => {
       setCountdown((prev) => prev - 1)
     }, 1000)
+    intervalRef.current = id
 
     return () => {
-      clearInterval(intervalRef.current)
+      clearInterval(id)
       intervalRef.current = null
     }
   }, [countdown > 0])

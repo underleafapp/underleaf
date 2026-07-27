@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest"
+import { describe, it, expect, vi, beforeEach } from "vitest"
 
 if (!File.prototype.arrayBuffer) {
   File.prototype.arrayBuffer = function () {

@@ -1,3 +1,4 @@
+import imageCompression from "browser-image-compression"
 import type { CropRect } from "@/types/block"
 
 export interface CompressOptions {
@@ -34,75 +35,21 @@ function loadImage(file: File): Promise<HTMLImageElement> {
   })
 }
 
-function hasAlpha(img: HTMLImageElement): boolean {
-  const w = Math.min(img.naturalWidth, 100)
-  const h = Math.min(img.naturalHeight, 100)
-  const canvas = document.createElement("canvas")
-  canvas.width = w
-  canvas.height = h
-  const ctx = canvas.getContext("2d")!
-  ctx.drawImage(img, 0, 0, w, h)
-  const data = ctx.getImageData(0, 0, w, h).data
-  for (let i = 3; i < data.length; i += 4) {
-    if (data[i] < 255) return true
-  }
-  return false
-}
-
-function calculateDimensions(img: HTMLImageElement, opts: CompressOptions): { width: number; height: number } {
-  let { naturalWidth: w, naturalHeight: h } = img
-  const maxW = opts.maxWidth ?? Infinity
-  const maxH = opts.maxHeight ?? Infinity
-  if (w > maxW) { h = h * (maxW / w); w = maxW }
-  if (h > maxH) { w = w * (maxH / h); h = maxH }
-  return { width: Math.round(w), height: Math.round(h) }
-}
-
 export async function compressImage(file: File, opts: CompressOptions): Promise<File> {
   if (file.type === "image/svg+xml" || file.type === "image/gif") return file
 
-  let img: HTMLImageElement
+  const options: Parameters<typeof imageCompression>[1] = {}
+  if (opts.maxWidth) options.maxWidthOrHeight = opts.maxWidth
+  if (opts.quality != null) options.initialQuality = opts.quality
+  if (opts.format) options.fileType = opts.format
+
   try {
-    img = await loadImage(file)
+    const compressed = await imageCompression(file, options)
+    if (compressed.size >= file.size) return file
+    return compressed
   } catch {
     return file
   }
-
-  const quality = opts.quality ?? 0.85
-
-  if (quality >= 0.9) {
-    const targetW = opts.maxWidth ?? img.naturalWidth
-    const targetH = opts.maxHeight ?? img.naturalHeight
-    if (targetW >= img.naturalWidth * 0.9 && targetH >= img.naturalHeight * 0.9) {
-      return file
-    }
-  }
-
-  const format = opts.format ?? (() => {
-    if (file.type === "image/jpeg" || file.type === "image/jpg") return "image/jpeg"
-    if (file.type === "image/webp") return "image/webp"
-    if (file.type === "image/png" && !hasAlpha(img)) return "image/jpeg"
-    return "image/png"
-  })()
-
-  const { width, height } = calculateDimensions(img, opts)
-  const canvas = document.createElement("canvas")
-  canvas.width = width
-  canvas.height = height
-  const ctx = canvas.getContext("2d")
-  if (!ctx) return file
-  if (width < img.naturalWidth || height < img.naturalHeight) {
-    ctx.imageSmoothingEnabled = true
-    ctx.imageSmoothingQuality = "high"
-  }
-  ctx.drawImage(img, 0, 0, width, height)
-  const blob = await new Promise<Blob | null>((resolve) => {
-    canvas.toBlob((b) => resolve(b), format, quality)
-  })
-  if (!blob) return file
-  const ext = format === "image/jpeg" ? "jpg" : format === "image/webp" ? "webp" : "png"
-  const name = file.name.replace(/\.[^.]+$/, "") + "." + ext
-  return new File([blob], name, { type: format })
 }
 
 function isCanvasCroppable(file: File): boolean {

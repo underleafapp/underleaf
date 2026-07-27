@@ -4,10 +4,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { ModeToggle } from "@/components/mode-toggle"
 import { ClockCounterClockwiseIcon, SpinnerGapIcon, PlayIcon, DownloadSimpleIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, TerminalIcon, IconContext } from "@phosphor-icons/react"
 import { modDisplay } from "@/lib/platform"
+import { useDraftStore } from "@/lib/draft-store"
 
 interface MacosToolbarProps {
-  canUndo: boolean
-  canRedo: boolean
   compilePending: boolean
   onUndo: () => void
   onRedo: () => void
@@ -20,8 +19,6 @@ interface MacosToolbarProps {
 }
 
 export function MacosToolbar({
-  canUndo,
-  canRedo,
   compilePending,
   onUndo,
   onRedo,
@@ -32,6 +29,8 @@ export function MacosToolbar({
   onToggleTerminal,
   quickActions = [],
 }: MacosToolbarProps) {
+  const canUndo = useDraftStore((s) => s.canUndo)
+  const canRedo = useDraftStore((s) => s.canRedo)
   return (
     <IconContext.Provider value={{ weight: "regular" }}>
     <div

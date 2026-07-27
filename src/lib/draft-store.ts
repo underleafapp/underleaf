@@ -20,6 +20,8 @@ export interface DraftState {
   saveStatus: "idle" | "saving" | "saved" | "error"
   recentDrafts: DraftMeta[]
   versions: VersionSnapshot[]
+  canUndo: boolean
+  canRedo: boolean
 }
 
 export interface DraftActions {
@@ -35,6 +37,8 @@ export interface DraftActions {
   setSaveStatus: (s: "idle" | "saving" | "saved" | "error") => void
   setRecentDrafts: (d: DraftMeta[]) => void
   setVersions: (v: VersionSnapshot[]) => void
+  setCanUndo: (v: boolean) => void
+  setCanRedo: (v: boolean) => void
 
   replaceDraftState: (s: Partial<{
     draftId: string; template: string; blocks: Block[]; selectedId: string | null
@@ -62,6 +66,8 @@ const initialState: DraftState = {
   saveStatus: "idle",
   recentDrafts: [],
   versions: [],
+  canUndo: false,
+  canRedo: false,
 }
 
 export const useDraftStore = create<DraftState & DraftActions>((set, get) => ({
@@ -81,6 +87,8 @@ export const useDraftStore = create<DraftState & DraftActions>((set, get) => ({
   setSaveStatus: (saveStatus) => set({ saveStatus }),
   setRecentDrafts: (recentDrafts) => set({ recentDrafts }),
   setVersions: (versions) => set({ versions }),
+  setCanUndo: (canUndo) => set({ canUndo }),
+  setCanRedo: (canRedo) => set({ canRedo }),
 
   replaceDraftState: (s) => set(s),
   captureSnapshot: () => {

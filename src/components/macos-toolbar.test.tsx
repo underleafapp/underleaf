@@ -1,15 +1,14 @@
-import { describe, it, expect, vi } from "vitest"
+import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MacosToolbar } from "./macos-toolbar"
 import { ThemeProvider } from "@/lib/theme-provider"
+import { useDraftStore } from "@/lib/draft-store"
 
 function renderToolbar(props: Partial<React.ComponentProps<typeof MacosToolbar>> = {}) {
   return render(
     <ThemeProvider>
       <MacosToolbar
-        canUndo={false}
-        canRedo={false}
         compilePending={false}
         onUndo={vi.fn()}
         onRedo={vi.fn()}
@@ -23,6 +22,10 @@ function renderToolbar(props: Partial<React.ComponentProps<typeof MacosToolbar>>
 }
 
 describe("MacosToolbar", () => {
+  beforeEach(() => {
+    useDraftStore.getState().resetDraftStore()
+  })
+
   it("renders undo and redo buttons", () => {
     renderToolbar()
     expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument()
@@ -30,13 +33,15 @@ describe("MacosToolbar", () => {
   })
 
   it("disables undo/redo when not available", () => {
-    renderToolbar({ canUndo: false, canRedo: false })
+    useDraftStore.getState().resetDraftStore()
+    renderToolbar()
     expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled()
     expect(screen.getByRole("button", { name: "Redo" })).toBeDisabled()
   })
 
   it("enables undo/redo when available", () => {
-    renderToolbar({ canUndo: true, canRedo: true })
+    useDraftStore.setState({ canUndo: true, canRedo: true })
+    renderToolbar()
     expect(screen.getByRole("button", { name: "Undo" })).not.toBeDisabled()
     expect(screen.getByRole("button", { name: "Redo" })).not.toBeDisabled()
   })
@@ -44,7 +49,8 @@ describe("MacosToolbar", () => {
   it("calls onUndo when undo button clicked", async () => {
     const onUndo = vi.fn()
     const user = userEvent.setup()
-    renderToolbar({ canUndo: true, onUndo })
+    useDraftStore.setState({ canUndo: true })
+    renderToolbar({ onUndo })
     await user.click(screen.getByRole("button", { name: "Undo" }))
     expect(onUndo).toHaveBeenCalledTimes(1)
   })
@@ -52,7 +58,8 @@ describe("MacosToolbar", () => {
   it("calls onRedo when redo button clicked", async () => {
     const onRedo = vi.fn()
     const user = userEvent.setup()
-    renderToolbar({ canRedo: true, onRedo })
+    useDraftStore.setState({ canRedo: true })
+    renderToolbar({ onRedo })
     await user.click(screen.getByRole("button", { name: "Redo" }))
     expect(onRedo).toHaveBeenCalledTimes(1)
   })

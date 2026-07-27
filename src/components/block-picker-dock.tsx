@@ -10,10 +10,10 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from "@/components/ui/context-menu"
+import { useDraftStore } from "@/lib/draft-store"
 
 interface BlockPickerDockProps {
   onAdd: (type: BlockType) => void
-  blocks: Block[]
   visible: boolean
   pinnedTypes: BlockType[]
   canAddBlocks: (current: Block[], adding: number) => boolean
@@ -23,13 +23,13 @@ interface BlockPickerDockProps {
 
 export function BlockPickerDock({
   onAdd,
-  blocks,
   visible,
   pinnedTypes = [],
   canAddBlocks: _canAddBlocks,
   canAddImages: _canAddImages,
   onTogglePin,
 }: BlockPickerDockProps) {
+  const blocks = useDraftStore((s) => s.blocks)
   const canAddAny = _canAddBlocks(blocks, 1)
 
   return (

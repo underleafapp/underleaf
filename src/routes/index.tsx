@@ -110,13 +110,19 @@ export const Route = createFileRoute("/")({
 
     const user = await (sessionToken
       ? fetch("/api/auth/me", { credentials: "same-origin" })
-          .then((r) => r.ok ? r.json() as Promise<{ user: unknown; waitlist: unknown }> : { user: null })
+          .then(async (r) => {
+            if (!r.ok) return { user: null, waitlist: null }
+            return r.json() as Promise<{ user: unknown; waitlist: unknown }>
+          })
           .then((d) => d.user)
       : getInitialAuthCheck())
 
     if (user) {
       const me = await fetch("/api/auth/me", { credentials: "same-origin" })
-        .then((r) => r.ok ? r.json() as Promise<{ user: unknown; waitlist: { access_granted: boolean } }> : { waitlist: null })
+        .then(async (r) => {
+          if (!r.ok) return { user: null, waitlist: null }
+          return r.json() as Promise<{ user: unknown; waitlist: { access_granted: boolean } }>
+        })
       if (me.waitlist?.access_granted !== false) {
         throw redirect({ to: "/home" })
       }

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react"
+import { useMediaQuery } from "usehooks-ts"
 
 const breakpoints = {
   sm: "(min-width: 640px)",
@@ -15,21 +15,7 @@ const breakpoints = {
 
 type Breakpoint = keyof typeof breakpoints
 
-export function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(() => {
-    if (typeof window === "undefined") return false
-    return window.matchMedia(query).matches
-  })
-
-  useEffect(() => {
-    const mql = window.matchMedia(query)
-    const handler = (e: MediaQueryListEvent) => setMatches(e.matches)
-    mql.addEventListener("change", handler)
-    return () => mql.removeEventListener("change", handler)
-  }, [query])
-
-  return matches
-}
+export { useMediaQuery }
 
 export function useBreakpoint(breakpoint: Breakpoint): boolean {
   return useMediaQuery(breakpoints[breakpoint])

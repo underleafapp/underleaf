@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react"
+import { useLocalStorage } from "usehooks-ts"
 import type { BlockType } from "@/types/block"
 
 const STORAGE_KEY = "underleaf-block-defaults:v1"
@@ -19,7 +19,6 @@ export function saveBlockDefaults(map: BlockDefaultsMap): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(map))
   } catch {
-    // localStorage full or unavailable — silently fail
   }
 }
 
@@ -27,16 +26,11 @@ export function clearAllBlockDefaults(): void {
   try {
     localStorage.removeItem(STORAGE_KEY)
   } catch {
-    // silently fail
   }
 }
 
 export function useUserDefaults() {
-  const [blockDefaults, setBlockDefaults] = useState<BlockDefaultsMap>(loadBlockDefaults)
-
-  useEffect(() => {
-    saveBlockDefaults(blockDefaults)
-  }, [blockDefaults])
+  const [blockDefaults, setBlockDefaults] = useLocalStorage<BlockDefaultsMap>(STORAGE_KEY, {})
 
   const saveBlockDefault = (type: BlockType, data: Record<string, unknown>) => {
     setBlockDefaults((prev) => ({ ...prev, [type]: { ...prev[type], ...data } }))
