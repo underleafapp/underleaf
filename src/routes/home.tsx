@@ -644,39 +644,35 @@ function DocumentsPage() {
           </div>
 
             <div className="flex items-center gap-2">
-              {activeTab === "documents" && (
-                <>
-                  <div className="hidden md:flex items-center gap-2">
-                    {user && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors focus:outline-none data-open:bg-accent data-open:text-accent-foreground">
-                          Import
-                          <CaretDownIcon className="size-3" />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-44">
-                          <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".underleaf"; input.click() } }}>
-                            .underleaf file
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".pdf"; input.click() } }}>
-                            PDF document
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".docx"; input.click() } }}>
-                            Word document
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
-                    <Button
-                      size="sm"
-                      className="gap-1.5 text-xs rounded-full h-8.5"
-                      onClick={() => handleNewDraft()}
-                    >
-                      <PlusIcon weight="regular" className="size-3.5" />
-                      New document
-                    </Button>
-                  </div>
-                </>
-              )}
+              <div className="hidden md:flex items-center gap-2">
+                {user && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger className="flex items-center gap-1 text-xs rounded-full h-8.5 px-3 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors focus:outline-none data-open:bg-accent data-open:text-accent-foreground">
+                      Import
+                      <CaretDownIcon className="size-3" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-44">
+                      <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".underleaf"; input.click() } }}>
+                        .underleaf file
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".pdf"; input.click() } }}>
+                        PDF document
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => { const input = fileInputRef.current; if (input) { input.accept = ".docx"; input.click() } }}>
+                        Word document
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+                <Button
+                  size="sm"
+                  className="gap-1.5 text-xs rounded-full h-8.5"
+                  onClick={() => handleNewDraft()}
+                >
+                  <PlusIcon weight="regular" className="size-3.5" />
+                  New document
+                </Button>
+              </div>
             </div>
           </div>
 
