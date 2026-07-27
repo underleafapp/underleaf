@@ -1,10 +1,10 @@
-import { useState, useCallback } from "react"
+import { useState } from "react"
 import { isAnalyticsOptedOut, setAnalyticsOptOut } from "@/lib/consent-manager"
 
 export function useAnalyticsConsent() {
   const [optedOut, setOptedOut] = useState(isAnalyticsOptedOut)
 
-  const toggleOptOut = useCallback((value: boolean) => {
+  const toggleOptOut = (value: boolean) => {
     setAnalyticsOptOut(value)
     setOptedOut(value)
     if (value) {
@@ -16,7 +16,7 @@ export function useAnalyticsConsent() {
         posthog.opt_in_capturing()
       })
     }
-  }, [])
+  }
 
   return { analyticsOptedOut: optedOut, setAnalyticsOptOut: toggleOptOut }
 }

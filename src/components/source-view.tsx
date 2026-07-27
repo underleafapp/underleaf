@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react"
+import { useState } from "react"
 import { CopyIcon, CheckIcon, DownloadSimpleIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
@@ -11,7 +11,7 @@ interface SourceViewProps {
 export function SourceView({ source, title }: SourceViewProps) {
   const [copied, setCopied] = useState(false)
 
-  const handleCopy = useCallback(async () => {
+  const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(source)
       setCopied(true)
@@ -20,9 +20,9 @@ export function SourceView({ source, title }: SourceViewProps) {
     } catch {
       toast.error("Failed to copy code")
     }
-  }, [source])
+  }
 
-  const handleDownload = useCallback(() => {
+  const handleDownload = () => {
     try {
       const blob = new Blob([source], { type: "text/plain;charset=utf-8" })
       const url = URL.createObjectURL(blob)
@@ -35,7 +35,7 @@ export function SourceView({ source, title }: SourceViewProps) {
     } catch {
       toast.error("Failed to download file")
     }
-  }, [source, title])
+  }
 
   const lines = source.split("\n")
 

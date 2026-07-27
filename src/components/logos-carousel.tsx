@@ -1,6 +1,6 @@
 "use client"
 
-import { Children, memo, useEffect, useMemo, useRef, useState } from "react"
+import { Children, memo, useEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import {
   AnimatePresence,
@@ -50,10 +50,7 @@ export function LogosCarousel({
   direction = "ltr",
   className,
 }: LogosCarouselProps) {
-  const columns = useMemo(
-    () => distributeLogos(Children.toArray(children), columnCount),
-    [children, columnCount]
-  )
+  const columns = distributeLogos(Children.toArray(children), columnCount)
 
   const reduceMotion = useReducedMotion() ?? false
 

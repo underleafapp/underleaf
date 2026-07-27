@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useState, useRef, useCallback, useEffect, useMemo } from "react"
+import { useState, useRef, useEffect } from "react"
 import { useDraft } from "@/lib/use-draft"
 import { useBreakpoint } from "@/lib/use-media-query"
 import { getMaxDrafts, deleteCachedChatSession } from "@/lib/draft-storage"
@@ -98,8 +98,7 @@ import { SaveTemplateDialog } from "@/components/save-template-dialog"
 import { ImportDialog } from "@/components/import-dialog"
 import { extractTextFromPdf } from "@/lib/pdf-extract"
 import { extractDocx } from "@/lib/docx-extract"
-import { loadCustomTemplates, deleteCustomTemplate, setUseRemoteStorage, migrateLocalTemplates } from "@/lib/template-storage"
-import { setSyncEnabled, loginSync, migrateLocalDrafts, onPermissionRevoked } from "@/lib/draft-sync"
+import { loadCustomTemplates, deleteCustomTemplate } from "@/lib/template-storage"
 import { usePrivacySettings } from "@/lib/use-privacy-settings"
 import type { TemplateDefinition } from "@/types/template"
 import { ShareDialog } from "@/components/share-dialog"
@@ -257,20 +256,20 @@ function NewAssignment() {
     localStorage.setItem("pinned-block-types", JSON.stringify(pinnedBlockTypes))
   }, [pinnedBlockTypes])
 
-  const togglePinnedType = useCallback((type: BlockType) => {
+  const togglePinnedType = (type: BlockType) => {
     setPinnedBlockTypes((prev) =>
       prev.includes(type)
         ? prev.filter((t) => t !== type)
         : [...prev, type],
     )
-  }, [])
+  }
 
   const skipAutoSelectRef = useRef(false)
 
   const agentSessionIdRef = useRef(agentSessionId)
   agentSessionIdRef.current = agentSessionId
 
-  const loadChatSessions = useCallback(async () => {
+  const loadChatSessions = async () => {
     setIsLoadingChatSessions(true)
     try {
       const res = await fetch(getApiUrl("/api/sessions"), {
@@ -288,7 +287,7 @@ function NewAssignment() {
       }
     } catch {}
     setIsLoadingChatSessions(false)
-  }, [effectiveUserId, setAgentSessionId, draftId])
+  }
 
   useEffect(() => {
     if (leftSidebarTab === "history") {
@@ -311,9 +310,9 @@ function NewAssignment() {
     lastCompiledBlockHashesRef.current = hashes
   }
 
-  const handleAbortCompile = useCallback(() => {
+  const handleAbortCompile = () => {
     compileAbortControllerRef.current?.abort()
-  }, [])
+  }
 
   useEffect(() => {
     return () => {
@@ -399,9 +398,9 @@ function NewAssignment() {
   const [lockedBlocks, setLockedBlocks] = useState<Record<string, BlockLock>>({})
   const lockedBlockIdRef = useRef<string | null>(null)
 
-  const handleSaveAsTemplate = useCallback(() => {
+  const handleSaveAsTemplate = () => {
     setSaveTemplateOpen(true)
-  }, [])
+  }
   const [compileKey, setCompileKey] = useState(0)
   const [aiFixing, setAiFixing] = useState(false)
   const [proposedFixes, setProposedFixes] = useState<Array<{ blockId: string; updatedData: Record<string, unknown>; explanation: string }> | null>(null)
@@ -432,16 +431,16 @@ function NewAssignment() {
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false)
   const [customTemplates, setCustomTemplates] = useState<TemplateDefinition[]>([])
 
-  const openTemplatePicker = useCallback(() => {
+  const openTemplatePicker = () => {
     loadCustomTemplates().then(setCustomTemplates).catch(() => {})
     setTemplatePickerOpen(true)
-  }, [])
+  }
 
 
   const [agentStatus, setAgentStatus] = useState<"idle" | "thinking" | "waiting">("idle")
-  const setAgentStatusWrapped = useCallback((status: "idle" | "thinking" | "waiting" | "compiling") => {
+  const setAgentStatusWrapped = (status: "idle" | "thinking" | "waiting" | "compiling") => {
     setAgentStatus(status === "compiling" ? "thinking" : status)
-  }, [])
+  }
   const [showBlocksOverlay, setShowBlocksOverlay] = useState(false)
   const [mobileBlocksOpen, setMobileBlocksOpen] = useState(false)
   const [hasUnviewedBlocks, setHasUnviewedBlocks] = useState(false)
@@ -516,26 +515,16 @@ function NewAssignment() {
   }, [])
 
   useEffect(() => {
-    if (!isLoaded) return
-    const isAuth = user !== null
-    setUseRemoteStorage(isAuth)
-    setSyncEnabled(isAuth && draftSync)
-    if (isAuth) {
-      migrateLocalTemplates().catch(() => {})
-      migrateLocalDrafts().catch(() => {})
-      loginSync().catch(() => {})
-    }
-  }, [user, isLoaded, draftSync])
-
-  useEffect(() => {
-    onPermissionRevoked((id) => {
-      if (id === draftId) {
-        setPermission("view")
-        toast.error("Your access to this draft was changed by the owner")
+    if (typeof indexedDB === "undefined") return
+    const key = "underleaf:migration:cleaned-idb"
+    if (localStorage?.getItem(key)) return
+    try {
+      for (const name of ["underleaf-drafts", "underleaf-templates", "underleaf-keys"]) {
+        indexedDB.deleteDatabase(name)
       }
-    })
-    return () => onPermissionRevoked(null)
-  }, [draftId])
+      localStorage?.setItem(key, "true")
+    } catch {}
+  }, [])
 
   useEffect(() => {
     if (!shareToken || !user) return
@@ -571,7 +560,7 @@ function NewAssignment() {
   const handleImportDocxRef = useRef<((file: File) => Promise<void>) | null>(null)
 
   const activeBlocks = blocks.filter(b => !b.disabled)
-  const coverBlock = useMemo(() => blocks.find(b => b.type === "cover" && !b.disabled), [blocks])
+  const coverBlock = blocks.find(b => b.type === "cover" && !b.disabled)
   const currentSourceCode = getTypstSource(title, activeBlocks, pdfOptions, variables).source
 
   const compile = useCompile()
@@ -628,25 +617,25 @@ function NewAssignment() {
     enabled: !isDesktop,
   })
 
-  const handleDragEnterBlocks = useCallback((e: React.DragEvent) => {
+  const handleDragEnterBlocks = (e: React.DragEvent) => {
     if (e.dataTransfer.types.includes("Files")) {
       setIsDraggingFile(true)
     }
-  }, [])
+  }
 
-  const handleDragLeaveBlocks = useCallback((e: React.DragEvent) => {
+  const handleDragLeaveBlocks = (e: React.DragEvent) => {
     if (e.currentTarget.contains(e.relatedTarget as Node)) return
     setIsDraggingFile(false)
-  }, [])
+  }
 
-  const handleDragOverBlocks = useCallback((e: React.DragEvent) => {
+  const handleDragOverBlocks = (e: React.DragEvent) => {
     if (e.dataTransfer.types.includes("Files")) {
       e.preventDefault()
       e.dataTransfer.dropEffect = "copy"
     }
-  }, [])
+  }
 
-  const handleDropOnBlocks = useCallback(async (e: React.DragEvent) => {
+  const handleDropOnBlocks = async (e: React.DragEvent) => {
     e.preventDefault()
     setIsDraggingFile(false)
     const files = Array.from(e.dataTransfer.files)
@@ -742,7 +731,6 @@ function NewAssignment() {
       const dimImg = new Image()
       dimImg.onload = () => {
         setBlocks((prev) => prev.map((b) => b.id === id && b.type === "image" ? { ...b, data: { ...b.data, naturalWidth: dimImg.naturalWidth, naturalHeight: dimImg.naturalHeight } } as Block : b))
-        URL.revokeObjectURL(dimImg.src)
       }
       dimImg.src = preview
     }
@@ -762,17 +750,17 @@ function NewAssignment() {
     if (errors.length > 0) {
       toast.error(`${errors.length} file(s) skipped: ${errors[0]}`)
     }
-  }, [pushUndo, blocks, userPlan])
+  }
 
-  const handleDragStart = useCallback((event: DragStartEvent) => {
+  const handleDragStart = (event: DragStartEvent) => {
     setActiveId(event.active.id.toString())
-  }, [])
+  }
 
-  const handleDragCancel = useCallback(() => {
+  const handleDragCancel = () => {
     setActiveId(null)
-  }, [])
+  }
 
-  const handleDragEnd = useCallback((event: DragEndEvent) => {
+  const handleDragEnd = (event: DragEndEvent) => {
     setActiveId(null)
     const { active, over } = event
     if (!over || active.id === over.id) return
@@ -791,7 +779,7 @@ function NewAssignment() {
       return result
     })
     Analytics.blockReordered(blocks.length)
-  }, [pushUndo, blocks.length])
+  }
 
   const canEdit = permission === "owner" || permission === "edit"
 
@@ -845,24 +833,24 @@ function NewAssignment() {
     return () => clearInterval(interval)
   }, [draftId, user])
 
-  const updateBlock = useCallback((id: string, data: Record<string, unknown>) => {
+  const updateBlock = (id: string, data: Record<string, unknown>) => {
     if (!canEdit) return
     setBlocks((prev) => updateBlockData(prev, id, data))
-  }, [canEdit])
+  }
 
-  const updateBlockData = useCallback((blocks: Block[], id: string, data: Record<string, unknown>): Block[] => {
+  const updateBlockData = (blocks: Block[], id: string, data: Record<string, unknown>): Block[] => {
     return blocks.map((b) => {
       if (b.id === id) return { ...b, data: { ...b.data, ...data } as Block["data"] }
       return b
     })
-  }, [])
+  }
 
-  const renameBlock = useCallback((id: string, name: string) => {
+  const renameBlock = (id: string, name: string) => {
     pushUndo()
     setBlocks((prev) => prev.map((b) => b.id === id ? { ...b, name } : b))
-  }, [pushUndo])
+  }
 
-  const removeBlock = useCallback((id: string) => {
+  const removeBlock = (id: string) => {
     pushUndo()
     const block = blocks.find(b => b.id === id)
     setSelectedId((prev) => prev === id ? null : prev)
@@ -874,9 +862,9 @@ function NewAssignment() {
         deleteCommentsForBlock(draftId, id)
       ).catch(() => {})
     }
-  }, [blocks, pushUndo, draftId])
+  }
 
-  const deleteCheckedBlocks = useCallback(() => {
+  const deleteCheckedBlocks = () => {
     pushUndo()
     const ids = [...checkedBlocks]
     setSelectedId((prev) => ids.includes(prev!) ? null : prev)
@@ -887,11 +875,11 @@ function NewAssignment() {
         Promise.all(ids.map(id => deleteCommentsForBlock(draftId, id)))
       ).catch(() => {})
     }
-  }, [pushUndo, checkedBlocks, draftId])
+  }
 
-  const removeBlockById = useCallback((blocks: Block[], id: string): Block[] => {
+  const removeBlockById = (blocks: Block[], id: string): Block[] => {
     return blocks.filter(b => b.id !== id)
-  }, [])
+  }
 
   function cloneBlockData(data: Block["data"], type: BlockType): Block["data"] {
     if (type === "image") {
@@ -904,7 +892,7 @@ function NewAssignment() {
     return { ...data } as Block["data"]
   }
 
-  const duplicateBlock = useCallback((id: string) => {
+  const duplicateBlock = (id: string) => {
     const block = findBlockById(blocks, id)
     if (!block) return
     if (!canAddBlocks(blocks, 1)) return
@@ -926,9 +914,9 @@ function NewAssignment() {
     })
     setSelectedId(newId)
     Analytics.blockAdded(block.type, blocks.length + 1)
-  }, [blocks, pushUndo])
+  }
 
-  const addBlock = useCallback((type: BlockType) => {
+  const addBlock = (type: BlockType) => {
     if (!canAddBlocks(blocks, 1)) return
     if (type === "image" && !canAddImages(blocks, 1)) return
     pushUndo()
@@ -938,14 +926,14 @@ function NewAssignment() {
     setBlocks((prev) => [...prev, { id, type, data, name: getDefaultBlockName(type) }])
     setSelectedId(id)
     Analytics.blockAdded(type, blocks.length + 1)
-  }, [blocks, blockDefaults, pushUndo])
+  }
 
-  const toggleBlockDisabled = useCallback((id: string) => {
+  const toggleBlockDisabled = (id: string) => {
     pushUndo()
     setBlocks((prev) => prev.map((b) => b.id === id ? { ...b, disabled: !b.disabled } : b))
-  }, [pushUndo])
+  }
 
-  const moveBlockToTop = useCallback((id: string) => {
+  const moveBlockToTop = (id: string) => {
     pushUndo()
     setBlocks((prev) => {
       const idx = prev.findIndex((b) => b.id === id)
@@ -955,9 +943,9 @@ function NewAssignment() {
       result.unshift(block)
       return result
     })
-  }, [pushUndo])
+  }
 
-  const moveBlockToBottom = useCallback((id: string) => {
+  const moveBlockToBottom = (id: string) => {
     pushUndo()
     setBlocks((prev) => {
       const idx = prev.findIndex((b) => b.id === id)
@@ -967,9 +955,9 @@ function NewAssignment() {
       result.push(block)
       return result
     })
-  }, [pushUndo])
+  }
 
-  const insertBlockAt = useCallback((id: string, type: BlockType, offset: number) => {
+  const insertBlockAt = (id: string, type: BlockType, offset: number) => {
     if (!canAddBlocks(blocks, 1)) return
     if (type === "image" && !canAddImages(blocks, 1)) return
     pushUndo()
@@ -986,41 +974,41 @@ function NewAssignment() {
     })
     setSelectedId(newId)
     Analytics.blockAdded(type, blocks.length + 1)
-  }, [blocks, blockDefaults, pushUndo])
+  }
 
-  const insertBlockAbove = useCallback((id: string) => {
+  const insertBlockAbove = (id: string) => {
     insertBlockAt(id, "section", 0)
-  }, [insertBlockAt])
+  }
 
-  const insertBlockBelow = useCallback((id: string) => {
+  const insertBlockBelow = (id: string) => {
     insertBlockAt(id, "section", 1)
-  }, [insertBlockAt])
+  }
 
-  const toggleCheck = useCallback((id: string) => {
+  const toggleCheck = (id: string) => {
     setCheckedBlocks((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
       else next.add(id)
       return next
     })
-  }, [])
+  }
 
-  const handleSelectAll = useCallback(() => {
+  const handleSelectAll = () => {
     setSelectionMode(true)
     setCheckedBlocks(new Set(blocks.map((b) => b.id)))
-  }, [blocks])
+  }
 
-  const handleDeselectAll = useCallback(() => {
+  const handleDeselectAll = () => {
     setCheckedBlocks(new Set())
     setSelectionMode(false)
-  }, [])
+  }
 
-  const handleStartSelection = useCallback(() => {
+  const handleStartSelection = () => {
     setSelectionMode(true)
     setCheckedBlocks(new Set())
-  }, [])
+  }
 
-  const handleLeftResizeStart = useCallback((e: React.MouseEvent) => {
+  const handleLeftResizeStart = (e: React.MouseEvent) => {
     e.preventDefault()
     const startX = e.clientX
     let currentWidth = leftPanelWidth
@@ -1043,9 +1031,9 @@ function NewAssignment() {
     document.addEventListener("mouseup", onMouseUp)
     document.body.style.cursor = "col-resize"
     document.body.style.userSelect = "none"
-  }, [leftPanelWidth])
+  }
 
-  const handleRightResizeStart = useCallback((e: React.MouseEvent) => {
+  const handleRightResizeStart = (e: React.MouseEvent) => {
     e.preventDefault()
     const startX = e.clientX
     let currentWidth = rightPanelWidth
@@ -1068,17 +1056,17 @@ function NewAssignment() {
     document.addEventListener("mouseup", onMouseUp)
     document.body.style.cursor = "col-resize"
     document.body.style.userSelect = "none"
-  }, [rightPanelWidth])
+  }
 
-  const validateBlocksFn = useCallback(() => {
+  const validateBlocksFn = () => {
     return validateBlocks(blocks, pdfOptions.enforceMandatory)
-  }, [blocks, pdfOptions.enforceMandatory])
+  }
 
-  const validationErrors = useMemo(() => validateBlocksFn().errors, [validateBlocksFn])
+  const validationErrors = validateBlocksFn().errors
 
-  const culpritIds = useMemo(() => new Set(culprits?.map(c => c.blockId) ?? []), [culprits])
+  const culpritIds = new Set(culprits?.map(c => c.blockId) ?? [])
 
-  const modifiedBlocks = useMemo(() => {
+  const modifiedBlocks = (() => {
     const hashes = lastCompiledBlockHashesRef.current
     if (hashes.size === 0) return new Set<string>()
     const modified = new Set<string>()
@@ -1087,9 +1075,9 @@ function NewAssignment() {
       if (hashes.get(b.id) !== hash) modified.add(b.id)
     }
     return modified
-  }, [blocks, compileKey])
+  })()
 
-  const compilePdf = useCallback(async () => {
+  const compilePdf = async () => {
     compileAbortControllerRef.current?.abort()
     const controller = new AbortController()
     compileAbortControllerRef.current = controller
@@ -1118,9 +1106,9 @@ function NewAssignment() {
       }
       throw err
     }
-  }, [title, blocks, pdfOptions, compile, draftId, selectedId])
+  }
 
-  const handleAgentComplete = useCallback(async (latestBlocks: Block[], latestTitle: string, latestPdfOptions: PdfOptions) => {
+  const handleAgentComplete = async (latestBlocks: Block[], latestTitle: string, latestPdfOptions: PdfOptions) => {
     setCompileKey((k) => k + 1)
     compileAbortControllerRef.current?.abort()
     const controller = new AbortController()
@@ -1158,9 +1146,9 @@ function NewAssignment() {
         diagnostics: (err as any).__diagnostics,
       }
     }
-  }, [compile, draftId, selectedId])
+  }
 
-  const handleCompile = useCallback(async () => {
+  const handleCompile = async () => {
     if (compile.isPending) {
       handleAbortCompile()
       return
@@ -1218,9 +1206,9 @@ function NewAssignment() {
         setCulprits(null)
       }
     }
-  }, [compilePdf, validateBlocksFn, pdfOptions, title, previewOpen, blocks])
+  }
 
-  const handleAgentRejectChanges = useCallback((revertedBlocks: Block[], revertedTitle: string, revertedPdfOptions: PdfOptions) => {
+  const handleAgentRejectChanges = (revertedBlocks: Block[], revertedTitle: string, revertedPdfOptions: PdfOptions) => {
     pushUndo()
     setCompileKey((k) => k + 1)
     compileAbortControllerRef.current?.abort()
@@ -1246,9 +1234,9 @@ function NewAssignment() {
           setCompileElapsedMs((err as any).__elapsedMs ?? 0)
         }
       })
-  }, [pushUndo, compile, draftId, selectedId])
+  }
 
-  const handleFixWithAi = useCallback(async () => {
+  const handleFixWithAi = async () => {
     if (!error) return
     Analytics.aiFixRequested()
     setAiFixing(true)
@@ -1284,9 +1272,9 @@ function NewAssignment() {
     } finally {
       setAiFixing(false)
     }
-  }, [error, culprits, blocks])
+  }
 
-  const handleApplyFixes = useCallback(() => {
+  const handleApplyFixes = () => {
     if (!proposedFixes) return
     for (const fix of proposedFixes) {
       setBlocks((prev) =>
@@ -1299,14 +1287,14 @@ function NewAssignment() {
     setError(null)
     setCulprits(null)
     toast.success(`Applied ${proposedFixes.length} fix(es)`)
-  }, [proposedFixes, setBlocks])
+  }
 
-  const handleRejectFixes = useCallback(() => {
+  const handleRejectFixes = () => {
     setProposedFixes(null)
     setGlobalFixError(null)
-  }, [])
+  }
 
-  const handleNewDraft = useCallback((templateOrId?: string | TemplateDefinition) => {
+  const handleNewDraft = (templateOrId?: string | TemplateDefinition) => {
     if (!user && recentDrafts.length >= getMaxDrafts("anonymous")) {
       Analytics.draftLimitHit()
       setShowDraftLimitDialog(true)
@@ -1315,9 +1303,9 @@ function NewAssignment() {
     const tid = typeof templateOrId === "object" ? templateOrId.id : templateOrId || "blank"
     Analytics.templateChanged(tid)
     createNewDraft(templateOrId)
-  }, [user, recentDrafts, createNewDraft])
+  }
 
-  const handleCompileAndDownload = useCallback(async () => {
+  const handleCompileAndDownload = async () => {
     if (!user) {
       const res = await fetch(getApiUrl("/api/exports/download-check"), { method: "POST" })
       const check = await res.json().catch(() => ({ allowed: true }))
@@ -1383,9 +1371,9 @@ function NewAssignment() {
         setCulprits(null)
       }
     }
-  }, [compilePdf, title, validateBlocksFn, pdfOptions, blocks, user])
+  }
 
-  const handleRunCodeBlock = useCallback(async (blockId: string, code: string, language: string, args: string) => {
+  const handleRunCodeBlock = async (blockId: string, code: string, language: string, args: string) => {
     if (!isTauriEnv()) return
     try {
       const { invoke } = await import("@tauri-apps/api/core")
@@ -1394,9 +1382,9 @@ function NewAssignment() {
     } catch (err: any) {
       toast.error(err?.toString() || "Failed to run code block")
     }
-  }, [])
+  }
 
-  const handleExportDocx = useCallback(async () => {
+  const handleExportDocx = async () => {
     if (userPlan === "anonymous") {
       setShowWaitlistDialog("export")
       return
@@ -1436,9 +1424,9 @@ function NewAssignment() {
       toast.error(err?.message || "Word export failed")
       Analytics.compileFailed("ExportError")
     }
-  }, [title, blocks, pdfOptions, exportDocx, validateBlocksFn, userPlan])
+  }
 
-  const handleExportUnderleaf = useCallback(async () => {
+  const handleExportUnderleaf = async () => {
     if (!title.trim()) {
       toast.error("Document title is required")
       return
@@ -1451,9 +1439,9 @@ function NewAssignment() {
     } catch (err: any) {
       toast.error(err?.message || "Failed to export document")
     }
-  }, [blocks, title, pdfOptions])
+  }
 
-  const openImportDialog = useCallback((params: {
+  const openImportDialog = (params: {
     fileName: string
     fileType: "underleaf" | "pdf" | "docx"
     summary: string
@@ -1462,10 +1450,10 @@ function NewAssignment() {
   }) => {
     importDialogRef.current = params
     setImportDialogOpen(true)
-  }, [])
+  }
   openImportDialogRef.current = openImportDialog
 
-  const handleImportUnderleaf = useCallback(async (file: File) => {
+  const handleImportUnderleaf = async (file: File) => {
     if (!file.name.endsWith(".underleaf")) {
       toast.error("Please select a .underleaf file")
       return
@@ -1506,9 +1494,9 @@ function NewAssignment() {
     } catch (err: any) {
       toast.error(err?.message || "Failed to import .underleaf file")
     }
-  }, [switchDraft, pushUndo])
+  }
 
-  const handleImportPdf = useCallback(async (file: File) => {
+  const handleImportPdf = async (file: File) => {
     const validationError = validatePdfFile(file)
     if (validationError) {
       toast.error(validationError)
@@ -1563,10 +1551,10 @@ function NewAssignment() {
       toast.dismiss(loadingToast)
       toast.error(err?.message || "Failed to import PDF")
     }
-  }, [pdfOptions, switchDraft, pushUndo])
+  }
   handleImportPdfRef.current = handleImportPdf
 
-  const handleImportDocx = useCallback(async (file: File) => {
+  const handleImportDocx = async (file: File) => {
     const validationError = validateDocxFile(file)
     if (validationError) {
       toast.error(validationError)
@@ -1621,40 +1609,40 @@ function NewAssignment() {
       toast.dismiss(loadingToast)
       toast.error(err?.message || "Failed to import Word document")
     }
-  }, [pdfOptions, switchDraft, pushUndo])
+  }
   handleImportDocxRef.current = handleImportDocx
 
-  const handleOpenFileBrowser = useCallback(() => {
+  const handleOpenFileBrowser = () => {
     underleafInputRef.current?.click()
-  }, [])
+  }
 
-  const handleOpenPdfFileBrowser = useCallback(() => {
+  const handleOpenPdfFileBrowser = () => {
     pdfInputRef.current?.click()
-  }, [])
+  }
 
-  const handleOpenDocxFileBrowser = useCallback(() => {
+  const handleOpenDocxFileBrowser = () => {
     docxInputRef.current?.click()
-  }, [])
+  }
 
   const { theme, setTheme, resolvedTheme } = useTheme()
 
-  const handleOpenVersionHistory = useCallback(() => {
+  const handleOpenVersionHistory = () => {
     setVersionHistoryOpen(true)
     loadVersions()
     Analytics.versionHistoryOpened()
-  }, [loadVersions])
+  }
 
-  const handleOpenFile = useCallback(async () => {
+  const handleOpenFile = async () => {
     const path = await desktopOpenFile()
     if (!path) return
     await switchDraft(path)
-  }, [switchDraft])
+  }
 
-  const handleSaveAs = useCallback(async () => {
+  const handleSaveAs = async () => {
     const path = await desktopSaveAs(title)
     if (!path) return
     saveNow()
-  }, [title, saveNow])
+  }
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -1802,7 +1790,6 @@ function NewAssignment() {
         const dimImg = new Image()
         dimImg.onload = () => {
           setBlocks((prev) => prev.map((b) => b.id === id && b.type === "image" ? { ...b, data: { ...b.data, naturalWidth: dimImg.naturalWidth, naturalHeight: dimImg.naturalHeight } } as Block : b))
-          URL.revokeObjectURL(dimImg.src)
         }
         dimImg.src = preview
       }
@@ -2041,7 +2028,7 @@ function NewAssignment() {
     }
   }, [])
 
-  const handleDeleteSession = useCallback(async (session: { id: string; title?: string }) => {
+  const handleDeleteSession = async (session: { id: string; title?: string }) => {
     try {
       const delUrl = draftId ? `/api/sessions/${session.id}?draftId=${draftId}` : `/api/sessions/${session.id}`
       await fetch(getApiUrl(delUrl), {
@@ -2052,17 +2039,17 @@ function NewAssignment() {
     setChatSessions((prev) => prev.filter((item) => item.id !== session.id))
     if (agentSessionId === session.id) setAgentSessionId(null)
     deleteCachedChatSession(session.id)
-  }, [draftId, effectiveUserId, agentSessionId, setAgentSessionId])
+  }
 
-  const handleRenameSession = useCallback((session: { id: string; title?: string }) => {
+  const handleRenameSession = (session: { id: string; title?: string }) => {
     setOpenDropdownId(null)
     setTimeout(() => {
       setRenamingSession({ id: session.id, title: session.title || "Untitled Chat" })
       setRenameInput(session.title || "Untitled Chat")
     }, 50)
-  }, [])
+  }
 
-  const handleConfirmRename = useCallback(async () => {
+  const handleConfirmRename = async () => {
     if (!renamingSession) return
     const title = renameInput.trim()
     if (!title) return
@@ -2080,7 +2067,7 @@ function NewAssignment() {
     } catch {}
     setRenamingSession(null)
     setRenameInput("")
-  }, [renamingSession, renameInput, draftId, effectiveUserId])
+  }
 
   if (!isLoaded) {
     return (

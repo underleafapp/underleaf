@@ -1,20 +1,7 @@
-import { useState, useCallback, useEffect } from "react"
+import { useState, useEffect } from "react"
 
-const DB_NAME = "underleaf-keys"
-const DB_VERSION = 1
-
-function openKeyDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION)
-    req.onupgradeneeded = () => {
-      const db = req.result
-      if (!db.objectStoreNames.contains("keys")) {
-        db.createObjectStore("keys")
-      }
-    }
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
-  })
+function storageKey(provider: string): string {
+  return `underleaf_key_${provider}`
 }
 
 async function getEncryptionKey(): Promise<CryptoKey> {
@@ -64,22 +51,15 @@ async function decrypt(data: { iv: string; ciphertext: string }): Promise<string
 }
 
 export async function setApiKey(provider: "gemini" | "openai", key: string): Promise<void> {
-  const db = await openKeyDB()
   const encrypted = await encrypt(key)
-  db.transaction("keys", "readwrite").objectStore("keys").put(encrypted, provider)
-  db.close()
+  localStorage.setItem(storageKey(provider), JSON.stringify(encrypted))
 }
 
 export async function getApiKey(provider: "gemini" | "openai"): Promise<string | null> {
-  const db = await openKeyDB()
-  const stored: { iv: string; ciphertext: string } | undefined = await new Promise((resolve, reject) => {
-    const req = db.transaction("keys", "readonly").objectStore("keys").get(provider)
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
-  })
-  db.close()
-  if (!stored) return null
+  const raw = localStorage.getItem(storageKey(provider))
+  if (!raw) return null
   try {
+    const stored = JSON.parse(raw) as { iv: string; ciphertext: string }
     return await decrypt(stored)
   } catch {
     return null
@@ -92,15 +72,12 @@ export async function hasApiKey(provider: "gemini" | "openai"): Promise<boolean>
 }
 
 export async function clearApiKey(provider: "gemini" | "openai"): Promise<void> {
-  const db = await openKeyDB()
-  db.transaction("keys", "readwrite").objectStore("keys").delete(provider)
-  db.close()
+  localStorage.removeItem(storageKey(provider))
 }
 
 export async function clearAllApiKeys(): Promise<void> {
-  const db = await openKeyDB()
-  db.transaction("keys", "readwrite").objectStore("keys").clear()
-  db.close()
+  localStorage.removeItem(storageKey("gemini"))
+  localStorage.removeItem(storageKey("openai"))
 }
 
 // Module-level shared store so all useApiKeys() callers see the same state
@@ -142,18 +119,18 @@ export function useApiKeys() {
     return () => { listeners.delete(cb) }
   }, [])
 
-  const setKey = useCallback(async (provider: "gemini" | "openai", key: string) => {
+  const setKey = async (provider: "gemini" | "openai", key: string) => {
     await setApiKey(provider, key)
     sharedKeys = { ...sharedKeys, [provider]: key }
     sharedLoaded = true
     notify()
-  }, [])
+  }
 
-  const clearKey = useCallback(async (provider: "gemini" | "openai") => {
+  const clearKey = async (provider: "gemini" | "openai") => {
     await clearApiKey(provider)
     sharedKeys = { ...sharedKeys, [provider]: null }
     notify()
-  }, [])
+  }
 
   return {
     geminiApiKey: sharedKeys.gemini,

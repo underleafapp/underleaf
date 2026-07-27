@@ -8,7 +8,7 @@ import { AppSidebar } from "@/components/app-sidebar"
 import { modDisplay } from "@/lib/platform"
 import { guideContent, guides, type ContentBlock } from "@/lib/help-content"
 import { slugify } from "@/lib/help-search"
-import { useState, useMemo } from "react"
+import { useState } from "react"
 import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
@@ -93,7 +93,7 @@ function HelpTopicPage() {
 
   const content = guideContent[topic]
 
-  const filteredSections = useMemo(() => {
+  const filteredSections = (() => {
     if (!searchQuery.trim()) return null
     const q = searchQuery.toLowerCase().trim()
     return content?.sections.filter((section) => {
@@ -103,7 +103,7 @@ function HelpTopicPage() {
         return text.toLowerCase().includes(q)
       })
     }) ?? []
-  }, [content, searchQuery])
+  })()
 
   if (!content) {
     return (

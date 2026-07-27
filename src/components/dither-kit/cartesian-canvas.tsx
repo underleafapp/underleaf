@@ -1,6 +1,6 @@
 "use client"
 
-import { type RefObject, useEffect, useMemo, useRef } from "react"
+import { type RefObject, useEffect, useRef } from "react"
 import { type ChartContextValue, useChart } from "./chart-context"
 import {
   backingSize,
@@ -306,7 +306,7 @@ export function CartesianCanvas() {
   // the backing column count. The canvas re-renders on every hover/cursor tick
   // (it consumes ctx), so without this the whole surface is rebuilt each time.
   // Pinned to the exact ctx fields it reads, plus the backing geometry.
-  const targets = useMemo(() => {
+  const targets = (() => {
     const out: Record<string, Surface> = {}
     if (!ready) return out
     const h = height || 1
@@ -323,11 +323,11 @@ export function CartesianCanvas() {
       out[key] = { top: resample(top, cols), floor: resample(floor, cols) }
     }
     return out
-  }, [ready, chartType, configKeys, bands, seriesSpecs, y, height, rows, cols])
+  })()
 
   // Memoized: the star field is deterministic — only its shape (series ×
   // column count) matters, so it need not be rebuilt on unrelated re-renders.
-  const stars = useMemo(() => {
+  const stars = (() => {
     const out: Star[] = []
     const per = Math.max(4, Math.round(cols / 14))
     configKeys.forEach((key, k) => {
@@ -342,7 +342,7 @@ export function CartesianCanvas() {
       }
     })
     return out
-  }, [configKeys, dataLength, cols])
+  })()
 
   // The RAF loop reads these through refs so it always sees the latest values
   // without re-subscribing. Refs are written in an effect (never during

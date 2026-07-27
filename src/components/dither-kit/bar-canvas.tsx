@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useRef } from "react"
 import { useChart } from "./chart-context"
 import {
   backingSize,
@@ -37,7 +37,7 @@ export function BarCanvas() {
   // The canvas re-renders on every hover/cursor tick, so pin this map to the
   // exact ctx fields it reads plus the backing geometry — a bar hover must not
   // rebuild every band's geometry.
-  const targets = useMemo(() => {
+  const targets = (() => {
     const out: Record<string, Bars> = {}
     if (!ready) return out
     const h = height || 1
@@ -50,7 +50,7 @@ export function BarCanvas() {
       }
     }
     return out
-  }, [ready, configKeys, bands, y, height, rows])
+  })()
 
   // The RAF loop reads these through refs so it always sees the latest values;
   // refs are written in an effect (never during render) — mutating a ref

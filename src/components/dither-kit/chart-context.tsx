@@ -1,5 +1,5 @@
 import type { ScaleLinear } from "d3-scale"
-import { createContext, use, useCallback, useMemo, useState } from "react"
+import { createContext, use, useState } from "react"
 import type { CommonChart } from "./common-context"
 import type { BloomInput } from "./dither-paint"
 import type { DitherColor, Seed } from "./palette"
@@ -218,7 +218,7 @@ export function useChartController({
 
   // Memoized: configKeys is the dep that drives `bands`, `common` and the
   // canvas `targets` memo — a fresh array each render would bust all of them.
-  const configKeys = useMemo(() => Object.keys(config), [config])
+  const configKeys = Object.keys(config)
   const revision = useRevision(data, replayToken)
 
   const [selectedDataKey, setSelectedDataKey] = useState<string | null>(
@@ -233,7 +233,7 @@ export function useChartController({
   // useCallback because the series effects in area.tsx/bar.tsx list these as
   // deps — without stable identities the unregister/register effect re-fires
   // every render and its setState pair loops ("Maximum update depth exceeded").
-  const registerSeries = useCallback((spec: SeriesSpec) => {
+  const registerSeries = (spec: SeriesSpec) => {
     setSeriesSpecs((prev) => {
       const cur = prev[spec.dataKey]
       return cur &&
@@ -243,34 +243,29 @@ export function useChartController({
         ? prev
         : { ...prev, [spec.dataKey]: spec }
     })
-  }, [])
-  const unregisterSeries = useCallback((dataKey: string) => {
+  }
+  const unregisterSeries = (dataKey: string) => {
     setSeriesSpecs((prev) => {
       if (!(dataKey in prev)) return prev
       const next = { ...prev }
       delete next[dataKey]
       return next
     })
-  }, [])
+  }
 
   // Stable so the memoized value keeps its identity; only re-created when the
   // caller's selection handler does.
-  const selectDataKey = useCallback(
+  const selectDataKey = 
     (key: string | null) => {
       setSelectedDataKey(key)
       onSelectionChange?.(key)
-    },
-    [onSelectionChange]
-  )
+    }
 
   // The root spreads `{ ...DEFAULT_MARGINS, ...marginsProp }` fresh every
   // render, so `margins` never keeps its identity. Pin one off the four numbers
   // so it doesn't, on its own, invalidate the value or the plot geometry.
   const { top: mTop, right: mRight, bottom: mBottom, left: mLeft } = margins
-  const stableMargins = useMemo(
-    () => ({ top: mTop, right: mRight, bottom: mBottom, left: mLeft }),
-    [mTop, mRight, mBottom, mLeft]
-  )
+  const stableMargins = { top: mTop, right: mRight, bottom: mBottom, left: mLeft }
 
   const plotWidth = Math.max(0, dimensions.width - mLeft - mRight)
   const plotHeight = Math.max(0, dimensions.height - mTop - mBottom)
@@ -286,46 +281,31 @@ export function useChartController({
   }
   const entranceDone = entrance.revision === revision ? entrance.done : !animate
   // Stable across renders at the same revision; the canvas holds this in a ref.
-  const markEntranceDone = useCallback(
-    () => setEntrance({ revision, done: true }),
-    [revision]
-  )
+  const markEntranceDone = 
+    () => setEntrance({ revision, done: true })
 
   // Memoized: the priciest derivation in the render path — it walks every
   // row × series to build the stack bands. Hover/cursor state changes must not
   // recompute it, only a real data/series/stack change.
-  const { bands, max, min } = useMemo(
-    () => computeBands(data, configKeys, stackType),
-    [data, configKeys, stackType]
-  )
+  const { bands, max, min } = computeBands(data, configKeys, stackType)
 
   const isBar = chartType === "bar"
   // The d3 scale factories are memoized so `y` keeps a stable identity: the
   // canvas `targets` memo (cartesian-canvas / bar-canvas) deps on ctx.y, and
   // xCenter/indexAtX/barSlot below close over these.
-  const xPoint = useMemo(
-    () => buildXScale(data.length, plotWidth),
-    [data.length, plotWidth]
-  )
-  const xBand = useMemo(
-    () => buildBandScale(data.length, plotWidth),
-    [data.length, plotWidth]
-  )
+  const xPoint = buildXScale(data.length, plotWidth)
+  const xBand = buildBandScale(data.length, plotWidth)
   const bandwidth = isBar ? xBand.bandwidth() : 0
-  const xCenter = useCallback(
+  const xCenter = 
     (i: number) =>
-      isBar ? (xBand(i) ?? 0) + xBand.bandwidth() / 2 : (xPoint(i) ?? 0),
-    [isBar, xBand, xPoint]
-  )
-  const indexAtX = useCallback(
+      isBar ? (xBand(i) ?? 0) + xBand.bandwidth() / 2 : (xPoint(i) ?? 0)
+  const indexAtX = 
     (px: number) =>
       isBar
         ? indexAtBand(px, data.length, plotWidth)
-        : nearestIndex(px, data.length, plotWidth),
-    [isBar, data.length, plotWidth]
-  )
+        : nearestIndex(px, data.length, plotWidth)
   const stacked = stackType === "stacked" || stackType === "percent"
-  const barSlot = useCallback(
+  const barSlot = 
     (i: number, si: number, n: number) => {
       const center = xCenter(i)
       if (stacked) {
@@ -337,23 +317,16 @@ export function useChartController({
         x: center - bandwidth / 2 + si * slot + slot * 0.08,
         width: slot * 0.84,
       }
-    },
-    [xCenter, stacked, bandwidth]
-  )
-  const y = useMemo(
-    () => buildYScale(min, max, plotHeight),
-    [min, max, plotHeight]
-  )
+    }
+  const y = buildYScale(min, max, plotHeight)
 
   // Stable so `common` and the value stay stable; re-created only on config.
-  const seedOf = useCallback(
-    (key: string) => seedOfColor(config[key]?.color ?? "grey"),
-    [config]
-  )
+  const seedOf = 
+    (key: string) => seedOfColor(config[key]?.color ?? "grey")
 
   // Memoized: this is the value handed to CommonChartContext (Legend/Tooltip),
   // so it needs its own stable identity independent of the parent value.
-  const common: CommonChart = useMemo(() => ({
+  const common: CommonChart = ({
     names: configKeys,
     labelOf: (n) => config[n]?.label ?? n,
     seedOf,
@@ -393,32 +366,14 @@ export function useChartController({
           })(),
         }
       }),
-  }), [
-    configKeys,
-    config,
-    seedOf,
-    selectedDataKey,
-    selectDataKey,
-    focusDataKey,
-    setFocusDataKey,
-    hoverIndex,
-    ready,
-    plotWidth,
-    mLeft,
-    mTop,
-    cursorX,
-    bands,
-    y,
-    data,
-  ])
+  })
 
   // Memoized: this is the ChartContext value. A fresh object here would
   // re-render every consumer on every parent render — the whole reason the
   // pieces above are stabilized. Rebuilds only when a listed input changes
   // (which is exactly when a consumer needs the update). The useState setters
   // are listed but never change identity, so they never trigger a rebuild.
-  return useMemo<ChartContextValue>(
-    () => ({
+  return {
       chartType,
       config,
       configKeys,
@@ -460,49 +415,5 @@ export function useChartController({
       markEntranceDone,
       seedOf,
       common,
-    }),
-    [
-      chartType,
-      config,
-      configKeys,
-      data,
-      stackType,
-      stableMargins,
-      plotWidth,
-      plotHeight,
-      ready,
-      xCenter,
-      bandwidth,
-      indexAtX,
-      barSlot,
-      y,
-      bands,
-      max,
-      min,
-      selectedDataKey,
-      selectDataKey,
-      focusDataKey,
-      setFocusDataKey,
-      hoverIndex,
-      setHoverIndex,
-      markerIndex,
-      cursorX,
-      setCursorX,
-      isMouseInChart,
-      setMouseInChart,
-      hovered,
-      bloom,
-      bloomOnHover,
-      seriesSpecs,
-      registerSeries,
-      unregisterSeries,
-      animate,
-      animationDuration,
-      revision,
-      entranceDone,
-      markEntranceDone,
-      seedOf,
-      common,
-    ]
-  )
+    }
 }
