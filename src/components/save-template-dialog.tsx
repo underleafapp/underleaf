@@ -13,13 +13,11 @@ import type { Block, StyleDefaults } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 import type { InitialBlock } from "@/types/template"
 import { BookIcon, CheckIcon, SpinnerGapIcon, GlobeIcon, LockKeyIcon } from "@phosphor-icons/react"
+import { useDraftStore } from "@/lib/draft-store"
 
 interface SaveTemplateDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  blocks: Block[]
-  pdfOptions: PdfOptions
-  documentTitle: string
   showMarketplaceOption?: boolean
   isPremium?: boolean
   onUpgrade?: () => void
@@ -71,8 +69,11 @@ function blocksToInitialBlocks(blocks: Block[]): InitialBlock[] {
   })
 }
 
-export function SaveTemplateDialog({ open, onOpenChange, blocks, pdfOptions, documentTitle, showMarketplaceOption, isPremium, onUpgrade }: SaveTemplateDialogProps) {
-  const [name, setName] = useState(documentTitle === "Untitled Document" ? "" : documentTitle)
+export function SaveTemplateDialog({ open, onOpenChange, showMarketplaceOption, isPremium, onUpgrade }: SaveTemplateDialogProps) {
+  const blocks = useDraftStore((s) => s.blocks)
+  const pdfOptions = useDraftStore((s) => s.pdfOptions)
+  const title = useDraftStore((s) => s.title)
+  const [name, setName] = useState(title === "Untitled Document" ? "" : title)
   const [description, setDescription] = useState("")
   const [publishToMarketplace, setPublishToMarketplace] = useState(false)
   const [saving, setSaving] = useState(false)

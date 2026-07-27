@@ -32,19 +32,15 @@ import {
   SelectItem,
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import type { Block } from "@/types/block"
+import { useDraftStore } from "@/lib/draft-store"
 import type { PdfOptions } from "@/lib/api"
+import type { Block } from "@/types/block"
 
 interface SettingsDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   theme: string
   setTheme: (theme: "light" | "dark" | "system") => void
-  pdfOptions: PdfOptions
-  setPdfOptions: (updater: (prev: PdfOptions) => PdfOptions) => void
-  variables: { key: string; value: string }[]
-  setVariables: (v: { key: string; value: string }[]) => void
-  coverBlock?: Block
   draftSync: boolean
   setDraftSync: (v: boolean) => void
 }
@@ -88,7 +84,7 @@ function AppearanceTab({
   theme: string
   setTheme: (t: "light" | "dark" | "system") => void
   pdfOptions: PdfOptions
-  setPdfOptions: SettingsDialogProps["setPdfOptions"]
+  setPdfOptions: (v: PdfOptions | ((prev: PdfOptions) => PdfOptions)) => void
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -171,7 +167,7 @@ function LayoutTab({
   setPdfOptions,
 }: {
   pdfOptions: PdfOptions
-  setPdfOptions: SettingsDialogProps["setPdfOptions"]
+  setPdfOptions: (v: PdfOptions | ((prev: PdfOptions) => PdfOptions)) => void
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -290,7 +286,7 @@ function TypographyTab({
   setPdfOptions,
 }: {
   pdfOptions: PdfOptions
-  setPdfOptions: SettingsDialogProps["setPdfOptions"]
+  setPdfOptions: (v: PdfOptions | ((prev: PdfOptions) => PdfOptions)) => void
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -407,9 +403,9 @@ function ContentTab({
   coverBlock,
 }: {
   pdfOptions: PdfOptions
-  setPdfOptions: SettingsDialogProps["setPdfOptions"]
+  setPdfOptions: (v: PdfOptions | ((prev: PdfOptions) => PdfOptions)) => void
   variables: { key: string; value: string }[]
-  setVariables: SettingsDialogProps["setVariables"]
+  setVariables: (v: { key: string; value: string }[]) => void
   coverBlock?: Block
 }) {
   return (
@@ -730,15 +726,15 @@ function SettingsDialog({
   onOpenChange,
   theme,
   setTheme,
-  pdfOptions,
-  setPdfOptions,
-  variables,
-  setVariables,
-  coverBlock,
   draftSync,
   setDraftSync,
 }: SettingsDialogProps) {
   const isMobile = useBreakpoint("mobile")
+  const pdfOptions = useDraftStore((s) => s.pdfOptions)
+  const setPdfOptions = useDraftStore((s) => s.setPdfOptions)
+  const variables = useDraftStore((s) => s.variables)
+  const setVariables = useDraftStore((s) => s.setVariables)
+  const coverBlock = useDraftStore((s) => s.blocks.find((b) => b.type === "cover" && !b.disabled))
   const [activeTab, setActiveTab] = useState("appearance")
   const { analyticsOptedOut, setAnalyticsOptOut } = useAnalyticsConsent()
 
@@ -849,7 +845,7 @@ function DocumentSettingsSheet(props: SettingsDialogProps) {
             <SheetDescription className="sr-only">Configure document layout, typography, and content options</SheetDescription>
           </div>
         </SheetHeader>
-        <DocumentSettingsContent {...props} />
+        <DocumentSettingsContent />
       </SheetContent>
     </Sheet>
   )
@@ -860,14 +856,13 @@ const sheetTabs = [
   { value: "content", label: "Content" },
 ] as const
 
-function DocumentSettingsContent({
-  pdfOptions,
-  setPdfOptions,
-  variables,
-  setVariables,
-  coverBlock,
-}: Pick<SettingsDialogProps, "pdfOptions" | "setPdfOptions" | "variables" | "setVariables" | "coverBlock">) {
+function DocumentSettingsContent() {
   const [activeTab, setActiveTab] = useState("layout")
+  const pdfOptions = useDraftStore((s) => s.pdfOptions)
+  const setPdfOptions = useDraftStore((s) => s.setPdfOptions)
+  const variables = useDraftStore((s) => s.variables)
+  const setVariables = useDraftStore((s) => s.setVariables)
+  const coverBlock = useDraftStore((s) => s.blocks.find((b) => b.type === "cover" && !b.disabled))
 
   return (
     <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col flex-1 min-h-0 gap-0">

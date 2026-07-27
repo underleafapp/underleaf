@@ -205,7 +205,7 @@ function NewAssignment() {
     }
   }, [user, waitlist, loading, navigate])
 
-  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, setVariables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
+  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
   const { draftSync, setDraftSync } = usePrivacySettings()
   const isDesktop = useBreakpoint("desktop")
 
@@ -562,7 +562,6 @@ function NewAssignment() {
   const handleImportDocxRef = useRef<((file: File) => Promise<void>) | null>(null)
 
   const activeBlocks = blocks.filter(b => !b.disabled)
-  const coverBlock = blocks.find(b => b.type === "cover" && !b.disabled)
   const currentSourceCode = getTypstSource(title, activeBlocks, pdfOptions, variables).source
 
   const compile = useCompile()
@@ -2122,18 +2121,6 @@ function NewAssignment() {
       />
       {!isTauriEnv() && (
         <EditorMenubar
-          title={title}
-          onTitleChange={setTitle}
-          recentDrafts={recentDrafts}
-          canUndo={canUndo}
-          canRedo={canRedo}
-          showSourceTab={pdfOptions.showSourceTab ?? false}
-          showAgentTab={pdfOptions.showAgentTab ?? true}
-          pageNumbers={pdfOptions.pageNumbers ?? true}
-          header={pdfOptions.header ?? false}
-          footer={pdfOptions.footer ?? true}
-          syntaxHighlighting={pdfOptions.syntaxHighlighting ?? true}
-          lineNumbers={pdfOptions.lineNumbers ?? true}
           compilePending={compile.isPending}
           onNewDraft={handleNewDraft}
           onNewFromTemplate={openTemplatePicker}
@@ -2151,21 +2138,6 @@ function NewAssignment() {
           onImportDocx={handleOpenDocxFileBrowser}
           onExportUnderleaf={handleExportUnderleaf}
           onOpenVersionHistory={handleOpenVersionHistory}
-          onShowSourceTabChange={(show) => { Analytics.sourceViewToggled(show); setPdfOptions((p) => ({ ...p, showSourceTab: show })) }}
-          onShowAgentTabChange={(show) => { Analytics.pdfOptionChanged("showAgentTab", show); setPdfOptions((p) => ({ ...p, showAgentTab: show })) }}
-          onPageNumbersChange={(show) => { Analytics.pdfOptionChanged("pageNumbers", show); setPdfOptions((p) => ({ ...p, pageNumbers: show })) }}
-          onHeaderChange={(show) => { Analytics.pdfOptionChanged("header", show); setPdfOptions((p) => ({ ...p, header: show })) }}
-          onFooterChange={(show) => { Analytics.pdfOptionChanged("footer", show); setPdfOptions((p) => ({ ...p, footer: show })) }}
-          onSyntaxHighlightingChange={(show) => { Analytics.pdfOptionChanged("syntaxHighlighting", show); setPdfOptions((p) => ({ ...p, syntaxHighlighting: show })) }}
-          onLineNumbersChange={(show) => { Analytics.pdfOptionChanged("lineNumbers", show); setPdfOptions((p) => ({ ...p, lineNumbers: show })) }}
-          enforceMandatory={pdfOptions.enforceMandatory ?? false}
-          margin={pdfOptions.margin ?? "normal"}
-          paperSize={pdfOptions.paperSize ?? "a4"}
-          onEnforceMandatoryChange={(show) => { Analytics.pdfOptionChanged("enforceMandatory", show); setPdfOptions((p) => ({ ...p, enforceMandatory: show })) }}
-          onMarginChange={(margin) => { Analytics.pdfOptionChanged("margin", margin); setPdfOptions((p) => ({ ...p, margin: margin as any })) }}
-          onPaperSizeChange={(paperSize) => { Analytics.pdfOptionChanged("paperSize", paperSize); setPdfOptions((p) => ({ ...p, paperSize: paperSize as any })) }}
-          pinchToResize={pdfOptions.pinchToResize ?? false}
-          onPinchToResizeChange={(show) => { Analytics.pdfOptionChanged("pinchToResize", show); setPdfOptions((p) => ({ ...p, pinchToResize: show })) }}
           onAddBlock={addBlock}
           selectionMode={selectionMode}
           checkedCount={checkedBlocks.size}
@@ -2188,8 +2160,6 @@ function NewAssignment() {
       )}
       {isTauriEnv() && (
         <MacosToolbar
-          canUndo={canUndo}
-          canRedo={canRedo}
           compilePending={compile.isPending}
           onUndo={undo}
           onRedo={redo}
@@ -2206,7 +2176,6 @@ function NewAssignment() {
       <div className="flex flex-1 min-h-0 relative md:pt-2">
         <BlockPickerDock
           onAdd={addBlock}
-          blocks={blocks}
           visible={showBlockDock}
           pinnedTypes={pinnedBlockTypes}
           canAddBlocks={canAddBlocks}
@@ -2551,11 +2520,6 @@ function NewAssignment() {
         onOpenChange={setSettingsOpen}
         theme={theme}
         setTheme={setTheme}
-        pdfOptions={pdfOptions}
-        setPdfOptions={setPdfOptions}
-        variables={variables}
-        setVariables={setVariables}
-        coverBlock={coverBlock}
         draftSync={draftSync}
         setDraftSync={setDraftSync}
       />
@@ -3247,8 +3211,6 @@ function NewAssignment() {
             <CommentsPanel
               open={rightPanelTab === "comments"}
               draftId={draftId}
-              blocks={blocks}
-              selectedBlockId={selectedId}
               permission={permission}
             />
           )}
@@ -3453,9 +3415,6 @@ function NewAssignment() {
       <SaveTemplateDialog
         open={saveTemplateOpen}
         onOpenChange={setSaveTemplateOpen}
-        blocks={blocks}
-        pdfOptions={pdfOptions}
-        documentTitle={title}
         showMarketplaceOption
         isPremium={userPlan === "premium"}
         onUpgrade={() => setShowUpgradeDialog("templates")}
