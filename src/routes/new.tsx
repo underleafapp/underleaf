@@ -20,7 +20,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { MagnifyingGlassIcon, SlidersIcon, SunIcon, MoonIcon, MonitorIcon, ListIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, CheckSquareIcon, RocketIcon, UserPlusIcon, ClipboardIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, SlidersIcon, SunIcon, MoonIcon, MonitorIcon, ListIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, CheckSquareIcon, RocketIcon, UserPlusIcon, ClipboardIcon, CursorIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -796,8 +796,9 @@ function NewAssignment() {
   const canEdit = permission === "owner" || permission === "edit"
 
   // Lock management: acquire on select, release on deselect
+  // Only meaningful for authenticated users with cloud-synced drafts
   useEffect(() => {
-    if (!draftId || !canEdit) return
+    if (!draftId || !canEdit || !user) return
     const prevId = lockedBlockIdRef.current
     lockedBlockIdRef.current = null
 
@@ -818,11 +819,11 @@ function NewAssignment() {
         releaseLock(draftId, lockedBlockIdRef.current)
       }
     }
-  }, [selectedId, draftId, canEdit])
+  }, [selectedId, draftId, canEdit, user])
 
   // Lock heartbeat: renew every 15s
   useEffect(() => {
-    if (!draftId || !canEdit) return
+    if (!draftId || !canEdit || !user) return
     const interval = setInterval(async () => {
       const currentLockedId = lockedBlockIdRef.current
       if (currentLockedId) {
@@ -830,11 +831,11 @@ function NewAssignment() {
       }
     }, 15000)
     return () => clearInterval(interval)
-  }, [draftId, canEdit])
+  }, [draftId, canEdit, user])
 
   // Fetch locks from other users every 10s
   useEffect(() => {
-    if (!draftId) return
+    if (!draftId || !user) return
     const fetch = async () => {
       const locks = await fetchLocks(draftId)
       setLockedBlocks(locks.reduce((acc, l) => ({ ...acc, [l.blockId]: l }), {} as Record<string, BlockLock>))
@@ -842,7 +843,7 @@ function NewAssignment() {
     fetch()
     const interval = setInterval(fetch, 10000)
     return () => clearInterval(interval)
-  }, [draftId])
+  }, [draftId, user])
 
   const updateBlock = useCallback((id: string, data: Record<string, unknown>) => {
     if (!canEdit) return
@@ -2518,7 +2519,7 @@ function NewAssignment() {
                       )}
                     >
                       <div className="flex items-center gap-2">
-                        {isAgent && <SparkleIcon className="size-3.5 shrink-0 text-indigo-500" weight="fill" />}
+                        {isAgent && <CursorIcon className="size-3.5 shrink-0 text-indigo-500" weight="regular" />}
                         <p className="text-sm font-medium truncate flex-1">{v.title || "Untitled Document"}</p>
                         <span className={cn(
                           "text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0",
@@ -3451,7 +3452,7 @@ function NewAssignment() {
       {aiFixing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
           <div className="flex flex-col items-center gap-3">
-            <SparkleIcon className="size-8 animate-pulse text-amber-500" />
+            <CursorIcon className="size-8 animate-pulse text-amber-500" />
             <p className="text-sm font-medium text-muted-foreground">AI is analyzing the error and suggesting fixes...</p>
           </div>
         </div>

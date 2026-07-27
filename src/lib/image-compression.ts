@@ -1,3 +1,5 @@
+import type { CropRect } from "@/types/block"
+
 export interface CompressOptions {
   maxWidth?: number
   maxHeight?: number
@@ -98,6 +100,51 @@ export async function compressImage(file: File, opts: CompressOptions): Promise<
     canvas.toBlob((b) => resolve(b), format, quality)
   })
   if (!blob) return file
+  const ext = format === "image/jpeg" ? "jpg" : format === "image/webp" ? "webp" : "png"
+  const name = file.name.replace(/\.[^.]+$/, "") + "." + ext
+  return new File([blob], name, { type: format })
+}
+
+function isCanvasCroppable(file: File): boolean {
+  return !(file.type === "image/svg+xml" || file.type === "image/gif" || file.type.startsWith("image/heic") || file.type.startsWith("image/heif"))
+}
+
+export async function applyImageCrop(file: File, crop: CropRect): Promise<File> {
+  if (!isCanvasCroppable(file)) return file
+
+  let img: HTMLImageElement
+  try {
+    img = await loadImage(file)
+  } catch {
+    return file
+  }
+
+  const sx = Math.round(crop.x * img.naturalWidth)
+  const sy = Math.round(crop.y * img.naturalHeight)
+  const sw = Math.round(crop.width * img.naturalWidth)
+  const sh = Math.round(crop.height * img.naturalHeight)
+
+  if (sw <= 0 || sh <= 0) return file
+
+  const canvas = document.createElement("canvas")
+  canvas.width = sw
+  canvas.height = sh
+  const ctx = canvas.getContext("2d")
+  if (!ctx) return file
+
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = "high"
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh)
+
+  const format = file.type === "image/jpeg" || file.type === "image/jpg" ? "image/jpeg"
+    : file.type === "image/webp" ? "image/webp"
+    : "image/png"
+
+  const blob = await new Promise<Blob | null>((resolve) => {
+    canvas.toBlob((b) => resolve(b), format, 0.92)
+  })
+  if (!blob) return file
+
   const ext = format === "image/jpeg" ? "jpg" : format === "image/webp" ? "webp" : "png"
   const name = file.name.replace(/\.[^.]+$/, "") + "." + ext
   return new File([blob], name, { type: format })

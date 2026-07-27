@@ -21,7 +21,7 @@ import "prismjs/components/prism-json"
 import "prismjs/components/prism-yaml"
 import "prismjs/components/prism-markdown"
 import { Icon } from "@iconify/react"
-import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SparkleIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon, ArrowClockwiseIcon, ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon, ListBulletsIcon, ListNumbersIcon, TrashIcon } from "@phosphor-icons/react"
+import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, CursorIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon, ArrowClockwiseIcon, ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon, ListBulletsIcon, ListNumbersIcon, TrashIcon } from "@phosphor-icons/react"
 
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
@@ -36,6 +36,8 @@ import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
 import { enrichImageBlock } from "@/lib/ocr"
+import ReactCrop, { type Crop } from "react-image-crop"
+import "react-image-crop/dist/ReactCrop.css"
 
 import { useAuth } from "@/lib/auth"
 import type { Block, BlockType, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, ShapeBlockData, ListBlockData, FootnoteBlockData, RefBlockData, BibliographyBlockData, Alignment, HeadingLevel } from "@/types/block"
@@ -648,7 +650,7 @@ function InlineAiActions({ text, onResult, context }: { text: string; onResult: 
           }}
           disabled={loading !== null || !customPrompt.trim()}
         >
-          {loading === "custom" ? <SpinnerGapIcon className="size-3 animate-spin" /> : <SparkleIcon className="size-3" />}
+          {loading === "custom" ? <SpinnerGapIcon className="size-3 animate-spin" /> : <CursorIcon className="size-3" />}
           Go
         </Button>
       </div>
@@ -732,8 +734,59 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
   const [fileError, setFileError] = useState<string | null>(null)
   const [isDragOver, setIsDragOver] = useState(false)
   const [ocrLoading, setOcrLoading] = useState(false)
+  const [isCropping, setIsCropping] = useState(false)
+  const [pendingCrop, setPendingCrop] = useState<Crop>()
+  const [cropAspect, setCropAspect] = useState<number | undefined>(undefined)
+  const imgRef = useRef<HTMLImageElement>(null)
   const auth = useAuth()
   const isAuthenticated = Boolean(auth?.user && auth.user.plan !== "anonymous")
+
+  const canCrop = d.file && !["image/svg+xml", "image/gif"].includes(d.file.type) && !d.file.type.startsWith("image/heic") && !d.file.type.startsWith("image/heif")
+
+  const ASPECT_PRESETS: { label: string; value: number | undefined }[] = [
+    { label: "Freeform", value: undefined },
+    { label: "1:1", value: 1 },
+    { label: "4:3", value: 4 / 3 },
+    { label: "16:9", value: 16 / 9 },
+    { label: "3:2", value: 3 / 2 },
+    { label: "5:4", value: 5 / 4 },
+  ]
+
+  function toFractionalCrop(pixelCrop: Crop): { x: number; y: number; width: number; height: number } | undefined {
+    if (!imgRef.current) return
+    const rect = imgRef.current.getBoundingClientRect()
+    return {
+      x: pixelCrop.x / rect.width,
+      y: pixelCrop.y / rect.height,
+      width: pixelCrop.width / rect.width,
+      height: pixelCrop.height / rect.height,
+    }
+  }
+
+  function startCrop() {
+    setPendingCrop(undefined)
+    setIsCropping(true)
+  }
+
+  function applyCrop() {
+    if (pendingCrop) {
+      const frac = toFractionalCrop(pendingCrop)
+      if (frac) {
+        onUpdate(block.id, { crop: frac })
+      }
+    }
+    setIsCropping(false)
+    setPendingCrop(undefined)
+  }
+
+  function cancelCrop() {
+    setIsCropping(false)
+    setPendingCrop(undefined)
+  }
+
+  function removeCrop() {
+    onUpdate(block.id, { crop: undefined })
+  }
 
   const processFile = useCallback((f: File) => {
     const preview = URL.createObjectURL(f)
@@ -820,14 +873,71 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
           >
             {d.preview ? (
               <div className={cn("relative", isDragOver && "opacity-70")}>
-                <img src={d.preview} alt="preview" className="max-h-48 rounded-lg object-contain border" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; (e.currentTarget.parentElement?.querySelector(".img-fallback") as HTMLElement)?.classList.remove("hidden") }} />
-                <div className="hidden img-fallback flex items-center justify-center h-32 rounded-lg border border-dashed text-sm text-muted-foreground">Image failed to load</div>
-                <Button variant="ghost" size="icon-xs" className="absolute top-1 right-1" onClick={() => onUpdate(block.id, { file: null, preview: "" })} aria-label="Remove image"><XIcon weight="regular" /></Button>
-                {isDragOver && (
-                  <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/60">
-                    <span className="text-sm font-medium">Drop to replace</span>
+                {isCropping ? (
+                  <div className="rounded-lg border overflow-hidden">
+                    <ReactCrop crop={pendingCrop} onChange={(c) => setPendingCrop(c)} aspect={cropAspect}>
+                      <img
+                        ref={imgRef}
+                        src={d.preview}
+                        alt="preview"
+                        style={{ maxHeight: '12rem', width: '100%', display: 'block' }}
+                        onLoad={() => {
+                          if (d.crop && !pendingCrop && imgRef.current) {
+                            const rect = imgRef.current.getBoundingClientRect()
+                            setPendingCrop({
+                              unit: "px",
+                              x: d.crop.x * rect.width,
+                              y: d.crop.y * rect.height,
+                              width: d.crop.width * rect.width,
+                              height: d.crop.height * rect.height,
+                            })
+                          }
+                        }}
+                      />
+                    </ReactCrop>
+                  </div>
+                ) : (
+                  <div className="relative rounded-lg border overflow-hidden max-h-48">
+                    <div className={cn("flex items-center justify-center w-full h-full", d.crop && "block")}>
+                      <img
+                        ref={imgRef}
+                        src={d.preview}
+                        alt="preview"
+                        style={d.crop ? {
+                          width: `${100 / d.crop.width}%`,
+                          maxWidth: "none",
+                          display: "block",
+                          marginLeft: `${-(d.crop.x / d.crop.width) * 100}%`,
+                          marginTop: `${-(d.crop.y / d.crop.height) * 100}%`,
+                        } : {
+                          maxHeight: '12rem',
+                          width: '100%',
+                          objectFit: 'contain',
+                        }}
+                        onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; (e.currentTarget.parentElement?.querySelector(".img-fallback") as HTMLElement)?.classList.remove("hidden") }}
+                      />
+                    </div>
+                    <div className="hidden img-fallback flex items-center justify-center h-32 rounded-lg border border-dashed text-sm text-muted-foreground">Image failed to load</div>
+                    {isDragOver && (
+                      <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/60 z-10">
+                        <span className="text-sm font-medium">Drop to replace</span>
+                      </div>
+                    )}
                   </div>
                 )}
+                <div className="absolute top-1 right-1 flex gap-1">
+                  {canCrop && !isCropping && (
+                    <Button variant="ghost" size="icon-xs" onClick={startCrop} aria-label="Crop image">
+                      <Icon icon="lucide:crop" className="size-3.5" />
+                    </Button>
+                  )}
+                  {d.crop && !isCropping && (
+                    <Button variant="ghost" size="icon-xs" onClick={removeCrop} aria-label="Remove crop">
+                      <Icon icon="lucide:undo" className="size-3.5" />
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="icon-xs" onClick={() => onUpdate(block.id, { file: null, preview: "" })} aria-label="Remove image"><XIcon weight="regular" /></Button>
+                </div>
               </div>
             ) : (
               <>
@@ -845,6 +955,39 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
           </div>
         </FieldContent>
       </Field>
+      {isCropping && (
+        <Field>
+          <FieldContent>
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-muted-foreground shrink-0">Aspect:</span>
+                <div className="flex flex-wrap gap-1">
+                  {ASPECT_PRESETS.map((p) => (
+                    <Button
+                      key={p.label}
+                      variant={cropAspect === p.value ? "default" : "ghost"}
+                      size="icon-xs"
+                      onClick={() => setCropAspect(p.value)}
+                      className="text-[10px] px-1.5 h-6"
+                    >
+                      {p.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <Button size="sm" onClick={applyCrop} className="gap-1">
+                  <CheckIcon weight="bold" className="size-3.5" />
+                  Apply Crop
+                </Button>
+                <Button variant="ghost" size="sm" onClick={cancelCrop}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          </FieldContent>
+        </Field>
+      )}
       <Field>
         <FieldLabel>Caption</FieldLabel>
         <FieldContent><InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Image caption" /></FieldContent>

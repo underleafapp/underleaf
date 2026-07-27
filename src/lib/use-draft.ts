@@ -9,7 +9,7 @@ import type { PdfOptions } from "@/lib/api"
 import { defaultPdfOptions } from "@/lib/api"
 import { getStorage, isTauriEnv } from "./storage-adapter"
 import type { DraftMeta, VersionSnapshot } from "./draft-storage"
-import { isDataCloneError, getMaxDrafts, revokeImageUrls, restoreBlocksFromSnapshot } from "./draft-storage"
+import { isDataCloneError, isBlobStorageError, getMaxDrafts, revokeImageUrls, restoreBlocksFromSnapshot } from "./draft-storage"
 import { createDefaultBlocks, getTemplate } from "./template-registry"
 import { scheduleAutoSync, deleteDraftFromCloud } from "./draft-sync"
 
@@ -125,7 +125,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       }
     }
     setSaveStatus("error")
-    if (lastError && !isDataCloneError(lastError)) {
+    if (lastError && !isDataCloneError(lastError) && !isBlobStorageError(lastError)) {
       const msg = lastError instanceof Error ? lastError.message : "Failed to save draft"
       toast.error(msg)
     }
@@ -177,7 +177,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
           }
         }
         setSaveStatus("error")
-        if (lastError && !isDataCloneError(lastError)) {
+        if (lastError && !isDataCloneError(lastError) && !isBlobStorageError(lastError)) {
           const msg = lastError instanceof Error ? lastError.message : "Failed to auto-save"
           toast.error(msg)
         }
@@ -199,7 +199,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
         const { draftId, title, blocks, selectedId, pdfOptions, template, agentSessionId, variables } = currentRef.current
         const storage = getStorage()
         storage.save(draftId, title, pdfOptions, blocks, selectedId, template, agentSessionId ?? undefined, maxDrafts, variables).catch((err) => {
-          if (isDataCloneError(err)) return
+          if (isDataCloneError(err) || isBlobStorageError(err)) return
           const msg = err instanceof Error ? err.message : "Failed to save on close"
           toast.error(msg)
         })

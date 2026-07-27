@@ -302,6 +302,7 @@ export async function loginSync(): Promise<void> {
       }
       // If remoteVersion < localVersion, local is ahead — skip, next auto-sync will push it
     }
+    await new Promise(r => setTimeout(r, 100))
   }
 
   for (const remote of remoteMetas) {
@@ -314,6 +315,7 @@ export async function loginSync(): Promise<void> {
         storageErrors.push(`Failed to pull draft ${remote.id}: ${err instanceof Error ? err.message : String(err)}`)
       }
     }
+    await new Promise(r => setTimeout(r, 100))
   }
 
   if (storageErrors.length > 0) {

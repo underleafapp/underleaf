@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react"
-import { SparkleIcon, UserIcon } from "@phosphor-icons/react"
+import { CursorIcon, UserIcon } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { ChatInput } from "@/components/chat-input"
 import { ShimmeringText } from "@/components/shimmering-text"
@@ -129,7 +129,7 @@ export function HelpChat({ topic }: HelpChatProps) {
           <div key={msg.id} className={cn("flex gap-2", msg.role === "user" ? "justify-end" : "justify-start")}>
             {msg.role === "assistant" && (
               <div className="size-6 rounded-full bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
-                <SparkleIcon className="size-3 text-primary" />
+                <CursorIcon className="size-3 text-primary" />
               </div>
             )}
             <div

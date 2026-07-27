@@ -3,7 +3,7 @@ import { renderTemplate, getContentArea, type PdfOptions, type SourceMapEntry } 
 import { compileToPdf, warmTypst, CompileError, type CompileResult } from "./typst"
 import { blocksToDocxBlob } from "./export-docx"
 import { validateBlocks } from "./validation"
-import { compressImage, getTargetWidth, qualityFromLevel } from "./image-compression"
+import { compressImage, getTargetWidth, qualityFromLevel, applyImageCrop } from "./image-compression"
 
 export type { PdfOptions, SourceMapEntry }
 
@@ -109,6 +109,16 @@ export async function submitCompile(
       if (imgData.file && typeof imgData.file.name === "string") {
         const imgId = crypto.randomUUID()
         let file = imgData.file
+
+        if (imgData.crop && typeof imgData.crop.x === "number") {
+          try {
+            const cropped = await applyImageCrop(file, imgData.crop)
+            if (cropped !== file) {
+              file = cropped
+            }
+          } catch {}
+        }
+
         const comp = pdfOptions?.imageCompression
         if (comp?.enabled && imgData.naturalWidth && imgData.naturalHeight) {
           const level = comp.level ?? 70
@@ -181,8 +191,15 @@ export async function submitDocxExport(
       const imgData = b.data as any
       if (imgData.file && typeof imgData.file.name === "string") {
         const imgId = crypto.randomUUID()
-        images.push({ id: imgId, file: imgData.file })
-        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: imgData.file.name.split(".").pop() || "png" } }
+        let file = imgData.file
+        if (imgData.crop && typeof imgData.crop.x === "number") {
+          try {
+            const cropped = await applyImageCrop(file, imgData.crop)
+            if (cropped !== file) file = cropped
+          } catch {}
+        }
+        images.push({ id: imgId, file })
+        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: file.name.split(".").pop() || "png" } }
       } else {
         result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
       }
