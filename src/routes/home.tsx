@@ -79,7 +79,7 @@ export const Route = createFileRoute("/home")({
     const user = await getInitialAuthCheck()
     if (user) {
       const res = await fetch("/api/auth/me", { credentials: "same-origin" })
-        .then((r) => r.json() as Promise<{ waitlist: { access_granted: boolean } }>)
+        .then((r) => r.ok ? r.json() as Promise<{ waitlist: { access_granted: boolean } | null }> : { waitlist: null })
       if (res.waitlist && !res.waitlist.access_granted) {
         throw redirect({ to: "/waitlist" })
       }

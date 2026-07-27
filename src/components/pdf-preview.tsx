@@ -112,7 +112,7 @@ export function PdfPreview({
       return
     }
     fetch(pdfUrl)
-      .then((res) => res.blob())
+      .then((res) => res.ok ? res.blob() : Promise.reject())
       .then((blob) => setPdfSize(blob.size))
       .catch(() => setPdfSize(null))
   }, [pdfUrl])
