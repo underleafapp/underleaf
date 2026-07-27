@@ -95,6 +95,7 @@ export interface DraftMeta {
   title: string
   updatedAt: number
   blockCount: number
+  version?: number
 }
 
 export interface DraftOutput {
@@ -107,6 +108,7 @@ export interface DraftOutput {
   template?: string
   agentSessionId?: string
   variables?: VariableDefinition[]
+  cloudVersion?: number
 }
 
 interface StoredBlock {
@@ -128,6 +130,7 @@ interface StoredDraft {
   template?: string
   agentSessionId?: string
   variables?: VariableDefinition[]
+  cloudVersion?: number
 }
 
 interface StoredImage {
@@ -256,6 +259,7 @@ export async function saveDraft(
   // Read the existing draft's image block IDs so we only clean up
   // images that belonged to this draft (not other drafts' images)
   let oldImageBlockIds: string[] = []
+  let existingCloudVersion: number | undefined
   {
     const readTx = db.transaction("drafts", "readonly")
     try {
@@ -265,6 +269,7 @@ export async function saveDraft(
       )
       if (existing) {
         oldImageBlockIds = collectImageBlockIds(existing.blocks)
+        existingCloudVersion = existing.cloudVersion
       }
     } catch {
       oldImageBlockIds = []
@@ -283,6 +288,7 @@ export async function saveDraft(
     template,
     agentSessionId,
     variables,
+    cloudVersion: existingCloudVersion,
   } satisfies StoredDraft)
 
   const imgStore = tx.objectStore("images")
@@ -304,6 +310,21 @@ export async function saveDraft(
   await pruneHistory(maxDrafts)
 }
 
+export async function setCloudVersion(draftId: string, version: number): Promise<void> {
+  const db = await openDB()
+  const tx = db.transaction("drafts", "readwrite")
+  const existing = await wrapRequest<StoredDraft | undefined>(
+    tx.objectStore("drafts").get(draftId),
+    "setCloudVersion"
+  )
+  if (existing) {
+    existing.cloudVersion = version
+    tx.objectStore("drafts").put(existing)
+  }
+  await wrapTransaction(tx, "setCloudVersion")
+  db.close()
+}
+
 export async function loadDraft(id: string): Promise<DraftOutput | null> {
   const db = await openDB()
   const tx = db.transaction(["drafts", "images"], "readonly")
@@ -316,7 +337,7 @@ export async function loadDraft(id: string): Promise<DraftOutput | null> {
   const blocks = draft.blocks.map(r => deserializeBlock(r, imageMap))
 
   db.close()
-  return { id: draft.id, title: draft.title, pdfOptions: draft.pdfOptions, blocks, selectedId: draft.selectedId ?? null, updatedAt: draft.updatedAt, template: draft.template, agentSessionId: draft.agentSessionId, variables: draft.variables }
+  return { id: draft.id, title: draft.title, pdfOptions: draft.pdfOptions, blocks, selectedId: draft.selectedId ?? null, updatedAt: draft.updatedAt, template: draft.template, agentSessionId: draft.agentSessionId, variables: draft.variables, cloudVersion: draft.cloudVersion }
 }
 
 export async function loadLatestDraft(): Promise<DraftOutput | null> {

@@ -11,6 +11,7 @@ import {
   loadDraftMetas as idbLoadDraftMetas,
   saveVersionSnapshot as idbSaveVersionSnapshot,
   getVersionSnapshots as idbGetVersionSnapshots,
+  setCloudVersion as idbSetCloudVersion,
   type DraftMeta,
   type VersionSnapshot,
 } from "./draft-storage"
@@ -292,6 +293,10 @@ const desktopStorage = {
   async getVersionSnapshots(_draftId: string): Promise<VersionSnapshot[]> {
     return []
   },
+
+  async setCloudVersion(_draftId: string, _version: number): Promise<void> {
+    // cloud version tracking not applicable for desktop file storage
+  },
 }
 
 // --- Current file path tracking ---
@@ -352,6 +357,7 @@ const idbStorage = {
   list: idbLoadDraftMetas,
   saveVersionSnapshot: idbSaveVersionSnapshot,
   getVersionSnapshots: idbGetVersionSnapshots,
+  setCloudVersion: idbSetCloudVersion,
 }
 
 export type StorageBackend = typeof idbStorage
@@ -369,4 +375,5 @@ export {
   idbLoadDraftMetas,
   idbSaveVersionSnapshot,
   idbGetVersionSnapshots,
+  idbSetCloudVersion,
 }

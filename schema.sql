@@ -60,7 +60,8 @@ CREATE TABLE IF NOT EXISTS drafts (
   pdf_options TEXT NOT NULL DEFAULT '{}',
   template TEXT,
   agent_session_id TEXT,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE INDEX IF NOT EXISTS idx_drafts_user_id ON drafts(user_id);
