@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { Outlet, createRootRoute } from "@tanstack/react-router"
 import { Toaster } from "@/components/ui/sonner"
 import { ErrorBoundary } from "@/components/error-boundary"
@@ -15,6 +15,7 @@ import { toast } from "sonner"
 
 function CheckoutHandler() {
   const { refreshUser } = useAuth()
+  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -34,7 +35,7 @@ function CheckoutHandler() {
             url.searchParams.delete("checkout")
             window.history.replaceState({}, "", url.toString())
           } else if (attempts < maxAttempts) {
-            setTimeout(poll, 2000)
+            pollTimerRef.current = setTimeout(poll, 2000)
           } else {
             // Webhook may not have fired yet; clean up URL anyway
             const url = new URL(window.location.href)
@@ -51,38 +52,44 @@ function CheckoutHandler() {
       url.searchParams.delete("checkout")
       window.history.replaceState({}, "", url.toString())
     }
+
+    return () => {
+      if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
+    }
   }, [refreshUser])
 
   return null
 }
 
+function RootLayout() {
+  useEffect(() => {
+    bind()
+    if (isTauri()) {
+      document.documentElement.dataset.tauri = ""
+    }
+  }, [])
+
+  return (
+    <ErrorBoundary>
+      <AuthProvider>
+        <AnalyticsProvider>
+          <div className="min-h-screen bg-background text-foreground antialiased">
+            <OfflineBanner />
+            <CookieNotice />
+            <CommandMenuProvider>
+              <Outlet />
+            </CommandMenuProvider>
+            <CheckoutHandler />
+            <PrivacyConsentDialog />
+          </div>
+        </AnalyticsProvider>
+        <Toaster />
+      </AuthProvider>
+    </ErrorBoundary>
+  )
+}
+
 export const Route = createRootRoute({
   notFoundComponent: NotFoundPage,
-  component: () => {
-    useEffect(() => {
-      bind()
-      if (isTauri()) {
-        document.documentElement.dataset.tauri = ""
-      }
-    }, [])
-
-    return (
-      <ErrorBoundary>
-        <AuthProvider>
-          <AnalyticsProvider>
-            <div className="min-h-screen bg-background text-foreground antialiased">
-              <OfflineBanner />
-              <CookieNotice />
-              <CommandMenuProvider>
-                <Outlet />
-              </CommandMenuProvider>
-              <CheckoutHandler />
-              <PrivacyConsentDialog />
-            </div>
-          </AnalyticsProvider>
-          <Toaster />
-        </AuthProvider>
-      </ErrorBoundary>
-    )
-  },
+  component: RootLayout,
 })

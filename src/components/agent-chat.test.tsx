@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
 
 vi.mock("@/lib/auth", () => ({
-  useAuth: () => ({ user: { id: "user1", name: "Test" }, isLoading: false, userPlan: "free", hasOpenAiKey: true, hasGeminiKey: true, effectiveUserId: "user1" }),
+  useAuth: () => ({ user: { id: "user1", name: "Test", plan: "free" }, isLoading: false, userPlan: "free", hasOpenAiKey: true, hasGeminiKey: true, effectiveUserId: "user1" }),
   AuthProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
 
@@ -20,6 +20,9 @@ vi.mock("@/components/ui/sheet", () => ({
 }))
 
 vi.mock("@/components/ui/sonner", () => ({
+  Toaster: () => null,
+}))
+vi.mock("sonner", () => ({
   toast: { error: vi.fn() },
 }))
 
@@ -183,23 +186,26 @@ describe("AgentChat", () => {
   it("sends message and displays SSE response", async () => {
     const user = userEvent.setup()
     let readCallCount = 0
-    const mockFetch = vi.fn().mockResolvedValue({
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 1) return Promise.resolve({ done: true, value: undefined })
+          const data = JSON.stringify({ type: "text", content: "Hello from agent", sessionId: "s1" })
+          return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
       ok: true,
-      body: {
-        getReader: () => ({
-          read: () => {
-            readCallCount++
-            if (readCallCount > 1) return Promise.resolve({ done: true, value: undefined })
-            const data = JSON.stringify({ type: "text", content: "Hello from agent", sessionId: "s1" })
-            return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
-          },
-          cancel: vi.fn(),
-          releaseLock: vi.fn(),
-        }),
-      },
+      body: mockSseBody,
       headers: new Headers(),
-    })
-    globalThis.fetch = mockFetch as any
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
 
     render(<AgentChat {...defaultProps} embedded />)
     await user.click(screen.getByRole("button", { name: /send/i }))
@@ -209,23 +215,26 @@ describe("AgentChat", () => {
   it("displays tool call markers from SSE events", async () => {
     const user = userEvent.setup()
     let readCallCount = 0
-    const mockFetch = vi.fn().mockResolvedValue({
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 2) return Promise.resolve({ done: true, value: undefined })
+          const data = JSON.stringify({ type: "tool_call", name: "addBlock", label: "Added block", args: { type: "section" }, sessionId: "s1" })
+          return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
       ok: true,
-      body: {
-        getReader: () => ({
-          read: () => {
-            readCallCount++
-            if (readCallCount > 2) return Promise.resolve({ done: true, value: undefined })
-            const data = JSON.stringify({ type: "tool_call", name: "addBlock", label: "Added block", args: { type: "section" }, sessionId: "s1" })
-            return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
-          },
-          cancel: vi.fn(),
-          releaseLock: vi.fn(),
-        }),
-      },
+      body: mockSseBody,
       headers: new Headers(),
-    })
-    globalThis.fetch = mockFetch as any
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
 
     render(<AgentChat {...defaultProps} embedded />)
     await user.click(screen.getByRole("button", { name: /send/i }))
@@ -238,23 +247,26 @@ describe("AgentChat", () => {
   it("handles question event", async () => {
     const user = userEvent.setup()
     let readCallCount = 0
-    const mockFetch = vi.fn().mockResolvedValue({
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 1) return Promise.resolve({ done: true, value: undefined })
+          const data = JSON.stringify({ type: "question", question: "What heading?", sessionId: "s1" })
+          return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
       ok: true,
-      body: {
-        getReader: () => ({
-          read: () => {
-            readCallCount++
-            if (readCallCount > 1) return Promise.resolve({ done: true, value: undefined })
-            const data = JSON.stringify({ type: "question", question: "What heading?", sessionId: "s1" })
-            return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
-          },
-          cancel: vi.fn(),
-          releaseLock: vi.fn(),
-        }),
-      },
+      body: mockSseBody,
       headers: new Headers(),
-    })
-    globalThis.fetch = mockFetch as any
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
 
     const onStatusChange = vi.fn()
     render(<AgentChat {...defaultProps} embedded onStatusChange={onStatusChange} />)

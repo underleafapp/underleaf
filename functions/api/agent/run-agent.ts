@@ -198,6 +198,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
               logger,
               onChunk,
               reasoningEffort,
+              forceToolChoice: isDocumentTask,
             })
           : await streamGemini({
               provider: "gemini",
@@ -210,6 +211,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
               logger,
               onChunk,
               reasoningEffort,
+              forceToolChoice: isDocumentTask,
             })
 
         stepToolCalls = result.toolCalls
@@ -243,6 +245,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
                   logger,
                   onChunk,
                   reasoningEffort,
+                  forceToolChoice: isDocumentTask,
                 })
               : await streamGemini({
                   provider: "gemini",
@@ -255,6 +258,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
                   logger,
                   onChunk,
                   reasoningEffort,
+                  forceToolChoice: isDocumentTask,
                 })
             stepToolCalls = altResult.toolCalls
             stepUsage = altResult.usage
@@ -428,21 +432,10 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       if (askedUser || completed || session.status === "waiting") break
 
       if (!madeToolCall) {
-        // Conversational response — check if the user was asking a question or just chatting
-        const reqText = userRequest.trim().toLowerCase()
-        const isConversational = reqText.length < 150 && (
-          ["hi", "hello", "hey", "thanks", "thank you"].includes(reqText) ||
-          (reqText.endsWith("?") && !/\b(add|create|write|generate|make|insert|delete|remove|change|update|fix|format|reorder|move|rewrite)\b/i.test(reqText))
-        )
-        if (isConversational) {
-          logger.info("Conversational response, breaking loop")
-          break
-        }
-        // Non-conversational but no tool calls — inject retry warning
-        const retryMsg = "SYSTEM: Your previous response contained text but no document-modifying tool calls. The user requested document changes — you MUST call the appropriate tools."
-        session.messages.push({ role: "user", content: retryMsg })
-        currentMessages.push({ role: "user", content: retryMsg })
-        continue
+        // Text-only response — treat as conversational and break regardless
+        // (tool_choice:required handles document-task enforcement)
+        logger.info("Conversational response, breaking loop")
+        break
       }
     }
 

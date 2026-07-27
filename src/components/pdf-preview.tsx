@@ -1,3 +1,5 @@
+"use no memo"
+
 import { useState, useRef, useEffect, useLayoutEffect } from "react"
 import {
   FileTextIcon, WarningCircleIcon, PlayIcon, DownloadSimpleIcon,   MagnifyingGlassPlusIcon,   MagnifyingGlassMinusIcon,
@@ -277,7 +279,7 @@ export function PdfPreview({
                   <p className="text-xs font-medium text-foreground">
                     {culprits.length} block{culprits.length > 1 ? "s" : ""} with errors:
                   </p>
-                  {culprits.map((c) => (
+                  {culprits?.map((c) => (
                     <div key={c.blockId} className="text-xs font-mono bg-muted/30 rounded-md p-2 border border-border/50">
                       <span className="font-semibold">{c.blockName || c.blockType}</span>
                       <span className="text-muted-foreground">: {c.error}</span>

@@ -898,6 +898,7 @@ function Home() {
       { threshold: 0 }
     )
     observer.observe(node)
+    return () => observer.disconnect()
   }
 
   useEffect(() => {

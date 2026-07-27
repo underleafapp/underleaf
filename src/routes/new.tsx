@@ -1,5 +1,7 @@
+"use no memo"
+
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useState, useRef, useEffect } from "react"
+import { useState, useRef, useEffect, useCallback } from "react"
 import { useDraft } from "@/lib/use-draft"
 import { useBreakpoint } from "@/lib/use-media-query"
 import { getMaxDrafts, deleteCachedChatSession } from "@/lib/draft-storage"
@@ -269,7 +271,7 @@ function NewAssignment() {
   const agentSessionIdRef = useRef(agentSessionId)
   agentSessionIdRef.current = agentSessionId
 
-  const loadChatSessions = async () => {
+  const loadChatSessions = useCallback(async () => {
     setIsLoadingChatSessions(true)
     try {
       const res = await fetch(getApiUrl("/api/sessions"), {
@@ -287,7 +289,7 @@ function NewAssignment() {
       }
     } catch {}
     setIsLoadingChatSessions(false)
-  }
+  }, [effectiveUserId, setAgentSessionId, draftId])
 
   useEffect(() => {
     if (leftSidebarTab === "history") {

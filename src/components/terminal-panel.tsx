@@ -216,7 +216,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
     // Refit on visibility change
     useEffect(() => {
       if (visible && fitAddonRef.current) {
-        setTimeout(() => {
+        const id = setTimeout(() => {
           try {
             fitAddonRef.current?.fit()
             const term = terminalRef.current
@@ -230,6 +230,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
             }
           } catch {}
         }, 50)
+        return () => clearTimeout(id)
       }
     }, [visible])
 

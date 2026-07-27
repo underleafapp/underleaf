@@ -103,7 +103,7 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "reorderBlocks",
-    description: "Reorder blocks by providing the full ordered list of block IDs.",
+    description: "Reorder blocks. Provide ALL block IDs in the desired order. Call readBlocks() first to get all IDs.",
     parameters: {
       type: "object",
       properties: { blockIds: { type: "array", items: { type: "string" } } },
@@ -144,7 +144,7 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "compileDocument",
-    description: "Compile the document to check for errors.",
+    description: "Compile the document to check for Typst compilation errors. Call after making significant changes.",
     parameters: {
       type: "object",
       properties: { reasoning: { type: "string" } },
@@ -164,7 +164,7 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "readBlocks",
-    description: "Read blocks with optional filters (IDs, type, or text search).",
+    description: "Read multiple blocks at once. Use with no filters to get all block IDs and summaries.",
     parameters: {
       type: "object",
       properties: {
@@ -176,7 +176,7 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "readBlock",
-    description: "Read a single block by ID.",
+    description: "Read a single block's full content by ID. Prefer readBlocks() to inspect multiple blocks.",
     parameters: {
       type: "object",
       properties: { id: { type: "string" } },
@@ -185,7 +185,7 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "askUser",
-    description: "Ask the user a question. Use to present plans or request clarification.",
+    description: "Ask the user a question. Use to present plans for approval or request clarification. Never use for already-approved requests.",
     parameters: {
       type: "object",
       properties: {

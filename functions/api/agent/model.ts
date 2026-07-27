@@ -22,6 +22,7 @@ interface StreamResponseParams {
   logger: Logger
   onChunk: (chunk: StreamChunk) => Promise<void>
   reasoningEffort?: string
+  forceToolChoice?: boolean
 }
 
 const REASONING_MODELS_OPENAI = new Set([
@@ -264,6 +265,13 @@ export async function streamOpenAI(
   if (reasoningSupported && openaiEffort) {
     createParams.reasoning_effort = openaiEffort
   }
+  if (!reasoningSupported) {
+    createParams.temperature = 0
+    createParams.seed = 42
+  }
+  if (openaiTools?.length && params.forceToolChoice) {
+    createParams.tool_choice = "required"
+  }
 
   const stream = await openai.chat.completions.create(createParams, { signal })
 
@@ -368,6 +376,7 @@ export async function streamGemini(
     config: {
       systemInstruction,
       tools: geminiTools,
+      temperature: 0,
       ...(reasoningSupported && geminiThinking ? { thinkingConfig: { includeThoughts: true } } : {}),
     },
   })

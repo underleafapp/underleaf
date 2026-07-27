@@ -13,10 +13,11 @@ describe("getApiUrl", () => {
     }
   })
 
-  it("returns relative path on website (non-Tauri)", () => {
+  it("returns absolute path on website (non-Tauri)", () => {
     delete win.__TAURI_INTERNALS__
-    expect(getApiUrl("/api/agent")).toBe("/api/agent")
-    expect(getApiUrl("/api/sessions")).toBe("/api/sessions")
+    const origin = window.location.origin
+    expect(getApiUrl("/api/agent")).toBe(`${origin}/api/agent`)
+    expect(getApiUrl("/api/sessions")).toBe(`${origin}/api/sessions`)
   })
 
   it("returns absolute path pointing to underleaf.xyz in Tauri app", () => {
