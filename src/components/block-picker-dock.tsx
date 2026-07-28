@@ -21,6 +21,8 @@ interface BlockPickerDockProps {
   onTogglePin?: (type: BlockType) => void
 }
 
+import { useState, useRef, useCallback } from "react"
+
 export function BlockPickerDock({
   onAdd,
   visible,
@@ -31,6 +33,21 @@ export function BlockPickerDock({
 }: BlockPickerDockProps) {
   const blocks = useDraftStore((s) => s.blocks)
   const canAddAny = _canAddBlocks(blocks, 1)
+  const [draggedType, setDraggedType] = useState<BlockType | null>(null)
+  const dragTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const handleDragStart = useCallback((e: React.DragEvent, type: BlockType) => {
+    e.dataTransfer.setData("text/plain", type)
+    e.dataTransfer.effectAllowed = "copy"
+    setDraggedType(type)
+    if (dragTimeoutRef.current) clearTimeout(dragTimeoutRef.current)
+  }, [])
+
+  const handleDragEnd = useCallback(() => {
+    dragTimeoutRef.current = setTimeout(() => {
+      setDraggedType(null)
+    }, 100)
+  }, [])
 
   return (
     <div
@@ -74,13 +91,16 @@ export function BlockPickerDock({
                         <button
                           type="button"
                           disabled={disabled}
+                          draggable={!disabled}
                           onClick={() => onAdd(type)}
+                          onDragStart={(e) => handleDragStart(e, type)}
+                          onDragEnd={handleDragEnd}
                           className={cn(
-                            "p-1.5 rounded-md hover:bg-neutral-200/70 dark:hover:bg-neutral-700/70 transition-colors cursor-pointer",
+                            "p-1.5 rounded-md hover:bg-neutral-200/70 dark:hover:bg-neutral-700/70 transition-colors cursor-grab active:cursor-grabbing",
                             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                             "active:scale-[0.92]",
-                            disabled &&
-                              "opacity-40 cursor-not-allowed hover:bg-transparent",
+                            disabled && "opacity-40 cursor-not-allowed hover:bg-transparent",
+                            draggedType === type && "opacity-30",
                           )}
                           aria-label={labels[type]}
                         >

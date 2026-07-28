@@ -69,6 +69,7 @@ import type { Block, BlockType, ImageBlockData, BarChartBlockData } from "@/type
 import { getDefaultBlockName, getDefaultData } from "@/types/block"
 import { useUserDefaults } from "@/lib/user-defaults"
 import type { BlockDefaultsMap } from "@/lib/user-defaults"
+import { DropIndicator } from "@/components/drop-indicator"
 import { SwipeableBlock, BlockCardContent, icons, labels as blockLabels, getPreview } from "@/components/sortable-block"
 import { SwipeableChatItem } from "@/components/swipeable-chat-item"
 import { BlockPickerPopover } from "@/components/block-picker-popover"
@@ -126,6 +127,18 @@ function findBlockById(blocks: Block[], id: string): Block | undefined {
 }
 
 function DragOverlayContent({ blockId, blocks }: { blockId: string; blocks: Block[] }) {
+  if (blockId.startsWith("dock:")) {
+    const type = blockId.replace("dock:", "") as BlockType
+    const Icon = icons[type]
+    return (
+      <Card size="sm" className="shadow-xl opacity-90">
+        <CardContent className="flex items-center gap-2">
+          <Icon className="size-4 text-muted-foreground shrink-0" />
+          <span className="text-sm font-medium">{blockLabels[type]}</span>
+        </CardContent>
+      </Card>
+    )
+  }
   const block = findBlockById(blocks, blockId)
   if (!block) return null
   return (
@@ -382,6 +395,8 @@ function NewAssignment() {
   const [selectionMode, setSelectionMode] = useState(false)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [isDraggingFile, setIsDraggingFile] = useState(false)
+  const [fileDropIndex, setFileDropIndex] = useState<number | null>(null)
+  const fileDropIndexRef = useRef<number | null>(null)
   const [showUpgradeDialog, setShowUpgradeDialog] = useState<string | null>(null)
   const [showDraftLimitDialog, setShowDraftLimitDialog] = useState(false)
   const [showUpgradeSignInDialog, setShowUpgradeSignInDialog] = useState(false)
@@ -625,18 +640,66 @@ function NewAssignment() {
   const handleDragLeaveBlocks = (e: React.DragEvent) => {
     if (e.currentTarget.contains(e.relatedTarget as Node)) return
     setIsDraggingFile(false)
+    fileDropIndexRef.current = null
+    setFileDropIndex(null)
   }
 
   const handleDragOverBlocks = (e: React.DragEvent) => {
-    if (e.dataTransfer.types.includes("Files")) {
+    if (e.dataTransfer.types.includes("Files") || e.dataTransfer.types.includes("text/plain")) {
       e.preventDefault()
       e.dataTransfer.dropEffect = "copy"
+
+      if (blockSearch) return
+
+      const blockElements = e.currentTarget.querySelectorAll("[data-block-id]")
+      const mouseY = e.clientY
+
+      let displayIndex = blockElements.length
+      for (let i = 0; i < blockElements.length; i++) {
+        const rect = blockElements[i].getBoundingClientRect()
+        if (mouseY < rect.top + rect.height / 2) {
+          displayIndex = i
+          break
+        }
+      }
+
+      const displayedBlocks = blocks
+      const realBlockId = displayedBlocks[displayIndex]?.id
+      const realIndex = realBlockId ? blocks.findIndex((b: Block) => b.id === realBlockId) : blocks.length
+      fileDropIndexRef.current = realIndex
+      setFileDropIndex(realIndex)
     }
   }
 
   const handleDropOnBlocks = async (e: React.DragEvent) => {
     e.preventDefault()
     setIsDraggingFile(false)
+    const dropIdx = fileDropIndexRef.current
+    fileDropIndexRef.current = null
+    setFileDropIndex(null)
+
+    const blockTypeFromDock = e.dataTransfer.getData("text/plain")
+    const allBlockTypes: BlockType[] = ["cover","section","code","image","problem","table","toc","appendix","hr","pagebreak","math","barchart","callout","blockquote","definition","contact","experience","education","project","shape","list","footnote","ref","bibliography"]
+    if (blockTypeFromDock && allBlockTypes.includes(blockTypeFromDock as BlockType)) {
+      const type = blockTypeFromDock as BlockType
+      if (!canAddBlocks(blocks, 1)) return
+      if (type === "image" && !canAddImages(blocks, 1)) return
+      pushUndo()
+      const newId = crypto.randomUUID()
+      const defaults = blockDefaults[type as keyof BlockDefaultsMap] as Record<string, unknown> | undefined
+      const data = defaults ? { ...getDefaultData(type), ...defaults } : getDefaultData(type)
+      const newBlock: Block = { id: newId, type, data, name: getDefaultBlockName(type) }
+      setBlocks((prev) => {
+        const idx = dropIdx !== null ? Math.min(dropIdx, prev.length) : prev.length
+        const result = [...prev]
+        result.splice(idx, 0, newBlock)
+        return result
+      })
+      setSelectedId(newId)
+      Analytics.blockAdded(type, blocks.length + 1)
+      return
+    }
+
     const files = Array.from(e.dataTransfer.files)
     const underleafFiles = files.filter((f) => f.name.endsWith(".underleaf"))
     if (underleafFiles.length > 0) {
@@ -666,7 +729,10 @@ function NewAssignment() {
             if (!canAddBlocks(prev, newBlocks.length)) return prev
             const imageCount = newBlocks.filter(b => b.type === "image").length
             if (imageCount > 0 && !canAddImages(prev, imageCount)) return prev
-            return [...prev, ...newBlocks]
+            const idx = dropIdx !== null ? Math.min(dropIdx, prev.length) : prev.length
+            const result = [...prev]
+            result.splice(idx, 0, ...newBlocks)
+            return result
           })
           setSelectedId(newBlocks[0]?.id)
           toast.success(`Appended ${newBlocks.length} block(s) from "${fileName}"`)
@@ -743,7 +809,10 @@ function NewAssignment() {
     pushUndo()
     setBlocks((prev) => {
       if (!canAddBlocks(prev, newBlocks.length)) return prev
-      return [...prev, ...newBlocks]
+      const idx = dropIdx !== null ? Math.min(dropIdx, prev.length) : prev.length
+      const result = [...prev]
+      result.splice(idx, 0, ...newBlocks)
+      return result
     })
     setSelectedId(newBlocks[0].id)
     if (errors.length > 0) {
@@ -1984,34 +2053,49 @@ function NewAssignment() {
     setRightPanelTab("comments")
   }
 
-  function renderBlockList(blockList: Block[]) {
-    return blockList.map((block) => (
-      <div key={block.id} data-block-id={block.id}>
-        <SwipeableBlock
-          block={block}
-          isSelected={block.id === selectedId}
-          onSelect={() => setSelectedId(block.id)}
-          onRemove={() => removeBlock(block.id)}
-          onDuplicate={() => duplicateBlock(block.id)}
-          onRename={renameBlock}
-          onToggleDisabled={() => toggleBlockDisabled(block.id)}
-          onRunCodeBlock={isTauriEnv() ? (code, lang) => handleRunCodeBlock(block.id, code, lang, "") : undefined}
-          showCheckbox={selectionMode}
-          isChecked={checkedBlocks.has(block.id)}
-          onToggleCheck={() => toggleCheck(block.id)}
-          validationError={validationErrors[block.id]}
-          isModified={modifiedBlocks.has(block.id)}
-          isCulprit={culpritIds.has(block.id)}
-          commentCount={commentCounts[block.id] ?? 0}
-          onComment={() => handleCommentBlock(block.id)}
-          onMoveToTop={() => moveBlockToTop(block.id)}
-          onMoveToBottom={() => moveBlockToBottom(block.id)}
-          onInsertAbove={() => insertBlockAbove(block.id)}
-          onInsertBelow={() => insertBlockBelow(block.id)}
-          lockedBy={lockedBlocks[block.id] ? lockedBlocks[block.id].userName ?? lockedBlocks[block.id].userEmail : undefined}
-        />
+  function renderBlockList(blockList: Block[], dropIndex?: number | null) {
+    const blocks = blockList.map((block, i) => (
+      <div key={block.id}>
+        {dropIndex !== null && dropIndex !== undefined && i === dropIndex && (
+          <DropIndicator index={i} total={blockList.length} />
+        )}
+        <div data-block-id={block.id}>
+          <SwipeableBlock
+            block={block}
+            isSelected={block.id === selectedId}
+            onSelect={() => setSelectedId(block.id)}
+            onRemove={() => removeBlock(block.id)}
+            onDuplicate={() => duplicateBlock(block.id)}
+            onRename={renameBlock}
+            onToggleDisabled={() => toggleBlockDisabled(block.id)}
+            onRunCodeBlock={isTauriEnv() ? (code, lang) => handleRunCodeBlock(block.id, code, lang, "") : undefined}
+            showCheckbox={selectionMode}
+            isChecked={checkedBlocks.has(block.id)}
+            onToggleCheck={() => toggleCheck(block.id)}
+            validationError={validationErrors[block.id]}
+            isModified={modifiedBlocks.has(block.id)}
+            isCulprit={culpritIds.has(block.id)}
+            commentCount={commentCounts[block.id] ?? 0}
+            onComment={() => handleCommentBlock(block.id)}
+            onMoveToTop={() => moveBlockToTop(block.id)}
+            onMoveToBottom={() => moveBlockToBottom(block.id)}
+            onInsertAbove={() => insertBlockAbove(block.id)}
+            onInsertBelow={() => insertBlockBelow(block.id)}
+            lockedBy={lockedBlocks[block.id] ? lockedBlocks[block.id].userName ?? lockedBlocks[block.id].userEmail : undefined}
+          />
+        </div>
       </div>
     ))
+
+    if (dropIndex !== null && dropIndex !== undefined && dropIndex === blockList.length) {
+      blocks.push(
+        <div key="drop-indicator-end">
+          <DropIndicator index={dropIndex} total={blockList.length} />
+        </div>
+      )
+    }
+
+    return blocks
   }
 
   useEffect(() => {
@@ -2283,7 +2367,7 @@ function NewAssignment() {
                 ) : (
                   <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
                     <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
-                      {renderBlockList(blockSearch ? blocks.filter((b) => matchesSearch(b, blockSearch)) : blocks)}
+                      {renderBlockList(blockSearch ? blocks.filter((b) => matchesSearch(b, blockSearch)) : blocks, fileDropIndex)}
                     </SortableContext>
                     <DragOverlay>
                       {activeId ? (
@@ -2706,7 +2790,7 @@ function NewAssignment() {
                         ) : (
                           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
                             <SortableContext id="top-level" items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
-                              {renderBlockList(blockSearch ? blocks.filter((b) => matchesSearch(b, blockSearch)) : blocks)}
+                              {renderBlockList(blockSearch ? blocks.filter((b) => matchesSearch(b, blockSearch)) : blocks, fileDropIndex)}
                             </SortableContext>
                             <DragOverlay>
                               {activeId ? (
