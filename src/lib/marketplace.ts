@@ -139,7 +139,7 @@ function normalizeMarketplaceTemplate(raw: Record<string, unknown>): TemplateDef
     icon: (raw.icon as string) ?? undefined,
     initialBlocks: parseJsonField<InitialBlock[]>(raw.initial_blocks, []),
     pdfDefaults: pdfDefaults ?? undefined,
-    styleDefaults: styleDefaults as StyleDefaults | undefined,
+    styleDefaults: (styleDefaults ?? undefined) as StyleDefaults | undefined,
     preamble: (raw.preamble as string) ?? undefined,
     tags: parseJsonField<string[]>(raw.tags, []),
     featured: (raw.featured as number) === 1,

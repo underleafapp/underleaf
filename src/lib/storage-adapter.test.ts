@@ -134,6 +134,24 @@ describe("parseUnderleafFile", () => {
     expect(result.blocks[0].type).toBe("image")
   })
 
+  it("does not crash on corrupted base64 in image data", () => {
+    const json = JSON.stringify({
+      format: "underleaf",
+      version: 3,
+      title: "Corrupted Image",
+      blocks: [
+        { id: "img1", type: "image", data: { caption: "Bad image" } },
+      ],
+      pdfOptions: {},
+      images: { img1: "not-valid-base64!!!\n\t" },
+      metadata: { createdAt: 0, updatedAt: 0 },
+    })
+    const result = parseUnderleafFile(json)
+    expect(result).not.toHaveProperty("error")
+    if ("error" in result) return
+    expect(result.blocks[0].type).toBe("image")
+  })
+
   it("parses template and agentSessionId from file", () => {
     const json = JSON.stringify({
       format: "underleaf",
