@@ -102,7 +102,7 @@ import { ImportDialog } from "@/components/import-dialog"
 import { extractTextFromPdf } from "@/lib/pdf-extract"
 import { extractDocx } from "@/lib/docx-extract"
 import { loadCustomTemplates, deleteCustomTemplate } from "@/lib/template-storage"
-import { usePrivacySettings } from "@/lib/use-privacy-settings"
+
 import type { TemplateDefinition } from "@/types/template"
 import { SignInDialog } from "@/components/sign-in-dialog"
 import { DocumentSettingsSheet } from "@/components/settings-dialog"
@@ -223,7 +223,6 @@ function NewAssignment() {
   }, [user, waitlist, loading, navigate])
 
   const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
-  const { draftSync, setDraftSync } = usePrivacySettings()
   const isDesktop = useBreakpoint("desktop")
 
   const [leftPanelWidth, setLeftPanelWidth] = useState(() => {
@@ -529,17 +528,7 @@ function NewAssignment() {
     loadCustomTemplates().then(setCustomTemplates).catch(() => {})
   }, [])
 
-  useEffect(() => {
-    if (typeof indexedDB === "undefined") return
-    const key = "underleaf:migration:cleaned-idb"
-    if (localStorage?.getItem(key)) return
-    try {
-      for (const name of ["underleaf-drafts", "underleaf-templates", "underleaf-keys"]) {
-        indexedDB.deleteDatabase(name)
-      }
-      localStorage?.setItem(key, "true")
-    } catch {}
-  }, [])
+
 
 
 
@@ -2552,8 +2541,6 @@ function NewAssignment() {
         onOpenChange={setSettingsOpen}
         theme={theme}
         setTheme={setTheme}
-        draftSync={draftSync}
-        setDraftSync={setDraftSync}
       />
 
       <Sheet open={previewOpen} onOpenChange={(open) => { setPreviewOpen(open); if (open) { Analytics.previewOpened(); setHasUnviewedCompile(false); handleCompile() } else { Analytics.previewClosed() } }}>

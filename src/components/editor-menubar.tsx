@@ -40,7 +40,7 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { useTheme } from "@/lib/theme-provider"
 import { useAuth } from "@/lib/auth"
 import { AccountSettings } from "@/components/account-settings"
-import { usePrivacySettings } from "@/lib/use-privacy-settings"
+
 import type { BlockType } from "@/types/block"
 import { useDraftStore } from "@/lib/draft-store"
 
@@ -312,8 +312,6 @@ export function EditorMenubar({
   rightPanelWidth,
 }: EditorMenubarProps) {
   const { theme, setTheme } = useTheme()
-  const { user } = useAuth()
-  const { draftSync, setDraftSync } = usePrivacySettings()
   const title = useDraftStore((s) => s.title)
   const setTitle = useDraftStore((s) => s.setTitle)
   const recentDrafts = useDraftStore((s) => s.recentDrafts)
@@ -762,11 +760,6 @@ export function EditorMenubar({
       <MenubarMenu>
         <MenubarTrigger data-cuelume-hover="tick">Privacy</MenubarTrigger>
         <MenubarContent>
-          {user && (
-            <MenubarCheckboxItem checked={draftSync} onCheckedChange={setDraftSync}>
-              Cloud Sync
-            </MenubarCheckboxItem>
-          )}
           <MenubarSeparator />
           <MenubarItem onClick={() => window.open("/privacy", "_self")}>
             <ShieldIcon className="size-4" />

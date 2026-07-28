@@ -109,7 +109,8 @@ vi.mock("@/lib/api-url", () => ({
 vi.mock("@/lib/draft-storage", () => ({
   getMaxDrafts: () => 10,
   deleteCachedChatSession: vi.fn(),
-  revokeImageUrls: vi.fn(),
+
+
   restoreBlocksFromSnapshot: vi.fn(v => v.data?.blocks || []),
 }))
 
@@ -192,9 +193,6 @@ vi.mock("@/lib/docx-extract", () => ({
   extractDocx: vi.fn(),
 }))
 
-vi.mock("@/lib/use-privacy-settings", () => ({
-  usePrivacySettings: () => ({ consentGiven: true, updateConsent: vi.fn() }),
-}))
 
 vi.mock("@/lib/client-logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },

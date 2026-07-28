@@ -9,7 +9,7 @@ import type { PdfOptions } from "@/lib/api"
 import { defaultPdfOptions } from "@/lib/api"
 import { getStorage, isTauriEnv } from "./storage-adapter"
 import type { VersionSnapshot } from "./draft-storage"
-import { getMaxDrafts, revokeImageUrls, restoreBlocksFromSnapshot } from "./draft-storage"
+import { getMaxDrafts, restoreBlocksFromSnapshot } from "./draft-storage"
 import { createDefaultBlocks, getTemplate } from "./template-registry"
 import { useDraftStore, type DraftSnapshot } from "./draft-store"
 
@@ -77,7 +77,6 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
         const draft = requestedDraftId ? await storage.load(requestedDraftId) : null
         if (draft) {
           lastLoadedIdRef.current = draft.id
-          revokeImageUrls(useDraftStore.getState().blocks)
           useDraftStore.getState().replaceDraftState({
             draftId: draft.id,
             title: draft.title,
@@ -239,7 +238,6 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   const restoreVersion = async (snapshot: VersionSnapshot) => {
     const restoredBlocks = await restoreBlocksFromSnapshot(snapshot)
     pushUndo()
-    revokeImageUrls(useDraftStore.getState().blocks)
     useDraftStore.getState().replaceDraftState({
       blocks: restoredBlocks,
       title: snapshot.data.title,
@@ -253,7 +251,6 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     const storage = getStorage()
     const draft = await storage.load(id)
     if (!draft) return
-    revokeImageUrls(useDraftStore.getState().blocks)
     undoStack.current = []
     redoStack.current = []
     updateUndoButtons()
@@ -297,7 +294,6 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       ? { ...defaultPdfOptions, ...def.pdfDefaults }
       : defaultPdfOptions
 
-    revokeImageUrls(useDraftStore.getState().blocks)
     lastLoadedIdRef.current = newDraftId
     useDraftStore.getState().replaceDraftState({
       draftId: newDraftId,

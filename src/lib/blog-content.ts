@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 
-import { BlockModelDiagram, CompilePipelineDiagram, LocalFirstDiagram } from "@/components/blog-diagrams"
+import { BlockModelDiagram, CompilePipelineDiagram } from "@/components/blog-diagrams"
 
 export type BlogContentBlock =
   | { type: "md"; content: string }
@@ -120,28 +120,17 @@ All of this happens on your machine, in under a second.`,
       },
       {
         type: "md",
-        content: `## Local-First Architecture
+        content: `## Cloud-First Architecture
 
-Underleaf stores everything in your browser's **IndexedDB**: documents, images, and version history. Nothing reaches a server unless you explicitly export. We made this choice for privacy, offline capability, and performance.`,
-      },
-      {
-        type: "component",
-        component: LocalFirstDiagram,
+Underleaf stores your documents securely in the **cloud** — on Cloudflare's global network (R2 object storage and D1 database). Drafts are automatically saved to the cloud as you edit, so they're always backed up and accessible across devices. PDF compilation still runs in your browser via WebAssembly — your document content only leaves your machine when you save or use the AI agent.`,
       },
       {
         type: "md",
-        content: `The storage layer uses IndexedDB with four object stores:
+        content: `Auto-save waits before writing (1.5-second debounce), so rapid edits don't overwhelm the network. Version snapshots are taken every 30 seconds and stored in the cloud, giving you recovery points without wasting local storage.
 
-- **drafts** — Document metadata and the full block array
-- **images** — Uploaded image files
-- **versions** — Automatic snapshots taken every 30 seconds
-- **chat-cache** — Cached AI chat sessions
+### Why Cloud-First?
 
-Auto-save waits before writing, so rapid edits don't overwhelm storage. Version snapshots give you recovery points without wasting space.
-
-### Why Local-First?
-
-Most document editors treat the cloud as primary storage and the browser as a cache. Underleaf flips that: the browser is primary, and cloud features are optional. This means it works offline by default. There's no "save" button because there's nowhere to upload to.`,
+Documents are automatically backed up to the cloud and available on any device. You can close a tab on your laptop and pick up on your phone — every change is saved. No manual exports or sync buttons needed.`,
       },
       {
         type: "md",

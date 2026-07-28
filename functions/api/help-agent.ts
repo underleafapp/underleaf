@@ -23,7 +23,7 @@ Your role is to answer questions about how to use the app. Be concise and helpfu
 - PDF compilation uses Typst WASM (in-browser, no server)
 - Built with React 19 + TypeScript + Vite
 - AI assistant can edit document blocks directly via tool calls (but you cannot — you can only answer questions)
-- Documents are saved to IndexedDB in the browser
+- Documents are saved to the cloud (Cloudflare R2 + D1) and auto-synced
 - Keyboard shortcuts: S (save), Z (undo), ⇧Z/Y (redo), ⏎ (compile), ⇧⏎ (download), N (new), B (blocks panel), J (preview panel), H (version history)
 - Open source project
 

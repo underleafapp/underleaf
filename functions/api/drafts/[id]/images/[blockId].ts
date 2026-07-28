@@ -25,8 +25,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { limited } = await isRateLimited(env.DB, request.headers.get("CF-Connecting-IP") ?? "unknown", 120, 60, "drafts")
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
+  const url = new URL(request.url)
+  const uidParam = url.searchParams.get("uid")
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
+  const userId = sessionUser ? sessionUser.user.id : (uidParam ?? request.headers.get("x-user-id") ?? "")
   if (!userId) return json({ error: "Authentication required" }, 401, cors)
 
   const draftId = params.id as string
@@ -84,7 +86,8 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       },
     })
 
-    return json({ success: true }, 200, cors)
+    const imageUrl = `/api/drafts/${draftId}/images/${blockId}`
+    return json({ success: true, url: imageUrl }, 200, cors)
   } catch (err) {
     logger.error("Failed to upload image", { error: err instanceof Error ? err.message : String(err), draftId, blockId })
     return json({ error: "Internal server error" }, 500, cors)

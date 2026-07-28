@@ -3,7 +3,8 @@ import { motion } from "motion/react"
 import { ArrowLeftIcon, SunIcon, MoonIcon, MonitorIcon } from "@phosphor-icons/react"
 import { useBreakpoint } from "@/lib/use-media-query"
 import { Analytics } from "@/lib/analytics"
-import { useAnalyticsConsent } from "@/hooks/use-analytics-consent"
+
+
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet"
 import {
@@ -41,8 +42,6 @@ interface SettingsDialogProps {
   onOpenChange: (open: boolean) => void
   theme: string
   setTheme: (theme: "light" | "dark" | "system") => void
-  draftSync: boolean
-  setDraftSync: (v: boolean) => void
 }
 
 function Switch({
@@ -674,51 +673,11 @@ function ContentTab({
   )
 }
 
-function PrivacyTab({
-  draftSync,
-  setDraftSync,
-  analyticsOptedOut,
-  setAnalyticsOptOut,
-}: {
-  draftSync: boolean
-  setDraftSync: (v: boolean) => void
-  analyticsOptedOut: boolean
-  setAnalyticsOptOut: (v: boolean) => void
-}) {
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <div className="flex flex-col gap-0.5">
-          <Label htmlFor="s-dialog-cloud-sync">Cloud Sync</Label>
-          <span className="text-[11px] text-muted-foreground">Back up drafts to the cloud</span>
-        </div>
-        <Switch
-          id="s-dialog-cloud-sync"
-          checked={draftSync}
-          onChange={() => setDraftSync(!draftSync)}
-        />
-      </div>
-      <div className="flex items-center justify-between">
-        <div className="flex flex-col gap-0.5">
-          <Label htmlFor="s-dialog-analytics">Share anonymous usage data</Label>
-          <span className="text-[11px] text-muted-foreground">Help us improve Underleaf with usage analytics</span>
-        </div>
-        <Switch
-          id="s-dialog-analytics"
-          checked={!analyticsOptedOut}
-          onChange={() => setAnalyticsOptOut(!analyticsOptedOut)}
-        />
-      </div>
-    </div>
-  )
-}
-
 const tabs = [
   { value: "appearance", label: "Appearance" },
   { value: "layout", label: "Layout" },
   { value: "typography", label: "Typography" },
   { value: "content", label: "Content" },
-  { value: "privacy", label: "Privacy" },
 ] as const
 
 function SettingsDialog({
@@ -726,8 +685,6 @@ function SettingsDialog({
   onOpenChange,
   theme,
   setTheme,
-  draftSync,
-  setDraftSync,
 }: SettingsDialogProps) {
   const isMobile = useBreakpoint("mobile")
   const pdfOptions = useDraftStore((s) => s.pdfOptions)
@@ -736,7 +693,6 @@ function SettingsDialog({
   const setVariables = useDraftStore((s) => s.setVariables)
   const coverBlock = useDraftStore((s) => s.blocks.find((b) => b.type === "cover" && !b.disabled))
   const [activeTab, setActiveTab] = useState("appearance")
-  const { analyticsOptedOut, setAnalyticsOptOut } = useAnalyticsConsent()
 
   if (!open) return null
 
@@ -784,14 +740,7 @@ function SettingsDialog({
             coverBlock={coverBlock}
           />
         </TabsContent>
-        <TabsContent value="privacy" className="px-px">
-          <PrivacyTab
-            draftSync={draftSync}
-            setDraftSync={setDraftSync}
-            analyticsOptedOut={analyticsOptedOut}
-            setAnalyticsOptOut={setAnalyticsOptOut}
-          />
-        </TabsContent>
+
       </div>
     </Tabs>
   )

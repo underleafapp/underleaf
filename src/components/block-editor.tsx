@@ -32,7 +32,7 @@ import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
 
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { cn } from "@/lib/utils"
+import { cn, getUserId } from "@/lib/utils"
 import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
 import { enrichImageBlock } from "@/lib/ocr"
@@ -832,6 +832,24 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
     } catch {}
     setOcrLoading(false)
   }
+
+  useEffect(() => {
+    if (d.imageUrl && !d.preview && !d.file) {
+      fetch(`${getApiUrl(d.imageUrl)}?uid=${getUserId()}`)
+        .then((res) => {
+          if (!res.ok) return null
+          return res.blob()
+        })
+        .then((blob) => {
+          if (!blob) return
+          const name = d.filename || `image.${blob.type.split("/")[1] || "png"}`
+          const file = new File([blob], name, { type: blob.type })
+          const preview = URL.createObjectURL(file)
+          onUpdate(block.id, { file, preview })
+        })
+        .catch(() => {})
+    }
+  }, [])
 
   const handleDragOver = (e: React.DragEvent) => {
     if (e.dataTransfer.types.includes("Files")) {
