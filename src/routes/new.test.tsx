@@ -287,11 +287,7 @@ vi.mock("@/components/block-picker-popover", () => ({
 }))
 
 vi.mock("@/components/block-picker-dock", () => ({
-  BlockPickerDock: ({ onSelect }: any) => (
-    <div data-testid="block-picker-dock">
-      <button onClick={() => onSelect("section")} data-testid="dock-add-section">Add</button>
-    </div>
-  ),
+  BlockPickerDock: () => <div data-testid="block-picker-dock" />,
 }))
 
 vi.mock("@/components/ui/dialog", () => ({
@@ -648,5 +644,6 @@ describe("/new route", () => {
         expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
       })
     })
+
   })
 })
