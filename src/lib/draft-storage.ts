@@ -96,6 +96,27 @@ function deserializeBlock(r: StoredBlock): Block {
   return { id: r.id, type: r.type, name: r.name, disabled: r.disabled, data: r.data } as unknown as Block
 }
 
+export async function uploadImage(draftId: string, blockId: string, file: File): Promise<string> {
+  const imgRes = await fetch(getApiUrl(`/api/drafts/${draftId}/images/${blockId}`), {
+    method: "PUT",
+    headers: {
+      "x-user-id": getUserId(),
+      "Content-Type": file.type,
+      "x-filename": file.name,
+    },
+    credentials: "same-origin",
+    body: file,
+  })
+  if (!imgRes.ok) {
+    throw new StorageError(`Failed to upload image (${imgRes.status})`)
+  }
+  const result = await imgRes.json() as { url?: string }
+  if (!result.url) {
+    throw new StorageError("Image upload succeeded but no URL returned")
+  }
+  return result.url
+}
+
 export async function saveDraft(
   id: string,
   title: string,
@@ -113,23 +134,8 @@ export async function saveDraft(
     const uploadResults = await Promise.allSettled(
       imageBlocks.map(async (b) => {
         const file = (b.data as Record<string, unknown>).file as File
-        const imgRes = await fetch(getApiUrl(`/api/drafts/${id}/images/${b.id}`), {
-          method: "PUT",
-          headers: {
-            "x-user-id": getUserId(),
-            "Content-Type": file.type,
-            "x-filename": file.name,
-          },
-          credentials: "same-origin",
-          body: file,
-        })
-        if (!imgRes.ok) {
-          throw new StorageError(`Failed to upload image for block ${b.id} (${imgRes.status})`, imgRes)
-        }
-        const result = await imgRes.json() as { url?: string }
-        if (result.url) {
-          ;(b.data as Record<string, unknown>).imageUrl = result.url
-        }
+        const url = await uploadImage(id, b.id, file)
+        ;(b.data as Record<string, unknown>).imageUrl = url
       }),
     )
 
