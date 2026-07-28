@@ -192,17 +192,6 @@ vi.mock("@/lib/docx-extract", () => ({
   extractDocx: vi.fn(),
 }))
 
-vi.mock("@/lib/sharing", () => ({
-  fetchSharedDraftContent: vi.fn(),
-  resolveShareToken: vi.fn(),
-}))
-
-vi.mock("@/lib/locks", () => ({
-  acquireLock: vi.fn(),
-  releaseLock: vi.fn(),
-  fetchLocks: vi.fn(),
-}))
-
 vi.mock("@/lib/use-privacy-settings", () => ({
   usePrivacySettings: () => ({ consentGiven: true, updateConsent: vi.fn() }),
 }))
@@ -384,20 +373,12 @@ vi.mock("@/components/import-dialog", () => ({
   ImportDialog: () => null,
 }))
 
-vi.mock("@/components/share-dialog", () => ({
-  ShareDialog: () => null,
-}))
-
 vi.mock("@/components/sign-in-dialog", () => ({
   SignInDialog: () => null,
 }))
 
 vi.mock("@/components/settings-dialog", () => ({
   DocumentSettingsSheet: () => null,
-}))
-
-vi.mock("@/components/comments-panel", () => ({
-  CommentsPanel: () => null,
 }))
 
 vi.mock("@/components/swipeable-chat-item", () => ({
@@ -483,8 +464,7 @@ vi.mock("@phosphor-icons/react", () => {
     EyeSlashIcon: createIcon("eye-slash"),
     EyeIcon: createIcon("eye"),
     TerminalIcon: createIcon("terminal"),
-    LockIcon: createIcon("lock"),
-    ChatCircleIcon: createIcon("chat-circle"),
+
     RowsIcon: createIcon("rows"),
     NumberCircleOneIcon: createIcon("number-1"),
     LinkIcon: createIcon("link"),
@@ -505,7 +485,6 @@ vi.mock("@phosphor-icons/react", () => {
     ArrowFatLineDownIcon: createIcon("arrow-fat-down"),
     ArrowUpIcon: createIcon("arrow-up"),
     ArrowDownIcon: createIcon("arrow-down"),
-    ShareNetworkIcon: createIcon("share"),
     KeyboardIcon: createIcon("keyboard"),
     ShieldIcon: createIcon("shield"),
     SignInIcon: createIcon("sign-in"),
@@ -538,11 +517,6 @@ describe("/new route", () => {
       expect(result.upgrade).toBe("1")
     })
 
-    it("extracts share param", () => {
-      const result = (Route.options as any).validateSearch({ share: "token-xyz" })
-      expect(result.share).toBe("token-xyz")
-    })
-
     it("ignores non-string draft param", () => {
       const result = (Route.options as any).validateSearch({ draft: 123 })
       expect(result.draft).toBeUndefined()
@@ -552,7 +526,6 @@ describe("/new route", () => {
       const result = (Route.options as any).validateSearch({ unknown: "value" })
       expect(result.draft).toBeUndefined()
       expect(result.upgrade).toBeUndefined()
-      expect(result.share).toBeUndefined()
     })
   })
 

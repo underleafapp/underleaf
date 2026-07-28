@@ -104,19 +104,14 @@ import { extractDocx } from "@/lib/docx-extract"
 import { loadCustomTemplates, deleteCustomTemplate } from "@/lib/template-storage"
 import { usePrivacySettings } from "@/lib/use-privacy-settings"
 import type { TemplateDefinition } from "@/types/template"
-import { ShareDialog } from "@/components/share-dialog"
 import { SignInDialog } from "@/components/sign-in-dialog"
 import { DocumentSettingsSheet } from "@/components/settings-dialog"
-import { CommentsPanel } from "@/components/comments-panel"
-import { fetchSharedDraftContent, resolveShareToken } from "@/lib/sharing"
-import { acquireLock, releaseLock, fetchLocks, type BlockLock } from "@/lib/locks"
 
 export const Route = createFileRoute("/new")({
   validateSearch: (search: Record<string, unknown>) => {
-    const result: { draft?: string; upgrade?: string; share?: string } = {}
+    const result: { draft?: string; upgrade?: string } = {}
     if (typeof search.draft === "string") result.draft = search.draft
     if (typeof search.upgrade === "string") result.upgrade = search.upgrade
-    if (typeof search.share === "string") result.share = search.share
     return result
   },
   component: NewAssignment,
@@ -205,7 +200,7 @@ function formatConciseDistance(dateInput: Date | string | number): string {
 }
 
 function NewAssignment() {
-  const { draft: requestedDraftId, upgrade, share: shareToken } = Route.useSearch()
+  const { draft: requestedDraftId, upgrade } = Route.useSearch()
   const showUpgrade = upgrade === "1"
   const navigate = useNavigate()
   const { user, effectiveUserId, waitlist, loading } = useAuth()
@@ -404,14 +399,8 @@ function NewAssignment() {
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
   const [restoredVersionId, setRestoredVersionId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [shareDialogOpen, setShareDialogOpen] = useState(false)
-  const [rightPanelTab, setRightPanelTab] = useState<"preview" | "comments" | "source">("preview")
-  const [permission, setPermission] = useState<string>("owner")
-  const [sharedByOwner, setSharedByOwner] = useState<{ id: string; name: string | null; email: string; avatarUrl: string | null } | null>(null)
-  const [commentCounts] = useState<Record<string, number>>({})
+  const [rightPanelTab, setRightPanelTab] = useState<"preview" | "source">("preview")
   const [showDocxLimitDialog, setShowDocxLimitDialog] = useState(false)
-  const [lockedBlocks, setLockedBlocks] = useState<Record<string, BlockLock>>({})
-  const lockedBlockIdRef = useRef<string | null>(null)
 
   const handleSaveAsTemplate = () => {
     setSaveTemplateOpen(true)
@@ -541,28 +530,7 @@ function NewAssignment() {
     } catch {}
   }, [])
 
-  useEffect(() => {
-    if (!shareToken || !user) return
-    ;(async () => {
-      const info = await resolveShareToken(shareToken)
-      if (!info) {
-        toast.error("Share link is invalid or expired")
-        return
-      }
-      setPermission(info.permission)
-      setSharedByOwner(info.owner)
-      const content = await fetchSharedDraftContent(shareToken)
-      if (content) {
-        const { _permission, _sharedBy, ...draftData } = content as Record<string, unknown>
-        setTitle(String(draftData.title ?? "Untitled"))
-        if (draftData.blocks) {
-          setBlocks(draftData.blocks as Block[])
-        }
-        if (draftData.selectedId) setSelectedId(draftData.selectedId as string)
-        if (draftData.pdfOptions) setPdfOptions(draftData.pdfOptions as any)
-      }
-    })()
-  }, [shareToken, user])
+
 
   const openImportDialogRef = useRef<((params: {
     fileName: string
@@ -849,60 +817,7 @@ function NewAssignment() {
     Analytics.blockReordered(blocks.length)
   }
 
-  const canEdit = permission === "owner" || permission === "edit"
-
-  // Lock management: acquire on select, release on deselect
-  // Only meaningful for authenticated users with cloud-synced drafts
-  useEffect(() => {
-    if (!draftId || !canEdit || !user) return
-    const prevId = lockedBlockIdRef.current
-    lockedBlockIdRef.current = null
-
-    ;(async () => {
-      if (prevId) {
-        await releaseLock(draftId, prevId)
-      }
-      if (selectedId && canEdit) {
-        const result = await acquireLock(draftId, selectedId)
-        if (result.success) {
-          lockedBlockIdRef.current = selectedId
-        }
-      }
-    })()
-
-    return () => {
-      if (lockedBlockIdRef.current) {
-        releaseLock(draftId, lockedBlockIdRef.current)
-      }
-    }
-  }, [selectedId, draftId, canEdit, user])
-
-  // Lock heartbeat: renew every 15s
-  useEffect(() => {
-    if (!draftId || !canEdit || !user) return
-    const interval = setInterval(async () => {
-      const currentLockedId = lockedBlockIdRef.current
-      if (currentLockedId) {
-        await acquireLock(draftId, currentLockedId)
-      }
-    }, 15000)
-    return () => clearInterval(interval)
-  }, [draftId, canEdit, user])
-
-  // Fetch locks from other users every 10s
-  useEffect(() => {
-    if (!draftId || !user) return
-    const fetch = async () => {
-      const locks = await fetchLocks(draftId)
-      setLockedBlocks(Object.fromEntries(locks.map(l => [l.blockId, l])))
-    }
-    fetch()
-    const interval = setInterval(fetch, 10000)
-    return () => clearInterval(interval)
-  }, [draftId, user])
-
   const updateBlock = (id: string, data: Record<string, unknown>) => {
-    if (!canEdit) return
     setBlocks((prev) => updateBlockData(prev, id, data))
   }
 
@@ -925,11 +840,6 @@ function NewAssignment() {
     setCheckedBlocks((prev) => { const next = new Set(prev); next.delete(id); return next })
     setBlocks((prev) => removeBlockById(prev, id))
     if (block) Analytics.blockRemoved(block.type, blocks.length - 1)
-    if (draftId) {
-      import("@/lib/comments").then(({ deleteCommentsForBlock }) =>
-        deleteCommentsForBlock(draftId, id)
-      ).catch(() => {})
-    }
   }
 
   const deleteCheckedBlocks = () => {
@@ -938,11 +848,6 @@ function NewAssignment() {
     setSelectedId((prev) => ids.includes(prev!) ? null : prev)
     setCheckedBlocks(new Set())
     setBlocks((prev) => ids.reduce((acc, id) => removeBlockById(acc, id), prev))
-    if (draftId) {
-      import("@/lib/comments").then(({ deleteCommentsForBlock }) =>
-        Promise.all(ids.map(id => deleteCommentsForBlock(draftId, id)))
-      ).catch(() => {})
-    }
   }
 
   const removeBlockById = (blocks: Block[], id: string): Block[] => {
@@ -2048,11 +1953,6 @@ function NewAssignment() {
     return false
   }
 
-  function handleCommentBlock(blockId: string) {
-    setSelectedId(blockId)
-    setRightPanelTab("comments")
-  }
-
   function renderBlockList(blockList: Block[], dropIndex?: number | null) {
     const blocks = blockList.map((block, i) => (
       <div key={block.id}>
@@ -2075,13 +1975,10 @@ function NewAssignment() {
             validationError={validationErrors[block.id]}
             isModified={modifiedBlocks.has(block.id)}
             isCulprit={culpritIds.has(block.id)}
-            commentCount={commentCounts[block.id] ?? 0}
-            onComment={() => handleCommentBlock(block.id)}
             onMoveToTop={() => moveBlockToTop(block.id)}
             onMoveToBottom={() => moveBlockToBottom(block.id)}
             onInsertAbove={() => insertBlockAbove(block.id)}
             onInsertBelow={() => insertBlockBelow(block.id)}
-            lockedBy={lockedBlocks[block.id] ? lockedBlocks[block.id].userName ?? lockedBlocks[block.id].userEmail : undefined}
           />
         </div>
       </div>
@@ -2232,9 +2129,6 @@ function NewAssignment() {
           onShowBlockDockChange={setShowBlockDock}
           leftPanelWidth={isDesktop ? leftPanelWidth : 320}
           rightPanelWidth={isDesktop ? rightPanelWidth : 0}
-          permission={permission}
-          onShare={() => setShareDialogOpen(true)}
-          sharedByOwner={sharedByOwner}
         quickActions={[
           { id: "settings", icon: <SlidersIcon className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
         ]}
@@ -3251,15 +3145,7 @@ function NewAssignment() {
               >
                 Preview
               </button>
-              <button type="button"
-                onClick={() => setRightPanelTab("comments")}
-                className={`text-xs px-2.5 py-1 rounded-md transition-colors flex items-center gap-1 ${rightPanelTab === "comments" ? "bg-accent text-accent-foreground font-medium" : "text-muted-foreground hover:text-foreground"}`}
-              >
-                Comments
-                {Object.keys(commentCounts).length > 0 && (
-                  <span className="size-1.5 rounded-full bg-primary" />
-                )}
-              </button>
+
               {pdfOptions.showSourceTab && currentSourceCode && (
                 <button type="button"
                   onClick={() => setRightPanelTab("source")}
@@ -3287,14 +3173,8 @@ function NewAssignment() {
             imageCompression={pdfOptions.imageCompression}
             onImageCompressionChange={(c) => setPdfOptions((p) => ({ ...p, imageCompression: c }))}
           />
-          ) : rightPanelTab === "source" ? (
-            <SourceView source={currentSourceCode!} title={title} />
           ) : (
-            <CommentsPanel
-              open={rightPanelTab === "comments"}
-              draftId={draftId}
-              permission={permission}
-            />
+            <SourceView source={currentSourceCode!} title={title} />
           )}
         </div>
       </div>
@@ -3511,12 +3391,6 @@ function NewAssignment() {
         onCancel={() => {
           setImportDialogOpen(false)
         }}
-      />
-
-      <ShareDialog
-        open={shareDialogOpen}
-        onOpenChange={setShareDialogOpen}
-        draftId={draftId}
       />
 
     </div>

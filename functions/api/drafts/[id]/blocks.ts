@@ -1,6 +1,6 @@
 import { getSessionUser } from "../../utils/auth"
 import { getCorsHeaders, json } from "../../utils/cors"
-import { ensureDraftIndexed, requireDraftAccess } from "../../utils/permissions"
+import { ensureDraftIndexed } from "../../utils/permissions"
 import { isRateLimited } from "../../utils/rate-limit"
 import type { Logger } from "../../utils/logger"
 
@@ -36,12 +36,6 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
   const ownerId = await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
-  if (!ownerId) {
-    const { allowed, access } = await requireDraftAccess(env.DB, draftId, userId, "edit", xUserId)
-    if (!allowed && access !== "none") {
-      return json({ error: "You only have view/comment access to this draft" }, 403, cors)
-    }
-  }
 
   const effectiveOwnerId = ownerId ?? userId
 
