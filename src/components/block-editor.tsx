@@ -1,3 +1,5 @@
+"use no memo"
+
 import { useState, useRef, useEffect } from "react"
 import { compileEquationPreview } from "@/lib/typst"
 import Editor from "react-simple-code-editor"
@@ -33,6 +35,8 @@ import { Slider } from "@/components/ui/slider"
 
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn, getUserId } from "@/lib/utils"
+import { uploadImage, saveDraft as saveDraftStorage } from "@/lib/draft-storage"
+import { useDraftStore } from "@/lib/draft-store"
 import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
 import { enrichImageBlock } from "@/lib/ocr"
@@ -734,6 +738,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
   const [fileError, setFileError] = useState<string | null>(null)
   const [isDragOver, setIsDragOver] = useState(false)
   const [ocrLoading, setOcrLoading] = useState(false)
+  const [uploading, setUploading] = useState(false)
   const [isCropping, setIsCropping] = useState(false)
   const [pendingCrop, setPendingCrop] = useState<Crop>()
   const [cropAspect, setCropAspect] = useState<number | undefined>(undefined)
@@ -788,7 +793,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
     onUpdate(block.id, { crop: undefined })
   }
 
-  const processFile = (f: File) => {
+  const processFile = async (f: File) => {
     const preview = URL.createObjectURL(f)
     onUpdate(block.id, { file: f, preview })
 
@@ -803,6 +808,21 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
         onUpdate(block.id, meta)
       }
     }).catch(() => {})
+
+    setUploading(true)
+    try {
+      const s = useDraftStore.getState()
+      const url = await uploadImage(s.draftId, block.id, f)
+      onUpdate(block.id, { imageUrl: url, file: null })
+      const fresh = useDraftStore.getState()
+      await saveDraftStorage(fresh.draftId, fresh.title, fresh.pdfOptions, fresh.blocks, fresh.selectedId, fresh.template ?? undefined, fresh.agentSessionId ?? undefined)
+      useDraftStore.getState().setSaveStatus("saved")
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to upload image"
+      toast.error(msg)
+    } finally {
+      setUploading(false)
+    }
   }
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -891,7 +911,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
             {d.preview ? (
               <div className={cn("relative", isDragOver && "opacity-70")}>
                 {isCropping ? (
-                  <div className="rounded-lg border overflow-hidden">
+                  <div className="relative rounded-lg border overflow-hidden">
                     <ReactCrop crop={pendingCrop} onChange={(c) => setPendingCrop(c)} aspect={cropAspect}>
                       <img
                         ref={imgRef}
@@ -912,6 +932,14 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
                         }}
                       />
                     </ReactCrop>
+                    {uploading && (
+                      <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/70 z-10">
+                        <div className="flex flex-col items-center gap-2">
+                          <SpinnerGapIcon className="size-6 animate-spin text-foreground/70" />
+                          <span className="text-xs font-medium text-foreground/70">Uploading...</span>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="relative rounded-lg border overflow-hidden max-h-48">
@@ -935,6 +963,14 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
                       />
                     </div>
                     <div className="hidden img-fallback flex items-center justify-center h-32 rounded-lg border border-dashed text-sm text-muted-foreground">Image failed to load</div>
+                    {uploading && (
+                      <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/70 z-10">
+                        <div className="flex flex-col items-center gap-2">
+                          <SpinnerGapIcon className="size-6 animate-spin text-foreground/70" />
+                          <span className="text-xs font-medium text-foreground/70">Uploading...</span>
+                        </div>
+                      </div>
+                    )}
                     {isDragOver && (
                       <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/60 z-10">
                         <span className="text-sm font-medium">Drop to replace</span>

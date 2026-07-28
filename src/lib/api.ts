@@ -42,7 +42,7 @@ export const defaultPdfOptions: PdfOptions = {
   pdfTitle: "",
   pdfAuthor: "",
   pdfKeywords: "",
-  imageCompression: { enabled: false, level: 70 },
+  imageCompression: { enabled: true, level: 60 },
 }
 
 function sanitizeData(block: Block): Record<string, unknown> {

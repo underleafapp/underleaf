@@ -1,3 +1,5 @@
+"use no memo"
+
 import { useState, useRef, useEffect, useCallback } from "react"
 import { Document, Page, pdfjs } from "react-pdf"
 import { WarningCircleIcon } from "@phosphor-icons/react"
@@ -28,6 +30,7 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
   const scaleRef = useRef(scale)
   const committedRef = useRef(scale)
   const pinchEnabledRef = useRef(enablePinchToResize)
+  const docLoadedRef = useRef(false)
   useEffect(() => {
     scaleRef.current = scale
     committedRef.current = committedScale
@@ -66,6 +69,20 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
       if (el) el.removeEventListener("scroll", handleScroll)
     }
   }, [pdfUrl, handleScroll])
+
+  useEffect(() => {
+    docLoadedRef.current = docLoaded
+  }, [docLoaded])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (!docLoadedRef.current) {
+        onError?.()
+        setLoadFailed(true)
+      }
+    }, 15000)
+    return () => clearTimeout(timer)
+  }, [pdfUrl])
 
   useEffect(() => {
     const el = containerRef.current!
@@ -173,15 +190,14 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
           externalLinkTarget="_blank"
           loading={
             <div className="flex flex-col items-center gap-4 py-4 px-4">
-              {numPages
-                ? Array.from(new Array(Math.min(numPages, 3)), (_, i) => (
-                    <div
-                      key={i}
-                      className="w-full rounded-2xl bg-muted/50"
-                      style={{ height: i === 0 ? 240 : 160 }}
-                    />
-                  ))
-                : null}
+              {Array.from(new Array(3), (_, i) => (
+                <div
+                  key={i}
+                  className="w-full rounded-2xl bg-muted/50 animate-pulse"
+                  style={{ height: i === 0 ? 260 : 180 }}
+                />
+              ))}
+              <p className="text-xs text-muted-foreground mt-1">Loading PDF...</p>
             </div>
           }
           error={

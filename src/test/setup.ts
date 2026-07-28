@@ -39,18 +39,19 @@ if (typeof window !== "undefined") {
   })
 
   class ResizeObserverMock {
+    constructor(_callback?: ResizeObserverCallback) {}
     observe() {}
     unobserve() {}
     disconnect() {}
   }
-  Object.defineProperty(window, "ResizeObserver", { value: ResizeObserverMock })
+  Object.defineProperty(window, "ResizeObserver", { value: ResizeObserverMock, writable: true, configurable: true })
 
   class IntersectionObserverMock {
     observe() {}
     unobserve() {}
     disconnect() {}
   }
-  Object.defineProperty(window, "IntersectionObserver", { value: IntersectionObserverMock })
+  Object.defineProperty(window, "IntersectionObserver", { value: IntersectionObserverMock, writable: true, configurable: true })
 
   // Clipboard mock for user-event compatibility
   if (!("clipboard" in navigator)) {

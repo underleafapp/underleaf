@@ -171,7 +171,7 @@ export const handlers = [
     const blob = await request.blob()
     const key = `${params.draftId}/${params.blockId}`
     testDb.images.set(key, blob)
-    return HttpResponse.json({ success: true })
+    return HttpResponse.json({ url: `/api/drafts/${params.draftId}/images/${params.blockId}` })
   }),
 
   http.get(`${BASE}/drafts/:draftId/images/:blockId`, ({ params }) => {
