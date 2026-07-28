@@ -149,6 +149,12 @@ describe("GitHub OAuth Callback", () => {
     const location = response.headers.get("Location")
     expect(location).toContain("session=sess_123")
     expect(location).toContain("is_new=true")
+
+    const insertSql = findDbCall(mockDb, "INSERT INTO waitlist")
+    expect(insertSql).toBeDefined()
+    expect(insertSql).not.toContain("referral_code")
+    const setCookie = response.headers.get("Set-Cookie")
+    expect(setCookie).not.toContain("auth_ref")
   })
 
   it("fetches email from GitHub emails endpoint when not in profile", async () => {
@@ -211,5 +217,42 @@ describe("GitHub OAuth Callback", () => {
     const setCookie = response.headers.get("Set-Cookie")
     expect(setCookie).toContain("auth_state=;")
     expect(setCookie).toContain("Max-Age=0")
+    expect(setCookie).not.toContain("auth_ref")
+  })
+
+  it("adds non-whitelisted user to waitlist without referral_code", async () => {
+    const mockDb = makeMockDb(null)
+
+    vi.mocked(fetch)
+      .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ access_token: "tok_123" }) } as any)
+      .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ id: 67890, login: "newguy", name: "New Guy", email: "newguy@example.com", avatar_url: "" }) } as any)
+
+    const ctx = makeContext({ env: { ...makeContext().env, DB: mockDb } })
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(302)
+
+    const insertSql = findDbCall(mockDb, "INSERT INTO waitlist")
+    expect(insertSql).toBeDefined()
+    expect(insertSql).not.toContain("referral_code")
+    expect(insertSql).not.toContain("referred_by")
+  })
+
+  it("does not add whitelisted user to waitlist", async () => {
+    const mockDb = makeMockDb({ id: "whitelisted_u1", deleted_at: null, whitelisted: 1 })
+
+    vi.mocked(fetch)
+      .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ access_token: "tok_123" }) } as any)
+      .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ id: 11111, login: "alreadyin", name: "Already In", email: "already@example.com", avatar_url: "" }) } as any)
+
+    const ctx = makeContext({ env: { ...makeContext().env, DB: mockDb } })
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(302)
+
+    expect(findDbCall(mockDb, "INSERT INTO waitlist")).toBeUndefined()
   })
 })
+
+function findDbCall(db: D1Database, fragment: string): string | undefined {
+  const prepare = db.prepare as any
+  return prepare._calls?.find((c: string) => c.includes(fragment))
+}

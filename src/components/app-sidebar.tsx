@@ -1,5 +1,5 @@
 import { useNavigate, useLocation } from "@tanstack/react-router"
-import { MagnifyingGlassIcon, SunIcon, MoonIcon, MonitorIcon, SignInIcon, CaretDownIcon, QuestionIcon, FileTextIcon, HouseSimpleIcon, ShieldIcon, BookOpenIcon, UserPlusIcon, GearSixIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, SunIcon, MoonIcon, MonitorIcon, SignInIcon, CaretDownIcon, QuestionIcon, FileTextIcon, HouseSimpleIcon, ShieldIcon, BookOpenIcon, UserPlusIcon, GearSixIcon, TicketIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
@@ -17,7 +17,6 @@ import { loadDraftMetas, type DraftMeta } from "@/lib/draft-storage"
 import { guides } from "@/lib/help-content"
 import type { ReactNode } from "react"
 import { useState, useEffect } from "react"
-import { WaitlistDialog } from "@/components/waitlist-dialog"
 
 interface AppSidebarProps {
   children?: ReactNode
@@ -39,7 +38,6 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
   const { theme, setTheme } = useTheme()
   const [searchQuery, setSearchQuery] = useState("")
   const [draftMetas, setDraftMetas] = useState<DraftMeta[]>([])
-  const [showWaitlist, setShowWaitlist] = useState(false)
   useEffect(() => {
     loadDraftMetas().then(setDraftMetas).catch(() => {})
   }, [])
@@ -100,6 +98,20 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
             <span>{label}</span>
           </button>
         ))}
+        {user?.whitelisted && (
+          <button type="button"
+            onClick={() => { setSearchQuery(""); onClose?.(); navigate({ to: "/invites" }) }}
+            className={cn(
+              "flex w-full items-center gap-2.5 px-3 py-2 rounded-xl transition-colors cursor-pointer text-left text-sm text-foreground/80",
+              isActive("/invites")
+                ? "bg-neutral-200/60 dark:bg-neutral-800/70"
+                : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
+            )}
+          >
+            <TicketIcon className="size-4 shrink-0" />
+            <span>Invites</span>
+          </button>
+        )}
       </div>
 
       <div className="flex-1 overflow-y-auto space-y-0.5 px-2 pt-1">
@@ -191,14 +203,13 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
             variant="outline"
             size="sm"
             className="gap-1.5 text-xs w-full h-10"
-            onClick={() => setShowWaitlist(true)}
+            onClick={() => { setSearchQuery(""); onClose?.(); navigate({ to: "/waitlist" }) }}
           >
             <UserPlusIcon data-icon="inline-start" className="size-4" />
             Join the waitlist
           </Button>
         )}
       </div>
-        <WaitlistDialog open={showWaitlist} onOpenChange={setShowWaitlist} feature="Full access" source="sidebar" />
     </>
   )
 }

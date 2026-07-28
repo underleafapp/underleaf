@@ -1,11 +1,13 @@
-import { createFileRoute, Link, redirect } from "@tanstack/react-router"
+import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router"
 import { useState, useEffect } from "react"
 import { useAuth, type WaitlistStatus } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
-import { ArrowRightIcon, CheckIcon, CopySimpleIcon } from "@phosphor-icons/react"
+import { Marker, MarkerContent } from "@/components/ui/marker"
+import { ArrowRightIcon, CheckIcon, GoogleLogo, GithubLogo } from "@phosphor-icons/react"
 import { toast } from "sonner"
+import { Analytics } from "@/lib/analytics"
 
 export const Route = createFileRoute("/waitlist")({
   beforeLoad: async () => {
@@ -26,46 +28,29 @@ export const Route = createFileRoute("/waitlist")({
 })
 
 function WaitlistPage() {
-  const { user, waitlist } = useAuth()
+  const navigate = useNavigate()
+  const { user, waitlist, refreshUser, signOut } = useAuth()
   const [email, setEmail] = useState("")
-  const [checking, setChecking] = useState(false)
+  const [inviteCodeInput, setInviteCodeInput] = useState("")
   const [joining, setJoining] = useState(false)
-  const [checkResult, setCheckResult] = useState<{
-    on_waitlist: boolean
-    position?: number
-    status?: string
-  } | null>(null)
+  const [redeeming, setRedeeming] = useState(false)
   const [localStatus, setLocalStatus] = useState<WaitlistStatus | null>(null)
 
   useEffect(() => {
     if (waitlist) setLocalStatus(waitlist)
   }, [waitlist])
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const source = params.get("source")
+    if (source) Analytics.waitlistClicked(source)
+  }, [])
+
   const status = localStatus || waitlist
 
-  const handleCheck = async () => {
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      toast.error("Enter a valid email")
-      return
-    }
-    setChecking(true)
-    try {
-      const res = await fetch(`/api/waitlist/status?email=${encodeURIComponent(email)}`)
-      const data = await res.json()
-      if (res.ok) {
-        setCheckResult(data)
-      } else {
-        toast.error(data.error || "Failed to check status")
-      }
-    } catch {
-      toast.error("Something went wrong")
-    } finally {
-      setChecking(false)
-    }
-  }
-
   const handleJoin = async () => {
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    const emailVal = user ? user.email : email
+    if (!emailVal || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
       toast.error("Enter a valid email")
       return
     }
@@ -74,7 +59,7 @@ function WaitlistPage() {
       const res = await fetch("/api/waitlist/join", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email: emailVal }),
       })
       const data = await res.json()
       if (res.ok) {
@@ -82,7 +67,6 @@ function WaitlistPage() {
           access_granted: false,
           position: data.position,
           status: data.status,
-          referral_code: data.referral_code,
         })
         toast.success(`You're #${data.position} on the waitlist!`)
       } else {
@@ -95,10 +79,31 @@ function WaitlistPage() {
     }
   }
 
-  const copyReferral = () => {
-    if (status?.referral_code) {
-      navigator.clipboard.writeText(status.referral_code)
-      toast.success("Referral code copied!")
+  const handleRedeem = async () => {
+    const code = inviteCodeInput.trim().toUpperCase()
+    if (!code || !code.startsWith("UNDER-")) {
+      toast.error("Enter a valid invite code")
+      return
+    }
+    setRedeeming(true)
+    try {
+      const res = await fetch("/api/waitlist/redeem", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        toast.success("You're in! Welcome to Underleaf.")
+        await refreshUser()
+        navigate({ to: "/home" })
+      } else {
+        toast.error(data.error || "Invalid invite code")
+      }
+    } catch {
+      toast.error("Something went wrong")
+    } finally {
+      setRedeeming(false)
     }
   }
 
@@ -124,7 +129,7 @@ function WaitlistPage() {
     )
   }
 
-  const renderPosition = (pos: number, refCode?: string | null) => (
+  const renderPosition = (pos: number) => (
     <div className="space-y-4 p-6 rounded-xl bg-muted/30">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold">Your position</h2>
@@ -133,14 +138,28 @@ function WaitlistPage() {
       <p className="text-xs text-muted-foreground">
         You're on the waitlist. We'll email you when it's your turn.
       </p>
-      {refCode && (
-        <div className="flex items-center gap-2 p-3 rounded-lg bg-muted/50">
-          <code className="text-xs font-mono flex-1">{refCode}</code>
-          <button type="button" onClick={copyReferral} className="shrink-0 text-muted-foreground hover:text-foreground cursor-pointer">
-            <CopySimpleIcon className="size-4" />
-          </button>
-        </div>
-      )}
+    </div>
+  )
+
+  const renderInviteRedeem = () => (
+    <div className="space-y-3 p-6 rounded-xl bg-muted/30">
+      <h2 className="text-sm font-semibold">Redeem an invite code</h2>
+      <p className="text-xs text-muted-foreground">
+        Someone gave you an invite code? Enter it here to skip the waitlist and get instant access.
+      </p>
+      <div className="flex gap-2">
+        <Input
+          type="text"
+          placeholder="UNDER-XXXXXX"
+          value={inviteCodeInput}
+          onChange={(e) => setInviteCodeInput(e.target.value.toUpperCase())}
+          onKeyDown={(e) => e.key === "Enter" && handleRedeem()}
+          className="border-transparent font-mono text-xs tracking-wider"
+        />
+        <Button onClick={handleRedeem} disabled={redeeming} className="shrink-0 text-xs">
+          {redeeming ? "..." : "Redeem"}
+        </Button>
+      </div>
     </div>
   )
 
@@ -152,20 +171,62 @@ function WaitlistPage() {
             Early Access
           </Badge>
           <h1 className="font-pixel text-2xl sm:text-3xl tracking-tight">
-            Underleaf is invite only
+            {user ? "You're on the list" : "Underleaf is invite only"}
           </h1>
-          <p className="text-sm text-muted-foreground leading-relaxed">
-            We're letting people in gradually. Get on the waitlist or use an invite code from someone who's already in.
-          </p>
+          <div className="text-sm text-muted-foreground leading-relaxed space-y-1">
+            <p>
+              {user
+                ? "Redeem an invite code for instant access."
+                : "Get on the waitlist."
+              }
+            </p>
+            {!user && (
+              <p>Or use an invite code from someone who's already in.</p>
+            )}
+          </div>
         </div>
 
         {user ? (
           <>
             {status?.position
-              ? renderPosition(status.position, status.referral_code)
+              ? renderPosition(status.position)
               : (
                 <div className="space-y-4 p-6 rounded-xl bg-muted/30">
                   <h2 className="text-sm font-semibold">Join the waitlist</h2>
+                  <Button onClick={handleJoin} disabled={joining} className="w-full">
+                    {joining ? "..." : "Join"}
+                  </Button>
+                </div>
+              )}
+            <Marker variant="separator">
+              <MarkerContent className="text-xs text-muted-foreground/60">
+                Have an invite code?
+              </MarkerContent>
+            </Marker>
+            {renderInviteRedeem()}
+            <div className="flex items-center justify-center gap-3 text-xs text-muted-foreground">
+              <span>Signed in as {user.email}</span>
+              <span className="text-muted-foreground/30">·</span>
+              <button type="button" onClick={signOut} className="underline hover:text-foreground cursor-pointer">
+                Sign out
+              </button>
+            </div>
+            <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground/50">
+              <Link to="/" className="hover:text-foreground transition-colors">Home</Link>
+              <Link to="/blog" className="hover:text-foreground transition-colors">Blog</Link>
+              <Link to="/help" className="hover:text-foreground transition-colors">Help</Link>
+            </div>
+          </>
+        ) : (
+          <>
+            {status?.position
+              ? renderPosition(status.position)
+              : (
+                <div className="space-y-4 p-6 rounded-xl bg-muted/30">
+                  <h2 className="text-sm font-semibold">Join the waitlist</h2>
+                  <p className="text-xs text-muted-foreground">
+                    Enter your email to get early access.
+                  </p>
                   <div className="flex gap-2">
                     <Input
                       type="email"
@@ -181,67 +242,28 @@ function WaitlistPage() {
                   </div>
                 </div>
               )}
-            {user && (
-              <div className="text-center">
-                <p className="text-xs text-muted-foreground">
-                  Signed in as {user.email}
-                </p>
-              </div>
-            )}
-          </>
-        ) : (
-          <>
-            {!checkResult ? (
-              <div className="space-y-4 p-6 rounded-xl bg-muted/30">
-                <h2 className="text-sm font-semibold">Check your status</h2>
-                <p className="text-xs text-muted-foreground">
-                  Enter your email to see your waitlist position or join the list.
-                </p>
-                <div className="flex gap-2">
-                  <Input
-                    type="email"
-                    placeholder="you@email.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && handleCheck()}
-                    className="border-transparent"
-                  />
-                  <Button onClick={handleCheck} disabled={checking} className="shrink-0">
-                    {checking ? "..." : "Check"}
+            <div className="text-center space-y-3">
+              <p className="text-xs text-muted-foreground/60">
+                {status?.position ? "Sign in to save your spot" : "or sign in with"}
+              </p>
+              <div className="flex gap-2">
+                <a href="/api/auth/google" className="flex-1">
+                  <Button variant="secondary" className="w-full gap-2 text-xs h-10">
+                    <GoogleLogo className="size-4" />
+                    Google
                   </Button>
-                </div>
-              </div>
-            ) : checkResult.on_waitlist ? (
-              <div className="space-y-4 p-6 rounded-xl bg-muted/30">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold">Your position</h2>
-                  <span className="font-pixel text-2xl text-primary">#{checkResult.position}</span>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  You're on the waitlist. We'll email you when it's your turn.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-4 p-6 rounded-xl bg-muted/30">
-                <h2 className="text-sm font-semibold">Join the waitlist</h2>
-                <p className="text-xs text-muted-foreground">
-                  This email isn't on the waitlist yet.
-                </p>
-                <div className="flex gap-2">
-                  <Input
-                    type="email"
-                    placeholder="you@email.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && handleJoin()}
-                    className="border-transparent"
-                  />
-                  <Button onClick={handleJoin} disabled={joining} className="shrink-0">
-                    {joining ? "..." : "Join"}
+                </a>
+                <a href="/api/auth/github" className="flex-1">
+                  <Button variant="secondary" className="w-full gap-2 text-xs h-10">
+                    <GithubLogo className="size-4" />
+                    GitHub
                   </Button>
-                </div>
+                </a>
               </div>
-            )}
+              <p className="text-xs text-muted-foreground/40 pt-1">
+                Have an invite code? Sign in to redeem it.
+              </p>
+            </div>
           </>
         )}
       </div>

@@ -104,7 +104,6 @@ import { loadCustomTemplates, deleteCustomTemplate } from "@/lib/template-storag
 import { usePrivacySettings } from "@/lib/use-privacy-settings"
 import type { TemplateDefinition } from "@/types/template"
 import { ShareDialog } from "@/components/share-dialog"
-import { WaitlistDialog } from "@/components/waitlist-dialog"
 import { SignInDialog } from "@/components/sign-in-dialog"
 import { DocumentSettingsSheet } from "@/components/settings-dialog"
 import { CommentsPanel } from "@/components/comments-panel"
@@ -385,7 +384,6 @@ function NewAssignment() {
   const [isDraggingFile, setIsDraggingFile] = useState(false)
   const [showUpgradeDialog, setShowUpgradeDialog] = useState<string | null>(null)
   const [showDraftLimitDialog, setShowDraftLimitDialog] = useState(false)
-  const [showWaitlistDialog, setShowWaitlistDialog] = useState<string | null>(null)
   const [showUpgradeSignInDialog, setShowUpgradeSignInDialog] = useState(false)
   const [blockSearch, setBlockSearch] = useState("")
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
@@ -1312,7 +1310,7 @@ function NewAssignment() {
       const check = await res.json().catch(() => ({ allowed: true }))
       if (!check.allowed) {
         Analytics.downloadLimitHit()
-        setShowWaitlistDialog("download")
+        window.location.href = "/waitlist"
         return
       }
     }
@@ -1387,7 +1385,7 @@ function NewAssignment() {
 
   const handleExportDocx = async () => {
     if (userPlan === "anonymous") {
-      setShowWaitlistDialog("export")
+      window.location.href = "/waitlist"
       return
     }
     const exportCheck = await checkDocxExport()
@@ -3270,7 +3268,7 @@ function NewAssignment() {
           </div>
           {!user && (
             <p className="text-xs text-muted-foreground text-center">
-              <button type="button" onClick={() => setShowWaitlistDialog("upgrade")} className="underline underline-offset-3 hover:text-foreground transition-colors cursor-pointer">
+              <button type="button" onClick={() => { window.location.href = "/waitlist" }} className="underline underline-offset-3 hover:text-foreground transition-colors cursor-pointer">
                 Join the waitlist
               </button>
               {" "}to upgrade your plan.
@@ -3284,13 +3282,6 @@ function NewAssignment() {
           </p>
         </DialogContent>
       </Dialog>
-
-      <WaitlistDialog
-        open={showWaitlistDialog !== null}
-        onOpenChange={(open) => { if (!open) setShowWaitlistDialog(null) }}
-        feature={showWaitlistDialog === "export" ? "DOCX export" : showWaitlistDialog === "download" ? "PDF download" : "Unlimited documents"}
-        source="editor"
-      />
 
       <SignInDialog
         open={showUpgradeSignInDialog}
@@ -3323,7 +3314,7 @@ function NewAssignment() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3 py-4">
-            <Button variant="default" size="lg" className="justify-center gap-2" onClick={() => { setShowWaitlistDialog("draft_limit") }}>
+            <Button variant="default" size="lg" className="justify-center gap-2" onClick={() => { window.location.href = "/waitlist" }}>
               <UserPlusIcon className="size-4" />
               Join the waitlist
             </Button>

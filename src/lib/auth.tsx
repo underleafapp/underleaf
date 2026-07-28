@@ -15,7 +15,6 @@ export interface WaitlistStatus {
   access_granted: boolean
   position: number | null
   status: string | null
-  referral_code: string | null
 }
 
 interface AuthContext {

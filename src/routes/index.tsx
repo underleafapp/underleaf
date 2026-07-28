@@ -1049,18 +1049,10 @@ function ScreenshotTilt() {
 function WaitlistCta() {
   const { user } = useAuth()
   const [email, setEmail] = useState("")
-  const [referralInput, setReferralInput] = useState("")
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
   const [position, setPosition] = useState<number | null>(null)
   const [showSignIn, setShowSignIn] = useState(false)
-  const [showReferral, setShowReferral] = useState(false)
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    const ref = params.get("ref")
-    if (ref) setReferralInput(ref)
-  }, [])
 
   const handleSubmit = async () => {
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -1076,13 +1068,10 @@ function WaitlistCta() {
         setPosition(statusData.position)
         toast.success(`You're #${statusData.position} on the waitlist!`)
       } else {
-        const body: Record<string, string> = { email }
-        if (referralInput.trim()) body.referralCode = referralInput.trim().toUpperCase()
-
         const joinRes = await fetch("/api/waitlist/join", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: JSON.stringify({ email }),
         })
         const joinData = await joinRes.json()
         if (joinRes.ok) {
@@ -1128,19 +1117,6 @@ function WaitlistCta() {
               <ArrowRightIcon data-icon="inline-end" />
             </Button>
           </div>
-          {showReferral || referralInput ? (
-            <Input
-              type="text"
-              placeholder="Referral code (optional)"
-              value={referralInput}
-              onChange={(e) => setReferralInput(e.target.value.toUpperCase())}
-              className="h-8 text-xs border-input/60 dark:border-input/50 bg-muted/80 dark:bg-input/60"
-            />
-          ) : (
-            <button type="button" onClick={() => setShowReferral(true)} className="text-xs text-muted-foreground/50 hover:text-muted-foreground transition-colors text-left w-fit cursor-pointer">
-              Have a referral code?
-            </button>
-          )}
         </div>
       <div className="flex items-center gap-4">
         <Link to={user ? "/home" : "/new"} className="text-sm text-muted-foreground hover:text-foreground underline underline-offset-2">
