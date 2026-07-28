@@ -812,8 +812,9 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
       const s = useDraftStore.getState()
       const url = await uploadImage(s.draftId, block.id, f)
       onUpdate(block.id, { imageUrl: url, file: null })
-      await saveDraftStorage(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template ?? undefined, s.agentSessionId ?? undefined)
-      s.setSaveStatus("saved")
+      const fresh = useDraftStore.getState()
+      await saveDraftStorage(fresh.draftId, fresh.title, fresh.pdfOptions, fresh.blocks, fresh.selectedId, fresh.template ?? undefined, fresh.agentSessionId ?? undefined)
+      useDraftStore.getState().setSaveStatus("saved")
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to upload image"
       toast.error(msg)
@@ -931,7 +932,10 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
                     </ReactCrop>
                     {uploading && (
                       <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/70 z-10">
-                        <SpinnerGapIcon className="size-6 animate-spin text-foreground/70" />
+                        <div className="flex flex-col items-center gap-2">
+                          <SpinnerGapIcon className="size-6 animate-spin text-foreground/70" />
+                          <span className="text-xs font-medium text-foreground/70">Uploading...</span>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -959,7 +963,10 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
                     <div className="hidden img-fallback flex items-center justify-center h-32 rounded-lg border border-dashed text-sm text-muted-foreground">Image failed to load</div>
                     {uploading && (
                       <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/70 z-10">
-                        <SpinnerGapIcon className="size-6 animate-spin text-foreground/70" />
+                        <div className="flex flex-col items-center gap-2">
+                          <SpinnerGapIcon className="size-6 animate-spin text-foreground/70" />
+                          <span className="text-xs font-medium text-foreground/70">Uploading...</span>
+                        </div>
                       </div>
                     )}
                     {isDragOver && (
