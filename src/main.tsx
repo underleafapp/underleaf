@@ -27,7 +27,7 @@ window.addEventListener("vite:preloadError", () => {
 window.addEventListener("error", (event) => {
   if (
     event.message?.includes("is not a valid JavaScript MIME type") ||
-    event.message?.includes("dynamically imported module")
+    event.message?.includes("dynamically import")
   ) {
     const key = "underleaf_stale_reload"
     if (!sessionStorage.getItem(key)) {
