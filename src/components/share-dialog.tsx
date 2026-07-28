@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -35,18 +35,23 @@ export function ShareDialog({ open, onOpenChange, draftId, frontendUrl }: ShareD
   const [linkCopied, setLinkCopied] = useState(false)
   const [creatingLink, setCreatingLink] = useState(false)
 
-  const loadShares = async () => {
-    const result = await listShares(draftId)
-    setShares(result)
-    const linkShare = result.find(s => s.token)
-    if (linkShare) {
-      setLinkToken(linkShare.token)
-      setLinkPermission(linkShare.permission)
-    } else {
-      setLinkToken(null)
+  const loadShares = useCallback(async () => {
+    try {
+      const result = await listShares(draftId)
+      setShares(result)
+      const linkShare = result.find(s => s.token)
+      if (linkShare) {
+        setLinkToken(linkShare.token)
+        setLinkPermission(linkShare.permission)
+      } else {
+        setLinkToken(null)
+      }
+    } catch {
+      toast.error("Failed to load shares")
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
-  }
+  }, [draftId])
 
   useEffect(() => {
     if (open) loadShares()
@@ -55,30 +60,43 @@ export function ShareDialog({ open, onOpenChange, draftId, frontendUrl }: ShareD
   const handleAddShare = async () => {
     if (!email.trim()) return
     setAdding(true)
-    const result = await addShare(draftId, email.trim(), newPermission)
-    if (result.success) {
-      toast.success(`Shared with ${email.trim()}`)
-      setEmail("")
-      await loadShares()
-    } else {
-      toast.error(result.error ?? "Failed to share")
+    try {
+      const result = await addShare(draftId, email.trim(), newPermission)
+      if (result.success) {
+        toast.success(`Shared with ${email.trim()}`)
+        setEmail("")
+        await loadShares()
+      } else {
+        toast.error(result.error ?? "Failed to share")
+      }
+    } catch {
+      toast.error("Failed to share")
     }
     setAdding(false)
   }
 
   const handleUpdatePermission = async (shareId: string, permission: string) => {
-    await updateShare(draftId, shareId, permission)
-    await loadShares()
+    try {
+      await updateShare(draftId, shareId, permission)
+      await loadShares()
+    } catch {
+      toast.error("Failed to update permission")
+    }
   }
 
   const handleRemoveShare = async (shareId: string) => {
-    await removeShare(draftId, shareId)
-    await loadShares()
+    try {
+      await removeShare(draftId, shareId)
+      await loadShares()
+    } catch {
+      toast.error("Failed to remove share")
+    }
   }
 
-  const handleCreateLink = async () => {
+  const handleCreateLink = async (permission?: string) => {
     setCreatingLink(true)
-    const result = await createLinkShare(draftId, linkPermission)
+    const perm = permission ?? linkPermission
+    const result = await createLinkShare(draftId, perm)
     if (result.success && result.token) {
       setLinkToken(result.token)
       toast.success("Share link created")
@@ -89,18 +107,26 @@ export function ShareDialog({ open, onOpenChange, draftId, frontendUrl }: ShareD
   }
 
   const handleRemoveLink = async () => {
-    await removeLinkShare(draftId)
-    setLinkToken(null)
-    toast.success("Share link removed")
+    try {
+      await removeLinkShare(draftId)
+      setLinkToken(null)
+      toast.success("Share link removed")
+    } catch {
+      toast.error("Failed to remove share link")
+    }
   }
 
   const handleCopyLink = async () => {
     if (!linkToken) return
     const baseUrl = frontendUrl ?? window.location.origin
     const url = `${baseUrl}/new?share=${linkToken}`
-    await navigator.clipboard.writeText(url)
-    setLinkCopied(true)
-    setTimeout(() => setLinkCopied(false), 2000)
+    try {
+      await navigator.clipboard.writeText(url)
+      setLinkCopied(true)
+      setTimeout(() => setLinkCopied(false), 2000)
+    } catch {
+      toast.error("Failed to copy link")
+    }
   }
 
   const userShares = shares.filter(s => s.user)
@@ -219,7 +245,7 @@ export function ShareDialog({ open, onOpenChange, draftId, frontendUrl }: ShareD
                 <div className="flex items-center gap-1.5">
                   <Select value={linkPermission} onValueChange={async (v) => { if (v) {
                     setLinkPermission(v)
-                    await handleCreateLink()
+                    await handleCreateLink(v)
                   } }}>
                     <SelectTrigger className="h-7 w-28 text-xs">
                       <SelectValue />
@@ -232,7 +258,7 @@ export function ShareDialog({ open, onOpenChange, draftId, frontendUrl }: ShareD
                   </Select>
                   <Tooltip>
                     <TooltipTrigger render={
-                      <Button variant="ghost" size="icon-xs" onClick={handleRemoveLink}>
+                      <Button variant="ghost" size="icon-xs" onClick={handleRemoveLink} data-testid="remove-link-button">
                         <LinkBreakIcon className="size-3.5" />
                       </Button>
                     } />
@@ -244,7 +270,7 @@ export function ShareDialog({ open, onOpenChange, draftId, frontendUrl }: ShareD
                   variant="outline"
                   size="sm"
                   className="h-7 text-xs gap-1"
-                  onClick={handleCreateLink}
+                  onClick={() => handleCreateLink()}
                   disabled={creatingLink}
                 >
                   <LinkIcon className="size-3" />

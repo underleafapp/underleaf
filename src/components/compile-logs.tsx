@@ -12,11 +12,13 @@ interface CompileLogsProps {
   elapsedMs: number
 }
 
-const severityConfig = {
+const severityConfig: Record<string, { icon: typeof WarningCircleIcon; class: string; label: string }> = {
   error: { icon: WarningCircleIcon, class: "text-destructive bg-destructive/10 border-destructive/20", label: "Error" },
   warning: { icon: WarningIcon, class: "text-amber-500 bg-amber-500/10 border-amber-500/20", label: "Warning" },
   info: { icon: InfoIcon, class: "text-sky-500 bg-sky-500/10 border-sky-500/20", label: "Info" },
-} as const
+}
+
+const UNKNOWN_SEVERITY_CONFIG = { icon: InfoIcon, class: "text-muted-foreground bg-muted/50 border-muted", label: "Unknown" }
 
 export function CompileLogs({ diagnostics, elapsedMs }: CompileLogsProps) {
   const [filter, setFilter] = useState<"all" | "error" | "warning" | "info">("all")
@@ -101,7 +103,7 @@ export function CompileLogs({ diagnostics, elapsedMs }: CompileLogsProps) {
 
       <div className="flex-1 overflow-y-auto p-2 space-y-1">
         {filtered.map((d, idx) => {
-          const cfg = severityConfig[d.severity]
+          const cfg = severityConfig[d.severity] ?? UNKNOWN_SEVERITY_CONFIG
           const Icon = cfg.icon
           const isExpanded = expanded.has(idx)
           const isLong = d.message.length > 120

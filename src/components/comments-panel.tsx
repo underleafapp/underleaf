@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, useCallback } from "react"
 import { Button } from "@/components/ui/button"
 import { InputBorderless } from "@/components/ui/input-borderless"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
@@ -13,6 +13,7 @@ import type { DraftComment } from "@/types/comment"
 import { formatDistanceToNow } from "date-fns"
 
 function formatTimestamp(unixSeconds: number): string {
+  if (unixSeconds == null || isNaN(unixSeconds)) return ""
   return formatDistanceToNow(new Date(unixSeconds * 1000), { addSuffix: true })
 }
 
@@ -158,7 +159,7 @@ export function CommentsPanel({ open, draftId, permission }: CommentsPanelProps)
   const canComment = permission === "owner" || permission === "edit" || permission === "comment"
   const canResolve = canComment
 
-  const loadComments = async () => {
+  const loadComments = useCallback(async () => {
     if (!draftId) return
     setLoading(true)
     try {
@@ -169,7 +170,7 @@ export function CommentsPanel({ open, draftId, permission }: CommentsPanelProps)
     } finally {
       setLoading(false)
     }
-  }
+  }, [draftId, filterBlockId])
 
   useEffect(() => {
     if (open) loadComments()
