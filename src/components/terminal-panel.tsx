@@ -1,4 +1,4 @@
-import { useRef, useEffect, forwardRef, useImperativeHandle, useState } from "react"
+import { useRef, useEffect, forwardRef, useImperativeHandle, useState, useCallback } from "react"
 import { Terminal } from "@xterm/xterm"
 import { FitAddon } from "@xterm/addon-fit"
 import "@xterm/xterm/css/xterm.css"
@@ -17,9 +17,6 @@ interface TerminalPanelProps {
   onClose?: () => void
 }
 
-let termInstance: Terminal | null = null
-let fitAddonInstance: FitAddon | null = null
-
 export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>(
   function TerminalPanel({ visible, onClose }, ref) {
     const { resolvedTheme } = useTheme()
@@ -31,7 +28,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
     const isRunning = useRef(false)
     const [connected, setConnected] = useState(false)
 
-    const startTerminal = async () => {
+    const startTerminal = useCallback(async () => {
       if (!isTauri()) return
       try {
         const { invoke } = await import("@tauri-apps/api/core")
@@ -42,19 +39,18 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
         logger.error("Failed to start terminal", { error: err instanceof Error ? err.message : String(err) })
         setConnected(false)
       }
-    }
+    }, [])
 
-    const stopTerminal = async () => {
+    const stopTerminal = useCallback(async () => {
       if (!isTauri()) return
       try {
         const { invoke } = await import("@tauri-apps/api/core")
         await invoke("stop_terminal")
       } catch {
-        // ignore
       }
       isRunning.current = false
       setConnected(false)
-    }
+    }, [])
 
     const darkTheme = {
       background: "#0d0d0d",
@@ -130,8 +126,6 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
 
       terminalRef.current = term
       fitAddonRef.current = fitAddon
-      termInstance = term
-      fitAddonInstance = fitAddon
 
       // Resize observer — syncs xterm layout + kernel PTY size
       const sendResize = () => {
@@ -150,8 +144,12 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
           }
         } catch {}
       }
-      const ro = new ResizeObserver(() => sendResize())
-      ro.observe(containerRef.current)
+      let ro: ResizeObserver | null = null
+      try {
+        ro = new ResizeObserver(() => sendResize())
+        ro.observe(containerRef.current)
+      } catch {
+      }
 
       // Start backend terminal
       startTerminal()
@@ -192,7 +190,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
       })
 
       return () => {
-        ro.disconnect()
+        ro?.disconnect()
         disposeData.dispose()
         unlistenRef.current.forEach((fn) => fn())
         unlistenRef.current = []
@@ -200,8 +198,6 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
         term.dispose()
         terminalRef.current = null
         fitAddonRef.current = null
-        if (termInstance === term) termInstance = null
-        if (fitAddonInstance === fitAddon) fitAddonInstance = null
       }
     }, [visible, startTerminal, stopTerminal, isDark])
 

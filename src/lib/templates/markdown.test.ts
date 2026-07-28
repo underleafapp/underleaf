@@ -290,6 +290,154 @@ describe("convertLatexToTypstMath - special cases", () => {
   })
 })
 
+describe("convertLatexToTypstMath - sqrt with nth-root", () => {
+  it("converts sqrt without index", () => {
+    expect(convertLatexToTypstMath("\\sqrt{x}")).toContain("sqrt(x)")
+  })
+
+  it("converts nth-root with index", () => {
+    const result = convertLatexToTypstMath("\\sqrt[3]{x}")
+    expect(result).toContain("root(3, x)")
+  })
+
+  it("converts nth-root with nested content", () => {
+    const result = convertLatexToTypstMath("\\sqrt[4]{\\frac{a}{b}}")
+    expect(result).toContain("root(4, frac(a, b))")
+  })
+
+  it("handles missing braces after sqrt", () => {
+    const result = convertLatexToTypstMath("\\sqrt")
+    expect(result).not.toContain("sqrt(")
+  })
+})
+
+describe("convertLatexToTypstMath - mod commands", () => {
+  it("converts \\pmod with braces", () => {
+    expect(convertLatexToTypstMath("\\pmod{n}")).toContain("mod(n)")
+  })
+
+  it("converts \\bmod", () => {
+    const result = convertLatexToTypstMath("a \\bmod b")
+    expect(result).toMatch(/a.*mod.*b/)
+  })
+
+  it("converts \\mod with braces", () => {
+    const result = convertLatexToTypstMath("\\mod{n}")
+    expect(result).toMatch(/mod.*n/)
+  })
+
+  it("handles \\pmod without braces", () => {
+    const result = convertLatexToTypstMath("\\pmod")
+    expect(result).toContain("mod")
+  })
+})
+
+describe("convertLatexToTypstMath - newcommand with nested braces", () => {
+  it("removes \\newcommand with simple body", () => {
+    const result = convertLatexToTypstMath("\\newcommand{\\foo}{bar}")
+    expect(result).not.toContain("foo")
+    expect(result).not.toContain("newcommand")
+  })
+
+  it("removes \\newcommand with nested braces in body", () => {
+    const result = convertLatexToTypstMath("\\newcommand{\\foo}{\\textbf{#1}}")
+    expect(result).not.toContain("foo")
+    expect(result).not.toContain("textbf")
+  })
+
+  it("removes \\newcommand with arguments", () => {
+    const result = convertLatexToTypstMath("\\newcommand{\\foo}[1]{\\textbf{#1}}")
+    expect(result).not.toContain("foo")
+    expect(result).not.toContain("newcommand")
+  })
+
+  it("removes \\renewcommand with nested braces", () => {
+    const result = convertLatexToTypstMath("\\renewcommand{\\bar}{\\text{hello}}")
+    expect(result).not.toContain("bar")
+    expect(result).not.toContain("renewcommand")
+  })
+
+  it("removes \\def", () => {
+    const result = convertLatexToTypstMath("\\def\\x{value}")
+    expect(result).not.toContain("def")
+  })
+})
+
+describe("convertLatexToTypstMath - accents edge cases", () => {
+  it("converts \\ddot", () => {
+    expect(convertLatexToTypstMath("\\ddot{x}")).toContain("ddot(x)")
+  })
+
+  it("converts nested accents", () => {
+    expect(convertLatexToTypstMath("\\hat{\\bar{x}}")).toContain("hat(bar(x))")
+  })
+
+  it("converts bare accent with single character", () => {
+    const result = convertLatexToTypstMath("\\hat x")
+    expect(result).toContain("hat(x)")
+  })
+
+  it("converts bare \\dot with single character", () => {
+    const result = convertLatexToTypstMath("\\dot a")
+    expect(result).toContain("dot(a)")
+  })
+
+  it("handles accent with no argument", () => {
+    const result = convertLatexToTypstMath("\\hat")
+    expect(result).toContain("hat")
+  })
+})
+
+describe("convertLatexToTypstMath - binom/overset/underset fallback", () => {
+  it("converts \\binom", () => {
+    expect(convertLatexToTypstMath("\\binom{n}{k}")).toContain("binom(n, k)")
+  })
+
+  it("handles \\binom with missing braces", () => {
+    const result = convertLatexToTypstMath("\\binom{n}")
+    expect(result).toContain("binom")
+  })
+
+  it("converts \\overset", () => {
+    const result = convertLatexToTypstMath("\\overset{a}{b}")
+    expect(result).toContain("top(b, a)")
+  })
+
+  it("handles \\overset with missing braces", () => {
+    const result = convertLatexToTypstMath("\\overset{a}")
+    expect(result).not.toContain("top(")
+  })
+
+  it("converts \\underset", () => {
+    const result = convertLatexToTypstMath("\\underset{a}{b}")
+    expect(result).toContain("bottom(b, a)")
+  })
+})
+
+describe("convertLatexToTypstMath - regression: no spaced-letter corruption for all LATEX_COMMAND_MAP entries", () => {
+  const commands = [
+    "alpha", "beta", "gamma", "theta", "pi", "omega", "varepsilon",
+    "Gamma", "Delta", "Omega", "sum", "prod", "int", "iint", "oint",
+    "partial", "nabla", "infty", "leq", "geq", "neq", "approx",
+    "sim", "simeq", "equiv", "cong", "propto", "forall", "exists",
+    "neg", "subset", "subseteq", "supset", "supseteq", "emptyset",
+    "times", "cdot", "pm", "mp", "hbar", "ell", "aleph", "prime",
+    "to", "rightarrow", "Rightarrow", "leftrightarrow", "iff",
+    "mapsto", "nearrow", "searrow", "uparrow", "downarrow",
+    "prec", "succ", "therefore", "because", "parallel", "perp",
+    "oplus", "ominus", "otimes", "oslash", "odot", "amalg",
+    "triangleleft", "triangleright", "dots", "cdots", "vdots", "ddots",
+    "colon", "grad", "div", "curl", "rot",
+  ]
+  for (const cmd of commands) {
+    it(`does not corrupt \\${cmd}`, () => {
+      const result = convertLatexToTypstMath(`\\${cmd}`)
+      expect(result).not.toMatch(/^[a-z]( [a-z])+$/)
+      expect(result).not.toContain("  ")
+    })
+  }
+})
+
 describe("renderMarkdown with math", () => {
   it("renders inline math", () => {
     const result = renderMarkdown("text $x^2$ more")

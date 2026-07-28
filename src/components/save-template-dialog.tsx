@@ -88,8 +88,12 @@ export function SaveTemplateDialog({ open, onOpenChange, showMarketplaceOption, 
   const handleSave = async () => {
     if (!name.trim()) return
 
-    if (publishToMarketplace && !isPremium && onUpgrade) {
-      onUpgrade()
+    if (publishToMarketplace && !isPremium) {
+      if (onUpgrade) {
+        onUpgrade()
+        return
+      }
+      toast.error("Publishing to marketplace requires a Premium plan")
       return
     }
 

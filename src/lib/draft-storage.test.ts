@@ -323,6 +323,51 @@ describe("draft-storage", () => {
       expect(chain[0].id).toBe("s1")
       expect(chain[2].id).toBe("s3")
     })
+
+    it("handles multiple roots by picking earliest", async () => {
+      mockFetchOnce(200, {
+        snapshots: [
+          { id: "s1", draftId: "d-1", timestamp: 100, title: "Older Root", blockCount: 1, type: "auto_save", data: { blocks: [], title: "", selectedId: null, pdfOptions: opts } },
+          { id: "s3", draftId: "d-1", timestamp: 300, title: "Newer Root", blockCount: 1, type: "auto_save", data: { blocks: [], title: "", selectedId: null, pdfOptions: opts } },
+          { id: "s4", draftId: "d-1", timestamp: 400, title: "Child of newer", blockCount: 2, type: "auto_save", parentSnapshotId: "s3", data: { blocks: [], title: "", selectedId: null, pdfOptions: opts } },
+        ],
+      })
+      const chain = await getSnapshotChain("d-1")
+      expect(chain[0].id).toBe("s1")
+      expect(chain).toHaveLength(1)
+    })
+
+    it("handles circular references without infinite loop", async () => {
+      mockFetchOnce(200, {
+        snapshots: [
+          { id: "s1", draftId: "d-1", timestamp: 100, title: "Root", blockCount: 1, type: "auto_save", data: { blocks: [], title: "", selectedId: null, pdfOptions: opts } },
+          { id: "s2", draftId: "d-1", timestamp: 200, title: "Child", blockCount: 2, type: "auto_save", parentSnapshotId: "s3", data: { blocks: [], title: "", selectedId: null, pdfOptions: opts } },
+          { id: "s3", draftId: "d-1", timestamp: 300, title: "Cycle", blockCount: 3, type: "auto_save", parentSnapshotId: "s2", data: { blocks: [], title: "", selectedId: null, pdfOptions: opts } },
+        ],
+      })
+      const chain = await getSnapshotChain("d-1")
+      expect(chain.length).toBeLessThanOrEqual(3)
+    })
+
+    it("returns empty array for no snapshots", async () => {
+      mockFetchOnce(200, { snapshots: [] })
+      const chain = await getSnapshotChain("d-1")
+      expect(chain).toHaveLength(0)
+    })
+
+    it("ignores branches that are not reachable from earliest root", async () => {
+      mockFetchOnce(200, {
+        snapshots: [
+          { id: "s1", draftId: "d-1", timestamp: 100, title: "Root", blockCount: 1, type: "auto_save", data: { blocks: [], title: "", selectedId: null, pdfOptions: opts } },
+          { id: "b1", draftId: "d-1", timestamp: 150, title: "Branch A", blockCount: 1, type: "auto_save", data: { blocks: [], title: "", selectedId: null, pdfOptions: opts } },
+          { id: "s2", draftId: "d-1", timestamp: 200, title: "Child", blockCount: 2, type: "auto_save", parentSnapshotId: "s1", data: { blocks: [], title: "", selectedId: null, pdfOptions: opts } },
+        ],
+      })
+      const chain = await getSnapshotChain("d-1")
+      expect(chain).toHaveLength(2)
+      expect(chain[0].id).toBe("s1")
+      expect(chain[1].id).toBe("s2")
+    })
   })
 
   describe("restoreBlocksFromSnapshot", () => {

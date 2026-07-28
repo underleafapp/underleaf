@@ -24,10 +24,27 @@ export type UsageHistory = {
   today: UsageToday
 }
 
+export class UsageError extends Error {
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = "UsageError"
+    this.status = status
+  }
+}
+
 async function fetchUsageHistory(): Promise<UsageHistory> {
   const res = await fetch("/api/usage/history")
-  if (!res.ok) throw new Error("Failed to fetch usage history")
-  return res.json()
+  if (!res.ok) {
+    if (res.status === 401) throw new UsageError("Authentication required", 401)
+    if (res.status === 429) throw new UsageError("Rate limited", 429)
+    throw new UsageError(`Server error (${res.status})`, res.status)
+  }
+  const data = await res.json() as UsageHistory
+  if (!data || !Array.isArray(data.history) || !data.today) {
+    throw new UsageError("Invalid response format", 0)
+  }
+  return data
 }
 
 export function useUsageHistory() {

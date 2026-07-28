@@ -1,5 +1,49 @@
 import { describe, it, expect } from "vitest"
-import { renderTemplate } from "./render"
+import { renderTemplate, getContentArea } from "./render"
+
+describe("getContentArea", () => {
+  it("returns A4 content area with default margins", () => {
+    const area = getContentArea()
+    expect(area.width).toBe(160)
+    expect(area.height).toBe(247)
+  })
+
+  it("handles European comma in custom margins", () => {
+    const area = getContentArea({ customMargins: { top: "2,5cm", bottom: "2,5cm", left: "2,5cm", right: "2,5cm" } } as any)
+    expect(area.width).toBe(160)
+    expect(area.height).toBe(247)
+  })
+
+  it("clamps negative custom margins", () => {
+    const area = getContentArea({ customMargins: { top: "-1cm", bottom: "-1cm", left: "-1cm", right: "-1cm" } } as any)
+    expect(area.width).toBeGreaterThan(0)
+    expect(area.height).toBeGreaterThan(0)
+  })
+
+  it("handles zero margins", () => {
+    const area = getContentArea({ customMargins: { top: "0cm", bottom: "0cm", left: "0cm", right: "0cm" } } as any)
+    expect(area.width).toBe(210)
+    expect(area.height).toBe(297)
+  })
+
+  it("handles empty custom margin strings", () => {
+    const area = getContentArea({ customMargins: { top: "", bottom: "", left: "", right: "" } } as any)
+    expect(area.width).toBe(160)
+    expect(area.height).toBe(247)
+  })
+
+  it("handles NaN margin values", () => {
+    const area = getContentArea({ customMargins: { top: "abc", bottom: "def", left: "ghi", right: "jkl" } } as any)
+    expect(area.width).toBe(160)
+    expect(area.height).toBe(247)
+  })
+
+  it("returns US letter content area", () => {
+    const area = getContentArea({ paperSize: "us-letter" } as any)
+    expect(area.width).toBeCloseTo(165.9, 1)
+    expect(area.height).toBeCloseTo(229.4, 1)
+  })
+})
 
 describe("renderTemplate - page setup", () => {
   it("renders empty template with page setup", () => {
@@ -285,6 +329,82 @@ describe("renderTemplate - variable resolution", () => {
     const result = renderTemplate("T", blocks as any).source
     expect(result).toContain("Generated")
     expect(result).toContain(new Date().getFullYear().toString())
+  })
+})
+
+describe("renderBarChart", () => {
+  it("renders single series with correct structure", () => {
+    const result = renderTemplate("T", [{ type: "barchart", id: "1", data: { title: "Test", labels: ["A", "B"], datasets: [{ label: "S", data: [1, 2] }] } }]).source
+    expect(result).toContain("stack(dir: ttb")
+    expect(result).toContain("rect(fill:")
+    expect(result).toContain("Test")
+  })
+
+  it("renders multi-series with legend", () => {
+    const result = renderTemplate("T", [{ type: "barchart", id: "1", data: { labels: ["A", "B"], datasets: [{ label: "S1", data: [1, 2] }, { label: "S2", data: [3, 4] }] } }]).source
+    expect(result).toContain("S1")
+    expect(result).toContain("S2")
+  })
+
+  it("renders empty dataset gracefully", () => {
+    const result = renderTemplate("T", [{ type: "barchart", id: "1", data: { labels: [], datasets: [] } }]).source
+    expect(result).toContain("#set page(")
+  })
+
+  it("handles NaN values without crashing", () => {
+    const result = renderTemplate("T", [{ type: "barchart", id: "1", data: { labels: ["A"], datasets: [{ label: "S", data: [NaN] }] } }]).source
+    expect(result).toContain("rect(fill:")
+  })
+
+  it("renders custom colors", () => {
+    const result = renderTemplate("T", [{ type: "barchart", id: "1", data: { labels: ["A"], datasets: [{ label: "S", data: [1] }], colors: ["#ff0000"] } }]).source
+    expect(result).toContain("ff0000")
+  })
+
+  it("renders showValues for tall enough bars", () => {
+    const result = renderTemplate("T", [{ type: "barchart", id: "1", data: { labels: ["A"], datasets: [{ label: "S", data: [100] }], showValues: true } }]).source
+    expect(result).toContain("6pt")
+  })
+
+  it("renders custom barBorderRadius", () => {
+    const result = renderTemplate("T", [{ type: "barchart", id: "1", data: { labels: ["A"], datasets: [{ label: "S", data: [1] }], barBorderRadius: 5 } }]).source
+    expect(result).toContain("radius: 5pt")
+  })
+})
+
+describe("renderImage", () => {
+  it("renders image with percent width", () => {
+    const result = renderTemplate("T", [{ type: "image", id: "1", data: { _imageId: "test", _ext: "png", caption: "", width: "100%", naturalWidth: 100, naturalHeight: 100 } }]).source
+    expect(result).toContain('image("/images/test.png"')
+    expect(result).toContain("width: 100%")
+  })
+
+  it("renders image with non-percent width (auto)", () => {
+    const result = renderTemplate("T", [{ type: "image", id: "1", data: { _imageId: "test", _ext: "png", caption: "", width: "auto", naturalWidth: 100, naturalHeight: 100 } }]).source
+    expect(result).toContain('image("/images/test.png"')
+    expect(result).toContain("width: auto")
+  })
+
+  it("renders image with pt width", () => {
+    const result = renderTemplate("T", [{ type: "image", id: "1", data: { _imageId: "test", _ext: "png", caption: "", width: "300pt", naturalWidth: 100, naturalHeight: 100 } }]).source
+    expect(result).toContain("width: 300pt")
+  })
+
+  it("renders image with borderRadius", () => {
+    const result = renderTemplate("T", [{ type: "image", id: "1", data: { _imageId: "test", _ext: "png", caption: "", width: "100%", borderRadius: 8 } }]).source
+    expect(result).toContain("radius: 8pt")
+    expect(result).toContain("clip: true")
+  })
+
+  it("renders image with border", () => {
+    const result = renderTemplate("T", [{ type: "image", id: "1", data: { _imageId: "test", _ext: "png", caption: "", width: "100%", borderColor: "#ff0000", borderWidth: 2 } }]).source
+    expect(result).toContain("rgb")
+    expect(result).toContain("stroke: 2pt")
+  })
+
+  it("returns empty for missing _imageId", () => {
+    const result = renderTemplate("T", [{ type: "image", id: "1", data: { caption: "", width: "100%" } }]).source
+    expect(result).not.toContain('image("')
   })
 })
 

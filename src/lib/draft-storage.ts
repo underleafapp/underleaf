@@ -420,8 +420,14 @@ export async function getSnapshotChain(draftId: string): Promise<VersionSnapshot
   const primaryRoot = roots.reduce((a, b) => a.timestamp < b.timestamp ? a : b)
   const chain: VersionSnapshot[] = [primaryRoot]
   let current = primaryRoot
+  const visited = new Set<string>()
+  visited.add(current.id)
   while (byParent.has(current.id)) {
     current = byParent.get(current.id)!
+    if (visited.has(current.id)) {
+      break
+    }
+    visited.add(current.id)
     chain.push(current)
   }
   return chain

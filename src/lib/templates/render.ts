@@ -113,19 +113,22 @@ const MARGIN_VALUES: Record<string, number> = {
   wide: 35,
 }
 
+function parseCm(v?: string, fallback: number = 25): number {
+  if (!v) return fallback
+  const normalized = v.replace(",", ".").replace(/cm$/i, "").trim()
+  const num = parseFloat(normalized)
+  if (!Number.isFinite(num) || num < 0) return fallback
+  return num * 10
+}
+
 export function getContentArea(opts?: PdfOptions): { width: number; height: number } {
   const paper = PAPER_SIZES[opts?.paperSize || "a4"] ?? PAPER_SIZES.a4
   const marginVal = MARGIN_VALUES[opts?.margin || "normal"] ?? MARGIN_VALUES.normal
 
   if (opts?.customMargins) {
-    const parseCm = (v?: string): number => {
-      if (!v) return marginVal
-      const num = parseFloat(v)
-      return Number.isFinite(num) ? num * 10 : marginVal
-    }
     return {
-      width: paper.width - parseCm(opts.customMargins.left) - parseCm(opts.customMargins.right),
-      height: paper.height - parseCm(opts.customMargins.top) - parseCm(opts.customMargins.bottom),
+      width: Math.max(0, paper.width - parseCm(opts.customMargins.left, marginVal) - parseCm(opts.customMargins.right, marginVal)),
+      height: Math.max(0, paper.height - parseCm(opts.customMargins.top, marginVal) - parseCm(opts.customMargins.bottom, marginVal)),
     }
   }
 
@@ -143,8 +146,10 @@ function renderImage(data: any, opts?: PdfOptions): string {
 
   if (typeof naturalWidth === "number" && typeof naturalHeight === "number" && naturalWidth > 0 && naturalHeight > 0) {
     const content = getContentArea(opts)
-    const pct = parseFloat(String(imgWidth).replace("%", ""))
-    if (Number.isFinite(pct) && pct > 0) {
+    const pctStr = String(imgWidth).replace("%", "").trim()
+    const isPercent = String(imgWidth).includes("%")
+    const pct = parseFloat(pctStr)
+    if (Number.isFinite(pct) && pct > 0 && isPercent) {
       const renderedH = content.width * (pct / 100) * (naturalHeight / naturalWidth)
       if (renderedH > content.height) {
         const maxPct = (content.height / content.width) * (naturalWidth / naturalHeight) * 100
@@ -354,10 +359,10 @@ const renderers: TypstRendererMap = {
 function pageMarginStr(opts: PdfOptions): string {
   const { margin, customMargins } = opts
   if (customMargins) {
-    const t = customMargins.top || "2.5cm"
-    const b = customMargins.bottom || "2.5cm"
-    const l = customMargins.left || "2.5cm"
-    const r = customMargins.right || "2.5cm"
+    const t = Math.max(0, parseCm(customMargins.top, 25) / 10).toFixed(1) + "cm"
+    const b = Math.max(0, parseCm(customMargins.bottom, 25) / 10).toFixed(1) + "cm"
+    const l = Math.max(0, parseCm(customMargins.left, 25) / 10).toFixed(1) + "cm"
+    const r = Math.max(0, parseCm(customMargins.right, 25) / 10).toFixed(1) + "cm"
     return `(top: ${t}, bottom: ${b}, left: ${l}, right: ${r})`
   }
   let m = "2.5cm"

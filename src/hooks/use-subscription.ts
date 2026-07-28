@@ -14,9 +14,22 @@ type SubscriptionResponse = {
   subscription: SubscriptionInfo | null
 }
 
+export class SubscriptionError extends Error {
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = "SubscriptionError"
+    this.status = status
+  }
+}
+
 async function fetchSubscription(): Promise<SubscriptionResponse> {
   const res = await fetch("/api/payments/subscription")
-  if (!res.ok) return { subscription: null }
+  if (!res.ok) {
+    if (res.status === 401) throw new SubscriptionError("Authentication required", 401)
+    if (res.status === 404) return { subscription: null }
+    throw new SubscriptionError(`Server error (${res.status})`, res.status)
+  }
   return res.json()
 }
 

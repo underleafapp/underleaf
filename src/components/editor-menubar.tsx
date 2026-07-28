@@ -53,13 +53,22 @@ function isSeparator(id: string) {
   return id.startsWith("__separator__")
 }
 
+const ACTION_STATE_KEY = "underleaf-quick-actions-state:v1"
+
 function loadActionState(): Record<string, ActionState> {
+  try {
+    const raw = localStorage.getItem(ACTION_STATE_KEY)
+    if (raw) return JSON.parse(raw)
+  } catch {}
   return {}
 }
 
 const ACTION_ORDER_KEY = "underleaf-quick-actions-order:v1"
 
-function saveActionState(_state: Record<string, ActionState>) {
+function saveActionState(state: Record<string, ActionState>) {
+  try {
+    localStorage.setItem(ACTION_STATE_KEY, JSON.stringify(state))
+  } catch {}
 }
 
 function loadActionOrder(): string[] {

@@ -103,12 +103,16 @@ function deserializeBlocksFromData(blockData: BlockData[], images: Record<string
     if (b.type === "image") {
       const b64 = images[b.id]
       if (b64) {
-        const mime = (b.data as { type?: string }).type || "image/png"
-        const blob = base64ToBlob(b64, mime)
-        const fileName = (b.data as { name?: string }).name || `image.${mime.split("/")[1] || "png"}`
-        const file = new File([blob], fileName, { type: mime })
-        const preview = URL.createObjectURL(file)
-        return { id: b.id, type: b.type, name: b.name, data: { ...b.data, file, preview } } as unknown as Block
+        try {
+          const mime = (b.data as { type?: string }).type || "image/png"
+          const blob = base64ToBlob(b64, mime)
+          const fileName = (b.data as { name?: string }).name || `image.${mime.split("/")[1] || "png"}`
+          const file = new File([blob], fileName, { type: mime })
+          const preview = URL.createObjectURL(file)
+          return { id: b.id, type: b.type, name: b.name, data: { ...b.data, file, preview } } as unknown as Block
+        } catch {
+          return { id: b.id, type: b.type, name: b.name, data: { ...b.data, file: null, preview: "" } } as unknown as Block
+        }
       }
       return { id: b.id, type: b.type, name: b.name, data: { ...b.data, file: null, preview: "" } } as unknown as Block
     }
