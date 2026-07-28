@@ -408,7 +408,7 @@ export const handlers = [
     return new HttpResponse(null, { status: 404 })
   }),
 
-  http.get(`${BASE}/shared/:token/content`, ({ params }) => {
+  http.get(`${BASE}/shared/:token/content`, () => {
     return HttpResponse.json({ title: "Shared Draft", blocks: [] })
   }),
 

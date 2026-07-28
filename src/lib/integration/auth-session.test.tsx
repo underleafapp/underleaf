@@ -1,6 +1,5 @@
-import { describe, it, expect, vi, beforeAll, afterEach, afterAll, beforeEach } from "vitest"
+import { describe, it, expect, beforeAll, afterEach, afterAll, beforeEach } from "vitest"
 import { setupServer } from "msw/node"
-import { http, HttpResponse } from "msw"
 import { handlers, testDb } from "@/test/msw-handlers"
 import { claimSession, getInitialAuthCheck, resetInitialAuthCheck } from "@/lib/auth"
 

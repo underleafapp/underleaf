@@ -1,4 +1,5 @@
 import { GoogleGenAI } from "@google/genai"
+import { getSessionUser } from "./utils/auth"
 import { isRateLimited } from "./utils/rate-limit"
 import { getCorsHeaders } from "./utils/cors"
 import type { Logger } from "./utils/logger"
@@ -57,6 +58,14 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     return new Response(JSON.stringify({ error: "Rate limit exceeded", retryAfter }), {
       status: 429,
       headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60), ...cors },
+    })
+  }
+
+  const sessionUser = await getSessionUser(request, env).catch(() => null)
+  if (!sessionUser) {
+    return new Response(JSON.stringify({ error: "Authentication required" }), {
+      status: 401,
+      headers: { "Content-Type": "application/json", ...cors },
     })
   }
 
