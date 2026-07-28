@@ -70,7 +70,7 @@ export const labels: Record<BlockType, string> = {
   bibliography: "Bibliography",
 }
 
-function renderRichPreview(block: Block): ReactNode {
+export function renderRichPreview(block: Block): ReactNode {
   const d = block.data as any
   switch (block.type) {
     case "image":

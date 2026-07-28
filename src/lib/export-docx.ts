@@ -713,7 +713,7 @@ function renderCalloutBlock(data: any): Paragraph[] {
       items.push(new Paragraph({
         children: runs,
         spacing: { before: 40, after: 40 },
-        shading: { type: ShadingType.CLEAR, fill: `${hexColor}15`, color: "auto" },
+        shading: { type: ShadingType.CLEAR, fill: `${hexColor}`, color: "auto" },
         indent: { left: convertInchesToTwip(0.25) },
         border: { left: { style: BorderStyle.SINGLE, size: 12, color: hexColor, space: 4 } },
       }))
@@ -722,7 +722,7 @@ function renderCalloutBlock(data: any): Paragraph[] {
       for (const p of rendered) {
         ;(p as any).options = {
           ...(p as any).options,
-          shading: { type: ShadingType.CLEAR, fill: `${hexColor}15`, color: "auto" },
+          shading: { type: ShadingType.CLEAR, fill: `${hexColor}`, color: "auto" },
           indent: { left: convertInchesToTwip(0.25) },
           border: { left: { style: BorderStyle.SINGLE, size: 12, color: hexColor, space: 4 } },
         }
