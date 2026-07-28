@@ -97,7 +97,8 @@ async function loadFromDb() {
       const gemini = await getApiKey("gemini")
       const openai = await getApiKey("openai")
       sharedKeys = { gemini, openai }
-    } catch {
+    } catch (err) {
+      console.warn("[api-key-storage] failed to load keys:", err instanceof Error ? err.message : String(err))
       sharedKeys = { gemini: null, openai: null }
     }
     sharedLoaded = true

@@ -9,10 +9,10 @@ AI document editor using block composition (cover, section, code, image, math, c
 | Package mgr | bun (v1.2.2, `bun.lock`) |
 | Lang | TypeScript (strict, `src/` only) |
 | Build | Vite 6 + React 19 + Tailwind CSS v4 |
-| Routing | TanStack Router (auto code-splitting, auto-generated `routeTree.gen.ts`) |
+| Routing | TanStack Router (auto code-splitting, auto-generated `src/routeTree.gen.ts`) |
 | Desktop | Tauri v2 (Rust, `src-tauri/`) |
 | API | Cloudflare Pages Functions (`functions/api/`) |
-| Storage | IndexedDB (drafts), D1 (users/subs), KV (agent sessions), R2 (releases) |
+| Storage | REST API on D1 (drafts), D1 (users/subs), KV (agent sessions), R2 (releases) |
 | Telemetry | Sentry + PostHog + Axiom (CF middleware) |
 
 ## Commands
@@ -38,19 +38,21 @@ No linter config exists; TS strict mode catches most issues.
 ## Architecture
 
 - **Routes**: `src/routes/` → TanStack Router plugin auto-generates `src/routeTree.gen.ts` during dev/build. Add a file, re-run dev/build.
-- **API proxy** (vite): `/api` → `http://127.0.0.1:8788`. SPA serves all non-API paths via `public/_redirects`: `/* /index.html 200`.
+- **API proxy** (vite): `/api` → `http://127.0.0.1:8788`. SPA serves all non-API paths via `public/_redirects`: `/* /index.html 200`. Only `/api/*` and `/updates/*` are Cloudflare Pages function routes (`public/_routes.json`).
 - **API endpoints**: `functions/api/` (agent, auth, drafts, sessions, templates, payments, exports, etc.). CF middleware in `_middleware.ts` adds Axiom structured logging + trace IDs (`x-trace-id`, `traceparent`).
-- **Desktop**: Tauri `beforeDevCommand: "bun run dev"`, `beforeBuildCommand: "bun run build"`. Vite envPrefix includes `TAURI_`; build target adjusts for Tauri.
+- **Desktop**: Tauri `beforeDevCommand: "bun run dev"`, `beforeBuildCommand: "bun run build"`. Vite envPrefix includes `TAURI_`; build target adjusts for Tauri. Desktop CI requires Rust `aarch64-apple-darwin` target.
 - **PDF**: `@myriaddreamin/typst-ts-web-compiler` WASM, warmed on page load via `requestIdleCallback`. Source viewer exposes raw Typst.
 - **AI agent**: `POST /api/agent` SSE stream with tool calling (setBlocks, addBlock, etc.). Chat sessions stored in KV.
 - **Icons**: `@phosphor-icons/react` (duotone via `IconContext.Provider` in `main.tsx:62`). `lucide-react` also available.
-- **Client storage**: IndexedDB via `@/lib/draft-storage.ts`. Auto-save 1s debounce, version snapshots every 30s (max 100), undo/redo stack 50 states.
+- **Draft storage**: REST API (`/api/drafts/`) — cloud-backed with live sync. Tauri desktop has an alternative filesystem backend via `storage-adapter.ts`. Offline/migration-only IndexedDB references exist in help content and a cleanup call in `new.tsx`.
+- **Client state**: Auto-save 1s debounce via `use-draft.ts`, version snapshots every 30s (max 100), undo/redo stack 50 states.
+- **External component registries**: `dither-kit.json` (chart components), `components.json` (shadcn/ui). `skills-lock.json` pins the "grill-me" agent skill.
 
 ## Conventions
 
 - `@/` → `./src/`. `cn()` from `@/lib/utils` for class merging.
 - No barrel exports — import directly.
-- `crypto.randomUUID()` for IDs (`nanoid` also available).
+- `crypto.randomUUID()` for IDs (`nanoid` also available for short IDs via `genDraftId()`).
 - Zod v4 for validation.
 - Phosphor icons use `className="size-4"`.
 - Dark mode via `.dark` class on `<html>`, `localStorage` key `"theme"`, default `"system"`.
@@ -67,4 +69,4 @@ No linter config exists; TS strict mode catches most issues.
 
 - Vitest + jsdom + globals. Setup: `src/test/setup.ts` (mocks crypto, localStorage, matchMedia, ResizeObserver, IntersectionObserver, clipboard).
 - Test discovery: `src/**/*.test.{ts,tsx}` and `functions/**/*.test.{ts,tsx}`.
-- IndexedDB-dependent tests import from `@/lib/draft-storage` directly (no external mock — tests call the real IndexedDB-backed functions; Vitest/jsdom does not provide IndexedDB, so tests either rely on the storage-adapter abstraction or need a polyfill).
+- **Memory constraint**: This repo is developed on an 8 GB M1 Mac. Avoid spawning multiple `bun run test:run` processes or highly parallel Vitest workers. Reuse existing test processes when possible. If out-of-memory errors occur, add `--maxWorkers=2` (or lower) to `vitest run` to limit concurrency.

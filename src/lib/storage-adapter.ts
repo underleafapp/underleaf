@@ -477,5 +477,15 @@ const webStorage = {
 export type StorageBackend = typeof webStorage
 
 export function getStorage(): StorageBackend {
-  return isTauriEnv() ? (desktopStorage as unknown as StorageBackend) : webStorage
+  if (isTauriEnv()) {
+    if (
+      typeof (desktopStorage as Record<string, unknown>).save !== "function" ||
+      typeof (desktopStorage as Record<string, unknown>).load !== "function"
+    ) {
+      console.warn("[storage-adapter] desktopStorage missing required methods, falling back to webStorage")
+      return webStorage
+    }
+    return desktopStorage as unknown as StorageBackend
+  }
+  return webStorage
 }
