@@ -1013,7 +1013,8 @@ export function executeTool(
       }
 
       case "showChanges": {
-        const initial = JSON.parse(initialBlocks || "[]") as any[]
+        let initial: any[] = []
+        try { initial = JSON.parse(initialBlocks || "[]") } catch { initial = [] }
         const current = session.blocks
         const oldMap = new Map(initial.map((b: any) => [b.id, b]))
         const newMap = new Map(current.map((b: any) => [b.id, b]))
@@ -1147,7 +1148,9 @@ export function executeTool(
           return { toolName: name, success: false, error: "SYSTEM ERROR: You called 'complete' without executing any document editing tools. User requested: \"" + userText + "\". First use readBlock/readBlocks to inspect the current document, then use editing tools." }
         }
 
-        const initialImages: { id: string; name?: string }[] = JSON.parse(initialBlocks).filter((b: any) => b?.type === "image")
+        let parsedInitial: any[] = []
+        try { parsedInitial = JSON.parse(initialBlocks) } catch { parsedInitial = [] }
+        const initialImages: { id: string; name?: string }[] = parsedInitial.filter((b: any) => b?.type === "image")
         const currentImageIds = new Set((session.blocks ?? []).filter((b: any) => b?.type === "image").map((b: any) => b.id))
         const missingImages = initialImages.filter((img) => !currentImageIds.has(img.id))
         if (missingImages.length > 0) {

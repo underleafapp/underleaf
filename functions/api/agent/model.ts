@@ -349,7 +349,8 @@ export async function streamOpenAI(
     try {
       const parsed = JSON.parse(tc.args)
       toolCalls.push({ id: tc.id, name: tc.name, args: parsed })
-    } catch {
+    } catch (e) {
+      logger.warn("[model] failed to parse tool call args", { error: String(e), toolName: tc.name })
       toolCalls.push({ id: tc.id, name: tc.name, args: {} })
     }
   }

@@ -10,16 +10,26 @@ export class StorageError extends Error {
   }
 }
 
-export function isQuotaError(_error: unknown): boolean {
-  return false
+export function isQuotaError(error: unknown): boolean {
+  return error instanceof DOMException && (
+    error.name === "QuotaExceededError" ||
+    error.name === "NS_ERROR_DOM_QUOTA_REACHED"
+  )
 }
 
-export function isDataCloneError(_error: unknown): boolean {
-  return false
+export function isDataCloneError(error: unknown): boolean {
+  return error instanceof DOMException && (
+    error.name === "DataCloneError" ||
+    error.name === "DataCloneError" // some browsers use "DataCloneError"
+  )
 }
 
-export function isBlobStorageError(_error: unknown): boolean {
-  return false
+export function isBlobStorageError(error: unknown): boolean {
+  return error instanceof DOMException && (
+    error.name === "BlobUrlStoreFull" ||
+    error.message?.includes("blob") ||
+    error.message?.includes("storage")
+  ) || false
 }
 
 export let onStorageError: ((err: unknown, context: string) => void) | null = null
@@ -224,7 +234,17 @@ export async function saveDraft(
   }
 }
 
-export async function setCloudVersion(_draftId: string, _version: number): Promise<void> {
+export async function setCloudVersion(draftId: string, version: number): Promise<void> {
+  try {
+    await fetch(getApiUrl(`/api/drafts/${draftId}/version`), {
+      method: "PUT",
+      headers: apiHeaders(),
+      credentials: "same-origin",
+      body: JSON.stringify({ version }),
+    })
+  } catch {
+    // Cloud version tracking is best-effort
+  }
 }
 
 export async function loadDraft(id: string): Promise<DraftOutput | null> {
@@ -401,7 +421,17 @@ export async function getVersionSnapshots(draftId: string): Promise<VersionSnaps
 }
 
 export async function getGlobalVersionMetas(): Promise<{ id: string; draftId: string; timestamp: number; title: string; blockCount: number; type: string }[]> {
-  return []
+  try {
+    const res = await fetch(getApiUrl("/api/drafts/snapshots"), {
+      headers: apiHeaders(),
+      credentials: "same-origin",
+    })
+    if (!res.ok) return []
+    const data = await res.json() as { snapshots: { id: string; draftId: string; timestamp: number; title: string; blockCount: number; type: string }[] }
+    return data.snapshots ?? []
+  } catch {
+    return []
+  }
 }
 
 export async function getSnapshotChain(draftId: string): Promise<VersionSnapshot[]> {
@@ -464,14 +494,43 @@ interface CachedChatData {
   updatedAt: number
 }
 
-export async function cacheChatSession(_sessionId: string, _data: { entries: unknown[]; sessionName: string; status: string }): Promise<void> {
+export async function cacheChatSession(sessionId: string, data: { entries: unknown[]; sessionName: string; status: string }): Promise<void> {
+  try {
+    const payload = { sessionId, ...data, updatedAt: Date.now() }
+    await fetch(getApiUrl(`/api/agent/sessions/${sessionId}/cache`), {
+      method: "PUT",
+      headers: apiHeaders(),
+      credentials: "same-origin",
+      body: JSON.stringify(payload),
+    })
+  } catch {
+    // Chat session caching is best-effort
+  }
 }
 
-export async function getCachedChatSession(_sessionId: string): Promise<CachedChatData | null> {
-  return null
+export async function getCachedChatSession(sessionId: string): Promise<CachedChatData | null> {
+  try {
+    const res = await fetch(getApiUrl(`/api/agent/sessions/${sessionId}/cache`), {
+      headers: apiHeaders(),
+      credentials: "same-origin",
+    })
+    if (!res.ok) return null
+    return await res.json() as CachedChatData
+  } catch {
+    return null
+  }
 }
 
-export async function deleteCachedChatSession(_sessionId: string): Promise<void> {
+export async function deleteCachedChatSession(sessionId: string): Promise<void> {
+  try {
+    await fetch(getApiUrl(`/api/agent/sessions/${sessionId}/cache`), {
+      method: "DELETE",
+      headers: apiHeaders(),
+      credentials: "same-origin",
+    })
+  } catch {
+    // Best-effort cleanup
+  }
 }
 
 function reportOrSuppress(err: unknown, context: string): void {

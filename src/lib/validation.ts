@@ -407,7 +407,8 @@ export function validateUnderleafFile(raw: unknown): { valid: true; data: Underl
   if (result.success) return { valid: true, data: result.data }
 
   const firstIssue = result.error.issues[0]
-  return { valid: false, error: firstIssue ? `${firstIssue.path.join(".")}: ${firstIssue.message}` : "Invalid .underleaf file" }
+  const path = firstIssue?.path?.join(".") || ""
+  return { valid: false, error: firstIssue ? `${path}: ${firstIssue.message}` : "Invalid .underleaf file" }
 }
 
 type ValidationResult = {
@@ -437,7 +438,7 @@ export function validateBlocks(blocks: Block[], enforceMandatory: boolean): Vali
     }
 
     if (enforceMandatory && block.type === "cover") {
-      const d = block.data as any
+      const d = block.data as any || {}
       if (!d.title?.trim()) errors[block.id] = errors[block.id] || "Title is required"
       if (!d.author?.trim()) errors[block.id] = (errors[block.id] || "") + (errors[block.id] ? "; " : "") + "Author is required"
     }

@@ -409,7 +409,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           } else {
             retryAfter = null
           }
-          await send({ type: "error", message: errMsg, retryAfter }).catch(() => {})
+          await send({ type: "error", message: errMsg, retryAfter }).catch(() => { logger.warn("[agent] failed to send error to client") })
         } catch {}
         try { if (!writer.locked) await writer.close() } catch {}
       })
