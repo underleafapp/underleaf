@@ -60,11 +60,32 @@ function splitByHeadings(md: string): DocxSection[] {
 }
 
 export async function extractDocx(file: File): Promise<DocxExtractionResult> {
-  const arrayBuffer = await file.arrayBuffer()
+  let arrayBuffer: ArrayBuffer
+  try {
+    arrayBuffer = await file.arrayBuffer()
+  } catch (err) {
+    throw new Error(`Failed to read file: ${err instanceof Error ? err.message : "Unknown error"}`)
+  }
 
-  const result = await mammoth.convertToHtml({ arrayBuffer })
-  const html = result.value
-  const md = turndownService.turndown(html)
+  let html: string
+  let mammothWarnings: string[] = []
+  try {
+    const result = await mammoth.convertToHtml({ arrayBuffer })
+    html = result.value
+    mammothWarnings = (result as any).warnings ?? []
+    if (mammothWarnings.length > 0) {
+      console.warn("DOCX extraction warnings:", mammothWarnings)
+    }
+  } catch (err) {
+    throw new Error(`Failed to convert DOCX: ${err instanceof Error ? err.message : "Unknown error"}`)
+  }
+
+  let md: string
+  try {
+    md = turndownService.turndown(html)
+  } catch (err) {
+    throw new Error(`Failed to convert HTML to Markdown: ${err instanceof Error ? err.message : "Unknown error"}`)
+  }
 
   const sections = splitByHeadings(md)
 

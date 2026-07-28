@@ -168,8 +168,8 @@ const TYPST_MATH_KEYWORDS = new Set([
   "Gamma", "Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Upsilon", "Phi", "Psi", "Omega",
   "sin", "cos", "tan", "csc", "sec", "cot", "sinh", "cosh", "tanh", "log", "ln", "lim", "max", "min", "det", "exp", "arcsin", "arccos", "arctan",
   "sum", "product", "coprod", "integral", "dif", "diff", "mod", "to", "in", "subset", "superset", "exists", "forall", "not", "and", "or", "xor", "times", "div", "approx", "ast", "star", "dagger", "ddagger", "bullet", "circ", "circle", "dot", "hat", "tilde", "bar", "vec", "arr", "align", "bold", "italic", "upright", "bb", "cal", "frak", "mono", "sans", "serif", "sqrt", "frac", "abs", "floor", "ceil", "round", "norm", "tr", "diag", "grad", "rot", "curl", "Re", "Im", "infinity", "plusminus", "pm", "mp", "hbar", "nabla", "partial", "quad", "wide", "limit", "limits", "eq", "neq", "gt", "lt", "gte", "lte",
-  "pr", "Pr", "arg", "deg", "degree", "dim", "hom", "ker", "lg", "glb", "lub", "injlim", "projlim", "varinjlim", "varprojlim", "equiv", "top",
-  "binom",
+  "pr", "Pr", "arg", "deg", "degree", "dim", "hom", "ker", "lg", "glb", "lub", "injlim", "projlim", "varinjlim", "varprojlim", "equiv", "top", "bottom",
+  "binom", "root", "ddot", "cancel", "bbox", "box", "cases", "mat", "align",
 ])
 
 const LATEX_COMMAND_MAP: Record<string, string> = {
@@ -385,6 +385,19 @@ for (const fn of MATH_FUNCTIONS) {
   LATEX_COMMAND_MAP[fn] = fn
 }
 
+function extractWordsFromValues(map: Record<string, string>): string[] {
+  const words = new Set<string>()
+  for (const val of Object.values(map)) {
+    for (const part of val.split(/[^a-zA-Z]/)) {
+      if (part.length >= 2) words.add(part)
+    }
+  }
+  return [...words]
+}
+for (const w of extractWordsFromValues(LATEX_COMMAND_MAP)) {
+  TYPST_MATH_KEYWORDS.add(w)
+}
+
 function parseBraceGroup(str: string, startIndex: number): { content: string; endIndex: number } | null {
   let depth = 0
   let content = ""
@@ -471,13 +484,31 @@ function convertSqrt(str: string): string {
   let result = str
   let index: number
   while ((index = result.indexOf("\\sqrt")) !== -1) {
-    const group = parseBraceGroup(result, index + 5)
+    const afterCmd = index + 5
+    let rootIndex: string | null = null
+    let radicandStart = afterCmd
+    if (afterCmd < result.length && result[afterCmd] === "[") {
+      const bracketEnd = result.indexOf("]", afterCmd + 1)
+      if (bracketEnd !== -1) {
+        rootIndex = convertSqrt(result.substring(afterCmd + 1, bracketEnd))
+        radicandStart = bracketEnd + 1
+      }
+    }
+    const group = parseBraceGroup(result, radicandStart)
     if (!group) {
-      result = result.substring(0, index) + "sqrt" + result.substring(index + 5)
+      if (rootIndex !== null) {
+        result = result.substring(0, index) + `root(${rootIndex}, ` + result.substring(radicandStart)
+      } else {
+        result = result.substring(0, index) + "sqrt" + result.substring(index + 5)
+      }
       continue
     }
     const content = convertSqrt(group.content)
-    result = result.substring(0, index) + `sqrt(${content})` + result.substring(group.endIndex + 1)
+    if (rootIndex !== null) {
+      result = result.substring(0, index) + `root(${rootIndex}, ${content})` + result.substring(group.endIndex + 1)
+    } else {
+      result = result.substring(0, index) + `sqrt(${content})` + result.substring(group.endIndex + 1)
+    }
   }
   return result
 }
@@ -534,7 +565,13 @@ function convertAccents(str: string): string {
     while ((index = result.indexOf(acc)) !== -1) {
       const group = parseBraceGroup(result, index + acc.length)
       if (!group) {
-        result = result.substring(0, index) + typstFunc + result.substring(index + acc.length)
+        let after = index + acc.length
+        while (after < result.length && result[after] === " ") after++
+        if (after < result.length && /[a-zA-Z]/.test(result[after])) {
+          result = result.substring(0, index) + `${typstFunc}(${result[after]})` + result.substring(after + 1)
+        } else {
+          result = result.substring(0, index) + typstFunc + result.substring(index + acc.length)
+        }
         continue
       }
       const content = convertAccents(group.content)
@@ -796,12 +833,36 @@ function convertTag(str: string): string {
   return str.replace(/\\tag\{[^}]*\}/g, "").replace(/\\label\{[^}]*\}/g, "").replace(/\\ref\{[^}]*\}/g, "")
 }
 
+function removeCommandDef(str: string, cmd: string): string {
+  let result = str
+  let index: number
+  while ((index = result.indexOf(cmd)) !== -1) {
+    const nameGroup = parseBraceGroup(result, index + cmd.length)
+    if (!nameGroup) {
+      result = result.substring(0, index) + result.substring(index + cmd.length)
+      continue
+    }
+    let afterName = nameGroup.endIndex + 1
+    if (afterName < result.length && result[afterName] === "[") {
+      const bracketEnd = result.indexOf("]", afterName + 1)
+      if (bracketEnd !== -1) afterName = bracketEnd + 1
+    }
+    const bodyGroup = parseBraceGroup(result, afterName)
+    if (!bodyGroup) {
+      result = result.substring(0, index) + result.substring(index + cmd.length)
+      continue
+    }
+    result = result.substring(0, index) + result.substring(bodyGroup.endIndex + 1)
+  }
+  return result
+}
+
 function convertNewCommand(str: string): string {
-  return str.replace(/\\newcommand\{[^}]*\}\[[^\]]*\]\{[^}]*\}/g, "")
-    .replace(/\\newcommand\{[^}]*\}\{[^}]*\}/g, "")
-    .replace(/\\def\\[a-zA-Z]+\{[^}]*\}/g, "")
-    .replace(/\\renewcommand\{[^}]*\}\[[^\]]*\]\{[^}]*\}/g, "")
-    .replace(/\\renewcommand\{[^}]*\}\{[^}]*\}/g, "")
+  let result = str
+  result = removeCommandDef(result, "\\newcommand")
+  result = removeCommandDef(result, "\\renewcommand")
+  result = result.replace(/\\def\\[a-zA-Z]+\{[^}]*\}/g, "")
+  return result
 }
 
 function convertCancel(str: string): string {
