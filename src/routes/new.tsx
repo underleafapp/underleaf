@@ -121,7 +121,7 @@ function findBlockById(blocks: Block[], id: string): Block | undefined {
   return blocks.find(b => b.id === id)
 }
 
-function DragOverlayContent({ blockId, blocks }: { blockId: string; blocks: Block[] }) {
+function DragOverlayContent({ blockId, blocks, multiDragCount }: { blockId: string; blocks: Block[]; multiDragCount: number }) {
   if (blockId.startsWith("dock:")) {
     const type = blockId.replace("dock:", "") as BlockType
     const Icon = icons[type]
@@ -130,6 +130,16 @@ function DragOverlayContent({ blockId, blocks }: { blockId: string; blocks: Bloc
         <CardContent className="flex items-center gap-2">
           <Icon className="size-4 text-muted-foreground shrink-0" />
           <span className="text-sm font-medium">{blockLabels[type]}</span>
+        </CardContent>
+      </Card>
+    )
+  }
+  if (multiDragCount > 1) {
+    return (
+      <Card size="sm" className="shadow-xl opacity-90">
+        <CardContent className="flex items-center gap-2">
+          <DotsSixVerticalIcon weight="regular" className="size-4 text-muted-foreground shrink-0" />
+          <span className="text-sm font-medium">Move {multiDragCount} blocks</span>
         </CardContent>
       </Card>
     )
@@ -388,6 +398,7 @@ function NewAssignment() {
   const [culprits, setCulprits] = useState<BlockCulprit[] | null>(null)
   const [checkedBlocks, setCheckedBlocks] = useState<Set<string>>(new Set())
   const [selectionMode, setSelectionMode] = useState(false)
+  const [multiDragBlockIds, setMultiDragBlockIds] = useState<Set<string>>(new Set())
   const [activeId, setActiveId] = useState<string | null>(null)
   const [isDraggingFile, setIsDraggingFile] = useState(false)
   const [fileDropIndex, setFileDropIndex] = useState<number | null>(null)
@@ -789,24 +800,52 @@ function NewAssignment() {
   }
 
   const handleDragStart = (event: DragStartEvent) => {
-    setActiveId(event.active.id.toString())
+    const id = event.active.id.toString()
+    setActiveId(id)
+    if (checkedBlocks.has(id) && checkedBlocks.size > 0) {
+      setMultiDragBlockIds(new Set(checkedBlocks))
+    } else {
+      setMultiDragBlockIds(new Set())
+    }
   }
 
   const handleDragCancel = () => {
     setActiveId(null)
+    setMultiDragBlockIds(new Set())
   }
 
   const handleDragEnd = (event: DragEndEvent) => {
     setActiveId(null)
     const { active, over } = event
-    if (!over || active.id === over.id) return
+    if (!over) return
 
-    const activeId = active.id as string
-    const overId = over.id as string
+    const activeIdStr = active.id.toString()
+    const overId = over.id.toString()
+
+    if (multiDragBlockIds.size > 0) {
+      const idsToMove = new Set(multiDragBlockIds)
+      idsToMove.add(activeIdStr)
+      setMultiDragBlockIds(new Set())
+      pushUndo()
+      setBlocks((prev) => {
+        const selected = prev.filter((b) => idsToMove.has(b.id))
+        if (selected.length === 0) return prev
+        const remaining = prev.filter((b) => !idsToMove.has(b.id))
+        const overIdx = remaining.findIndex((b) => b.id === overId)
+        if (overIdx === -1) return [...remaining, ...selected]
+        const result = [...remaining]
+        result.splice(overIdx, 0, ...selected)
+        return result
+      })
+      Analytics.blockReordered(blocks.length)
+      return
+    }
+
+    if (activeIdStr === overId) return
 
     pushUndo()
     setBlocks((prev) => {
-      const oldIdx = prev.findIndex((b) => b.id === activeId)
+      const oldIdx = prev.findIndex((b) => b.id === activeIdStr)
       const newIdx = prev.findIndex((b) => b.id === overId)
       if (oldIdx === -1 || newIdx === -1) return prev
       const result = [...prev]
@@ -979,6 +1018,21 @@ function NewAssignment() {
   const handleStartSelection = () => {
     setSelectionMode(true)
     setCheckedBlocks(new Set())
+  }
+
+  const handleBlockClick = (e: React.MouseEvent, id: string) => {
+    if (e.metaKey || e.ctrlKey) {
+      setCheckedBlocks((prev) => {
+        const next = new Set(prev)
+        if (next.has(id)) next.delete(id)
+        else next.add(id)
+        return next
+      })
+      setSelectedId(id)
+    } else {
+      setCheckedBlocks(new Set())
+      setSelectedId(id)
+    }
   }
 
   const handleLeftResizeStart = (e: React.MouseEvent) => {
@@ -1963,7 +2017,9 @@ function NewAssignment() {
           <SwipeableBlock
             block={block}
             isSelected={block.id === selectedId}
-            onSelect={() => setSelectedId(block.id)}
+            isMultiSelected={checkedBlocks.has(block.id) && !selectionMode}
+            isBeingMultiDragged={multiDragBlockIds.has(block.id) && block.id !== activeId}
+            onSelect={(e) => handleBlockClick(e, block.id)}
             onRemove={() => removeBlock(block.id)}
             onDuplicate={() => duplicateBlock(block.id)}
             onRename={renameBlock}
@@ -2265,7 +2321,7 @@ function NewAssignment() {
                     </SortableContext>
                     <DragOverlay>
                       {activeId ? (
-                        <DragOverlayContent blockId={activeId} blocks={blocks} />
+                        <DragOverlayContent blockId={activeId} blocks={blocks} multiDragCount={multiDragBlockIds.size} />
                       ) : null}
                     </DragOverlay>
                   </DndContext>
@@ -2688,7 +2744,7 @@ function NewAssignment() {
                             </SortableContext>
                             <DragOverlay>
                               {activeId ? (
-                                <DragOverlayContent blockId={activeId} blocks={blocks} />
+                                <DragOverlayContent blockId={activeId} blocks={blocks} multiDragCount={multiDragBlockIds.size} />
                               ) : null}
                             </DragOverlay>
                           </DndContext>

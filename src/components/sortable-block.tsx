@@ -139,7 +139,7 @@ export function BlockCardContent({ block, nameSlot, showRichPreview }: { block: 
 interface SortableBlockProps {
   block: Block
   isSelected: boolean
-  onSelect: () => void
+  onSelect: (e: React.MouseEvent) => void
   onRemove: () => void
   onDuplicate?: () => void
   onRename?: (id: string, name: string) => void
@@ -151,13 +151,15 @@ interface SortableBlockProps {
   validationError?: string
   isModified?: boolean
   isCulprit?: boolean
+  isMultiSelected?: boolean
+  isBeingMultiDragged?: boolean
   onMoveToTop?: () => void
   onMoveToBottom?: () => void
   onInsertAbove?: () => void
   onInsertBelow?: () => void
 }
 
-export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, showCheckbox, isChecked, onToggleCheck, validationError, isModified, isCulprit, onMoveToTop, onMoveToBottom, onInsertAbove, onInsertBelow }: SortableBlockProps) {
+export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, showCheckbox, isChecked, onToggleCheck, validationError, isModified, isCulprit, isMultiSelected, isBeingMultiDragged, onMoveToTop, onMoveToBottom, onInsertAbove, onInsertBelow }: SortableBlockProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useSortable({
     id: block.id,
   })
@@ -205,11 +207,13 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
             className={cn(
               "cursor-pointer transition-all duration-200 group/card bg-card dark:bg-neutral-800 dark:hover:bg-neutral-800 dark:border-neutral-700/80 py-1.5",
               isSelected && "ring-2 ring-primary bg-card dark:bg-neutral-800 opacity-100",
+              isMultiSelected && "ring-2 ring-primary/60 dark:ring-primary/40",
               isDragging && "invisible",
+              isBeingMultiDragged && "invisible",
               block.disabled && "opacity-50",
               isCulprit && !isSelected && "ring-2 ring-red-400 dark:ring-red-500"
             )}
-            onClick={onSelect}
+            onClick={(e) => onSelect(e)}
           >
             <CardContent className="flex items-center gap-1.5 px-2 min-h-[38px]">
               {showCheckbox && (
