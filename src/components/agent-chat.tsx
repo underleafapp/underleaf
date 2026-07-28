@@ -979,7 +979,6 @@ export function AgentChat({
                 break
               }
               case "tool_error": {
-                const errorMsg = (data.message || data.error || "Tool execution failed") as string
                 setStatus("idle")
                 setEntries((prev) => {
                   const updated = [...prev]
@@ -987,15 +986,7 @@ export function AgentChat({
                   if (last?.type === "message" && last.isStreaming) {
                     updated[updated.length - 1] = { ...last, isStreaming: false }
                   }
-                  return [
-                    ...updated,
-                    {
-                      id: nextEntryId(),
-                      type: "message",
-                      role: "assistant",
-                      content: `⚠️ Tool Error: ${errorMsg}`,
-                    },
-                  ]
+                  return updated
                 })
                 break
               }
