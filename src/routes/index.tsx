@@ -45,8 +45,6 @@ import {
   MinusIcon,
   ShapesIcon,
   UploadSimpleIcon,
-  UsersThreeIcon,
-  ChatCircleTextIcon,
   EyeIcon,
   CropIcon,
   StorefrontIcon,
@@ -55,7 +53,7 @@ import {
   GlobeIcon,
   FileDocIcon,
   RulerIcon,
-  ShareNetworkIcon,
+
   ScanIcon,
 } from "@phosphor-icons/react"
 import { toast } from "sonner"
@@ -1620,51 +1618,6 @@ function Home() {
           </div>
         </div>
 
-        {/* Collaborate in Real Time Section */}
-        <div className="w-full max-w-4xl mx-auto mt-24 md:mt-48">
-          <div className="relative mb-12">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t" />
-            </div>
-            <div className="relative flex justify-center">
-              <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">
-                Collaborate in Real Time
-              </span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
-              <UsersThreeIcon className="size-5 text-primary" weight="regular" />
-              <h3 className="text-sm font-semibold text-foreground">Share with Anyone</h3>
-              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
-                Share by email with view, comment, or edit permissions.
-              </p>
-            </div>
-            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
-              <ShareNetworkIcon className="size-5 text-primary" weight="regular" />
-              <h3 className="text-sm font-semibold text-foreground">Link Sharing</h3>
-              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
-                Generate a shareable link in one click — no account needed for viewers.
-              </p>
-            </div>
-            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
-              <ChatCircleTextIcon className="size-5 text-primary" weight="regular" />
-              <h3 className="text-sm font-semibold text-foreground">Comment on Anything</h3>
-              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
-                Threaded comments pinned to specific blocks for clear feedback.
-              </p>
-            </div>
-            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
-              <EyeIcon className="size-5 text-primary" weight="regular" />
-              <h3 className="text-sm font-semibold text-foreground">Shared Documents</h3>
-              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
-                A dedicated view for documents others have shared with you.
-              </p>
-            </div>
-          </div>
-        </div>
-
         {/* Smart Image Handling Section */}
         <div className="w-full max-w-4xl mx-auto mt-24 md:mt-48">
           <div className="relative mb-12">
@@ -2158,13 +2111,6 @@ function Home() {
               <AccordionContent>
                 Yes! Underleaf supports DOCX export with full formatting — headings, tables, headers, footers, and page numbers are all preserved.
                 DOCX export is available on Premium and Ultra plans.
-              </AccordionContent>
-            </AccordionItem>
-            <AccordionItem value="collaborate">
-              <AccordionTrigger>Can I collaborate with others?</AccordionTrigger>
-              <AccordionContent>
-                Yes. You can share documents by email with view, comment, or edit permissions, or generate a shareable link in one click.
-                Threaded comments are pinned to specific blocks for clear feedback.
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="import">

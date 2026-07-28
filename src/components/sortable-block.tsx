@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, ImageIcon, FileTextIcon, QuestionIcon, TableIcon, BookIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, SquareIcon, CheckSquareIcon, EyeSlashIcon, EyeIcon, TerminalIcon, InfoIcon, WarningIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitForkIcon, ChatCircleIcon, RowsIcon, ListBulletsIcon, NumberCircleOneIcon, LinkIcon, BookOpenTextIcon, PencilIcon, ArrowFatLineUpIcon, ArrowFatLineDownIcon, ArrowUpIcon, ArrowDownIcon, LockIcon } from "@phosphor-icons/react"
+import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, ImageIcon, FileTextIcon, QuestionIcon, TableIcon, BookIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, SquareIcon, CheckSquareIcon, EyeSlashIcon, EyeIcon, TerminalIcon, InfoIcon, WarningIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitForkIcon, RowsIcon, ListBulletsIcon, NumberCircleOneIcon, LinkIcon, BookOpenTextIcon, PencilIcon, ArrowFatLineUpIcon, ArrowFatLineDownIcon, ArrowUpIcon, ArrowDownIcon } from "@phosphor-icons/react"
 import { useDrag } from "@use-gesture/react"
 import { motion, useMotionValue, useSpring } from "motion/react"
 import { cn } from "@/lib/utils"
@@ -151,16 +151,13 @@ interface SortableBlockProps {
   validationError?: string
   isModified?: boolean
   isCulprit?: boolean
-  commentCount?: number
-  onComment?: () => void
   onMoveToTop?: () => void
   onMoveToBottom?: () => void
   onInsertAbove?: () => void
   onInsertBelow?: () => void
-  lockedBy?: string
 }
 
-export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, showCheckbox, isChecked, onToggleCheck, validationError, isModified, isCulprit, commentCount, onComment, onMoveToTop, onMoveToBottom, onInsertAbove, onInsertBelow, lockedBy }: SortableBlockProps) {
+export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, showCheckbox, isChecked, onToggleCheck, validationError, isModified, isCulprit, onMoveToTop, onMoveToBottom, onInsertAbove, onInsertBelow }: SortableBlockProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useSortable({
     id: block.id,
   })
@@ -192,7 +189,6 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
   }
 
   const displayName = block.name || labels[block.type]
-  const hasComments = (commentCount ?? 0) > 0
 
   return (
     <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform) }}>
@@ -274,27 +270,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
                   title={validationError || "Modified since last compile"}
                 />
               )}
-              {lockedBy && (
-                <span
-                  className="shrink-0 inline-flex items-center gap-1 text-xs text-muted-foreground px-1"
-                  title={`Editing by ${lockedBy}`}
-                >
-                  <LockIcon weight="fill" className="size-3" />
-                  <span className="max-w-[60px] truncate hidden md:inline">{lockedBy}</span>
-                </span>
-              )}
-              {onComment && (
-                <button type="button"
-                  onClick={(e) => { e.stopPropagation(); onComment() }}
-                  className={cn(
-                    "shrink-0 inline-flex items-center justify-center size-6 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-all",
-                    hasComments ? "text-foreground" : "md:opacity-0 md:group-hover/card:opacity-100"
-                  )}
-                  title="Comment"
-                >
-                  <ChatCircleIcon weight={hasComments ? "fill" : "regular"} className="size-3.5" />
-                </button>
-              )}
+
               <DropdownMenuTrigger
                 onClick={(e) => e.stopPropagation()}
                 className={cn(

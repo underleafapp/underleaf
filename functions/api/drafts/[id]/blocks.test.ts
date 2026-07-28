@@ -205,13 +205,6 @@ describe("onRequestPatch", () => {
     expect(putBody.selectedId).toBe("b2")
   })
 
-  it("returns 403 for view-only access", async () => {
-    vi.mocked(permissions.ensureDraftIndexed).mockResolvedValue(null)
-    vi.mocked(permissions.requireDraftAccess).mockResolvedValue({ allowed: false, access: "view" })
-    const response = await onRequestPatch(makeContext({ request: makePatchRequest([{ blockId: "b1", data: {} }]) }))
-    expect(response.status).toBe(403)
-  })
-
   it("returns 500 on error", async () => {
     const { db } = chainableDb()
     const ctx = makeContext({

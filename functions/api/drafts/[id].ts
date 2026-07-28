@@ -1,6 +1,6 @@
 import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
-import { ensureDraftIndexed, requireDraftAccess } from "../utils/permissions"
+import { ensureDraftIndexed } from "../utils/permissions"
 import { isRateLimited } from "../utils/rate-limit"
 import type { Logger } from "../utils/logger"
 
@@ -41,8 +41,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return json({ error: "Draft not found" }, 404, cors)
     }
 
-    const { access } = await requireDraftAccess(env.DB, draftId, userId, "view", xUserId)
-
     const draftRow = await env.DB.prepare(
       "SELECT version FROM drafts WHERE id = ?"
     ).bind(draftId).first<{ version: number }>()
@@ -51,7 +49,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     if (!obj) return json({ error: "Draft not found" }, 404, cors)
 
     const data = await obj.json() as Record<string, unknown>
-    return json({ ...data, _permission: access, _version: draftRow?.version ?? 1 }, 200, cors)
+    return json({ ...data, _version: draftRow?.version ?? 1 }, 200, cors)
   } catch (err) {
     logger.error("Failed to get draft", { error: err instanceof Error ? err.message : String(err), draftId })
     return json({ error: "Internal server error" }, 500, cors)
@@ -76,14 +74,6 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
   const ownerId = await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
-  if (!ownerId) {
-    const { allowed, access } = await requireDraftAccess(env.DB, draftId, userId, "edit", xUserId)
-    if (!allowed && access !== "none") {
-      // "view"/"comment" access means draft exists but user can't edit
-      return json({ error: "You only have view/comment access to this draft" }, 403, cors)
-    }
-    // "none" access + no ownerId = first-time save — let it through to the upsert
-  }
 
   const effectiveOwnerId = ownerId ?? userId
 
@@ -189,8 +179,7 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
     await env.RELEASES_BUCKET.delete(r2Key(ownerId, draftId))
 
     await env.DB.prepare("DELETE FROM drafts WHERE id = ? AND user_id = ?").bind(draftId, ownerId).run()
-    await env.DB.prepare("DELETE FROM draft_shares WHERE draft_id = ?").bind(draftId).run()
-    await env.DB.prepare("DELETE FROM draft_comments WHERE draft_id = ?").bind(draftId).run()
+
 
     return json({ success: true }, 200, cors)
   } catch (err) {

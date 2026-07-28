@@ -1,5 +1,3 @@
-export type Permission = "owner" | "edit" | "comment" | "view" | "none"
-
 function r2Key(userId: string, draftId: string): string {
   return `drafts/${userId}/${draftId}/draft.json`
 }
@@ -45,9 +43,9 @@ export async function requireDraftAccess(
   db: D1Database,
   draftId: string,
   userId: string,
-  minPermission: Permission,
+  minPermission: string,
   fallbackUserId?: string
-): Promise<{ allowed: boolean; access: Permission; ownerId?: string }> {
+): Promise<{ allowed: boolean; access: string; ownerId?: string }> {
   const idsToCheck = [userId]
   if (fallbackUserId && fallbackUserId !== userId) idsToCheck.push(fallbackUserId)
 
@@ -59,22 +57,6 @@ export async function requireDraftAccess(
 
   if (idsToCheck.includes(draft.user_id)) {
     return { allowed: true, access: "owner", ownerId: draft.user_id }
-  }
-
-  for (const id of idsToCheck) {
-    const share = await db.prepare(
-      `SELECT permission FROM draft_shares
-       WHERE draft_id = ? AND shared_with_user_id = ?
-       AND (expires_at IS NULL OR expires_at > unixepoch())`
-    ).bind(draftId, id).first<{ permission: string }>()
-
-    if (share) {
-      const permissionOrder: Record<Permission, number> = {
-        view: 0, comment: 1, edit: 2, owner: 3, none: -1,
-      }
-      const allowed = permissionOrder[share.permission as Permission] >= permissionOrder[minPermission]
-      return { allowed, access: share.permission as Permission, ownerId: draft.user_id }
-    }
   }
 
   return { allowed: false, access: "none", ownerId: draft.user_id }

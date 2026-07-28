@@ -64,7 +64,7 @@ import { getUserId } from "@/lib/utils"
 import { useAuth, getInitialAuthCheck } from "@/lib/auth"
 import type { Block } from "@/types/block"
 import type { TemplateDefinition } from "@/types/template"
-import type { SharedDraftMeta } from "@/types/share"
+
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { TemplateCard, TemplateCardSkeleton } from "@/components/template-card"
 import { TemplateDetailSheet } from "@/components/template-detail-sheet"
@@ -111,7 +111,6 @@ function DocumentsPage() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const [drafts, setDrafts] = useState<DraftMeta[]>([])
-  const [sharedDrafts, setSharedDrafts] = useState<SharedDraftMeta[]>([])
   const [dragOver, setDragOver] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
   const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null)
@@ -162,8 +161,7 @@ function DocumentsPage() {
           credentials: "same-origin",
         })
         if (res.ok) {
-          const data = await res.json() as { sharedWithMe?: SharedDraftMeta[] }
-          if (data.sharedWithMe) setSharedDrafts(data.sharedWithMe)
+          await res.json()
         }
       } catch {}
     })()
@@ -742,34 +740,6 @@ function DocumentsPage() {
                           </DropdownMenu>
                         </div>
                       ))}
-                  </div>
-                </div>
-              )}
-              {sharedDrafts.length > 0 && (
-                <div className="mb-6">
-                  <div className="mb-3">
-                    <h2 className="text-sm text-muted-foreground">Shared with me</h2>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {sharedDrafts.map((draft) => (
-                      <div
-                        key={draft.id}
-                        onClick={() => window.location.href = `/new?draft=${draft.id}`}
-                        className="group flex w-full items-center gap-3 px-4 py-3 rounded-xl bg-blue-50/50 dark:bg-blue-950/20 hover:bg-blue-100/60 dark:hover:bg-blue-900/30 transition-colors cursor-pointer border border-blue-200/30 dark:border-blue-800/30"
-                      >
-                        <FileTextIcon className="size-5 shrink-0 mt-0.5 text-blue-500" />
-                        <div className="flex-1 min-w-0">
-                          <div className="text-sm font-medium truncate">{draft.title}</div>
-                          <div className="flex items-center gap-2 text-xs text-muted-foreground/60">
-                            <span>{draft.blockCount} block{draft.blockCount !== 1 ? "s" : ""}</span>
-                            <span>&middot;</span>
-                            <span>Shared by {draft.owner.name ?? draft.owner.email}</span>
-                            <span>&middot;</span>
-                            <span className="capitalize">{draft.permission}</span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
                   </div>
                 </div>
               )}

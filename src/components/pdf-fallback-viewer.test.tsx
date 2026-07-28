@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { render } from "@testing-library/react"
 
 vi.mock("react-pdf", () => ({
   Document: ({ children }: any) => <div data-testid="pdf-document">{children}</div>,

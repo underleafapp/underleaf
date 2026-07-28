@@ -18,24 +18,6 @@ interface DraftDbRow {
   userId: string
 }
 
-interface ShareRow {
-  draftId: string
-  email: string
-  permission: "view" | "comment" | "edit"
-}
-
-interface CommentRow {
-  id: string
-  draftId: string
-  blockId?: string
-  parentId?: string
-  content: string
-  userId: string
-  userEmail: string
-  resolved: boolean
-  createdAt: number
-}
-
 interface ChatSessionRow {
   id: string
   draftId: string
@@ -46,14 +28,6 @@ interface ChatSessionRow {
   status: string
   createdAt: number
   updatedAt: number
-}
-
-interface LockRow {
-  blockId: string
-  userId: string
-  userName: string | null
-  userEmail: string
-  acquiredAt: number
 }
 
 let _idCounter = 0
@@ -67,11 +41,8 @@ export function resetIdCounter(): void {
 
 class TestDb {
   drafts = new Map<string, DraftDbRow>()
-  shares = new Map<string, ShareRow>()
-  comments = new Map<string, CommentRow>()
   snapshots = new Map<string, VersionSnapshot>()
   sessions = new Map<string, ChatSessionRow>()
-  locks = new Map<string, LockRow>()
   images = new Map<string, Blob>()
   users = new Map<string, { id: string; email: string; name: string | null; plan: string }>()
   idempotency = new Set<string>()
@@ -81,11 +52,8 @@ class TestDb {
 
   reset() {
     this.drafts.clear()
-    this.shares.clear()
-    this.comments.clear()
     this.snapshots.clear()
     this.sessions.clear()
-    this.locks.clear()
     this.images.clear()
     this.users.clear()
     this.idempotency.clear()
@@ -236,93 +204,6 @@ export const handlers = [
     return HttpResponse.json({ success: true })
   }),
 
-  // ── Draft Locks ──────────────────────────────
-  http.post(`${BASE}/drafts/:draftId/blocks/:blockId/lock`, ({ params }) => {
-    const blockId = params.blockId as string
-    const existing = testDb.locks.get(blockId)
-    if (existing) {
-      return HttpResponse.json({ error: "Block locked", lockedBy: { id: existing.userId, name: existing.userName, email: existing.userEmail } }, { status: 409 })
-    }
-    testDb.locks.set(blockId, {
-      blockId, userId: testDb.currentUserId, userName: "Test User",
-      userEmail: "test@test.com", acquiredAt: Date.now(),
-    })
-    return HttpResponse.json({ success: true })
-  }),
-
-  http.delete(`${BASE}/drafts/:draftId/blocks/:blockId/lock`, ({ params }) => {
-    testDb.locks.delete(params.blockId as string)
-    return HttpResponse.json({ success: true })
-  }),
-
-  http.get(`${BASE}/drafts/:draftId/locks`, () => {
-    return HttpResponse.json({ locks: Array.from(testDb.locks.values()) })
-  }),
-
-  // ── Comments ─────────────────────────────────
-  http.get(`${BASE}/drafts/:draftId/comments`, ({ params }) => {
-    const comments = Array.from(testDb.comments.values())
-      .filter(c => c.draftId === params.draftId)
-    return HttpResponse.json({ comments })
-  }),
-
-  http.post(`${BASE}/drafts/:draftId/comments`, async ({ params, request }) => {
-    const body = (await request.json()) as { blockId?: string; parentId?: string; content: string }
-    const comment: CommentRow = {
-      id: nextId(), draftId: params.draftId as string,
-      blockId: body.blockId, parentId: body.parentId, content: body.content,
-      userId: testDb.currentUserId, userEmail: "test@test.com",
-      resolved: false, createdAt: Date.now(),
-    }
-    testDb.comments.set(comment.id, comment)
-    return HttpResponse.json({ comment }, { status: 201 })
-  }),
-
-  http.patch(`${BASE}/drafts/:draftId/comments/:commentId`, async ({ params, request }) => {
-    const body = (await request.json()) as { content?: string; resolve?: boolean }
-    const comment = testDb.comments.get(params.commentId as string)
-    if (!comment) return new HttpResponse(null, { status: 404 })
-    if (body.content !== undefined) comment.content = body.content
-    if (body.resolve !== undefined) comment.resolved = body.resolve
-    return HttpResponse.json({ comment })
-  }),
-
-  http.delete(`${BASE}/drafts/:draftId/comments/:commentId`, ({ params }) => {
-    const comment = testDb.comments.get(params.commentId as string)
-    if (!comment) return new HttpResponse(null, { status: 404 })
-    testDb.comments.delete(params.commentId as string)
-    return HttpResponse.json({ success: true })
-  }),
-
-  // ── Shares ───────────────────────────────────
-  http.get(`${BASE}/drafts/:draftId/shares`, ({ params }) => {
-    const shares = Array.from(testDb.shares.values())
-      .filter(s => s.draftId === params.draftId)
-    return HttpResponse.json({ shares })
-  }),
-
-  http.post(`${BASE}/drafts/:draftId/shares`, async ({ params, request }) => {
-    const body = (await request.json()) as { email: string; permission: string }
-    if (!body.email || !body.permission) {
-      return HttpResponse.json({ error: "Email and permission are required" }, { status: 400 })
-    }
-    const shareId = nextId()
-    testDb.shares.set(shareId, { draftId: params.draftId as string, ...body, permission: body.permission as ShareRow["permission"] })
-    return HttpResponse.json({ success: true, shareId })
-  }),
-
-  http.patch(`${BASE}/drafts/:draftId/shares/:shareId`, async ({ params, request }) => {
-    const body = (await request.json()) as { permission: string }
-    const share = testDb.shares.get(params.shareId as string)
-    if (share) share.permission = body.permission as ShareRow["permission"]
-    return HttpResponse.json({ success: true })
-  }),
-
-  http.delete(`${BASE}/drafts/:draftId/shares/:shareId`, ({ params }) => {
-    testDb.shares.delete(params.shareId as string)
-    return HttpResponse.json({ success: true })
-  }),
-
   // ── Sessions ─────────────────────────────────
   http.post(`${BASE}/sessions/migrate`, async () => {
     return HttpResponse.json({ success: true, migratedCount: 0 })
@@ -378,38 +259,6 @@ export const handlers = [
     return new HttpResponse(new Blob(["mock-docx"]), {
       headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
     })
-  }),
-
-  // ── Link Shares ─────────────────────────────
-  http.post(`${BASE}/drafts/:draftId/links`, async ({ params, request }) => {
-    const body = (await request.json()) as { permission: string }
-    const shareId = nextId()
-    testDb.shares.set(shareId, { draftId: params.draftId as string, email: "link@share", permission: body.permission as ShareRow["permission"] })
-    return HttpResponse.json({ success: true, token: `link-${shareId}` })
-  }),
-
-  http.delete(`${BASE}/drafts/:draftId/links`, ({ params }) => {
-    const links = Array.from(testDb.shares.entries()).filter(([_, s]) => s.draftId === params.draftId && s.email === "link@share")
-    for (const [id] of links) testDb.shares.delete(id)
-    return HttpResponse.json({ success: true })
-  }),
-
-  // ── Shared tokens ────────────────────────────
-  http.get(`${BASE}/shared/:token`, ({ params }) => {
-    const links = Array.from(testDb.shares.entries())
-    for (const [id, share] of links) {
-      if (`link-${id}` === params.token) {
-        return HttpResponse.json({
-          draftId: share.draftId, permission: share.permission,
-          owner: { id: "owner-id", name: "Owner", email: "owner@test.com", avatarUrl: null },
-        })
-      }
-    }
-    return new HttpResponse(null, { status: 404 })
-  }),
-
-  http.get(`${BASE}/shared/:token/content`, () => {
-    return HttpResponse.json({ title: "Shared Draft", blocks: [] })
   }),
 
   // ── Templates ────────────────────────────────

@@ -88,44 +88,9 @@ describe("requireDraftAccess", () => {
     expect(result.access).toBe("none")
   })
 
-  it("checks share permissions when user is not owner", async () => {
-    const { db, firstMock, prepareMock, bindMock } = chainableDb()
-    firstMock.mockResolvedValueOnce({ user_id: "owner-id" })
-
-    const shareFirstMock = vi.fn().mockResolvedValue({ permission: "edit" })
-    const shareBindMock = vi.fn().mockReturnValue({ first: shareFirstMock })
-    prepareMock.mockReturnValueOnce({ bind: bindMock })
-    prepareMock.mockReturnValueOnce({ bind: shareBindMock })
-
-    const result = await requireDraftAccess(db, "draft-1", "viewer-id", "view")
-    expect(result.allowed).toBe(true)
-    expect(result.access).toBe("edit")
-    expect(result.ownerId).toBe("owner-id")
-  })
-
-  it("denies access when permission is insufficient", async () => {
-    const { db, firstMock, prepareMock } = chainableDb()
-    firstMock.mockResolvedValueOnce({ user_id: "owner-id" })
-
-    const shareFirstMock = vi.fn().mockResolvedValue({ permission: "view" })
-    const shareBindMock = vi.fn().mockReturnValue({ first: shareFirstMock })
-    prepareMock.mockReturnValueOnce({ bind: vi.fn().mockReturnValue({ first: firstMock }) })
-    prepareMock.mockReturnValueOnce({ bind: shareBindMock })
-
-    const result = await requireDraftAccess(db, "draft-1", "viewer-id", "edit")
-    expect(result.allowed).toBe(false)
-    expect(result.access).toBe("view")
-    expect(result.ownerId).toBe("owner-id")
-  })
-
-  it("returns none when no share found", async () => {
-    const { db, firstMock, prepareMock } = chainableDb()
-    firstMock.mockResolvedValueOnce({ user_id: "owner-id" })
-
-    const shareFirstMock = vi.fn().mockResolvedValue(null)
-    const shareBindMock = vi.fn().mockReturnValue({ first: shareFirstMock })
-    prepareMock.mockReturnValueOnce({ bind: vi.fn().mockReturnValue({ first: firstMock }) })
-    prepareMock.mockReturnValueOnce({ bind: shareBindMock })
+  it("returns none when user is not the owner", async () => {
+    const { db, firstMock } = chainableDb()
+    firstMock.mockResolvedValue({ user_id: "owner-id" })
 
     const result = await requireDraftAccess(db, "draft-1", "stranger", "view")
     expect(result.allowed).toBe(false)
@@ -134,18 +99,11 @@ describe("requireDraftAccess", () => {
   })
 
   it("checks fallback userId when primary has no access", async () => {
-    const { db, firstMock, prepareMock } = chainableDb()
-    firstMock.mockResolvedValueOnce({ user_id: "owner-id" })
+    const { db, firstMock } = chainableDb()
+    firstMock.mockResolvedValue({ user_id: "owner-id" })
 
-    const shareFirstMock = vi.fn()
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ permission: "comment" })
-    const shareBindMock = vi.fn().mockReturnValue({ first: shareFirstMock })
-    prepareMock.mockReturnValueOnce({ bind: vi.fn().mockReturnValue({ first: firstMock }) })
-    prepareMock.mockReturnValue({ bind: shareBindMock })
-
-    const result = await requireDraftAccess(db, "draft-1", "primary", "comment", "fallback")
-    expect(result.allowed).toBe(true)
-    expect(result.access).toBe("comment")
+    const result = await requireDraftAccess(db, "draft-1", "primary", "view", "fallback")
+    expect(result.allowed).toBe(false)
+    expect(result.access).toBe("none")
   })
 })

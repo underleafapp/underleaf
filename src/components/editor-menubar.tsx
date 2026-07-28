@@ -15,7 +15,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { BookIcon, FileTextIcon, CodeIcon, ImageIcon, QuestionIcon, TableIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, WarningIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitBranchIcon, PlayIcon, DownloadSimpleIcon, ClockCounterClockwiseIcon, FloppyDiskIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, SunIcon, MoonIcon, MonitorIcon, PlusIcon, ArrowSquareOutIcon, KeyboardIcon, ShieldIcon, LightbulbIcon, SignInIcon, TrashIcon, UploadIcon, SquaresFourIcon, CheckSquareIcon, SquareIcon, CheckIcon, IconContext, ShareNetworkIcon, RowsIcon, ListBulletsIcon, NumberCircleOneIcon, LinkIcon, BookOpenTextIcon } from "@phosphor-icons/react"
+import { BookIcon, FileTextIcon, CodeIcon, ImageIcon, QuestionIcon, TableIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, WarningIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitBranchIcon, PlayIcon, DownloadSimpleIcon, ClockCounterClockwiseIcon, FloppyDiskIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, SunIcon, MoonIcon, MonitorIcon, PlusIcon, ArrowSquareOutIcon, KeyboardIcon, ShieldIcon, LightbulbIcon, SignInIcon, TrashIcon, UploadIcon, SquaresFourIcon, CheckSquareIcon, SquareIcon, CheckIcon, IconContext,   RowsIcon, ListBulletsIcon, NumberCircleOneIcon, LinkIcon, BookOpenTextIcon } from "@phosphor-icons/react"
 import {
   Menubar,
   MenubarContent,
@@ -186,9 +186,6 @@ interface EditorMenubarProps {
   onShowBlockDockChange?: (show: boolean) => void
   leftPanelWidth?: number
   rightPanelWidth?: number
-  permission?: string
-  onShare?: () => void
-  sharedByOwner?: { id: string; name: string | null; email: string; avatarUrl: string | null } | null
 }
 
 const BUILTIN_ACTIONS = ["history", "download", "theme"] as const
@@ -313,9 +310,6 @@ export function EditorMenubar({
   onShowBlockDockChange = () => {},
   leftPanelWidth,
   rightPanelWidth,
-  permission = "owner",
-  onShare = () => {},
-  sharedByOwner = null,
 }: EditorMenubarProps) {
   const { theme, setTheme } = useTheme()
   const { user } = useAuth()
@@ -878,20 +872,6 @@ export function EditorMenubar({
           </SortableContext>
         </DndContext>
 
-        {sharedByOwner && (
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground mr-1 shrink-0">
-            <div className="size-5 rounded-full bg-muted flex items-center justify-center">
-              <UserIcon className="size-3" />
-            </div>
-            <span className="hidden md:inline">Shared by {sharedByOwner.name ?? sharedByOwner.email}</span>
-          </div>
-        )}
-        {permission === "owner" && (
-          <Tooltip>
-            <TooltipTrigger render={<Button variant="ghost" size="icon-sm" onClick={onShare}><ShareNetworkIcon className="size-4" /></Button>} />
-            <TooltipContent side="bottom">Share</TooltipContent>
-          </Tooltip>
-        )}
         <AuthToolbarButton />
       </div>
     </Menubar>
