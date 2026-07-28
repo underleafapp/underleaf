@@ -1,3 +1,5 @@
+"use no memo"
+
 import { useState, useRef, useEffect, useCallback } from "react"
 import { Document, Page, pdfjs } from "react-pdf"
 import { WarningCircleIcon } from "@phosphor-icons/react"

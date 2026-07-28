@@ -323,7 +323,7 @@ export function PdfPreview({
           </div>
         ) : pdfUrl ? (
           <div className="absolute inset-0">
-            <PdfFallbackViewer pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} enablePinchToResize={pinchToResize ?? false} />
+            <PdfFallbackViewer key={pdfUrl} pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} enablePinchToResize={pinchToResize ?? false} />
           </div>
         ) : null}
         <AnimatePresence>
