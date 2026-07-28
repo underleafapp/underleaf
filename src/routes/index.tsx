@@ -7,7 +7,6 @@ import {
   CheckIcon,
   DotsSixVerticalIcon,
   UserPlusIcon,
-  TerminalIcon,
   LightningIcon,
   SparkleIcon,
   CpuIcon,
@@ -34,6 +33,30 @@ import {
   TwitterLogo,
   GithubLogo,
   InstagramLogo,
+  MegaphoneSimpleIcon,
+  WarningCircleIcon,
+  QuotesIcon,
+  BookBookmarkIcon,
+  ListNumbersIcon,
+  NotePencilIcon,
+  ArrowSquareOutIcon,
+  BooksIcon,
+  LightbulbIcon,
+  MinusIcon,
+  ShapesIcon,
+  UploadSimpleIcon,
+  UsersThreeIcon,
+  ChatCircleTextIcon,
+  EyeIcon,
+  CropIcon,
+  StorefrontIcon,
+  ClockClockwiseIcon,
+  CommandIcon,
+  GlobeIcon,
+  FileDocIcon,
+  RulerIcon,
+  ShareNetworkIcon,
+  ScanIcon,
 } from "@phosphor-icons/react"
 import { toast } from "sonner"
 import { motion } from "motion/react"
@@ -84,9 +107,6 @@ import {
 import { LogosCarousel } from "@/components/logos-carousel"
 import { SPONSORS } from "@/features/sponsor/data"
 import { TextFlip } from "@/components/text-flip"
-import { MultiStepLoader } from "@/components/ui/multi-step-loader"
-
-import { WaitlistDialog } from "@/components/waitlist-dialog"
 import { SignInDialog } from "@/components/sign-in-dialog"
 import { CTASection } from "@/components/ui/cta-section"
 
@@ -266,7 +286,73 @@ const BLOCK_TYPES_SHOWCASE = [
     id: "image",
     icon: ImageIcon,
     title: "Image Attachments",
-    description: "Drag-and-drop image uploads with custom sizing and figure captions.",
+    description: "Drag-and-drop image uploads with custom sizing, AI captions, and figure styling.",
+  },
+  {
+    id: "sell-copy",
+    icon: MegaphoneSimpleIcon,
+    title: "Sell Copy",
+    description: "Persuasive sales and marketing copy blocks with headline, body, and CTA sections.",
+  },
+  {
+    id: "callout",
+    icon: WarningCircleIcon,
+    title: "Callouts",
+    description: "Info, warning, tip, danger, and note banners — highlight what matters.",
+  },
+  {
+    id: "blockquote",
+    icon: QuotesIcon,
+    title: "Blockquotes",
+    description: "Pull quotes with citations and custom accent colors.",
+  },
+  {
+    id: "definition",
+    icon: BookBookmarkIcon,
+    title: "Definition Lists",
+    description: "Term/definition pairs for glossaries — inline or card format.",
+  },
+  {
+    id: "lists",
+    icon: ListNumbersIcon,
+    title: "Lists",
+    description: "Full bullet and numbered lists with custom start numbers.",
+  },
+  {
+    id: "footnotes",
+    icon: NotePencilIcon,
+    title: "Footnotes",
+    description: "Add numbered footnotes anywhere in your document.",
+  },
+  {
+    id: "cross-refs",
+    icon: ArrowSquareOutIcon,
+    title: "Cross-References",
+    description: "Link to figures, tables, or sections — auto-numbered.",
+  },
+  {
+    id: "bibliography",
+    icon: BooksIcon,
+    title: "Bibliography",
+    description: "Full citations with author, title, DOI, URL — auto-formatted.",
+  },
+  {
+    id: "problem",
+    icon: LightbulbIcon,
+    title: "Problem/Solution",
+    description: "Numbered problems with separate solutions — perfect for assignments.",
+  },
+  {
+    id: "dividers",
+    icon: MinusIcon,
+    title: "Dividers & Page Breaks",
+    description: "Control document flow with spacers, dividers, and explicit page breaks.",
+  },
+  {
+    id: "shapes",
+    icon: ShapesIcon,
+    title: "Shapes",
+    description: "Rectangles, circles, and lines to decorate or annotate.",
   },
 ]
 
@@ -482,6 +568,140 @@ function AbstractBlockDiagram({ id }: { id: string }) {
     )
   }
 
+  if (id === "sell-copy") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3 h-28 flex flex-col justify-center space-y-2 select-none pointer-events-none">
+        <div className="h-2 w-28 rounded bg-foreground/60" />
+        <div className="h-1.5 w-full rounded bg-foreground/15" />
+        <div className="h-1.5 w-3/4 rounded bg-foreground/10" />
+        <div className="flex gap-1.5 mt-1">
+          <div className="h-5 w-16 rounded-md bg-primary/20 border border-primary/30 flex items-center justify-center text-[0.45rem] font-semibold text-primary">CTA</div>
+        </div>
+      </div>
+    )
+  }
+
+  if (id === "callout") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3 h-28 flex flex-col justify-center select-none pointer-events-none">
+        <div className="p-2 rounded-md bg-yellow-500/10 border-l-2 border-yellow-500 text-[0.55rem] text-yellow-600 dark:text-yellow-400 flex items-start gap-1.5">
+          <span className="font-bold text-base leading-none">&#9888;</span>
+          <span>Warning: Review your configuration before deployment.</span>
+        </div>
+        <div className="mt-1.5 p-2 rounded-md bg-blue-500/10 border-l-2 border-blue-500 text-[0.55rem] text-blue-600 dark:text-blue-400 flex items-start gap-1.5">
+          <span className="font-bold text-base leading-none">&#8505;</span>
+          <span>Note: This feature is experimental.</span>
+        </div>
+      </div>
+    )
+  }
+
+  if (id === "blockquote") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3 h-28 flex flex-col justify-center select-none pointer-events-none">
+        <div className="border-l-2 border-primary/40 pl-3 space-y-0.5">
+          <p className="text-[0.6rem] text-foreground/80 italic leading-tight">&ldquo;The best way to predict the future is to invent it.&rdquo;</p>
+          <p className="text-[0.5rem] text-muted-foreground">&mdash; Alan Kay</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (id === "definition") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3 h-28 flex flex-col justify-center space-y-1.5 select-none pointer-events-none text-[0.55rem]">
+        <div className="flex gap-2">
+          <span className="font-semibold text-foreground w-16">Typst:</span>
+          <span className="text-muted-foreground">A modern typesetting engine.</span>
+        </div>
+        <div className="flex gap-2">
+          <span className="font-semibold text-foreground w-16">WASM:</span>
+          <span className="text-muted-foreground">WebAssembly binary format.</span>
+        </div>
+      </div>
+    )
+  }
+
+  if (id === "lists") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3 h-28 flex flex-col justify-center select-none pointer-events-none text-[0.55rem]">
+        <div className="flex items-center gap-1.5 text-foreground/80"><span className="font-mono text-primary">1.</span> <span>First item</span></div>
+        <div className="flex items-center gap-1.5 text-foreground/80"><span className="font-mono text-primary">2.</span> <span>Second item with detail</span></div>
+        <div className="flex items-center gap-1.5 text-muted-foreground/60"><span className="font-mono text-primary/40">3.</span> <span>Third item</span></div>
+      </div>
+    )
+  }
+
+  if (id === "footnotes") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3 h-28 flex flex-col justify-center select-none pointer-events-none text-[0.55rem]">
+        <div className="space-y-1">
+          <p className="text-foreground/80">This is a statement that needs citation.<span className="text-primary align-super text-[0.45rem]">1</span></p>
+          <p className="text-muted-foreground">Another referenced claim.<span className="text-primary align-super text-[0.45rem]">2</span></p>
+        </div>
+        <div className="mt-1.5 pt-1 border-t border-border/40 text-[0.5rem] text-muted-foreground/60">
+          <span className="text-primary">1</span> Author, Title (2024) &nbsp; <span className="text-primary">2</span> Ibid.
+        </div>
+      </div>
+    )
+  }
+
+  if (id === "cross-refs") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3 h-28 flex flex-col justify-center select-none pointer-events-none text-[0.55rem]">
+        <div className="space-y-1">
+          <div className="flex items-center gap-1.5 text-foreground/80">
+            <ArrowSquareOutIcon className="size-2.5 text-primary" />
+            <span>See <span className="text-primary font-medium">Figure 3</span> for results</span>
+          </div>
+          <div className="flex items-center gap-1.5 text-foreground/70">
+            <ArrowSquareOutIcon className="size-2.5 text-primary" />
+            <span>Refer to <span className="text-primary font-medium">Section 2.1</span></span>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (id === "bibliography") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3 h-28 flex flex-col justify-center space-y-1 select-none pointer-events-none text-[0.5rem]">
+        <div className="p-1.5 rounded bg-card border border-border/30">
+          <span className="text-foreground/80 font-medium">[1]</span>
+          <span className="text-muted-foreground ml-1">J. Smith. &ldquo;Deep Learning&rdquo;. MIT Press, 2024.</span>
+        </div>
+        <div className="p-1.5 rounded bg-card border border-border/30">
+          <span className="text-foreground/80 font-medium">[2]</span>
+          <span className="text-muted-foreground ml-1">A. Kumar et al. &ldquo;Typst in Practice&rdquo;. arXiv, 2023.</span>
+        </div>
+      </div>
+    )
+  }
+
+  if (id === "dividers") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3 h-28 flex flex-col justify-center space-y-2 select-none pointer-events-none">
+        <div className="w-full h-px bg-gradient-to-r from-transparent via-foreground/20 to-transparent" />
+        <div className="flex items-center gap-2 text-foreground/20 text-[0.4rem] font-mono tracking-widest justify-center">
+          <span>&#9679; &#9679; &#9679;</span>
+        </div>
+        <div className="w-full h-px bg-border/60" />
+        <div className="w-full h-1 rounded bg-red-500/20 flex items-center justify-center text-[0.45rem] text-red-500/60 font-mono">Page Break</div>
+      </div>
+    )
+  }
+
+  if (id === "shapes") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3 h-28 flex items-center justify-center gap-3 select-none pointer-events-none">
+        <div className="size-6 rounded-sm border-2 border-primary/40 bg-primary/10" />
+        <div className="size-6 rounded-full border-2 border-blue-500/40 bg-blue-500/10" />
+        <div className="w-10 h-[1px] bg-foreground/30 rotate-45" />
+        <div className="size-5 rotate-45 border-2 border-amber-500/40 bg-amber-500/10" />
+      </div>
+    )
+  }
+
   return (
     <div className="rounded-xl border bg-muted/20 p-2 h-28 flex flex-col items-center justify-center space-y-1 select-none pointer-events-none">
       <div className="w-full h-16 rounded-lg bg-muted/40 border border-dashed border-border/60 flex items-center justify-center bg-gradient-to-br from-primary/5 to-transparent">
@@ -520,6 +740,13 @@ const CORE_PILLARS = [
     title: "Source View Mode",
     subtitle: "Full Transparency",
     description: "Toggle source view at any point to inspect or copy the underlying markup.",
+  },
+  {
+    id: "history",
+    icon: ClockClockwiseIcon,
+    title: "Version History",
+    subtitle: "Never Lose Work",
+    description: "Auto-saves every second, version snapshots with every compile, and 50 levels of undo — browse and restore any past version.",
   },
 ]
 
@@ -579,7 +806,31 @@ function PillarDiagram({ id }: { id: string }) {
             "Format math equation &amp; add table block"
           </div>
           <div className="flex items-center gap-2 text-[0.58rem] text-muted-foreground">
-            <span className="text-primary font-bold">✓</span> <span>Added Table</span> ➔ <span className="text-primary font-bold">✓</span> <span>Typeset Math</span>
+            <span className="text-primary font-bold">&#10003;</span> <span>Added Table</span> &#10132; <span className="text-primary font-bold">&#10003;</span> <span>Typeset Math</span>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (id === "history") {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-3.5 h-32 flex flex-col justify-between select-none pointer-events-none text-[0.6rem] font-mono">
+        <div className="flex items-center justify-between">
+          <span className="text-foreground font-semibold">Version Timeline</span>
+        </div>
+        <div className="space-y-1.5 my-auto">
+          <div className="flex items-center justify-between p-1 px-2 rounded bg-card border border-border/30 text-muted-foreground">
+            <span className="flex items-center gap-1.5"><ClockClockwiseIcon className="size-2.5 text-primary" weight="regular" /> v2.4 — Added charts</span>
+            <span className="text-[0.5rem] text-muted-foreground/50">12:30</span>
+          </div>
+          <div className="flex items-center justify-between p-1 px-2 rounded bg-card/60 border border-border/20 text-muted-foreground/70">
+            <span className="flex items-center gap-1.5"><ClockClockwiseIcon className="size-2.5" weight="regular" /> v2.3 — Updated refs</span>
+            <span className="text-[0.5rem] text-muted-foreground/50">12:28</span>
+          </div>
+          <div className="flex items-center justify-between p-1 px-2 rounded bg-card/40 text-muted-foreground/40">
+            <span className="flex items-center gap-1.5"><ClockClockwiseIcon className="size-2.5" weight="regular" /> v2.2 — Initial draft</span>
+            <span className="text-[0.5rem] text-muted-foreground/50">12:25</span>
           </div>
         </div>
       </div>
@@ -798,10 +1049,18 @@ function ScreenshotTilt() {
 function WaitlistCta() {
   const { user } = useAuth()
   const [email, setEmail] = useState("")
+  const [referralInput, setReferralInput] = useState("")
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
   const [position, setPosition] = useState<number | null>(null)
   const [showSignIn, setShowSignIn] = useState(false)
+  const [showReferral, setShowReferral] = useState(false)
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const ref = params.get("ref")
+    if (ref) setReferralInput(ref)
+  }, [])
 
   const handleSubmit = async () => {
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -817,10 +1076,13 @@ function WaitlistCta() {
         setPosition(statusData.position)
         toast.success(`You're #${statusData.position} on the waitlist!`)
       } else {
+        const body: Record<string, string> = { email }
+        if (referralInput.trim()) body.referralCode = referralInput.trim().toUpperCase()
+
         const joinRes = await fetch("/api/waitlist/join", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email }),
+          body: JSON.stringify(body),
         })
         const joinData = await joinRes.json()
         if (joinRes.ok) {
@@ -851,20 +1113,35 @@ function WaitlistCta() {
 
   return (
     <div className="flex flex-col items-center gap-3 pt-2">
-      <div className="flex w-full max-w-sm gap-2">
-        <Input
-          type="email"
-          placeholder="you@email.com"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
-          className="h-10 text-base border-input/60 dark:border-input/50 bg-muted/80 dark:bg-input/60"
-        />
-        <Button size="lg" className="h-10 px-5 text-sm rounded-xl shrink-0" onClick={handleSubmit} disabled={loading}>
-          {loading ? "..." : "Join Waitlist"}
-          <ArrowRightIcon data-icon="inline-end" />
-        </Button>
-      </div>
+        <div className="flex w-full max-w-sm flex-col gap-2">
+          <div className="flex gap-2">
+            <Input
+              type="email"
+              placeholder="you@email.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
+              className="h-10 text-base border-input/60 dark:border-input/50 bg-muted/80 dark:bg-input/60"
+            />
+            <Button size="lg" className="h-10 px-5 text-sm rounded-xl shrink-0" onClick={handleSubmit} disabled={loading}>
+              {loading ? "..." : "Join Waitlist"}
+              <ArrowRightIcon data-icon="inline-end" />
+            </Button>
+          </div>
+          {showReferral || referralInput ? (
+            <Input
+              type="text"
+              placeholder="Referral code (optional)"
+              value={referralInput}
+              onChange={(e) => setReferralInput(e.target.value.toUpperCase())}
+              className="h-8 text-xs border-input/60 dark:border-input/50 bg-muted/80 dark:bg-input/60"
+            />
+          ) : (
+            <button type="button" onClick={() => setShowReferral(true)} className="text-xs text-muted-foreground/50 hover:text-muted-foreground transition-colors text-left w-fit cursor-pointer">
+              Have a referral code?
+            </button>
+          )}
+        </div>
       <div className="flex items-center gap-4">
         <Link to={user ? "/home" : "/new"} className="text-sm text-muted-foreground hover:text-foreground underline underline-offset-2">
           Try it now
@@ -890,8 +1167,6 @@ function Home() {
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false)
   const [agentInView, setAgentInView] = useState(false)
   const [agentLoading, setAgentLoading] = useState(false)
-  const [showWaitlistDialog, setShowWaitlistDialog] = useState(false)
-
   const agentRef = (node: HTMLDivElement | null) => {
     if (!node) return
     const observer = new IntersectionObserver(
@@ -945,7 +1220,7 @@ function Home() {
           </Link>
           <span className="text-foreground/20">|</span>
           <button type="button"
-            onClick={() => setShowWaitlistDialog(true)}
+            onClick={() => { window.location.href = "/waitlist" }}
             className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
           >
             <UserPlusIcon className="size-3.5" />
@@ -1169,18 +1444,18 @@ function Home() {
               <div className="flex items-center justify-center text-foreground/60">
                 <SvgDoc />
               </div>
-              <span className="font-pixel text-xs text-foreground/60 tracking-wider uppercase">01 / Add blocks</span>
+              <span className="font-pixel text-xs text-foreground/60 tracking-wider uppercase">01 / Start from a template</span>
               <p className="text-[11px] text-muted-foreground leading-relaxed max-w-[200px]">
-                Choose cover pages, section notes, code, math equations, or charts.
+                Pick a pre-built template — Lab Report, Research Paper, or Resume — or start from scratch.
               </p>
             </div>
             <div className="flex flex-col items-center gap-4 text-center">
               <div className="flex items-center justify-center text-foreground/60">
                 <SvgArrange />
               </div>
-              <span className="font-pixel text-xs text-foreground/60 tracking-wider uppercase">02 / Arrange</span>
+              <span className="font-pixel text-xs text-foreground/60 tracking-wider uppercase">02 / Add &amp; arrange blocks</span>
               <p className="text-[11px] text-muted-foreground leading-relaxed max-w-[200px]">
-                Drag and reorder blocks freely on a visual canvas with instant feedback.
+                Drag in cover pages, sections, code, math, or charts. Reorder freely on a visual canvas.
               </p>
             </div>
             <div className="flex flex-col items-center gap-4 text-center">
@@ -1189,8 +1464,48 @@ function Home() {
               </div>
               <span className="font-pixel text-xs text-foreground/60 tracking-wider uppercase">03 / Export</span>
               <p className="text-[11px] text-muted-foreground leading-relaxed max-w-[200px]">
-                Compile to pixel-perfect Typst PDF in-browser with one click.
+                Compile to PDF or DOCX, adjust paper size and margins, or inspect the raw Typst markup.
               </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Templates Section */}
+        <div className="w-full max-w-4xl mx-auto mt-24 md:mt-48">
+          <div className="relative mb-12">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t" />
+            </div>
+            <div className="relative flex justify-center">
+              <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">
+                Start from a Template
+              </span>
+            </div>
+          </div>
+
+          <p className="text-center text-xs sm:text-sm text-muted-foreground max-w-xl mx-auto mb-10 leading-relaxed">
+            Jump-start any document with pre-built templates. Save your own layouts to reuse later.
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[
+              { icon: BookOpenIcon, title: "Lab Report", description: "Abstract, methods, results, references — academic-ready." },
+              { icon: FileTextIcon, title: "Research Paper", description: "Structured sections with auto-bibliography." },
+              { icon: BriefcaseIcon, title: "Resume", description: "Professional layout with skills and experience." },
+              { icon: GraduationCapIcon, title: "Thesis Chapter", description: "Full chapter scaffold with headings and TOC." },
+            ].map((t) => (
+              <div key={t.title} className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5 hover:bg-card/40 transition-colors">
+                <t.icon className="size-5 text-primary" weight="regular" />
+                <h3 className="text-sm font-semibold text-foreground">{t.title}</h3>
+                <p className="text-[0.65rem] text-muted-foreground leading-relaxed">{t.description}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-8 p-4 rounded-2xl border border-dashed border-border/50 bg-muted/10 text-center">
+            <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
+              <StorefrontIcon className="size-4 text-primary/60" weight="regular" />
+              <span>Community marketplace coming soon — search, preview, and upvote templates.</span>
             </div>
           </div>
         </div>
@@ -1209,7 +1524,7 @@ function Home() {
           </div>
 
           <p className="text-center text-xs sm:text-sm text-muted-foreground max-w-xl mx-auto mb-10 leading-relaxed">
-            Compose documents, resumes, and reports using 18 specialized, composable block types.
+            Compose documents, resumes, and reports using 23 specialized, composable block types.
           </p>
 
           <div className="space-y-6 md:space-y-8">
@@ -1236,6 +1551,186 @@ function Home() {
                 </div>
               )
             })}
+          </div>
+        </div>
+
+        {/* Export Your Way Section */}
+        <div className="w-full max-w-4xl mx-auto mt-24 md:mt-48">
+          <div className="relative mb-12">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t" />
+            </div>
+            <div className="relative flex justify-center">
+              <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">
+                Export Your Way
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <FileDocIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">DOCX Export</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                Download as a fully formatted Word document with headings, tables, headers, footers, and page numbers.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <LightningIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">PDF Compression</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                Shrink your PDF file size with a quality slider — great for submitting to portals with size limits.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <RulerIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">Paper Size &amp; Margins</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                A4, US Letter, Legal, and more — compact to wide margins.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <FileCodeIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">Typst Source</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                Export or inspect the raw Typst markup at any time.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Import Anything Section */}
+        <div className="w-full max-w-4xl mx-auto mt-24 md:mt-48">
+          <div className="relative mb-12">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t" />
+            </div>
+            <div className="relative flex justify-center">
+              <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">
+                Import Anything
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <FileDocIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">Word Documents</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                Import .docx files and convert them into editable blocks automatically.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <FileTextIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">PDF Import</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                Extract text and content from existing PDFs into your canvas.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <CodeSimpleIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">Code Files</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                Drop in code files — language is auto-detected with syntax highlighting.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <UploadSimpleIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">Drag &amp; Drop</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                Drag files straight onto your dashboard and start editing instantly.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Collaborate in Real Time Section */}
+        <div className="w-full max-w-4xl mx-auto mt-24 md:mt-48">
+          <div className="relative mb-12">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t" />
+            </div>
+            <div className="relative flex justify-center">
+              <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">
+                Collaborate in Real Time
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <UsersThreeIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">Share with Anyone</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                Share by email with view, comment, or edit permissions.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <ShareNetworkIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">Link Sharing</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                Generate a shareable link in one click — no account needed for viewers.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <ChatCircleTextIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">Comment on Anything</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                Threaded comments pinned to specific blocks for clear feedback.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <EyeIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">Shared Documents</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                A dedicated view for documents others have shared with you.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Smart Image Handling Section */}
+        <div className="w-full max-w-4xl mx-auto mt-24 md:mt-48">
+          <div className="relative mb-12">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t" />
+            </div>
+            <div className="relative flex justify-center">
+              <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">
+                Smart Image Handling
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <SparkleIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">AI Descriptions</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                Auto-generate captions from your images with a single click.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <ScanIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">OCR Text Extraction</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                Pull text out of screenshots and photos automatically.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <CropIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">Crop &amp; Style</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                Built-in cropping, borders, and rounded corners — no external tools.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <ImageIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">Drag &amp; Drop Upload</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                Drag images directly onto your canvas with instant sizing controls.
+              </p>
+            </div>
           </div>
         </div>
 
@@ -1296,11 +1791,18 @@ function Home() {
               <span className="font-pixel text-[0.65rem] uppercase tracking-wider text-primary">Keyboard First Workflow</span>
               <h3 className="text-lg sm:text-2xl font-semibold text-foreground tracking-tight">Full Keyboard Navigation</h3>
               <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                Control your document workflow directly from the keyboard for maximum editing speed.
+                Control your document workflow directly from the keyboard for maximum editing speed. Press <kbd className="font-pixel text-[0.55rem] px-1 py-0.5 rounded border bg-muted/60">Cmd+K</kbd> to open the command palette and search any action — just like VS Code.
               </p>
             </div>
 
             <div className="w-full md:w-auto shrink-0 space-y-3 font-mono text-xs min-w-[280px]">
+              <div className="flex items-center justify-between gap-6 pb-2.5 border-b border-border/40">
+                <span className="text-muted-foreground font-sans">Command Palette</span>
+                <KbdGroup>
+                  <Kbd>⌘</Kbd>
+                  <Kbd>K</Kbd>
+                </KbdGroup>
+              </div>
               <div className="flex items-center justify-between gap-6 pb-2.5 border-b border-border/40">
                 <span className="text-muted-foreground font-sans">Compile &amp; Preview PDF</span>
                 <KbdGroup>
@@ -1338,40 +1840,59 @@ function Home() {
         </div>
 
         {/* AI Agent Section */}
-        <div className="w-full max-w-lg mx-auto mt-24 md:mt-48">
-          <div className="relative mb-10">
+        <div className="w-full max-w-4xl mx-auto mt-24 md:mt-48">
+          <div className="relative mb-12">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
             </div>
             <div className="relative flex justify-center">
-              <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">AI Agent</span>
+              <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">
+                AI Agent That Understands You
+              </span>
             </div>
           </div>
 
-          <div ref={agentRef} className="flex flex-col items-center text-center max-w-sm mx-auto">
-            <p className="text-sm text-foreground/60 mb-6 leading-relaxed">
-              Describe what you want. The AI Agent adds blocks, rewrites content, and adjusts layout without complex prompts.
+          <div ref={agentRef} className="flex flex-col items-center text-center max-w-xl mx-auto mb-10">
+            <p className="text-sm text-foreground/60 leading-relaxed">
+              Describe changes in English — the AI builds, rewrites, and fixes your document so you don't have to.
             </p>
-            <div className="relative h-36 w-full pt-8 overflow-hidden">
-              <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-background to-transparent z-10 pointer-events-none" />
-              <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-b from-transparent to-background z-10 pointer-events-none" />
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: agentInView ? 1 : 0 }}
-                transition={{ duration: 0.5, ease: "easeOut" }}
-              >
-                <MultiStepLoader
-                  loadingStates={[
-                    { text: "Reading your document..." },
-                    { text: "Adding blocks to canvas..." },
-                    { text: "Arranging content..." },
-                    { text: "Polishing typography..." },
-                    { text: "Ready!" },
-                  ]}
-                  loading={agentLoading}
-                  duration={1800}
-                />
-              </motion.div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <SparkleIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">Describe in English</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                &ldquo;Make this a two-column layout&rdquo; or &ldquo;Add a bibliography from these references&rdquo; — the AI understands.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <EyeIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">Review Before Applying</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                See what the AI changed and accept or reject individual edits.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <QuotesIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">Inline AI Writing</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                Highlight text to rewrite, fix grammar, summarize, or make it formal — no chat needed.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <LightningIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">Auto-Repair</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                If your layout breaks, the AI fixes it automatically.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+              <GlobeIcon className="size-5 text-primary" weight="regular" />
+              <h3 className="text-sm font-semibold text-foreground">Choose Your Model</h3>
+              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
+                Pick between OpenAI and Gemini, or bring your own API key.
+              </p>
             </div>
           </div>
         </div>
@@ -1404,7 +1925,7 @@ function Home() {
                     Underleaf for macOS
                   </h3>
                   <p className="text-sm md:text-base font-light text-foreground/50 max-w-lg mx-auto leading-relaxed">
-                    A native macOS app built for Apple Silicon featuring an embedded terminal, native menu bar integration, and better performance.
+                    A native macOS app built for Apple Silicon — run code inline (Python, JavaScript, C, C++, Rust, Go), enjoy full keyboard control, automatic updates, and native menu bar integration.
                   </p>
                 </div>
               }
@@ -1453,7 +1974,7 @@ function Home() {
                   ))}
                 </CardContent>
                 <CardFooter>
-                  <Button variant="outline" className="w-full text-xs" onClick={() => setShowWaitlistDialog(true)}>
+                  <Button variant="outline" className="w-full text-xs" onClick={() => { window.location.href = "/waitlist" }}>
                     Join the waitlist
                   </Button>
                 </CardFooter>
@@ -1494,7 +2015,7 @@ function Home() {
                   ))}
                 </CardContent>
                 <CardFooter>
-                  <SubscribeButton user={user} onSignIn={() => setShowWaitlistDialog(true)} />
+                  <SubscribeButton user={user} onSignIn={() => { window.location.href = "/waitlist" }} />
                 </CardFooter>
               </Card>
             </div>
@@ -1651,7 +2172,37 @@ function Home() {
               <AccordionTrigger>What format can I export?</AccordionTrigger>
               <AccordionContent>
                 Underleaf compiles your document into a crisp, high-resolution vector PDF with professional document typography.
+                You can also export to fully formatted DOCX with headings, tables, headers, and page numbers.
+                Adjust paper size (A4, US Letter, Legal), margins, and compression before download.
                 You can preview the compiled PDF directly alongside your editor canvas before downloading.
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="export-docx">
+              <AccordionTrigger>Can I export to Word?</AccordionTrigger>
+              <AccordionContent>
+                Yes! Underleaf supports DOCX export with full formatting — headings, tables, headers, footers, and page numbers are all preserved.
+                DOCX export is available on Premium and Ultra plans.
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="collaborate">
+              <AccordionTrigger>Can I collaborate with others?</AccordionTrigger>
+              <AccordionContent>
+                Yes. You can share documents by email with view, comment, or edit permissions, or generate a shareable link in one click.
+                Threaded comments are pinned to specific blocks for clear feedback.
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="import">
+              <AccordionTrigger>Can I import existing documents?</AccordionTrigger>
+              <AccordionContent>
+                Yes! You can import .docx files, extract text from PDFs, or drop in code files with auto-detected languages.
+                Drag and drop files straight onto your dashboard to get started instantly.
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="ai-models">
+              <AccordionTrigger>What AI models does the agent use?</AccordionTrigger>
+              <AccordionContent>
+                The AI agent supports OpenAI and Gemini models. You can choose which model to use for each session,
+                or bring your own API key to access the most capable models.
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="cost">
@@ -1748,7 +2299,7 @@ function Home() {
               Underleaf for macOS
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              A native macOS app featuring an embedded terminal, native menu bar, and better performance.
+              A native macOS app built for Apple Silicon — run code inline, full keyboard control, auto-updating.
             </DialogDescription>
           </DialogHeader>
 
@@ -1756,20 +2307,20 @@ function Home() {
             <div className="p-4 rounded-xl border bg-muted/40">
               <div className="grid grid-cols-2 gap-2 text-[0.7rem] text-muted-foreground">
                 <div className="flex items-center gap-1.5">
-                  <TerminalIcon className="size-3 text-primary shrink-0" />
-                  Embedded Terminal
-                </div>
-                <div className="flex items-center gap-1.5">
-                   <CheckIcon className="size-3 text-primary shrink-0" weight="regular" />
-                  Native Menu Bar
+                  <CodeSimpleIcon className="size-3 text-primary shrink-0" />
+                  Run Code Inline
                 </div>
                 <div className="flex items-center gap-1.5">
                   <LightningIcon className="size-3 text-primary shrink-0" />
-                  Better Performance
+                  Apple Silicon Native
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <AppleLogo className="size-3 text-primary shrink-0" />
-                  Apple Silicon Native
+                  <CommandIcon className="size-3 text-primary shrink-0" />
+                  Full Keyboard Control
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <CheckIcon className="size-3 text-primary shrink-0" weight="regular" />
+                  Auto-Updating
                 </div>
               </div>
             </div>
@@ -1782,12 +2333,6 @@ function Home() {
         </DialogContent>
       </Dialog>
 
-      <WaitlistDialog
-        open={showWaitlistDialog}
-        onOpenChange={setShowWaitlistDialog}
-        feature="Full access"
-        source="landing"
-      />
     </div>
   )
 }
