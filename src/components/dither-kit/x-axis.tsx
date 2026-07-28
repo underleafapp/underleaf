@@ -25,8 +25,7 @@ export function XAxis({
         const label = tickFormatter ? tickFormatter(raw, i) : String(raw ?? "")
         return (
           <text
-            // biome-ignore lint/suspicious/noArrayIndexKey: index is the stable x position
-            key={i}
+            key={`tick-${i}`}
             x={ctx.xCenter(i) ?? 0}
             y={y}
             textAnchor="middle"

@@ -168,7 +168,7 @@ const TYPST_MATH_KEYWORDS = new Set([
   "Gamma", "Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Upsilon", "Phi", "Psi", "Omega",
   "sin", "cos", "tan", "csc", "sec", "cot", "sinh", "cosh", "tanh", "log", "ln", "lim", "max", "min", "det", "exp", "arcsin", "arccos", "arctan",
   "sum", "product", "coprod", "integral", "dif", "diff", "mod", "to", "in", "subset", "superset", "exists", "forall", "not", "and", "or", "xor", "times", "div", "approx", "ast", "star", "dagger", "ddagger", "bullet", "circ", "circle", "dot", "hat", "tilde", "bar", "vec", "arr", "align", "bold", "italic", "upright", "bb", "cal", "frak", "mono", "sans", "serif", "sqrt", "frac", "abs", "floor", "ceil", "round", "norm", "tr", "diag", "grad", "rot", "curl", "Re", "Im", "infinity", "plusminus", "pm", "mp", "hbar", "nabla", "partial", "quad", "wide", "limit", "limits", "eq", "neq", "gt", "lt", "gte", "lte",
-  "pr", "Pr", "arg", "deg", "degree", "dim", "hom", "ker", "lg", "glb", "lub", "injlim", "projlim", "varinjlim", "varprojlim",
+  "pr", "Pr", "arg", "deg", "degree", "dim", "hom", "ker", "lg", "glb", "lub", "injlim", "projlim", "varinjlim", "varprojlim", "equiv", "top",
   "binom",
 ])
 

@@ -313,7 +313,6 @@ function useRegisterCommands(group: string, commands: Command[]) {
     return () => {
       unregister()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [group, commands, registerCommands])
 }
 

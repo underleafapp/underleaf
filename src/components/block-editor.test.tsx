@@ -1,0 +1,294 @@
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import type { Block } from "@/types/block"
+
+vi.mock("@/lib/auth", () => ({
+  useAuth: () => ({ user: { id: "user1" }, effectiveUserId: "user1" }),
+}))
+
+vi.mock("@/lib/client-logger", () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}))
+
+vi.mock("@/lib/ocr", () => ({
+  enrichImageBlock: vi.fn(),
+}))
+
+vi.mock("@/lib/validation", () => ({
+  validateImageFile: vi.fn(() => null),
+  validateChartData: vi.fn(() => null),
+}))
+
+vi.mock("@/lib/code-runners", () => ({
+  getRunner: vi.fn(),
+}))
+
+vi.mock("@/lib/is-tauri", () => ({
+  isTauri: () => false,
+}))
+
+vi.mock("@/lib/api-url", () => ({
+  getApiUrl: (path: string) => path,
+}))
+
+vi.mock("sonner", () => ({
+  toast: { error: vi.fn() },
+}))
+
+vi.mock("prismjs", () => ({
+  default: {
+    languages: {},
+    highlight: (code: string) => code,
+    tokenize: () => [],
+  },
+  languages: {},
+  highlight: (code: string) => code,
+  tokenize: () => [],
+}))
+
+vi.mock("prismjs/themes/prism.css", () => ({}))
+
+vi.mock("prismjs/components/prism-python", () => ({}))
+vi.mock("prismjs/components/prism-javascript", () => ({}))
+vi.mock("prismjs/components/prism-typescript", () => ({}))
+vi.mock("prismjs/components/prism-java", () => ({}))
+vi.mock("prismjs/components/prism-c", () => ({}))
+vi.mock("prismjs/components/prism-cpp", () => ({}))
+vi.mock("prismjs/components/prism-csharp", () => ({}))
+vi.mock("prismjs/components/prism-go", () => ({}))
+vi.mock("prismjs/components/prism-rust", () => ({}))
+vi.mock("prismjs/components/prism-bash", () => ({}))
+vi.mock("prismjs/components/prism-sql", () => ({}))
+vi.mock("prismjs/components/prism-json", () => ({}))
+vi.mock("prismjs/components/prism-yaml", () => ({}))
+vi.mock("prismjs/components/prism-markdown", () => ({}))
+vi.mock("react-simple-code-editor", () => ({
+  default: ({ value, onValueChange, ...props }: any) => (
+    <textarea data-testid="code-editor" value={value} onChange={(e) => onValueChange(e.target.value)} {...props} />
+  ),
+}))
+
+vi.mock("react-markdown", () => ({
+  default: ({ children }: any) => <div data-testid="markdown">{children}</div>,
+}))
+
+vi.mock("remark-gfm", () => ({
+  default: () => {},
+}))
+
+vi.mock("react-image-crop", () => ({
+  default: ({ children }: any) => <div data-testid="image-crop">{children}</div>,
+}))
+
+vi.mock("react-image-crop/dist/ReactCrop.css", () => ({}))
+
+vi.mock("chart.js", () => ({
+  Chart: { register: vi.fn() },
+  CategoryScale: vi.fn(),
+  LinearScale: vi.fn(),
+  BarController: vi.fn(),
+  BarElement: vi.fn(),
+  Title: vi.fn(),
+  Tooltip: vi.fn(),
+  Legend: vi.fn(),
+}))
+
+vi.mock("react-pdf", () => ({
+  Document: ({ children }: any) => <div data-testid="pdf-document">{children}</div>,
+  Page: () => <div data-testid="pdf-page" />,
+}))
+
+vi.mock("react-pdf/dist/Page/AnnotationLayer.css", () => ({}))
+vi.mock("react-pdf/dist/Page/TextLayer.css", () => ({}))
+
+vi.mock("@iconify/react", () => ({
+  Icon: ({ icon }: any) => <svg data-testid={`icon-${icon}`} />,
+}))
+
+vi.mock("@phosphor-icons/react", () => ({
+  PlusIcon: () => <svg />,
+  XIcon: () => <svg />,
+  WarningCircleIcon: () => <svg />,
+  WarningIcon: () => <svg />,
+  InfoIcon: () => <svg />,
+  XCircleIcon: () => <svg />,
+  LightbulbIcon: () => <svg />,
+  NotePencilIcon: () => <svg />,
+  TextAlignLeftIcon: () => <svg />,
+  TextAlignCenterIcon: () => <svg />,
+  TextAlignRightIcon: () => <svg />,
+  CursorIcon: () => <svg />,
+  SpinnerGapIcon: () => <svg />,
+  PlayIcon: () => <svg />,
+  CopyIcon: () => <svg />,
+  CheckIcon: () => <svg />,
+  CaretDownIcon: () => <svg />,
+  CaretUpIcon: () => <svg />,
+  BookmarkIcon: () => <svg />,
+  ArrowClockwiseIcon: () => <svg />,
+  ArrowsClockwiseIcon: () => <svg />,
+  CheckCircleIcon: () => <svg />,
+  ListDashesIcon: () => <svg />,
+  GraduationCapIcon: () => <svg />,
+  ListBulletsIcon: () => <svg />,
+  ListNumbersIcon: () => <svg />,
+  TrashIcon: () => <svg />,
+}))
+
+vi.mock("@/components/ui/field", () => ({
+  Field: ({ children }: any) => <div data-testid="field">{children}</div>,
+  FieldGroup: ({ children }: any) => <div data-testid="field-group">{children}</div>,
+  FieldLabel: ({ children }: any) => <label>{children}</label>,
+  FieldContent: ({ children }: any) => <div>{children}</div>,
+}))
+
+vi.mock("@/components/ui/input", () => ({
+  Input: (props: any) => <input {...props} />,
+}))
+
+vi.mock("@/components/ui/input-borderless", () => ({
+  InputBorderless: (props: any) => <input {...props} />,
+}))
+
+vi.mock("@/components/ui/textarea-borderless", () => ({
+  TextareaBorderless: (props: any) => <textarea {...props} />,
+}))
+
+vi.mock("@/components/ui/button", () => ({
+  Button: ({ children, ...props }: any) => <button {...props}>{children}</button>,
+}))
+
+vi.mock("@/components/ui/slider", () => ({
+  Slider: (props: any) => <input type="range" {...props} />,
+}))
+
+vi.mock("@/components/ui/select", () => ({
+  Select: ({ children }: any) => <div data-testid="select">{children}</div>,
+  SelectContent: ({ children }: any) => <div>{children}</div>,
+  SelectGroup: ({ children }: any) => <div>{children}</div>,
+  SelectItem: ({ children, value }: any) => <div data-value={value}>{children}</div>,
+  SelectTrigger: ({ children }: any) => <button>{children}</button>,
+  SelectValue: ({ placeholder }: any) => <span>{placeholder}</span>,
+}))
+
+vi.mock("@/components/ui/color-picker", () => ({
+  ColorPicker: ({ value, onChange }: any) => <input type="color" value={value || "#000000"} onChange={(e) => onChange(e.target.value)} data-testid="color-picker" />,
+}))
+
+vi.mock("@/components/markdown-editor", () => ({
+  MarkdownEditor: ({ value, onChange }: any) => <textarea data-testid="markdown-editor" value={value} onChange={(e) => onChange(e.target.value)} />,
+}))
+
+import { BlockEditor } from "./block-editor"
+
+function makeBlock(type: Block["type"], overrides: Record<string, unknown> = {}): Block {
+  return { id: "test-id", type, data: {}, ...overrides } as unknown as Block
+}
+
+describe("BlockEditor", () => {
+  const onUpdate = vi.fn()
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it("renders section editor for section block", () => {
+    render(<BlockEditor block={makeBlock("section", { data: { heading: "Test", content: "Content" } } as any)} onUpdate={onUpdate} />)
+    expect(screen.getByDisplayValue("Test")).toBeInTheDocument()
+  })
+
+  it("renders cover editor for cover block", () => {
+    render(<BlockEditor block={makeBlock("cover", { data: { title: "My Doc", author: "Me", subject: "", date: "", college: "", registrationNumber: "", lines: [] } } as any)} onUpdate={onUpdate} />)
+    expect(screen.getByDisplayValue("My Doc")).toBeInTheDocument()
+  })
+
+  it("renders code editor for code block", () => {
+    render(<BlockEditor block={makeBlock("code", { data: { language: "python", code: "print(1)" } } as any)} onUpdate={onUpdate} />)
+    expect(screen.getByTestId("code-editor")).toBeInTheDocument()
+  })
+
+  it("renders image editor for image block", () => {
+    render(<BlockEditor block={makeBlock("image", { data: { file: null, preview: "", caption: "", width: "100%" } } as any)} onUpdate={onUpdate} />)
+    expect(screen.getByText(/click or drag/i)).toBeInTheDocument()
+  })
+
+  it("calls onUpdate when section heading changes", async () => {
+    const user = userEvent.setup()
+    render(<BlockEditor block={makeBlock("section", { data: { heading: "Old", content: "" } } as any)} onUpdate={onUpdate} />)
+    const input = screen.getByDisplayValue("Old")
+    await user.clear(input)
+    await user.type(input, "New Heading")
+    expect(onUpdate).toHaveBeenCalled()
+  })
+
+  it("renders math editor for math block", () => {
+    render(<BlockEditor block={makeBlock("math", { data: { equation: "x^2" } } as any)} onUpdate={onUpdate} />)
+    expect(screen.getByDisplayValue("x^2")).toBeInTheDocument()
+  })
+
+  it("renders table editor for table block", () => {
+    render(<BlockEditor block={makeBlock("table", { data: { caption: "My Table", headers: [], rows: [["a"]], variant: "default" } } as any)} onUpdate={onUpdate} />)
+    expect(screen.getByDisplayValue("My Table")).toBeInTheDocument()
+  })
+
+  it("renders callout editor", () => {
+    render(<BlockEditor block={makeBlock("callout", { data: { variant: "info", content: "Note" } } as any)} onUpdate={onUpdate} />)
+    const textareas = screen.getAllByText("Note")
+    expect(textareas.length).toBeGreaterThanOrEqual(1)
+  })
+
+  it("renders blockquote editor", () => {
+    render(<BlockEditor block={makeBlock("blockquote", { data: { quote: "A quote", author: "Me" } } as any)} onUpdate={onUpdate} />)
+    // blockquote has textarea for quote
+    const textarea = screen.getByText(/a quote/i)
+    expect(textarea).toBeInTheDocument()
+  })
+
+  it("renders barchart editor", () => {
+    render(<BlockEditor block={makeBlock("barchart", { data: { title: "Chart", labels: ["A"], datasets: [{ label: "S", data: [1] }] } } as any)} onUpdate={onUpdate} />)
+    expect(screen.getByDisplayValue("Chart")).toBeInTheDocument()
+  })
+
+  it("renders hr editor", () => {
+    render(<BlockEditor block={makeBlock("hr", { data: { variant: "line" } } as any)} onUpdate={onUpdate} />)
+    // HR editor shows style options
+    expect(screen.getByText("Style")).toBeInTheDocument()
+  })
+
+  it("renders pagebreak editor", () => {
+    render(<BlockEditor block={makeBlock("pagebreak", { data: {} } as any)} onUpdate={onUpdate} />)
+    expect(screen.getByText(/page break/i)).toBeInTheDocument()
+  })
+
+  it("renders toc editor", () => {
+    render(<BlockEditor block={makeBlock("toc", { data: {} } as any)} onUpdate={onUpdate} />)
+    expect(screen.getByText(/table of contents/i)).toBeInTheDocument()
+  })
+
+  it("renders problem editor", () => {
+    render(<BlockEditor block={makeBlock("problem", { data: { question: "Q?", solution: "A." } } as any)} onUpdate={onUpdate} />)
+    expect(screen.getByDisplayValue("Q?")).toBeInTheDocument()
+  })
+
+  it("renders list editor", () => {
+    render(<BlockEditor block={makeBlock("list", { data: { variant: "bullet", entries: ["item1"] } } as any)} onUpdate={onUpdate} />)
+    expect(screen.getByText("Items")).toBeInTheDocument()
+  })
+
+  it("renders contact editor", () => {
+    render(<BlockEditor block={makeBlock("contact", { data: { name: "John", email: "j@t.com" } } as any)} onUpdate={onUpdate} />)
+    expect(screen.getByDisplayValue("John")).toBeInTheDocument()
+    expect(screen.getByDisplayValue("j@t.com")).toBeInTheDocument()
+  })
+
+  it("renders bibliography editor", () => {
+    render(<BlockEditor block={makeBlock("bibliography", { data: { title: "References", entries: [{ key: "ref1", author: "Author", title: "Title", year: 2024 }] } } as any)} onUpdate={onUpdate} />)
+    expect(screen.getByText("Entries")).toBeInTheDocument()
+  })
+
+  it("renders appendix editor", () => {
+    render(<BlockEditor block={makeBlock("appendix", { data: { content: "Appendix content" } } as any)} onUpdate={onUpdate} />)
+    expect(screen.getByText("Appendix content")).toBeInTheDocument()
+  })
+})

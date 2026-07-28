@@ -74,6 +74,44 @@ describe("useCompile", () => {
     expect(result.current.error).toBeDefined()
     expect((result.current.error as Error).message).toBe("compile failed")
   })
+
+  it("preserves CompileError without re-wrapping", async () => {
+    const { CompileError } = await import("./typst")
+    const compileErr = new CompileError("Typst error")
+    vi.mocked(submitCompile).mockRejectedValue(compileErr)
+    const { result } = renderHook(() => useCompile(), { wrapper: createWrapper() })
+
+    result.current.mutate({ title: "T", blocks: [] })
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(result.current.error).toBe(compileErr)
+  })
+
+  it("propagates AbortError without wrapping", async () => {
+    vi.mocked(submitCompile).mockRejectedValue(new DOMException("Aborted", "AbortError"))
+    const { result } = renderHook(() => useCompile(), { wrapper: createWrapper() })
+
+    result.current.mutate({ title: "T", blocks: [] })
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect((result.current.error as DOMException).name).toBe("AbortError")
+  })
+
+  it("handles unknown error type", async () => {
+    vi.mocked(submitCompile).mockRejectedValue("string error")
+    const { result } = renderHook(() => useCompile(), { wrapper: createWrapper() })
+
+    result.current.mutate({ title: "T", blocks: [] })
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect((result.current.error as Error).message).toBe("Unknown compilation error")
+  })
+
+  it("handles null error", async () => {
+    vi.mocked(submitCompile).mockRejectedValue(null)
+    const { result } = renderHook(() => useCompile(), { wrapper: createWrapper() })
+
+    result.current.mutate({ title: "T", blocks: [] })
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect((result.current.error as Error).message).toBe("Unknown compilation error")
+  })
 })
 
 describe("useExportDocx", () => {

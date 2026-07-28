@@ -282,4 +282,483 @@ describe("AgentChat", () => {
     await user.click(screen.getByRole("button", { name: /send/i }))
     await waitFor(() => expect(screen.getByTestId("chat-input")).toBeInTheDocument())
   })
+
+  it("displays reasoning content from SSE reasoning events", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 3) return Promise.resolve({ done: true, value: undefined })
+          const events = [
+            "data: " + JSON.stringify({ type: "reasoning", content: "Let me think about this...", sessionId: "s1" }) + "\n\n",
+            "data: " + JSON.stringify({ type: "reasoning", content: " I need to add a section.", sessionId: "s1" }) + "\n\n",
+            "data: " + JSON.stringify({ type: "text", content: "I will add a section.", sessionId: "s1" }) + "\n\n",
+          ]
+          const data = events[readCallCount - 1] || ""
+          return Promise.resolve({ done: false, value: new TextEncoder().encode(data) })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => {
+      expect(screen.getByText("I will add a section.")).toBeInTheDocument()
+    })
+  })
+
+  it("displays model_info SSE event", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 2) return Promise.resolve({ done: true, value: undefined })
+          const events = [
+            "data: " + JSON.stringify({ type: "model_info", model: "gpt-5.4-nano", sessionId: "s1" }) + "\n\n",
+            "data: " + JSON.stringify({ type: "complete", sessionId: "s1", message: "Done!" }) + "\n\n",
+          ]
+          return Promise.resolve({ done: false, value: new TextEncoder().encode(events[readCallCount - 1] || "") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => {
+      expect(screen.getByText("Done!")).toBeInTheDocument()
+    })
+  })
+
+  it("handles SSE error event with rate limit", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 1) return Promise.resolve({ done: true, value: undefined })
+          const data = JSON.stringify({ type: "error", message: "MODEL_RATE_LIMITED", retryAfter: 30, sessionId: "s1" })
+          return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    // Should not crash after rate limit
+    await waitFor(() => expect(screen.getByTestId("chat-input")).toBeInTheDocument())
+  })
+
+  it("handles SSE error event with model unavailable", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 1) return Promise.resolve({ done: true, value: undefined })
+          const data = JSON.stringify({ type: "error", message: "MODEL_UNAVAILABLE", sessionId: "s1" })
+          return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => {
+      expect(screen.getByText(/temporarily overloaded/i)).toBeInTheDocument()
+    })
+  })
+
+  it("handles SSE tool_error event", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 1) return Promise.resolve({ done: true, value: undefined })
+          const data = JSON.stringify({ type: "tool_error", message: "Failed to add block", sessionId: "s1" })
+          return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => {
+      expect(screen.getByText(/tool error/i)).toBeInTheDocument()
+    })
+  })
+
+  it("handles state_update SSE with blocks and title", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const onBlocksChange = vi.fn()
+    const onTitleChange = vi.fn()
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 2) return Promise.resolve({ done: true, value: undefined })
+          const events = [
+            "data: " + JSON.stringify({
+              type: "state_update",
+              blocks: [{ id: "b1", type: "section", data: { heading: "Agent Section", content: "Updated" } }],
+              title: "Agent Title",
+              sessionId: "s1",
+            }) + "\n\n",
+            "data: " + JSON.stringify({ type: "complete", sessionId: "s1" }) + "\n\n",
+          ]
+          return Promise.resolve({ done: false, value: new TextEncoder().encode(events[readCallCount - 1] || "") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    render(<AgentChat {...defaultProps} embedded onBlocksChange={onBlocksChange} onTitleChange={onTitleChange} />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => {
+      expect(onBlocksChange).toHaveBeenCalled()
+    })
+  })
+
+  it("handles question event with pending changes", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 1) return Promise.resolve({ done: true, value: undefined })
+          const data = JSON.stringify({ type: "question", question: "What heading level?", sessionId: "s1" })
+          return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    const onStatusChange = vi.fn()
+    render(<AgentChat {...defaultProps} embedded onStatusChange={onStatusChange} />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => {
+      expect(screen.getByText(/what heading level/i)).toBeInTheDocument()
+    })
+  })
+
+  it("handles heartbeat SSE event without crashing", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 2) return Promise.resolve({ done: true, value: undefined })
+          const events = [
+            "data: " + JSON.stringify({ type: "heartbeat", sessionId: "s1" }) + "\n\n",
+            "data: " + JSON.stringify({ type: "text", content: "Still working", sessionId: "s1" }) + "\n\n",
+          ]
+          return Promise.resolve({ done: false, value: new TextEncoder().encode(events[readCallCount - 1] || "") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => {
+      expect(screen.getByText("Still working")).toBeInTheDocument()
+    })
+  })
+
+  it("handles 429 rate limit response", async () => {
+    const user = userEvent.setup()
+    const mockResponse = {
+      ok: false,
+      status: 429,
+      json: () => Promise.resolve({ error: "Rate limited", retryAfter: 60 }),
+      headers: new Headers(),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-input")).toBeInTheDocument()
+    })
+  })
+
+  it("handles API error response", async () => {
+    const user = userEvent.setup()
+    const mockResponse = {
+      ok: false,
+      status: 500,
+      json: () => Promise.resolve({ error: "Internal server error" }),
+      headers: new Headers(),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-input")).toBeInTheDocument()
+    })
+  })
+
+  it("displays inline reasoning and plan on tool marker", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 2) return Promise.resolve({ done: true, value: undefined })
+          const events = [
+            "data: " + JSON.stringify({ type: "reasoning", content: "I need to think...", sessionId: "s1" }) + "\n\n",
+            "data: " + JSON.stringify({
+              type: "tool_call",
+              name: "addBlock",
+              label: "Added block",
+              args: { type: "section", reasoning: "Add a section for intro" },
+              sessionId: "s1",
+            }) + "\n\n",
+          ]
+          return Promise.resolve({ done: false, value: new TextEncoder().encode(events[readCallCount - 1] || "") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => {
+      expect(screen.getByText("Added block")).toBeInTheDocument()
+    })
+  })
+
+  it("handles malformed SSE data line without crashing", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 2) return Promise.resolve({ done: true, value: undefined })
+          const events = [
+            "data: {invalid json\n\n",
+            "data: " + JSON.stringify({ type: "text", content: "Recovered", sessionId: "s1" }) + "\n\n",
+          ]
+          return Promise.resolve({ done: false, value: new TextEncoder().encode(events[readCallCount - 1] || "") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => {
+      expect(screen.getByText("Recovered")).toBeInTheDocument()
+    })
+  })
+
+  it("handles non-data SSE lines without crashing", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 2) return Promise.resolve({ done: true, value: undefined })
+          const events = [
+            ":comment\n\n",
+            "data: " + JSON.stringify({ type: "text", content: "After comment", sessionId: "s1" }) + "\n\n",
+          ]
+          return Promise.resolve({ done: false, value: new TextEncoder().encode(events[readCallCount - 1] || "") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => {
+      expect(screen.getByText("After comment")).toBeInTheDocument()
+    })
+  })
+
+  it("handles SSE text split across chunks (buffer)", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 3) return Promise.resolve({ done: true, value: undefined })
+          const chunks = [
+            'data: ' + JSON.stringify({ type: "text" }).slice(0, -1) + ', ',
+            '"content":"Partial"}' + "\n\n" +
+            "data: " + JSON.stringify({ type: "text", content: " Second message", sessionId: "s1" }) + "\n\n",
+            "",
+          ]
+          return Promise.resolve({ done: false, value: new TextEncoder().encode(chunks[readCallCount - 1] || "") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    // Should handle partial chunks gracefully  
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-input")).toBeInTheDocument()
+    })
+  })
+
+  it("renders embedded mode with all welcome text", () => {
+    render(<AgentChat {...defaultProps} embedded />)
+    expect(screen.getByText(/what can i help you with/i)).toBeInTheDocument()
+  })
+
+  it("renders new chat button in embedded mode", () => {
+    render(<AgentChat {...defaultProps} embedded />)
+    // New chat button might not be visible when there's no history
+    expect(screen.getByTestId("chat-input")).toBeInTheDocument()
+  })
+
+  it("does not crash when response has no body", async () => {
+    const user = userEvent.setup()
+    const mockResponse = {
+      ok: true,
+      body: null,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-input")).toBeInTheDocument()
+    })
+  })
 })

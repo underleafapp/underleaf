@@ -507,7 +507,6 @@ export default function DottedBg2({
       glRef.current = null;
       rafIdRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -535,7 +534,6 @@ export default function DottedBg2({
         dot.uniforms.uResolution.value = [gl.canvas.width, gl.canvas.height];
     }
     if (!isPlayingRef.current) renderOnce();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     effectivePlay,
     frequency,

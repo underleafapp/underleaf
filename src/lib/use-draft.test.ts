@@ -21,10 +21,12 @@ vi.mock("./draft-storage", () => ({
   isDataCloneError: () => false,
   getMaxDrafts: () => 5,
   revokeImageUrls: () => {},
+  restoreBlocksFromSnapshot: (snapshot: any) => Promise.resolve(snapshot.data?.blocks || []),
 }))
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.useRealTimers()
   useDraftStore.getState().resetDraftStore()
 })
 
@@ -257,5 +259,230 @@ describe("useDraft", () => {
     })
 
     expect(result.current.versions).toEqual(snapshots)
+  })
+
+  it("undo stores snapshot and redo clears on new action", async () => {
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    act(() => { result.current.pushUndo() })
+    act(() => { result.current.setTitle("A") })
+    act(() => { result.current.pushUndo() })
+    act(() => { result.current.setTitle("B") })
+    act(() => { result.current.undo() })
+    expect(result.current.title).toBe("A")
+    act(() => { result.current.setTitle("C") })
+    act(() => { result.current.pushUndo() })
+    // redo stack should have been cleared when we set a new title
+    expect(result.current.canRedo).toBe(false)
+  })
+
+  it("undo with image blocks preserves File references", async () => {
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    const imgBlock = { id: "img1", type: "image", data: { file: new File(["data"], "pic.png", { type: "image/png" }), preview: "blob:abc", caption: "", width: "100%" } } as any
+    act(() => { result.current.pushUndo() })
+    act(() => { result.current.setBlocks([imgBlock]) })
+    act(() => { result.current.pushUndo() })
+    act(() => { result.current.setBlocks([]) })
+    expect(result.current.blocks).toHaveLength(0)
+
+    act(() => { result.current.undo() })
+    expect(result.current.blocks).toHaveLength(1)
+    expect(result.current.blocks[0].type).toBe("image")
+    const data = result.current.blocks[0].data as Record<string, unknown>
+    expect(data.file).toBeDefined()
+  })
+
+  it("undo stack does not exceed MAX_UNDO", async () => {
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    for (let i = 0; i < 60; i++) {
+      act(() => { result.current.pushUndo() })
+      act(() => { result.current.setTitle(`Title ${i}`) })
+    }
+    expect(result.current.canUndo).toBe(true)
+    for (let i = 0; i < 51; i++) {
+      act(() => { result.current.undo() })
+    }
+    expect(result.current.canUndo).toBe(false)
+  })
+
+  it("redo captures state after undo", async () => {
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    act(() => { result.current.pushUndo() })
+    act(() => { result.current.setTitle("First") })
+    act(() => { result.current.pushUndo() })
+    act(() => { result.current.setTitle("Second") })
+    act(() => { result.current.undo() })
+    expect(result.current.title).toBe("First")
+    act(() => { result.current.redo() })
+    expect(result.current.title).toBe("Second")
+  })
+
+  it("pushUndoDebounced creates one undo point after delay", async () => {
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    vi.useFakeTimers()
+    act(() => { result.current.setTitle("A") })
+    act(() => { result.current.pushUndoDebounced() })
+    act(() => { result.current.setTitle("B") })
+    act(() => { result.current.pushUndoDebounced() })
+    act(() => { vi.advanceTimersByTime(2000) })
+
+    expect(result.current.canUndo).toBe(true)
+    act(() => { result.current.undo() })
+    expect(result.current.title).toBe("B")
+    expect(result.current.canUndo).toBe(false)
+    vi.useRealTimers()
+  })
+
+  it("saveNow calls storage.save with current state", async () => {
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    act(() => { result.current.setTitle("Save Test") })
+    await act(async () => { await result.current.saveNow() })
+
+    expect(mockStorage.save).toHaveBeenCalled()
+    expect(result.current.saveStatus).toBe("saved")
+  })
+
+  it("saveNow does not call storage when nothing changed", async () => {
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    await act(async () => { await result.current.saveNow() })
+    expect(mockStorage.save).toHaveBeenCalledTimes(1)
+
+    await act(async () => { await result.current.saveNow() })
+    // Should not call again — hash hasn't changed
+    expect(mockStorage.save).toHaveBeenCalledTimes(1)
+  })
+
+  it("saveNow transitions through saving/saved/error statuses", async () => {
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    vi.useFakeTimers()
+    act(() => { result.current.setTitle("Status Test") })
+    await act(async () => { await result.current.saveNow() })
+    expect(result.current.saveStatus).toBe("saved")
+
+    act(() => { vi.advanceTimersByTime(3000) })
+    expect(result.current.saveStatus).toBe("idle")
+    vi.useRealTimers()
+  })
+
+  it("saveNow sets error status on storage failure", async () => {
+    mockStorage.save.mockRejectedValueOnce(new Error("Network failure"))
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    act(() => { result.current.setTitle("Fail") })
+    await act(async () => { await result.current.saveNow() })
+
+    expect(result.current.saveStatus).toBe("error")
+  })
+
+  it("loads existing draft with requestedDraftId and blocks", async () => {
+    const existingDraft = {
+      id: "draft-x",
+      title: "Loaded Draft",
+      template: "report",
+      blocks: [
+        { id: "b1", type: "section", data: { heading: "Section 1", content: "Content" } },
+        { id: "b2", type: "code", data: { language: "python", code: "print(1)" } },
+      ],
+      selectedId: "b2",
+      pdfOptions: { pageNumbers: false } as any,
+      agentSessionId: null,
+      updatedAt: Date.now(),
+      variables: [{ key: "name", value: "Test" }],
+    }
+    mockStorage.load.mockResolvedValue(existingDraft)
+
+    const { result } = renderHook(() => useDraft("draft-x"))
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    expect(result.current.title).toBe("Loaded Draft")
+    expect(result.current.draftId).toBe("draft-x")
+    expect(result.current.template).toBe("report")
+    expect(result.current.blocks).toHaveLength(2)
+    expect(result.current.selectedId).toBe("b2")
+  })
+
+  it("deletes current draft and switches to next available", async () => {
+    const draft1 = { id: "d1", title: "First", template: "blank", blocks: [], selectedId: null, pdfOptions: {} as any, agentSessionId: null, updatedAt: 100 }
+    const draft2 = { id: "d2", title: "Second", template: "blank", blocks: [], selectedId: null, pdfOptions: {} as any, agentSessionId: null, updatedAt: 200, variables: [] }
+    mockStorage.load.mockResolvedValue(draft1)
+    mockStorage.list.mockResolvedValue([
+      { id: "d1", title: "First", updatedAt: 100, blockCount: 0 },
+      { id: "d2", title: "Second", updatedAt: 200, blockCount: 0 },
+    ])
+    const { result } = renderHook(() => useDraft("d1"))
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    mockStorage.load.mockResolvedValue(draft2)
+    await act(async () => { await result.current.deleteDraft("d1") })
+    expect(mockStorage.delete).toHaveBeenCalledWith("d1")
+    expect(result.current.draftId).toBe("d2")
+  })
+
+  it("deletes last draft and creates a new one", async () => {
+    const draft1 = { id: "d1", title: "Only", template: "blank", blocks: [], selectedId: null, pdfOptions: {} as any, agentSessionId: null, updatedAt: 100 }
+    mockStorage.load.mockResolvedValue(draft1)
+    mockStorage.list
+      .mockResolvedValueOnce([{ id: "d1", title: "Only", updatedAt: 100, blockCount: 0 }])
+      .mockResolvedValueOnce([])
+
+    const { result } = renderHook(() => useDraft("d1"))
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    mockStorage.load.mockResolvedValue(draft1)
+    await act(async () => { await result.current.deleteDraft("d1") })
+    // Should create a new draft since no drafts remain
+    expect(result.current.draftId).not.toBe("d1")
+  })
+
+  it("createNewDraft with TemplateDefinition object", async () => {
+    mockStorage.list.mockResolvedValue([])
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    const templateDef = { id: "custom", name: "Custom", initialBlocks: [{ type: "section" as const, data: { heading: "", content: "" } }] }
+    await act(async () => { await result.current.createNewDraft(templateDef as any) })
+    expect(result.current.template).toBe("custom")
+  })
+
+  it("loadVersionSnapshots on restoreVersion restores blocks and title", async () => {
+    const snapshot = {
+      id: "v1",
+      draftId: "draft-id",
+      timestamp: 100,
+      title: "V1",
+      blockCount: 1,
+      type: "auto_save" as const,
+      data: {
+        blocks: [{ id: "b1", type: "section" as const, data: { heading: "Restored", content: "Back" } }],
+        title: "Version Title",
+        selectedId: "b1",
+        pdfOptions: {} as any,
+        variables: [],
+      },
+    }
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    await act(async () => { await result.current.restoreVersion(snapshot) })
+    expect(result.current.title).toBe("Version Title")
+    expect(result.current.blocks).toHaveLength(1)
+    expect((result.current.blocks[0].data as Record<string, unknown>).heading).toBe("Restored")
+    expect(result.current.canUndo).toBe(true)
   })
 })

@@ -132,7 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setLoading(false)
     })()
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [])
 
   const signOut = async () => {
     await fetch("/api/auth/signout", { method: "POST", credentials: "same-origin" })

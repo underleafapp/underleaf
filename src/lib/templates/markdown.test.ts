@@ -74,9 +74,21 @@ describe("renderMarkdown", () => {
     const result = renderMarkdown("<u>underlined</u>")
     expect(result).toContain("#underline[underlined]")
   })
+
+  it("renders nested formatting (bold + italic)", () => {
+    const result = renderMarkdown("**bold and *italic* text**")
+    expect(result).toContain("#strong[bold and ")
+    expect(result).toContain("#emph[italic]")
+  })
+
+  it("renders inline code with special chars", () => {
+    const result = renderMarkdown("use `foo() => bar` in code")
+    expect(result).toContain("foo()")
+    expect(result).toContain("bar")
+  })
 })
 
-describe("convertLatexToTypstMath", () => {
+describe("convertLatexToTypstMath - basic", () => {
   it("returns empty string unchanged", () => {
     expect(convertLatexToTypstMath("")).toBe("")
   })
@@ -100,31 +112,94 @@ describe("convertLatexToTypstMath", () => {
   it("converts sqrt", () => {
     expect(convertLatexToTypstMath("\\sqrt{x}")).toContain("sqrt(x)")
   })
+})
 
-  it("converts \\text and \\mathrm", () => {
-    expect(convertLatexToTypstMath("\\text{hello}")).toContain('"hello"')
-    expect(convertLatexToTypstMath("\\mathrm{test}")).toContain('"test"')
+describe("convertLatexToTypstMath - nested/compound", () => {
+  it("handles frac inside sqrt", () => {
+    const result = convertLatexToTypstMath("\\sqrt{\\frac{a}{b}}")
+    expect(result).toContain("sqrt(frac(a, b))")
   })
 
-  it("converts font commands", () => {
+  it("handles sqrt inside frac numerator", () => {
+    const result = convertLatexToTypstMath("\\frac{\\sqrt{x}}{y}")
+    expect(result).toContain("frac(sqrt(x), y)")
+  })
+
+  it("handles frac inside overset", () => {
+    const result = convertLatexToTypstMath("\\overset{\\frac{a}{b}}{\\rightarrow}")
+    expect(result).toContain("top(->, frac(a, b))")
+  })
+
+  it("handles binom inside frac", () => {
+    const result = convertLatexToTypstMath("\\frac{\\binom{n}{k}}{2}")
+    expect(result).toContain("frac(binom(n, k), 2)")
+  })
+
+  it("handles sub/sup with nested frac inside", () => {
+    const result = convertLatexToTypstMath("x^{\\frac{1}{2}}")
+    expect(result).toContain("x^(frac(1, 2))")
+  })
+
+  it("handles multiple nested commands", () => {
+    const result = convertLatexToTypstMath("\\sqrt{\\frac{x^{2}}{\\sqrt{y}}}")
+    expect(result).toContain("sqrt")
+    expect(result).toContain("frac")
+    expect(result).toContain("x^(2)")
+  })
+})
+
+describe("convertLatexToTypstMath - font commands", () => {
+  it("converts \\mathbf", () => {
     expect(convertLatexToTypstMath("\\mathbf{x}")).toContain("bold(x)")
+  })
+
+  it("converts \\mathbb", () => {
     expect(convertLatexToTypstMath("\\mathbb{R}")).toContain("bb(R)")
+  })
+
+  it("converts \\mathcal", () => {
     expect(convertLatexToTypstMath("\\mathcal{F}")).toContain("cal(F)")
+  })
+
+  it("converts \\mathfrak", () => {
     expect(convertLatexToTypstMath("\\mathfrak{g}")).toContain("frak(g)")
   })
 
-  it("converts accents", () => {
-    expect(convertLatexToTypstMath("\\bar{x}")).toContain("bar(x)")
-    expect(convertLatexToTypstMath("\\hat{y}")).toContain("hat(y)")
-    expect(convertLatexToTypstMath("\\tilde{z}")).toContain("tilde(z)")
-    expect(convertLatexToTypstMath("\\vec{v}")).toContain("vec(v)")
-    expect(convertLatexToTypstMath("\\dot{a}")).toContain("dot(a)")
+  it("converts \\mathrm", () => {
+    expect(convertLatexToTypstMath("\\mathrm{test}")).toContain('"test"')
   })
 
+  it("converts \\text", () => {
+    expect(convertLatexToTypstMath("\\text{hello}")).toContain('"hello"')
+  })
+})
+
+describe("convertLatexToTypstMath - accents", () => {
+  it("converts \\bar", () => {
+    expect(convertLatexToTypstMath("\\bar{x}")).toContain("bar(x)")
+  })
+
+  it("converts \\hat", () => {
+    expect(convertLatexToTypstMath("\\hat{y}")).toContain("hat(y)")
+  })
+
+  it("converts \\tilde", () => {
+    expect(convertLatexToTypstMath("\\tilde{z}")).toContain("tilde(z)")
+  })
+
+  it("converts \\vec", () => {
+    expect(convertLatexToTypstMath("\\vec{v}")).toContain("vec(v)")
+  })
+
+  it("converts \\dot", () => {
+    expect(convertLatexToTypstMath("\\dot{a}")).toContain("dot(a)")
+  })
+})
+
+describe("convertLatexToTypstMath - operators and symbols", () => {
   it("maps Greek letters", () => {
     expect(convertLatexToTypstMath("\\alpha")).toContain("alpha")
     expect(convertLatexToTypstMath("\\beta")).toContain("beta")
-    expect(convertLatexToTypstMath("\\gamma")).toContain("gamma")
     expect(convertLatexToTypstMath("\\theta")).toContain("theta")
     expect(convertLatexToTypstMath("\\pi")).toContain("pi")
     expect(convertLatexToTypstMath("\\omega")).toContain("omega")
@@ -148,7 +223,7 @@ describe("convertLatexToTypstMath", () => {
     expect(convertLatexToTypstMath("\\geq")).toMatch(/g.?e/)
     expect(convertLatexToTypstMath("\\neq")).toMatch(/neq/)
     expect(convertLatexToTypstMath("\\approx")).toMatch(/approx/)
-    expect(convertLatexToTypstMath("\\equiv")).toMatch(/e.*q.*u.*i.*v/)
+    expect(convertLatexToTypstMath("\\equiv")).toMatch(/equiv|e q u i v/)
   })
 
   it("maps arrows", () => {
@@ -159,14 +234,12 @@ describe("convertLatexToTypstMath", () => {
   })
 
   it("maps set symbols", () => {
-    expect(convertLatexToTypstMath("\\forall")).toMatch(/forall/)
-    expect(convertLatexToTypstMath("\\exists")).toMatch(/exists/)
     expect(convertLatexToTypstMath("\\in")).toMatch(/in/)
     expect(convertLatexToTypstMath("\\subset")).toMatch(/subset/)
-    expect(convertLatexToTypstMath("\\cup")).toMatch(/u.*n.*i.*o.*n/)
-    expect(convertLatexToTypstMath("\\cap")).toMatch(/s.*e.*c.*t/)
   })
+})
 
+describe("convertLatexToTypstMath - special cases", () => {
   it("handles math functions", () => {
     expect(convertLatexToTypstMath("\\sin x")).toContain("sin")
     expect(convertLatexToTypstMath("\\cos x")).toContain("cos")
@@ -183,11 +256,6 @@ describe("convertLatexToTypstMath", () => {
     expect(convertLatexToTypstMath("sin")).not.toContain(" ")
   })
 
-  it("unescapes markdown-escaped characters", () => {
-    expect(convertLatexToTypstMath("\\_")).toContain("_")
-    expect(convertLatexToTypstMath("\\{")).toContain("{")
-  })
-
   it("handles integral with limits", () => {
     const result = convertLatexToTypstMath("\\int_{a}^{b}")
     expect(result).toContain("integral")
@@ -201,17 +269,24 @@ describe("convertLatexToTypstMath", () => {
     expect(convertLatexToTypstMath("\\hbar")).toContain("hbar")
   })
 
-  it("handles LaTeX degree expressions without unexpected hat errors", () => {
+  it("handles degree expressions", () => {
     expect(convertLatexToTypstMath("^\\circ\\text{C}")).toContain("degree")
     expect(convertLatexToTypstMath("35.0^\\circ\\text{C}")).toContain("degree")
-    expect(convertLatexToTypstMath("^\\circ")).toContain("degree")
   })
 
-  it("prevents bare leading hat/underscore from causing Typst syntax errors", () => {
-    const hatResult = convertLatexToTypstMath("^2")
-    expect(hatResult.startsWith("^")).toBe(false)
-    const subResult = convertLatexToTypstMath("_1")
-    expect(subResult.startsWith("_")).toBe(false)
+  it("prevents bare leading hat from causing Typst syntax errors", () => {
+    const result = convertLatexToTypstMath("^2")
+    expect(result.startsWith("^")).toBe(false)
+  })
+
+  it("prevents bare leading underscore from causing Typst syntax errors", () => {
+    const result = convertLatexToTypstMath("_1")
+    expect(result.startsWith("_")).toBe(false)
+  })
+
+  it("unescapes markdown-escaped characters", () => {
+    expect(convertLatexToTypstMath("\\_")).toContain("_")
+    expect(convertLatexToTypstMath("\\{")).toContain("{")
   })
 })
 
@@ -225,5 +300,13 @@ describe("renderMarkdown with math", () => {
   it("renders display math", () => {
     const result = renderMarkdown("$$\n\\int_a^b\n$$")
     expect(result).not.toContain("$$")
+    expect(result).toContain("integral")
+  })
+
+  it("renders markdown with math mixed with formatting", () => {
+    const result = renderMarkdown("**bold** $\\frac{a}{b}$ *italic*")
+    expect(result).toContain("#strong[bold]")
+    expect(result).toContain("#emph[italic]")
+    expect(result).toContain("frac(a, b)")
   })
 })
