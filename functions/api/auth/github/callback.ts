@@ -145,6 +145,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     ).bind(dbUserId, email, githubUser.name, githubUser.avatar_url, githubSub, now, now).run()
   }
 
+  // Create session early so we always have sessionId
+  const { sessionId } = await createSession(env.DB, dbUserId)
+
   // Auto-add to waitlist if not whitelisted
   const isWhitelisted = existing?.whitelisted === 1
   if (!isWhitelisted) {
@@ -154,19 +157,16 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     ).bind(normalizedEmail).first<{ id: string }>()
     if (!waitlistEntry) {
       const waitlistId = crypto.randomUUID()
-      const referralCode = `UNDER-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
       const maxPos = await env.DB.prepare(
         "SELECT COALESCE(MAX(position), 0) as max_pos FROM waitlist"
       ).first<{ max_pos: number }>()
       const position = (maxPos?.max_pos ?? 0) + 1
+
       await env.DB.prepare(
-        "INSERT INTO waitlist (id, email, position, status, referral_code, created_at, updated_at) VALUES (?, ?, ?, 'waiting', ?, ?, ?)"
-      ).bind(waitlistId, normalizedEmail, position, referralCode, now, now).run()
+        "INSERT INTO waitlist (id, email, position, status, created_at, updated_at) VALUES (?, ?, ?, 'waiting', ?, ?)"
+      ).bind(waitlistId, normalizedEmail, position, now, now).run()
     }
   }
-
-  // Create session
-  const { sessionId } = await createSession(env.DB, dbUserId)
 
   // Redirect to frontend with session ID as query param
   const redirectTo = env.FRONTEND_URL || `${url.protocol}//${url.host}`
@@ -176,9 +176,15 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     redirectUrl.searchParams.set("is_new", "true")
   }
 
-  const headers = new Headers()
-  headers.set("Location", redirectUrl.toString())
-  headers.append("Set-Cookie", "auth_state=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0")
+  const headersToSet = [
+    "auth_state=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+  ]
 
-  return new Response(null, { status: 302, headers })
+  const responseHeaders = new Headers()
+  responseHeaders.set("Location", redirectUrl.toString())
+  for (const c of headersToSet) {
+    responseHeaders.append("Set-Cookie", c)
+  }
+
+  return new Response(null, { status: 302, headers: responseHeaders })
 }

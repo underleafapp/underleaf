@@ -18,8 +18,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       })
     }
     const entry = await env.DB.prepare(
-      "SELECT position, status, referral_code, referred_by FROM waitlist WHERE email = ?"
-    ).bind(result.user.email).first<{ position: number; status: string; referral_code: string; referred_by: string | null }>()
+      "SELECT position, status FROM waitlist WHERE email = ?"
+    ).bind(result.user.email).first<{ position: number; status: string }>()
 
     if (!entry) {
       return new Response(JSON.stringify({ on_waitlist: false }), {
@@ -33,8 +33,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   const entry = await env.DB.prepare(
-    "SELECT position, status, referred_by FROM waitlist WHERE email = ?"
-  ).bind(email).first<{ position: number; status: string; referred_by: string | null }>()
+    "SELECT position, status FROM waitlist WHERE email = ?"
+  ).bind(email).first<{ position: number; status: string }>()
 
   if (!entry) {
     return new Response(JSON.stringify({ on_waitlist: false }), {
