@@ -43,6 +43,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const kvKey = `block_locks:${draftId}`
 
   try {
+    const raw = await env.AGENT_SESSIONS.get(kvKey)
     let allLocks: Record<string, { userId: string; userName: string | null; userEmail: string; acquiredAt: number; expiresAt: number }> = {}
     if (raw) {
       try {

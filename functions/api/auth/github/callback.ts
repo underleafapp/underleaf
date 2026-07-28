@@ -1,5 +1,6 @@
 import { createSession, parseCookies } from "../../utils/auth"
 import { isRateLimited } from "../../utils/rate-limit"
+import { sendWelcomeEmail } from "../../utils/email"
 import type { Logger } from "../../utils/logger"
 
 interface Env {
@@ -9,6 +10,7 @@ interface Env {
   GITHUB_CLIENT_SECRET: string
   GITHUB_REDIRECT_URI: string
   FRONTEND_URL?: string
+  RESEND_API_KEY?: string
 }
 
 interface GitHubUser {
@@ -153,9 +155,33 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (!isWhitelisted) {
     const normalizedEmail = email.toLowerCase().trim()
     const waitlistEntry = await env.DB.prepare(
-      "SELECT id FROM waitlist WHERE email = ?"
-    ).bind(normalizedEmail).first<{ id: string }>()
-    if (!waitlistEntry) {
+      "SELECT id, pre_approved FROM waitlist WHERE email = ?"
+    ).bind(normalizedEmail).first<{ id: string; pre_approved: number }>()
+
+    if (waitlistEntry) {
+      if (waitlistEntry.pre_approved === 1) {
+        // Pre-approved: auto-whitelist and remove from queue
+        await env.DB.prepare(
+          "UPDATE users SET whitelisted = 1 WHERE id = ?"
+        ).bind(dbUserId).run()
+
+        await env.DB.prepare(
+          "DELETE FROM waitlist WHERE id = ?"
+        ).bind(waitlistEntry.id).run()
+
+        if (env.RESEND_API_KEY) {
+          const frontendUrl = env.FRONTEND_URL || `${url.protocol}//${url.host}`
+          sendWelcomeEmail(
+            env.RESEND_API_KEY,
+            normalizedEmail,
+            githubUser.name,
+            frontendUrl,
+          ).catch((err: unknown) => {
+            console.error("[github/callback] welcome email failed:", err)
+          })
+        }
+      }
+    } else {
       const waitlistId = crypto.randomUUID()
       const maxPos = await env.DB.prepare(
         "SELECT COALESCE(MAX(position), 0) as max_pos FROM waitlist"

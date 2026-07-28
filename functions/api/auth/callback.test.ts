@@ -11,8 +11,13 @@ vi.mock("../utils/rate-limit", () => ({
   isRateLimited: vi.fn(),
 }))
 
+vi.mock("../utils/email", () => ({
+  sendWelcomeEmail: vi.fn().mockResolvedValue(undefined),
+}))
+
 import * as auth from "../utils/auth"
 import * as rateLimit from "../utils/rate-limit"
+import * as email from "../utils/email"
 
 function mockLogger() {
   return { info: vi.fn(), error: vi.fn(), warn: vi.fn() }
@@ -282,11 +287,115 @@ describe("onRequestGet", () => {
 
     expect(findDbCall(mockDb, "INSERT INTO waitlist")).toBeUndefined()
   })
+
+  it("pre-approves user when waitlist entry has pre_approved=1", async () => {
+    const mockDb = makeMockDb(
+      null,
+      { id: "wl_id", pre_approved: 1 }
+    )
+
+    vi.mocked(fetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({ access_token: "tok_123" }),
+      } as any)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          id: "google_approved",
+          email: "approved@example.com",
+          name: "Approved User",
+          picture: "",
+        }),
+      } as any)
+
+    const ctx = makeContext({ env: { ...makeContext().env, DB: mockDb } })
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(302)
+
+    const whitelistUpdate = findDbCall(mockDb, "UPDATE users SET whitelisted = 1")
+    expect(whitelistUpdate).toBeDefined()
+
+    const deleteCall = findDbCall(mockDb, "DELETE FROM waitlist")
+    expect(deleteCall).toBeDefined()
+
+    expect(findDbCall(mockDb, "INSERT INTO waitlist")).toBeUndefined()
+  })
+
+  it("does not pre-approve when waitlist entry has pre_approved=0", async () => {
+    const mockDb = makeMockDb(
+      null,
+      { id: "wl_id", pre_approved: 0 }
+    )
+
+    vi.mocked(fetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({ access_token: "tok_123" }),
+      } as any)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          id: "google_notapproved",
+          email: "notapproved@example.com",
+          name: "Not Approved",
+          picture: "",
+        }),
+      } as any)
+
+    const ctx = makeContext({ env: { ...makeContext().env, DB: mockDb } })
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(302)
+
+    expect(findDbCall(mockDb, "UPDATE users SET whitelisted = 1")).toBeUndefined()
+    expect(findDbCall(mockDb, "DELETE FROM waitlist")).toBeUndefined()
+    expect(findDbCall(mockDb, "INSERT INTO waitlist")).toBeUndefined()
+  })
+
+  it("sends welcome email when pre-approving with RESEND_API_KEY configured", async () => {
+    vi.mocked(email.sendWelcomeEmail).mockClear()
+    const mockDb = makeMockDb(
+      null,
+      { id: "wl_id", pre_approved: 1 }
+    )
+
+    vi.mocked(fetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({ access_token: "tok_123" }),
+      } as any)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          id: "google_emailtest",
+          email: "emailtest@example.com",
+          name: "Email Test",
+          picture: "",
+        }),
+      } as any)
+
+    const ctx = makeContext({
+      env: {
+        ...makeContext().env,
+        DB: mockDb,
+        RESEND_API_KEY: "re_test_key",
+      },
+    })
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(302)
+
+    expect(vi.mocked(email.sendWelcomeEmail)).toHaveBeenCalledWith(
+      "re_test_key",
+      "emailtest@example.com",
+      "Email Test",
+      expect.stringContaining("example.com"),
+    )
+  })
 })
 
 function makeMockDb(
   existingUser: { id: string; deleted_at: number | null; whitelisted: number } | null,
-  waitlistEntry: { id: string } | null,
+  waitlistEntry: { id: string; pre_approved?: number } | null,
 ) {
   const calls: string[] = []
   const runStub = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
