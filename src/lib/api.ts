@@ -159,6 +159,7 @@ export async function submitCompile(
         images.push({ id: imgId, file })
         result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: file.name.split(".").pop() || "png" } }
       } else {
+        console.warn(`[api] image block ${b.id} has no file, skipping in PDF`)
         result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
       }
     } else if (b.type === "barchart") {
@@ -214,6 +215,7 @@ export async function submitDocxExport(
         images.push({ id: imgId, file })
         result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: file.name.split(".").pop() || "png" } }
       } else {
+        console.warn(`[api] DOCX image block ${b.id} has no file, skipping in export`)
         result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
       }
     } else {

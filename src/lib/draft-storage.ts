@@ -10,6 +10,24 @@ export class StorageError extends Error {
   }
 }
 
+async function withRetry<T>(fn: () => Promise<T>, label: string, maxAttempts = 3): Promise<T> {
+  let lastErr: unknown
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (attempt > 0) {
+      await new Promise(r => setTimeout(r, 500 * attempt))
+    }
+    try {
+      return await fn()
+    } catch (err) {
+      lastErr = err
+      if (attempt < maxAttempts - 1) {
+        console.warn(`[draft-storage] retry ${attempt + 1}/${maxAttempts} for ${label}:`, err instanceof Error ? err.message : String(err))
+      }
+    }
+  }
+  throw lastErr
+}
+
 export function isQuotaError(error: unknown): boolean {
   return error instanceof DOMException && (
     error.name === "QuotaExceededError" ||
@@ -20,7 +38,7 @@ export function isQuotaError(error: unknown): boolean {
 export function isDataCloneError(error: unknown): boolean {
   return error instanceof DOMException && (
     error.name === "DataCloneError" ||
-    error.name === "DataCloneError" // some browsers use "DataCloneError"
+    error.name === "DataCloneError"
   )
 }
 
@@ -118,11 +136,12 @@ function apiHeaders(): Record<string, string> {
   }
 }
 
-function serializeBlocksForSave(blocks: Block[]): StoredBlock[] {
+function serializeBlocksForSave(blocks: Block[], failedImageUploads?: Set<string>): StoredBlock[] {
   return blocks.map((b) => {
     if (b.type === "image") {
       const { file, preview, ...rest } = b.data as Record<string, unknown> & { file: File | null; preview: string }
-      return { id: b.id, type: "image", name: b.name, disabled: b.disabled, data: rest, _hasImage: !!file }
+      const hasImage = !!file && !failedImageUploads?.has(b.id)
+      return { id: b.id, type: "image", name: b.name, disabled: b.disabled, data: rest, _hasImage: hasImage }
     }
     return { id: b.id, type: b.type, name: b.name, disabled: b.disabled, data: { ...b.data as Record<string, unknown> } }
   })
@@ -146,16 +165,18 @@ async function fetchImageMap(draftId: string, blockIds: string[]): Promise<Map<s
   if (blockIds.length === 0) return map
 
   const results = await Promise.allSettled(
-    blockIds.map(async (blockId) => {
-      const res = await fetch(getApiUrl(`/api/drafts/${draftId}/images/${blockId}`), {
-        headers: { "x-user-id": getUserId() },
-        credentials: "same-origin",
-      })
-      if (!res.ok) return null
-      const blob = await res.blob()
-      const name = res.headers.get("x-filename") || `image.${blob.type.split("/")[1] || "png"}`
-      return { blockId, blob, name, type: blob.type }
-    }),
+    blockIds.map(blockId =>
+      withRetry(async () => {
+        const res = await fetch(getApiUrl(`/api/drafts/${draftId}/images/${blockId}`), {
+          headers: { "x-user-id": getUserId() },
+          credentials: "same-origin",
+        })
+        if (!res.ok) throw new StorageError(`Failed to fetch image for block ${blockId} (${res.status})`, res)
+        const blob = await res.blob()
+        const name = res.headers.get("x-filename") || `image.${blob.type.split("/")[1] || "png"}`
+        return { blockId, blob, name, type: blob.type }
+      }, `fetch-image-${blockId}`),
+    ),
   )
 
   for (const result of results) {
@@ -186,7 +207,45 @@ export async function saveDraft(
   _maxDrafts?: number,
   variables?: VariableDefinition[],
 ): Promise<void> {
-  const serialized = serializeBlocksForSave(blocks)
+  const imageBlocks = blocks.filter(b => b.type === "image" && (b.data as Record<string, unknown>).file)
+  const failedUploads = new Set<string>()
+
+  if (imageBlocks.length > 0) {
+    const uploadResults = await Promise.allSettled(
+      imageBlocks.map(b =>
+        withRetry(async () => {
+          const file = (b.data as Record<string, unknown>).file as File
+          const imgRes = await fetch(getApiUrl(`/api/drafts/${id}/images/${b.id}`), {
+            method: "PUT",
+            headers: {
+              "x-user-id": getUserId(),
+              "Content-Type": file.type,
+              "x-filename": file.name,
+            },
+            credentials: "same-origin",
+            body: file,
+          })
+          if (!imgRes.ok) {
+            throw new StorageError(`Failed to upload image for block ${b.id} (${imgRes.status})`, imgRes)
+          }
+        }, `upload-image-${b.id}`),
+      ),
+    )
+
+    for (let i = 0; i < uploadResults.length; i++) {
+      const r = uploadResults[i]
+      if (r.status === "rejected") {
+        failedUploads.add(imageBlocks[i].id)
+        console.warn(`[draft-storage] image upload failed for block ${imageBlocks[i].id}:`, r.reason instanceof Error ? r.reason.message : String(r.reason))
+      }
+    }
+  }
+
+  if (failedUploads.size > 0) {
+    console.warn(`[draft-storage] ${failedUploads.size} image upload(s) failed, saving draft without _hasImage for those blocks`)
+  }
+
+  const serialized = serializeBlocksForSave(blocks, failedUploads)
 
   const body: Record<string, unknown> = {
     title,
@@ -209,28 +268,6 @@ export async function saveDraft(
   if (!res.ok) {
     const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
     throw new StorageError((errorBody.error as string) || `Failed to save draft (${res.status})`, res)
-  }
-
-  const imageUploads = blocks.filter(b => b.type === "image").map(async (b) => {
-    const file = (b.data as Record<string, unknown>).file as File | null
-    if (!file) return
-    const imgRes = await fetch(getApiUrl(`/api/drafts/${id}/images/${b.id}`), {
-      method: "PUT",
-      headers: {
-        "x-user-id": getUserId(),
-        "Content-Type": file.type,
-        "x-filename": file.name,
-      },
-      credentials: "same-origin",
-      body: file,
-    })
-    if (!imgRes.ok) {
-      throw new StorageError(`Failed to upload image for block ${b.id} (${imgRes.status})`, imgRes)
-    }
-  })
-
-  if (imageUploads.length > 0) {
-    await Promise.all(imageUploads)
   }
 }
 
