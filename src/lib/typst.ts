@@ -105,7 +105,10 @@ export async function compileToPdf(
       if (!img.file) continue
       try {
         const buf = await img.file.arrayBuffer()
-        if (!buf || buf.byteLength === 0) continue
+        if (!buf || buf.byteLength === 0) {
+          logger.warn("Image buffer is empty, skipping", { id: img.id, name: img.file?.name })
+          continue
+        }
         const ext = img.file.name.split(".").pop() || "png"
         await compiler.mapShadow(`/images/${img.id}.${ext}`, new Uint8Array(buf))
       } catch (e) {

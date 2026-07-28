@@ -262,6 +262,19 @@ describe("submitCompile", () => {
     expect(result.pdf).toBeInstanceOf(Uint8Array)
   })
 
+  it("warns when image block has no file during compilation", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const blocks = [{
+      id: "1", type: "image", data: { caption: "Missing", width: "100%" },
+    }] as any
+    const result = await submitCompile("Test", blocks)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining("image block 1 has no file, skipping in PDF"),
+    )
+    warnSpy.mockRestore()
+  })
+
   it("handles image crop gracefully when crop data is present", async () => {
     const blocks = [{
       id: "1", type: "image", data: {

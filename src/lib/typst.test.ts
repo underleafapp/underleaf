@@ -31,7 +31,7 @@ vi.mock("@/lib/templates/markdown", () => ({
 }))
 
 vi.mock("@/lib/client-logger", () => ({
-  logger: { error: vi.fn() },
+  logger: { error: vi.fn(), warn: vi.fn() },
 }))
 
 const SUCCESS_RESULT = {
@@ -324,8 +324,8 @@ describe("compileToPdf", () => {
   })
 
   describe("images", () => {
-    function mockFile(name: string) {
-      return { name, arrayBuffer: () => Promise.resolve(new ArrayBuffer(1)) } as File
+    function mockFile(name: string, bufferSize = 1) {
+      return { name, arrayBuffer: () => Promise.resolve(new ArrayBuffer(bufferSize)) } as File
     }
 
     it("maps image shadow files", async () => {
@@ -336,6 +336,18 @@ describe("compileToPdf", () => {
         "/images/my-img.png",
         expect.any(Uint8Array),
       )
+    })
+
+    it("warns and skips images with empty buffer", async () => {
+      const { logger } = await import("@/lib/client-logger")
+      const img = { id: "empty", file: mockFile("blank.png", 0) }
+      await compileToPdf("#test", [img])
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        "Image buffer is empty, skipping",
+        expect.objectContaining({ id: "empty" }),
+      )
+      expect(mockCompiler.mapShadow).not.toHaveBeenCalled()
     })
 
     it("calls mapShadow for each image", async () => {
