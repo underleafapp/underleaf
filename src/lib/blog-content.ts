@@ -84,7 +84,7 @@ This categorization affects how blocks compile and how the editor organizes them
 
 When you drag a block into position, you're building a linear sequence that maps directly to a document outline. The editor maintains this sequence with undo/redo and auto-save built in.
 
-The block model simplifies collaboration and AI integration: every operation (reorder, insert, delete, edit) touches exactly one block at a time. There's no complex DOM to reconcile, no conflicting cursor positions.`,
+The block model simplifies AI integration: every operation (reorder, insert, delete, edit) touches exactly one block at a time. There's no complex DOM to reconcile.`,
       },
       {
         type: "md",
@@ -122,7 +122,7 @@ All of this happens on your machine, in under a second.`,
         type: "md",
         content: `## Local-First Architecture
 
-Underleaf stores everything in your browser's **IndexedDB**: documents, images, and version history. Nothing reaches a server unless you explicitly export or share. We made this choice for privacy, offline capability, and performance.`,
+Underleaf stores everything in your browser's **IndexedDB**: documents, images, and version history. Nothing reaches a server unless you explicitly export. We made this choice for privacy, offline capability, and performance.`,
       },
       {
         type: "component",

@@ -106,30 +106,21 @@ describe("onRequestGet", () => {
     expect(response.status).toBe(200)
     const body = await response.json()
     expect(body.drafts).toEqual([])
-    expect(body.sharedWithMe).toEqual([])
   })
 
-  it("returns drafts and sharedWithMe", async () => {
+  it("returns drafts list", async () => {
     const { db, allMock } = chainableDb()
-    allMock
-      .mockResolvedValueOnce({
-        results: [
-          { id: "d1", title: "My Draft", updated_at: 1000, block_count: 3, version: 2 },
-        ],
-      })
-      .mockResolvedValueOnce({
-        results: [
-          { id: "d2", title: "Shared", updated_at: 2000, block_count: 1, version: 1, permission: "edit", owner_name: "Owner", owner_email: "o@o.com", owner_avatar_url: null },
-        ],
-      })
+    allMock.mockResolvedValue({
+      results: [
+        { id: "d1", title: "My Draft", updated_at: 1000, block_count: 3, version: 2 },
+      ],
+    })
     const ctx = makeContext({ env: { DB: db } })
     const response = await onRequestGet(ctx)
     expect(response.status).toBe(200)
     const body = await response.json()
     expect(body.drafts).toHaveLength(1)
     expect(body.drafts[0].title).toBe("My Draft")
-    expect(body.sharedWithMe).toHaveLength(1)
-    expect(body.sharedWithMe[0].permission).toBe("edit")
   })
 
   it("uses x-user-id header fallback when session missing", async () => {

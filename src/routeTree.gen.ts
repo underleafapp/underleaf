@@ -14,7 +14,6 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as NewRouteImport } from './routes/new'
-import { Route as InvitesRouteImport } from './routes/invites'
 import { Route as HomeRouteImport } from './routes/home'
 import { Route as Compare07RouteImport } from './routes/compare-07'
 import { Route as BlogRouteImport } from './routes/blog'
@@ -47,11 +46,6 @@ const PrivacyRoute = PrivacyRouteImport.update({
 const NewRoute = NewRouteImport.update({
   id: '/new',
   path: '/new',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const InvitesRoute = InvitesRouteImport.update({
-  id: '/invites',
-  path: '/invites',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HomeRoute = HomeRouteImport.update({
@@ -100,7 +94,6 @@ export interface FileRoutesByFullPath {
   '/blog': typeof BlogRouteWithChildren
   '/compare-07': typeof Compare07Route
   '/home': typeof HomeRoute
-  '/invites': typeof InvitesRoute
   '/new': typeof NewRoute
   '/privacy': typeof PrivacyRoute
   '/settings': typeof SettingsRoute
@@ -115,7 +108,6 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/compare-07': typeof Compare07Route
   '/home': typeof HomeRoute
-  '/invites': typeof InvitesRoute
   '/new': typeof NewRoute
   '/privacy': typeof PrivacyRoute
   '/settings': typeof SettingsRoute
@@ -132,7 +124,6 @@ export interface FileRoutesById {
   '/blog': typeof BlogRouteWithChildren
   '/compare-07': typeof Compare07Route
   '/home': typeof HomeRoute
-  '/invites': typeof InvitesRoute
   '/new': typeof NewRoute
   '/privacy': typeof PrivacyRoute
   '/settings': typeof SettingsRoute
@@ -150,7 +141,6 @@ export interface FileRouteTypes {
     | '/blog'
     | '/compare-07'
     | '/home'
-    | '/invites'
     | '/new'
     | '/privacy'
     | '/settings'
@@ -165,7 +155,6 @@ export interface FileRouteTypes {
     | '/'
     | '/compare-07'
     | '/home'
-    | '/invites'
     | '/new'
     | '/privacy'
     | '/settings'
@@ -181,7 +170,6 @@ export interface FileRouteTypes {
     | '/blog'
     | '/compare-07'
     | '/home'
-    | '/invites'
     | '/new'
     | '/privacy'
     | '/settings'
@@ -198,7 +186,6 @@ export interface RootRouteChildren {
   BlogRoute: typeof BlogRouteWithChildren
   Compare07Route: typeof Compare07Route
   HomeRoute: typeof HomeRoute
-  InvitesRoute: typeof InvitesRoute
   NewRoute: typeof NewRoute
   PrivacyRoute: typeof PrivacyRoute
   SettingsRoute: typeof SettingsRoute
@@ -243,13 +230,6 @@ declare module '@tanstack/react-router' {
       path: '/new'
       fullPath: '/new'
       preLoaderRoute: typeof NewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/invites': {
-      id: '/invites'
-      path: '/invites'
-      fullPath: '/invites'
-      preLoaderRoute: typeof InvitesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/home': {
@@ -328,7 +308,6 @@ const rootRouteChildren: RootRouteChildren = {
   BlogRoute: BlogRouteWithChildren,
   Compare07Route: Compare07Route,
   HomeRoute: HomeRoute,
-  InvitesRoute: InvitesRoute,
   NewRoute: NewRoute,
   PrivacyRoute: PrivacyRoute,
   SettingsRoute: SettingsRoute,

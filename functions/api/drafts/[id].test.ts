@@ -116,7 +116,7 @@ describe("onRequestGet", () => {
     expect(response.status).toBe(404)
   })
 
-  it("returns draft data with _permission and _version", async () => {
+  it("returns draft data with _version", async () => {
     const { db, firstMock } = chainableDb()
     firstMock.mockResolvedValue({ version: 3 })
     const ctx = makeContext({ env: { DB: db } })
@@ -128,7 +128,6 @@ describe("onRequestGet", () => {
     expect(response.status).toBe(200)
     const body = await response.json()
     expect(body.title).toBe("Test")
-    expect(body._permission).toBe("owner")
     expect(body._version).toBe(3)
   })
 
@@ -228,15 +227,6 @@ describe("onRequestPut", () => {
     const body = await response.json()
     expect(body.success).toBe(true)
     expect(ctx.env.RELEASES_BUCKET.put).toHaveBeenCalled()
-  })
-
-  it("returns 403 when user has view-only access", async () => {
-    vi.mocked(permissions.ensureDraftIndexed).mockResolvedValue(null)
-    vi.mocked(permissions.requireDraftAccess).mockResolvedValue({ allowed: false, access: "view" })
-    const response = await onRequestPut(makeContext({ request: makePutRequest({ title: "T", blocks: [] }) }))
-    expect(response.status).toBe(403)
-    const body = await response.json()
-    expect(body.error).toContain("view/comment access")
   })
 
   it("lets first-time save through when ownerId not found", async () => {

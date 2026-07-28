@@ -40,7 +40,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 }))
 
 vi.mock("@tauri-apps/api/event", () => ({
-  listen: (...args: unknown[]) => Promise.resolve(() => {}),
+  listen: (..._args: unknown[]) => Promise.resolve(() => {}),
 }))
 
 // xterm mock
