@@ -59,10 +59,9 @@ export function Bar({
           const top = ctx.y(b[1])
           const base = ctx.y(b[0])
           return (
-            // biome-ignore lint/a11y/noStaticElementInteractions: progressive enhancement; the Legend offers the same toggle accessibly
+            // biome-ignore lint/a11y/noStaticElementInteractions
             <rect
-              // biome-ignore lint/suspicious/noArrayIndexKey: index is the stable category position
-              key={i}
+              key={`bar-${dataKey}-${i}`}
               x={slot.x}
               y={Math.min(top, base)}
               width={slot.width}

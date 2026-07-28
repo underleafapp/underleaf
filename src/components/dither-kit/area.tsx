@@ -72,7 +72,7 @@ function CartesianSeries({
   return (
     <>
       {hitPath && (
-        // biome-ignore lint/a11y/noStaticElementInteractions: progressive enhancement; the Legend offers the same toggle accessibly
+        // biome-ignore lint/a11y/noStaticElementInteractions
         <path
           d={hitPath}
           fill="transparent"

@@ -30,7 +30,6 @@ export function Grid({
       {vertical &&
         ctx.data.map((_, i) => (
           <line
-            // biome-ignore lint/suspicious/noArrayIndexKey: index is the stable x position
             key={`v-${i}`}
             x1={ctx.xCenter(i) ?? 0}
             x2={ctx.xCenter(i) ?? 0}

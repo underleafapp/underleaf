@@ -460,7 +460,6 @@ function DocumentsPage() {
 
   // Marketplace data fetching
   const fetchMarketTemplates = async (append = false) => {
-    console.log("[home] fetchMarketTemplates", { append, marketCategory, marketSort, marketSearch, marketCursor })
     setMarketLoading(true)
     setMarketError(null)
     try {
@@ -476,9 +475,7 @@ function DocumentsPage() {
         setMarketTemplates(result.templates)
       }
       setMarketCursor(result.nextCursor)
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      console.error("[home] fetchMarketTemplates failed", { message })
+    } catch {
       setMarketError("Failed to load templates")
     } finally {
       setMarketLoading(false)
@@ -490,16 +487,14 @@ function DocumentsPage() {
   useEffect(() => { fetchTemplatesRef.current = fetchMarketTemplates }, [fetchMarketTemplates])
 
   useEffect(() => {
-    console.log("[home] active tab effect", { activeTab, marketCategory, marketSort })
     if (activeTab === "templates") {
       setMarketCursor(null)
       fetchMarketTemplates(false)
     }
-  }, [activeTab, marketCategory, marketSort]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeTab, marketCategory, marketSort])
 
   const handleMarketSearch = (e: React.FormEvent) => {
     e.preventDefault()
-    console.log("[home] handleMarketSearch", { marketSearch, marketCategory, marketSort })
     setMarketCursor(null)
     fetchMarketTemplates(false)
   }
@@ -516,7 +511,6 @@ function DocumentsPage() {
   }
 
   const handleClearSearch = () => {
-    console.log("[home] handleClearSearch")
     setMarketSearch("")
     setMarketCursor(null)
     // Use setTimeout(0) to let React flush state updates first, then read fresh state via the ref
