@@ -62,7 +62,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     params.push(limit + 1)
 
     if (cursor) {
-      const decodedCursor = JSON.parse(atob(cursor)) as { id: string; value: number }
+      let decodedCursor: { id: string; value: number }
+      try {
+        decodedCursor = JSON.parse(atob(cursor))
+      } catch {
+        return json({ error: "Invalid cursor" }, 400, cors)
+      }
       const orderCol = sort === "newest" ? "created_at" : sort === "usage" ? "usage_count" : "upvotes"
       sql = sql.replace("WHERE 1=1", `WHERE 1=1 AND (${orderCol} < ? OR (${orderCol} = ? AND id < ?))`)
       params.unshift(decodedCursor.value, decodedCursor.value, decodedCursor.id)

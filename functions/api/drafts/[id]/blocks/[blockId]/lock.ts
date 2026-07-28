@@ -43,8 +43,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const kvKey = `block_locks:${draftId}`
 
   try {
-    const raw = await env.AGENT_SESSIONS.get(kvKey)
-    const allLocks: Record<string, { userId: string; userName: string | null; userEmail: string; acquiredAt: number; expiresAt: number }> = raw ? JSON.parse(raw) : {}
+    let allLocks: Record<string, { userId: string; userName: string | null; userEmail: string; acquiredAt: number; expiresAt: number }> = {}
+    if (raw) {
+      try {
+        allLocks = JSON.parse(raw)
+      } catch (e) {
+        logger.warn("[lock] failed to parse locks data", { error: String(e), draftId })
+      }
+    }
 
     const existing = allLocks[blockId]
     if (existing && existing.userId !== userId) {
@@ -93,7 +99,12 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
     const raw = await env.AGENT_SESSIONS.get(kvKey)
     if (!raw) return json({ success: true }, 200, cors)
 
-    const allLocks: Record<string, { userId: string; userName: string | null; userEmail: string; acquiredAt: number; expiresAt: number }> = JSON.parse(raw)
+    let allLocks: Record<string, { userId: string; userName: string | null; userEmail: string; acquiredAt: number; expiresAt: number }> = {}
+    try {
+      allLocks = JSON.parse(raw)
+    } catch (e) {
+      logger.warn("[lock] failed to parse locks data for delete", { error: String(e), draftId })
+    }
     const existing = allLocks[blockId]
     if (existing && existing.userId !== userId) {
       const { allowed } = await requireDraftAccess(env.DB, draftId, userId, "edit", xUserId)

@@ -84,10 +84,14 @@ export async function getSessionUser(
   const now = Date.now()
   if (session.expires_at - now < SESSION_REFRESH_THRESHOLD_MS) {
     const newExpiresAt = now + SESSION_TTL_MS
-    await d1Query(
-      env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE id = ?")
-        .bind(newExpiresAt, sessionId).run()
-    ).catch(() => {})
+    try {
+      await d1Query(
+        env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE id = ?")
+          .bind(newExpiresAt, sessionId).run()
+      )
+    } catch {
+      // Session refresh is best-effort
+    }
   }
 
   return { user }

@@ -50,7 +50,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             locks.push({ blockId, userId: lock.userId, userName: lock.userName, userEmail: lock.userEmail, acquiredAt: lock.acquiredAt })
           }
         }
-      } catch {}
+      } catch (e) {
+        logger.warn("[locks] failed to parse locks KV data", { error: String(e), draftId })
+      }
     }
 
     return json({ locks }, 200, cors)

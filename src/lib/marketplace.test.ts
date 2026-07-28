@@ -1,159 +1,30 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import {
+  normalizeMarketplaceTemplate,
+  parseJsonField,
+  listMarketplaceTemplates,
+  getMarketplaceTemplate,
+  publishMarketplaceTemplate,
+  deleteMarketplaceTemplate,
+  toggleUpvote,
+} from "./marketplace"
 
-function parseJsonField<T>(value: unknown, fallback: T): T {
-  if (value === null || value === undefined) return fallback
-  if (typeof value === "string") {
-    try {
-      return JSON.parse(value) as T
-    } catch {
-      return fallback
-    }
-  }
-  return value as T
+vi.mock("@/lib/utils", () => ({
+  getUserId: () => "test-user-id",
+}))
+
+vi.mock("@/lib/api-url", () => ({
+  getApiUrl: (path: string) => `https://api.example.com${path}`,
+}))
+
+function mockFetch(status: number, body: unknown) {
+  return vi.fn().mockResolvedValue({
+    ok: status >= 200 && status < 300,
+    status,
+    json: vi.fn().mockResolvedValue(body),
+    catch: vi.fn(),
+  })
 }
-
-interface NormalizedTemplate {
-  id: string; name: string; description: string; category: string;
-  icon: string | undefined; initialBlocks: unknown[];
-  pdfDefaults: Record<string, unknown> | undefined;
-  styleDefaults: Record<string, unknown> | undefined;
-  preamble: string | undefined; tags: string[]; featured: boolean;
-  upvotes: number; usageCount: number;
-  author: { id: string; name: string; avatar: string | null };
-  createdAt: string | undefined; updatedAt: string | undefined;
-}
-
-function normalizeMarketplaceTemplate(raw: Record<string, unknown>): NormalizedTemplate {
-  const pdfDefaults = parseJsonField<Record<string, unknown> | null>(raw.pdf_defaults, null)
-  const styleDefaults = parseJsonField<Record<string, unknown> | null>(raw.style_defaults, null)
-  return {
-    id: raw.id as string,
-    name: raw.name as string,
-    description: (raw.description as string) ?? "",
-    category: (raw.category as string) ?? "",
-    icon: (raw.icon as string) ?? undefined,
-    initialBlocks: parseJsonField<unknown[]>(raw.initial_blocks, []),
-    pdfDefaults: pdfDefaults ?? undefined,
-    styleDefaults: (styleDefaults ?? undefined) as Record<string, unknown> | undefined,
-    preamble: (raw.preamble as string) ?? undefined,
-    tags: parseJsonField<string[]>(raw.tags, []),
-    featured: (raw.featured as number) === 1,
-    upvotes: (raw.upvotes as number) ?? 0,
-    usageCount: (raw.usage_count as number) ?? 0,
-    author: {
-      id: raw.author_id as string,
-      name: (raw.author_name as string) ?? "Anonymous",
-      avatar: (raw.author_avatar as string) ?? null,
-    },
-    createdAt: raw.created_at ? String(raw.created_at) : undefined,
-    updatedAt: raw.updated_at ? String(raw.updated_at) : undefined,
-  }
-}
-
-describe("normalizeMarketplaceTemplate", () => {
-  it("normalizes with all fields present", () => {
-    const raw = {
-      id: "tmpl-1",
-      name: "Lab Report",
-      description: "A lab report template",
-      category: "education",
-      icon: "flask",
-      initial_blocks: '[{"type":"section"}]',
-      pdf_defaults: '{"margin":"compact"}',
-      style_defaults: '{"cover":"centered"}',
-      preamble: "#set page()",
-      tags: '["science","lab"]',
-      featured: 1,
-      upvotes: 42,
-      usage_count: 100,
-      author_id: "user-1",
-      author_name: "Alice",
-      author_avatar: "https://example.com/avatar.png",
-      created_at: "2024-01-01",
-      updated_at: "2024-06-01",
-    }
-    const result = normalizeMarketplaceTemplate(raw)
-    expect(result.id).toBe("tmpl-1")
-    expect(result.name).toBe("Lab Report")
-    expect(result.description).toBe("A lab report template")
-    expect(result.category).toBe("education")
-    expect(result.icon).toBe("flask")
-    expect(result.featured).toBe(true)
-    expect(result.upvotes).toBe(42)
-    expect(result.usageCount).toBe(100)
-    expect(result.author.name).toBe("Alice")
-    expect(result.tags).toEqual(["science", "lab"])
-  })
-
-  it("handles missing optional fields", () => {
-    const raw = {
-      id: "tmpl-2",
-      name: "Basic",
-      category: "general",
-      author_id: "user-2",
-    }
-    const result = normalizeMarketplaceTemplate(raw)
-    expect(result.description).toBe("")
-    expect(result.icon).toBeUndefined()
-    expect(result.preamble).toBeUndefined()
-    expect(result.tags).toEqual([])
-    expect(result.featured).toBe(false)
-    expect(result.upvotes).toBe(0)
-    expect(result.usageCount).toBe(0)
-    expect(result.author.name).toBe("Anonymous")
-    expect(result.author.avatar).toBeNull()
-    expect(result.createdAt).toBeUndefined()
-    expect(result.updatedAt).toBeUndefined()
-  })
-
-  it("handles featured as 0", () => {
-    expect(normalizeMarketplaceTemplate({ id: "t", name: "T", category: "g", author_id: "a", featured: 0 }).featured).toBe(false)
-  })
-
-  it("handles featured as non-numeric", () => {
-    expect(normalizeMarketplaceTemplate({ id: "t", name: "T", category: "g", author_id: "a", featured: "true" as any }).featured).toBe(false)
-  })
-
-  it("parses JSON string fields", () => {
-    const raw = {
-      id: "t", name: "T", category: "g", author_id: "a",
-      tags: '["a","b","c"]',
-      initial_blocks: '[{"type":"cover"}]',
-    }
-    const result = normalizeMarketplaceTemplate(raw)
-    expect(result.tags).toEqual(["a", "b", "c"])
-    expect((result.initialBlocks as unknown[])[0]).toEqual({ type: "cover" })
-  })
-
-  it("handles invalid JSON in string fields", () => {
-    const raw = {
-      id: "t", name: "T", category: "g", author_id: "a",
-      tags: "{invalid",
-    }
-    const result = normalizeMarketplaceTemplate(raw)
-    expect(result.tags).toEqual([])
-  })
-
-  it("handles null pdf_defaults and style_defaults", () => {
-    const raw = {
-      id: "t", name: "T", category: "g", author_id: "a",
-      pdf_defaults: null,
-      style_defaults: null,
-    }
-    const result = normalizeMarketplaceTemplate(raw)
-    expect(result.pdfDefaults).toBeUndefined()
-    expect(result.styleDefaults).toBeUndefined()
-  })
-
-  it("casts style_defaults with no validation", () => {
-    const raw = {
-      id: "t", name: "T", category: "g", author_id: "a",
-      style_defaults: { cover: "minimal" },
-    }
-    const result = normalizeMarketplaceTemplate(raw)
-    expect(result.styleDefaults).toEqual({ cover: "minimal" })
-  })
-})
 
 describe("parseJsonField", () => {
   it("returns fallback for null", () => {
@@ -165,20 +36,209 @@ describe("parseJsonField", () => {
   })
 
   it("parses JSON string", () => {
-    expect(parseJsonField('{"a":1}', null)).toEqual({ a: 1 })
-  })
-
-  it("returns value as-is for objects", () => {
-    const obj = { key: "val" }
-    expect(parseJsonField(obj, null)).toBe(obj)
+    expect(parseJsonField('{"a":1}', {})).toEqual({ a: 1 })
   })
 
   it("returns fallback for invalid JSON string", () => {
-    expect(parseJsonField("not json", [])).toEqual([])
+    expect(parseJsonField("not-json", [])).toEqual([])
   })
 
-  it("returns value as-is for non-string, non-null primitives", () => {
-    const result = parseJsonField(42, 0)
-    expect(result).toBe(42)
+  it("passes through non-string non-null values", () => {
+    expect(parseJsonField({ a: 1 }, null)).toEqual({ a: 1 })
+    expect(parseJsonField([1, 2], [])).toEqual([1, 2])
+  })
+})
+
+describe("normalizeMarketplaceTemplate", () => {
+  it("converts snake_case fields to camelCase", () => {
+    const raw = {
+      id: "tmpl-1",
+      name: "Test Template",
+      description: "A test",
+      category: "report",
+      icon: "file-text",
+      initial_blocks: "[]",
+      pdf_defaults: null,
+      style_defaults: null,
+      preamble: "// preamble",
+      tags: '["test"]',
+      featured: 1,
+      upvotes: 5,
+      usage_count: 10,
+      author_id: "author-1",
+      author_name: "Alice",
+      author_avatar: null,
+      created_at: "2024-01-01",
+      updated_at: "2024-06-01",
+    }
+    const result = normalizeMarketplaceTemplate(raw)
+    expect(result.id).toBe("tmpl-1")
+    expect(result.name).toBe("Test Template")
+    expect(result.featured).toBe(true)
+    expect(result.upvotes).toBe(5)
+    expect(result.usageCount).toBe(10)
+    expect(result.author!.id).toBe("author-1")
+    expect(result.author!.name).toBe("Alice")
+    expect(result.author!.avatar).toBeNull()
+    expect(result.createdAt).toBe("2024-01-01")
+    expect(result.updatedAt).toBe("2024-06-01")
+  })
+
+  it("handles missing optional fields", () => {
+    const raw = { id: "t1", name: "Minimal", category: "blank", author_id: "a1" }
+    const result = normalizeMarketplaceTemplate(raw)
+    expect(result.description).toBe("")
+    expect(result.icon).toBeUndefined()
+    expect(result.initialBlocks).toEqual([])
+    expect(result.tags).toEqual([])
+    expect(result.featured).toBe(false)
+    expect(result.upvotes).toBe(0)
+    expect(result.usageCount).toBe(0)
+    expect(result.author!.name).toBe("Anonymous")
+    expect(result.createdAt).toBeUndefined()
+  })
+})
+
+describe("listMarketplaceTemplates", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", mockFetch(200, {
+      templates: [{ id: "t1", name: "T1", category: "report", author_id: "a1" }],
+      nextCursor: null,
+    }))
+  })
+
+  it("returns templates and nextCursor", async () => {
+    const result = await listMarketplaceTemplates()
+    expect(result.templates).toHaveLength(1)
+    expect(result.templates[0].id).toBe("t1")
+    expect(result.nextCursor).toBeNull()
+  })
+
+  it("sends category and sort params", async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({ templates: [], nextCursor: null }),
+    })
+    vi.stubGlobal("fetch", fetchSpy)
+
+    await listMarketplaceTemplates({ category: "report", sort: "upvotes" })
+
+    const url = fetchSpy.mock.calls[0][0]
+    expect(url).toContain("category=report")
+    expect(url).toContain("sort=upvotes")
+  })
+
+  it("throws on non-ok response", async () => {
+    vi.stubGlobal("fetch", mockFetch(500, { error: "Server error" }))
+    await expect(listMarketplaceTemplates()).rejects.toThrow("Server error")
+  })
+
+  it("throws generic error when no error body", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      json: vi.fn().mockRejectedValue(new Error("parse failed")),
+    }))
+    await expect(listMarketplaceTemplates()).rejects.toThrow("Failed to load marketplace templates (403)")
+  })
+})
+
+describe("getMarketplaceTemplate", () => {
+  it("returns template with upvote status", async () => {
+    vi.stubGlobal("fetch", mockFetch(200, {
+      template: { id: "t1", name: "T1", category: "blank", author_id: "a1" },
+      hasUpvoted: true,
+    }))
+    const result = await getMarketplaceTemplate("t1")
+    expect(result.hasUpvoted).toBe(true)
+    expect(result.template.id).toBe("t1")
+  })
+
+  it("throws 404 specifically", async () => {
+    vi.stubGlobal("fetch", mockFetch(404, {}))
+    await expect(getMarketplaceTemplate("missing")).rejects.toThrow("not found")
+  })
+
+  it("throws generic error for other failures", async () => {
+    vi.stubGlobal("fetch", mockFetch(500, {}))
+    await expect(getMarketplaceTemplate("t1")).rejects.toThrow("Failed to load template")
+  })
+})
+
+describe("publishMarketplaceTemplate", () => {
+  const template = {
+    id: "t1",
+    name: "Test",
+    description: "Desc",
+    category: "report" as const,
+    icon: "icon",
+    initialBlocks: [],
+    pdfDefaults: undefined,
+    styleDefaults: undefined,
+    preamble: "",
+    tags: [],
+    featured: false,
+    upvotes: 0,
+    usageCount: 0,
+    author: { id: "a1", name: "A", avatar: null },
+  }
+
+  it("sends POST with template data", async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue({}) })
+    vi.stubGlobal("fetch", fetchSpy)
+    await publishMarketplaceTemplate(template)
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "https://api.example.com/api/templates/marketplace",
+      expect.objectContaining({ method: "POST" }),
+    )
+  })
+
+  it("throws Premium error on 403", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      json: vi.fn().mockResolvedValue({ error: "Premium required" }),
+    }))
+    await expect(publishMarketplaceTemplate(template)).rejects.toThrow("Premium")
+  })
+
+  it("throws generic on other errors", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      json: vi.fn().mockResolvedValue({ error: "Bad request" }),
+    }))
+    await expect(publishMarketplaceTemplate(template)).rejects.toThrow("Bad request")
+  })
+})
+
+describe("deleteMarketplaceTemplate", () => {
+  it("sends DELETE request", async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({ ok: true })
+    vi.stubGlobal("fetch", fetchSpy)
+    await deleteMarketplaceTemplate("t1")
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "https://api.example.com/api/templates/marketplace/t1",
+      expect.objectContaining({ method: "DELETE" }),
+    )
+  })
+
+  it("does not throw on 404", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 404 }))
+    await expect(deleteMarketplaceTemplate("t1")).resolves.toBeUndefined()
+  })
+})
+
+describe("toggleUpvote", () => {
+  it("returns upvote status", async () => {
+    vi.stubGlobal("fetch", mockFetch(200, { upvoted: true, upvotes: 6 }))
+    const result = await toggleUpvote("t1")
+    expect(result.upvoted).toBe(true)
+    expect(result.upvotes).toBe(6)
+  })
+
+  it("throws on failure", async () => {
+    vi.stubGlobal("fetch", mockFetch(500, {}))
+    await expect(toggleUpvote("t1")).rejects.toThrow("Failed to toggle upvote")
   })
 })

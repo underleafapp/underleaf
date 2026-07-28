@@ -174,7 +174,9 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       if (document.hidden) {
         const s = useDraftStore.getState()
         const storage = getStorage()
-        storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables).catch(() => {})
+        storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables).catch((err) => {
+          console.warn("[useDraft] visibility change save failed:", err)
+        })
       }
     }
     document.addEventListener("visibilitychange", handleVisibility)

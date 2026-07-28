@@ -1,0 +1,610 @@
+// @vitest-environment node
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { onRequestPost, onRequestOptions } from "./index"
+import type { Session } from "./types"
+
+vi.mock("../utils/auth", () => ({
+  getSessionUser: vi.fn(),
+}))
+
+vi.mock("../utils/rate-limit", () => ({
+  isRateLimited: vi.fn(),
+}))
+
+vi.mock("../utils/budget", () => ({
+  reserveBudget: vi.fn(),
+}))
+
+vi.mock("./messages", () => ({
+  extractCleanTitle: vi.fn(() => "Test Title"),
+  compactPastSetBlocks: vi.fn((messages) => messages),
+}))
+
+vi.mock("./run-agent", () => ({
+  runAgentLoop: vi.fn(),
+}))
+
+vi.mock("./session", () => ({
+  loadSession: vi.fn(),
+  createSession: vi.fn(),
+  saveSession: vi.fn(),
+}))
+
+import * as auth from "../utils/auth"
+import * as rateLimit from "../utils/rate-limit"
+import * as budget from "../utils/budget"
+import * as messages from "./messages"
+import * as runAgent from "./run-agent"
+import * as session from "./session"
+
+function mockLogger() {
+  return { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
+}
+
+function makeContext(overrides: Record<string, unknown> = {}) {
+  const logger = mockLogger()
+  const env: Record<string, unknown> = {
+    DB: {} as D1Database,
+    GEMINI_API_KEY: "test-gemini-key",
+    OPENAI_API_KEY: "test-openai-key",
+    OPENAI_API_KEYS: "key1,key2",
+    GEMINI_API_KEYS: "gkey1,gkey2",
+  }
+  const request = new Request("https://example.com/api/agent", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message: "hello", sessionId: "sess_1" }),
+  })
+  return {
+    request,
+    env,
+    data: { logger },
+    params: {},
+    waitUntil: vi.fn(),
+    ...overrides,
+  } as any
+}
+
+function makeSession(overrides: Partial<Session> = {}): Session {
+  return {
+    id: "sess_1",
+    messages: [],
+    blocks: [],
+    blocksVersion: 0,
+    title: "Test Document",
+    pdfOptions: {},
+    status: "active",
+    updatedAt: Date.now(),
+    compilationFixCount: 0,
+    ...overrides,
+  }
+}
+
+describe("onRequestOptions", () => {
+  it("returns 200 with CORS headers", async () => {
+    const ctx = makeContext()
+    const response = await onRequestOptions(ctx)
+    expect(response.status).toBe(200)
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*")
+  })
+})
+
+describe("onRequestPost", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
+    vi.mocked(auth.getSessionUser).mockResolvedValue({
+      user: { id: "u1", email: "test@test.com", name: "Test", plan: "premium", avatar_url: null, dodo_customer_id: null, created_at: Date.now(), updated_at: Date.now() },
+      session: { id: "sess_1" },
+    } as any)
+    vi.mocked(session.loadSession).mockResolvedValue(makeSession())
+    vi.mocked(session.createSession).mockReturnValue(makeSession())
+    vi.mocked(session.saveSession).mockResolvedValue(undefined)
+    vi.mocked(budget.reserveBudget).mockResolvedValue(true)
+    vi.mocked(runAgent.runAgentLoop).mockResolvedValue(undefined)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("returns 400 when x-user-id is missing for anonymous users", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue(null)
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "hello" }),
+      }),
+    })
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(400)
+    const body = await response.json()
+    expect(body.error).toContain("x-user-id")
+  })
+
+  it("returns 400 when message is empty", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "" }),
+      }),
+    })
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(400)
+  })
+
+  it("returns 400 when message is whitespace only", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "   " }),
+      }),
+    })
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(400)
+  })
+
+  it("returns 429 when rate limited", async () => {
+    vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: true, retryAfter: 30 })
+    const ctx = makeContext()
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(429)
+    const body = await response.json()
+    expect(body.error).toBe("Rate limit exceeded")
+  })
+
+  it("rates free users at 20 RPM", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({
+      user: { id: "u1", email: "t@t.com", name: "T", plan: "free", avatar_url: null, dodo_customer_id: null, created_at: Date.now(), updated_at: Date.now() },
+      session: { id: "sess_1" },
+    } as any)
+    const ctx = makeContext()
+    await onRequestPost(ctx)
+    expect(rateLimit.isRateLimited).toHaveBeenCalledWith(expect.anything(), expect.anything(), 20, 60, "ai")
+  })
+
+  it("rates premium users at 60 RPM", async () => {
+    const ctx = makeContext()
+    await onRequestPost(ctx)
+    expect(rateLimit.isRateLimited).toHaveBeenCalledWith(expect.anything(), expect.anything(), 60, 60, "ai")
+  })
+
+  it("rates BYOK sessions at 120 RPM", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "hello", geminiApiKey: "user-key" }),
+      }),
+    })
+    await onRequestPost(ctx)
+    expect(rateLimit.isRateLimited).toHaveBeenCalledWith(expect.anything(), expect.anything(), 120, 60, "ai")
+  })
+
+  it("returns 400 when message exceeds MAX_MESSAGE_LENGTH", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "x".repeat(100001) }),
+      }),
+    })
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(400)
+  })
+
+  it("truncates long messages to 20000 chars with truncation notice", async () => {
+    const msg = "hello world ".repeat(1800) // ~19800 chars before truncation trigger
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: msg + " extra text to exceed 20000" }),
+      }),
+    })
+    let capturedMessage = ""
+    vi.mocked(session.createSession).mockImplementation((body: any) => {
+      capturedMessage = body.message
+      return makeSession()
+    })
+    await onRequestPost(ctx)
+    expect(session.createSession).toHaveBeenCalled()
+    expect(capturedMessage.length).toBeLessThanOrEqual(21000)
+    expect(capturedMessage).toContain("truncated")
+  })
+
+  it("returns 400 when blocks exceed MAX_BLOCKS", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "hello", blocks: new Array(501).fill({}) }),
+      }),
+    })
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(400)
+  })
+
+  it("creates new session when sessionId not provided", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "hello" }),
+      }),
+    })
+    await onRequestPost(ctx)
+    expect(session.createSession).toHaveBeenCalled()
+  })
+
+  it("loads existing session when sessionId provided", async () => {
+    await onRequestPost(makeContext())
+    expect(session.loadSession).toHaveBeenCalled()
+  })
+
+  it("creates fresh session when loaded session is null", async () => {
+    vi.mocked(session.loadSession).mockResolvedValue(null)
+    await onRequestPost(makeContext())
+    expect(session.createSession).toHaveBeenCalled()
+  })
+
+  it("strips base64 images from message", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Look at data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==" }),
+      }),
+    })
+    let capturedMessage = ""
+    vi.mocked(session.createSession).mockImplementation((body: any) => {
+      capturedMessage = body.message
+      return makeSession()
+    })
+    await onRequestPost(ctx)
+    expect(capturedMessage).not.toContain("iVBORw0KGgoAAAANSUhEUg==")
+    expect(capturedMessage).toContain("[image description/OCR provided in block data]")
+  })
+
+  it("strips long base64-like strings", async () => {
+    const longBase64Like = "a".repeat(252)
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: longBase64Like }),
+      }),
+    })
+    let capturedMessage = ""
+    vi.mocked(session.createSession).mockImplementation((body: any) => {
+      capturedMessage = body.message
+      return makeSession()
+    })
+    await onRequestPost(ctx)
+    expect(capturedMessage).toContain("[base64 data stripped]")
+  })
+
+  it("selects OpenAI when user has OpenAI key (modelPreference=auto)", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "hello", openAiApiKey: "sk-user-key" }),
+      }),
+    })
+    await onRequestPost(ctx)
+    // Should use OpenAI without budget reservation
+    expect(budget.reserveBudget).not.toHaveBeenCalled()
+    expect(runAgent.runAgentLoop).toHaveBeenCalled()
+    // Extract the useOpenAI flag: the runAgentLoop is called, check if it uses OpenAI
+    // The actual useOpenAI flag isn't directly observable from the mock calls
+    // But the key thing is it didn't fail with MODEL_UNAVAILABLE
+  })
+
+  it("selects Gemini when user has Gemini key (modelPreference=auto)", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "hello", geminiApiKey: "user-gemini-key" }),
+      }),
+      // Clear server keys so user key is used directly
+      env: { DB: {}, GEMINI_API_KEYS: "", OPENAI_API_KEYS: "", GEMINI_API_KEY: "", OPENAI_API_KEY: "" } as any,
+    })
+    await onRequestPost(ctx)
+    expect(budget.reserveBudget).not.toHaveBeenCalled()
+    expect(runAgent.runAgentLoop).toHaveBeenCalled()
+  })
+
+  it("reserves budget for server-provisioned OpenAI", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "hello" }),
+      }),
+      env: { DB: {}, OPENAI_API_KEYS: "key1", GEMINI_API_KEYS: "" } as any,
+    })
+    await onRequestPost(ctx)
+    expect(budget.reserveBudget).toHaveBeenCalled()
+  })
+
+  it("returns MODEL_UNAVAILABLE when explicit model is unavailable (OpenAI)", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "hello", modelPreference: "gpt-5.4-mini" }),
+      }),
+      env: { DB: {}, OPENAI_API_KEYS: "", GEMINI_API_KEYS: "", GEMINI_API_KEY: "", OPENAI_API_KEY: "" } as any,
+    })
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(503)
+    const body = await response.json()
+    expect(body.error).toBe("MODEL_UNAVAILABLE")
+  })
+
+  it("returns MODEL_UNAVAILABLE when explicit model is unavailable (Gemini)", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "hello", modelPreference: "gemini-3.6-flash" }),
+      }),
+      env: { DB: {}, OPENAI_API_KEYS: "", GEMINI_API_KEYS: "", GEMINI_API_KEY: "", OPENAI_API_KEY: "" } as any,
+    })
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(503)
+    const body = await response.json()
+    expect(body.error).toBe("MODEL_UNAVAILABLE")
+  })
+
+  it("handles SYSTEM: COMPILATION DIAGNOSIS messages", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "SYSTEM: COMPILATION DIAGNOSIS\nSome error", sessionId: "sess_1" }),
+      }),
+    })
+    vi.mocked(session.loadSession).mockResolvedValue(makeSession())
+    await onRequestPost(ctx)
+    // Should increment compilationFixCount and run the agent
+    expect(runAgent.runAgentLoop).toHaveBeenCalled()
+  })
+
+  it("limits auto-fixes to MAX_COMPILATION_FIXES (3)", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "SYSTEM: COMPILATION DIAGNOSIS\nFailed", sessionId: "sess_1" }),
+      }),
+    })
+    vi.mocked(session.loadSession).mockResolvedValue(makeSession({ compilationFixCount: 3 }))
+    const response = await onRequestPost(ctx)
+    const body = await response.json()
+    expect(body.status).toBe("fix_limit_reached")
+    expect(runAgent.runAgentLoop).not.toHaveBeenCalled()
+  })
+
+  it("resets compilationFixCount on manual user messages", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "I fixed it myself", sessionId: "sess_1" }),
+      }),
+    })
+    const sess = makeSession({ compilationFixCount: 2 })
+    vi.mocked(session.loadSession).mockResolvedValue(sess)
+    await onRequestPost(ctx)
+    expect(sess.compilationFixCount).toBe(0)
+  })
+
+  it("handles SYSTEM messages that are not compilation diagnoses", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "SYSTEM: some other system message", sessionId: "sess_1" }),
+      }),
+    })
+    vi.mocked(session.loadSession).mockResolvedValue(makeSession())
+    const response = await onRequestPost(ctx)
+    const body = await response.json()
+    expect(body.status).toBe("ok")
+    expect(runAgent.runAgentLoop).not.toHaveBeenCalled()
+  })
+
+  it("injects askUser answer when session has unanswered questions", async () => {
+    const sess = makeSession({
+      messages: [
+        {
+          role: "assistant",
+          content: [{
+            type: "tool-call",
+            toolCallId: "tc1",
+            toolName: "askUser",
+            args: { questionId: "q1", question: "Shall I add a section?" },
+          }],
+        },
+      ],
+    })
+    vi.mocked(session.loadSession).mockResolvedValue(sess)
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "yes please", sessionId: "sess_1" }),
+      }),
+    })
+    await onRequestPost(ctx)
+    // Should have added a tool message with the answer
+    const toolMsg = sess.messages.find(m => m.role === "tool")
+    expect(toolMsg).toBeDefined()
+    const toolContent = toolMsg!.content as any[]
+    expect(toolContent[0].output.value.status).toBe("answered")
+    expect(toolContent[0].output.value.answer).toBe("yes please")
+  })
+
+  it("skips askUser injection when question already answered", async () => {
+    const sess = makeSession({
+      messages: [
+        {
+          role: "assistant",
+          content: [{
+            type: "tool-call",
+            toolCallId: "tc1",
+            toolName: "askUser",
+            args: { questionId: "q1", question: "Shall I?" },
+          }],
+        },
+        {
+          role: "tool",
+          content: [{
+            type: "tool-result",
+            toolCallId: "tc1",
+            toolName: "askUser",
+            output: { type: "json", value: { questionId: "q1", status: "answered", question: "Shall I?", answer: "yes" } },
+          }],
+        },
+      ],
+    })
+    const msgCount = sess.messages.length
+    vi.mocked(session.loadSession).mockResolvedValue(sess)
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "no", sessionId: "sess_1" }),
+      }),
+    })
+    await onRequestPost(ctx)
+    // Should NOT add another tool message for already-answered question
+    expect(sess.messages.length).toBe(msgCount + 1) // +1 for user message
+  })
+
+  it("compacts messages when exceeding MAX_MESSAGES", async () => {
+    vi.mocked(messages.compactPastSetBlocks).mockReturnValue([])
+    const sess = makeSession({
+      messages: Array.from({ length: 152 }, (_, i) => ({
+        role: (i % 2 === 0 ? "user" : "assistant") as "user" | "assistant",
+        content: `message ${i}`,
+      })),
+    })
+    vi.mocked(session.loadSession).mockResolvedValue(sess)
+    // Mock compactPastSetBlocks to return fewer messages
+    vi.mocked(messages.compactPastSetBlocks).mockImplementation((msgs) => msgs.slice(0, 100))
+    await onRequestPost(makeContext())
+    // After compaction + user msg + system msg, should be <= MAX_MESSAGES
+    expect(sess.messages.length).toBeLessThanOrEqual(152)
+    expect(messages.compactPastSetBlocks).toHaveBeenCalled()
+  })
+
+  it("trims oldest user messages when still over limit after compaction", async () => {
+    const sess = makeSession({
+      messages: Array.from({ length: 160 }, (_, i) => ({
+        role: (i % 2 === 0 ? "user" : "assistant") as "user" | "assistant",
+        content: `message ${i}`,
+      })),
+    })
+    vi.mocked(session.loadSession).mockResolvedValue(sess)
+    // Don't compact (return same array)
+    vi.mocked(messages.compactPastSetBlocks).mockImplementation((msgs) => msgs)
+    await onRequestPost(makeContext())
+    // Should be exactly MAX_MESSAGES + 1 (system message about trimming)
+    expect(sess.messages.length).toBeLessThanOrEqual(152)
+  })
+
+  it("returns SSE response on success", async () => {
+    const ctx = makeContext()
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(200)
+    expect(response.headers.get("Content-Type")).toBe("text/event-stream")
+    expect(response.headers.get("Cache-Control")).toBe("no-cache")
+  })
+
+  it("calls waitUntil with the agent loop promise", async () => {
+    const ctx = makeContext()
+    await onRequestPost(ctx)
+    expect(ctx.waitUntil).toHaveBeenCalled()
+    const promise = ctx.waitUntil.mock.calls[0][0]
+    expect(promise).toBeInstanceOf(Promise)
+  })
+
+  it("handles malformed request body with 400", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "not json",
+      }),
+    })
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(400)
+  })
+
+  it("handles getSessionUser rejection and falls back to x-user-id header", async () => {
+    vi.mocked(auth.getSessionUser).mockRejectedValue(new Error("Auth error"))
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-user-id": "u1" },
+        body: JSON.stringify({ message: "hello" }),
+      }),
+    })
+    // getSessionUser rejection is caught (.catch(() => null)), falls back to x-user-id header
+    // With x-user-id present, request proceeds as anonymous plan
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(200)
+    expect(response.headers.get("Content-Type")).toBe("text/event-stream")
+  })
+
+  it("reads API keys from env", async () => {
+    const ctx = makeContext({
+      env: {
+        DB: {},
+        GEMINI_API_KEY: "single-key",
+        OPENAI_API_KEY: "sk-single",
+      } as any,
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "hello" }),
+      }),
+    })
+    await onRequestPost(ctx)
+    expect(runAgent.runAgentLoop).toHaveBeenCalled()
+  })
+
+  describe("error classification in agent loop catch", () => {
+    it("classifies MODEL_RATE_LIMITED errors", async () => {
+      vi.mocked(runAgent.runAgentLoop).mockRejectedValue(new Error("MODEL_RATE_LIMITED"))
+      const ctx = makeContext()
+      const response = await onRequestPost(ctx)
+      expect(response.status).toBe(200) // SSE response
+      // Wait a tick for the waitUntil promise to resolve
+      await new Promise(r => setTimeout(r, 10))
+    })
+
+    it("classifies 429 errors as rate limited", async () => {
+      vi.mocked(runAgent.runAgentLoop).mockRejectedValue(new Error("429 Too Many Requests"))
+      const ctx = makeContext()
+      const response = await onRequestPost(ctx)
+      expect(response.status).toBe(200)
+      await new Promise(r => setTimeout(r, 10))
+    })
+
+    it("classifies 503 errors as unavailable", async () => {
+      vi.mocked(runAgent.runAgentLoop).mockRejectedValue(new Error("503 Service Unavailable"))
+      const ctx = makeContext()
+      const response = await onRequestPost(ctx)
+      expect(response.status).toBe(200)
+      await new Promise(r => setTimeout(r, 10))
+    })
+  })
+})

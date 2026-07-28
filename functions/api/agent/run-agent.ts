@@ -81,7 +81,9 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       budget_remaining: 0,
       complexity: taskComplexity,
       max_steps: maxSteps,
-    }).catch(() => {})
+    }).catch(() => {
+      logger.warn("[agent] failed to send model_info (client may have disconnected)")
+    })
 
     let currentMessages = [...session.messages]
     let planText = ""
@@ -178,10 +180,10 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
 
       const onChunk = async (chunk: StreamChunk) => {
         if (chunk.type === "text") {
-          await send({ type: "text", content: chunk.content, sessionId: session.id }).catch(() => {})
+          await send({ type: "text", content: chunk.content, sessionId: session.id }).catch(() => { logger.warn("[agent] failed to send text chunk") })
         }
         if (chunk.type === "reasoning") {
-          await send({ type: "reasoning", content: chunk.content, sessionId: session.id }).catch(() => {})
+          await send({ type: "reasoning", content: chunk.content, sessionId: session.id }).catch(() => { logger.warn("[agent] failed to send reasoning chunk") })
         }
       }
 
@@ -294,7 +296,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
               type: "text",
               content: "[Continuing with approved plan] " + (tc.args.question as string || ""),
               sessionId: session.id,
-            }).catch(() => {})
+            }).catch(() => { logger.warn("[agent] failed to send approved plan text") })
             // Add a synthetic tool result and keep going
             toolResults.set(tc.id, { toolName: "askUser", success: true })
             continue
@@ -309,7 +311,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
             options: options?.length ? options : undefined,
             allowCustom: tc.args.allowCustom ?? true,
             sessionId: session.id,
-          }).catch(() => {})
+          }).catch(() => { logger.warn("[agent] failed to send question") })
           // Add a synthetic tool result so the message history stays valid
           toolResults.set(tc.id, { toolName: "askUser", success: true, state: { status: "waiting" } as any })
           break
@@ -331,9 +333,9 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
               title: session.title,
               sessionTitle: summary,
               pdfOptions: session.pdfOptions,
-            }).catch(() => {})
+            }).catch(() => { logger.warn("[agent] failed to send complete") })
           } else {
-            await send({ type: "tool_error", toolName: "complete", error: result.error }).catch(() => {})
+            await send({ type: "tool_error", toolName: "complete", error: result.error }).catch(() => { logger.warn("[agent] failed to send complete error") })
           }
           break
         }
@@ -346,7 +348,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
             blocks: session.blocks,
             title: session.title,
             pdfOptions: session.pdfOptions,
-          }).catch(() => {})
+          }).catch(() => { logger.warn("[agent] failed to send compile_request") })
           break
         }
 
@@ -361,10 +363,10 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
             type: "tool_call",
             name: tc.name,
             args: tc.args,
-          }).catch(() => {})
+          }).catch(() => { logger.warn("[agent] failed to send tool_call") })
 
           if (result.state) {
-            await send({ type: "state_update", ...result.state }).catch(() => {})
+            await send({ type: "state_update", ...result.state }).catch(() => { logger.warn("[agent] failed to send state_update") })
           }
 
           logger.info("[TOOL] " + tc.name, {
@@ -377,12 +379,12 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
             type: "tool_error",
             toolName: tc.name,
             error: result.error,
-          }).catch(() => {})
+          }).catch(() => { logger.warn("[agent] failed to send tool_error") })
           await send({
             type: "text",
             content: '⚠️ Error calling "' + tc.name + '": ' + result.error + '. Let me fix that.',
             sessionId: session.id,
-          }).catch(() => {})
+          }).catch(() => { logger.warn("[agent] failed to send error text") })
         }
       }
 
@@ -468,7 +470,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
           type: "question",
           question: "I hit a processing limit while working on your document. Progress is saved — just tell me to continue.",
           sessionId: session.id,
-        }).catch(() => {})
+        }).catch(() => { logger.warn("[agent] failed to send processing limit question") })
       }
     }
 
@@ -498,14 +500,14 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
     logger.error("Agent loop error", { error: err.stack || err.message || String(err) })
     if (didReserve) {
       const { settleBudget } = await import("../utils/budget")
-      await settleBudget(env, userPlan, userId, 50_000, 0).catch(() => {})
+      await settleBudget(env, userPlan, userId, 50_000, 0).catch(() => { logger.warn("[agent] failed to settle budget on error") })
     }
     throw err
 
   } finally {
     clearTimeout(overallTimeoutId)
     if (!writer.locked) {
-      await writer.close().catch(() => {})
+      await writer.close().catch(() => { logger.warn("[agent] failed to close writer") })
     }
   }
 }
