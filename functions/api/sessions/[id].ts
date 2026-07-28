@@ -17,14 +17,23 @@ async function findSession(
     "SELECT * FROM chat_sessions WHERE user_id = ? AND id = ?"
   ).bind(userId, id).first<any>()
   if (!row) return null
+  let messages: unknown[] = []
+  try { messages = JSON.parse(row.messages) } catch { messages = [] }
+  let blocks: unknown[] = []
+  try { blocks = JSON.parse(row.blocks) } catch { blocks = [] }
+  let pdfOptions: Record<string, unknown> = {}
+  try { pdfOptions = JSON.parse(row.pdf_options) } catch { pdfOptions = {} }
+  let blockDefaults: Record<string, unknown> | undefined
+  try { blockDefaults = row.block_defaults ? JSON.parse(row.block_defaults) : undefined } catch { blockDefaults = undefined }
+
   return {
     id: row.id,
     draftId: row.draft_id,
-    messages: JSON.parse(row.messages),
-    blocks: JSON.parse(row.blocks),
+    messages,
+    blocks,
     title: row.title,
-    pdfOptions: JSON.parse(row.pdf_options),
-    blockDefaults: row.block_defaults ? JSON.parse(row.block_defaults) : undefined,
+    pdfOptions,
+    blockDefaults,
     status: row.status,
     updatedAt: row.updated_at * 1000,
   }

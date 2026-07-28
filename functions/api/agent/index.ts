@@ -42,7 +42,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     userPlan = "anonymous"
   }
 
-  const body = await request.json() as {
+  let body: {
     sessionId?: string
     draftId?: string
     message: string
@@ -54,6 +54,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     openAiApiKey?: string
     modelPreference?: string
     reasoningEffort?: string
+  }
+  try {
+    body = await request.json()
+  } catch {
+    return new Response(JSON.stringify({ error: "Invalid request body" }), {
+      status: 400, headers: { "Content-Type": "application/json", ...corsHeaders },
+    })
   }
 
   {
@@ -402,7 +409,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           } else {
             retryAfter = null
           }
-          await send({ type: "error", message: errMsg, retryAfter }).catch(() => {})
+          await send({ type: "error", message: errMsg, retryAfter }).catch(() => { logger.warn("[agent] failed to send error to client") })
         } catch {}
         try { if (!writer.locked) await writer.close() } catch {}
       })

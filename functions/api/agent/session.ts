@@ -14,16 +14,40 @@ export async function loadSession(
 
   if (!row) return null
 
-  const savedBlocks = JSON.parse(row.blocks)
+  let savedBlocks: unknown[]
+  try {
+    savedBlocks = JSON.parse(row.blocks)
+  } catch {
+    savedBlocks = []
+  }
+  let messages: any[]
+  try {
+    messages = JSON.parse(row.messages)
+  } catch {
+    messages = []
+  }
+  let pdfOptions: Record<string, unknown>
+  try {
+    pdfOptions = JSON.parse(row.pdf_options)
+  } catch {
+    pdfOptions = {}
+  }
+  let blockDefaults: Record<string, Record<string, unknown>> | undefined
+  try {
+    blockDefaults = row.block_defaults ? JSON.parse(row.block_defaults) : undefined
+  } catch {
+    blockDefaults = undefined
+  }
+
   const session: Session = {
     id: row.id,
     draftId: row.draft_id ?? undefined,
-    messages: JSON.parse(row.messages),
+    messages,
     blocks: savedBlocks,
     blocksVersion: computeBlocksVersion(savedBlocks),
     title: row.title,
-    pdfOptions: JSON.parse(row.pdf_options),
-    blockDefaults: row.block_defaults ? JSON.parse(row.block_defaults) : undefined,
+    pdfOptions,
+    blockDefaults,
     status: row.status,
     updatedAt: row.updated_at * 1000,
     compilationFixCount: 0,

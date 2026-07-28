@@ -128,7 +128,7 @@ export async function toggleUpvote(
   return (await res.json()) as { upvoted: boolean; upvotes: number }
 }
 
-function normalizeMarketplaceTemplate(raw: Record<string, unknown>): TemplateDefinition {
+export function normalizeMarketplaceTemplate(raw: Record<string, unknown>): TemplateDefinition {
   const pdfDefaults = parseJsonField<Record<string, unknown> | null>(raw.pdf_defaults, null)
   const styleDefaults = parseJsonField<Record<string, unknown> | null>(raw.style_defaults, null)
   return {
@@ -155,7 +155,7 @@ function normalizeMarketplaceTemplate(raw: Record<string, unknown>): TemplateDef
   }
 }
 
-function parseJsonField<T>(value: unknown, fallback: T): T {
+export function parseJsonField<T>(value: unknown, fallback: T): T {
   if (value === null || value === undefined) return fallback
   if (typeof value === "string") {
     try {

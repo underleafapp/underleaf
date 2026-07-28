@@ -20,24 +20,22 @@ export async function createCheckoutSession(plan: "monthly" | "quarterly"): Prom
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ plan }),
   })
+  const body = await res.json().catch(() => ({}))
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
     throw new Error(body.error || "Failed to create checkout session")
   }
-  const data = (await res.json()) as CheckoutResponse
-  return data.checkout_url
+  return (body as CheckoutResponse).checkout_url
 }
 
 export async function createPortalSession(): Promise<string> {
   const res = await fetch(getApiUrl("/api/payments/portal"), {
     method: "POST",
   })
+  const body = await res.json().catch(() => ({}))
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
     throw new Error(body.error || "Failed to create portal session")
   }
-  const data = (await res.json()) as PortalResponse
-  return data.portal_url
+  return (body as PortalResponse).portal_url
 }
 
 export async function checkDocxExport(): Promise<DocxExportResponse> {

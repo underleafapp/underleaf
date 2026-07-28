@@ -37,7 +37,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
     await env.DB.prepare(
       "INSERT OR IGNORE INTO idempotency_keys (key, created_at) VALUES (?, ?)"
-    ).bind(whId, Date.now()).run().catch(() => {})
+    ).bind(whId, Date.now()).run().catch((err) => {
+      logger.error("[webhook] idempotency insert failed", { error: err instanceof Error ? err.message : String(err) })
+    })
   }
 
   try {

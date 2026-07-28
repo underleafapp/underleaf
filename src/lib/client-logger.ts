@@ -78,10 +78,12 @@ class ClientLogger {
           headers: { "Content-Type": "application/json" },
           body,
           keepalive: true,
-        }).catch(() => {})
+        }).catch(() => {
+          if (import.meta.env.DEV) console.warn("[logger] fetch flush failed")
+        })
       }
     } catch {
-      // silently fail
+      if (import.meta.env.DEV) console.warn("[logger] sendBeacon flush failed")
     }
   }
 
@@ -92,7 +94,7 @@ class ClientLogger {
     try {
       navigator.sendBeacon("/api/log", body)
     } catch {
-      // silently fail
+      if (import.meta.env.DEV) console.warn("[logger] sync flush failed")
     }
   }
 

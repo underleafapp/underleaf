@@ -111,6 +111,7 @@ function deserializeBlocksFromData(blockData: BlockData[], images: Record<string
           const preview = URL.createObjectURL(file)
           return { id: b.id, type: b.type, name: b.name, data: { ...b.data, file, preview } } as unknown as Block
         } catch {
+          console.warn("[storage-adapter] failed to decode image block", b.id)
           return { id: b.id, type: b.type, name: b.name, data: { ...b.data, file: null, preview: "" } } as unknown as Block
         }
       }
@@ -248,7 +249,8 @@ const desktopStorage = {
         template: data.metadata.template,
         agentSessionId: data.agentSessionId,
       }
-    } catch {
+    } catch (e) {
+      console.warn("[storage-adapter] desktop load failed", e)
       return null
     }
   },
@@ -268,12 +270,14 @@ const desktopStorage = {
             updatedAt: data.metadata.updatedAt,
             blockCount: data.blocks.length,
           })
-        } catch {
+        } catch (e) {
+          console.warn("[storage-adapter] failed to parse desktop file", file, e)
           continue
         }
       }
       return metas.sort((a, b) => b.updatedAt - a.updatedAt)
-    } catch {
+    } catch (e) {
+      console.warn("[storage-adapter] desktop list failed", e)
       return []
     }
   },
@@ -281,7 +285,9 @@ const desktopStorage = {
   async delete(id: string): Promise<void> {
     try {
       await invoke("delete_file", { path: id })
-    } catch {}
+    } catch (e) {
+      console.warn("[storage-adapter] desktop delete failed", id, e)
+    }
   },
 
   async renameDraft(_id: string, _newTitle: string): Promise<void> {
@@ -332,8 +338,8 @@ const desktopStorage = {
 
       await invoke("write_underleaf_file", { path, data: JSON.stringify(pruned, null, 2) })
       return snapshotId
-    } catch {
-      // Fail silently for snapshots
+    } catch (e) {
+      console.warn("[storage-adapter] desktop saveVersionSnapshot failed", e)
       return ""
     }
   },
@@ -346,7 +352,8 @@ const desktopStorage = {
       return all
         .filter(v => v.draftId === _draftId)
         .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
-    } catch {
+    } catch (e) {
+      console.warn("[storage-adapter] desktop getVersionSnapshots failed", e)
       return []
     }
   },
@@ -389,9 +396,11 @@ const desktopStorage = {
             await invoke("write_underleaf_file", { path: file, data: JSON.stringify(snaps, null, 2) })
             return
           }
-        } catch { continue }
+        } catch (e) { console.warn("[storage-adapter] desktop deleteVersionSnapshot file", file, e); continue }
       }
-    } catch {}
+    } catch (e) {
+      console.warn("[storage-adapter] desktop deleteVersionSnapshot failed", e)
+    }
   },
 
   async setCloudVersion(_draftId: string, _version: number): Promise<void> {
@@ -416,7 +425,8 @@ export async function desktopOpenFile(): Promise<string | null> {
       currentFilePath = path
     }
     return path
-  } catch {
+  } catch (e) {
+    console.warn("[storage-adapter] desktop open file failed", e)
     return null
   }
 }
@@ -429,7 +439,8 @@ export async function desktopSaveAs(title: string): Promise<string | null> {
       currentFilePath = path
     }
     return path
-  } catch {
+  } catch (e) {
+    console.warn("[storage-adapter] desktop save as failed", e)
     return null
   }
 }
@@ -439,7 +450,9 @@ export async function openInBrowser(url: string) {
     try {
       const { open } = await import("@tauri-apps/plugin-shell")
       await open(url)
-    } catch {}
+    } catch (e) {
+      console.warn("[storage-adapter] open in browser failed", e)
+    }
   } else {
     window.open(url, "_blank")
   }

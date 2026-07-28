@@ -44,7 +44,9 @@ function sendError(body: Omit<ErrorReport, "url" | "userAgent" | "timestamp">) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
       keepalive: true,
-    }).catch(() => {})
+    }).catch(() => {
+      if (import.meta.env.DEV) console.warn("[reportError] fetch failed")
+    })
   }
 }
 

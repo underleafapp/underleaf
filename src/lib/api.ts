@@ -46,7 +46,8 @@ export const defaultPdfOptions: PdfOptions = {
 }
 
 function sanitizeData(block: Block): Record<string, unknown> {
-  const { file, preview, ...rest } = block.data as any
+  const data = block.data ?? {} as any
+  const { file, preview, ...rest } = data
   if (block.type === "image") {
     return { ...rest, caption: rest.caption || "", width: rest.width || "100%" }
   }
@@ -164,7 +165,13 @@ export async function submitCompile(
     return result
   }
 
-  const sanitized = await Promise.all(blocks.filter(b => !b.disabled).map(process))
+  const results = await Promise.allSettled(blocks.filter(b => !b.disabled).map(process))
+  const sanitized: Array<{ id: string; type: string; data: Record<string, unknown> }> = []
+  for (const r of results) {
+    if (r.status === "fulfilled") {
+      sanitized.push(r.value)
+    }
+  }
 
   const { source: typstSource, sourceMap } = renderTemplate(title, sanitized, pdfOptions, variables)
   try {
@@ -209,7 +216,13 @@ export async function submitDocxExport(
     return result
   }
 
-  const sanitized = await Promise.all(blocks.filter(b => !b.disabled).map(sanitize))
+  const results = await Promise.allSettled(blocks.filter(b => !b.disabled).map(sanitize))
+  const sanitized: Array<{ id: string; type: string; data: Record<string, unknown> }> = []
+  for (const r of results) {
+    if (r.status === "fulfilled") {
+      sanitized.push(r.value)
+    }
+  }
 
   return blocksToDocxBlob(title, sanitized, images, pdfOptions)
 }
