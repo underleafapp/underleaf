@@ -197,6 +197,63 @@ describe("PdfFallbackViewer", () => {
     })
   })
 
+  describe("loading timeout", () => {
+    it("switches to iframe fallback after 15s timeout", () => {
+      vi.useFakeTimers()
+      render(<PdfFallbackViewer pdfUrl="blob:test" />)
+      expect(screen.getByTestId("pdf-document")).toBeInTheDocument()
+
+      act(() => { vi.advanceTimersByTime(15000) })
+
+      expect(document.querySelector("iframe")).toBeInTheDocument()
+      expect(document.querySelector("iframe")).toHaveAttribute("src", "blob:test#toolbar=0")
+      vi.useRealTimers()
+    })
+
+    it("calls onError when loading times out", () => {
+      vi.useFakeTimers()
+      const onError = vi.fn()
+      render(<PdfFallbackViewer pdfUrl="blob:test" onError={onError} />)
+
+      act(() => { vi.advanceTimersByTime(15000) })
+
+      expect(onError).toHaveBeenCalledOnce()
+      vi.useRealTimers()
+    })
+
+    it("does not timeout after successful load", () => {
+      vi.useFakeTimers()
+      render(<PdfFallbackViewer pdfUrl="blob:test" />)
+      triggerLoadSuccess(2)
+
+      act(() => { vi.advanceTimersByTime(15000) })
+
+      expect(document.querySelector("iframe")).not.toBeInTheDocument()
+      expect(screen.getAllByTestId("pdf-page")).toHaveLength(2)
+      vi.useRealTimers()
+    })
+
+    it("does not timeout after load error", () => {
+      vi.useFakeTimers()
+      render(<PdfFallbackViewer pdfUrl="blob:test" />)
+      triggerLoadError()
+
+      act(() => { vi.advanceTimersByTime(15000) })
+
+      expect(document.querySelector("iframe")).toBeInTheDocument()
+      expect(screen.queryByTestId("motion-div")).not.toBeInTheDocument()
+      vi.useRealTimers()
+    })
+  })
+
+  describe("loading skeleton", () => {
+    it("always shows 3 skeleton rows while PDF is loading", () => {
+      const { container } = render(<PdfFallbackViewer pdfUrl="blob:test" />)
+      const skeletons = container.querySelectorAll('[class*="animate-pulse"]')
+      expect(skeletons).toHaveLength(3)
+    })
+  })
+
   describe("pinch-to-resize", () => {
     it("calls onScaleChange on ctrl+wheel when pinch enabled", () => {
       const onScaleChange = vi.fn()

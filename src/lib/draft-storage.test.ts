@@ -95,19 +95,39 @@ describe("draft-storage", () => {
       expect(jsonCall[1].method).toBe("PUT")
     })
 
-    it("still saves draft when image upload fails", async () => {
-      mockFetchOnce(500, {})                  // image upload fails
-      mockFetchOnce(200, { success: true })   // draft JSON saves
+    it("throws StorageError when all image uploads fail after retries", async () => {
+      mockFetchOnce(500, {})                  // image upload fails (attempt 1)
+      mockFetchOnce(500, {})                  // image upload fails (attempt 2)
+      mockFetchOnce(500, {})                  // image upload fails (attempt 3)
       const file = new File(["img-data"], "photo.png", { type: "image/png" })
       const block = makeImageBlock("img1", file)
       await expect(
         saveDraft("d-1", "Title", opts, [block], null),
-      ).resolves.toBeUndefined()
-      expect(fetchSpy).toHaveBeenCalledTimes(2)  // 1 upload attempt + 1 JSON save
-      const jsonCall = fetchSpy.mock.calls[1]
-      const body = JSON.parse(jsonCall[1].body)
-      const savedBlock = body.blocks.find((b: any) => b.id === "img1")
-      expect(savedBlock.data.imageUrl).toBeUndefined()
+      ).rejects.toThrow(StorageError)
+      // block keeps its file reference for retry on next save
+      expect((block.data as any).file).toBe(file)
+      expect((block.data as any).imageUrl).toBeUndefined()
+    })
+
+    it("retries image upload and succeeds on retry", async () => {
+      mockFetchOnce(500, {})                  // image upload fails (attempt 1)
+      mockFetchOnce(200, { url: "/api/drafts/d-1/images/img1" })  // succeeds on retry
+      mockFetchOnce(200, { success: true })   // draft JSON
+      const file = new File(["img-data"], "photo.png", { type: "image/png" })
+      const block = makeImageBlock("img1", file)
+      await saveDraft("d-1", "Title", opts, [block], null)
+      expect(fetchSpy).toHaveBeenCalledTimes(3)  // 2 upload attempts + 1 JSON save
+      expect((block.data as any).imageUrl).toBe("/api/drafts/d-1/images/img1")
+    })
+
+    it("sets imageUrl on block data after successful upload", async () => {
+      mockFetchOnce(200, { url: "/api/drafts/d-1/images/img1" })  // image upload
+      mockFetchOnce(200, { success: true })                       // draft JSON
+      const file = new File(["img-data"], "photo.png", { type: "image/png" })
+      const block = makeImageBlock("img1", file)
+      await saveDraft("d-1", "Title", opts, [block], null)
+      expect((block.data as any).imageUrl).toBe("/api/drafts/d-1/images/img1")
+      expect(fetchSpy).toHaveBeenCalledTimes(2)
     })
 
     it("throws StorageError on failure", async () => {

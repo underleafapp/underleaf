@@ -117,6 +117,21 @@ export async function uploadImage(draftId: string, blockId: string, file: File):
   return result.url
 }
 
+async function uploadImageWithRetry(draftId: string, blockId: string, file: File, maxRetries = 2): Promise<string> {
+  let lastError: unknown
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await uploadImage(draftId, blockId, file)
+    } catch (err) {
+      lastError = err
+      if (attempt < maxRetries) {
+        await new Promise(r => setTimeout(r, (attempt + 1) * 1000))
+      }
+    }
+  }
+  throw lastError
+}
+
 export async function saveDraft(
   id: string,
   title: string,
@@ -134,14 +149,18 @@ export async function saveDraft(
     const uploadResults = await Promise.allSettled(
       imageBlocks.map(async (b) => {
         const file = (b.data as Record<string, unknown>).file as File
-        const url = await uploadImage(id, b.id, file)
+        const url = await uploadImageWithRetry(id, b.id, file)
         ;(b.data as Record<string, unknown>).imageUrl = url
       }),
     )
 
+    const anySucceeded = uploadResults.some(r => r.status === "fulfilled")
+    if (!anySucceeded) {
+      throw new StorageError("Failed to upload images to server")
+    }
     for (const result of uploadResults) {
       if (result.status === "rejected") {
-        console.warn(`[draft-storage] image upload failed:`, result.reason instanceof Error ? result.reason.message : String(result.reason))
+        console.warn(`[draft-storage] image upload failed after retries:`, result.reason instanceof Error ? result.reason.message : String(result.reason))
       }
     }
   }
