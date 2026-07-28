@@ -42,7 +42,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     userPlan = "anonymous"
   }
 
-  const body = await request.json() as {
+  let body: {
     sessionId?: string
     draftId?: string
     message: string
@@ -54,6 +54,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     openAiApiKey?: string
     modelPreference?: string
     reasoningEffort?: string
+  }
+  try {
+    body = await request.json()
+  } catch {
+    return new Response(JSON.stringify({ error: "Invalid request body" }), {
+      status: 400, headers: { "Content-Type": "application/json", ...corsHeaders },
+    })
   }
 
   {

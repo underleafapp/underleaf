@@ -1,0 +1,313 @@
+// @vitest-environment node
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import { onRequestGet, onRequestPut, onRequestDelete, onRequestOptions } from "./[id]"
+
+vi.mock("../utils/auth", () => ({
+  getSessionUser: vi.fn(),
+}))
+
+vi.mock("../utils/cors", () => ({
+  getCorsHeaders: vi.fn(() => ({ "Access-Control-Allow-Origin": "*" })),
+  json: vi.fn((data: unknown, status = 200, headers?: Record<string, string>) => {
+    return new Response(JSON.stringify(data), {
+      status,
+      headers: { "Content-Type": "application/json", ...headers },
+    })
+  }),
+}))
+
+vi.mock("../utils/permissions", () => ({
+  ensureDraftIndexed: vi.fn(),
+  requireDraftAccess: vi.fn(),
+}))
+
+vi.mock("../utils/rate-limit", () => ({
+  isRateLimited: vi.fn(),
+}))
+
+import * as auth from "../utils/auth"
+import * as permissions from "../utils/permissions"
+import * as rateLimit from "../utils/rate-limit"
+
+function mockLogger() {
+  return { info: vi.fn(), error: vi.fn(), warn: vi.fn() }
+}
+
+function chainableDb() {
+  const firstMock = vi.fn().mockResolvedValue(null)
+  const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+  const allMock = vi.fn().mockResolvedValue({ results: [] })
+  const bindMock = vi.fn().mockReturnValue({ first: firstMock, run: runMock, all: allMock })
+  const prepareMock = vi.fn().mockReturnValue({ bind: bindMock })
+  return {
+    db: { prepare: prepareMock } as unknown as D1Database,
+    firstMock, runMock, bindMock, prepareMock,
+  }
+}
+
+function makeContext(overrides: Record<string, unknown> = {}) {
+  const logger = mockLogger()
+  const { db } = chainableDb()
+  const defaultEnv: Record<string, unknown> = {
+    DB: db,
+    AGENT_SESSIONS: {} as KVNamespace,
+    RELEASES_BUCKET: { get: vi.fn(), put: vi.fn(), delete: vi.fn(), list: vi.fn() } as unknown as R2Bucket,
+  }
+  const mergedEnv = overrides.env
+    ? { ...defaultEnv, ...(overrides.env as Record<string, unknown>) }
+    : defaultEnv
+  const { env: _env, ...restOverrides } = overrides
+  return {
+    request: new Request("https://example.com/api/drafts/draft_1"),
+    env: mergedEnv,
+    data: { logger },
+    params: { id: "draft_1" },
+    waitUntil: vi.fn(),
+    ...restOverrides,
+  } as any
+}
+
+describe("onRequestOptions", () => {
+  it("returns 200 with CORS headers", async () => {
+    const response = await onRequestOptions(makeContext())
+    expect(response.status).toBe(200)
+  })
+})
+
+describe("onRequestGet", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
+    vi.mocked(auth.getSessionUser).mockResolvedValue({
+      user: { id: "u1", email: "t@t.com", name: "T", plan: "free", avatar_url: null, dodo_customer_id: null, created_at: Date.now(), updated_at: Date.now() },
+      session: { id: "sess_1" },
+    } as any)
+    vi.mocked(permissions.ensureDraftIndexed).mockResolvedValue("u1")
+    vi.mocked(permissions.requireDraftAccess).mockResolvedValue({ allowed: true, access: "owner", ownerId: "u1" })
+  })
+
+  it("returns 429 when rate limited", async () => {
+    vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: true, retryAfter: 10 })
+    const response = await onRequestGet(makeContext())
+    expect(response.status).toBe(429)
+  })
+
+  it("returns 401 when user not authenticated", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue(null)
+    const response = await onRequestGet(makeContext())
+    expect(response.status).toBe(401)
+  })
+
+  it("returns 400 when draft id is missing", async () => {
+    const response = await onRequestGet(makeContext({ params: {} }))
+    expect(response.status).toBe(400)
+  })
+
+  it("returns 404 when draft is not indexed", async () => {
+    vi.mocked(permissions.ensureDraftIndexed).mockResolvedValue(null)
+    const response = await onRequestGet(makeContext())
+    expect(response.status).toBe(404)
+  })
+
+  it("returns 404 when R2 object is missing", async () => {
+    const ctx = makeContext()
+    ctx.env.RELEASES_BUCKET.get.mockResolvedValue(null)
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(404)
+  })
+
+  it("returns draft data with _permission and _version", async () => {
+    const { db, firstMock } = chainableDb()
+    firstMock.mockResolvedValue({ version: 3 })
+    const ctx = makeContext({ env: { DB: db } })
+    const draftData = { title: "Test", blocks: [] }
+    ctx.env.RELEASES_BUCKET.get.mockResolvedValue({
+      json: vi.fn().mockResolvedValue(draftData),
+    })
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.title).toBe("Test")
+    expect(body._permission).toBe("owner")
+    expect(body._version).toBe(3)
+  })
+
+  it("uses default version 1 when DB row missing", async () => {
+    const { db, firstMock } = chainableDb()
+    firstMock.mockResolvedValue(null)
+    const ctx = makeContext({ env: { DB: db } })
+    ctx.env.RELEASES_BUCKET.get.mockResolvedValue({
+      json: vi.fn().mockResolvedValue({ title: "T", blocks: [] }),
+    })
+    const response = await onRequestGet(ctx)
+    const body = await response.json()
+    expect(body._version).toBe(1)
+  })
+
+  it("returns 500 on error", async () => {
+    const ctx = makeContext()
+    ctx.env.RELEASES_BUCKET.get.mockRejectedValue(new Error("R2 error"))
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(500)
+  })
+})
+
+describe("onRequestPut", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
+    vi.mocked(auth.getSessionUser).mockResolvedValue({
+      user: { id: "u1", email: "t@t.com", name: "T", plan: "free", avatar_url: null, dodo_customer_id: null, created_at: Date.now(), updated_at: Date.now() },
+      session: { id: "sess_1" },
+    } as any)
+    vi.mocked(permissions.ensureDraftIndexed).mockResolvedValue("u1")
+    vi.mocked(permissions.requireDraftAccess).mockResolvedValue({ allowed: true, access: "owner", ownerId: "u1" })
+  })
+
+  function makePutRequest(body: Record<string, unknown>) {
+    return new Request("https://example.com/api/drafts/draft_1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+  }
+
+  it("returns 429 when rate limited", async () => {
+    vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: true, retryAfter: 10 })
+    const response = await onRequestPut(makeContext({ request: makePutRequest({ title: "T", blocks: [] }) }))
+    expect(response.status).toBe(429)
+  })
+
+  it("returns 401 when user not authenticated", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue(null)
+    const response = await onRequestPut(makeContext({ request: makePutRequest({ title: "T", blocks: [] }) }))
+    expect(response.status).toBe(401)
+  })
+
+  it("returns 400 when draft id is missing", async () => {
+    const response = await onRequestPut(makeContext({ params: {}, request: makePutRequest({ title: "T", blocks: [] }) }))
+    expect(response.status).toBe(400)
+  })
+
+  it("returns 400 when body has no title or blocks", async () => {
+    const response = await onRequestPut(makeContext({ request: makePutRequest({}) }))
+    expect(response.status).toBe(400)
+  })
+
+  it("returns 409 on version conflict", async () => {
+    const { db, firstMock } = chainableDb()
+    // first() returns version 2 when client sent version 1
+    firstMock.mockResolvedValue({ version: 2, user_id: "u1" })
+    const ctx = makeContext({
+      env: { DB: db },
+      request: makePutRequest({ title: "T", blocks: [], clientVersion: 1 }),
+    })
+    ctx.env.RELEASES_BUCKET.put.mockResolvedValue({} as any)
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(409)
+    const body = await response.json()
+    expect(body.error).toBe("Version conflict")
+  })
+
+  it("returns 200 and creates/updates the draft", async () => {
+    const { db, firstMock, runMock } = chainableDb()
+    firstMock
+      .mockResolvedValueOnce(null)  // version check: no current version
+      .mockResolvedValueOnce({ version: 1 })  // post-update version read
+    const ctx = makeContext({
+      env: { DB: db },
+      request: makePutRequest({
+        title: "My Draft",
+        blocks: [{ id: "b1", type: "section", data: {} }],
+        pdfOptions: { pageNumbers: true },
+      }),
+    })
+    ctx.env.RELEASES_BUCKET.put.mockResolvedValue({} as any)
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.success).toBe(true)
+    expect(ctx.env.RELEASES_BUCKET.put).toHaveBeenCalled()
+  })
+
+  it("returns 403 when user has view-only access", async () => {
+    vi.mocked(permissions.ensureDraftIndexed).mockResolvedValue(null)
+    vi.mocked(permissions.requireDraftAccess).mockResolvedValue({ allowed: false, access: "view" })
+    const response = await onRequestPut(makeContext({ request: makePutRequest({ title: "T", blocks: [] }) }))
+    expect(response.status).toBe(403)
+    const body = await response.json()
+    expect(body.error).toContain("view/comment access")
+  })
+
+  it("lets first-time save through when ownerId not found", async () => {
+    vi.mocked(permissions.ensureDraftIndexed).mockResolvedValue(null)
+    vi.mocked(permissions.requireDraftAccess).mockResolvedValue({ allowed: false, access: "none" })
+    const { db, firstMock } = chainableDb()
+    firstMock
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ version: 1 })
+    const ctx = makeContext({
+      env: { DB: db },
+      request: makePutRequest({ title: "T", blocks: [] }),
+    })
+    ctx.env.RELEASES_BUCKET.put.mockResolvedValue({} as any)
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(200)
+  })
+
+  it("returns 500 on error", async () => {
+    const ctx = makeContext({ request: makePutRequest({ title: "T", blocks: [] }) })
+    ctx.env.RELEASES_BUCKET.put.mockRejectedValue(new Error("R2 error"))
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(500)
+  })
+})
+
+describe("onRequestDelete", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
+    vi.mocked(auth.getSessionUser).mockResolvedValue({
+      user: { id: "u1", email: "t@t.com", name: "T", plan: "free", avatar_url: null, dodo_customer_id: null, created_at: Date.now(), updated_at: Date.now() },
+      session: { id: "sess_1" },
+    } as any)
+    vi.mocked(permissions.ensureDraftIndexed).mockResolvedValue("u1")
+  })
+
+  it("returns 401 when not authenticated", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue(null)
+    const response = await onRequestDelete(makeContext({ request: new Request("https://example.com/api/drafts/draft_1", { method: "DELETE" }) }))
+    expect(response.status).toBe(401)
+  })
+
+  it("returns 404 when draft not found", async () => {
+    vi.mocked(permissions.ensureDraftIndexed).mockResolvedValue(null)
+    const response = await onRequestDelete(makeContext({ request: new Request("https://example.com/api/drafts/draft_1", { method: "DELETE" }) }))
+    expect(response.status).toBe(404)
+  })
+
+  it("returns 403 when non-owner tries to delete", async () => {
+    vi.mocked(permissions.ensureDraftIndexed).mockResolvedValue("other-user")
+    const response = await onRequestDelete(makeContext({ request: new Request("https://example.com/api/drafts/draft_1", { method: "DELETE" }) }))
+    expect(response.status).toBe(403)
+  })
+
+  it("deletes R2 images with pagination and DB records", async () => {
+    const ctx = makeContext({ request: new Request("https://example.com/api/drafts/draft_1", { method: "DELETE" }) })
+    ctx.env.RELEASES_BUCKET.list
+      .mockResolvedValueOnce({ objects: [{ key: "drafts/u1/draft_1/images/img1.png" }], cursor: "cursor1" })
+      .mockResolvedValueOnce({ objects: [], cursor: undefined })
+    ctx.env.RELEASES_BUCKET.delete.mockResolvedValue(undefined)
+    const response = await onRequestDelete(ctx)
+    expect(response.status).toBe(200)
+    expect(ctx.env.RELEASES_BUCKET.delete).toHaveBeenCalled()
+    expect(ctx.env.RELEASES_BUCKET.list).toHaveBeenCalledTimes(2)
+  })
+
+  it("returns 500 on error", async () => {
+    const ctx = makeContext({ request: new Request("https://example.com/api/drafts/draft_1", { method: "DELETE" }) })
+    ctx.env.RELEASES_BUCKET.delete.mockRejectedValue(new Error("R2 error"))
+    const response = await onRequestDelete(ctx)
+    expect(response.status).toBe(500)
+  })
+})
