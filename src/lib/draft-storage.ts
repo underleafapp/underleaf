@@ -96,6 +96,42 @@ function deserializeBlock(r: StoredBlock): Block {
   return { id: r.id, type: r.type, name: r.name, disabled: r.disabled, data: r.data } as unknown as Block
 }
 
+export async function uploadImage(draftId: string, blockId: string, file: File): Promise<string> {
+  const imgRes = await fetch(getApiUrl(`/api/drafts/${draftId}/images/${blockId}`), {
+    method: "PUT",
+    headers: {
+      "x-user-id": getUserId(),
+      "Content-Type": file.type,
+      "x-filename": file.name,
+    },
+    credentials: "same-origin",
+    body: file,
+  })
+  if (!imgRes.ok) {
+    throw new StorageError(`Failed to upload image (${imgRes.status})`)
+  }
+  const result = await imgRes.json() as { url?: string }
+  if (!result.url) {
+    throw new StorageError("Image upload succeeded but no URL returned")
+  }
+  return result.url
+}
+
+async function uploadImageWithRetry(draftId: string, blockId: string, file: File, maxRetries = 2): Promise<string> {
+  let lastError: unknown
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await uploadImage(draftId, blockId, file)
+    } catch (err) {
+      lastError = err
+      if (attempt < maxRetries) {
+        await new Promise(r => setTimeout(r, (attempt + 1) * 1000))
+      }
+    }
+  }
+  throw lastError
+}
+
 export async function saveDraft(
   id: string,
   title: string,
@@ -113,29 +149,18 @@ export async function saveDraft(
     const uploadResults = await Promise.allSettled(
       imageBlocks.map(async (b) => {
         const file = (b.data as Record<string, unknown>).file as File
-        const imgRes = await fetch(getApiUrl(`/api/drafts/${id}/images/${b.id}`), {
-          method: "PUT",
-          headers: {
-            "x-user-id": getUserId(),
-            "Content-Type": file.type,
-            "x-filename": file.name,
-          },
-          credentials: "same-origin",
-          body: file,
-        })
-        if (!imgRes.ok) {
-          throw new StorageError(`Failed to upload image for block ${b.id} (${imgRes.status})`, imgRes)
-        }
-        const result = await imgRes.json() as { url?: string }
-        if (result.url) {
-          ;(b.data as Record<string, unknown>).imageUrl = result.url
-        }
+        const url = await uploadImageWithRetry(id, b.id, file)
+        ;(b.data as Record<string, unknown>).imageUrl = url
       }),
     )
 
+    const anySucceeded = uploadResults.some(r => r.status === "fulfilled")
+    if (!anySucceeded) {
+      throw new StorageError("Failed to upload images to server")
+    }
     for (const result of uploadResults) {
       if (result.status === "rejected") {
-        console.warn(`[draft-storage] image upload failed:`, result.reason instanceof Error ? result.reason.message : String(result.reason))
+        console.warn(`[draft-storage] image upload failed after retries:`, result.reason instanceof Error ? result.reason.message : String(result.reason))
       }
     }
   }

@@ -4,7 +4,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useState, useRef, useEffect, useCallback } from "react"
 import { useDraft } from "@/lib/use-draft"
 import { useBreakpoint } from "@/lib/use-media-query"
-import { getMaxDrafts, deleteCachedChatSession } from "@/lib/draft-storage"
+import { getMaxDrafts, deleteCachedChatSession, uploadImage as uploadDraftImage } from "@/lib/draft-storage"
 import {
   DndContext,
   DragOverlay,
@@ -742,6 +742,7 @@ function NewAssignment() {
     }
 
     const imageFiles = files.filter((f) => isImageFile(f))
+    const imageUploads: Array<{ id: string; file: File }> = []
     for (const file of imageFiles) {
       const error = validateImageFile(file)
       if (error) {
@@ -752,6 +753,7 @@ function NewAssignment() {
       const preview = URL.createObjectURL(file)
       const imgName = file.name.replace(/\.[^.]+$/, "")
       newBlocks.push({ id, type: "image" as const, data: { file, preview, caption: "", width: "100%" }, name: imgName })
+      imageUploads.push({ id, file })
       Analytics.imageUploaded()
 
       const isAuth = Boolean(user && user.plan !== "anonymous")
@@ -785,6 +787,31 @@ function NewAssignment() {
     setSelectedId(newBlocks[0].id)
     if (errors.length > 0) {
       toast.error(`${errors.length} file(s) skipped: ${errors[0]}`)
+    }
+    if (imageUploads.length > 0) {
+      const toastId = toast.loading(`Uploading ${imageUploads.length} image(s)...`)
+      let completed = 0
+      let failed = 0
+      Promise.allSettled(
+        imageUploads.map(async ({ id, file }) => {
+          try {
+            const url = await uploadDraftImage(draftId, id, file)
+            setBlocks((prev) => prev.map((b) =>
+              b.id === id ? { ...b, data: { ...b.data, imageUrl: url, file: null } } as Block : b
+            ))
+            completed++
+          } catch {
+            failed++
+          }
+        }),
+      ).then(() => {
+        toast.dismiss(toastId)
+        if (failed === 0) {
+          if (completed > 0) toast.success(`${completed} image(s) uploaded`)
+        } else {
+          toast.error(`${failed} image(s) failed. Auto-save will retry.`)
+        }
+      })
     }
   }
 
