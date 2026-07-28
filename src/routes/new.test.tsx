@@ -392,10 +392,6 @@ vi.mock("@/components/share-dialog", () => ({
   ShareDialog: () => null,
 }))
 
-vi.mock("@/components/waitlist-dialog", () => ({
-  WaitlistDialog: () => null,
-}))
-
 vi.mock("@/components/sign-in-dialog", () => ({
   SignInDialog: () => null,
 }))

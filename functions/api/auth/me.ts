@@ -23,13 +23,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   let waitlistInfo: Record<string, unknown> | null = null
   if (!accessGranted && user.email) {
     const entry = await env.DB.prepare(
-      "SELECT position, status, referral_code FROM waitlist WHERE email = ?"
-    ).bind(user.email).first<{ position: number; status: string; referral_code: string }>()
+      "SELECT position, status FROM waitlist WHERE email = ?"
+    ).bind(user.email).first<{ position: number; status: string }>()
     if (entry) {
       waitlistInfo = {
         position: entry.position,
         status: entry.status,
-        referral_code: entry.referral_code,
       }
     }
   }
@@ -47,7 +46,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       access_granted: accessGranted,
       position: waitlistInfo?.position ?? null,
       status: waitlistInfo?.status ?? null,
-      referral_code: waitlistInfo?.referral_code ?? null,
     },
   }), {
     headers: { "Content-Type": "application/json" },

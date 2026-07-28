@@ -29,11 +29,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   const url = `https://accounts.google.com/o/oauth2/v2/auth?${params}`
 
+  const cookies = [`auth_state=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`]
+
   return new Response(null, {
     status: 302,
     headers: {
       Location: url,
-      "Set-Cookie": `auth_state=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`,
+      "Set-Cookie": cookies.join(", "),
     },
   })
 }

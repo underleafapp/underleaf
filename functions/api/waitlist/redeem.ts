@@ -1,8 +1,11 @@
 import { getSessionUser } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
+import { sendWelcomeEmail } from "../utils/email"
 
 interface Env {
   DB: D1Database
+  RESEND_API_KEY: string
+  FRONTEND_URL?: string
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
@@ -62,6 +65,19 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   await env.DB.prepare(
     "UPDATE users SET whitelisted = 1, invited_by = ? WHERE id = ?"
   ).bind(invite.owner_user_id, result.user.id).run()
+
+  // Fire-and-forget welcome email — failure must not block redemption
+  if (env.RESEND_API_KEY) {
+    const frontendUrl = env.FRONTEND_URL || `https://${request.url.split("/")[2]}`
+    sendWelcomeEmail(
+      env.RESEND_API_KEY,
+      result.user.email,
+      result.user.name,
+      frontendUrl,
+    ).catch((err) => {
+      console.error("[redeem] welcome email failed:", err)
+    })
+  }
 
   return new Response(JSON.stringify({ ok: true }), {
     headers: { "Content-Type": "application/json" },

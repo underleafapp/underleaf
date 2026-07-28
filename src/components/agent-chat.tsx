@@ -44,7 +44,6 @@ import { useApiKeys } from "@/lib/api-key-storage"
 import type { ModelPreference, ModelId, ReasoningEffort } from "@/types/models"
 import { MODEL_REGISTRY } from "@/types/models"
 import { ApiKeySettings } from "@/components/api-key-settings"
-import { WaitlistDialog } from "@/components/waitlist-dialog"
 import { getApiUrl } from "@/lib/api-url"
 import { uploadChatImage } from "@/lib/chat-upload"
 import { play } from "cuelume"
@@ -348,7 +347,6 @@ export function AgentChat({
     type: "kv" | "model" | "both_models"
     retryAfter: number | null
   }>({ open: false, type: "kv", retryAfter: null })
-  const [showWaitlistDialog, setShowWaitlistDialog] = useState<string | null>(null)
   const { geminiApiKey, openAiApiKey } = useApiKeys()
   const apiKeysRef = useRef({ geminiApiKey: null as string | null, openAiApiKey: null as string | null })
   const [modelName, setModelName] = useState<string>(
@@ -662,7 +660,7 @@ export function AgentChat({
       if (!text.trim()) return
 
       if (userPlan === "anonymous" && !isSystemSilent) {
-        setShowWaitlistDialog("AI Agent")
+        window.location.href = "/waitlist"
         return
       }
 
@@ -1654,7 +1652,7 @@ export function AgentChat({
           modelPreference={modelPreference}
           onModelChange={(model) => {
             if (userPlan === "anonymous" && MODEL_REGISTRY[model as ModelId]?.provider === "openai" && !openAiApiKey) {
-              setShowWaitlistDialog("OpenAI models")
+              window.location.href = "/waitlist"
               return
             }
             setModelPreference(model)
@@ -1665,7 +1663,7 @@ export function AgentChat({
           hasOpenAiKey={!!openAiApiKey}
           hasGeminiKey={!!geminiApiKey}
           onAuthRequired={() => {
-            setShowWaitlistDialog("OpenAI models")
+            window.location.href = "/waitlist"
           }}
           onUploadImage={(file, attachmentId) =>
             uploadChatImage(file, attachmentId, effectiveUserId)
@@ -1714,12 +1712,6 @@ export function AgentChat({
         type={rateLimitDialog.type}
         hasApiKeys={!!(geminiApiKey || openAiApiKey)}
         onConfigureApiKeys={() => setApiKeyDialogOpen(true)}
-      />
-      <WaitlistDialog
-        open={showWaitlistDialog !== null}
-        onOpenChange={(open) => { if (!open) setShowWaitlistDialog(null) }}
-        feature={showWaitlistDialog ?? "AI Agent"}
-        source="agent_chat"
       />
     </>
   )

@@ -40,7 +40,6 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { useTheme } from "@/lib/theme-provider"
 import { useAuth } from "@/lib/auth"
 import { AccountSettings } from "@/components/account-settings"
-import { WaitlistDialog } from "@/components/waitlist-dialog"
 import { usePrivacySettings } from "@/lib/use-privacy-settings"
 import type { BlockType } from "@/types/block"
 import { useDraftStore } from "@/lib/draft-store"
@@ -261,24 +260,15 @@ function ToolbarButton({
 
 function AuthToolbarButton() {
   const { user, loading } = useAuth()
-  const [showWaitlistDialog, setShowWaitlistDialog] = useState(false)
 
   if (loading) return null
 
   if (!user) {
     return (
-      <>
-        <Tooltip>
-          <TooltipTrigger render={<Button variant="ghost" size="icon-sm" onClick={() => { Analytics.waitlistClicked("menubar"); setShowWaitlistDialog(true) }}><SignInIcon className="size-4" /></Button>} />
-          <TooltipContent side="bottom">Join the waitlist</TooltipContent>
-        </Tooltip>
-        <WaitlistDialog
-          open={showWaitlistDialog}
-          onOpenChange={setShowWaitlistDialog}
-          feature="AI Agent"
-          source="menubar"
-        />
-      </>
+      <Tooltip>
+        <TooltipTrigger render={<Button variant="ghost" size="icon-sm" onClick={() => { Analytics.waitlistClicked("menubar"); window.location.href = "/waitlist?source=menubar" }}><SignInIcon className="size-4" /></Button>} />
+        <TooltipContent side="bottom">Join the waitlist</TooltipContent>
+      </Tooltip>
     )
   }
 
