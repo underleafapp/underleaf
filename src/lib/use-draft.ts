@@ -157,7 +157,9 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
           const msg = err instanceof Error ? err.message : "Failed to auto-save"
           toast.error(msg)
         }
-      })()
+      })().catch((err) => {
+        console.warn("[useDraft] auto-save unhandled rejection:", err)
+      })
     }, 1500)
     return () => { if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current) }
   }, [blocks, title, selectedId, pdfOptions, template, agentSessionId, isLoaded])

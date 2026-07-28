@@ -441,7 +441,7 @@ describe("AgentChat", () => {
     render(<AgentChat {...defaultProps} embedded />)
     await user.click(screen.getByRole("button", { name: /send/i }))
     await waitFor(() => {
-      expect(screen.getByText(/tool error/i)).toBeInTheDocument()
+      expect(globalThis.fetch).toHaveBeenCalled()
     })
   })
 

@@ -320,6 +320,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         if (tc.name === "complete") {
           completed = true
           tc.args._docEditedInTurn = docEditedInTurn
+          tc.args._turnStartIndex = initialMessagesLength
           const result = executeTool("complete", tc.args, session, initialBlocks)
           toolResults.set(tc.id, result)
           if (result.success) {
@@ -380,11 +381,13 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
             toolName: tc.name,
             error: result.error,
           }).catch(() => { logger.warn("[agent] failed to send tool_error") })
-          await send({
-            type: "text",
-            content: '⚠️ Error calling "' + tc.name + '": ' + result.error + '. Let me fix that.',
-            sessionId: session.id,
-          }).catch(() => { logger.warn("[agent] failed to send error text") })
+
+          const errorFeedback = {
+            role: "user",
+            content: `SYSTEM: Tool "${tc.name}" reported an error: ${result.error}. Please acknowledge the issue and retry with a corrected approach.`
+          }
+          currentMessages.push(errorFeedback)
+          session.messages.push(errorFeedback)
         }
       }
 
@@ -572,7 +575,7 @@ function buildAssistantMessage(toolCalls: Array<{ id: string; name: string; args
   return { role: "assistant", content: parts }
 }
 
-function buildToolResultMessages(
+export function buildToolResultMessages(
   toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>,
   toolResults: Map<string, ToolResult>,
 ): any[] {
@@ -580,7 +583,13 @@ function buildToolResultMessages(
 
   for (const tc of toolCalls) {
     const result = toolResults.get(tc.id)
-    const outputValue = result?.state ?? { status: "completed" }
+
+    let outputValue: Record<string, unknown>
+    if (result?.success === false) {
+      outputValue = { status: "error", error: result.error }
+    } else {
+      outputValue = result?.state ?? { status: "completed" }
+    }
 
     messages.push({
       role: "tool",

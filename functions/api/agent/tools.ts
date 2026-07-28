@@ -1134,10 +1134,11 @@ export function executeTool(
           return false
         }
 
-        // Improved: check if ANY document-editing tool was called in the entire session turn
-        // by checking tool-call messages in the current session (not just _docEditedInTurn flag)
+        // Check if ANY document-editing tool was called in THIS turn only
         const docEditedInTurn = (args._docEditedInTurn as boolean) || false
-        const anyEditInHistory = session.messages.some(m => {
+        const turnStartIndex = (args._turnStartIndex as number) ?? 0
+        const currentTurnMessages = session.messages.slice(turnStartIndex)
+        const anyEditInHistory = currentTurnMessages.some(m => {
           if (m.role !== "assistant" || !Array.isArray(m.content)) return false
           return m.content.some((p: any) =>
             p?.type === "tool-call" && ["addBlock", "insertBlock", "updateBlock", "patchBlockContent", "removeBlock", "setBlocks", "reorderBlocks"].includes(p.toolName)

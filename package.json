@@ -117,6 +117,7 @@
     "babel-plugin-react-compiler": "^1.0.0",
     "concurrently": "^10.0.3",
     "jsdom": "^25",
+    "msw": "^2.15.0",
     "postcss": "^8.5.3",
     "tailwindcss": "^4.1.6",
     "typescript": "~5.8.3",

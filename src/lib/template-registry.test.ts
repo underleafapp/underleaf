@@ -28,7 +28,7 @@ describe("template-registry", () => {
 
   it("getAllTemplates deduplicates custom templates", async () => {
     const { getAllTemplates } = await import("@/lib/template-registry")
-    const custom = [{ id: "blank", name: "Custom Blank", description: "", category: "blank", icon: "", initialBlocks: [], pdfDefaults: {}, styleDefaults: {} }]
+    const custom = [{ id: "blank", name: "Custom Blank", description: "", category: "blank" as const, icon: "", initialBlocks: [], pdfDefaults: {}, styleDefaults: {} }]
     const all = getAllTemplates(custom)
     const blankCount = all.filter(t => t.id === "blank").length
     expect(blankCount).toBe(1)
@@ -36,7 +36,7 @@ describe("template-registry", () => {
 
   it("getAllTemplates includes custom templates with new ids", async () => {
     const { getAllTemplates } = await import("@/lib/template-registry")
-    const custom = [{ id: "custom-1", name: "My Template", description: "", category: "custom", icon: "", initialBlocks: [], pdfDefaults: {}, styleDefaults: {} }]
+    const custom = [{ id: "custom-1", name: "My Template", description: "", category: "custom" as const, icon: "", initialBlocks: [], pdfDefaults: {}, styleDefaults: {} }]
     const all = getAllTemplates(custom)
     expect(all.find(t => t.id === "custom-1")).toBeDefined()
   })

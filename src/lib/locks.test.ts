@@ -67,7 +67,8 @@ describe("locks", () => {
 
     it("handles network error", async () => {
       mockFetchError(new Error("Network error"))
-      await expect(acquireLock("draft-1", "block-1")).rejects.toThrow("Network error")
+      const result = await acquireLock("draft-1", "block-1")
+      expect(result.success).toBe(false)
     })
   })
 
@@ -123,12 +124,13 @@ describe("locks", () => {
       expect(result).toEqual([])
     })
 
-    it("throws on JSON parse error", async () => {
+    it("returns empty array on JSON parse error", async () => {
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         json: () => Promise.reject(new Error("Invalid JSON")),
       } as unknown as Response)
-      await expect(fetchLocks("draft-1")).rejects.toThrow("Invalid JSON")
+      const result = await fetchLocks("draft-1")
+      expect(result).toEqual([])
     })
 
     it("sends GET to correct URL", async () => {

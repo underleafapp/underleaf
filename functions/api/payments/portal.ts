@@ -53,7 +53,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         // Save for next time
         await env.DB.prepare(
           "UPDATE users SET dodo_customer_id = ?, updated_at = ? WHERE id = ?"
-        ).bind(dodoCustomerId, Date.now(), user.id).run().catch(() => {})
+        ).bind(dodoCustomerId, Date.now(), user.id).run().catch((err) => {
+          logger.warn("Failed to save dodo_customer_id", { error: err instanceof Error ? err.message : String(err) })
+        })
       }
     }
   }

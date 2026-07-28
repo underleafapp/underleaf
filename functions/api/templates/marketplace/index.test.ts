@@ -1,0 +1,259 @@
+// @vitest-environment node
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import { onRequestGet, onRequestPost, onRequestOptions } from "./index"
+
+vi.mock("../../utils/auth", () => ({
+  getSessionUser: vi.fn(),
+}))
+
+vi.mock("../../utils/cors", () => ({
+  getCorsHeaders: vi.fn(() => ({ "Access-Control-Allow-Origin": "*" })),
+  json: vi.fn((data: unknown, status = 200, headers?: Record<string, string>) => {
+    return new Response(JSON.stringify(data), {
+      status,
+      headers: { "Content-Type": "application/json", ...headers },
+    })
+  }),
+}))
+
+vi.mock("../../utils/rate-limit", () => ({
+  isRateLimited: vi.fn(),
+}))
+
+import * as auth from "../../utils/auth"
+import * as rateLimit from "../../utils/rate-limit"
+
+function mockLogger() {
+  return { info: vi.fn(), error: vi.fn(), warn: vi.fn() }
+}
+
+function chainableDb() {
+  const allMock = vi.fn().mockResolvedValue({ results: [] })
+  const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+  const firstMock = vi.fn().mockResolvedValue(null)
+  const bindMock = vi.fn().mockReturnValue({ all: allMock, run: runMock, first: firstMock })
+  const prepareMock = vi.fn().mockReturnValue({ bind: bindMock })
+  return {
+    db: { prepare: prepareMock } as unknown as D1Database,
+    allMock, runMock, firstMock, bindMock, prepareMock,
+  }
+}
+
+describe("marketplace/index onRequestGet", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
+  })
+
+  it("returns empty templates list", async () => {
+    const { db } = chainableDb()
+    const ctx = {
+      request: new Request("https://example.com/api/templates/marketplace"),
+      env: { DB: db, AGENT_SESSIONS: {} as KVNamespace },
+      data: { logger: mockLogger() },
+      params: {},
+      waitUntil: vi.fn(),
+    } as any
+
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.templates).toEqual([])
+    expect(body.nextCursor).toBeNull()
+  })
+
+  it("returns templates when results exist", async () => {
+    const { db, allMock } = chainableDb()
+    allMock.mockResolvedValue({
+      results: [
+        { id: "tmpl-1", name: "Template 1", upvotes: 10, created_at: 1000, usage_count: 5, featured: 0, category: "report" },
+      ],
+    })
+
+    const ctx = {
+      request: new Request("https://example.com/api/templates/marketplace"),
+      env: { DB: db, AGENT_SESSIONS: {} as KVNamespace },
+      data: { logger: mockLogger() },
+      params: {},
+      waitUntil: vi.fn(),
+    } as any
+
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.templates).toHaveLength(1)
+    expect(body.templates[0].name).toBe("Template 1")
+  })
+
+  it("applies category filter", async () => {
+    const { db, allMock, prepareMock } = chainableDb()
+    allMock.mockResolvedValue({ results: [] })
+
+    const ctx = {
+      request: new Request("https://example.com/api/templates/marketplace?category=report"),
+      env: { DB: db, AGENT_SESSIONS: {} as KVNamespace },
+      data: { logger: mockLogger() },
+      params: {},
+      waitUntil: vi.fn(),
+    } as any
+
+    await onRequestGet(ctx)
+    const sql = prepareMock.mock.calls[0][0] as string
+    expect(sql).toContain("category = ?")
+  })
+
+  it("applies search filter", async () => {
+    const { db, allMock, prepareMock } = chainableDb()
+    allMock.mockResolvedValue({ results: [] })
+
+    const ctx = {
+      request: new Request("https://example.com/api/templates/marketplace?search=latex"),
+      env: { DB: db, AGENT_SESSIONS: {} as KVNamespace },
+      data: { logger: mockLogger() },
+      params: {},
+      waitUntil: vi.fn(),
+    } as any
+
+    await onRequestGet(ctx)
+    const sql = prepareMock.mock.calls[0][0] as string
+    expect(sql).toContain("LIKE ?")
+  })
+
+  it("returns error for invalid cursor", async () => {
+    const { db } = chainableDb()
+    const ctx = {
+      request: new Request("https://example.com/api/templates/marketplace?cursor=invalid-base64!"),
+      env: { DB: db, AGENT_SESSIONS: {} as KVNamespace },
+      data: { logger: mockLogger() },
+      params: {},
+      waitUntil: vi.fn(),
+    } as any
+
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(400)
+  })
+
+  it("applies different sort orders", async () => {
+    const { db, allMock, prepareMock } = chainableDb()
+    allMock.mockResolvedValue({ results: [] })
+
+    const sorts = [
+      { param: "newest", expect: "created_at DESC" },
+      { param: "name", expect: "name ASC" },
+      { param: "usage", expect: "usage_count DESC" },
+      { param: "upvotes", expect: "upvotes DESC" },
+      { param: "unknown", expect: "upvotes DESC" },
+    ]
+
+    for (const s of sorts) {
+      prepareMock.mockClear()
+      const ctx = {
+        request: new Request(`https://example.com/api/templates/marketplace?sort=${s.param}`),
+        env: { DB: db, AGENT_SESSIONS: {} as KVNamespace },
+        data: { logger: mockLogger() },
+        params: {},
+        waitUntil: vi.fn(),
+      } as any
+      await onRequestGet(ctx)
+      const sql = prepareMock.mock.calls[0][0] as string
+      expect(sql).toContain(s.expect)
+    }
+  })
+})
+
+describe("marketplace/index onRequestPost", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
+  })
+
+  it("returns 401 when not authenticated", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValueOnce(null)
+    const ctx = {
+      request: new Request("https://example.com/api/templates/marketplace", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: "t1", name: "Test" }),
+      }),
+      env: { DB: { prepare: vi.fn() } as unknown as D1Database, AGENT_SESSIONS: {} as KVNamespace },
+      data: { logger: mockLogger() },
+      params: {},
+      waitUntil: vi.fn(),
+    } as any
+
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(401)
+  })
+
+  it("returns 403 when user is not premium", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValueOnce({
+      user: { id: "u1", email: "a@b.com", name: "Free User", plan: "free", whitelisted: 0 },
+    } as any)
+    const ctx = {
+      request: new Request("https://example.com/api/templates/marketplace", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: "t1", name: "Test" }),
+      }),
+      env: { DB: { prepare: vi.fn() } as unknown as D1Database, AGENT_SESSIONS: {} as KVNamespace },
+      data: { logger: mockLogger() },
+      params: {},
+      waitUntil: vi.fn(),
+    } as any
+
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(403)
+  })
+
+  it("returns 400 when required fields missing", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValueOnce({
+      user: { id: "u1", email: "a@b.com", name: "Premium User", plan: "premium" },
+    } as any)
+    const ctx = {
+      request: new Request("https://example.com/api/templates/marketplace", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ description: "No id or name" }),
+      }),
+      env: { DB: { prepare: vi.fn() } as unknown as D1Database, AGENT_SESSIONS: {} as KVNamespace },
+      data: { logger: mockLogger() },
+      params: {},
+      waitUntil: vi.fn(),
+    } as any
+
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(400)
+  })
+
+  it("creates template for premium user", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValueOnce({
+      user: { id: "u1", email: "a@b.com", name: "Premium User", plan: "premium", avatar_url: "https://avatars.com/u1" },
+    } as any)
+
+    const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+    const bindMock = vi.fn().mockReturnValue({ run: runMock })
+    const prepareMock = vi.fn().mockReturnValue({ bind: bindMock })
+    const db = { prepare: prepareMock } as unknown as D1Database
+
+    const ctx = {
+      request: new Request("https://example.com/api/templates/marketplace", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: "my-template",
+          name: "My Template",
+          description: "A great template",
+          category: "report",
+          tags: ["academic", "report"],
+        }),
+      }),
+      env: { DB: db, AGENT_SESSIONS: {} as KVNamespace },
+      data: { logger: mockLogger() },
+      params: {},
+      waitUntil: vi.fn(),
+    } as any
+
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(201)
+  })
+})

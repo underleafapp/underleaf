@@ -1183,6 +1183,55 @@ describe("executeTool — complete", () => {
     expect(result.success).toBe(true)
   })
 
+  it("rejects complete when edits only exist before _turnStartIndex", () => {
+    const session = makeSession({
+      messages: [
+        { role: "user", content: "add a code block" },
+        {
+          role: "assistant",
+          content: [{ type: "tool-call", toolCallId: "tc1", toolName: "addBlock", input: { type: "code" } }],
+        },
+        { role: "user", content: "SYSTEM: Tool reported error" },
+      ],
+      blocks: [makeBlock("b1", "code", { language: "python", code: "x = 1" })],
+    })
+    // _turnStartIndex points past the editing messages, simulating a new turn
+    const result = executeTool("complete", {
+      changesMade: [],
+      validation: "ok",
+      message: "Done",
+      _turnStartIndex: 2,
+    }, session, "[]")
+    expect(result.success).toBe(false)
+    expect(result.error).toMatch(/without executing/i)
+  })
+
+  it("succeeds when edits are within _turnStartIndex window", () => {
+    const session = makeSession({
+      messages: [
+        { role: "user", content: "old request" },
+        {
+          role: "assistant",
+          content: [{ type: "tool-call", toolCallId: "tc0", toolName: "setTitle", input: { title: "Old" } }],
+        },
+        { role: "user", content: "new request" },
+        {
+          role: "assistant",
+          content: [{ type: "tool-call", toolCallId: "tc1", toolName: "addBlock", input: { type: "section" } }],
+        },
+      ],
+      blocks: [makeBlock("b1", "section", { heading: "New", content: "" })],
+    })
+    // _turnStartIndex=2 means only messages from index 2 onward count (the current turn)
+    const result = executeTool("complete", {
+      changesMade: ["Added section"],
+      validation: "ok",
+      message: "Done",
+      _turnStartIndex: 2,
+    }, session, "[]")
+    expect(result.success).toBe(true)
+  })
+
   it("succeeds for greeting/query even without edits", () => {
     const session = makeSession({
       messages: [{ role: "user", content: "thanks" }],

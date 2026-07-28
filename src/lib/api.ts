@@ -46,10 +46,10 @@ export const defaultPdfOptions: PdfOptions = {
 }
 
 function sanitizeData(block: Block): Record<string, unknown> {
-  const data = block.data ?? {} as any
+  const data = (block.data ?? {}) as Record<string, unknown>
   const { file, preview, ...rest } = data
   if (block.type === "image") {
-    return { ...rest, caption: rest.caption || "", width: rest.width || "100%" }
+    return { ...rest, caption: (rest.caption as string) || "", width: (rest.width as string) || "100%" }
   }
   return rest
 }
@@ -117,7 +117,9 @@ export async function submitCompile(
             if (cropped !== file) {
               file = cropped
             }
-          } catch {}
+          } catch (e) {
+            console.warn("[api] image crop failed, using original:", e instanceof Error ? e.message : String(e))
+          }
         }
 
         const comp = pdfOptions?.imageCompression
@@ -136,7 +138,8 @@ export async function submitCompile(
             if (file.size >= originalFile.size) {
               file = originalFile
             }
-          } catch {
+          } catch (e) {
+            console.warn("[api] image compression failed (maxWidth), using original:", e instanceof Error ? e.message : String(e))
             file = originalFile
           }
         } else if (comp?.enabled) {
@@ -148,7 +151,8 @@ export async function submitCompile(
             if (file.size >= originalFile.size) {
               file = originalFile
             }
-          } catch {
+          } catch (e) {
+            console.warn("[api] image compression failed (no width), using original:", e instanceof Error ? e.message : String(e))
             file = originalFile
           }
         }
@@ -203,7 +207,9 @@ export async function submitDocxExport(
           try {
             const cropped = await applyImageCrop(file, imgData.crop)
             if (cropped !== file) file = cropped
-          } catch {}
+          } catch (e) {
+            console.warn("[api] DOCX image crop failed, using original:", e instanceof Error ? e.message : String(e))
+          }
         }
         images.push({ id: imgId, file })
         result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: file.name.split(".").pop() || "png" } }

@@ -47,6 +47,10 @@ interface MeResponse {
 
 let _initialAuthCheck: Promise<User | null> | null = null
 
+export function resetInitialAuthCheck(): void {
+  _initialAuthCheck = null
+}
+
 export function getInitialAuthCheck(): Promise<User | null> {
   if (!_initialAuthCheck) {
     _initialAuthCheck = fetch("/api/auth/me", { credentials: "same-origin" })
@@ -127,7 +131,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (data.user && anonymousId !== data.user.id) {
-        migrateSessions(anonymousId).catch(() => {})
+        migrateSessions(anonymousId).catch((err) => {
+          console.warn("[auth] session migration failed:", err)
+        })
       }
 
       setLoading(false)

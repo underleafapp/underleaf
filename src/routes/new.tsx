@@ -1280,7 +1280,7 @@ function NewAssignment() {
     for (const fix of proposedFixes) {
       setBlocks((prev) =>
         prev.map((b) =>
-          b.id === fix.blockId ? { ...b, data: fix.updatedData as any } : b
+          b.id === fix.blockId ? { ...b, data: (fix.updatedData ?? {}) as Record<string, unknown> } : b
         )
       )
     }

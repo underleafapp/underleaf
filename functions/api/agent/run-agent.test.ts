@@ -183,6 +183,8 @@ describe("runAgentLoop", () => {
     const send = vi.fn().mockResolvedValue(undefined)
     const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
 
+    const initialMsgCount = session.messages.length
+
     await runAgentLoop({
       env, session, userId: "user1", send, writer,
       userKeys: undefined, userPlan: "free", logger: mockLogger,
@@ -191,8 +193,20 @@ describe("runAgentLoop", () => {
 
     // Should have sent tool_error for the failed removeBlock
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "tool_error" }))
+    // Should NOT have sent the raw error text as a user-visible text event
+    const textEvents = send.mock.calls.filter((c: any[]) => c[0]?.type === "text")
+    const errorTextEvents = textEvents.filter((c: any[]) => c[0]?.content?.includes("SYSTEM ERROR") || c[0]?.content?.includes("Error calling"))
+    expect(errorTextEvents.length).toBe(0)
     // Should have recovered and added a new block
     expect(session.blocks.length).toBeGreaterThan(0)
+    // Error feedback should be in conversation history
+    const errorFeedbackMsgs = session.messages.filter(
+      m => typeof m.content === "string" && m.content.includes("Tool") && m.content.includes("reported an error")
+    )
+    expect(errorFeedbackMsgs.length).toBeGreaterThan(0)
+    // Error feedack should be in current turn messages
+    const turnMsgs = session.messages.slice(initialMsgCount)
+    expect(turnMsgs.some(m => typeof m.content === "string" && m.content.includes("Tool") && m.content.includes("reported an error"))).toBe(true)
   })
 
   it("handles 3 consecutive errors by breaking loop", async () => {
@@ -322,7 +336,47 @@ describe("runAgentLoop", () => {
     expect(session.blocks.length).toBeGreaterThan(0)
   })
 
-  it("throws error when getDefaultModel returns null", async () => {
+  // ─── buildToolResultMessages ─────────────────────────────────────────────
+
+describe("buildToolResultMessages", () => {
+  it("returns error status when tool result fails", async () => {
+    const { buildToolResultMessages } = await import("./run-agent")
+    const toolCalls = [{ id: "tc1", name: "removeBlock", args: { blockId: "x" } }]
+    const toolResults = new Map()
+    toolResults.set("tc1", { toolName: "removeBlock", success: false, error: "Block not found" })
+
+    const messages = buildToolResultMessages(toolCalls, toolResults)
+    expect(messages).toHaveLength(1)
+    const output = messages[0].content[0].output.value
+    expect(output.status).toBe("error")
+    expect(output.error).toBe("Block not found")
+  })
+
+  it("returns state from tool result on success", async () => {
+    const { buildToolResultMessages } = await import("./run-agent")
+    const toolCalls = [{ id: "tc1", name: "addBlock", args: { type: "section" } }]
+    const toolResults = new Map()
+    toolResults.set("tc1", { toolName: "addBlock", success: true, state: { blocks: [{ id: "b1" }] } })
+
+    const messages = buildToolResultMessages(toolCalls, toolResults)
+    expect(messages).toHaveLength(1)
+    const output = messages[0].content[0].output.value
+    expect(output.blocks).toEqual([{ id: "b1" }])
+  })
+
+  it("falls back to completed when result is not in map", async () => {
+    const { buildToolResultMessages } = await import("./run-agent")
+    const toolCalls = [{ id: "tc1", name: "removeBlock", args: { blockId: "x" } }]
+    const toolResults = new Map()
+
+    const messages = buildToolResultMessages(toolCalls, toolResults)
+    expect(messages).toHaveLength(1)
+    const output = messages[0].content[0].output.value
+    expect(output.status).toBe("completed")
+  })
+})
+
+it("throws error when getDefaultModel returns null", async () => {
     vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
     vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: null })
     vi.mocked(model.getDefaultModel).mockReturnValue(null)

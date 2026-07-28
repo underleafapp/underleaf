@@ -1,0 +1,294 @@
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+
+const mockNavigate = vi.fn()
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: any) => ({ options }),
+  useNavigate: () => mockNavigate,
+  redirect: vi.fn(),
+  Link: ({ children, ...props }: any) => <a {...props}>{children}</a>,
+  lazyRouteComponent: (fn: any) => fn,
+}))
+
+vi.mock("@/lib/auth", () => ({
+  useAuth: vi.fn(),
+  getInitialAuthCheck: vi.fn(),
+}))
+
+vi.mock("@/lib/is-tauri", () => ({
+  isTauri: vi.fn(),
+}))
+
+vi.mock("@/lib/draft-storage", () => ({
+  loadDraftMetas: vi.fn(),
+  deleteDraft: vi.fn(),
+  renameDraft: vi.fn(),
+  duplicateDraft: vi.fn(),
+}))
+
+vi.mock("@/lib/utils", () => ({
+  genDraftId: () => "new-draft-id",
+  cn: (...args: any[]) => args.filter(Boolean).join(" "),
+  getUserId: () => "user1",
+}))
+
+vi.mock("@/lib/storage-adapter", () => ({
+  getStorage: vi.fn(() => ({ save: vi.fn() })),
+  importFromUnderleafFile: vi.fn(),
+}))
+
+vi.mock("@/lib/template-registry", () => ({
+  createDefaultBlocks: vi.fn(() => []),
+  getTemplate: vi.fn(() => ({ name: "Blank", id: "blank", icon: "file-text", description: "", pdfDefaults: {} })),
+  getBuiltInTemplates: vi.fn(),
+}))
+
+vi.mock("@/lib/api", () => ({
+  defaultPdfOptions: {},
+}))
+
+vi.mock("@/lib/pdf-extract", () => ({
+  extractTextFromPdf: vi.fn(),
+}))
+
+vi.mock("@/lib/docx-extract", () => ({
+  extractDocx: vi.fn(),
+}))
+
+vi.mock("@/lib/validation", () => ({
+  validatePdfFile: vi.fn(),
+  validateDocxFile: vi.fn(),
+  isImageFile: vi.fn(),
+}))
+
+vi.mock("@/lib/language-map", () => ({
+  isCodeFile: vi.fn(),
+  EXTENSION_TO_LANGUAGE: {} as Record<string, string>,
+}))
+
+vi.mock("@/lib/analytics", () => ({
+  Analytics: { draftCreated: vi.fn(), draftDeleted: vi.fn(), fileImported: vi.fn() },
+}))
+
+vi.mock("@/lib/api-url", () => ({
+  getApiUrl: (url: string) => url,
+}))
+
+vi.mock("@/lib/marketplace", () => ({
+  listMarketplaceTemplates: vi.fn(),
+  toggleUpvote: vi.fn(),
+}))
+
+vi.mock("date-fns", () => ({ formatDistanceToNow: () => "recently" }))
+
+vi.mock("sonner", () => ({
+  toast: { error: vi.fn(), success: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
+}))
+
+vi.mock("@phosphor-icons/react", () => ({
+  PlusIcon: () => <svg />,
+  UploadIcon: () => <svg />,
+  TrashIcon: () => <svg />,
+  CaretDownIcon: () => <svg />,
+  DotsThreeIcon: () => <svg />,
+  PencilIcon: () => <svg />,
+  CopyIcon: () => <svg />,
+  FileTextIcon: () => <svg />,
+  BookIcon: () => <svg />,
+  CodeIcon: () => <svg />,
+  NotePencilIcon: () => <svg />,
+  FlaskIcon: () => <svg />,
+  SortAscendingIcon: () => <svg />,
+  SortDescendingIcon: () => <svg />,
+  MagnifyingGlassIcon: () => <svg />,
+  SquaresFourIcon: () => <svg />,
+  XIcon: () => <svg />,
+  ListIcon: () => <svg />,
+}))
+
+vi.mock("@/components/ui/button", () => ({
+  Button: ({ children, onClick, disabled, ...props }: any) => (
+    <button type="button" onClick={onClick} disabled={disabled} {...props}>{children}</button>
+  ),
+}))
+
+vi.mock("@/components/ui/input", () => ({
+  Input: ({ value, onChange, onKeyDown, placeholder, autoFocus, ...props }: any) => (
+    <input value={value} onChange={onChange} onKeyDown={onKeyDown} placeholder={placeholder} autoFocus={autoFocus} {...props} />
+  ),
+}))
+
+vi.mock("@/components/ui/card", () => ({
+  Card: ({ children, ...props }: any) => <div {...props}>{children}</div>,
+}))
+
+vi.mock("@/components/ui/tabs", () => ({
+  Tabs: ({ children, value }: any) => <div data-value={value}>{children}</div>,
+  TabsList: ({ children }: any) => <div>{children}</div>,
+  TabsTrigger: ({ children, value, ...props }: any) => (
+    <button type="button" data-value={value} {...props}>{children}</button>
+  ),
+}))
+
+vi.mock("@/components/ui/sheet", () => ({
+  Sheet: ({ children }: any) => <div>{children}</div>,
+  SheetTrigger: ({ children }: any) => <div>{children}</div>,
+  SheetContent: ({ children, ...props }: any) => <div {...props}>{children}</div>,
+}))
+
+vi.mock("@/components/ui/dialog", () => ({
+  Dialog: ({ children }: any) => <div>{children}</div>,
+  DialogContent: ({ children }: any) => <div>{children}</div>,
+  DialogHeader: ({ children }: any) => <div>{children}</div>,
+  DialogTitle: ({ children }: any) => <div>{children}</div>,
+  DialogDescription: ({ children }: any) => <div>{children}</div>,
+  DialogFooter: ({ children }: any) => <div>{children}</div>,
+}))
+
+vi.mock("@/components/ui/dropdown-menu", () => ({
+  DropdownMenu: ({ children }: any) => <div>{children}</div>,
+  DropdownMenuTrigger: ({ children }: any) => <div>{children}</div>,
+  DropdownMenuContent: ({ children, ...props }: any) => <div {...props}>{children}</div>,
+  DropdownMenuItem: ({ children, onClick, ...props }: any) => (
+    <button type="button" onClick={onClick} {...props}>{children}</button>
+  ),
+  DropdownMenuSeparator: () => <hr />,
+}))
+
+vi.mock("@/components/app-sidebar", () => ({
+  AppSidebar: (_props: any) => <div data-testid="sidebar">Sidebar</div>,
+}))
+
+vi.mock("@/components/template-card", () => ({
+  TemplateCard: ({ template }: any) => (
+    <div data-testid="template-card">{template.name}</div>
+  ),
+  TemplateCardSkeleton: () => <div data-testid="template-card-skeleton" />,
+}))
+
+vi.mock("@/components/template-detail-sheet", () => ({
+  TemplateDetailSheet: ({ template, open }: any) =>
+    open ? <div data-testid="template-detail">{template?.name}</div> : null,
+}))
+
+import { useAuth } from "@/lib/auth"
+import { isTauri } from "@/lib/is-tauri"
+import { loadDraftMetas } from "@/lib/draft-storage"
+import { getBuiltInTemplates } from "@/lib/template-registry"
+import { listMarketplaceTemplates } from "@/lib/marketplace"
+
+const mockUseAuth = vi.mocked(useAuth)
+const mockIsTauri = vi.mocked(isTauri)
+const mockLoadDraftMetas = vi.mocked(loadDraftMetas)
+const mockGetBuiltInTemplates = vi.mocked(getBuiltInTemplates)
+const mockListMarketplaceTemplates = vi.mocked(listMarketplaceTemplates)
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mockIsTauri.mockReturnValue(false)
+  mockUseAuth.mockReturnValue({ user: { id: "u1", email: "test@test.com", name: "Test", plan: "free" }, isLoading: false, userPlan: "free", hasOpenAiKey: true, hasGeminiKey: true, effectiveUserId: "u1" } as any)
+  mockLoadDraftMetas.mockResolvedValue([])
+  mockGetBuiltInTemplates.mockReturnValue([])
+  mockListMarketplaceTemplates.mockResolvedValue({ templates: [], nextCursor: null })
+})
+
+describe("DocumentsPage (home route)", () => {
+  async function renderHome() {
+    const mod = await import("./home")
+    const lazyComp = mod.Route.options.component as any
+    const resolved = await lazyComp()
+    const Component = resolved.component
+    const utils = render(<Component />)
+    return utils
+  }
+
+  it("renders the documents tab by default", async () => {
+    await renderHome()
+    await vi.waitFor(() => {
+      expect(screen.getByText(/my documents/i)).toBeInTheDocument()
+    }, { timeout: 5000 })
+  })
+
+  it("shows new document button", async () => {
+    await renderHome()
+    await waitFor(() => {
+      const newBtns = screen.getAllByText(/new document/i)
+      expect(newBtns.length).toBeGreaterThanOrEqual(1)
+    })
+  })
+
+  it("navigates to new draft on new document click", async () => {
+    const user = userEvent.setup()
+    await renderHome()
+    await waitFor(async () => {
+      const newBtn = screen.getAllByText(/new document/i)[0]
+      if (newBtn) {
+        await user.click(newBtn)
+        expect(mockNavigate).toHaveBeenCalled()
+      }
+    })
+  })
+
+  it("renders templates tab", async () => {
+    const user = userEvent.setup()
+    await renderHome()
+    const templatesTab = screen.getByText(/templates/i)
+    await user.click(templatesTab)
+    await waitFor(() => {
+      expect(screen.getByText(/templates/i)).toBeInTheDocument()
+    })
+  })
+
+  it("shows empty drafts state", async () => {
+    mockLoadDraftMetas.mockResolvedValue([])
+    await renderHome()
+    await waitFor(() => {
+      expect(screen.queryByText(/start with a pre-built template/i)).toBeInTheDocument()
+    })
+  })
+
+  it("shows drafts list when drafts exist", async () => {
+    mockLoadDraftMetas.mockResolvedValue([
+      { id: "d1", title: "Test Draft", updatedAt: Date.now(), blockCount: 3 },
+    ])
+    await renderHome()
+    await waitFor(() => {
+      expect(screen.getByText("Test Draft")).toBeInTheDocument()
+    })
+  })
+
+  it("shows template cards", async () => {
+    mockGetBuiltInTemplates.mockReturnValue([
+      { id: "t1", name: "Blank", description: "Start fresh", icon: "file-text" } as any,
+    ])
+    await renderHome()
+    await waitFor(() => {
+      expect(screen.getByText("Blank")).toBeInTheDocument()
+    })
+  })
+
+  it("shows import button for authenticated users", async () => {
+    await renderHome()
+    await waitFor(() => {
+      expect(screen.getByText("Import")).toBeInTheDocument()
+    })
+  })
+
+  it("shows drafts on mount", async () => {
+    mockLoadDraftMetas.mockResolvedValue([
+      { id: "d1", title: "Delete Me", updatedAt: Date.now(), blockCount: 1 },
+    ])
+    await renderHome()
+    await waitFor(() => {
+      expect(screen.getByText("Delete Me")).toBeInTheDocument()
+    })
+  })
+
+  it("loads drafts on mount", async () => {
+    await renderHome()
+    await waitFor(() => {
+      expect(mockLoadDraftMetas).toHaveBeenCalled()
+    })
+  })
+})

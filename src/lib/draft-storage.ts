@@ -429,7 +429,8 @@ export async function getGlobalVersionMetas(): Promise<{ id: string; draftId: st
     if (!res.ok) return []
     const data = await res.json() as { snapshots: { id: string; draftId: string; timestamp: number; title: string; blockCount: number; type: string }[] }
     return data.snapshots ?? []
-  } catch {
+  } catch (err) {
+    reportOrSuppress(err, "getGlobalVersionMetas")
     return []
   }
 }
