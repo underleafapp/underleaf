@@ -35,7 +35,7 @@ import { cn } from "@/lib/utils"
 import { useBreakpoint } from "@/lib/use-media-query"
 import { useAuth } from "@/lib/auth"
 import { useTheme } from "@/lib/theme-provider"
-import { usePrivacySettings } from "@/lib/use-privacy-settings"
+
 import { useAnalyticsConsent } from "@/hooks/use-analytics-consent"
 import { createCheckoutSession, createPortalSession } from "@/lib/payments"
 import { ApiKeySettings } from "@/components/api-key-settings"
@@ -319,15 +319,11 @@ function AccountSection() {
 }
 
 function PrivacySection() {
-  const { draftSync, setDraftSync } = usePrivacySettings()
   const { analyticsOptedOut, setAnalyticsOptOut } = useAnalyticsConsent()
 
   return (
     <div className="space-y-4">
       <CardGroup title="Data & Sync">
-        <SettingRow id="s-page-cloud-sync" label="Cloud Sync" description="Back up drafts to the cloud"
-          control={<Switch checked={draftSync} onChange={() => setDraftSync(!draftSync)} />}
-        />
         <SettingRow id="s-page-analytics" label="Share anonymous usage data" description="Help us improve Underleaf with usage analytics"
           control={<Switch checked={!analyticsOptedOut} onChange={() => setAnalyticsOptOut(!analyticsOptedOut)} />}
         />

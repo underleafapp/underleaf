@@ -115,7 +115,7 @@ function PrivacyPage() {
 
                 <h2 id="document-storage">Document Storage</h2>
                 <p>
-                  Your documents, images, and version history are stored exclusively in your browser's IndexedDB — a local database on your device. They are never automatically synced or uploaded anywhere. If you clear your browser storage, your documents will be permanently deleted.
+                  Your documents, images, and version history are stored securely in the cloud via Cloudflare's global network (R2 object storage and D1 database). Drafts are automatically saved to the cloud as you edit, so they're always backed up. PDF compilation runs entirely in-browser via WebAssembly.
                 </p>
 
                 <h2 id="ai-agent">AI Agent</h2>

@@ -8,8 +8,6 @@ import {
   TableIcon,
   StackSimpleIcon,
   ArrowRightIcon,
-  DatabaseIcon,
-  GlobeIcon,
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
@@ -155,66 +153,4 @@ export function CompilePipelineDiagram() {
   )
 }
 
-export function LocalFirstDiagram() {
-  return (
-    <div className="my-8 rounded-xl border bg-muted/20 p-6">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div>
-          <p className="text-xs text-muted-foreground font-medium mb-3 text-center">
-            Browser (IndexedDB)
-          </p>
-          <div className="rounded-lg border bg-card p-3 space-y-2 shadow-xs">
-            <div className="flex items-center gap-2 rounded-md bg-primary/5 p-2 border border-primary/10">
-              <DatabaseIcon className="size-3.5 text-primary shrink-0" />
-              <div className="text-xs">
-                <p className="font-medium text-foreground/80">drafts</p>
-                <p className="text-[0.6rem] text-muted-foreground">Document data</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 rounded-md bg-amber-500/5 p-2 border border-amber-500/10">
-              <DatabaseIcon className="size-3.5 text-amber-500 shrink-0" />
-              <div className="text-xs">
-                <p className="font-medium text-foreground/80">images</p>
-                <p className="text-[0.6rem] text-muted-foreground">Uploaded files</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 rounded-md bg-blue-500/5 p-2 border border-blue-500/10">
-              <DatabaseIcon className="size-3.5 text-blue-500 shrink-0" />
-              <div className="text-xs">
-                <p className="font-medium text-foreground/80">versions</p>
-                <p className="text-[0.6rem] text-muted-foreground">Snapshot history</p>
-              </div>
-            </div>
-          </div>
-        </div>
 
-        <div>
-          <p className="text-xs text-muted-foreground font-medium mb-3 text-center">
-            What Never Leaves
-          </p>
-          <div className="rounded-lg border bg-card p-3 space-y-2 shadow-xs">
-            <div className="flex items-center gap-2 p-2 text-xs">
-              <GlobeIcon className="size-3.5 text-muted-foreground/50 shrink-0" />
-              <span className="text-muted-foreground/70 line-through">Cloud sync</span>
-            </div>
-            <div className="flex items-center gap-2 p-2 text-xs">
-              <GlobeIcon className="size-3.5 text-muted-foreground/50 shrink-0" />
-              <span className="text-muted-foreground/70 line-through">Telemetry</span>
-            </div>
-            <div className="flex items-center gap-2 p-2 text-xs">
-              <GlobeIcon className="size-3.5 text-muted-foreground/50 shrink-0" />
-              <span className="text-muted-foreground/70 line-through">Server uploads</span>
-            </div>
-            <div className="flex items-center gap-2 p-2 text-xs border-t border-border/40 pt-2 mt-1">
-              <span className="size-1.5 rounded-full bg-green-500" />
-              <span className="text-foreground/80 text-xs font-medium">100% offline by default</span>
-            </div>
-          </div>
-        </div>
-      </div>
-      <p className="text-xs text-muted-foreground/60 text-center mt-4">
-        Everything stays in your browser. Export only when you choose.
-      </p>
-    </div>
-  )
-}

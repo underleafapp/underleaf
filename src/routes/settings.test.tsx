@@ -17,9 +17,6 @@ vi.mock("@/lib/theme-provider", () => ({
   useTheme: vi.fn(),
 }))
 
-vi.mock("@/lib/use-privacy-settings", () => ({
-  usePrivacySettings: vi.fn(),
-}))
 
 vi.mock("@/hooks/use-analytics-consent", () => ({
   useAnalyticsConsent: vi.fn(),
@@ -144,7 +141,7 @@ vi.mock("sonner", () => ({
 import { Route } from "./settings"
 import { useAuth } from "@/lib/auth"
 import { useTheme } from "@/lib/theme-provider"
-import { usePrivacySettings } from "@/lib/use-privacy-settings"
+
 import { useAnalyticsConsent } from "@/hooks/use-analytics-consent"
 import { useUsageHistory } from "@/hooks/use-usage-history"
 import { useSubscription } from "@/hooks/use-subscription"
@@ -156,7 +153,6 @@ import { toast } from "sonner"
 const defaultUser = { id: "user1", email: "test@test.com", name: "Test User", avatar_url: null, plan: "free" }
 const defaultSignOut = vi.fn()
 const defaultSetTheme = vi.fn()
-const defaultSetDraftSync = vi.fn()
 const defaultSetAnalyticsOptOut = vi.fn()
 const defaultUsageData = {
   history: [
@@ -170,7 +166,6 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(useAuth).mockReturnValue({ user: defaultUser, signOut: defaultSignOut } as any)
   vi.mocked(useTheme).mockReturnValue({ theme: "light", setTheme: defaultSetTheme } as any)
-  vi.mocked(usePrivacySettings).mockReturnValue({ draftSync: true, setDraftSync: defaultSetDraftSync })
   vi.mocked(useAnalyticsConsent).mockReturnValue({ analyticsOptedOut: false, setAnalyticsOptOut: defaultSetAnalyticsOptOut })
   vi.mocked(useUsageHistory).mockReturnValue({ data: defaultUsageData, isLoading: false, isError: false } as any)
   vi.mocked(useSubscription).mockReturnValue({ data: null } as any)
@@ -267,26 +262,11 @@ describe("SettingsPage", () => {
   })
 
   describe("Privacy section", () => {
-    it("shows cloud sync toggle", () => {
-      renderPage()
-      fireEvent.click(getSectionNavButtons()[1])
-      expect(screen.getByText("Cloud Sync")).toBeInTheDocument()
-      expect(screen.getByText("Share anonymous usage data")).toBeInTheDocument()
-    })
-
-    it("toggles cloud sync", async () => {
-      renderPage()
-      fireEvent.click(getSectionNavButtons()[1])
-      const switches = screen.getAllByRole("switch")
-      await userEvent.click(switches[0])
-      expect(defaultSetDraftSync).toHaveBeenCalledWith(false)
-    })
-
     it("toggles analytics opt-out", async () => {
       renderPage()
       fireEvent.click(getSectionNavButtons()[1])
       const switches = screen.getAllByRole("switch")
-      await userEvent.click(switches[1])
+      await userEvent.click(switches[0])
       expect(defaultSetAnalyticsOptOut).toHaveBeenCalledWith(true)
     })
 

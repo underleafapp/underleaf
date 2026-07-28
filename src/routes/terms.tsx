@@ -123,7 +123,7 @@ function TermsPage() {
                   Underleaf is an AI-powered document editor that lets you compose documents as blocks, arrange them on a visual canvas, and compile them to PDF in-browser using Typst WebAssembly. Key characteristics:
                 </p>
                 <ul>
-                  <li><strong>Local-first.</strong> Your documents, images, and version history are stored exclusively in your browser's IndexedDB. They are never automatically uploaded to any server.</li>
+                  <li><strong>Cloud-first.</strong> Your documents, images, and version history are stored securely in the cloud via Cloudflare's global network. They are automatically saved as you edit.</li>
                   <li><strong>No account required.</strong> Underleaf has no user accounts or sign-up. A random anonymous ID is generated locally for optional AI features.</li>
                   <li><strong>Optional AI Agent.</strong> An AI assistant can help edit documents when explicitly activated. This is entirely optional — all core features work without it.</li>
                   <li><strong>In-browser compilation.</strong> PDFs are compiled locally via WebAssembly. No document content is sent to a server for compilation.</li>
@@ -147,7 +147,7 @@ function TermsPage() {
                   <li>Your content does not infringe on the rights of any third party</li>
                 </ul>
                 <p>
-                  Underleaf does not host, store, or access your documents on its servers. They remain in your browser's local storage. We cannot view, retrieve, or restore your documents.
+                  Your documents are stored in the cloud so they're available across devices. Access is tied to your anonymous user ID — we cannot view your document content. You can delete your documents at any time.
                 </p>
 
                 <h2 id="acceptable-use">5. Acceptable Use</h2>
