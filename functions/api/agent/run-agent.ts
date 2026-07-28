@@ -20,11 +20,11 @@ interface RunAgentParams {
   didReserve: boolean
 }
 
-const MAX_STEPS_SIMPLE = 3
-const MAX_STEPS_COMPLEX = 6
-const MAX_STEPS_APPROVAL = 8
+const MAX_STEPS_SIMPLE = 6
+const MAX_STEPS_COMPLEX = 12
+const MAX_STEPS_APPROVAL = 16
 const MAX_STEPS_ERROR_EXEMPTION = true
-const OVERALL_TIMEOUT_MS = 120_000
+const OVERALL_TIMEOUT_MS = 180_000
 
 export async function runAgentLoop(params: RunAgentParams): Promise<void> {
   const { env, session, userId, send, writer, userKeys, userPlan, logger, modelPreference, reasoningEffort, didReserve } = params
