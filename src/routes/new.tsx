@@ -761,7 +761,7 @@ function NewAssignment() {
             const store = useDraftStore.getState()
             const updatedBlocks = store.blocks.map((b) =>
               b.id === id && b.type === "image"
-                ? { ...b, data: { ...b.data, imageUrl: result.url, file: null } } as Block
+                ? { ...b, data: { ...b.data, imageUrl: result.url, file: null, preview: "" } } as Block
                 : b,
             )
             store.setBlocks(updatedBlocks)
