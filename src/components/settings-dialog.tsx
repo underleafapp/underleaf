@@ -287,6 +287,44 @@ function LayoutTab({
           }
         />
       </div>
+      <Separator />
+      <div className="flex items-center justify-between">
+        <Label htmlFor="s-dialog-image-compression">Image Compression</Label>
+        <Switch
+          id="s-dialog-image-compression"
+          checked={pdfOptions.imageCompression?.enabled ?? false}
+          onChange={() =>
+            setPdfOptions((p) => ({
+              ...p,
+              imageCompression: p.imageCompression?.enabled
+                ? { enabled: false }
+                : { enabled: true, level: p.imageCompression?.level ?? 70 },
+            }))
+          }
+        />
+      </div>
+      {pdfOptions.imageCompression?.enabled && (
+        <div className="flex items-center justify-between pl-4">
+          <Label className="text-xs text-muted-foreground">Quality</Label>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-muted-foreground">Smaller</span>
+            <input
+              type="range"
+              min={1}
+              max={100}
+              value={pdfOptions.imageCompression.level ?? 70}
+              onChange={(e) =>
+                setPdfOptions((p) => ({
+                  ...p,
+                  imageCompression: { enabled: true, level: parseInt(e.target.value) },
+                }))
+              }
+              className="w-20 h-1.5 accent-foreground cursor-pointer rounded-full appearance-none bg-neutral-200 dark:bg-neutral-700 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-foreground"
+            />
+            <span className="text-[11px] text-muted-foreground">Quality</span>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

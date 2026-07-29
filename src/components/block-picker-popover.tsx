@@ -130,7 +130,7 @@ function BlockPickerPopover({ onAddBlock }: BlockPickerPopoverProps) {
           </Button>
         }
       />
-      <PopoverContent align="end" className="w-56 p-2 pb-3 max-h-[50vh] overflow-y-auto" sideOffset={8}>
+      <PopoverContent align="end" className="w-56 p-2 pb-3 max-h-[70vh] overflow-y-auto" sideOffset={8}>
         <BlockPickerContent onAdd={onAddBlock} onClose={() => setOpen(false)} pinnedTypes={pinnedTypes} onTogglePin={onTogglePin} />
       </PopoverContent>
     </Popover>

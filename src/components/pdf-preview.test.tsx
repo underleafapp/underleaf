@@ -67,7 +67,6 @@ function resetCompileStore(overrides: Record<string, unknown> = {}) {
 describe("PdfPreview", () => {
   const defaultProps = {
     onCompile: vi.fn(),
-    title: "Test Document",
   }
 
   beforeEach(() => {
@@ -76,28 +75,28 @@ describe("PdfPreview", () => {
     globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, blob: () => Promise.resolve(new Blob(["pdf"])) })
   })
 
-  it("displays compile button", () => {
-    render(<PdfPreview {...defaultProps} />)
+  it("displays compile button in sheet mode", () => {
+    render(<PdfPreview {...defaultProps} sheet />)
     expect(screen.getByText("Compile")).toBeInTheDocument()
   })
 
   it("calls onCompile when compile button clicked", async () => {
     const user = userEvent.setup()
     const onCompile = vi.fn()
-    render(<PdfPreview {...defaultProps} onCompile={onCompile} />)
+    render(<PdfPreview {...defaultProps} onCompile={onCompile} sheet />)
     await user.click(screen.getByText("Compile"))
     expect(onCompile).toHaveBeenCalledOnce()
   })
 
   it("shows 'Compiling...' when isCompiling", () => {
     resetCompileStore({ isCompiling: true })
-    render(<PdfPreview {...defaultProps} />)
+    render(<PdfPreview {...defaultProps} sheet />)
     expect(screen.getByText("Compiling...")).toBeInTheDocument()
   })
 
   it("disables compile button while compiling", () => {
     resetCompileStore({ isCompiling: true })
-    render(<PdfPreview {...defaultProps} />)
+    render(<PdfPreview {...defaultProps} sheet />)
     expect(screen.getByText("Compiling...")).toBeDisabled()
   })
 
@@ -131,7 +130,7 @@ describe("PdfPreview", () => {
   it("shows retry button when error and onCompile provided", () => {
     resetCompileStore({ error: "Error" })
     render(<PdfPreview {...defaultProps} onCompile={vi.fn()} />)
-    expect(screen.getByText("Compile")).toBeInTheDocument()
+    expect(screen.getByTitle(/retry/i)).toBeInTheDocument()
   })
 
   it("shows 'Fix with AI' button when onFixWithAi provided", () => {
@@ -153,29 +152,17 @@ describe("PdfPreview", () => {
     expect(screen.getByTestId("pdf-viewer")).toHaveAttribute("data-url", "blob:test-pdf")
   })
 
-  it("download button is disabled when no pdfUrl", () => {
-    render(<PdfPreview {...defaultProps} />)
-    expect(screen.getByTitle("Download PDF")).toBeDisabled()
-  })
-
-  it("download button is enabled when pdfUrl present", () => {
-    resetCompileStore({ pdfUrl: "blob:test" })
-    render(<PdfPreview {...defaultProps} />)
-    expect(screen.getByTitle(/download.*pdf/i)).not.toBeDisabled()
-  })
-
-  it("shows logs tab when diagnostics are present", () => {
+  it("shows logs link when diagnostics are present", () => {
     resetCompileStore({ compileDiagnostics: [{ severity: "error" as const, message: "Test error" }] })
     render(<PdfPreview {...defaultProps} />)
-    expect(screen.getByText("Logs")).toBeInTheDocument()
-    expect(screen.getByText("PDF")).toBeInTheDocument()
+    expect(screen.getByText("1 issue")).toBeInTheDocument()
   })
 
-  it("switches to logs tab when clicked", async () => {
+  it("switches to logs view when issues link clicked", async () => {
     const user = userEvent.setup()
     resetCompileStore({ compileDiagnostics: [{ severity: "error" as const, message: "Test" }] })
     render(<PdfPreview {...defaultProps} />)
-    await user.click(screen.getByText("Logs"))
+    await user.click(screen.getByText("1 issue"))
     expect(screen.getByTestId("compile-logs")).toBeInTheDocument()
   })
 
@@ -234,13 +221,4 @@ describe("PdfPreview", () => {
     expect(screen.getByTitle("Zoom out")).toBeDisabled()
   })
 
-  it("image compression toggle is shown", () => {
-    render(<PdfPreview {...defaultProps} imageCompression={{ enabled: false }} onImageCompressionChange={vi.fn()} />)
-    expect(screen.getByText("Compress")).toBeInTheDocument()
-  })
-
-  it("image compression shows enabled state", () => {
-    render(<PdfPreview {...defaultProps} imageCompression={{ enabled: true, level: 50 }} onImageCompressionChange={vi.fn()} />)
-    expect(screen.getByText("Compress")).toBeInTheDocument()
-  })
 })
