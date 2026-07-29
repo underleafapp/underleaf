@@ -5,6 +5,24 @@ import { blocksToDocxBlob } from "./export-docx"
 import { validateBlocks } from "./validation"
 import { compressImage, getTargetWidth, qualityFromLevel, applyImageCrop } from "./image-compression"
 
+interface ImageCacheEntry {
+  blockHash: string
+  file: File
+  localId: string
+}
+
+const imageCompileCache = new Map<string, ImageCacheEntry>()
+const IMAGE_CACHE_MAX = 30
+
+function computeImageBlockHash(block: Block): string {
+  const d = block.data as Record<string, unknown>
+  return `${d.imageUrl as string}|${d.crop ? JSON.stringify(d.crop) : ""}|${String(d.naturalWidth)}|${String(d.naturalHeight)}|${String(d.width)}`
+}
+
+export function clearImageCompileCache() {
+  imageCompileCache.clear()
+}
+
 export type { PdfOptions, SourceMapEntry }
 
 export const defaultPdfOptions: PdfOptions = {
@@ -125,63 +143,78 @@ export async function submitCompile(
     let result: any
     if (b.type === "image") {
       const imgData = b.data as any
-      let file = await resolveImageFile(imgData)
-      if (file) {
-        const imgId = crypto.randomUUID()
-        const alreadyUploaded = !!imgData.imageUrl
 
-        if (imgData.crop && typeof imgData.crop.x === "number") {
-          try {
-            const cropped = await applyImageCrop(file, imgData.crop)
-            if (cropped !== file) {
-              file = cropped
-            }
-          } catch (e) {
-            console.warn("[api] image crop failed, using original:", e instanceof Error ? e.message : String(e))
-          }
-        }
-
-        if (!alreadyUploaded) {
-          const comp = pdfOptions?.imageCompression
-          if (comp?.enabled && imgData.naturalWidth && imgData.naturalHeight) {
-            const level = comp.level ?? 70
-            const pct = parseFloat(String(imgData.width || "100").replace("%", ""))
-            const targetWidth = getTargetWidth(
-              Number.isFinite(pct) && pct > 0 ? pct : 100,
-              imgData.naturalWidth,
-              contentArea.width,
-            )
-            const quality = qualityFromLevel(level, file.size)
-            const originalFile = file
-            try {
-              file = await compressImage(file, { maxWidth: targetWidth, quality })
-              if (file.size >= originalFile.size) {
-                file = originalFile
-              }
-            } catch (e) {
-              console.warn("[api] image compression failed (maxWidth), using original:", e instanceof Error ? e.message : String(e))
-              file = originalFile
-            }
-          } else if (comp?.enabled) {
-            const level = comp.level ?? 70
-            const quality = qualityFromLevel(level, file.size)
-            const originalFile = file
-            try {
-              file = await compressImage(file, { quality })
-              if (file.size >= originalFile.size) {
-                file = originalFile
-              }
-            } catch (e) {
-              console.warn("[api] image compression failed (no width), using original:", e instanceof Error ? e.message : String(e))
-              file = originalFile
-            }
-          }
-        }
-        images.push({ id: imgId, file })
-        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: file.name.split(".").pop() || "png" } }
+      const blockHash = computeImageBlockHash(b)
+      const cached = imageCompileCache.get(b.id)
+      if (cached && cached.blockHash === blockHash) {
+        images.push({ id: cached.localId, file: cached.file })
+        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: cached.localId, _ext: cached.file.name.split(".").pop() || "png" } }
       } else {
-        console.warn(`[api] image block ${b.id} has no file, skipping in PDF`)
-        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
+        let file = await resolveImageFile(imgData)
+        if (file) {
+          const imgId = crypto.randomUUID()
+          const alreadyUploaded = !!imgData.imageUrl
+
+          if (imgData.crop && typeof imgData.crop.x === "number") {
+            try {
+              const cropped = await applyImageCrop(file, imgData.crop)
+              if (cropped !== file) {
+                file = cropped
+              }
+            } catch (e) {
+              console.warn("[api] image crop failed, using original:", e instanceof Error ? e.message : String(e))
+            }
+          }
+
+          if (!alreadyUploaded) {
+            const comp = pdfOptions?.imageCompression
+            if (comp?.enabled && imgData.naturalWidth && imgData.naturalHeight) {
+              const level = comp.level ?? 70
+              const pct = parseFloat(String(imgData.width || "100").replace("%", ""))
+              const targetWidth = getTargetWidth(
+                Number.isFinite(pct) && pct > 0 ? pct : 100,
+                imgData.naturalWidth,
+                contentArea.width,
+              )
+              const quality = qualityFromLevel(level, file.size)
+              const originalFile = file
+              try {
+                file = await compressImage(file, { maxWidth: targetWidth, quality })
+                if (file.size >= originalFile.size) {
+                  file = originalFile
+                }
+              } catch (e) {
+                console.warn("[api] image compression failed (maxWidth), using original:", e instanceof Error ? e.message : String(e))
+                file = originalFile
+              }
+            } else if (comp?.enabled) {
+              const level = comp.level ?? 70
+              const quality = qualityFromLevel(level, file.size)
+              const originalFile = file
+              try {
+                file = await compressImage(file, { quality })
+                if (file.size >= originalFile.size) {
+                  file = originalFile
+                }
+              } catch (e) {
+                console.warn("[api] image compression failed (no width), using original:", e instanceof Error ? e.message : String(e))
+                file = originalFile
+              }
+            }
+          }
+          images.push({ id: imgId, file })
+
+          imageCompileCache.set(b.id, { blockHash, file, localId: imgId })
+          if (imageCompileCache.size > IMAGE_CACHE_MAX) {
+            const firstKey = imageCompileCache.keys().next().value
+            if (firstKey) imageCompileCache.delete(firstKey)
+          }
+
+          result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: file.name.split(".").pop() || "png" } }
+        } else {
+          console.warn(`[api] image block ${b.id} has no file, skipping in PDF`)
+          result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
+        }
       }
     } else if (b.type === "barchart") {
       result = { id: b.id, type: b.type, data: sanitizeData(b) }
