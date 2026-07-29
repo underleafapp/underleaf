@@ -6,8 +6,8 @@ vi.mock("@/lib/theme-provider", () => ({
   useTheme: () => ({ resolvedTheme: "light" }),
 }))
 
-vi.mock("@/components/pdf-fallback-viewer", () => ({
-  PdfFallbackViewer: ({ pdfUrl, scale }: any) => <div data-testid="pdf-viewer" data-url={pdfUrl} data-scale={scale} />,
+vi.mock("@/components/pdf-viewer", () => ({
+  PdfViewer: ({ pdfUrl, scale }: any) => <div data-testid="pdf-viewer" data-url={pdfUrl} data-scale={scale} />,
 }))
 
 vi.mock("@/components/compile-logs", () => ({

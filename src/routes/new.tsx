@@ -93,6 +93,7 @@ import { validateBlocks, validatePdfOptions, validateImageFile, validatePdfFile,
 import { enrichImageBlock } from "@/lib/ocr"
 import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { CompileError, type TypstDiagnostic } from "@/lib/typst"
+import { usePdfBlobUrl } from "@/lib/use-pdf-blob-url"
 import type { BlockCulprit } from "@/lib/compile-diagnostics"
 import { TemplatePicker } from "@/components/template-picker"
 import { SaveTemplateDialog } from "@/components/save-template-dialog"
@@ -314,7 +315,7 @@ function NewAssignment() {
   const { blockDefaults, saveBlockDefault, clearBlockDefault } = useUserDefaults()
 
   const compileAbortControllerRef = useRef<AbortController | null>(null)
-  const pdfUrlRef = useRef<string | null>(null)
+  const { pdfUrl, setPdfBlob, clearPdfUrl } = usePdfBlobUrl()
   const lastCompiledBlockHashesRef = useRef<Map<string, string>>(new Map())
 
   function recordCompiledHashes(bs: Block[]) {
@@ -333,14 +334,11 @@ function NewAssignment() {
   useEffect(() => {
     return () => {
       compileAbortControllerRef.current?.abort()
-      if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current)
     }
   }, [])
 
   useEffect(() => {
-    if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current)
-    pdfUrlRef.current = null
-    setPdfUrl(null)
+    clearPdfUrl()
     setError(null)
     setCulprits(null)
   }, [draftId])
@@ -390,7 +388,6 @@ function NewAssignment() {
       })
     }
   }, [draftId, isLoaded, navigate])
-  const [pdfUrl, setPdfUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [culprits, setCulprits] = useState<BlockCulprit[] | null>(null)
   const [checkedBlocks, setCheckedBlocks] = useState<Set<string>>(new Set())
@@ -1137,21 +1134,17 @@ function NewAssignment() {
       const result = await compile.mutateAsync({ title, blocks, pdfOptions, variables, signal: controller.signal })
       setCompileDiagnostics(result.diagnostics)
       setCompileElapsedMs(result.elapsedMs)
-      const blob = new Blob([result.pdf], { type: "application/pdf" })
-      const url = URL.createObjectURL(blob)
-      if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current)
-      pdfUrlRef.current = url
-      setPdfUrl(url)
+      setPdfBlob(result.pdf)
       getStorage().saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
       recordCompiledHashes(blocks)
-      return url
+      return result.pdf
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
         throw err
       }
       if (err instanceof CompileError) {
-        setCompileDiagnostics((err as any).__diagnostics ?? [])
-        setCompileElapsedMs((err as any).__elapsedMs ?? 0)
+        setCompileDiagnostics(err.diagnostics)
+        setCompileElapsedMs(err.elapsedMs)
       }
       throw err
     }
@@ -1168,31 +1161,27 @@ function NewAssignment() {
       const result = await compile.mutateAsync({ title: latestTitle, blocks: latestBlocks, pdfOptions: latestPdfOptions, variables, signal: controller.signal })
       setCompileDiagnostics(result.diagnostics)
       setCompileElapsedMs(result.elapsedMs)
-      const blob = new Blob([result.pdf], { type: "application/pdf" })
-      const url = URL.createObjectURL(blob)
-      if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current)
-      pdfUrlRef.current = url
-      setPdfUrl(url)
+      setPdfBlob(result.pdf)
       getStorage().saveVersionSnapshot(draftId, latestTitle, latestBlocks, selectedId, latestPdfOptions)
       recordCompiledHashes(latestBlocks)
       return { success: true }
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (err instanceof DOMException && err.name === "AbortError") {
         return { success: false, error: "Compilation aborted" }
       }
       if (err instanceof CompileError) {
-        setCompileDiagnostics((err as any).__diagnostics ?? [])
-        setCompileElapsedMs((err as any).__elapsedMs ?? 0)
+        setCompileDiagnostics(err.diagnostics)
+        setCompileElapsedMs(err.elapsedMs)
       }
-      const message = err instanceof CompileError ? err.message : (err?.message || "Compilation failed")
-      const details = err instanceof CompileError && err.details ? err.details : undefined
+      const message = err instanceof CompileError ? err.message : ((err as Error)?.message || "Compilation failed")
+      const details = err instanceof CompileError ? err.details : undefined
       const fullError = details || message
       setError(fullError)
       return {
         success: false,
         error: fullError,
-        sourceMap: (err as any).__sourceMap,
-        diagnostics: (err as any).__diagnostics,
+        sourceMap: err instanceof CompileError ? err.sourceMap : undefined,
+        diagnostics: err instanceof CompileError ? err.diagnostics : [],
       }
     }
   }
@@ -1238,7 +1227,9 @@ function NewAssignment() {
 
       try {
         const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
-        const diagnosis = await diagnoseCompilationErrors(blocks, title, pdfOptions, err.__sourceMap, err.__diagnostics)
+        const sourceMap = err instanceof CompileError ? err.sourceMap : undefined
+        const diagnostics = err instanceof CompileError ? err.diagnostics : []
+        const diagnosis = await diagnoseCompilationErrors(blocks, title, pdfOptions, sourceMap, diagnostics)
 
         if (diagnosis.nonBlockError) {
           setError(`Template or PDF options error:\n${diagnosis.nonBlockError}`)
@@ -1269,18 +1260,14 @@ function NewAssignment() {
       .then((result) => {
         setCompileDiagnostics(result.diagnostics)
         setCompileElapsedMs(result.elapsedMs)
-        const blob = new Blob([result.pdf], { type: "application/pdf" })
-        const url = URL.createObjectURL(blob)
-        if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current)
-        pdfUrlRef.current = url
-        setPdfUrl(url)
+        setPdfBlob(result.pdf)
         getStorage().saveVersionSnapshot(draftId, revertedTitle, revertedBlocks, selectedId, revertedPdfOptions)
       })
       .catch((err) => {
         if (err instanceof DOMException && err.name === "AbortError") return
         if (err instanceof CompileError) {
-          setCompileDiagnostics((err as any).__diagnostics ?? [])
-          setCompileElapsedMs((err as any).__elapsedMs ?? 0)
+          setCompileDiagnostics(err.diagnostics)
+          setCompileElapsedMs(err.elapsedMs)
         }
       })
   }
@@ -1384,13 +1371,16 @@ function NewAssignment() {
     Analytics.compileStarted()
     try {
       const start = performance.now()
-      const url = await compilePdf()
+      const pdfBytes = await compilePdf()
       Analytics.compileSucceeded(performance.now() - start)
       Analytics.exportPdf()
+      const blob = new Blob([pdfBytes], { type: "application/pdf" })
+      const downloadUrl = URL.createObjectURL(blob)
       const a = document.createElement("a")
-      a.href = url
+      a.href = downloadUrl
       a.download = `${title.replace(/\s+/g, "_")}.pdf`
       a.click()
+      URL.revokeObjectURL(downloadUrl)
       toast.success("PDF downloaded")
     } catch (err: any) {
       if (err instanceof DOMException && err.name === "AbortError") {
@@ -1403,7 +1393,9 @@ function NewAssignment() {
 
       try {
         const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
-        const diagnosis = await diagnoseCompilationErrors(blocks, title, pdfOptions, err.__sourceMap, err.__diagnostics)
+        const sourceMap = err instanceof CompileError ? err.sourceMap : undefined
+        const diagnostics = err instanceof CompileError ? err.diagnostics : []
+        const diagnosis = await diagnoseCompilationErrors(blocks, title, pdfOptions, sourceMap, diagnostics)
 
         if (diagnosis.nonBlockError) {
           setError(`Template or PDF options error:\n${diagnosis.nonBlockError}`)

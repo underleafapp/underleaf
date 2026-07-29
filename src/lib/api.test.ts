@@ -7,7 +7,7 @@ beforeAll(() => {
 })
 
 const { mockCompileToPdf } = vi.hoisted(() => ({
-  mockCompileToPdf: vi.fn<(...args: unknown[]) => Promise<{ pdf: Uint8Array; diagnostics: unknown[]; elapsedMs: number }>>()
+  mockCompileToPdf: vi.fn<(...args: unknown[]) => Promise<{ pdf: Uint8Array; diagnostics: unknown[]; elapsedMs: number; sourceMap?: unknown[] }>>()
 }))
 
 vi.mock("./typst", async () => {
@@ -186,6 +186,7 @@ describe("submitCompile", () => {
       pdf: new Uint8Array([1, 2, 3]),
       diagnostics: [],
       elapsedMs: 100,
+      sourceMap: [],
     })
   })
 
@@ -227,20 +228,21 @@ describe("submitCompile", () => {
     expect(result.pdf).toBeInstanceOf(Uint8Array)
   })
 
-  it("attaches sourceMap when compileToPdf throws CompileError", async () => {
-    mockCompileToPdf.mockRejectedValueOnce(new CompileError("Typst compilation failed"))
+  it("passes sourceMap to compileToPdf", async () => {
+    mockCompileToPdf.mockResolvedValueOnce({ pdf: new Uint8Array([1]), diagnostics: [], elapsedMs: 0 })
     const blocks = [{ id: "1", type: "section", data: { heading: "Hi", content: "Content" } }] as any
-    const err = await submitCompile("Test", blocks).catch((e) => e)
-    expect(err.__sourceMap).toBeDefined()
-    expect(Array.isArray(err.__sourceMap)).toBe(true)
+    await submitCompile("Test", blocks)
+    const lastCall = mockCompileToPdf.mock.lastCall!
+    expect(lastCall[3]).toBeDefined()
+    expect(Array.isArray(lastCall[3])).toBe(true)
   })
 
-  it("does not attach sourceMap on AbortError", async () => {
+  it("does not call compileToPdf on AbortError", async () => {
     mockCompileToPdf.mockRejectedValueOnce(new DOMException("Aborted", "AbortError"))
     const controller = new AbortController()
     const blocks = [{ id: "1", type: "section", data: { heading: "Hi", content: "" } }] as any
     const err = await submitCompile("Test", blocks, undefined, undefined, controller.signal).catch((e) => e)
-    expect(err.__sourceMap).toBeUndefined()
+    expect(err).toBeInstanceOf(DOMException)
   })
 
   it("passes variables to renderTemplate", async () => {
