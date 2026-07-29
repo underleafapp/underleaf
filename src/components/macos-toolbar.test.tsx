@@ -97,7 +97,8 @@ describe("MacosToolbar", () => {
 
   it("shows spinner when compilePending is true", () => {
     renderToolbar({ compilePending: true })
-    const compileBtn = screen.getByRole("button", { name: "Compiling" })
+    const buttons = screen.getAllByRole("button", { name: "Compiling" })
+    const compileBtn = buttons[0]
     expect(compileBtn).toBeDisabled()
     expect(compileBtn.querySelector("svg.animate-spin")).toBeTruthy()
   })

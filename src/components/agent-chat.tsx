@@ -45,7 +45,7 @@ import type { ModelPreference, ModelId, ReasoningEffort } from "@/types/models"
 import { MODEL_REGISTRY } from "@/types/models"
 import { ApiKeySettings } from "@/components/api-key-settings"
 import { getApiUrl } from "@/lib/api-url"
-import { uploadChatImage } from "@/lib/chat-upload"
+import { uploadWithRetry } from "@/lib/upload-service"
 import { play } from "cuelume"
 import { RateLimitDialog } from "@/components/rate-limit-dialog"
 import { isTauri } from "@/lib/is-tauri"
@@ -1665,9 +1665,10 @@ export function AgentChat({
           onAuthRequired={() => {
             window.location.href = "/waitlist"
           }}
-          onUploadImage={(file, attachmentId) =>
-            uploadChatImage(file, attachmentId, effectiveUserId)
-          }
+          onUploadImage={async (file, attachmentId) => {
+            const result = await uploadWithRetry(attachmentId, file, { type: "chat-image" })
+            return result.url
+          }}
         />
       </div>
     </>

@@ -82,13 +82,13 @@ describe("draft-storage", () => {
     })
 
     it("uploads image blocks to R2 before saving JSON", async () => {
-      mockFetchOnce(200, { url: "/api/drafts/d-1/images/img1" })  // image upload first
+      mockFetchOnce(200, { url: "/api/uploads/img1", contentType: "image/png", key: "drafts/uid/d-1/images/img1" })  // image upload first
       mockFetchOnce(200, { success: true })                       // draft JSON second
       const file = new File(["img-data"], "photo.png", { type: "image/png" })
       await saveDraft("d-1", "Title", opts, [makeImageBlock("img1", file)], null)
       expect(fetchSpy).toHaveBeenCalledTimes(2)
       const imageCall = fetchSpy.mock.calls[0]
-      expect(imageCall[0]).toContain("/api/drafts/d-1/images/img1")
+      expect(imageCall[0]).toContain("/api/uploads/img1")
       expect(imageCall[1].method).toBe("PUT")
       const jsonCall = fetchSpy.mock.calls[1]
       expect(jsonCall[0]).toContain("/api/drafts/d-1")
@@ -111,14 +111,14 @@ describe("draft-storage", () => {
 
     it("retries image upload and succeeds on retry", async () => {
       mockFetchOnce(500, {})                  // image upload fails (attempt 1)
-      mockFetchOnce(200, { url: "/api/drafts/d-1/images/img1" })  // succeeds on retry
+      mockFetchOnce(200, { url: "/api/uploads/img1", contentType: "image/png", key: "drafts/uid/d-1/images/img1" })  // succeeds on retry
       mockFetchOnce(200, { success: true })   // draft JSON
       const file = new File(["img-data"], "photo.png", { type: "image/png" })
       const block = makeImageBlock("img1", file)
       await saveDraft("d-1", "Title", opts, [block], null)
       expect(fetchSpy).toHaveBeenCalledTimes(3)  // 2 upload attempts + 1 JSON save
       const body = JSON.parse(fetchSpy.mock.calls[2][1].body)
-      expect(body.blocks[0].data.imageUrl).toBe("/api/drafts/d-1/images/img1")
+      expect(body.blocks[0].data.imageUrl).toBe("/api/uploads/img1")
     })
 
     it("sets imageUrl on block data after successful upload", async () => {

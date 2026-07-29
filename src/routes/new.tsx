@@ -5,7 +5,7 @@ import { useBreakpoint } from "@/lib/use-media-query"
 import { getMaxDrafts, deleteCachedChatSession } from "@/lib/draft-storage"
 import { useDraftStore } from "@/lib/draft-store"
 import { uploadWithRetry } from "@/lib/upload-service"
-import { useUploadStore } from "@/lib/upload-store"
+import { useUploadStore, hasUploadingImages } from "@/lib/upload-store"
 import {
   DndContext,
   DragOverlay,
@@ -499,6 +499,7 @@ function NewAssignment() {
 
   const compile = useCompile()
   const exportDocx = useExportDocx()
+  const uploads = useUploadStore((s) => s.uploads)
 
   useEffect(() => {
     useCompileStore.getState().setIsCompiling(compile.isPending || agentStatus === "thinking")
@@ -1158,6 +1159,10 @@ function NewAssignment() {
       handleAbortCompile()
       return
     }
+    if (hasUploadingImages(useUploadStore.getState().uploads)) {
+      toast.error("Please wait for images to finish uploading")
+      return
+    }
     useCompileStore.getState().incrementCompileKey()
     const check = validateBlocksFn()
     if (!check.valid) {
@@ -1172,6 +1177,11 @@ function NewAssignment() {
     }
     if (!title.trim()) {
       toast.error("Document title is required")
+      return
+    }
+    const hasLocalImages = blocks.some(b => !b.disabled && b.type === "image" && (b.data as ImageBlockData | undefined)?.file && !(b.data as ImageBlockData | undefined)?.imageUrl)
+    if (hasLocalImages) {
+      toast.error("Upload images before compiling")
       return
     }
     Analytics.compileStarted()
@@ -1319,6 +1329,11 @@ function NewAssignment() {
       }
     }
 
+    if (hasUploadingImages(useUploadStore.getState().uploads)) {
+      toast.error("Please wait for images to finish uploading")
+      return
+    }
+
     useCompileStore.getState().incrementCompileKey()
     const check = validateBlocksFn()
     if (!check.valid) {
@@ -1333,6 +1348,11 @@ function NewAssignment() {
     }
     if (!title.trim()) {
       toast.error("Document title is required")
+      return
+    }
+    const hasLocalImages = blocks.some(b => !b.disabled && b.type === "image" && (b.data as ImageBlockData | undefined)?.file && !(b.data as ImageBlockData | undefined)?.imageUrl)
+    if (hasLocalImages) {
+      toast.error("Upload images before compiling")
       return
     }
     Analytics.compileStarted()
@@ -3020,12 +3040,12 @@ function NewAssignment() {
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger render={
-                <Button variant="secondary" size="icon-sm" disabled={compile.isPending} data-cuelume-press className="rounded-full">
+                <Button variant="secondary" size="icon-sm" disabled={compile.isPending || hasUploadingImages(uploads)} data-cuelume-press className="rounded-full">
                   <DownloadSimpleIcon weight="regular" className="size-4" />
                 </Button>
               } />
               <DropdownMenuContent align="end" className="w-52">
-                <DropdownMenuItem onClick={handleCompileAndDownload} disabled={compile.isPending}>
+                <DropdownMenuItem onClick={handleCompileAndDownload} disabled={compile.isPending || hasUploadingImages(uploads)}>
                   <DownloadSimpleIcon weight="regular" className="size-4" />
                   <span>Download PDF</span>
                 </DropdownMenuItem>

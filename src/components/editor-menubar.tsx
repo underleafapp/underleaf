@@ -44,6 +44,7 @@ import { AccountSettings } from "@/components/account-settings"
 
 import type { BlockType } from "@/types/block"
 import { useDraftStore } from "@/lib/draft-store"
+import { useUploadStore, hasUploadingImages } from "@/lib/upload-store"
 
 interface ActionState {
   visible: boolean
@@ -279,7 +280,7 @@ function AuthToolbarButton() {
 }
 
 export function EditorMenubar({
-  compilePending,
+  compilePending: compilePendingProp,
   onNewDraft,
   onNewFromTemplate,
   onSaveAsTemplate,
@@ -318,6 +319,9 @@ export function EditorMenubar({
   const canRedo = useDraftStore((s) => s.canRedo)
   const pdfOptions = useDraftStore((s) => s.pdfOptions)
   const setPdfOptions = useDraftStore((s) => s.setPdfOptions)
+  const uploads = useUploadStore((s) => s.uploads)
+  const isUploadingImages = hasUploadingImages(uploads)
+  const compilePending = compilePendingProp || isUploadingImages
   const [actionState, setActionState] = useState<Record<string, ActionState>>(() => loadActionState())
   const [actionOrder, setActionOrder] = useState<string[]>(() => loadActionOrder())
   useEffect(() => { saveActionOrder(actionOrder) }, [actionOrder])
@@ -491,14 +495,14 @@ export function EditorMenubar({
             </MenubarSubContent>
           </MenubarSub>
           <MenubarSeparator />
-          <MenubarItem onClick={onCompile}>
+          <MenubarItem onClick={onCompile} disabled={compilePending}>
             <PlayIcon className="size-4" />
-            Compile PDF
+            {isUploadingImages ? "Uploading images..." : "Compile PDF"}
             <MenubarShortcut>{modDisplay("⏎")}</MenubarShortcut>
           </MenubarItem>
-          <MenubarItem onClick={onDownload}>
+          <MenubarItem onClick={onDownload} disabled={compilePending}>
             <DownloadSimpleIcon className="size-4" />
-            Download PDF
+            {isUploadingImages ? "Uploading images..." : "Download PDF"}
             <MenubarShortcut>{modDisplay("⇧⏎")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSub>
@@ -844,7 +848,7 @@ export function EditorMenubar({
                 onClick = onOpenVersionHistory
               } else if (id === "download") {
                 icon = <DownloadSimpleIcon className="size-4" />
-                label = compilePending ? "Compiling..." : `Download PDF (${modDisplay("⇧⏎")})`
+                label = isUploadingImages ? "Uploading images..." : compilePendingProp ? "Compiling..." : `Download PDF (${modDisplay("⇧⏎")})`
                 onClick = onDownload
                 disabled = compilePending
               } else {
