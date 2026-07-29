@@ -1,5 +1,3 @@
-"use no memo"
-
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useState, useRef, useEffect, useCallback } from "react"
 import { useDraft } from "@/lib/use-draft"
