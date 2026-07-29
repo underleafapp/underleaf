@@ -107,6 +107,7 @@ import { useCompileStore } from "@/lib/compile-store"
 import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { TemplatePicker } from "@/components/template-picker"
 import { SaveTemplateDialog } from "@/components/save-template-dialog"
+import { DownloadDialog } from "@/components/download-dialog"
 import { ImportDialog } from "@/components/import-dialog"
 import { extractTextFromPdf } from "@/lib/pdf-extract"
 import { extractDocx } from "@/lib/docx-extract"
@@ -378,6 +379,23 @@ function NewAssignment() {
   const [restoredVersionId, setRestoredVersionId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [showDocxLimitDialog, setShowDocxLimitDialog] = useState(false)
+  const [showDownloadDialog, setShowDownloadDialog] = useState(false)
+  const [dialogCompressionEnabled, setDialogCompressionEnabled] = useState(false)
+  const [dialogCompressionLevel, setDialogCompressionLevel] = useState(70)
+
+  const handleDownloadClick = () => {
+    setDialogCompressionEnabled(pdfOptions.imageCompression?.enabled ?? false)
+    setDialogCompressionLevel(pdfOptions.imageCompression?.level ?? 70)
+    setShowDownloadDialog(true)
+  }
+
+  const handleConfirmDownload = () => {
+    handleCompileAndDownload(
+      dialogCompressionEnabled
+        ? { enabled: true, level: dialogCompressionLevel }
+        : { enabled: false },
+    )
+  }
 
   const handleSaveAsTemplate = () => {
     setSaveTemplateOpen(true)
@@ -1073,19 +1091,20 @@ function NewAssignment() {
     return modified
   }, [blocks])
 
-  const compilePdf = async () => {
+  const compilePdf = async (overridePdfOptions?: PdfOptions) => {
     compileAbortControllerRef.current?.abort()
     const controller = new AbortController()
     compileAbortControllerRef.current = controller
 
+    const compilePdfOptions = overridePdfOptions ?? pdfOptions
     useCompileStore.getState().setError(null)
     useCompileStore.getState().setCulprits(null)
     try {
-      const result = await compile.mutateAsync({ title, blocks, pdfOptions, variables, signal: controller.signal })
+      const result = await compile.mutateAsync({ title, blocks, pdfOptions: compilePdfOptions, variables, signal: controller.signal })
       useCompileStore.getState().setCompileDiagnostics(result.diagnostics)
       useCompileStore.getState().setCompileElapsedMs(result.elapsedMs)
       useCompileStore.getState().setPdfBlob(result.pdf)
-      getStorage().saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
+      getStorage().saveVersionSnapshot(draftId, title, blocks, selectedId, compilePdfOptions)
       recordCompiledHashes(blocks)
       return result.pdf
     } catch (err) {
@@ -1300,7 +1319,7 @@ function NewAssignment() {
     createNewDraft(templateOrId)
   }
 
-  const handleCompileAndDownload = async () => {
+  const handleCompileAndDownload = async (compressionOverride?: { enabled: boolean; level?: number }) => {
     if (!user) {
       const res = await fetch(getApiUrl("/api/exports/download-check"), { method: "POST" })
       const check = await res.json().catch(() => ({ allowed: true }))
@@ -1316,6 +1335,10 @@ function NewAssignment() {
       return
     }
 
+    const effectivePdfOptions = compressionOverride
+      ? { ...pdfOptions, imageCompression: compressionOverride }
+      : pdfOptions
+
     useCompileStore.getState().incrementCompileKey()
     const check = validateBlocksFn()
     if (!check.valid) {
@@ -1323,7 +1346,7 @@ function NewAssignment() {
       toast.error(firstError || "Some blocks have invalid data")
       return
     }
-    const pdfErrors = validatePdfOptions(pdfOptions)
+    const pdfErrors = validatePdfOptions(effectivePdfOptions)
     if (Object.keys(pdfErrors).length > 0) {
       toast.error(`PDF settings error: ${Object.values(pdfErrors)[0]}`)
       return
@@ -1340,7 +1363,7 @@ function NewAssignment() {
     Analytics.compileStarted()
     try {
       const start = performance.now()
-      const pdfBytes = await compilePdf()
+      const pdfBytes = await compilePdf(effectivePdfOptions)
       Analytics.compileSucceeded(performance.now() - start)
       Analytics.exportPdf()
       const blob = new Blob([pdfBytes], { type: "application/pdf" })
@@ -1364,7 +1387,7 @@ function NewAssignment() {
         const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
         const sourceMap = err instanceof CompileError ? err.sourceMap : undefined
         const diagnostics = err instanceof CompileError ? err.diagnostics : []
-        const diagnosis = await diagnoseCompilationErrors(blocks, title, pdfOptions, sourceMap, diagnostics)
+        const diagnosis = await diagnoseCompilationErrors(blocks, title, effectivePdfOptions, sourceMap, diagnostics)
 
         if (diagnosis.nonBlockError) {
           useCompileStore.getState().setError(`Template or PDF options error:\n${diagnosis.nonBlockError}`)
@@ -1831,41 +1854,7 @@ function NewAssignment() {
         }
       }
 
-      // 4. Validate and create blocks
-      const newBlocks: Block[] = []
-      for (const file of convertedFiles) {
-        const error = validateImageFile(file)
-        if (error) {
-          toast.error(`Pasted image: ${error}`)
-          continue
-        }
-        const id = crypto.randomUUID()
-        const preview = URL.createObjectURL(file)
-        const imgName = file.name.replace(/\.[^.]+$/, "")
-        newBlocks.push({ id, type: "image" as const, data: { file, preview, caption: "", width: "100%" }, name: imgName || "Pasted image" })
-
-        const isAuth = Boolean(userRef.current && userRef.current.plan !== "anonymous")
-        enrichImageBlock(file, isAuth).then((meta) => {
-          if (meta.description || meta.ocrText) {
-            setBlocks((prev) => prev.map((b) => b.id === id && b.type === "image" ? { ...b, data: { ...b.data, ...meta } } as Block : b))
-          }
-        }).catch(() => {})
-
-        const dimImg = new Image()
-        dimImg.onload = () => {
-          setBlocks((prev) => prev.map((b) => b.id === id && b.type === "image" ? { ...b, data: { ...b.data, naturalWidth: dimImg.naturalWidth, naturalHeight: dimImg.naturalHeight } } as Block : b))
-        }
-        dimImg.src = preview
-      }
-
-      if (newBlocks.length === 0) return
-
-      if (!canAddImages(blocksRef.current, newBlocks.length)) return
-
-      pushUndo()
-      setBlocks((prev) => [...prev, ...newBlocks])
-      setSelectedId(newBlocks[0].id)
-      toast.success(`${newBlocks.length} image(s) pasted`)
+      await processImageFiles(convertedFiles)
     }
 
     document.addEventListener("paste", handlePaste)
@@ -1882,6 +1871,7 @@ function NewAssignment() {
     handleExportUnderleaf,
     handleCompile,
     handleCompileAndDownload,
+    handleDownloadClick,
     undo,
     redo,
     handleOpenVersionHistory,
@@ -1902,6 +1892,7 @@ function NewAssignment() {
     handleExportUnderleaf,
     handleCompile,
     handleCompileAndDownload,
+    handleDownloadClick,
     undo,
     redo,
     handleOpenVersionHistory,
@@ -1911,7 +1902,7 @@ function NewAssignment() {
     handleDeselectAll,
     handleStartSelection,
     deleteCheckedBlocks,
-  }}, [addBlock, createNewDraft, handleOpenFile, handleOpenFileBrowser, saveNow, handleSaveAs, handleExportUnderleaf, handleCompile, handleCompileAndDownload, undo, redo, handleOpenVersionHistory, setPdfOptions, setTheme, handleSelectAll, handleDeselectAll, handleStartSelection, deleteCheckedBlocks])
+  }}, [addBlock, createNewDraft, handleOpenFile, handleOpenFileBrowser, saveNow, handleSaveAs, handleExportUnderleaf, handleCompile, handleCompileAndDownload, handleDownloadClick, undo, redo, handleOpenVersionHistory, setPdfOptions, setTheme, handleSelectAll, handleDeselectAll, handleStartSelection, deleteCheckedBlocks])
 
   useEffect(() => {
     if (!isTauriEnv()) return
@@ -2210,7 +2201,7 @@ function NewAssignment() {
         onUndo={undo}
         onRedo={redo}
         onCompile={handleCompile}
-        onDownload={handleCompileAndDownload}
+        onDownload={handleDownloadClick}
         onExportDocx={handleExportDocx}
         onExportUnderleaf={handleExportUnderleaf}
         onOpenVersionHistory={handleOpenVersionHistory}
@@ -2303,7 +2294,6 @@ function NewAssignment() {
             )}
           </div>
 
-          {/* Left Sidebar Tabs - below search */}
           <div className="px-3 pb-1">
             <Tabs value={leftSidebarTab} onValueChange={(v) => setLeftSidebarTab(v as "blocks" | "history")}>
               <TabsList variant="line" className="w-full grid grid-cols-2 h-7">
@@ -2329,7 +2319,7 @@ function NewAssignment() {
                       {(["cover", "section", "code", "image", "toc", "table"] as const).map((type) => {
                         const Icon = icons[type]
                         return (
-                          <Button key={type} variant="outline" size="xs" className="rounded-full" onClick={() => addBlock(type)}>
+                          <Button key={type} variant="secondary" size="xs" className="rounded-full" onClick={() => addBlock(type)}>
                             <Icon className="size-3.5" />
                             {type === "cover" ? "Cover" : type === "toc" ? "TOC" : type.charAt(0).toUpperCase() + type.slice(1)}
                           </Button>
@@ -3060,7 +3050,7 @@ function NewAssignment() {
                 </Button>
               } />
               <DropdownMenuContent align="end" className="w-52">
-                <DropdownMenuItem onClick={handleCompileAndDownload} disabled={compile.isPending || hasUploadingImages(uploads)}>
+                <DropdownMenuItem onClick={handleDownloadClick} disabled={compile.isPending || hasUploadingImages(uploads)}>
                   <DownloadSimpleIcon weight="regular" className="size-4" />
                   <span>Download PDF</span>
                 </DropdownMenuItem>
@@ -3115,7 +3105,7 @@ function NewAssignment() {
                   {(["cover", "section", "code", "image", "toc", "table"] as const).map((type) => {
                     const Icon = icons[type]
                     return (
-                      <Button key={type} variant="secondary" size="xs" className="rounded-full" onClick={() => addBlock(type)}>
+                      <Button key={type} variant="secondary" size="xs" className="rounded-full bg-muted dark:bg-secondary" onClick={() => addBlock(type)}>
                         <Icon className={cn("size-3.5", showBlockIconColors ? (blockColors[type] ?? "") : "")} />
                         {type === "cover" ? "Cover" : type === "toc" ? "TOC" : type.charAt(0).toUpperCase() + type.slice(1)}
                       </Button>
@@ -3127,7 +3117,7 @@ function NewAssignment() {
                   <span className="text-xs text-muted-foreground">or</span>
                   <Separator className="flex-1" />
                 </div>
-                <Button variant="secondary" size="xs" className="rounded-full gap-1.5" onClick={openTemplatePicker}>
+                <Button variant="secondary" size="xs" className="rounded-full gap-1.5 bg-muted dark:bg-secondary" onClick={openTemplatePicker}>
                   <SquaresFourIcon className="size-3.5" />
                   Start from template
                 </Button>
@@ -3275,6 +3265,19 @@ function NewAssignment() {
         open={showUpgradeSignInDialog}
         onOpenChange={setShowUpgradeSignInDialog}
         title="Sign in to continue"
+      />
+
+      <DownloadDialog
+        open={showDownloadDialog}
+        onOpenChange={setShowDownloadDialog}
+        compressionEnabled={dialogCompressionEnabled}
+        compressionLevel={dialogCompressionLevel}
+        onCompressionChange={(enabled, level) => {
+          setDialogCompressionEnabled(enabled)
+          setDialogCompressionLevel(level)
+        }}
+        onDownload={handleConfirmDownload}
+        disabled={compile.isPending || hasUploadingImages(uploads)}
       />
 
       <Dialog open={showDocxLimitDialog} onOpenChange={setShowDocxLimitDialog}>
