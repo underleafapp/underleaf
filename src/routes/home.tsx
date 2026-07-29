@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router"
 import { useState, useEffect, useRef, useCallback } from "react"
+import { logger } from "@/lib/client-logger"
 import {
   PlusIcon,
   UploadIcon,
@@ -81,6 +82,7 @@ export const Route = createFileRoute("/home")({
     if (user) {
       const res = await fetch("/api/auth/me", { credentials: "same-origin" })
         .then((r) => r.ok ? r.json() as Promise<{ waitlist: { access_granted: boolean } | null }> : { waitlist: null })
+        .catch(() => ({ waitlist: null }))
       if (res.waitlist && !res.waitlist.access_granted) {
         throw redirect({ to: "/waitlist" })
       }
@@ -124,9 +126,13 @@ function DocumentsPage() {
 
   const [sortBy, setSortBy] = useState<SortOption>(() => {
     if (typeof localStorage === "undefined") return "updated-desc"
-    const stored = localStorage.getItem("underleaf:document-sort")
-    const options: SortOption[] = ["updated-desc", "updated-asc", "title-asc", "title-desc", "blocks-desc", "blocks-asc"]
-    return (options as string[]).includes(stored ?? "") ? (stored as SortOption) : "updated-desc"
+    try {
+      const stored = localStorage.getItem("underleaf:document-sort")
+      const options: SortOption[] = ["updated-desc", "updated-asc", "title-asc", "title-desc", "blocks-desc", "blocks-asc"]
+      return (options as string[]).includes(stored ?? "") ? (stored as SortOption) : "updated-desc"
+    } catch {
+      return "updated-desc"
+    }
   })
 
   // Marketplace state
@@ -144,7 +150,8 @@ function DocumentsPage() {
     try {
       const metas = await loadDraftMetas()
       setDrafts(metas)
-    } catch {
+    } catch (err) {
+      logger.warn(`[home] loadDrafts failed: ${err instanceof Error ? err.message : String(err)}`)
       toast.error("Failed to load documents")
     }
   }, [])
@@ -164,12 +171,16 @@ function DocumentsPage() {
         if (res.ok) {
           await res.json()
         }
-      } catch {}
+      } catch (err) {
+        logger.warn(`[home] auth drafts fetch failed: ${err instanceof Error ? err.message : String(err)}`)
+      }
     })()
   }, [user])
 
   useEffect(() => {
-    localStorage.setItem("underleaf:document-sort", sortBy)
+    try {
+      localStorage.setItem("underleaf:document-sort", sortBy)
+    } catch {}
   }, [sortBy])
 
   useEffect(() => {
@@ -211,7 +222,8 @@ function DocumentsPage() {
         Analytics.draftDeleted()
         setDrafts((prev) => prev.filter((d) => d.id !== id))
         toast.success("Document deleted")
-      } catch {
+      } catch (err) {
+        logger.warn(`[home] deleteDraft failed: ${err instanceof Error ? err.message : String(err)}`)
         toast.error("Failed to delete document")
       }
       setDeleteTarget(null)
@@ -229,7 +241,8 @@ function DocumentsPage() {
           prev.map((d) => (d.id === id ? { ...d, title: newTitle.trim() } : d))
         )
         toast.success("Document renamed")
-      } catch {
+      } catch (err) {
+        logger.warn(`[home] renameDraft failed: ${err instanceof Error ? err.message : String(err)}`)
         toast.error("Failed to rename document")
       }
       setRenameTarget(null)
@@ -490,7 +503,8 @@ function DocumentsPage() {
         setMarketTemplates(result.templates)
       }
       setMarketCursor(result.nextCursor)
-    } catch {
+    } catch (err) {
+      logger.warn(`[home] fetchMarketTemplates failed: ${err instanceof Error ? err.message : String(err)}`)
       setMarketError("Failed to load templates")
     } finally {
       setMarketLoading(false)
@@ -549,9 +563,10 @@ function DocumentsPage() {
           prev ? { ...prev, upvotes: result.upvotes, hasUpvoted: result.upvoted } : prev
         )
       }
-    } catch {
-      toast.error("Failed to toggle upvote")
-    }
+      } catch (err) {
+        logger.warn(`[home] toggleUpvote failed: ${err instanceof Error ? err.message : String(err)}`)
+        toast.error("Failed to toggle upvote")
+      }
   }
 
   const categoryFilters = ["all", "academic", "technical", "report", "blank", "custom"]
@@ -732,7 +747,8 @@ function DocumentsPage() {
                                     await duplicateDraft(draft.id)
                                     toast.success("Document duplicated")
                                     await loadDrafts()
-                                  } catch {
+                                  } catch (err) {
+                                    logger.warn(`[home] duplicateDraft failed: ${err instanceof Error ? err.message : String(err)}`)
                                     toast.error("Failed to duplicate document")
                                   }
                                 }}

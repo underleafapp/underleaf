@@ -31,9 +31,13 @@ export interface EditorUIState {
 
 function getInitialPanelWidth(key: string, defaultVal: number, min: number, maxFraction: number): number {
   if (typeof window === "undefined") return defaultVal
-  const stored = localStorage.getItem(key)
-  if (!stored) return defaultVal
-  return Math.max(min, Math.min(window.innerWidth * maxFraction, Number(stored)))
+  try {
+    const stored = localStorage.getItem(key)
+    if (!stored) return defaultVal
+    return Math.max(min, Math.min(window.innerWidth * maxFraction, Number(stored)))
+  } catch {
+    return defaultVal
+  }
 }
 
 export const useEditorUIStore = create<EditorUIState>()(

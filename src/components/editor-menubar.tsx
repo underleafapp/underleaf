@@ -83,7 +83,9 @@ function loadActionOrder(): string[] {
 }
 
 function saveActionOrder(order: string[]) {
-  localStorage.setItem(ACTION_ORDER_KEY, JSON.stringify(order))
+  try {
+    localStorage.setItem(ACTION_ORDER_KEY, JSON.stringify(order))
+  } catch {}
 }
 
 const blockIcon: Record<BlockType, typeof FileTextIcon> = {
@@ -729,7 +731,7 @@ export function EditorMenubar({
           <MenubarCheckboxItem checked={pdfOptions.syntaxHighlighting ?? true} onCheckedChange={(show) => { Analytics.pdfOptionChanged("syntaxHighlighting", show); setPdfOptions((p) => ({ ...p, syntaxHighlighting: show })) }}>
             Syntax Highlighting
           </MenubarCheckboxItem>
-          <MenubarCheckboxItem checked={pdfOptions.lineNumbers ?? true} onCheckedChange={(show) => { Analytics.pdfOptionChanged("lineNumbers", show); setPdfOptions((p) => ({ ...p, lineNumbers: show })) }}>
+          <MenubarCheckboxItem checked={pdfOptions.lineNumbers ?? false} onCheckedChange={(show) => { Analytics.pdfOptionChanged("lineNumbers", show); setPdfOptions((p) => ({ ...p, lineNumbers: show })) }}>
             Code Line Numbers
           </MenubarCheckboxItem>
           <MenubarCheckboxItem checked={pdfOptions.pinchToResize ?? false} onCheckedChange={(show) => { Analytics.pdfOptionChanged("pinchToResize", show); setPdfOptions((p) => ({ ...p, pinchToResize: show })) }}>

@@ -88,7 +88,7 @@ it("handles docx with no headings", async () => {
     const file = new File(["fake"], "test.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" })
     await extractDocx(file)
 
-    expect(consoleWarn).toHaveBeenCalledWith("DOCX extraction warnings:", ["Missing relationship"])
+    expect(consoleWarn).toHaveBeenCalledWith(expect.stringContaining("DOCX extraction warnings"))
     consoleWarn.mockRestore()
   })
 

@@ -19,6 +19,7 @@ export const Route = createFileRoute("/waitlist")({
           if (!r.ok) return { waitlist: null }
           return r.json() as Promise<{ waitlist: { access_granted: boolean } }>
         })
+        .catch(() => ({ waitlist: null }))
       if (me.waitlist?.access_granted) {
         throw redirect({ to: "/home" })
       }

@@ -62,7 +62,7 @@ const defaultOptions: PdfOptions = {
   header: false,
   footer: true,
   syntaxHighlighting: true,
-  lineNumbers: true,
+  lineNumbers: false,
   pinchToResize: false,
   figureLabels: true,
   figureLabelPrefix: "Figure",

@@ -19,6 +19,9 @@ async function getWorker(): Promise<Tesseract.Worker> {
     workerInit = Tesseract.createWorker("eng").then((w) => {
       worker = w
       return w
+    }).catch((err) => {
+      workerInit = null
+      throw err
     })
   }
   return workerInit

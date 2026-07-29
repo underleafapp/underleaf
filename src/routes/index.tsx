@@ -134,6 +134,7 @@ export const Route = createFileRoute("/")({
             return r.json() as Promise<{ user: unknown; waitlist: unknown }>
           })
           .then((d) => d.user)
+          .catch(() => null)
       : getInitialAuthCheck())
 
     if (user) {
@@ -142,6 +143,7 @@ export const Route = createFileRoute("/")({
           if (!r.ok) return { user: null, waitlist: null }
           return r.json() as Promise<{ user: unknown; waitlist: { access_granted: boolean } }>
         })
+        .catch(() => ({ user: null, waitlist: null }))
       if (me.waitlist?.access_granted !== false) {
         throw redirect({ to: "/home" })
       }

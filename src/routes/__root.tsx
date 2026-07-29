@@ -37,12 +37,15 @@ function CheckoutHandler() {
           } else if (attempts < maxAttempts) {
             pollTimerRef.current = setTimeout(poll, 2000)
           } else {
-            // Webhook may not have fired yet; clean up URL anyway
             const url = new URL(window.location.href)
             url.searchParams.delete("checkout")
             window.history.replaceState({}, "", url.toString())
             toast.info("Plan update is processing — your account will be upgraded shortly.")
           }
+        }).catch(() => {
+          const url = new URL(window.location.href)
+          url.searchParams.delete("checkout")
+          window.history.replaceState({}, "", url.toString())
         })
       }
       poll()

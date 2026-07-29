@@ -46,7 +46,8 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
       try {
         const { invoke } = await import("@tauri-apps/api/core")
         await invoke("stop_terminal")
-      } catch {
+      } catch (err) {
+        logger.warn(`[terminal] stop_terminal failed: ${err instanceof Error ? err.message : String(err)}`)
       }
       isRunning.current = false
       setConnected(false)
@@ -121,7 +122,9 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
         try {
           const { invoke } = await import("@tauri-apps/api/core")
           await invoke("resize_terminal", { cols: term.cols, rows: term.rows })
-        } catch {}
+        } catch (err) {
+          logger.warn(`[terminal] resize_terminal failed: ${err instanceof Error ? err.message : String(err)}`)
+        }
       })()
 
       terminalRef.current = term
@@ -139,16 +142,21 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
                 const cols = dims.cols
                 const rows = dims.rows
                 await invoke("resize_terminal", { cols, rows })
-              } catch {}
+              } catch (err) {
+                logger.warn(`[terminal] resize_terminal (observer) failed: ${err instanceof Error ? err.message : String(err)}`)
+              }
             })()
           }
-        } catch {}
+        } catch (err) {
+          logger.warn(`[terminal] fitAddon.fit failed: ${err instanceof Error ? err.message : String(err)}`)
+        }
       }
       let ro: ResizeObserver | null = null
       try {
         ro = new ResizeObserver(() => sendResize())
         ro.observe(containerRef.current)
-      } catch {
+      } catch (err) {
+        logger.warn(`[terminal] ResizeObserver failed: ${err instanceof Error ? err.message : String(err)}`)
       }
 
       // Start backend terminal
@@ -168,7 +176,9 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
               bytes[i] = binaryStr.charCodeAt(i)
             }
             term.write(bytes)
-          } catch {}
+          } catch (err) {
+            logger.warn(`[terminal] term.write failed: ${err instanceof Error ? err.message : String(err)}`)
+          }
         })
         unlistenClose = await listen("pty-close", () => {
           isRunning.current = false
@@ -185,7 +195,9 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
           try {
             const { invoke } = await import("@tauri-apps/api/core")
             await invoke("write_terminal", { data })
-          } catch {}
+          } catch (err) {
+            logger.warn(`[terminal] write_terminal failed: ${err instanceof Error ? err.message : String(err)}`)
+          }
         })()
       })
 
@@ -221,10 +233,14 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
                 try {
                   const { invoke } = await import("@tauri-apps/api/core")
                   await invoke("resize_terminal", { cols: term.cols, rows: term.rows })
-                } catch {}
+                } catch (err) {
+                  logger.warn(`[terminal] resize_terminal (refit) failed: ${err instanceof Error ? err.message : String(err)}`)
+                }
               })()
             }
-          } catch {}
+          } catch (err) {
+            logger.warn(`[terminal] fitAddonRef.fit failed: ${err instanceof Error ? err.message : String(err)}`)
+          }
         }, 50)
         return () => clearTimeout(id)
       }

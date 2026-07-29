@@ -389,7 +389,8 @@ export function AgentChat({
       if (res.ok) {
         setHistorySessions(await res.json())
       }
-    } catch {
+    } catch (err) {
+      logger.warn(`[agent-chat] loadHistory failed: ${err instanceof Error ? err.message : String(err)}`)
       toast.error("Failed to load chat history")
     } finally {
       setIsLoadingHistory(false)
@@ -470,7 +471,8 @@ export function AgentChat({
           content: "This chat session is no longer available (it may have been cleaned up)."
         }])
       }
-    } catch {
+    } catch (err) {
+      logger.warn(`[agent-chat] loadSession failed: ${err instanceof Error ? err.message : String(err)}`)
       loaded()
     }
   }
@@ -780,7 +782,8 @@ export function AgentChat({
             let data: Record<string, unknown>
             try {
               data = JSON.parse(line.slice(6))
-            } catch {
+            } catch (err) {
+              logger.warn(`[agent-chat] SSE parse failed: ${err instanceof Error ? err.message : String(err)}`)
               continue
             }
 
@@ -1178,7 +1181,9 @@ export function AgentChat({
             if (err instanceof CompileError) {
               fullError = (err as any).details || errorMessage
             }
-          } catch {}
+          } catch (compileErr) {
+            logger.warn(`[agent-chat] failed to import CompileError: ${compileErr instanceof Error ? compileErr.message : String(compileErr)}`)
+          }
           // Show diff even on compilation error
           setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
           setStatus("idle")
@@ -1265,7 +1270,10 @@ export function AgentChat({
           pdfOptions: snap.pdfOptions,
           status: "complete",
         }),
-      }).then(() => loadHistory()).catch(() => loadHistory())
+      }).then(() => loadHistory()).catch((err) => {
+        logger.warn(`[agent-chat] completeSession failed: ${err instanceof Error ? err.message : String(err)}`)
+        loadHistory()
+      })
     } else {
       loadHistory()
     }
