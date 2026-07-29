@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate, redirect } from "@tanstack/react-ro
 import { isTauri } from "@/lib/is-tauri"
 import { getInitialAuthCheck, claimSession } from "@/lib/auth"
 import { useState, useEffect } from "react"
+import { blockColors } from "@/components/sortable-block"
 import {
   ArrowRightIcon,
   CheckIcon,
@@ -1264,22 +1265,22 @@ function Home() {
                 </div>
                 <div className="flex sm:flex-col gap-1 overflow-x-auto">
                   {[
-                    { icon: BookOpenIcon, label: "Cover" },
-                    { icon: FileTextIcon, label: "Section" },
-                    { icon: CodeSimpleIcon, label: "Code" },
-                    { icon: ImageIcon, label: "Image" },
-                    { icon: CalculatorIcon, label: "Math" },
-                    { icon: TableIcon, label: "Table" },
-                    { icon: ChartBarHorizontalIcon, label: "Chart" },
-                    { icon: StackSimpleIcon, label: "Appendix" },
-                    { icon: UserIcon, label: "Contact" },
-                    { icon: BriefcaseIcon, label: "Experience" },
-                    { icon: GraduationCapIcon, label: "Education" },
-                    { icon: GitForkIcon, label: "Project" },
+                    { icon: BookOpenIcon, label: "Cover", type: "cover" as const },
+                    { icon: FileTextIcon, label: "Section", type: "section" as const },
+                    { icon: CodeSimpleIcon, label: "Code", type: "code" as const },
+                    { icon: ImageIcon, label: "Image", type: "image" as const },
+                    { icon: CalculatorIcon, label: "Math", type: "math" as const },
+                    { icon: TableIcon, label: "Table", type: "table" as const },
+                    { icon: ChartBarHorizontalIcon, label: "Chart", type: "barchart" as const },
+                    { icon: StackSimpleIcon, label: "Appendix", type: "appendix" as const },
+                    { icon: UserIcon, label: "Contact", type: "contact" as const },
+                    { icon: BriefcaseIcon, label: "Experience", type: "experience" as const },
+                    { icon: GraduationCapIcon, label: "Education", type: "education" as const },
+                    { icon: GitForkIcon, label: "Project", type: "project" as const },
                   ].map((b) => (
                     <div key={b.label} className="flex items-center gap-2 p-2 rounded-md hover:bg-neutral-200/50 dark:hover:bg-neutral-700/50 transition-colors shrink-0">
                       <DotsSixVerticalIcon weight="regular" className="size-3 text-muted-foreground/20 shrink-0" />
-                      <b.icon className="size-3.5 text-muted-foreground/40" />
+                      <b.icon className={cn("size-3.5", blockColors[b.type])} />
                       <span className="text-[0.65rem] text-muted-foreground/60 whitespace-nowrap">{b.label}</span>
                     </div>
                   ))}
@@ -1305,18 +1306,18 @@ function Home() {
                           </div>
                           <div className="space-y-1">
                             {[
-                              { icon: BookOpenIcon, label: "Cover" },
-                              { icon: FileTextIcon, label: "Section" },
-                              { icon: CodeSimpleIcon, label: "Code" },
-                              { icon: ImageIcon, label: "Image" },
-                              { icon: CalculatorIcon, label: "Math" },
-                              { icon: TableIcon, label: "Table" },
-                              { icon: ChartBarHorizontalIcon, label: "Chart" },
-                              { icon: StackSimpleIcon, label: "Appendix" },
+                              { icon: BookOpenIcon, label: "Cover", type: "cover" as const },
+                              { icon: FileTextIcon, label: "Section", type: "section" as const },
+                              { icon: CodeSimpleIcon, label: "Code", type: "code" as const },
+                              { icon: ImageIcon, label: "Image", type: "image" as const },
+                              { icon: CalculatorIcon, label: "Math", type: "math" as const },
+                              { icon: TableIcon, label: "Table", type: "table" as const },
+                              { icon: ChartBarHorizontalIcon, label: "Chart", type: "barchart" as const },
+                              { icon: StackSimpleIcon, label: "Appendix", type: "appendix" as const },
                             ].map((b) => (
                               <div key={b.label} className="flex items-center gap-2 p-2 rounded-md hover:bg-neutral-200/50 dark:hover:bg-neutral-700/50 transition-colors">
                                 <DotsSixVerticalIcon weight="regular" className="size-3 text-muted-foreground/20 shrink-0" />
-                                <b.icon className="size-3.5 text-muted-foreground/40" />
+                                <b.icon className={cn("size-3.5", blockColors[b.type])} />
                                 <span className="text-[0.65rem] text-muted-foreground/60">{b.label}</span>
                               </div>
                             ))}

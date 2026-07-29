@@ -80,7 +80,7 @@ import { getDefaultBlockName, getDefaultData } from "@/types/block"
 import { useUserDefaults } from "@/lib/user-defaults"
 import type { BlockDefaultsMap } from "@/lib/user-defaults"
 import { DropIndicator } from "@/components/drop-indicator"
-import { SwipeableBlock, BlockCardContent, icons, labels as blockLabels, getPreview } from "@/components/sortable-block"
+import { SwipeableBlock, BlockCardContent, icons, labels as blockLabels, blockColors, getPreview } from "@/components/sortable-block"
 import { SwipeableChatItem } from "@/components/swipeable-chat-item"
 import { BlockPickerPopover } from "@/components/block-picker-popover"
 import { BlockPickerDock } from "@/components/block-picker-dock"
@@ -133,13 +133,14 @@ function findBlockById(blocks: Block[], id: string): Block | undefined {
 }
 
 function DragOverlayContent({ blockId, blocks, multiDragCount }: { blockId: string; blocks: Block[]; multiDragCount: number }) {
+  const showBlockIconColors = useEditorUIStore((s) => s.showBlockIconColors)
   if (blockId.startsWith("dock:")) {
     const type = blockId.replace("dock:", "") as BlockType
     const Icon = icons[type]
     return (
       <Card size="sm" className="shadow-xl opacity-90">
         <CardContent className="flex items-center gap-2">
-          <Icon className="size-4 text-muted-foreground shrink-0" />
+          <Icon className={cn("size-4 shrink-0", showBlockIconColors ? (blockColors[type] ?? "text-muted-foreground") : "text-muted-foreground")} />
           <span className="text-sm font-medium">{blockLabels[type]}</span>
         </CardContent>
       </Card>
@@ -242,6 +243,7 @@ function NewAssignment() {
   const setRightPanelWidth = useEditorUIStore((s) => s.setRightPanelWidth)
   const leftSidebarTab = useEditorUIStore((s) => s.leftSidebarTab)
   const setLeftSidebarTab = useEditorUIStore((s) => s.setLeftSidebarTab)
+  const showBlockIconColors = useEditorUIStore((s) => s.showBlockIconColors)
   const [chatSessions, setChatSessions] = useState<{ id: string; title: string; updatedAt?: string | number }[]>([])
   const [isLoadingChatSessions, setIsLoadingChatSessions] = useState(false)
   const [chatSearch, setChatSearch] = useState("")
@@ -2679,7 +2681,7 @@ function NewAssignment() {
                                 const Icon = icons[type]
                                 return (
                                   <Button key={type} variant="secondary" size="xs" className="rounded-full" onClick={() => addBlock(type)}>
-                                    <Icon className="size-3.5" />
+                                    <Icon className={cn("size-3.5", showBlockIconColors ? (blockColors[type] ?? "") : "")} />
                                     {type === "cover" ? "Cover" : type === "toc" ? "TOC" : type.charAt(0).toUpperCase() + type.slice(1)}
                                   </Button>
                                 )
@@ -3063,7 +3065,7 @@ function NewAssignment() {
                     const Icon = icons[type]
                     return (
                       <Button key={type} variant="secondary" size="xs" className="rounded-full" onClick={() => addBlock(type)}>
-                        <Icon className="size-3.5" />
+                        <Icon className={cn("size-3.5", showBlockIconColors ? (blockColors[type] ?? "") : "")} />
                         {type === "cover" ? "Cover" : type === "toc" ? "TOC" : type.charAt(0).toUpperCase() + type.slice(1)}
                       </Button>
                     )

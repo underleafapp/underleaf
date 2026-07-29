@@ -1,10 +1,12 @@
 import { pdfjs } from "react-pdf"
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url"
+import { logger } from "@/lib/client-logger"
 
-let initialized = false
+const CDN_WORKER =
+  "https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/build/pdf.worker.min.mjs"
 
-export function ensurePdfjsWorker(): void {
-  if (initialized) return
-  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
-  initialized = true
+pdfjs.GlobalWorkerOptions.workerSrc = workerUrl || CDN_WORKER
+
+if (!workerUrl) {
+  logger.warn("PDF worker Vite URL was empty, falling back to CDN")
 }

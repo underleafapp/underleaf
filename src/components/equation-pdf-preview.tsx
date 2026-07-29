@@ -1,8 +1,5 @@
 import { useEffect, useRef, useState } from "react"
 import { Document, Page } from "react-pdf"
-import { ensurePdfjsWorker } from "@/lib/pdfjs-setup"
-
-ensurePdfjsWorker()
 
 interface EquationPdfPreviewProps {
   pdfBytes: Uint8Array | null
