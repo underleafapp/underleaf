@@ -44,6 +44,15 @@ import {
 } from "@/components/ui/sheet"
 import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
+import {
+  reorderSingleBlock,
+  reorderMultiBlocks,
+  moveBlockToTop as moveBlockToTopOperation,
+  moveBlockToBottom as moveBlockToBottomOperation,
+  insertBlockAt as insertBlockAtOperation,
+  removeBlockById,
+  updateBlockData,
+} from "@/lib/block-operations"
 import { Analytics } from "@/lib/analytics"
 import { useAuth } from "@/lib/auth"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
@@ -224,7 +233,7 @@ function NewAssignment() {
     }
   }, [user, waitlist, loading, navigate])
 
-  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
+  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, pushUndoDebounced, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
   const isDesktop = useBreakpoint("desktop")
 
   const leftPanelWidth = useEditorUIStore((s) => s.leftPanelWidth)
@@ -789,7 +798,7 @@ function NewAssignment() {
   const handleDragStart = (event: DragStartEvent) => {
     const id = event.active.id.toString()
     setActiveId(id)
-    if (checkedBlocks.has(id) && checkedBlocks.size > 0) {
+    if (checkedBlocks.has(id) && checkedBlocks.size > 1) {
       setMultiDragBlockIds(new Set(checkedBlocks))
     } else {
       setMultiDragBlockIds(new Set())
@@ -814,16 +823,7 @@ function NewAssignment() {
       idsToMove.add(activeIdStr)
       setMultiDragBlockIds(new Set())
       pushUndo()
-      setBlocks((prev) => {
-        const selected = prev.filter((b) => idsToMove.has(b.id))
-        if (selected.length === 0) return prev
-        const remaining = prev.filter((b) => !idsToMove.has(b.id))
-        const overIdx = remaining.findIndex((b) => b.id === overId)
-        if (overIdx === -1) return [...remaining, ...selected]
-        const result = [...remaining]
-        result.splice(overIdx, 0, ...selected)
-        return result
-      })
+      setBlocks((prev) => reorderMultiBlocks(prev, idsToMove, overId))
       Analytics.blockReordered(blocks.length)
       return
     }
@@ -831,27 +831,13 @@ function NewAssignment() {
     if (activeIdStr === overId) return
 
     pushUndo()
-    setBlocks((prev) => {
-      const oldIdx = prev.findIndex((b) => b.id === activeIdStr)
-      const newIdx = prev.findIndex((b) => b.id === overId)
-      if (oldIdx === -1 || newIdx === -1) return prev
-      const result = [...prev]
-      const [removed] = result.splice(oldIdx, 1)
-      result.splice(newIdx, 0, removed)
-      return result
-    })
+    setBlocks((prev) => reorderSingleBlock(prev, activeIdStr, overId))
     Analytics.blockReordered(blocks.length)
   }
 
   const updateBlock = (id: string, data: Record<string, unknown>) => {
+    pushUndoDebounced()
     setBlocks((prev) => updateBlockData(prev, id, data))
-  }
-
-  const updateBlockData = (blocks: Block[], id: string, data: Record<string, unknown>): Block[] => {
-    return blocks.map((b) => {
-      if (b.id === id) return { ...b, data: { ...b.data, ...data } as Block["data"] }
-      return b
-    })
   }
 
   const renameBlock = (id: string, name: string) => {
@@ -874,10 +860,6 @@ function NewAssignment() {
     setSelectedId((prev) => ids.includes(prev!) ? null : prev)
     setCheckedBlocks(new Set())
     setBlocks((prev) => ids.reduce((acc, id) => removeBlockById(acc, id), prev))
-  }
-
-  const removeBlockById = (blocks: Block[], id: string): Block[] => {
-    return blocks.filter(b => b.id !== id)
   }
 
   function cloneBlockData(data: Block["data"], type: BlockType): Block["data"] {
@@ -934,26 +916,12 @@ function NewAssignment() {
 
   const moveBlockToTop = (id: string) => {
     pushUndo()
-    setBlocks((prev) => {
-      const idx = prev.findIndex((b) => b.id === id)
-      if (idx <= 0) return prev
-      const result = [...prev]
-      const [block] = result.splice(idx, 1)
-      result.unshift(block)
-      return result
-    })
+    setBlocks((prev) => moveBlockToTopOperation(prev, id))
   }
 
   const moveBlockToBottom = (id: string) => {
     pushUndo()
-    setBlocks((prev) => {
-      const idx = prev.findIndex((b) => b.id === id)
-      if (idx === -1 || idx === prev.length - 1) return prev
-      const result = [...prev]
-      const [block] = result.splice(idx, 1)
-      result.push(block)
-      return result
-    })
+    setBlocks((prev) => moveBlockToBottomOperation(prev, id))
   }
 
   const insertBlockAt = (id: string, type: BlockType, offset: number) => {
@@ -964,13 +932,7 @@ function NewAssignment() {
     const defaults = blockDefaults[type as keyof BlockDefaultsMap] as Record<string, unknown> | undefined
     const data = defaults ? { ...getDefaultData(type), ...defaults } : getDefaultData(type)
     const newBlock: Block = { id: newId, type, data, name: getDefaultBlockName(type) }
-    setBlocks((prev) => {
-      const idx = prev.findIndex((b) => b.id === id)
-      if (idx === -1) return [...prev, newBlock]
-      const result = [...prev]
-      result.splice(idx + offset, 0, newBlock)
-      return result
-    })
+    setBlocks((prev) => insertBlockAtOperation(prev, id, newBlock, offset))
     setSelectedId(newId)
     Analytics.blockAdded(type, blocks.length + 1)
   }
