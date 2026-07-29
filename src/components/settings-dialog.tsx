@@ -24,6 +24,7 @@ import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { ColorPicker } from "@/components/ui/color-picker"
 import { Separator } from "@/components/ui/separator"
+import { Switch } from "@/components/ui/switch"
 import {
   Select,
   SelectTrigger,
@@ -43,36 +44,6 @@ interface SettingsDialogProps {
   onOpenChange: (open: boolean) => void
   theme: string
   setTheme: (theme: "light" | "dark" | "system") => void
-}
-
-function Switch({
-  id,
-  checked,
-  onChange,
-}: {
-  id?: string
-  checked: boolean
-  onChange: () => void
-}) {
-  return (
-    <button type="button"
-      id={id}
-      role="switch"
-      aria-checked={checked}
-      onClick={onChange}
-      className={cn(
-        "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
-        checked ? "bg-foreground/80 dark:bg-foreground/70" : "bg-neutral-200 dark:bg-neutral-700"
-      )}
-    >
-      <span
-        className={cn(
-          "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
-          checked ? "translate-x-4" : "translate-x-0"
-        )}
-      />
-    </button>
-  )
 }
 
 function AppearanceTab({
@@ -119,9 +90,9 @@ function AppearanceTab({
         <Switch
           id="s-dialog-show-source"
           checked={pdfOptions.showSourceTab}
-          onChange={() => {
-            Analytics.sourceViewToggled(!pdfOptions.showSourceTab)
-            setPdfOptions((p) => ({ ...p, showSourceTab: !p.showSourceTab }))
+          onCheckedChange={(c) => {
+            Analytics.sourceViewToggled(c)
+            setPdfOptions((p) => ({ ...p, showSourceTab: c }))
           }}
         />
       </div>
@@ -130,7 +101,7 @@ function AppearanceTab({
         <Switch
           id="s-dialog-show-agent"
           checked={pdfOptions.showAgentTab}
-          onChange={() => setPdfOptions((p) => ({ ...p, showAgentTab: !p.showAgentTab }))}
+          onCheckedChange={(c) => setPdfOptions((p) => ({ ...p, showAgentTab: c }))}
         />
       </div>
       <div className="flex items-center justify-between">
@@ -138,7 +109,7 @@ function AppearanceTab({
         <Switch
           id="s-dialog-syntax-hl"
           checked={pdfOptions.syntaxHighlighting}
-          onChange={() => setPdfOptions((p) => ({ ...p, syntaxHighlighting: !p.syntaxHighlighting }))}
+          onCheckedChange={(c) => setPdfOptions((p) => ({ ...p, syntaxHighlighting: c }))}
         />
       </div>
       <div className="flex items-center justify-between">
@@ -146,7 +117,7 @@ function AppearanceTab({
         <Switch
           id="s-dialog-line-numbers"
           checked={pdfOptions.lineNumbers}
-          onChange={() => setPdfOptions((p) => ({ ...p, lineNumbers: !p.lineNumbers }))}
+          onCheckedChange={(c) => setPdfOptions((p) => ({ ...p, lineNumbers: c }))}
         />
       </div>
       <div className="flex items-center justify-between">
@@ -154,7 +125,7 @@ function AppearanceTab({
         <Switch
           id="s-dialog-block-colors"
           checked={showBlockIconColors}
-          onChange={() => setShowBlockIconColors(!showBlockIconColors)}
+          onCheckedChange={setShowBlockIconColors}
         />
       </div>
       <Separator />
@@ -186,7 +157,7 @@ function LayoutTab({
         <Switch
           id="s-dialog-page-numbers"
           checked={pdfOptions.pageNumbers}
-          onChange={() => setPdfOptions((p) => ({ ...p, pageNumbers: !p.pageNumbers }))}
+          onCheckedChange={(c) => setPdfOptions((p) => ({ ...p, pageNumbers: c }))}
         />
       </div>
       <div className="flex items-center justify-between">
@@ -194,7 +165,7 @@ function LayoutTab({
         <Switch
           id="s-dialog-header"
           checked={pdfOptions.header}
-          onChange={() => setPdfOptions((p) => ({ ...p, header: !p.header }))}
+          onCheckedChange={(c) => setPdfOptions((p) => ({ ...p, header: c }))}
         />
       </div>
       <div className="flex items-center justify-between">
@@ -202,7 +173,7 @@ function LayoutTab({
         <Switch
           id="s-dialog-footer"
           checked={pdfOptions.footer}
-          onChange={() => setPdfOptions((p) => ({ ...p, footer: !p.footer }))}
+          onCheckedChange={(c) => setPdfOptions((p) => ({ ...p, footer: c }))}
         />
       </div>
       <Separator />
@@ -279,10 +250,10 @@ function LayoutTab({
         <Switch
           id="s-dialog-pdf-bookmarks"
           checked={pdfOptions.pdfBookmarks !== false}
-          onChange={() =>
+          onCheckedChange={(c) =>
             setPdfOptions((p) => ({
               ...p,
-              pdfBookmarks: p.pdfBookmarks === false ? true : false,
+              pdfBookmarks: c,
             }))
           }
         />
@@ -293,12 +264,12 @@ function LayoutTab({
         <Switch
           id="s-dialog-image-compression"
           checked={pdfOptions.imageCompression?.enabled ?? false}
-          onChange={() =>
+          onCheckedChange={(c) =>
             setPdfOptions((p) => ({
               ...p,
-              imageCompression: p.imageCompression?.enabled
-                ? { enabled: false }
-                : { enabled: true, level: p.imageCompression?.level ?? 70 },
+              imageCompression: c
+                ? { enabled: true, level: p.imageCompression?.level ?? 70 }
+                : { enabled: false },
             }))
           }
         />
@@ -413,7 +384,7 @@ function TypographyTab({
         <Switch
           id="s-dialog-justify"
           checked={pdfOptions.justify || false}
-          onChange={() => setPdfOptions((p) => ({ ...p, justify: !p.justify }))}
+          onCheckedChange={(c) => setPdfOptions((p) => ({ ...p, justify: c }))}
         />
       </div>
       <Separator />
@@ -464,7 +435,7 @@ function ContentTab({
         <Switch
           id="s-dialog-figure-labels"
           checked={pdfOptions.figureLabels}
-          onChange={() => setPdfOptions((p) => ({ ...p, figureLabels: !p.figureLabels }))}
+          onCheckedChange={(c) => setPdfOptions((p) => ({ ...p, figureLabels: c }))}
         />
       </div>
       {pdfOptions.figureLabels && (
@@ -483,7 +454,7 @@ function ContentTab({
         <Switch
           id="s-dialog-table-labels"
           checked={pdfOptions.tableLabels}
-          onChange={() => setPdfOptions((p) => ({ ...p, tableLabels: !p.tableLabels }))}
+          onCheckedChange={(c) => setPdfOptions((p) => ({ ...p, tableLabels: c }))}
         />
       </div>
       {pdfOptions.tableLabels && (
@@ -502,7 +473,7 @@ function ContentTab({
         <Switch
           id="s-dialog-math-labels"
           checked={pdfOptions.mathLabels}
-          onChange={() => setPdfOptions((p) => ({ ...p, mathLabels: !p.mathLabels }))}
+          onCheckedChange={(c) => setPdfOptions((p) => ({ ...p, mathLabels: c }))}
         />
       </div>
       {pdfOptions.mathLabels && (
@@ -715,7 +686,7 @@ function ContentTab({
         <Switch
           id="s-dialog-enforce-mandatory"
           checked={pdfOptions.enforceMandatory}
-          onChange={() => setPdfOptions((p) => ({ ...p, enforceMandatory: !p.enforceMandatory }))}
+          onCheckedChange={(c) => setPdfOptions((p) => ({ ...p, enforceMandatory: c }))}
         />
       </div>
     </div>
