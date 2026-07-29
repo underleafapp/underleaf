@@ -1854,41 +1854,7 @@ function NewAssignment() {
         }
       }
 
-      // 4. Validate and create blocks
-      const newBlocks: Block[] = []
-      for (const file of convertedFiles) {
-        const error = validateImageFile(file)
-        if (error) {
-          toast.error(`Pasted image: ${error}`)
-          continue
-        }
-        const id = crypto.randomUUID()
-        const preview = URL.createObjectURL(file)
-        const imgName = file.name.replace(/\.[^.]+$/, "")
-        newBlocks.push({ id, type: "image" as const, data: { file, preview, caption: "", width: "100%" }, name: imgName || "Pasted image" })
-
-        const isAuth = Boolean(userRef.current && userRef.current.plan !== "anonymous")
-        enrichImageBlock(file, isAuth).then((meta) => {
-          if (meta.description || meta.ocrText) {
-            setBlocks((prev) => prev.map((b) => b.id === id && b.type === "image" ? { ...b, data: { ...b.data, ...meta } } as Block : b))
-          }
-        }).catch(() => {})
-
-        const dimImg = new Image()
-        dimImg.onload = () => {
-          setBlocks((prev) => prev.map((b) => b.id === id && b.type === "image" ? { ...b, data: { ...b.data, naturalWidth: dimImg.naturalWidth, naturalHeight: dimImg.naturalHeight } } as Block : b))
-        }
-        dimImg.src = preview
-      }
-
-      if (newBlocks.length === 0) return
-
-      if (!canAddImages(blocksRef.current, newBlocks.length)) return
-
-      pushUndo()
-      setBlocks((prev) => [...prev, ...newBlocks])
-      setSelectedId(newBlocks[0].id)
-      toast.success(`${newBlocks.length} image(s) pasted`)
+      await processImageFiles(convertedFiles)
     }
 
     document.addEventListener("paste", handlePaste)
