@@ -56,7 +56,8 @@ import {
 import { isTauri } from "@/lib/is-tauri"
 import { extractTextFromPdf } from "@/lib/pdf-extract"
 import { extractDocx } from "@/lib/docx-extract"
-import { validatePdfFile, validateDocxFile, isImageFile } from "@/lib/validation"
+import { validatePdfFile, validateDocxFile, isImageFile, validateImageFile } from "@/lib/validation"
+import { uploadWithRetry } from "@/lib/upload-service"
 import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { Analytics } from "@/lib/analytics"
 import { getApiUrl } from "@/lib/api-url"
@@ -361,20 +362,36 @@ function DocumentsPage() {
       }
 
       if (isImageFile(file)) {
-        const id = crypto.randomUUID()
-        const preview = URL.createObjectURL(file)
-        const block: Block = {
-          id,
-          type: "image",
-          data: { file, preview, caption: "", width: "100%" },
-          name: file.name.replace(/\.[^.]+$/, ""),
+        const error = validateImageFile(file)
+        if (error) {
+          toast.error(error)
+          return
         }
+        const id = crypto.randomUUID()
         const newId = genDraftId()
-        const storage = getStorage()
-        await storage.save(newId, file.name.replace(/\.[^.]+$/, ""), defaultPdfOptions, [block], id, undefined, undefined)
-        Analytics.fileImported("image", 1)
-        toast.success(`Imported image "${file.name}"`)
-        navigate({ to: "/new", search: { draft: newId } })
+        const loadingToast = toast.loading("Uploading image...")
+        try {
+          const result = await uploadWithRetry(id, file, {
+            type: "draft-image",
+            draftId: newId,
+            compress: true,
+          })
+          toast.dismiss(loadingToast)
+          const block: Block = {
+            id,
+            type: "image",
+            data: { file: null, preview: "", imageUrl: result.url, caption: "", width: "100%" },
+            name: file.name.replace(/\.[^.]+$/, ""),
+          }
+          const storage = getStorage()
+          await storage.save(newId, file.name.replace(/\.[^.]+$/, ""), defaultPdfOptions, [block], id, undefined, undefined)
+          Analytics.fileImported("image", 1)
+          toast.success(`Imported image "${file.name}"`)
+          navigate({ to: "/new", search: { draft: newId } })
+        } catch (err) {
+          toast.dismiss(loadingToast)
+          toast.error(err instanceof Error ? err.message : "Failed to upload image")
+        }
         return
       }
 

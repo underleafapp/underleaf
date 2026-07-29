@@ -29,9 +29,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 
-import { EditorMenubar } from "@/components/editor-menubar"
-import { MacosToolbar } from "@/components/macos-toolbar"
-import { SourceView } from "@/components/source-view"
+import { EditorToolbar } from "@/components/editor-toolbar"
 import { TerminalPanel, type TerminalPanelHandle } from "@/components/terminal-panel"
 
 import {
@@ -93,7 +91,7 @@ import { useDrag } from "@use-gesture/react"
 import { AgentChat } from "@/components/agent-chat"
 import { useCompile, useExportDocx } from "@/lib/use-compile"
 import { toast } from "sonner"
-import { getTypstSource, type PdfOptions } from "@/lib/api"
+import { type PdfOptions } from "@/lib/api"
 import { getApiUrl } from "@/lib/api-url"
 import { createCheckoutSession, checkDocxExport } from "@/lib/payments"
 import { getStorage, desktopOpenFile, desktopSaveAs, isTauriEnv, exportToUnderleafBlob, downloadBlob, importFromUnderleafFile } from "@/lib/storage-adapter"
@@ -113,6 +111,7 @@ import { ImportDialog } from "@/components/import-dialog"
 import { extractTextFromPdf } from "@/lib/pdf-extract"
 import { extractDocx } from "@/lib/docx-extract"
 import { loadCustomTemplates, deleteCustomTemplate } from "@/lib/template-storage"
+import heic2any from "heic2any"
 
 import type { TemplateDefinition } from "@/types/template"
 import { SignInDialog } from "@/components/sign-in-dialog"
@@ -234,7 +233,7 @@ function NewAssignment() {
     }
   }, [user, waitlist, loading, navigate])
 
-  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, pushUndoDebounced, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
+  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, canUndo, canRedo, pushUndo, pushUndoDebounced, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
   const isDesktop = useBreakpoint("desktop")
 
   const leftPanelWidth = useEditorUIStore((s) => s.leftPanelWidth)
@@ -328,6 +327,7 @@ function NewAssignment() {
     const limit = userPlan === "free" ? 30 : 10
     if (countImages(current) + adding > limit) {
       setShowUpgradeDialog("images")
+      toast.error(`Image limit reached (${limit}). Upgrade your plan to add more images.`)
       return false
     }
     return true
@@ -377,8 +377,6 @@ function NewAssignment() {
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
   const [restoredVersionId, setRestoredVersionId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const rightPanelTab = useEditorUIStore((s) => s.rightPanelTab)
-  const setRightPanelTab = useEditorUIStore((s) => s.setRightPanelTab)
   const [showDocxLimitDialog, setShowDocxLimitDialog] = useState(false)
 
   const handleSaveAsTemplate = () => {
@@ -388,9 +386,12 @@ function NewAssignment() {
   const terminalRef = useRef<TerminalPanelHandle>(null)
   const blocksRef = useRef(blocks)
   useEffect(() => { blocksRef.current = blocks }, [blocks])
+  const userRef = useRef(user)
+  useEffect(() => { userRef.current = user }, [user])
   const underleafInputRef = useRef<HTMLInputElement>(null)
   const pdfInputRef = useRef<HTMLInputElement>(null)
   const docxInputRef = useRef<HTMLInputElement>(null)
+  const imageInputRef = useRef<HTMLInputElement>(null)
   const mainRef = useRef<HTMLElement>(null)
   const [centerTab, setCenterTab] = useState<"editor" | "agent">("editor")
   const [previewOpen, setPreviewOpen] = useState(false)
@@ -505,9 +506,6 @@ function NewAssignment() {
   const handleImportPdfRef = useRef<((file: File) => Promise<void>) | null>(null)
   const handleImportDocxRef = useRef<((file: File) => Promise<void>) | null>(null)
 
-  const activeBlocks = blocks.filter(b => !b.disabled)
-  const currentSourceCode = getTypstSource(title, activeBlocks, pdfOptions, variables).source
-
   const compile = useCompile()
   const exportDocx = useExportDocx()
   const uploads = useUploadStore((s) => s.uploads)
@@ -604,6 +602,90 @@ function NewAssignment() {
       const realIndex = realBlockId ? blocks.findIndex((b: Block) => b.id === realBlockId) : blocks.length
       fileDropIndexRef.current = realIndex
       setFileDropIndex(realIndex)
+    }
+  }
+
+  const processImageFiles = async (files: File[]) => {
+    const imageUploads: Array<{ id: string; file: File }> = []
+    const newBlocks: Block[] = []
+    const errors: string[] = []
+
+    for (const file of files) {
+      const error = validateImageFile(file)
+      if (error) {
+        errors.push(`${file.name}: ${error}`)
+        continue
+      }
+      const id = crypto.randomUUID()
+      const preview = URL.createObjectURL(file)
+      const imgName = file.name.replace(/\.[^.]+$/, "")
+      newBlocks.push({ id, type: "image" as const, data: { file, preview, caption: "", width: "100%" }, name: imgName })
+      imageUploads.push({ id, file })
+      Analytics.imageUploaded()
+
+      enrichImageBlock(file, Boolean(userRef.current && userRef.current.plan !== "anonymous")).then((meta) => {
+        if (meta.description || meta.ocrText) {
+          setBlocks((prev) => prev.map((b) => b.id === id && b.type === "image" ? { ...b, data: { ...b.data, ...meta } } as Block : b))
+        }
+      }).catch(() => {})
+
+      const dimImg = new Image()
+      dimImg.onload = () => {
+        setBlocks((prev) => prev.map((b) => b.id === id && b.type === "image" ? { ...b, data: { ...b.data, naturalWidth: dimImg.naturalWidth, naturalHeight: dimImg.naturalHeight } } as Block : b))
+      }
+      dimImg.src = preview
+    }
+
+    if (newBlocks.length === 0) {
+      toast.error(errors[0] || "Could not process image(s)")
+      return
+    }
+
+    if (!canAddImages(blocks, newBlocks.length)) return
+
+    pushUndo()
+    setBlocks((prev) => [...prev, ...newBlocks])
+    setSelectedId(newBlocks[0].id)
+    if (errors.length > 0) toast.error(`${errors.length} file(s) skipped: ${errors[0]}`)
+
+    if (imageUploads.length > 0) {
+      const toastId = toast.loading(`Uploading ${imageUploads.length} image(s)...`)
+      const setProgress = useUploadStore.getState().setProgress
+      const setStatus = useUploadStore.getState().setStatus
+      const results = await Promise.allSettled(
+        imageUploads.map(async ({ id, file }) => {
+          setStatus(id, "compressing")
+          try {
+            const result = await uploadWithRetry(id, file, {
+              type: "draft-image",
+              draftId,
+              compress: true,
+              onProgress: (pct) => setProgress(id, pct),
+            })
+            const store = useDraftStore.getState()
+            const updatedBlocks = store.blocks.map((b) =>
+              b.id === id && b.type === "image"
+                ? { ...b, data: { ...b.data, imageUrl: result.url, file: null, preview: "" } } as Block
+                : b,
+            )
+            store.setBlocks(updatedBlocks)
+            setStatus(id, "done")
+            return result
+          } catch (err) {
+            setStatus(id, "error", err instanceof Error ? err.message : String(err))
+            throw err
+          }
+        }),
+      )
+      toast.dismiss(toastId)
+      const succeeded = results.filter(r => r.status === "fulfilled").length
+      const failed = results.filter(r => r.status === "rejected").length
+      if (failed === 0 && succeeded > 0) {
+        toast.success(`${succeeded} image(s) uploaded`)
+        await saveNow()
+      } else if (failed > 0) {
+        toast.error(`${failed} image(s) failed to upload, ${succeeded} succeeded. You can re-drop or re-paste them.`)
+      }
     }
   }
 
@@ -710,40 +792,15 @@ function NewAssignment() {
     }
 
     const imageFiles = files.filter((f) => isImageFile(f))
-    const imageUploads: Array<{ id: string; file: File }> = []
-    for (const file of imageFiles) {
-      const error = validateImageFile(file)
-      if (error) {
-        errors.push(`${file.name}: ${error}`)
-        continue
-      }
-      const id = crypto.randomUUID()
-      const preview = URL.createObjectURL(file)
-      const imgName = file.name.replace(/\.[^.]+$/, "")
-      newBlocks.push({ id, type: "image" as const, data: { file, preview, caption: "", width: "100%" }, name: imgName })
-      imageUploads.push({ id, file })
-      Analytics.imageUploaded()
-
-      const isAuth = Boolean(user && user.plan !== "anonymous")
-      enrichImageBlock(file, isAuth).then((meta) => {
-        if (meta.description || meta.ocrText) {
-          setBlocks((prev) => prev.map((b) => b.id === id && b.type === "image" ? { ...b, data: { ...b.data, ...meta } } as Block : b))
-        }
-      }).catch(() => {})
-
-      const dimImg = new Image()
-      dimImg.onload = () => {
-        setBlocks((prev) => prev.map((b) => b.id === id && b.type === "image" ? { ...b, data: { ...b.data, naturalWidth: dimImg.naturalWidth, naturalHeight: dimImg.naturalHeight } } as Block : b))
-      }
-      dimImg.src = preview
+    if (imageFiles.length > 0) {
+      await processImageFiles(imageFiles)
     }
 
-    if (newBlocks.length === 0) {
+    if (newBlocks.length === 0 && imageFiles.length === 0) {
       toast.error(errors[0] || "Drop code, image, PDF, Word, or .underleaf files only")
       return
     }
-    const imageCount = newBlocks.filter(b => b.type === "image").length
-    if (imageCount > 0 && !canAddImages(blocks, imageCount)) return
+    if (newBlocks.length === 0) return
     pushUndo()
     setBlocks((prev) => {
       if (!canAddBlocks(prev, newBlocks.length)) return prev
@@ -755,45 +812,6 @@ function NewAssignment() {
     setSelectedId(newBlocks[0].id)
     if (errors.length > 0) {
       toast.error(`${errors.length} file(s) skipped: ${errors[0]}`)
-    }
-    if (imageUploads.length > 0) {
-      const toastId = toast.loading(`Uploading ${imageUploads.length} image(s)...`)
-      const setProgress = useUploadStore.getState().setProgress
-      const setStatus = useUploadStore.getState().setStatus
-      const results = await Promise.allSettled(
-        imageUploads.map(async ({ id, file }) => {
-          setStatus(id, "compressing")
-          try {
-            const result = await uploadWithRetry(id, file, {
-              type: "draft-image",
-              draftId,
-              compress: true,
-              onProgress: (pct) => setProgress(id, pct),
-            })
-            const store = useDraftStore.getState()
-            const updatedBlocks = store.blocks.map((b) =>
-              b.id === id && b.type === "image"
-                ? { ...b, data: { ...b.data, imageUrl: result.url, file: null, preview: "" } } as Block
-                : b,
-            )
-            store.setBlocks(updatedBlocks)
-            setStatus(id, "done")
-            return result
-          } catch (err) {
-            setStatus(id, "error", err instanceof Error ? err.message : String(err))
-            throw err
-          }
-        }),
-      )
-      toast.dismiss(toastId)
-      const succeeded = results.filter(r => r.status === "fulfilled").length
-      const failed = results.filter(r => r.status === "rejected").length
-      if (failed === 0 && succeeded > 0) {
-        toast.success(`${succeeded} image(s) uploaded`)
-        await saveNow()
-      } else if (failed > 0) {
-        toast.error(`${failed} image(s) failed, ${succeeded} uploaded. Auto-save will retry.`)
-      }
     }
   }
 
@@ -1616,6 +1634,10 @@ function NewAssignment() {
     docxInputRef.current?.click()
   }
 
+  const handleOpenImageFileBrowser = () => {
+    imageInputRef.current?.click()
+  }
+
   const { theme, setTheme, resolvedTheme } = useTheme()
 
   const handleOpenVersionHistory = () => {
@@ -1747,22 +1769,71 @@ function NewAssignment() {
   }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, handleNewDraft, handleOpenVersionHistory, createNewDraft, handleOpenFileBrowser, handleExportUnderleaf, handleOpenFile, handleSaveAs, handleSelectAll, selectionMode, checkedBlocks, deleteCheckedBlocks])
 
   useEffect(() => {
-    const handlePaste = (e: ClipboardEvent) => {
+    const handlePaste = async (e: ClipboardEvent) => {
       const target = e.target as HTMLElement
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable) return
 
-      const items = e.clipboardData?.items
-      if (!items) return
+      const clipboardData = e.clipboardData
+      if (!clipboardData) return
 
-      const imageItems = Array.from(items).filter((item) => item.type.startsWith("image/"))
-      if (imageItems.length === 0) return
+      let pastedFiles: File[] = []
+
+      // 1. Check clipboardData.files first (some browsers expose images via files)
+      const dtFiles = clipboardData.files
+      if (dtFiles) {
+        for (let i = 0; i < dtFiles.length; i++) {
+          const f = dtFiles[i]
+          if (isImageFile(f)) pastedFiles.push(f)
+        }
+      }
+
+      // 2. Fall back to clipboardData.items with type priority
+      if (pastedFiles.length === 0) {
+        const items = clipboardData.items
+        if (items) {
+          const typePriority = [
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "image/gif",
+            "image/bmp",
+            "image/tiff",
+            "image/heic",
+            "image/heif",
+          ]
+          for (const item of Array.from(items)) {
+            const idx = typePriority.indexOf(item.type)
+            if (idx >= 0) {
+              const file = item.getAsFile()
+              if (file) pastedFiles.push(file)
+            }
+          }
+        }
+      }
+
+      if (pastedFiles.length === 0) return
 
       e.preventDefault()
 
+      // 3. Convert HEIC/HEIF files
+      const convertedFiles: File[] = []
+      for (const file of pastedFiles) {
+        if (file.type === "image/heic" || file.type === "image/heif") {
+          try {
+            const converted = await heic2any({ blob: file, toType: "image/png" })
+            const blob = Array.isArray(converted) ? converted[0] : converted
+            convertedFiles.push(new File([blob], "pasted-image.png", { type: "image/png" }))
+          } catch {
+            convertedFiles.push(file)
+          }
+        } else {
+          convertedFiles.push(file)
+        }
+      }
+
+      // 4. Validate and create blocks
       const newBlocks: Block[] = []
-      for (const item of imageItems) {
-        const file = item.getAsFile()
-        if (!file) continue
+      for (const file of convertedFiles) {
         const error = validateImageFile(file)
         if (error) {
           toast.error(`Pasted image: ${error}`)
@@ -1770,9 +1841,10 @@ function NewAssignment() {
         }
         const id = crypto.randomUUID()
         const preview = URL.createObjectURL(file)
-        newBlocks.push({ id, type: "image" as const, data: { file, preview, caption: "", width: "100%" }, name: "Pasted image" })
+        const imgName = file.name.replace(/\.[^.]+$/, "")
+        newBlocks.push({ id, type: "image" as const, data: { file, preview, caption: "", width: "100%" }, name: imgName || "Pasted image" })
 
-        const isAuth = Boolean(user && user.plan !== "anonymous")
+        const isAuth = Boolean(userRef.current && userRef.current.plan !== "anonymous")
         enrichImageBlock(file, isAuth).then((meta) => {
           if (meta.description || meta.ocrText) {
             setBlocks((prev) => prev.map((b) => b.id === id && b.type === "image" ? { ...b, data: { ...b.data, ...meta } } as Block : b))
@@ -2119,55 +2191,46 @@ function NewAssignment() {
           }
         }}
       />
-      {!isTauriEnv() && (
-        <EditorMenubar
-          compilePending={compile.isPending}
-          onNewDraft={handleNewDraft}
-          onNewFromTemplate={openTemplatePicker}
-          onSaveAsTemplate={handleSaveAsTemplate}
-          onOpenDraft={switchDraft}
-          onDeleteDraft={deleteDraft}
-          onSave={saveNow}
-          onUndo={undo}
-          onRedo={redo}
-          onCompile={handleCompile}
-          onDownload={handleCompileAndDownload}
-          onExportDocx={handleExportDocx}
-          onImportUnderleaf={handleOpenFileBrowser}
-          onImportPdf={handleOpenPdfFileBrowser}
-          onImportDocx={handleOpenDocxFileBrowser}
-          onExportUnderleaf={handleExportUnderleaf}
-          onOpenVersionHistory={handleOpenVersionHistory}
-          onAddBlock={addBlock}
-          selectionMode={selectionMode}
-          checkedCount={checkedBlocks.size}
-          totalCount={blocks.length}
-          onSelectAll={handleSelectAll}
-          onDeselectAll={handleDeselectAll}
-          onDeleteSelected={deleteCheckedBlocks}
-          onStartSelection={handleStartSelection}
-          leftPanelWidth={isDesktop ? leftPanelWidth : 320}
-          rightPanelWidth={isDesktop ? rightPanelWidth : 0}
-        quickActions={[
-          { id: "settings", icon: <SlidersIcon className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
-        ]}
-        />
-      )}
-      {isTauriEnv() && (
-        <MacosToolbar
-          compilePending={compile.isPending}
-          onUndo={undo}
-          onRedo={redo}
-          onCompile={handleCompile}
-          onDownload={handleCompileAndDownload}
-          onOpenVersionHistory={handleOpenVersionHistory}
-          terminalActive={showTerminal}
-          onToggleTerminal={() => setShowTerminal((v) => !v)}
-          quickActions={[
-            { id: "settings", icon: <SlidersIcon className="size-4" />, label: "Settings", onClick: () => setSettingsOpen((o) => !o) },
-          ]}
-        />
-      )}
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={async (e) => {
+          const files = e.target.files
+          if (files && files.length > 0) {
+            await processImageFiles(Array.from(files))
+            e.target.value = ""
+          }
+        }}
+      />
+      <EditorToolbar
+        compilePending={compile.isPending}
+        onUndo={undo}
+        onRedo={redo}
+        onCompile={handleCompile}
+        onDownload={handleCompileAndDownload}
+        onExportDocx={handleExportDocx}
+        onExportUnderleaf={handleExportUnderleaf}
+        onOpenVersionHistory={handleOpenVersionHistory}
+        onNewDraft={handleNewDraft}
+        onNewFromTemplate={openTemplatePicker}
+        onSave={saveNow}
+        onSaveAsTemplate={handleSaveAsTemplate}
+        onImportUnderleaf={handleOpenFileBrowser}
+        onImportPdf={handleOpenPdfFileBrowser}
+        onImportDocx={handleOpenDocxFileBrowser}
+        onImportImage={handleOpenImageFileBrowser}
+        onToggleSettings={() => setSettingsOpen((o) => !o)}
+        onStartSelection={handleStartSelection}
+        onDeselectAll={handleDeselectAll}
+        onDeleteSelected={deleteCheckedBlocks}
+        selectionMode={selectionMode}
+        checkedCount={checkedBlocks.size}
+        onToggleTerminal={() => setShowTerminal((v) => !v)}
+        terminalActive={showTerminal}
+      />
       <div className="flex flex-1 min-h-0 relative md:pt-2">
         <BlockPickerDock
           onAdd={addBlock}
@@ -2199,6 +2262,10 @@ function NewAssignment() {
               )}
             </AnimatePresence>
 
+          {/* Add block */}
+          <div className="px-3 pt-3 pb-1.5">
+            <BlockPickerPopover onAddBlock={addBlock} />
+          </div>
 
           {/* Search - above tabs */}
           <div className="px-3 pt-2 pb-0.5">
@@ -2209,7 +2276,7 @@ function NewAssignment() {
                   value={blockSearch}
                   onChange={(e) => setBlockSearch(e.target.value)}
                   placeholder="Search blocks..."
-                  className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                  className="h-8.5 pl-8 text-xs rounded-full border-none bg-muted dark:bg-card shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
                 />
                 {blockSearch && (
                   <button type="button"
@@ -2227,7 +2294,7 @@ function NewAssignment() {
                   value={chatSearch}
                   onChange={(e) => setChatSearch(e.target.value)}
                   placeholder="Search chats..."
-                  className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                  className="h-8.5 pl-8 text-xs rounded-full border-none bg-muted dark:bg-card shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
                 />
                 {chatSearch && (
                   <button type="button"
@@ -2372,25 +2439,6 @@ function NewAssignment() {
             </>
           )}
 
-          <div className="px-3 pt-6 pb-5 shrink-0">
-            {leftSidebarTab === "blocks" ? (
-              <BlockPickerPopover onAddBlock={addBlock} />
-            ) : (
-              <Button
-                variant="default"
-                className="w-full rounded-full text-xs font-medium gap-1.5 shrink-0 active:scale-[0.98] h-9"
-                onClick={() => {
-                  skipAutoSelectRef.current = true
-                  setAgentSessionId(null)
-                  setCenterTab("agent")
-                  loadChatSessions()
-                }}
-              >
-                <PlusIcon weight="regular" className="size-4" />
-                New Chat
-              </Button>
-            )}
-          </div>
           </div>
 
           <Dialog open={renamingSession !== null} onOpenChange={(open) => { if (!open) { setRenamingSession(null); setRenameInput("") } }}>
@@ -2520,10 +2568,7 @@ function NewAssignment() {
           <PdfPreview
             onCompile={handleCompile}
             onFixWithAi={handleFixWithAi}
-            title={title}
             sheet
-            imageCompression={pdfOptions.imageCompression}
-            onImageCompressionChange={(c) => setPdfOptions((p) => ({ ...p, imageCompression: c }))}
           />
         </SheetContent>
       </Sheet>
@@ -2619,7 +2664,18 @@ function NewAssignment() {
               </SheetTrigger>
               <SheetContent side="left" className="p-0 flex flex-col pl-[env(safe-area-inset-left)]" showCloseButton={false}>
                 <div className="flex flex-col flex-1 min-h-0">
-                  <div className="px-3 pt-3 pb-0.5">
+                  <div className="px-3 pt-3 pb-1">
+                    <Input
+                      value={title || ""}
+                      onChange={(e) => setTitle(e.target.value.slice(0, 100))}
+                      placeholder="Untitled"
+                      className="h-8 text-sm font-semibold border-none bg-transparent dark:bg-transparent hover:bg-muted/40 focus:bg-background dark:focus:bg-transparent focus:ring-1 focus:ring-ring/40 transition-colors px-2 py-0 shadow-none truncate"
+                    />
+                  </div>
+                  <div className="px-3 pb-1.5">
+                    <BlockPickerPopover onAddBlock={addBlock} />
+                  </div>
+                  <div className="px-3 pb-0.5">
                     {leftSidebarTab === "blocks" ? (
                       <div className="relative">
                         <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
@@ -2627,7 +2683,7 @@ function NewAssignment() {
                           value={blockSearch}
                           onChange={(e) => setBlockSearch(e.target.value)}
                           placeholder="Search blocks..."
-                          className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                          className="h-8.5 pl-8 text-xs rounded-full border-none bg-muted dark:bg-card shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
                         />
                         {blockSearch && (
                           <button type="button"
@@ -2645,7 +2701,7 @@ function NewAssignment() {
                           value={chatSearch}
                           onChange={(e) => setChatSearch(e.target.value)}
                           placeholder="Search chats..."
-                          className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                          className="h-8.5 pl-8 text-xs rounded-full border-none bg-muted dark:bg-card shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
                         />
                         {chatSearch && (
                           <button type="button"
@@ -2794,26 +2850,6 @@ function NewAssignment() {
                     </>
                   )}
 
-                  <div className="px-3 pt-3 pb-4 shrink-0">
-                    {leftSidebarTab === "blocks" ? (
-                      <BlockPickerPopover onAddBlock={addBlock} />
-                    ) : (
-                      <Button
-                        variant="default"
-                         className="w-full rounded-full text-xs font-medium gap-1.5 shrink-0 active:scale-[0.98] h-9"
-                        onClick={() => {
-                          skipAutoSelectRef.current = true
-                          setAgentSessionId(null)
-                          setCenterTab("agent")
-                          loadChatSessions()
-                          setMobileBlocksOpen(false)
-                        }}
-                      >
-                        <PlusIcon weight="regular" className="size-4" />
-                        New Chat
-                      </Button>
-                    )}
-                  </div>
                 </div>
 
                 <Dialog open={renamingSession !== null} onOpenChange={(open) => { if (!open) { setRenamingSession(null); setRenameInput("") } }}>
@@ -3144,37 +3180,11 @@ function NewAssignment() {
 
         <div className={cn("flex-col mb-3", isDesktop ? "flex" : "hidden xl:flex shrink-0 w-[480px]")} style={isDesktop ? { width: rightPanelWidth, flexShrink: 0 } : undefined}>
           <div className="flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden">
-          <div className="flex items-center justify-between px-3 py-1.5 border-b border-border/30 shrink-0">
-            <div className="flex items-center gap-1">
-              <button type="button"
-                onClick={() => setRightPanelTab("preview")}
-                className={`text-xs px-2.5 py-1 rounded-md transition-colors ${rightPanelTab === "preview" ? "bg-accent text-accent-foreground font-medium" : "text-muted-foreground hover:text-foreground"}`}
-              >
-                Preview
-              </button>
-
-              {pdfOptions.showSourceTab && currentSourceCode && (
-                <button type="button"
-                  onClick={() => setRightPanelTab("source")}
-                  className={`text-xs px-2.5 py-1 rounded-md transition-colors ${rightPanelTab === "source" ? "bg-accent text-accent-foreground font-medium" : "text-muted-foreground hover:text-foreground"}`}
-                >
-                  Typst Source
-                </button>
-              )}
-            </div>
-          </div>
-          {rightPanelTab === "preview" ? (
           <PdfPreview
             onCompile={handleCompile}
             onFixWithAi={handleFixWithAi}
-            title={title}
             pinchToResize={pdfOptions.pinchToResize ?? false}
-            imageCompression={pdfOptions.imageCompression}
-            onImageCompressionChange={(c) => setPdfOptions((p) => ({ ...p, imageCompression: c }))}
           />
-          ) : (
-            <SourceView source={currentSourceCode!} title={title} />
-          )}
         </div>
       </div>
 
