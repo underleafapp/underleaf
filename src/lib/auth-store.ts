@@ -1,5 +1,6 @@
 import { create } from "zustand"
 import { getUserId } from "@/lib/utils"
+import { logger } from "@/lib/client-logger"
 import { toast } from "sonner"
 
 export interface User {
@@ -50,21 +51,29 @@ async function fetchFullUser(): Promise<MeResponse> {
 }
 
 async function claimSession(sessionId: string): Promise<void> {
-  await fetch("/api/auth/claim-session", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sessionId }),
-    credentials: "same-origin",
-  })
+  try {
+    await fetch("/api/auth/claim-session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId }),
+      credentials: "same-origin",
+    })
+  } catch (err) {
+    logger.warn(`[auth] claimSession failed: ${err instanceof Error ? err.message : String(err)}`)
+  }
 }
 
 async function migrateSessions(anonymousId: string): Promise<void> {
-  await fetch("/api/sessions/migrate", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ anonymousId }),
-    credentials: "same-origin",
-  })
+  try {
+    await fetch("/api/sessions/migrate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ anonymousId }),
+      credentials: "same-origin",
+    })
+  } catch (err) {
+    logger.warn(`[auth] migrateSessions failed: ${err instanceof Error ? err.message : String(err)}`)
+  }
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
@@ -81,7 +90,11 @@ export const useAuthStore = create<AuthState>((set) => ({
   setWaitlist: (waitlist) => set({ waitlist }),
 
   signOut: async () => {
-    await fetch("/api/auth/signout", { method: "POST", credentials: "same-origin" })
+    try {
+      await fetch("/api/auth/signout", { method: "POST", credentials: "same-origin" })
+    } catch (err) {
+      logger.warn(`[auth] signOut failed: ${err instanceof Error ? err.message : String(err)}`)
+    }
     set({ user: null, waitlist: null, effectiveUserId: getUserId() })
   },
 
@@ -119,9 +132,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
 
     if (data.user && anonymousId !== data.user.id) {
-      migrateSessions(anonymousId).catch((err) => {
-        console.warn("[auth] session migration failed:", err)
-      })
+      migrateSessions(anonymousId).catch(() => {})
     }
 
     set({ user: data.user, waitlist: data.waitlist, loading: false })

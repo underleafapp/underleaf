@@ -4,6 +4,7 @@ import { compileToPdf, warmTypst, CompileError, type CompileResult } from "./typ
 import { blocksToDocxBlob } from "./export-docx"
 import { validateBlocks } from "./validation"
 import { compressImage, getTargetWidth, qualityFromLevel, applyImageCrop } from "./image-compression"
+import { logger } from "@/lib/client-logger"
 
 interface ImageCacheEntry {
   blockHash: string
@@ -36,7 +37,7 @@ export const defaultPdfOptions: PdfOptions = {
   header: false,
   footer: true,
   syntaxHighlighting: true,
-  lineNumbers: true,
+  lineNumbers: false,
   figureLabels: true,
   figureLabelPrefix: "Figure",
   tableLabels: true,
@@ -166,7 +167,7 @@ export async function submitCompile(
                 file = cropped
               }
             } catch (e) {
-              console.warn("[api] image crop failed, using original:", e instanceof Error ? e.message : String(e))
+              logger.warn(`[api] image crop failed, using original: ${e instanceof Error ? e.message : String(e)}`)
             }
           }
 
@@ -188,7 +189,7 @@ export async function submitCompile(
                   file = originalFile
                 }
               } catch (e) {
-                console.warn("[api] image compression failed (maxWidth), using original:", e instanceof Error ? e.message : String(e))
+                logger.warn(`[api] image compression failed (maxWidth), using original: ${e instanceof Error ? e.message : String(e)}`)
                 file = originalFile
               }
             } else if (comp?.enabled) {
@@ -201,7 +202,7 @@ export async function submitCompile(
                   file = originalFile
                 }
               } catch (e) {
-                console.warn("[api] image compression failed (no width), using original:", e instanceof Error ? e.message : String(e))
+                logger.warn(`[api] image compression failed (no width), using original: ${e instanceof Error ? e.message : String(e)}`)
                 file = originalFile
               }
             }
@@ -216,7 +217,7 @@ export async function submitCompile(
 
           result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: file.name.split(".").pop() || "png" } }
         } else {
-          console.warn(`[api] image block ${b.id} has no file, skipping in PDF`)
+          logger.warn(`[api] image block ${b.id} has no file, skipping in PDF`)
           result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
         }
       }
@@ -259,13 +260,13 @@ export async function submitDocxExport(
             const cropped = await applyImageCrop(file, imgData.crop)
             if (cropped !== file) file = cropped
           } catch (e) {
-            console.warn("[api] DOCX image crop failed, using original:", e instanceof Error ? e.message : String(e))
+            logger.warn(`[api] DOCX image crop failed, using original: ${e instanceof Error ? e.message : String(e)}`)
           }
         }
         images.push({ id: imgId, file })
         result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: file.name.split(".").pop() || "png" } }
       } else {
-        console.warn(`[api] DOCX image block ${b.id} has no file, skipping in export`)
+        logger.warn(`[api] DOCX image block ${b.id} has no file, skipping in export`)
         result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
       }
     } else {

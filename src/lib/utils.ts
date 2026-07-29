@@ -14,10 +14,14 @@ export function genDraftId() {
 export function getUserId() {
   const key = "underleaf_user_id"
   if (typeof window === "undefined") return "server"
-  let id = localStorage.getItem(key)
-  if (!id) {
-    id = crypto.randomUUID()
-    localStorage.setItem(key, id)
+  try {
+    let id = localStorage.getItem(key)
+    if (!id) {
+      id = crypto.randomUUID()
+      localStorage.setItem(key, id)
+    }
+    return id
+  } catch {
+    return nanoid(12)
   }
-  return id
 }

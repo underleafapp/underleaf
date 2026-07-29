@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react"
 import { genDraftId } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
+import { logger } from "@/lib/client-logger"
 import { toast } from "sonner"
 import { getDefaultVariables } from "@/types/block"
 import type { TemplateDefinition } from "@/types/template"
@@ -152,7 +153,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
           toast.error(msg)
         }
       })().catch((err) => {
-        console.warn("[useDraft] auto-save unhandled rejection:", err)
+        logger.warn(`[useDraft] auto-save unhandled rejection: ${err instanceof Error ? err.message : String(err)}`)
       })
     }, 1500)
     return () => { if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current) }
@@ -189,7 +190,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
             new Blob([JSON.stringify(payload)], { type: "application/json" }),
           )
         } catch (err) {
-          console.warn("[useDraft] visibility change beacon failed:", err)
+          logger.warn(`[useDraft] visibility change beacon failed: ${err instanceof Error ? err.message : String(err)}`)
         }
       }
     }

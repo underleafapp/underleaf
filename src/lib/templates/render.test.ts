@@ -95,7 +95,7 @@ describe("renderTemplate - block types", () => {
   it("renders a code block", () => {
     const result = renderTemplate("T", [{ type: "code", id: "1", data: { language: "ts", code: "let x = 1" } }]).source
     expect(result).toContain("```ts")
-    expect(result).toContain("1 │ let x = 1")
+    expect(result).toContain("let x = 1")
   })
 
   it("renders a problem block", () => {
@@ -288,8 +288,15 @@ describe("renderTemplate - syntax highlighting", () => {
     expect(result).toContain("show raw.where(block: true)")
   })
 
-  it("adds line numbers to code blocks by default", () => {
+  it("does not add line numbers by default", () => {
     const result = renderTemplate("T", [{ type: "code", id: "1", data: { language: "ts", code: "let x = 1\nlet y = 2" } }]).source
+    expect(result).not.toContain("1 │ let x = 1")
+    expect(result).not.toContain("2 │ let y = 2")
+    expect(result).toContain("let x = 1\nlet y = 2")
+  })
+
+  it("adds line numbers when explicitly enabled", () => {
+    const result = renderTemplate("T", [{ type: "code", id: "1", data: { language: "ts", code: "let x = 1\nlet y = 2" } }], { lineNumbers: true }).source
     expect(result).toContain("1 │ let x = 1")
     expect(result).toContain("2 │ let y = 2")
   })

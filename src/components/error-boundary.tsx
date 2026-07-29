@@ -2,7 +2,6 @@ import { Component, type ErrorInfo, type ReactNode } from "react"
 import { ArrowsClockwiseIcon, BroomIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { reportError } from "@/lib/report-error"
-import { captureSentryException } from "@/lib/sentry"
 
 interface ErrorBoundaryProps {
   children: ReactNode
@@ -35,7 +34,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     reportError(error, errorInfo.componentStack ?? undefined)
-    captureSentryException(error, { componentStack: errorInfo.componentStack })
   }
 
   handleRetry = () => {

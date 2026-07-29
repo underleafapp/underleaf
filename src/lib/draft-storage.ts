@@ -1,5 +1,6 @@
 import { getApiUrl } from "@/lib/api-url"
 import { useAuthStore } from "@/lib/auth-store"
+import { logger } from "@/lib/client-logger"
 import type { Block, BlockType, VariableDefinition } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 import { uploadWithRetry } from "@/lib/upload-service"
@@ -117,14 +118,14 @@ export async function saveDraft(
   _maxDrafts?: number,
   variables?: VariableDefinition[],
 ): Promise<void> {
-  console.warn(`[draft-storage] saveDraft — ${blocks.length} block(s), ${blocks.filter(b => b.type === "image").length} image(s)`)
+  logger.info(`[draft-storage] saveDraft — ${blocks.length} block(s), ${blocks.filter(b => b.type === "image").length} image(s)`)
 
   const imageBlocks = blocks.filter(b => b.type === "image" && (b.data as Record<string, unknown>).file)
   const imageUrlByBlockId = new Map<string, string>()
 
   for (const b of blocks.filter(b => b.type === "image")) {
     const d = b.data as Record<string, unknown>
-    console.warn(`[draft-storage] image block ${b.id}: file=${typeof d.file}, imageUrl=${d.imageUrl as string}`)
+    logger.info(`[draft-storage] image block ${b.id}: file=${typeof d.file}, imageUrl=${d.imageUrl as string}`)
   }
 
   if (imageBlocks.length > 0) {
@@ -143,7 +144,7 @@ export async function saveDraft(
     }
     for (const result of uploadResults) {
       if (result.status === "rejected") {
-        console.warn(`[draft-storage] image upload failed after retries:`, result.reason instanceof Error ? result.reason.message : String(result.reason))
+        logger.warn(`[draft-storage] image upload failed after retries: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`)
       }
     }
   }
@@ -159,7 +160,7 @@ export async function saveDraft(
   }
 
   for (const b of serialized.filter(b => b.type === "image")) {
-    console.warn(`[draft-storage] serialized image ${b.id}: imageUrl=${b.data.imageUrl as string}`)
+    logger.info(`[draft-storage] serialized image ${b.id}: imageUrl=${b.data.imageUrl as string}`)
   }
 
   const body: Record<string, unknown> = {
@@ -185,7 +186,7 @@ export async function saveDraft(
     throw new StorageError((errorBody.error as string) || `Failed to save draft (${res.status})`, res)
   }
 
-  console.warn(`[draft-storage] saveDraft complete — status=${res.status}`)
+  logger.info(`[draft-storage] saveDraft complete — status=${res.status}`)
 }
 
 export async function setCloudVersion(draftId: string, version: number): Promise<void> {
@@ -196,8 +197,8 @@ export async function setCloudVersion(draftId: string, version: number): Promise
       credentials: "same-origin",
       body: JSON.stringify({ version }),
     })
-  } catch {
-    // Cloud version tracking is best-effort
+  } catch (err) {
+    logger.warn(`[draft-storage] setCloudVersion failed: ${err instanceof Error ? err.message : String(err)}`)
   }
 }
 
@@ -234,7 +235,7 @@ export async function loadDraft(id: string): Promise<DraftOutput | null> {
       const blocks = data.blocks.map((r) => deserializeBlock(r))
 
       for (const b of data.blocks.filter(b => b.type === "image")) {
-        console.warn(`[draft-storage] loaded image block ${b.id}: imageUrl=${(b.data as Record<string, unknown>).imageUrl as string}`)
+        logger.info(`[draft-storage] loaded image block ${b.id}: imageUrl=${(b.data as Record<string, unknown>).imageUrl as string}`)
       }
 
       return {
@@ -458,8 +459,8 @@ export async function cacheChatSession(sessionId: string, data: { entries: unkno
       credentials: "same-origin",
       body: JSON.stringify(payload),
     })
-  } catch {
-    // Chat session caching is best-effort
+  } catch (err) {
+    logger.warn(`[draft-storage] cacheChatSession failed: ${err instanceof Error ? err.message : String(err)}`)
   }
 }
 
@@ -471,7 +472,8 @@ export async function getCachedChatSession(sessionId: string): Promise<CachedCha
     })
     if (!res.ok) return null
     return await res.json() as CachedChatData
-  } catch {
+  } catch (err) {
+    logger.warn(`[draft-storage] getCachedChatSession failed: ${err instanceof Error ? err.message : String(err)}`)
     return null
   }
 }
@@ -483,8 +485,8 @@ export async function deleteCachedChatSession(sessionId: string): Promise<void> 
       headers: apiHeaders(),
       credentials: "same-origin",
     })
-  } catch {
-    // Best-effort cleanup
+  } catch (err) {
+    logger.warn(`[draft-storage] deleteCachedChatSession failed: ${err instanceof Error ? err.message : String(err)}`)
   }
 }
 
@@ -492,4 +494,5 @@ function reportOrSuppress(err: unknown, context: string): void {
   if (onStorageError) {
     onStorageError(err, context)
   }
+  logger.warn(`[draft-storage] ${context} failed: ${err instanceof Error ? err.message : String(err)}`)
 }

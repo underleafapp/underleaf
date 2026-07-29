@@ -27,6 +27,7 @@ import {
   AttachmentActions,
 } from "@/components/ui/attachment"
 import { cn } from "@/lib/utils"
+import { toast } from "sonner"
 
 interface ChatMessageProps {
   role: "user" | "assistant"
@@ -94,7 +95,11 @@ function UserAttachmentCard({ filename, text, preview }: ParsedAttachment) {
 
   async function handleCopy(e: React.MouseEvent) {
     e.stopPropagation()
-    await navigator.clipboard.writeText(text)
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      toast.error("Failed to copy to clipboard")
+    }
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
@@ -241,7 +246,11 @@ function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
 
   async function handleCopy() {
-    await navigator.clipboard.writeText(text)
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      return
+    }
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }

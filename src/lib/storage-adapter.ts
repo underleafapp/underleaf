@@ -1,6 +1,7 @@
 import type { Block, BlockType } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 import { isTauri } from "@/lib/is-tauri"
+import { logger } from "@/lib/client-logger"
 import { validateUnderleafFile, UNDERLEAF_FORMAT, CURRENT_FORMAT_VERSION } from "@/lib/validation"
 import {
   saveDraft,
@@ -111,7 +112,7 @@ function deserializeBlocksFromData(blockData: BlockData[], images: Record<string
           const preview = URL.createObjectURL(file)
           return { id: b.id, type: b.type, name: b.name, data: { ...b.data, file, preview } } as unknown as Block
         } catch {
-          console.warn("[storage-adapter] failed to decode image block", b.id)
+          logger.warn(`[storage-adapter] failed to decode image block ${b.id}`)
           return { id: b.id, type: b.type, name: b.name, data: { ...b.data, file: null, preview: "" } } as unknown as Block
         }
       }
@@ -250,7 +251,7 @@ const desktopStorage = {
         agentSessionId: data.agentSessionId,
       }
     } catch (e) {
-      console.warn("[storage-adapter] desktop load failed", e)
+      logger.warn(`[storage-adapter] desktop load failed: ${e instanceof Error ? e.message : String(e)}`)
       return null
     }
   },
@@ -271,13 +272,13 @@ const desktopStorage = {
             blockCount: data.blocks.length,
           })
         } catch (e) {
-          console.warn("[storage-adapter] failed to parse desktop file", file, e)
+          logger.warn(`[storage-adapter] failed to parse desktop file ${file}: ${e instanceof Error ? e.message : String(e)}`)
           continue
         }
       }
       return metas.sort((a, b) => b.updatedAt - a.updatedAt)
     } catch (e) {
-      console.warn("[storage-adapter] desktop list failed", e)
+      logger.warn(`[storage-adapter] desktop list failed: ${e instanceof Error ? e.message : String(e)}`)
       return []
     }
   },
@@ -286,7 +287,7 @@ const desktopStorage = {
     try {
       await invoke("delete_file", { path: id })
     } catch (e) {
-      console.warn("[storage-adapter] desktop delete failed", id, e)
+      logger.warn(`[storage-adapter] desktop delete failed ${id}: ${e instanceof Error ? e.message : String(e)}`)
     }
   },
 
@@ -339,7 +340,7 @@ const desktopStorage = {
       await invoke("write_underleaf_file", { path, data: JSON.stringify(pruned, null, 2) })
       return snapshotId
     } catch (e) {
-      console.warn("[storage-adapter] desktop saveVersionSnapshot failed", e)
+      logger.warn(`[storage-adapter] desktop saveVersionSnapshot failed: ${e instanceof Error ? e.message : String(e)}`)
       return ""
     }
   },
@@ -353,7 +354,7 @@ const desktopStorage = {
         .filter(v => v.draftId === _draftId)
         .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
     } catch (e) {
-      console.warn("[storage-adapter] desktop getVersionSnapshots failed", e)
+      logger.warn(`[storage-adapter] desktop getVersionSnapshots failed: ${e instanceof Error ? e.message : String(e)}`)
       return []
     }
   },
@@ -396,10 +397,10 @@ const desktopStorage = {
             await invoke("write_underleaf_file", { path: file, data: JSON.stringify(snaps, null, 2) })
             return
           }
-        } catch (e) { console.warn("[storage-adapter] desktop deleteVersionSnapshot file", file, e); continue }
+        } catch (e) { logger.warn(`[storage-adapter] desktop deleteVersionSnapshot file ${file}: ${e instanceof Error ? e.message : String(e)}`); continue }
       }
     } catch (e) {
-      console.warn("[storage-adapter] desktop deleteVersionSnapshot failed", e)
+      logger.warn(`[storage-adapter] desktop deleteVersionSnapshot failed: ${e instanceof Error ? e.message : String(e)}`)
     }
   },
 
@@ -426,7 +427,7 @@ export async function desktopOpenFile(): Promise<string | null> {
     }
     return path
   } catch (e) {
-    console.warn("[storage-adapter] desktop open file failed", e)
+    logger.warn(`[storage-adapter] desktop open file failed: ${e instanceof Error ? e.message : String(e)}`)
     return null
   }
 }
@@ -440,7 +441,7 @@ export async function desktopSaveAs(title: string): Promise<string | null> {
     }
     return path
   } catch (e) {
-    console.warn("[storage-adapter] desktop save as failed", e)
+    logger.warn(`[storage-adapter] desktop save as failed: ${e instanceof Error ? e.message : String(e)}`)
     return null
   }
 }
@@ -451,7 +452,7 @@ export async function openInBrowser(url: string) {
       const { open } = await import("@tauri-apps/plugin-shell")
       await open(url)
     } catch (e) {
-      console.warn("[storage-adapter] open in browser failed", e)
+      logger.warn(`[storage-adapter] open in browser failed: ${e instanceof Error ? e.message : String(e)}`)
     }
   } else {
     window.open(url, "_blank")
@@ -482,7 +483,7 @@ export function getStorage(): StorageBackend {
       typeof (desktopStorage as Record<string, unknown>).save !== "function" ||
       typeof (desktopStorage as Record<string, unknown>).load !== "function"
     ) {
-      console.warn("[storage-adapter] desktopStorage missing required methods, falling back to webStorage")
+      logger.warn("[storage-adapter] desktopStorage missing required methods, falling back to webStorage")
       return webStorage
     }
     return desktopStorage as unknown as StorageBackend

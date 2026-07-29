@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react"
+import { logger } from "@/lib/client-logger"
 
 function storageKey(provider: string): string {
   return `underleaf_key_${provider}`
@@ -51,8 +52,10 @@ async function decrypt(data: { iv: string; ciphertext: string }): Promise<string
 }
 
 export async function setApiKey(provider: "gemini" | "openai", key: string): Promise<void> {
-  const encrypted = await encrypt(key)
-  localStorage.setItem(storageKey(provider), JSON.stringify(encrypted))
+  try {
+    const encrypted = await encrypt(key)
+    localStorage.setItem(storageKey(provider), JSON.stringify(encrypted))
+  } catch {}
 }
 
 export async function getApiKey(provider: "gemini" | "openai"): Promise<string | null> {
@@ -72,12 +75,12 @@ export async function hasApiKey(provider: "gemini" | "openai"): Promise<boolean>
 }
 
 export async function clearApiKey(provider: "gemini" | "openai"): Promise<void> {
-  localStorage.removeItem(storageKey(provider))
+  try { localStorage.removeItem(storageKey(provider)) } catch {}
 }
 
 export async function clearAllApiKeys(): Promise<void> {
-  localStorage.removeItem(storageKey("gemini"))
-  localStorage.removeItem(storageKey("openai"))
+  try { localStorage.removeItem(storageKey("gemini")) } catch {}
+  try { localStorage.removeItem(storageKey("openai")) } catch {}
 }
 
 // Module-level shared store so all useApiKeys() callers see the same state
@@ -98,7 +101,7 @@ async function loadFromDb() {
       const openai = await getApiKey("openai")
       sharedKeys = { gemini, openai }
     } catch (err) {
-      console.warn("[api-key-storage] failed to load keys:", err instanceof Error ? err.message : String(err))
+      logger.warn(`[api-key-storage] failed to load keys: ${err instanceof Error ? err.message : String(err)}`)
       sharedKeys = { gemini: null, openai: null }
     }
     sharedLoaded = true

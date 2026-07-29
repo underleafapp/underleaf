@@ -29,12 +29,16 @@ export function getInitialAuthCheck(): Promise<User | null> {
 }
 
 export async function claimSession(sessionId: string): Promise<void> {
-  await fetch("/api/auth/claim-session", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sessionId }),
-    credentials: "same-origin",
-  })
+  try {
+    await fetch("/api/auth/claim-session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId }),
+      credentials: "same-origin",
+    })
+  } catch (err) {
+    console.warn("[auth] claimSession failed:", err instanceof Error ? err.message : String(err))
+  }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

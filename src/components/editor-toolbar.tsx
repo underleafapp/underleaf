@@ -57,6 +57,7 @@ import { useCommandMenu } from "@/components/command-menu"
 import { modDisplay } from "@/lib/platform"
 import { isTauriEnv } from "@/lib/storage-adapter"
 import { cn } from "@/lib/utils"
+import { PdfOptionsSubmenu } from "@/components/pdf-options-submenu"
 
 interface EditorToolbarProps {
   compilePending: boolean
@@ -470,6 +471,8 @@ export function EditorToolbar({
                 </DropdownMenuRadioGroup>
               </DropdownMenuSubContent>
             </DropdownMenuSub>
+
+            <PdfOptionsSubmenu pdfOptions={pdfOptions} setPdfOptions={setPdfOptions} />
 
             <DropdownMenuItem onClick={onToggleSettings}>
               <SlidersIcon className="size-4" />

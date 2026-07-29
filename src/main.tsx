@@ -37,8 +37,8 @@ window.addEventListener("error", (event) => {
   }
 })
 
+initSentry()
 if (!isAnalyticsOptedOut()) {
-  initSentry()
   reportWebVitals()
 }
 installGlobalErrorHandlers()

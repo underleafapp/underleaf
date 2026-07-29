@@ -1,5 +1,6 @@
 import mammoth from "mammoth"
 import TurndownService from "turndown"
+import { logger } from "@/lib/client-logger"
 
 const turndownService = new TurndownService({
   headingStyle: "atx",
@@ -74,7 +75,7 @@ export async function extractDocx(file: File): Promise<DocxExtractionResult> {
     html = result.value
     mammothWarnings = (result as any).warnings ?? []
     if (mammothWarnings.length > 0) {
-      console.warn("DOCX extraction warnings:", mammothWarnings)
+      logger.warn(`DOCX extraction warnings: ${mammothWarnings.join(", ")}`)
     }
   } catch (err) {
     throw new Error(`Failed to convert DOCX: ${err instanceof Error ? err.message : "Unknown error"}`)

@@ -44,17 +44,17 @@ describe("renderCode", () => {
   it("renders code block with language", () => {
     const result = renderCode({ language: "ts", code: "const x = 1" })
     expect(result).toContain("```ts")
-    expect(result).toContain("1 │ const x = 1")
+    expect(result).toContain("const x = 1")
   })
 
   it("defaults to text language", () => {
     const result = renderCode({ language: "", code: "plain" })
     expect(result).toContain("```text")
-    expect(result).toContain("1 │ plain")
+    expect(result).toContain("plain")
   })
 
   it("renders code block with line numbers", () => {
-    const result = renderCode({ language: "js", code: "a\nb\nc" })
+    const result = renderCode({ language: "js", code: "a\nb\nc" }, undefined, { lineNumbers: true })
     expect(result).toBe("```js\n1 │ a\n2 │ b\n3 │ c\n```")
   })
 
@@ -65,7 +65,7 @@ describe("renderCode", () => {
 
   it("renders code block without wrapping figure", () => {
     const result = renderCode({ language: "js", code: "a" })
-    expect(result).toBe("```js\n1 │ a\n```")
+    expect(result).toBe("```js\na\n```")
   })
 })
 
