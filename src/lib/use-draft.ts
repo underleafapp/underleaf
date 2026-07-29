@@ -2,7 +2,6 @@ import { useEffect, useRef } from "react"
 import { genDraftId } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
 import { toast } from "sonner"
-import type { Block } from "@/types/block"
 import { getDefaultVariables } from "@/types/block"
 import type { TemplateDefinition } from "@/types/template"
 import type { PdfOptions } from "@/lib/api"
@@ -54,23 +53,12 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
 
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const lastSaveHashRef = useRef<string | null>(null)
+  const lastGlobalRevisionRef = useRef(0)
 
-  function computeHash(blocks: Block[], title: string, selectedId: string | null, pdfOptions: PdfOptions, template: string): string {
-    const blocksData = blocks.map((b) => {
-      const data = { ...b.data, file: undefined, preview: undefined }
-      if (b.type === "image") {
-        return { id: b.id, type: b.type, data: { ...data, imageUrl: (b.data as Record<string, unknown>).imageUrl ?? null } }
-      }
-      return { id: b.id, type: b.type, data }
-    })
-    return JSON.stringify({ blocks: blocksData, title, selectedId, pdfOptions: { ...pdfOptions }, template })
-  }
-
-  function hasChanged(blocks: Block[], title: string, selectedId: string | null, pdfOptions: PdfOptions, template: string): boolean {
-    const hash = computeHash(blocks, title, selectedId, pdfOptions, template)
-    if (hash === lastSaveHashRef.current) return false
-    lastSaveHashRef.current = hash
+  function hasChanged(): boolean {
+    const currentRevision = useDraftStore.getState().globalRevision
+    if (currentRevision === lastGlobalRevisionRef.current) return false
+    lastGlobalRevisionRef.current = currentRevision
     return true
   }
 
@@ -117,7 +105,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
 
   const saveNow = async () => {
     const s = useDraftStore.getState()
-    if (!hasChanged(s.blocks, s.title, s.selectedId, s.pdfOptions, s.template)) {
+    if (!hasChanged()) {
       s.setSaveStatus("saved")
       return
     }
@@ -142,17 +130,11 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
     saveTimeoutRef.current = setTimeout(() => {
       const s = useDraftStore.getState()
-      if (!hasChanged(s.blocks, s.title, s.selectedId, s.pdfOptions, s.template)) {
+      if (!hasChanged()) {
         s.setSaveStatus("idle")
         return
       }
       s.setSaveStatus("saving")
-      const imgBlocks = s.blocks.filter(b => b.type === "image")
-      for (const b of imgBlocks) {
-        const d = b.data as Record<string, unknown>
-        console.warn(`[useDraft] auto-save — image ${b.id}: file=${typeof d.file}, imageUrl=${d.imageUrl as string}`)
-      }
-      console.warn(`[useDraft] auto-save firing — ${s.blocks.length} block(s), ${imgBlocks.length} image(s)`)
       ;(async () => {
         const storage = getStorage()
         try {
@@ -187,7 +169,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     const handleVisibility = () => {
       if (document.hidden) {
         const s = useDraftStore.getState()
-        if (!hasChanged(s.blocks, s.title, s.selectedId, s.pdfOptions, s.template)) return
+        if (!hasChanged()) return
         const payload = {
           title: s.title,
           pdfOptions: s.pdfOptions,
@@ -219,8 +201,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     if (!isLoaded) return
     const handleBeforeUnload = () => {
       const s = useDraftStore.getState()
-      if (!hasChanged(s.blocks, s.title, s.selectedId, s.pdfOptions, s.template)) return
-      console.warn("[useDraft] beforeunload — sending keepalive save")
+      if (!hasChanged()) return
       const storage = getStorage()
       storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables).catch(() => {})
     }
