@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { useCompileStore } from "@/lib/compile-store"
 
 vi.mock("@/lib/theme-provider", () => ({
   useTheme: () => ({ resolvedTheme: "light" }),
@@ -47,18 +48,31 @@ vi.mock("pretty-bytes", () => ({
 
 import { PdfPreview } from "./pdf-preview"
 
-describe("PdfPreview", () => {
-  const defaultProps = {
+function resetCompileStore(overrides: Record<string, unknown> = {}) {
+  useCompileStore.setState({
     pdfUrl: null,
-    isCompiling: false,
     compileKey: 0,
     error: null,
+    culprits: null,
+    compileDiagnostics: [],
+    compileElapsedMs: 0,
+    isCompiling: false,
+    isAiFixing: false,
+    proposedFixes: null,
+    globalFixError: null,
+    ...overrides,
+  })
+}
+
+describe("PdfPreview", () => {
+  const defaultProps = {
     onCompile: vi.fn(),
     title: "Test Document",
   }
 
   beforeEach(() => {
     vi.clearAllMocks()
+    resetCompileStore()
     globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, blob: () => Promise.resolve(new Blob(["pdf"])) })
   })
 
@@ -76,25 +90,28 @@ describe("PdfPreview", () => {
   })
 
   it("shows 'Compiling...' when isCompiling", () => {
-    render(<PdfPreview {...defaultProps} isCompiling />)
+    resetCompileStore({ isCompiling: true })
+    render(<PdfPreview {...defaultProps} />)
     expect(screen.getByText("Compiling...")).toBeInTheDocument()
   })
 
   it("disables compile button while compiling", () => {
-    render(<PdfPreview {...defaultProps} isCompiling />)
+    resetCompileStore({ isCompiling: true })
+    render(<PdfPreview {...defaultProps} />)
     expect(screen.getByText("Compiling...")).toBeDisabled()
   })
 
   it("shows placeholder when no pdfUrl and not compiling", () => {
     vi.useFakeTimers()
-    render(<PdfPreview {...defaultProps} error={null} isCompiling={false} />)
+    render(<PdfPreview {...defaultProps} />)
     act(() => { vi.advanceTimersByTime(1000) })
     expect(screen.getByText("Generate PDF")).toBeInTheDocument()
     vi.useRealTimers()
   })
 
   it("shows error state when error is provided", () => {
-    render(<PdfPreview {...defaultProps} error="Syntax error at line 5" />)
+    resetCompileStore({ error: "Syntax error at line 5" })
+    render(<PdfPreview {...defaultProps} />)
     expect(screen.getByText("Compilation failed")).toBeInTheDocument()
     expect(screen.getByText("Syntax error at line 5")).toBeInTheDocument()
   })
@@ -104,29 +121,34 @@ describe("PdfPreview", () => {
       { blockId: "b1", blockName: "Section 1", blockType: "section", error: "Missing content" },
       { blockId: "b2", blockName: undefined, blockType: "code", error: "Syntax error" },
     ]
-    render(<PdfPreview {...defaultProps} error="Errors found" culprits={culprits} />)
+    resetCompileStore({ error: "Errors found", culprits })
+    render(<PdfPreview {...defaultProps} />)
     expect(screen.getByText("2 blocks with errors:")).toBeInTheDocument()
     expect(screen.getByText("Section 1")).toBeInTheDocument()
     expect(screen.getByText(": Missing content")).toBeInTheDocument()
   })
 
   it("shows retry button when error and onCompile provided", () => {
-    render(<PdfPreview {...defaultProps} error="Error" onCompile={vi.fn()} />)
+    resetCompileStore({ error: "Error" })
+    render(<PdfPreview {...defaultProps} onCompile={vi.fn()} />)
     expect(screen.getByText("Compile")).toBeInTheDocument()
   })
 
   it("shows 'Fix with AI' button when onFixWithAi provided", () => {
-    render(<PdfPreview {...defaultProps} error="Error" onFixWithAi={vi.fn()} />)
+    resetCompileStore({ error: "Error" })
+    render(<PdfPreview {...defaultProps} onFixWithAi={vi.fn()} />)
     expect(screen.getByText("Fix with AI")).toBeInTheDocument()
   })
 
   it("disables 'Fix with AI' while ai fixing", () => {
-    render(<PdfPreview {...defaultProps} error="Error" onFixWithAi={vi.fn()} isAiFixing />)
+    resetCompileStore({ error: "Error", isAiFixing: true })
+    render(<PdfPreview {...defaultProps} onFixWithAi={vi.fn()} />)
     expect(screen.getByText("Fixing with AI...")).toBeInTheDocument()
   })
 
   it("renders pdf viewer when pdfUrl is provided", () => {
-    render(<PdfPreview {...defaultProps} pdfUrl="blob:test-pdf" />)
+    resetCompileStore({ pdfUrl: "blob:test-pdf" })
+    render(<PdfPreview {...defaultProps} />)
     expect(screen.getByTestId("pdf-viewer")).toBeInTheDocument()
     expect(screen.getByTestId("pdf-viewer")).toHaveAttribute("data-url", "blob:test-pdf")
   })
@@ -137,35 +159,36 @@ describe("PdfPreview", () => {
   })
 
   it("download button is enabled when pdfUrl present", () => {
-    render(<PdfPreview {...defaultProps} pdfUrl="blob:test" />)
+    resetCompileStore({ pdfUrl: "blob:test" })
+    render(<PdfPreview {...defaultProps} />)
     expect(screen.getByTitle(/download.*pdf/i)).not.toBeDisabled()
   })
 
   it("shows logs tab when diagnostics are present", () => {
-    const diagnostics = [{ severity: "error" as const, message: "Test error" }]
-    render(<PdfPreview {...defaultProps} diagnostics={diagnostics} elapsedMs={100} />)
+    resetCompileStore({ compileDiagnostics: [{ severity: "error" as const, message: "Test error" }] })
+    render(<PdfPreview {...defaultProps} />)
     expect(screen.getByText("Logs")).toBeInTheDocument()
     expect(screen.getByText("PDF")).toBeInTheDocument()
   })
 
   it("switches to logs tab when clicked", async () => {
     const user = userEvent.setup()
-    const diagnostics = [{ severity: "error" as const, message: "Test" }]
-    render(<PdfPreview {...defaultProps} diagnostics={diagnostics} elapsedMs={100} />)
+    resetCompileStore({ compileDiagnostics: [{ severity: "error" as const, message: "Test" }] })
+    render(<PdfPreview {...defaultProps} />)
     await user.click(screen.getByText("Logs"))
     expect(screen.getByTestId("compile-logs")).toBeInTheDocument()
   })
 
   it("zoom controls are shown when hasLogs and zoomControls are present", () => {
-    const diagnostics = [{ severity: "error" as const, message: "Test" }]
-    render(<PdfPreview {...defaultProps} diagnostics={diagnostics} pdfUrl="blob:test" />)
+    resetCompileStore({ compileDiagnostics: [{ severity: "error" as const, message: "Test" }], pdfUrl: "blob:test" })
+    render(<PdfPreview {...defaultProps} />)
     expect(screen.getByTitle("Reset zoom")).toBeInTheDocument()
   })
 
   it("zoom in increases zoom", async () => {
     const user = userEvent.setup()
-    const diagnostics = [{ severity: "error" as const, message: "Test" }]
-    render(<PdfPreview {...defaultProps} diagnostics={diagnostics} pdfUrl="blob:test" />)
+    resetCompileStore({ compileDiagnostics: [{ severity: "error" as const, message: "Test" }], pdfUrl: "blob:test" })
+    render(<PdfPreview {...defaultProps} />)
     const resetBtn = screen.getByTitle("Reset zoom")
     expect(resetBtn.textContent).toContain("100")
     await user.click(screen.getByTitle("Zoom in"))
@@ -174,8 +197,8 @@ describe("PdfPreview", () => {
 
   it("zoom out decreases zoom", async () => {
     const user = userEvent.setup()
-    const diagnostics = [{ severity: "error" as const, message: "Test" }]
-    render(<PdfPreview {...defaultProps} diagnostics={diagnostics} pdfUrl="blob:test" />)
+    resetCompileStore({ compileDiagnostics: [{ severity: "error" as const, message: "Test" }], pdfUrl: "blob:test" })
+    render(<PdfPreview {...defaultProps} />)
     await user.click(screen.getByTitle("Zoom out"))
     const resetBtn = screen.getByTitle("Reset zoom")
     expect(resetBtn.textContent).toContain("80")
@@ -183,8 +206,8 @@ describe("PdfPreview", () => {
 
   it("zoom reset returns to 100%", async () => {
     const user = userEvent.setup()
-    const diagnostics = [{ severity: "error" as const, message: "Test" }]
-    render(<PdfPreview {...defaultProps} diagnostics={diagnostics} pdfUrl="blob:test" />)
+    resetCompileStore({ compileDiagnostics: [{ severity: "error" as const, message: "Test" }], pdfUrl: "blob:test" })
+    render(<PdfPreview {...defaultProps} />)
     await user.click(screen.getByTitle("Zoom in"))
     await user.click(screen.getByTitle("Zoom in"))
     await user.click(screen.getByTitle("Reset zoom"))
@@ -193,9 +216,8 @@ describe("PdfPreview", () => {
 
   it("zoom in is disabled at max zoom", async () => {
     const user = userEvent.setup()
-    const diagnostics = [{ severity: "error" as const, message: "Test" }]
-    render(<PdfPreview {...defaultProps} diagnostics={diagnostics} pdfUrl="blob:test" />)
-    // Click zoom in until max
+    resetCompileStore({ compileDiagnostics: [{ severity: "error" as const, message: "Test" }], pdfUrl: "blob:test" })
+    render(<PdfPreview {...defaultProps} />)
     for (let i = 0; i < 10; i++) {
       await user.click(screen.getByTitle("Zoom in"))
     }
@@ -204,8 +226,8 @@ describe("PdfPreview", () => {
 
   it("zoom out is disabled at min zoom", async () => {
     const user = userEvent.setup()
-    const diagnostics = [{ severity: "error" as const, message: "Test" }]
-    render(<PdfPreview {...defaultProps} diagnostics={diagnostics} pdfUrl="blob:test" />)
+    resetCompileStore({ compileDiagnostics: [{ severity: "error" as const, message: "Test" }], pdfUrl: "blob:test" })
+    render(<PdfPreview {...defaultProps} />)
     for (let i = 0; i < 10; i++) {
       await user.click(screen.getByTitle("Zoom out"))
     }

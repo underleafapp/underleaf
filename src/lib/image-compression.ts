@@ -52,6 +52,16 @@ export async function compressImage(file: File, opts: CompressOptions): Promise<
   }
 }
 
+export const COMPRESS_FOR_UPLOAD: CompressOptions = {
+  maxWidth: 2000,
+  quality: 0.7,
+}
+
+export const COMPRESS_FOR_PDF: CompressOptions = {
+  maxWidth: 1600,
+  quality: 0.6,
+}
+
 function isCanvasCroppable(file: File): boolean {
   return !(file.type === "image/svg+xml" || file.type === "image/gif" || file.type.startsWith("image/heic") || file.type.startsWith("image/heif"))
 }

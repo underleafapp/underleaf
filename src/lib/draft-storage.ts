@@ -1,7 +1,8 @@
 import { getApiUrl } from "@/lib/api-url"
-import { getUserId } from "@/lib/utils"
+import { useAuthStore } from "@/lib/auth-store"
 import type { Block, BlockType, VariableDefinition } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
+import { uploadWithRetry } from "@/lib/upload-service"
 
 export class StorageError extends Error {
   constructor(message: string, public readonly cause?: unknown) {
@@ -74,7 +75,7 @@ interface StoredBlock {
 function apiHeaders(): Record<string, string> {
   return {
     "Content-Type": "application/json",
-    "x-user-id": getUserId(),
+    "x-user-id": useAuthStore.getState().effectiveUserId,
   }
 }
 
@@ -97,39 +98,12 @@ function deserializeBlock(r: StoredBlock): Block {
 }
 
 export async function uploadImage(draftId: string, blockId: string, file: File): Promise<string> {
-  const imgRes = await fetch(getApiUrl(`/api/drafts/${draftId}/images/${blockId}`), {
-    method: "PUT",
-    headers: {
-      "x-user-id": getUserId(),
-      "Content-Type": file.type,
-      "x-filename": file.name,
-    },
-    credentials: "same-origin",
-    body: file,
+  const result = await uploadWithRetry(blockId, file, {
+    type: "draft-image",
+    draftId,
+    compress: true,
   })
-  if (!imgRes.ok) {
-    throw new StorageError(`Failed to upload image (${imgRes.status})`)
-  }
-  const result = await imgRes.json() as { url?: string }
-  if (!result.url) {
-    throw new StorageError("Image upload succeeded but no URL returned")
-  }
   return result.url
-}
-
-async function uploadImageWithRetry(draftId: string, blockId: string, file: File, maxRetries = 2): Promise<string> {
-  let lastError: unknown
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      return await uploadImage(draftId, blockId, file)
-    } catch (err) {
-      lastError = err
-      if (attempt < maxRetries) {
-        await new Promise(r => setTimeout(r, (attempt + 1) * 1000))
-      }
-    }
-  }
-  throw lastError
 }
 
 export async function saveDraft(
@@ -148,11 +122,17 @@ export async function saveDraft(
   const imageBlocks = blocks.filter(b => b.type === "image" && (b.data as Record<string, unknown>).file)
   const imageUrlByBlockId = new Map<string, string>()
 
+  for (const b of blocks.filter(b => b.type === "image")) {
+    const d = b.data as Record<string, unknown>
+    console.warn(`[draft-storage] image block ${b.id}: file=${typeof d.file}, imageUrl=${d.imageUrl as string}`)
+  }
+
   if (imageBlocks.length > 0) {
+    console.warn(`[draft-storage] uploading ${imageBlocks.length} image(s) before save`)
     const uploadResults = await Promise.allSettled(
       imageBlocks.map(async (b) => {
         const file = (b.data as Record<string, unknown>).file as File
-        const url = await uploadImageWithRetry(id, b.id, file)
+        const url = await uploadImage(id, b.id, file)
         imageUrlByBlockId.set(b.id, url)
       }),
     )
@@ -178,6 +158,10 @@ export async function saveDraft(
     }
   }
 
+  for (const b of serialized.filter(b => b.type === "image")) {
+    console.warn(`[draft-storage] serialized image ${b.id}: imageUrl=${b.data.imageUrl as string}`)
+  }
+
   const body: Record<string, unknown> = {
     title,
     pdfOptions,
@@ -200,6 +184,8 @@ export async function saveDraft(
     const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
     throw new StorageError((errorBody.error as string) || `Failed to save draft (${res.status})`, res)
   }
+
+  console.warn(`[draft-storage] saveDraft complete — status=${res.status}`)
 }
 
 export async function setCloudVersion(draftId: string, version: number): Promise<void> {
@@ -246,6 +232,10 @@ export async function loadDraft(id: string): Promise<DraftOutput | null> {
       }
 
       const blocks = data.blocks.map((r) => deserializeBlock(r))
+
+      for (const b of data.blocks.filter(b => b.type === "image")) {
+        console.warn(`[draft-storage] loaded image block ${b.id}: imageUrl=${(b.data as Record<string, unknown>).imageUrl as string}`)
+      }
 
       return {
         id,

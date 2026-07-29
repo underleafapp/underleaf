@@ -11,14 +11,13 @@ import {
   ContextMenuSeparator,
 } from "@/components/ui/context-menu"
 import { useDraftStore } from "@/lib/draft-store"
+import { useEditorUIStore } from "@/lib/editor-ui-store"
 
 interface BlockPickerDockProps {
   onAdd: (type: BlockType) => void
   visible: boolean
-  pinnedTypes: BlockType[]
   canAddBlocks: (current: Block[], adding: number) => boolean
   canAddImages: (current: Block[], adding: number) => boolean
-  onTogglePin?: (type: BlockType) => void
 }
 
 import { useState, useRef, useCallback } from "react"
@@ -26,11 +25,11 @@ import { useState, useRef, useCallback } from "react"
 export function BlockPickerDock({
   onAdd,
   visible,
-  pinnedTypes = [],
   canAddBlocks: _canAddBlocks,
   canAddImages: _canAddImages,
-  onTogglePin,
 }: BlockPickerDockProps) {
+  const pinnedTypes = useEditorUIStore((s) => s.pinnedBlockTypes)
+  const onTogglePin = useEditorUIStore((s) => s.togglePinnedType)
   const blocks = useDraftStore((s) => s.blocks)
   const canAddAny = _canAddBlocks(blocks, 1)
   const [draggedType, setDraggedType] = useState<BlockType | null>(null)

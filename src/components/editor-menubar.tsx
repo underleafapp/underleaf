@@ -39,10 +39,12 @@ import { ModeToggle } from "@/components/mode-toggle"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { useTheme } from "@/lib/theme-provider"
 import { useAuth } from "@/lib/auth"
+import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { AccountSettings } from "@/components/account-settings"
 
 import type { BlockType } from "@/types/block"
 import { useDraftStore } from "@/lib/draft-store"
+import { useUploadStore, hasUploadingImages } from "@/lib/upload-store"
 
 interface ActionState {
   visible: boolean
@@ -182,8 +184,6 @@ interface EditorMenubarProps {
   onDeleteSelected?: () => void
   onStartSelection?: () => void
   quickActions?: QuickAction[]
-  showBlockDock?: boolean
-  onShowBlockDockChange?: (show: boolean) => void
   leftPanelWidth?: number
   rightPanelWidth?: number
 }
@@ -280,7 +280,7 @@ function AuthToolbarButton() {
 }
 
 export function EditorMenubar({
-  compilePending,
+  compilePending: compilePendingProp,
   onNewDraft,
   onNewFromTemplate,
   onSaveAsTemplate,
@@ -306,11 +306,11 @@ export function EditorMenubar({
   onDeleteSelected = () => {},
   onStartSelection = () => {},
   quickActions = [],
-  showBlockDock = true,
-  onShowBlockDockChange = () => {},
   leftPanelWidth,
   rightPanelWidth,
 }: EditorMenubarProps) {
+  const showBlockDock = useEditorUIStore((s) => s.showBlockDock)
+  const setShowBlockDock = useEditorUIStore((s) => s.setShowBlockDock)
   const { theme, setTheme } = useTheme()
   const title = useDraftStore((s) => s.title)
   const setTitle = useDraftStore((s) => s.setTitle)
@@ -319,6 +319,9 @@ export function EditorMenubar({
   const canRedo = useDraftStore((s) => s.canRedo)
   const pdfOptions = useDraftStore((s) => s.pdfOptions)
   const setPdfOptions = useDraftStore((s) => s.setPdfOptions)
+  const uploads = useUploadStore((s) => s.uploads)
+  const isUploadingImages = hasUploadingImages(uploads)
+  const compilePending = compilePendingProp || isUploadingImages
   const [actionState, setActionState] = useState<Record<string, ActionState>>(() => loadActionState())
   const [actionOrder, setActionOrder] = useState<string[]>(() => loadActionOrder())
   useEffect(() => { saveActionOrder(actionOrder) }, [actionOrder])
@@ -492,14 +495,14 @@ export function EditorMenubar({
             </MenubarSubContent>
           </MenubarSub>
           <MenubarSeparator />
-          <MenubarItem onClick={onCompile}>
+          <MenubarItem onClick={onCompile} disabled={compilePending}>
             <PlayIcon className="size-4" />
-            Compile PDF
+            {isUploadingImages ? "Uploading images..." : "Compile PDF"}
             <MenubarShortcut>{modDisplay("⏎")}</MenubarShortcut>
           </MenubarItem>
-          <MenubarItem onClick={onDownload}>
+          <MenubarItem onClick={onDownload} disabled={compilePending}>
             <DownloadSimpleIcon className="size-4" />
-            Download PDF
+            {isUploadingImages ? "Uploading images..." : "Download PDF"}
             <MenubarShortcut>{modDisplay("⇧⏎")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSub>
@@ -596,7 +599,7 @@ export function EditorMenubar({
           <MenubarCheckboxItem checked={pdfOptions.showAgentTab ?? true} onCheckedChange={(show) => setPdfOptions((p) => ({ ...p, showAgentTab: show }))}>
             Show AI Agent Tab
           </MenubarCheckboxItem>
-          <MenubarCheckboxItem checked={showBlockDock} onCheckedChange={onShowBlockDockChange}>
+          <MenubarCheckboxItem checked={showBlockDock} onCheckedChange={setShowBlockDock}>
             Show Block Toolbar
           </MenubarCheckboxItem>
           {quickActions.length > 0 && (
@@ -845,7 +848,7 @@ export function EditorMenubar({
                 onClick = onOpenVersionHistory
               } else if (id === "download") {
                 icon = <DownloadSimpleIcon className="size-4" />
-                label = compilePending ? "Compiling..." : `Download PDF (${modDisplay("⇧⏎")})`
+                label = isUploadingImages ? "Uploading images..." : compilePendingProp ? "Compiling..." : `Download PDF (${modDisplay("⇧⏎")})`
                 onClick = onDownload
                 disabled = compilePending
               } else {

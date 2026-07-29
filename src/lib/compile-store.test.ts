@@ -1,0 +1,116 @@
+import { describe, it, expect, beforeEach, vi, beforeAll } from "vitest"
+import { useCompileStore } from "./compile-store"
+import type { TypstDiagnostic } from "./typst"
+
+beforeAll(() => {
+  URL.createObjectURL = vi.fn().mockReturnValue("blob:mock")
+  URL.revokeObjectURL = vi.fn()
+})
+
+beforeEach(() => {
+  useCompileStore.getState().resetCompile()
+})
+
+describe("compile-store", () => {
+  it("initializes with default state", () => {
+    const s = useCompileStore.getState()
+    expect(s.pdfUrl).toBeNull()
+    expect(s.compileKey).toBe(0)
+    expect(s.error).toBeNull()
+    expect(s.culprits).toBeNull()
+    expect(s.compileDiagnostics).toEqual([])
+    expect(s.compileElapsedMs).toBe(0)
+    expect(s.isCompiling).toBe(false)
+    expect(s.isAiFixing).toBe(false)
+    expect(s.proposedFixes).toBeNull()
+    expect(s.globalFixError).toBeNull()
+  })
+
+  it("setPdfBlob creates a blob URL", () => {
+    useCompileStore.getState().setPdfBlob(new Uint8Array([1, 2, 3]))
+    const url = useCompileStore.getState().pdfUrl
+    expect(url).toBe("blob:mock")
+  })
+
+  it("clearPdfUrl clears the URL", () => {
+    useCompileStore.getState().setPdfBlob(new Uint8Array([1, 2, 3]))
+    expect(useCompileStore.getState().pdfUrl).toBe("blob:mock")
+    useCompileStore.getState().clearPdfUrl()
+    expect(useCompileStore.getState().pdfUrl).toBeNull()
+  })
+
+  it("incrementCompileKey increments by 1", () => {
+    useCompileStore.getState().incrementCompileKey()
+    expect(useCompileStore.getState().compileKey).toBe(1)
+    useCompileStore.getState().incrementCompileKey()
+    expect(useCompileStore.getState().compileKey).toBe(2)
+  })
+
+  it("setError updates error", () => {
+    useCompileStore.getState().setError("something went wrong")
+    expect(useCompileStore.getState().error).toBe("something went wrong")
+    useCompileStore.getState().setError(null)
+    expect(useCompileStore.getState().error).toBeNull()
+  })
+
+  it("setCulprits updates culprits", () => {
+    const c = [{ blockId: "b1", blockType: "section", error: "missing field" }]
+    useCompileStore.getState().setCulprits(c)
+    expect(useCompileStore.getState().culprits).toEqual(c)
+  })
+
+  it("setCompileDiagnostics updates diagnostics", () => {
+    const d: TypstDiagnostic[] = [{ severity: "error", message: "test error", range: "1:1-1:5", package: "none" }]
+    useCompileStore.getState().setCompileDiagnostics(d)
+    expect(useCompileStore.getState().compileDiagnostics).toEqual(d)
+  })
+
+  it("setCompileElapsedMs updates elapsed ms", () => {
+    useCompileStore.getState().setCompileElapsedMs(150)
+    expect(useCompileStore.getState().compileElapsedMs).toBe(150)
+  })
+
+  it("setIsCompiling updates compiling state", () => {
+    useCompileStore.getState().setIsCompiling(true)
+    expect(useCompileStore.getState().isCompiling).toBe(true)
+    useCompileStore.getState().setIsCompiling(false)
+    expect(useCompileStore.getState().isCompiling).toBe(false)
+  })
+
+  it("setIsAiFixing updates AI fixing state", () => {
+    useCompileStore.getState().setIsAiFixing(true)
+    expect(useCompileStore.getState().isAiFixing).toBe(true)
+  })
+
+  it("setProposedFixes updates proposals", () => {
+    const fixes = [{ blockId: "b1", updatedData: { heading: "New" }, explanation: "Update heading" }]
+    useCompileStore.getState().setProposedFixes(fixes)
+    expect(useCompileStore.getState().proposedFixes).toEqual(fixes)
+  })
+
+  it("setGlobalFixError updates global error", () => {
+    useCompileStore.getState().setGlobalFixError("template error")
+    expect(useCompileStore.getState().globalFixError).toBe("template error")
+  })
+
+  it("resetCompile resets all state", () => {
+    useCompileStore.getState().setPdfBlob(new Uint8Array([1]))
+    useCompileStore.getState().incrementCompileKey()
+    useCompileStore.getState().setError("err")
+    useCompileStore.getState().setIsCompiling(true)
+    useCompileStore.getState().resetCompile()
+    const s = useCompileStore.getState()
+    expect(s.pdfUrl).toBeNull()
+    expect(s.compileKey).toBe(0)
+    expect(s.error).toBeNull()
+    expect(s.isCompiling).toBe(false)
+  })
+
+  it("subscription fires on state change", () => {
+    const callback = vi.fn()
+    const unsub = useCompileStore.subscribe(() => { callback() })
+    useCompileStore.getState().setError("test")
+    expect(callback).toHaveBeenCalled()
+    unsub()
+  })
+})

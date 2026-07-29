@@ -32,9 +32,11 @@ import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
 
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { cn, getUserId } from "@/lib/utils"
-import { uploadImage, saveDraft as saveDraftStorage } from "@/lib/draft-storage"
+import { cn } from "@/lib/utils"
+import { useAuthStore } from "@/lib/auth-store"
+import { useDraftImageUpload } from "@/hooks/use-draft-image-upload"
 import { useDraftStore } from "@/lib/draft-store"
+import { useUploadStore } from "@/lib/upload-store"
 import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
 import { enrichImageBlock } from "@/lib/ocr"
@@ -734,8 +736,8 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
   const [fileError, setFileError] = useState<string | null>(null)
   const [isDragOver, setIsDragOver] = useState(false)
   const [ocrLoading, setOcrLoading] = useState(false)
-  const [uploading, setUploading] = useState(false)
   const [isCropping, setIsCropping] = useState(false)
+  const upload = useUploadStore((s) => s.uploads[block.id])
   const [pendingCrop, setPendingCrop] = useState<Crop>()
   const [cropAspect, setCropAspect] = useState<number | undefined>(undefined)
   const imgRef = useRef<HTMLImageElement>(null)
@@ -789,7 +791,10 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
     onUpdate(block.id, { crop: undefined })
   }
 
+  const uploadMutation = useDraftImageUpload()
+
   const processFile = async (f: File) => {
+    if (d.preview) URL.revokeObjectURL(d.preview)
     const preview = URL.createObjectURL(f)
     onUpdate(block.id, { file: f, preview })
 
@@ -805,19 +810,12 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
       }
     }).catch(() => {})
 
-    setUploading(true)
     try {
       const s = useDraftStore.getState()
-      const url = await uploadImage(s.draftId, block.id, f)
-      onUpdate(block.id, { imageUrl: url, file: null })
-      const fresh = useDraftStore.getState()
-      await saveDraftStorage(fresh.draftId, fresh.title, fresh.pdfOptions, fresh.blocks, fresh.selectedId, fresh.template ?? undefined, fresh.agentSessionId ?? undefined)
-      useDraftStore.getState().setSaveStatus("saved")
+      await uploadMutation.mutateAsync({ blockId: block.id, file: f, draftId: s.draftId })
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to upload image"
       toast.error(msg)
-    } finally {
-      setUploading(false)
     }
   }
 
@@ -849,21 +847,12 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
     setOcrLoading(false)
   }
 
+  // Image is shown from preview (local blob) or directly from remote URL.
+  // No re-fetch needed — at compile time, resolveImageFile fetches from imageUrl.
+
   useEffect(() => {
-    if (d.imageUrl && !d.preview && !d.file) {
-      fetch(`${getApiUrl(d.imageUrl)}?uid=${getUserId()}`)
-        .then((res) => {
-          if (!res.ok) return null
-          return res.blob()
-        })
-        .then((blob) => {
-          if (!blob) return
-          const name = d.filename || `image.${blob.type.split("/")[1] || "png"}`
-          const file = new File([blob], name, { type: blob.type })
-          const preview = URL.createObjectURL(file)
-          onUpdate(block.id, { file, preview })
-        })
-        .catch(() => {})
+    return () => {
+      if (d.preview) URL.revokeObjectURL(d.preview)
     }
   }, [])
 
@@ -904,14 +893,14 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
           >
-            {d.preview ? (
+            {d.preview || d.imageUrl ? (
               <div className={cn("relative", isDragOver && "opacity-70")}>
                 {isCropping ? (
                   <div className="relative rounded-lg border overflow-hidden">
                     <ReactCrop crop={pendingCrop} onChange={(c) => setPendingCrop(c)} aspect={cropAspect}>
                       <img
                         ref={imgRef}
-                        src={d.preview}
+                        src={d.preview || d.imageUrl}
                         alt="preview"
                         style={{ maxHeight: '12rem', width: '100%', display: 'block' }}
                         onLoad={() => {
@@ -928,11 +917,26 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
                         }}
                       />
                     </ReactCrop>
-                    {uploading && (
+                    {upload && (upload.status === "compressing" || upload.status === "uploading" || upload.status === "pending") && (
                       <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/70 z-10">
                         <div className="flex flex-col items-center gap-2">
-                          <SpinnerGapIcon className="size-6 animate-spin text-foreground/70" />
-                          <span className="text-xs font-medium text-foreground/70">Uploading...</span>
+                          {upload.status === "compressing" ? (
+                            <>
+                              <SpinnerGapIcon className="size-5 animate-spin text-foreground/70" />
+                              <span className="text-xs font-medium text-foreground/70">Compressing...</span>
+                            </>
+                          ) : (
+                            <>
+                              <SpinnerGapIcon className="size-5 animate-spin text-foreground/70" />
+                              <span className="text-xs font-medium text-foreground/70">Uploading {upload.progress}%</span>
+                              <div className="w-28 h-1 rounded-full bg-foreground/10 overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-foreground/60 transition-all duration-300 ease-out"
+                                  style={{ width: `${upload.progress}%` }}
+                                />
+                              </div>
+                            </>
+                          )}
                         </div>
                       </div>
                     )}
@@ -942,7 +946,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
                     <div className={cn("flex items-center justify-center w-full h-full", d.crop && "block")}>
                       <img
                         ref={imgRef}
-                        src={d.preview}
+                        src={d.preview || d.imageUrl}
                         alt="preview"
                         style={d.crop ? {
                           width: `${100 / d.crop.width}%`,
@@ -959,11 +963,26 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
                       />
                     </div>
                     <div className="hidden img-fallback flex items-center justify-center h-32 rounded-lg border border-dashed text-sm text-muted-foreground">Image failed to load</div>
-                    {uploading && (
+                    {upload && (upload.status === "compressing" || upload.status === "uploading" || upload.status === "pending") && (
                       <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/70 z-10">
                         <div className="flex flex-col items-center gap-2">
-                          <SpinnerGapIcon className="size-6 animate-spin text-foreground/70" />
-                          <span className="text-xs font-medium text-foreground/70">Uploading...</span>
+                          {upload.status === "compressing" ? (
+                            <>
+                              <SpinnerGapIcon className="size-5 animate-spin text-foreground/70" />
+                              <span className="text-xs font-medium text-foreground/70">Compressing...</span>
+                            </>
+                          ) : (
+                            <>
+                              <SpinnerGapIcon className="size-5 animate-spin text-foreground/70" />
+                              <span className="text-xs font-medium text-foreground/70">Uploading {upload.progress}%</span>
+                              <div className="w-28 h-1 rounded-full bg-foreground/10 overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-foreground/60 transition-all duration-300 ease-out"
+                                  style={{ width: `${upload.progress}%` }}
+                                />
+                              </div>
+                            </>
+                          )}
                         </div>
                       </div>
                     )}

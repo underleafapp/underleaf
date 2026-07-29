@@ -5,6 +5,7 @@ import { ModeToggle } from "@/components/mode-toggle"
 import { ClockCounterClockwiseIcon, SpinnerGapIcon, PlayIcon, DownloadSimpleIcon, ArrowCounterClockwiseIcon, ArrowClockwiseIcon, TerminalIcon, IconContext } from "@phosphor-icons/react"
 import { modDisplay } from "@/lib/platform"
 import { useDraftStore } from "@/lib/draft-store"
+import { useUploadStore, hasUploadingImages } from "@/lib/upload-store"
 
 interface MacosToolbarProps {
   compilePending: boolean
@@ -31,6 +32,9 @@ export function MacosToolbar({
 }: MacosToolbarProps) {
   const canUndo = useDraftStore((s) => s.canUndo)
   const canRedo = useDraftStore((s) => s.canRedo)
+  const uploads = useUploadStore((s) => s.uploads)
+  const isUploadingImages = hasUploadingImages(uploads)
+  const disableActions = compilePending || isUploadingImages
   return (
     <IconContext.Provider value={{ weight: "regular" }}>
     <div
@@ -76,22 +80,22 @@ export function MacosToolbar({
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button variant="ghost" size="icon-sm" onClick={onCompile} disabled={compilePending} aria-label={compilePending ? "Compiling" : "Compile PDF"} data-cuelume-press>
-                {compilePending ? <SpinnerGapIcon className="size-4 animate-spin" /> : <PlayIcon className="size-4" />}
+              <Button variant="ghost" size="icon-sm" onClick={onCompile} disabled={disableActions} aria-label={isUploadingImages ? "Uploading images" : compilePending ? "Compiling" : "Compile PDF"} data-cuelume-press>
+                {disableActions ? <SpinnerGapIcon className="size-4 animate-spin" /> : <PlayIcon className="size-4" />}
               </Button>
             }
           />
-          <TooltipContent side="bottom">{compilePending ? "Compiling…" : `Compile PDF (${modDisplay("⏎")})`}</TooltipContent>
+          <TooltipContent side="bottom">{isUploadingImages ? "Uploading images…" : compilePending ? "Compiling…" : `Compile PDF (${modDisplay("⏎")})`}</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button variant="ghost" size="icon-sm" onClick={onDownload} disabled={compilePending} aria-label="Download PDF" data-cuelume-press>
+              <Button variant="ghost" size="icon-sm" onClick={onDownload} disabled={disableActions} aria-label={isUploadingImages ? "Uploading images" : compilePending ? "Compiling" : "Download PDF"} data-cuelume-press>
                 <DownloadSimpleIcon className="size-4" />
               </Button>
             }
           />
-          <TooltipContent side="bottom">{compilePending ? "Compiling…" : `Download PDF (${modDisplay("⇧⏎")})`}</TooltipContent>
+          <TooltipContent side="bottom">{isUploadingImages ? "Uploading images…" : compilePending ? "Compiling…" : `Download PDF (${modDisplay("⇧⏎")})`}</TooltipContent>
         </Tooltip>
         <ModeToggle />
         {onToggleTerminal && (

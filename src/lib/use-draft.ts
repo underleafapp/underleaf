@@ -12,6 +12,7 @@ import type { VersionSnapshot } from "./draft-storage"
 import { getMaxDrafts, restoreBlocksFromSnapshot } from "./draft-storage"
 import { createDefaultBlocks, getTemplate } from "./template-registry"
 import { useDraftStore, type DraftSnapshot } from "./draft-store"
+import { getApiUrl } from "@/lib/api-url"
 
 const MAX_UNDO = 50
 
@@ -56,7 +57,13 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   const lastSaveHashRef = useRef<string | null>(null)
 
   function computeHash(blocks: Block[], title: string, selectedId: string | null, pdfOptions: PdfOptions, template: string): string {
-    const blocksData = blocks.map((b) => ({ id: b.id, type: b.type, data: { ...b.data, file: undefined, preview: undefined } }))
+    const blocksData = blocks.map((b) => {
+      const data = { ...b.data, file: undefined, preview: undefined }
+      if (b.type === "image") {
+        return { id: b.id, type: b.type, data: { ...data, imageUrl: (b.data as Record<string, unknown>).imageUrl ?? null } }
+      }
+      return { id: b.id, type: b.type, data }
+    })
     return JSON.stringify({ blocks: blocksData, title, selectedId, pdfOptions: { ...pdfOptions }, template })
   }
 
@@ -140,7 +147,12 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
         return
       }
       s.setSaveStatus("saving")
-      console.warn(`[useDraft] auto-save firing — ${s.blocks.length} block(s)`)
+      const imgBlocks = s.blocks.filter(b => b.type === "image")
+      for (const b of imgBlocks) {
+        const d = b.data as Record<string, unknown>
+        console.warn(`[useDraft] auto-save — image ${b.id}: file=${typeof d.file}, imageUrl=${d.imageUrl as string}`)
+      }
+      console.warn(`[useDraft] auto-save firing — ${s.blocks.length} block(s), ${imgBlocks.length} image(s)`)
       ;(async () => {
         const storage = getStorage()
         try {
@@ -175,11 +187,28 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     const handleVisibility = () => {
       if (document.hidden) {
         const s = useDraftStore.getState()
-        const storage = getStorage()
-        console.warn("[useDraft] visibility hidden, saving draft")
-        storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables).catch((err) => {
-          console.warn("[useDraft] visibility change save failed:", err)
-        })
+        if (!hasChanged(s.blocks, s.title, s.selectedId, s.pdfOptions, s.template)) return
+        const payload = {
+          title: s.title,
+          pdfOptions: s.pdfOptions,
+          blocks: s.blocks.map((b) => {
+            if (b.type === "image") {
+              const { file, preview, ...rest } = b.data as Record<string, unknown> & { file: File | null; preview: string }
+              return { id: b.id, type: b.type, name: b.name, data: rest }
+            }
+            return { id: b.id, type: b.type, name: b.name, data: { ...b.data as Record<string, unknown> } }
+          }),
+          selectedId: s.selectedId,
+          updatedAt: Date.now(),
+        }
+        try {
+          navigator.sendBeacon(
+            getApiUrl(`/api/drafts/${s.draftId}`),
+            new Blob([JSON.stringify(payload)], { type: "application/json" }),
+          )
+        } catch (err) {
+          console.warn("[useDraft] visibility change beacon failed:", err)
+        }
       }
     }
     document.addEventListener("visibilitychange", handleVisibility)

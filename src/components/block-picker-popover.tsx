@@ -7,6 +7,7 @@ import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
 import { icons, labels } from "@/components/sortable-block"
 import { useMediaQuery } from "@/lib/use-media-query"
+import { useEditorUIStore } from "@/lib/editor-ui-store"
 import type { BlockType } from "@/types/block"
 
 const categories: { label: string; types: BlockType[] }[] = [
@@ -41,8 +42,6 @@ const shortLabels: Partial<Record<BlockType, string>> = {
 
 interface BlockPickerPopoverProps {
   onAddBlock: (type: BlockType) => void
-  pinnedTypes: BlockType[]
-  onTogglePin: (type: BlockType) => void
 }
 
 function BlockPickerContent({ onAdd, onClose, pinnedTypes, onTogglePin }: { onAdd: (type: BlockType) => void; onClose: () => void; pinnedTypes: BlockType[]; onTogglePin: (type: BlockType) => void }) {
@@ -91,7 +90,9 @@ function BlockPickerContent({ onAdd, onClose, pinnedTypes, onTogglePin }: { onAd
   )
 }
 
-function BlockPickerPopover({ onAddBlock, pinnedTypes, onTogglePin }: BlockPickerPopoverProps) {
+function BlockPickerPopover({ onAddBlock }: BlockPickerPopoverProps) {
+  const pinnedTypes = useEditorUIStore((s) => s.pinnedBlockTypes)
+  const onTogglePin = useEditorUIStore((s) => s.togglePinnedType)
   const [open, setOpen] = useState(false)
   const isMobile = useMediaQuery("(max-width: 767px)")
 

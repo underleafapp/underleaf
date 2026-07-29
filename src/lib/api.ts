@@ -85,6 +85,24 @@ export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfO
   return renderTemplate(title, sanitized, pdfOptions, variables)
 }
 
+async function resolveImageFile(imgData: any): Promise<File | null> {
+  if (imgData.file && typeof imgData.file.name === "string") {
+    return imgData.file
+  }
+  if (imgData.imageUrl) {
+    try {
+      const res = await fetch(imgData.imageUrl)
+      if (!res.ok) return null
+      const blob = await res.blob()
+      const ext = blob.type.split("/")[1] || "png"
+      return new File([blob], `image.${ext}`, { type: blob.type })
+    } catch {
+      return null
+    }
+  }
+  return null
+}
+
 export async function submitCompile(
   title: string,
   blocks: Block[],
@@ -107,9 +125,10 @@ export async function submitCompile(
     let result: any
     if (b.type === "image") {
       const imgData = b.data as any
-      if (imgData.file && typeof imgData.file.name === "string") {
+      let file = await resolveImageFile(imgData)
+      if (file) {
         const imgId = crypto.randomUUID()
-        let file = imgData.file
+        const alreadyUploaded = !!imgData.imageUrl
 
         if (imgData.crop && typeof imgData.crop.x === "number") {
           try {
@@ -122,38 +141,40 @@ export async function submitCompile(
           }
         }
 
-        const comp = pdfOptions?.imageCompression
-        if (comp?.enabled && imgData.naturalWidth && imgData.naturalHeight) {
-          const level = comp.level ?? 70
-          const pct = parseFloat(String(imgData.width || "100").replace("%", ""))
-          const targetWidth = getTargetWidth(
-            Number.isFinite(pct) && pct > 0 ? pct : 100,
-            imgData.naturalWidth,
-            contentArea.width,
-          )
-          const quality = qualityFromLevel(level, file.size)
-          const originalFile = file
-          try {
-            file = await compressImage(file, { maxWidth: targetWidth, quality })
-            if (file.size >= originalFile.size) {
+        if (!alreadyUploaded) {
+          const comp = pdfOptions?.imageCompression
+          if (comp?.enabled && imgData.naturalWidth && imgData.naturalHeight) {
+            const level = comp.level ?? 70
+            const pct = parseFloat(String(imgData.width || "100").replace("%", ""))
+            const targetWidth = getTargetWidth(
+              Number.isFinite(pct) && pct > 0 ? pct : 100,
+              imgData.naturalWidth,
+              contentArea.width,
+            )
+            const quality = qualityFromLevel(level, file.size)
+            const originalFile = file
+            try {
+              file = await compressImage(file, { maxWidth: targetWidth, quality })
+              if (file.size >= originalFile.size) {
+                file = originalFile
+              }
+            } catch (e) {
+              console.warn("[api] image compression failed (maxWidth), using original:", e instanceof Error ? e.message : String(e))
               file = originalFile
             }
-          } catch (e) {
-            console.warn("[api] image compression failed (maxWidth), using original:", e instanceof Error ? e.message : String(e))
-            file = originalFile
-          }
-        } else if (comp?.enabled) {
-          const level = comp.level ?? 70
-          const quality = qualityFromLevel(level, file.size)
-          const originalFile = file
-          try {
-            file = await compressImage(file, { quality })
-            if (file.size >= originalFile.size) {
+          } else if (comp?.enabled) {
+            const level = comp.level ?? 70
+            const quality = qualityFromLevel(level, file.size)
+            const originalFile = file
+            try {
+              file = await compressImage(file, { quality })
+              if (file.size >= originalFile.size) {
+                file = originalFile
+              }
+            } catch (e) {
+              console.warn("[api] image compression failed (no width), using original:", e instanceof Error ? e.message : String(e))
               file = originalFile
             }
-          } catch (e) {
-            console.warn("[api] image compression failed (no width), using original:", e instanceof Error ? e.message : String(e))
-            file = originalFile
           }
         }
         images.push({ id: imgId, file })
@@ -193,9 +214,9 @@ export async function submitDocxExport(
     let result: any
     if (b.type === "image") {
       const imgData = b.data as any
-      if (imgData.file && typeof imgData.file.name === "string") {
+      let file = await resolveImageFile(imgData)
+      if (file) {
         const imgId = crypto.randomUUID()
-        let file = imgData.file
         if (imgData.crop && typeof imgData.crop.x === "number") {
           try {
             const cropped = await applyImageCrop(file, imgData.crop)

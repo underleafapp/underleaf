@@ -3,12 +3,7 @@ import { WarningCircleIcon, WarningIcon, InfoIcon, CopyIcon, CheckIcon, CaretDow
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
-import type { TypstDiagnostic } from "@/lib/typst"
-
-interface CompileLogsProps {
-  diagnostics: TypstDiagnostic[]
-  elapsedMs: number
-}
+import { useCompileStore } from "@/lib/compile-store"
 
 const severityConfig: Record<string, { icon: typeof WarningCircleIcon; class: string; label: string }> = {
   error: { icon: WarningCircleIcon, class: "text-destructive bg-destructive/10 border-destructive/20", label: "Error" },
@@ -18,7 +13,9 @@ const severityConfig: Record<string, { icon: typeof WarningCircleIcon; class: st
 
 const UNKNOWN_SEVERITY_CONFIG = { icon: InfoIcon, class: "text-muted-foreground bg-muted/50 border-muted", label: "Unknown" }
 
-export function CompileLogs({ diagnostics, elapsedMs }: CompileLogsProps) {
+export function CompileLogs() {
+  const diagnostics = useCompileStore((s) => s.compileDiagnostics)
+  const elapsedMs = useCompileStore((s) => s.compileElapsedMs)
   const [filter, setFilter] = useState<"all" | "error" | "warning" | "info">("all")
   const [expanded, setExpanded] = useState<Set<number>>(new Set())
   const [copied, setCopied] = useState(false)

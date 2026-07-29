@@ -1,7 +1,8 @@
-import { describe, it, expect, vi } from "vitest"
+import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { CompileLogs } from "./compile-logs"
+import { useCompileStore } from "@/lib/compile-store"
 
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -9,9 +10,30 @@ vi.mock("sonner", () => ({
 
 const makeDiag = (severity: string, message: string, extra: Record<string, unknown> = {}) => ({ severity: severity as "error" | "warning" | "info", message, ...extra }) as import("@/lib/typst").TypstDiagnostic
 
+function setStoreState(overrides: Record<string, unknown> = {}) {
+  useCompileStore.setState({
+    pdfUrl: null,
+    compileKey: 0,
+    error: null,
+    culprits: null,
+    compileDiagnostics: [],
+    compileElapsedMs: 0,
+    isCompiling: false,
+    isAiFixing: false,
+    proposedFixes: null,
+    globalFixError: null,
+    ...overrides,
+  })
+}
+
 describe("CompileLogs", () => {
+  beforeEach(() => {
+    setStoreState()
+  })
+
   it("shows empty state when no diagnostics", () => {
-    render(<CompileLogs diagnostics={[]} elapsedMs={42} />)
+    setStoreState({ compileElapsedMs: 42 })
+    render(<CompileLogs />)
     expect(screen.getByText("No compilation logs")).toBeInTheDocument()
   })
 
@@ -21,7 +43,8 @@ describe("CompileLogs", () => {
       makeDiag("warning", "Deprecated"),
       makeDiag("info", "Note"),
     ]
-    render(<CompileLogs diagnostics={diagnostics} elapsedMs={100} />)
+    setStoreState({ compileDiagnostics: diagnostics, compileElapsedMs: 100 })
+    render(<CompileLogs />)
 
     expect(screen.getByText("Syntax error")).toBeInTheDocument()
     expect(screen.getByText("Deprecated")).toBeInTheDocument()
@@ -30,20 +53,23 @@ describe("CompileLogs", () => {
 
   it("handles unknown severity gracefully without crashing", () => {
     const diagnostics = [makeDiag("debug", "Some debug info")]
-    render(<CompileLogs diagnostics={diagnostics} elapsedMs={100} />)
+    setStoreState({ compileDiagnostics: diagnostics, compileElapsedMs: 100 })
+    render(<CompileLogs />)
     expect(screen.getByText("Unknown")).toBeInTheDocument()
     expect(screen.getByText("Some debug info")).toBeInTheDocument()
   })
 
   it("renders diagnostic with range", () => {
     const diagnostics = [makeDiag("error", "Error", { range: "line 5" })]
-    render(<CompileLogs diagnostics={diagnostics} elapsedMs={100} />)
+    setStoreState({ compileDiagnostics: diagnostics, compileElapsedMs: 100 })
+    render(<CompileLogs />)
     expect(screen.getByText("line 5")).toBeInTheDocument()
   })
 
   it("renders diagnostic with package info", () => {
     const diagnostics = [makeDiag("error", "Error", { package: "@preview/example" })]
-    render(<CompileLogs diagnostics={diagnostics} elapsedMs={100} />)
+    setStoreState({ compileDiagnostics: diagnostics, compileElapsedMs: 100 })
+    render(<CompileLogs />)
     expect(screen.getByText("[@preview/example]")).toBeInTheDocument()
   })
 
@@ -54,7 +80,8 @@ describe("CompileLogs", () => {
       makeDiag("warning", "W1"),
       makeDiag("info", "I1"),
     ]
-    render(<CompileLogs diagnostics={diagnostics} elapsedMs={100} />)
+    setStoreState({ compileDiagnostics: diagnostics, compileElapsedMs: 100 })
+    render(<CompileLogs />)
 
     expect(screen.getAllByText("Error").length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText("Warning").length).toBeGreaterThanOrEqual(1)
@@ -67,7 +94,8 @@ describe("CompileLogs", () => {
       makeDiag("error", "Error only"),
       makeDiag("warning", "Warning only"),
     ]
-    render(<CompileLogs diagnostics={diagnostics} elapsedMs={100} />)
+    setStoreState({ compileDiagnostics: diagnostics, compileElapsedMs: 100 })
+    render(<CompileLogs />)
 
     expect(screen.getByText("Error only")).toBeInTheDocument()
     expect(screen.getByText("Warning only")).toBeInTheDocument()

@@ -77,6 +77,17 @@ vi.mock("remark-gfm", () => ({
   default: () => {},
 }))
 
+vi.mock("@/hooks/use-draft-image-upload", () => ({
+  useDraftImageUpload: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+  useBatchImageUpload: () => ({
+    uploadBatch: vi.fn(),
+    isPending: false,
+  }),
+}))
+
 vi.mock("react-image-crop", () => ({
   default: ({ children }: any) => <div data-testid="image-crop">{children}</div>,
 }))
