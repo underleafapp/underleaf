@@ -33,7 +33,6 @@ import { Slider } from "@/components/ui/slider"
 
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { useAuthStore } from "@/lib/auth-store"
 import { useDraftImageUpload } from "@/hooks/use-draft-image-upload"
 import { useDraftStore } from "@/lib/draft-store"
 import { useUploadStore } from "@/lib/upload-store"
