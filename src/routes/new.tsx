@@ -2262,11 +2262,6 @@ function NewAssignment() {
               )}
             </AnimatePresence>
 
-          {/* Add block */}
-          <div className="px-3 pt-3 pb-1.5">
-            <BlockPickerPopover onAddBlock={addBlock} />
-          </div>
-
           {/* Search - above tabs */}
           <div className="px-3 pt-2 pb-0.5">
             {leftSidebarTab === "blocks" ? (
@@ -2276,7 +2271,7 @@ function NewAssignment() {
                   value={blockSearch}
                   onChange={(e) => setBlockSearch(e.target.value)}
                   placeholder="Search blocks..."
-                  className="h-8.5 pl-8 text-xs rounded-full border-none bg-muted dark:bg-card shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                  className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
                 />
                 {blockSearch && (
                   <button type="button"
@@ -2294,7 +2289,7 @@ function NewAssignment() {
                   value={chatSearch}
                   onChange={(e) => setChatSearch(e.target.value)}
                   placeholder="Search chats..."
-                  className="h-8.5 pl-8 text-xs rounded-full border-none bg-muted dark:bg-card shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                  className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
                 />
                 {chatSearch && (
                   <button type="button"
@@ -2439,6 +2434,17 @@ function NewAssignment() {
             </>
           )}
 
+          {/* Footer */}
+          <div className="flex items-center gap-2 px-3 py-2 border-t border-border/30 shrink-0">
+            {leftSidebarTab === "blocks" ? (
+              <BlockPickerPopover onAddBlock={addBlock} />
+            ) : (
+              <Button variant="default" className="w-full rounded-full text-xs font-medium gap-1.5 shrink-0 active:scale-[0.98] h-9" onClick={() => { setAgentSessionId(crypto.randomUUID()); setCenterTab("agent") }}>
+                <ChatTextIcon className="size-4" />
+                New Chat
+              </Button>
+            )}
+          </div>
           </div>
 
           <Dialog open={renamingSession !== null} onOpenChange={(open) => { if (!open) { setRenamingSession(null); setRenameInput("") } }}>
@@ -2672,9 +2678,6 @@ function NewAssignment() {
                       className="h-8 text-sm font-semibold border-none bg-transparent dark:bg-transparent hover:bg-muted/40 focus:bg-background dark:focus:bg-transparent focus:ring-1 focus:ring-ring/40 transition-colors px-2 py-0 shadow-none truncate"
                     />
                   </div>
-                  <div className="px-3 pb-1.5">
-                    <BlockPickerPopover onAddBlock={addBlock} />
-                  </div>
                   <div className="px-3 pb-0.5">
                     {leftSidebarTab === "blocks" ? (
                       <div className="relative">
@@ -2683,7 +2686,7 @@ function NewAssignment() {
                           value={blockSearch}
                           onChange={(e) => setBlockSearch(e.target.value)}
                           placeholder="Search blocks..."
-                          className="h-8.5 pl-8 text-xs rounded-full border-none bg-muted dark:bg-card shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                          className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
                         />
                         {blockSearch && (
                           <button type="button"
@@ -2701,7 +2704,7 @@ function NewAssignment() {
                           value={chatSearch}
                           onChange={(e) => setChatSearch(e.target.value)}
                           placeholder="Search chats..."
-                          className="h-8.5 pl-8 text-xs rounded-full border-none bg-muted dark:bg-card shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                          className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
                         />
                         {chatSearch && (
                           <button type="button"
@@ -2850,6 +2853,18 @@ function NewAssignment() {
                     </>
                   )}
 
+                </div>
+
+                {/* Footer */}
+                <div className="flex items-center gap-2 px-3 py-2 border-t border-border/30 shrink-0">
+                  {leftSidebarTab === "blocks" ? (
+                    <BlockPickerPopover onAddBlock={addBlock} />
+                  ) : (
+                    <Button variant="default" className="w-full rounded-full text-xs font-medium gap-1.5 shrink-0 active:scale-[0.98] h-9" onClick={() => { setAgentSessionId(crypto.randomUUID()); setCenterTab("agent") }}>
+                      <ChatTextIcon className="size-4" />
+                      New Chat
+                    </Button>
+                  )}
                 </div>
 
                 <Dialog open={renamingSession !== null} onOpenChange={(open) => { if (!open) { setRenamingSession(null); setRenameInput("") } }}>
@@ -3186,7 +3201,7 @@ function NewAssignment() {
             pinchToResize={pdfOptions.pinchToResize ?? false}
           />
         </div>
-      </div>
+          </div>
 
       </div>
 

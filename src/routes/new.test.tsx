@@ -241,19 +241,14 @@ vi.mock("@/components/agent-chat", () => ({
   AgentChat: () => <div data-testid="agent-chat" />,
 }))
 
-vi.mock("@/components/editor-menubar", () => ({
-  EditorMenubar: ({ title, onTitleChange, onSave, onUndo, onRedo, canUndo, canRedo }: any) => (
+vi.mock("@/components/editor-toolbar", () => ({
+  EditorToolbar: ({ onSave, onUndo, onRedo }: any) => (
     <div data-testid="editor-menubar">
-      <input data-testid="title-input" value={title} onChange={(e) => onTitleChange(e.target.value)} />
       <button onClick={onSave} data-testid="save-btn">Save</button>
-      <button disabled={!canUndo} onClick={onUndo} data-testid="undo-btn">Undo</button>
-      <button disabled={!canRedo} onClick={onRedo} data-testid="redo-btn">Redo</button>
+      <button onClick={onUndo} data-testid="undo-btn">Undo</button>
+      <button onClick={onRedo} data-testid="redo-btn">Redo</button>
     </div>
   ),
-}))
-
-vi.mock("@/components/macos-toolbar", () => ({
-  MacosToolbar: () => <div data-testid="macos-toolbar" />,
 }))
 
 vi.mock("@/components/source-view", () => ({
