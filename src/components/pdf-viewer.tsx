@@ -235,7 +235,6 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
               <Page
                 pageNumber={index + 1}
                 width={containerWidth ? (containerWidth - 32) * committedScale : undefined}
-                devicePixelRatio={1}
                 renderTextLayer={false}
                 renderAnnotationLayer={false}
               />
