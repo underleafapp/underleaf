@@ -289,8 +289,8 @@ describe("validateImageFile", () => {
 
   it("returns error for oversized file", () => {
     const file = new File([""], "test.png", { type: "image/png" })
-    Object.defineProperty(file, "size", { value: 11 * 1024 * 1024 })
-    expect(validateImageFile(file)).toContain("10MB")
+    Object.defineProperty(file, "size", { value: 21 * 1024 * 1024 })
+    expect(validateImageFile(file)).toContain("20MB")
   })
 
   it("returns error for unsupported type", () => {

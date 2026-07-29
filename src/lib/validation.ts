@@ -484,8 +484,8 @@ export function isImageFile(file: File): boolean {
 }
 
 export function validateImageFile(file: File): string | null {
-  const maxSize = 10 * 1024 * 1024
-  if (file.size > maxSize) return "Image must be smaller than 10MB"
+  const maxSize = 20 * 1024 * 1024
+  if (file.size > maxSize) return "Image must be smaller than 20MB"
   if (!isImageFile(file)) return "Unsupported image type. Use JPEG, PNG, GIF, WebP, SVG, or HEIC"
   return null
 }
