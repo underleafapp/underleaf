@@ -53,3 +53,9 @@ export const useUploadStore = create<UploadStore>((set) => ({
       return { uploads: filtered }
     }),
 }))
+
+export function hasUploadingImages(uploads: Record<string, UploadProgress>): boolean {
+  return Object.values(uploads).some(
+    (u) => u.status === "pending" || u.status === "uploading" || u.status === "compressing",
+  )
+}

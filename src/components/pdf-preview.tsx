@@ -10,6 +10,7 @@ import { CompileLogs } from "./compile-logs"
 import { DotGridSpotlight } from "./dot-grid-spotlight"
 import { useTheme } from "@/lib/theme-provider"
 import { useCompileStore } from "@/lib/compile-store"
+import { useUploadStore, hasUploadingImages } from "@/lib/upload-store"
 import { motion, AnimatePresence } from "motion/react"
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
@@ -42,6 +43,8 @@ export function PdfPreview({
   const error = useCompileStore((s) => s.error)
   const culprits = useCompileStore((s) => s.culprits)
   const diagnostics = useCompileStore((s) => s.compileDiagnostics)
+  const uploads = useUploadStore((s) => s.uploads)
+  const isUploadingImages = hasUploadingImages(uploads)
 
   const toolbarRef = useRef<HTMLDivElement>(null)
   const [showOverlay, setShowOverlay] = useState(false)
@@ -174,11 +177,11 @@ export function PdfPreview({
       )}>
         <Button
           onClick={onCompile}
-          disabled={isCompiling}
+          disabled={isCompiling || isUploadingImages}
           className="h-8 rounded-full px-4 text-xs font-normal gap-1.5 transition-all duration-200 bg-neutral-200/80 hover:bg-neutral-300/80 dark:bg-neutral-800/90 dark:hover:bg-neutral-700 text-foreground dark:text-white border-none shadow-none shrink-0 cursor-pointer disabled:opacity-50 active:scale-[0.98]"
         >
-          {isCompiling ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <PlayIcon weight="regular" className="size-3.5 fill-current" />}
-          {isCompiling ? "Compiling..." : "Compile"}
+          {(isUploadingImages || isCompiling) ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <PlayIcon weight="regular" className="size-3.5 fill-current" />}
+          {isUploadingImages ? "Uploading images..." : isCompiling ? "Compiling..." : "Compile"}
         </Button>
         <Popover>
           <PopoverTrigger render={
@@ -279,20 +282,20 @@ export function PdfPreview({
                 </div>
               )}
               <div className="mt-2 flex items-center gap-2">
-                {onCompile && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={onCompile}
-                    disabled={isCompiling}
-                  >
-                    {isCompiling ? (
-                      <SpinnerGapIcon className="size-3.5 animate-spin" />
-                    ) : (
-                      <ArrowCounterClockwiseIcon className="size-3.5" />
-                    )}
-                  </Button>
-                )}
+                  {onCompile && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={onCompile}
+                      disabled={isCompiling || isUploadingImages}
+                    >
+                      {(isUploadingImages || isCompiling) ? (
+                        <SpinnerGapIcon className="size-3.5 animate-spin" />
+                      ) : (
+                        <ArrowCounterClockwiseIcon className="size-3.5" />
+                      )}
+                    </Button>
+                  )}
                 {onFixWithAi && !isCompiling && (
                   <Button
                     variant="outline"
@@ -348,9 +351,9 @@ export function PdfPreview({
             <div className="flex flex-col items-center gap-3 text-muted-foreground">
               <FileTextIcon className="size-10" />
               <p className="text-sm text-center">Click to preview your PDF</p>
-              <Button variant="default" size="sm" onClick={onCompile} className="rounded-full">
-                <PlayIcon weight="regular" className="size-3.5 fill-current" />
-                Generate PDF
+              <Button variant="default" size="sm" onClick={onCompile} disabled={isUploadingImages} className="rounded-full">
+                {isUploadingImages ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <PlayIcon weight="regular" className="size-3.5 fill-current" />}
+                {isUploadingImages ? "Uploading images..." : "Generate PDF"}
               </Button>
             </div>
           </div>

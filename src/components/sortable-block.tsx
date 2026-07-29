@@ -15,6 +15,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import type { Block, BlockType } from "@/types/block"
+import { useUploadStore } from "@/lib/upload-store"
 
 export const icons: Record<BlockType, typeof FileTextIcon> = {
   cover: BookIcon,
@@ -168,6 +169,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
   const [draftName, setDraftName] = useState(block.name || labels[block.type])
   const inputRef = useRef<HTMLInputElement>(null)
   const [contextMenuOpen, setContextMenuOpen] = useState(false)
+  const upload = useUploadStore((s) => s.uploads[block.id])
 
   useEffect(() => {
     if (editingName && inputRef.current) {
@@ -205,7 +207,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
             size="sm"
             data-dragging={isDragging || undefined}
             className={cn(
-              "cursor-pointer transition-all duration-200 group/card bg-card dark:bg-neutral-800 dark:hover:bg-neutral-800 dark:border-neutral-700/80 py-1.5",
+              "cursor-pointer transition-all duration-200 group/card bg-card dark:bg-neutral-800 dark:hover:bg-neutral-800 dark:border-neutral-700/80 py-1.5 relative overflow-hidden",
               isSelected && "ring-2 ring-primary bg-card dark:bg-neutral-800 opacity-100",
               isMultiSelected && "ring-2 ring-primary/60 dark:ring-primary/40",
               isDragging && "invisible",
@@ -284,6 +286,14 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
                 <DotsThreeIcon weight="regular" className="size-4" />
               </DropdownMenuTrigger>
             </CardContent>
+            {block.type === "image" && upload && (upload.status === "compressing" || upload.status === "uploading") && (
+              <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-foreground/5">
+                <div
+                  className="h-full bg-foreground/40 transition-all duration-300 ease-out"
+                  style={{ width: `${upload.status === "compressing" ? 10 : upload.progress}%` }}
+                />
+              </div>
+            )}
           </Card>
         </div>
 
