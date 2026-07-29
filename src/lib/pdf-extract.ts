@@ -1,7 +1,4 @@
 import { pdfjs } from "react-pdf"
-import { ensurePdfjsWorker } from "@/lib/pdfjs-setup"
-
-ensurePdfjsWorker()
 
 export interface ExtractedPage {
   pageNumber: number
