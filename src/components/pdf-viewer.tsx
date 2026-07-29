@@ -1,24 +1,26 @@
 import { useState, useRef, useEffect, useCallback } from "react"
-import { Document, Page, pdfjs } from "react-pdf"
-import { WarningCircleIcon } from "@phosphor-icons/react"
+import { Document, Page } from "react-pdf"
+import { WarningCircleIcon, ArrowCounterClockwiseIcon } from "@phosphor-icons/react"
 import { motion } from "motion/react"
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url"
+import { Button } from "@/components/ui/button"
+import { ensurePdfjsWorker } from "@/lib/pdfjs-setup"
+import { logger } from "@/lib/client-logger"
 
+ensurePdfjsWorker()
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
-
-interface PdfFallbackViewerProps {
+interface PdfViewerProps {
   pdfUrl: string
-  onError?: () => void
   scale?: number
   onScaleChange?: (scale: number) => void
   enablePinchToResize?: boolean
+  onLoadError?: () => void
 }
 
-export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, enablePinchToResize = false }: PdfFallbackViewerProps) {
+export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResize = false, onLoadError }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>()
   const [containerWidth, setContainerWidth] = useState<number>()
   const [loadFailed, setLoadFailed] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [isBlurred, setIsBlurred] = useState(true)
   const [docLoaded, setDocLoaded] = useState(false)
   const [committedScale, setCommittedScale] = useState(scale)
@@ -29,6 +31,7 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
   const committedRef = useRef(scale)
   const pinchEnabledRef = useRef(enablePinchToResize)
   const docLoadedRef = useRef(false)
+
   useEffect(() => {
     scaleRef.current = scale
     committedRef.current = committedScale
@@ -75,12 +78,12 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
   useEffect(() => {
     const timer = setTimeout(() => {
       if (!docLoadedRef.current) {
-        onError?.()
+        onLoadError?.()
         setLoadFailed(true)
       }
-    }, 15000)
+    }, 30000)
     return () => clearTimeout(timer)
-  }, [pdfUrl])
+  }, [pdfUrl, onLoadError])
 
   useEffect(() => {
     const el = containerRef.current!
@@ -111,11 +114,13 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
     })
   }
 
-  function onDocumentLoadError() {
+  function onDocumentLoadError(error: Error) {
     setIsBlurred(false)
     setDocLoaded(true)
     setLoadFailed(true)
-    onError?.()
+    setLoadError(error.message || String(error))
+    logger.error("PDF preview failed to load", { error: error.message, pdfUrl })
+    onLoadError?.()
   }
 
   useEffect(() => {
@@ -159,22 +164,42 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
 
   if (loadFailed) {
     return (
-      <iframe
-        src={`${pdfUrl}#toolbar=0`}
-        className="w-full h-full border-none rounded-2xl"
-        title="PDF Preview"
-      />
+      <div className="flex-1 flex flex-col items-center justify-center p-8 gap-3 text-destructive text-center h-full min-h-[50vh]">
+        <WarningCircleIcon className="size-10 text-muted-foreground" />
+        <p className="text-sm font-medium text-foreground">Failed to load PDF preview</p>
+        {loadError && (
+          <p className="text-xs text-muted-foreground/70 font-mono max-w-xs break-words">
+            {loadError}
+          </p>
+        )}
+        <p className="text-xs text-muted-foreground max-w-xs">
+          Check the browser console for details. You can try again or download the PDF to view it natively.
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            setLoadFailed(false)
+            setLoadError(null)
+            setDocLoaded(false)
+            setIsBlurred(true)
+          }}
+        >
+          <ArrowCounterClockwiseIcon className="size-3.5" />
+          Retry
+        </Button>
+      </div>
     )
   }
 
   return (
-      <div
-        className="w-full h-full overflow-y-scroll bg-transparent scroll-fade scroll-fade-4"
-        ref={containerRef}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-      >
+    <div
+      className="w-full h-full overflow-y-scroll bg-transparent scroll-fade scroll-fade-4"
+      ref={containerRef}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+    >
       <motion.div
         animate={{ filter: isBlurred ? "blur(8px)" : "blur(0px)", opacity: isBlurred ? 0.55 : 1 }}
         transition={{ duration: 0.5, ease: [0.25, 0.1, 0.25, 1] }}
@@ -211,6 +236,9 @@ export function PdfFallbackViewer({ pdfUrl, onError, scale = 1, onScaleChange, e
               <Page
                 pageNumber={index + 1}
                 width={containerWidth ? (containerWidth - 32) * committedScale : undefined}
+                devicePixelRatio={1}
+                renderTextLayer={false}
+                renderAnnotationLayer={false}
               />
             </div>
           ))}

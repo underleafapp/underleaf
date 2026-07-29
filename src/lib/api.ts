@@ -179,15 +179,7 @@ export async function submitCompile(
   }
 
   const { source: typstSource, sourceMap } = renderTemplate(title, sanitized, pdfOptions, variables)
-  try {
-    const result = await compileToPdf(typstSource, images, signal)
-    return { ...result, sourceMap }
-  } catch (err) {
-    if (err instanceof CompileError) {
-      ;(err as any).__sourceMap = sourceMap
-    }
-    throw err
-  }
+  return compileToPdf(typstSource, images, signal, sourceMap)
 }
 
 export async function submitDocxExport(

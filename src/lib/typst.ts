@@ -76,9 +76,26 @@ export interface CompileResult {
 }
 
 export class CompileError extends Error {
-  constructor(message: string, public readonly details?: string) {
+  public readonly diagnostics: TypstDiagnostic[]
+  public readonly elapsedMs: number
+  public readonly sourceMap?: SourceMapEntry[]
+  public readonly details?: string
+
+  constructor(
+    message: string,
+    opts?: {
+      details?: string
+      diagnostics?: TypstDiagnostic[]
+      elapsedMs?: number
+      sourceMap?: SourceMapEntry[]
+    }
+  ) {
     super(message)
     this.name = "CompileError"
+    this.details = opts?.details
+    this.diagnostics = opts?.diagnostics ?? []
+    this.elapsedMs = opts?.elapsedMs ?? 0
+    this.sourceMap = opts?.sourceMap
   }
 }
 
@@ -87,7 +104,8 @@ const COMPILE_TIMEOUT = 30_000
 export async function compileToPdf(
   typstSource: string,
   images?: Array<{ id: string; file: File }>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  sourceMap?: SourceMapEntry[]
 ): Promise<CompileResult> {
   await init()
   if (signal?.aborted) {
@@ -154,35 +172,38 @@ export async function compileToPdf(
         const pkg = d.package && d.package !== "none" ? `[${d.package}] ` : ""
         return `${pkg}${d.message}${loc}`
       }).join("\n")
-      const compileError = new CompileError("Typst compilation failed", errorDetails)
-      ;(compileError as any).__diagnostics = rawDiagnostics
-      ;(compileError as any).__elapsedMs = elapsedMs
-      throw compileError
+      throw new CompileError("Typst compilation failed", {
+        details: errorDetails,
+        diagnostics: rawDiagnostics,
+        elapsedMs,
+        sourceMap,
+      })
     }
 
     if (!result || !result.result || (result.result as Uint8Array).length === 0) {
-      throw new CompileError("Compilation produced no output")
+      throw new CompileError("Compilation produced no output", { elapsedMs, sourceMap })
     }
 
     return {
       pdf: result.result as Uint8Array,
       diagnostics: rawDiagnostics,
       elapsedMs,
+      sourceMap,
     }
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (e instanceof DOMException && e.name === "AbortError") {
       throw e
     }
-    logger.error("Compile to PDF failed", { error: e instanceof Error ? e.message : String(e) })
     if (e instanceof CompileError) {
-      if (!(e as any).__diagnostics) {
-        (e as any).__diagnostics = []
-        ;(e as any).__elapsedMs = Math.round(performance.now() - startTime)
-      }
       throw e
     }
-    if (e?.message) throw new CompileError(e.message, e.stack)
-    throw new CompileError(String(e), String(e))
+    const message = e instanceof Error ? e.message : String(e)
+    logger.error("Compile to PDF failed", { error: message })
+    throw new CompileError(message, {
+      details: e instanceof Error ? e.stack : String(e),
+      elapsedMs: Math.round(performance.now() - startTime),
+      sourceMap,
+    })
   }
 }
 

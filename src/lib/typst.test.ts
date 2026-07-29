@@ -61,7 +61,7 @@ afterEach(() => {
 
 describe("CompileError", () => {
   it("has correct name and message", () => {
-    const err = new CompileErrorCls("test error", "details")
+    const err = new CompileErrorCls("test error", { details: "details" })
     expect(err.name).toBe("CompileError")
     expect(err.message).toBe("test error")
     expect(err.details).toBe("details")
@@ -145,7 +145,7 @@ describe("compileToPdf", () => {
       expect(err.details).toContain("(3:5-3:10)")
     })
 
-    it("attaches __diagnostics and __elapsedMs to the error", async () => {
+    it("attaches diagnostics and elapsedMs to the error", async () => {
       const errorDiag = { severity: "error" as const, message: "syntax error" }
       mockCompiler.compile.mockResolvedValueOnce({
         diagnostics: [errorDiag],
@@ -154,8 +154,8 @@ describe("compileToPdf", () => {
 
       const err = await compileToPdf("#test").catch((e) => e)
 
-      expect(err.__diagnostics).toEqual([errorDiag])
-      expect(err.__elapsedMs).toBeGreaterThanOrEqual(0)
+      expect(err.diagnostics).toEqual([errorDiag])
+      expect(err.elapsedMs).toBeGreaterThanOrEqual(0)
     })
 
     it("formats error with package prefix", async () => {
@@ -311,15 +311,15 @@ describe("compileToPdf", () => {
       expect(err.message).toBe("string error message")
     })
 
-    it("attaches diagnostics and elapsedMs to existing CompileError that lacks them", async () => {
+    it("propagates existing CompileError with diagnostics and elapsedMs", async () => {
       const raw = new CompileErrorCls("bare")
       mockCompiler.compile.mockRejectedValue(raw)
 
       const err = await compileToPdf("#test").catch((e) => e)
 
       expect(err).toBe(raw)
-      expect(err.__diagnostics).toEqual([])
-      expect(err.__elapsedMs).toBeGreaterThanOrEqual(0)
+      expect(err.diagnostics).toEqual([])
+      expect(err.elapsedMs).toBeGreaterThanOrEqual(0)
     })
   })
 

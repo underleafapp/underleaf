@@ -3,9 +3,8 @@ import { isImageFile } from "@/lib/validation"
 
 async function getPdfjs() {
   const { pdfjs } = await import("react-pdf")
-  pdfjs.GlobalWorkerOptions.workerSrc = (
-    await import("pdfjs-dist/build/pdf.worker.min.mjs?url")
-  ).default
+  const { ensurePdfjsWorker } = await import("@/lib/pdfjs-setup")
+  ensurePdfjsWorker()
   return pdfjs
 }
 
