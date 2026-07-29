@@ -1174,6 +1174,11 @@ function NewAssignment() {
       toast.error("Document title is required")
       return
     }
+    const hasLocalImages = blocks.some(b => !b.disabled && b.type === "image" && b.data?.file && !b.data?.imageUrl)
+    if (hasLocalImages) {
+      toast.error("Upload images before compiling")
+      return
+    }
     Analytics.compileStarted()
     try {
       const start = performance.now()
@@ -1333,6 +1338,11 @@ function NewAssignment() {
     }
     if (!title.trim()) {
       toast.error("Document title is required")
+      return
+    }
+    const hasLocalImages = blocks.some(b => !b.disabled && b.type === "image" && b.data?.file && !b.data?.imageUrl)
+    if (hasLocalImages) {
+      toast.error("Upload images before compiling")
       return
     }
     Analytics.compileStarted()

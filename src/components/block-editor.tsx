@@ -849,37 +849,8 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
     setOcrLoading(false)
   }
 
-  useEffect(() => {
-    let cancelled = false
-    if (d.imageUrl && !d.preview && !d.file) {
-      const uid = useAuthStore.getState().effectiveUserId
-      const fetchUrl = d.imageUrl.includes("?")
-        ? `${getApiUrl(d.imageUrl)}&uid=${uid}`
-        : `${getApiUrl(d.imageUrl)}?uid=${uid}`
-      console.warn(`[ImageEditor] re-fetching image from ${fetchUrl}`)
-      fetch(fetchUrl)
-        .then((res) => {
-          if (!res.ok || cancelled) {
-            if (!cancelled) console.warn(`[ImageEditor] re-fetch failed: ${res.status} ${res.statusText}`)
-            return null
-          }
-          return res.blob()
-        })
-        .then((blob) => {
-          if (!blob || cancelled) return
-          const name = d.filename || `image.${blob.type.split("/")[1] || "png"}`
-          const file = new File([blob], name, { type: blob.type })
-          if (d.preview) URL.revokeObjectURL(d.preview)
-          const preview = URL.createObjectURL(file)
-          onUpdate(block.id, { file, preview })
-          console.warn(`[ImageEditor] re-fetch succeeded, preview set`)
-        })
-        .catch((err) => {
-          console.warn(`[ImageEditor] re-fetch error:`, err)
-        })
-    }
-    return () => { cancelled = true }
-  }, [d.imageUrl])
+  // Image is shown from preview (local blob) or directly from remote URL.
+  // No re-fetch needed — at compile time, resolveImageFile fetches from imageUrl.
 
   useEffect(() => {
     return () => {
@@ -924,14 +895,14 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
           >
-            {d.preview ? (
+            {d.preview || d.imageUrl ? (
               <div className={cn("relative", isDragOver && "opacity-70")}>
                 {isCropping ? (
                   <div className="relative rounded-lg border overflow-hidden">
                     <ReactCrop crop={pendingCrop} onChange={(c) => setPendingCrop(c)} aspect={cropAspect}>
                       <img
                         ref={imgRef}
-                        src={d.preview}
+                        src={d.preview || d.imageUrl}
                         alt="preview"
                         style={{ maxHeight: '12rem', width: '100%', display: 'block' }}
                         onLoad={() => {
@@ -962,7 +933,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
                     <div className={cn("flex items-center justify-center w-full h-full", d.crop && "block")}>
                       <img
                         ref={imgRef}
-                        src={d.preview}
+                        src={d.preview || d.imageUrl}
                         alt="preview"
                         style={d.crop ? {
                           width: `${100 / d.crop.width}%`,
