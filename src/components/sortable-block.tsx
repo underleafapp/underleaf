@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, type ReactNode } from "react"
+import { useState, useRef, useEffect, useCallback, memo, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, ImageIcon, FileTextIcon, QuestionIcon, TableIcon, BookIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, SquareIcon, CheckSquareIcon, EyeSlashIcon, EyeIcon, TerminalIcon, InfoIcon, WarningIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitForkIcon, RowsIcon, ListBulletsIcon, NumberCircleOneIcon, LinkIcon, BookOpenTextIcon, PencilIcon, ArrowFatLineUpIcon, ArrowFatLineDownIcon, ArrowUpIcon, ArrowDownIcon } from "@phosphor-icons/react"
@@ -189,7 +189,24 @@ interface SortableBlockProps {
   onInsertBelow?: () => void
 }
 
-export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplicate, onRename, onToggleDisabled, onRunCodeBlock, showCheckbox, isChecked, onToggleCheck, validationError, isModified, isCulprit, isMultiSelected, isBeingMultiDragged, onMoveToTop, onMoveToBottom, onInsertAbove, onInsertBelow }: SortableBlockProps) {
+export const SortableBlock = memo(function SortableBlock(props: SortableBlockProps) {
+  const propsRef = useRef(props)
+  propsRef.current = props
+
+  const { block, isSelected, isMultiSelected, isBeingMultiDragged, showCheckbox, isChecked, validationError, isModified, isCulprit } = props
+
+  const onSelect = useCallback((e: React.MouseEvent) => propsRef.current.onSelect(e), [])
+  const onRemove = useCallback(() => propsRef.current.onRemove(), [])
+  const onDuplicate = useCallback(() => propsRef.current.onDuplicate?.(), [])
+  const onRename = useCallback((id: string, name: string) => propsRef.current.onRename?.(id, name), [])
+  const onToggleDisabled = useCallback(() => propsRef.current.onToggleDisabled?.(), [])
+  const onRunCodeBlock = useCallback((code: string, language: string) => propsRef.current.onRunCodeBlock?.(code, language), [])
+  const onToggleCheck = useCallback(() => propsRef.current.onToggleCheck?.(), [])
+  const onMoveToTop = useCallback(() => propsRef.current.onMoveToTop?.(), [])
+  const onMoveToBottom = useCallback(() => propsRef.current.onMoveToBottom?.(), [])
+  const onInsertAbove = useCallback(() => propsRef.current.onInsertAbove?.(), [])
+  const onInsertBelow = useCallback(() => propsRef.current.onInsertBelow?.(), [])
+
   const { attributes, listeners, setNodeRef, transform, isDragging } = useSortable({
     id: block.id,
   })
@@ -244,7 +261,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
               block.disabled && "opacity-50",
               isCulprit && !isSelected && "ring-2 ring-red-400 dark:ring-red-500"
             )}
-            onClick={(e) => onSelect(e)}
+            onClick={onSelect}
           >
             <CardContent className="flex items-center gap-1.5 px-2 min-h-[38px]">
               {showCheckbox && (
@@ -349,7 +366,7 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
 
           <DropdownMenuSeparator />
 
-          {block.type === "code" && onRunCodeBlock && (
+          {block.type === "code" && props.onRunCodeBlock && (
             <DropdownMenuItem onClick={() => { const d = block.data as any; onRunCodeBlock(d.code || "", d.language || "python"); setContextMenuOpen(false) }}>
               <TerminalIcon className="size-4" />
               Run in Terminal
@@ -397,7 +414,27 @@ export function SortableBlock({ block, isSelected, onSelect, onRemove, onDuplica
       </DropdownMenu>
     </div>
   )
-}
+}, (prev, next) => {
+  if (prev.block.id !== next.block.id) return false
+  if (prev.isSelected !== next.isSelected) return false
+  if (prev.isChecked !== next.isChecked) return false
+  if (prev.isMultiSelected !== next.isMultiSelected) return false
+  if (prev.validationError !== next.validationError) return false
+  if (prev.isModified !== next.isModified) return false
+  if (prev.isCulprit !== next.isCulprit) return false
+  if (prev.block.disabled !== next.block.disabled) return false
+  if (prev.showCheckbox !== next.showCheckbox) return false
+  if (prev.isBeingMultiDragged !== next.isBeingMultiDragged) return false
+  const prevData = prev.block.data as Record<string, unknown>
+  const nextData = next.block.data as Record<string, unknown>
+  const prevKeys = Object.keys(prevData)
+  const nextKeys = Object.keys(nextData)
+  if (prevKeys.length !== nextKeys.length) return false
+  for (const key of prevKeys) {
+    if (prevData[key] !== nextData[key]) return false
+  }
+  return true
+})
 
 function ActionButton({
   onClick,
