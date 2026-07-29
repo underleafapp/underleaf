@@ -9,28 +9,19 @@ import { PdfViewer } from "./pdf-viewer"
 import { CompileLogs } from "./compile-logs"
 import { DotGridSpotlight } from "./dot-grid-spotlight"
 import { useTheme } from "@/lib/theme-provider"
+import { useCompileStore } from "@/lib/compile-store"
 import { motion, AnimatePresence } from "motion/react"
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
-import type { BlockCulprit } from "@/lib/compile-diagnostics"
-import type { TypstDiagnostic } from "@/lib/typst"
 import prettyBytes from "pretty-bytes"
 
 const MIN_COMPILE_MS = 500
 const ZOOM_STEPS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2]
 
 interface PdfPreviewProps {
-  pdfUrl: string | null | undefined
-  isCompiling: boolean
-  isAiFixing?: boolean
-  compileKey: number
-  error: string | null | undefined
-  culprits?: BlockCulprit[] | null
   onCompile?: () => void
   onFixWithAi?: () => void
   title?: string
-  diagnostics?: TypstDiagnostic[]
-  elapsedMs?: number
   sheet?: boolean
   pinchToResize?: boolean
   imageCompression?: { enabled: boolean; level?: number }
@@ -38,12 +29,19 @@ interface PdfPreviewProps {
 }
 
 export function PdfPreview({
-  pdfUrl, isCompiling, isAiFixing, compileKey, error, culprits, onCompile, onFixWithAi,
-  title, diagnostics, elapsedMs, sheet, pinchToResize,
+  onCompile, onFixWithAi,
+  title, sheet, pinchToResize,
   imageCompression, onImageCompressionChange,
 }: PdfPreviewProps) {
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme === "dark"
+  const pdfUrl = useCompileStore((s) => s.pdfUrl)
+  const compileKey = useCompileStore((s) => s.compileKey)
+  const isCompiling = useCompileStore((s) => s.isCompiling)
+  const isAiFixing = useCompileStore((s) => s.isAiFixing)
+  const error = useCompileStore((s) => s.error)
+  const culprits = useCompileStore((s) => s.culprits)
+  const diagnostics = useCompileStore((s) => s.compileDiagnostics)
 
   const toolbarRef = useRef<HTMLDivElement>(null)
   const [showOverlay, setShowOverlay] = useState(false)
@@ -361,7 +359,7 @@ export function PdfPreview({
 
       {hasLogs && (
         <TabsContent value="logs" className="flex-1 flex flex-col min-h-0 outline-none">
-          <CompileLogs diagnostics={diagnostics!} elapsedMs={elapsedMs ?? 0} />
+          <CompileLogs />
         </TabsContent>
       )}
     </Tabs>

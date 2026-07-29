@@ -1,0 +1,72 @@
+import { create } from "zustand"
+import { persist } from "zustand/middleware"
+import type { BlockType } from "@/types/block"
+
+const DEFAULT_PINNED_TYPES: BlockType[] = [
+  "cover", "toc", "section", "appendix", "pagebreak", "hr",
+  "code", "image", "table", "math", "barchart", "problem",
+  "callout", "blockquote", "definition", "list", "footnote",
+]
+
+export interface EditorUIState {
+  leftPanelWidth: number
+  rightPanelWidth: number
+  pinnedBlockTypes: BlockType[]
+  showBlockDock: boolean
+  leftSidebarTab: "blocks" | "history"
+  rightPanelTab: "preview" | "source"
+  centerTab: "editor" | "agent"
+
+  setLeftPanelWidth: (w: number) => void
+  setRightPanelWidth: (w: number) => void
+  setPinnedBlockTypes: (t: BlockType[]) => void
+  togglePinnedType: (type: BlockType) => void
+  setShowBlockDock: (v: boolean) => void
+  setLeftSidebarTab: (t: "blocks" | "history") => void
+  setRightPanelTab: (t: "preview" | "source") => void
+  setCenterTab: (t: "editor" | "agent") => void
+}
+
+function getInitialPanelWidth(key: string, defaultVal: number, min: number, maxFraction: number): number {
+  if (typeof window === "undefined") return defaultVal
+  const stored = localStorage.getItem(key)
+  if (!stored) return defaultVal
+  return Math.max(min, Math.min(window.innerWidth * maxFraction, Number(stored)))
+}
+
+export const useEditorUIStore = create<EditorUIState>()(
+  persist(
+    (set) => ({
+      leftPanelWidth: getInitialPanelWidth("panel-left-width", 320, 240, 0.35),
+      rightPanelWidth: getInitialPanelWidth("panel-right-width", 480, 360, 0.45),
+      pinnedBlockTypes: DEFAULT_PINNED_TYPES,
+      showBlockDock: true,
+      leftSidebarTab: "blocks",
+      rightPanelTab: "preview",
+      centerTab: "editor",
+
+      setLeftPanelWidth: (leftPanelWidth) => set({ leftPanelWidth }),
+      setRightPanelWidth: (rightPanelWidth) => set({ rightPanelWidth }),
+      setPinnedBlockTypes: (pinnedBlockTypes) => set({ pinnedBlockTypes }),
+      togglePinnedType: (type) =>
+        set((s) => ({
+          pinnedBlockTypes: s.pinnedBlockTypes.includes(type)
+            ? s.pinnedBlockTypes.filter((t) => t !== type)
+            : [...s.pinnedBlockTypes, type],
+        })),
+      setShowBlockDock: (showBlockDock) => set({ showBlockDock }),
+      setLeftSidebarTab: (leftSidebarTab) => set({ leftSidebarTab }),
+      setRightPanelTab: (rightPanelTab) => set({ rightPanelTab }),
+      setCenterTab: (centerTab) => set({ centerTab }),
+    }),
+    {
+      name: "editor-ui",
+      partialize: (state) => ({
+        leftPanelWidth: state.leftPanelWidth,
+        rightPanelWidth: state.rightPanelWidth,
+        pinnedBlockTypes: state.pinnedBlockTypes,
+        showBlockDock: state.showBlockDock,
+      }),
+    }
+  )
+)

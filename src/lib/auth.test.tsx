@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen, waitFor } from "@testing-library/react"
 import { AuthProvider, useAuth } from "./auth"
+import { useAuthStore } from "./auth-store"
 
 function TestComponent() {
   const auth = useAuth()
@@ -64,7 +65,12 @@ describe("AuthProvider", () => {
 })
 
 describe("useAuth", () => {
-  it("throws when used outside AuthProvider", () => {
-    expect(() => render(<TestComponent />)).toThrow("useAuth must be used within AuthProvider")
+  beforeEach(() => {
+    useAuthStore.setState({ user: null, loading: false, isNewUser: false, waitlist: null, effectiveUserId: "" })
+  })
+
+  it("returns default state when used outside AuthProvider", () => {
+    render(<TestComponent />)
+    expect(screen.getByTestId("user").textContent).toBe("null")
   })
 })

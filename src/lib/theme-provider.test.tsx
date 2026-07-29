@@ -1,7 +1,8 @@
-import { describe, it, expect } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { describe, it, expect, beforeEach } from "vitest"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { ThemeProvider, useTheme } from "./theme-provider"
+import { useThemeStore } from "./theme-store"
 
 function TestComponent() {
   const { theme, setTheme, resolvedTheme } = useTheme()
@@ -22,6 +23,11 @@ function renderWithTheme() {
     </ThemeProvider>,
   )
 }
+
+beforeEach(() => {
+  localStorage.clear()
+  useThemeStore.setState({ theme: "system", resolvedTheme: "light" })
+})
 
 describe("ThemeProvider", () => {
   it("provides default theme as system", () => {
@@ -59,7 +65,8 @@ describe("ThemeProvider", () => {
 })
 
 describe("useTheme", () => {
-  it("throws when used outside ThemeProvider", () => {
-    expect(() => render(<TestComponent />)).toThrow("useTheme must be used within a ThemeProvider")
+  it("returns default state when used outside ThemeProvider", () => {
+    render(<TestComponent />)
+    expect(screen.getByTestId("theme").textContent).toBe("system")
   })
 })

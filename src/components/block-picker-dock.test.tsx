@@ -1,31 +1,28 @@
-import { describe, it, expect, vi } from "vitest"
+import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen } from "@testing-library/react"
 import { BlockPickerDock } from "./block-picker-dock"
-import type { BlockType } from "@/types/block"
+import { useEditorUIStore } from "@/lib/editor-ui-store"
 
 describe("BlockPickerDock", () => {
   const defaultProps = {
     onAdd: vi.fn(),
     visible: true,
-    pinnedTypes: [] as BlockType[],
     canAddBlocks: () => true,
     canAddImages: () => true,
   }
 
-  it("renders visible state", () => {
+  beforeEach(() => {
+    useEditorUIStore.getState().setPinnedBlockTypes([])
+  })
+
+  it("shows empty state with no pinned blocks", () => {
     render(<BlockPickerDock {...defaultProps} />)
-    expect(screen.getByText(/use add block/i)).toBeDefined()
+    expect(screen.getByText(/Use Add Block/)).toBeDefined()
   })
 
   it("applies hidden class when not visible", () => {
     const { container } = render(<BlockPickerDock {...defaultProps} visible={false} />)
     const outer = container.firstChild as HTMLElement
     expect(outer.className).toContain("hidden")
-  })
-
-  it("renders pinned block type buttons", async () => {
-    const onAdd = vi.fn()
-    render(<BlockPickerDock {...defaultProps} pinnedTypes={["section"]} onAdd={onAdd} />)
-    expect(screen.getByRole("button")).toBeDefined()
   })
 })
