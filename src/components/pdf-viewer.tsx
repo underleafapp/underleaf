@@ -1,9 +1,11 @@
 import { useState, useRef, useEffect, useCallback } from "react"
-import { Document, Page } from "react-pdf"
+import { pdfjs, Document, Page } from "react-pdf"
 import { WarningCircleIcon, ArrowCounterClockwiseIcon } from "@phosphor-icons/react"
 import { motion } from "motion/react"
 import { Button } from "@/components/ui/button"
 import { logger } from "@/lib/client-logger"
+
+pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs"
 
 interface PdfViewerProps {
   pdfUrl: string
