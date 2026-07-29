@@ -166,16 +166,21 @@ export const handlers = [
     return HttpResponse.json({ success: true })
   }),
 
-  // ── Draft Images ────────────────────────────
-  http.put(`${BASE}/drafts/:draftId/images/:blockId`, async ({ params, request }) => {
+  // ── Unified Uploads ──────────────────────────
+  http.put(`${BASE}/uploads/:key`, async ({ params, request }) => {
     const blob = await request.blob()
-    const key = `${params.draftId}/${params.blockId}`
+    const key = params.key as string
     testDb.images.set(key, blob)
-    return HttpResponse.json({ url: `/api/drafts/${params.draftId}/images/${params.blockId}` })
+    const uploadType = request.headers.get("x-upload-type") ?? "draft-image"
+    const draftId = request.headers.get("x-draft-id") ?? ""
+    const url = uploadType === "chat-image"
+      ? `/api/uploads/${key}?type=chat-image`
+      : `/api/uploads/${key}?type=draft-image&draftId=${draftId}`
+    return HttpResponse.json({ success: true, url, contentType: blob.type, key })
   }),
 
-  http.get(`${BASE}/drafts/:draftId/images/:blockId`, ({ params }) => {
-    const key = `${params.draftId}/${params.blockId}`
+  http.get(`${BASE}/uploads/:key`, ({ params }) => {
+    const key = params.key as string
     const blob = testDb.images.get(key)
     if (!blob) return new HttpResponse(null, { status: 404 })
     return new HttpResponse(blob, {

@@ -74,10 +74,10 @@ export function renderRichPreview(block: Block): ReactNode {
   const d = block.data as any
   switch (block.type) {
     case "image":
-      if (d.preview) {
+      if (d.preview || d.imageUrl) {
         return (
           <div className="size-5 shrink-0 rounded overflow-hidden bg-muted ring-1 ring-border/50 flex items-center justify-center">
-            <img src={d.preview} alt="" className="w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none" }} />
+            <img src={d.preview || d.imageUrl} alt="" className="w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none" }} />
           </div>
         )
       }
