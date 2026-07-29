@@ -790,6 +790,7 @@ function NewAssignment() {
       const toastId = toast.loading(`Uploading ${imageUploads.length} image(s)...`)
       let completed = 0
       let failed = 0
+      console.warn(`[new] starting upload of ${imageUploads.length} image(s)`)
       Promise.allSettled(
         imageUploads.map(async ({ id, file }) => {
           try {
@@ -798,16 +799,23 @@ function NewAssignment() {
               b.id === id ? { ...b, data: { ...b.data, imageUrl: url, file: null } } as Block : b
             ))
             completed++
-          } catch {
+            console.warn(`[new] image ${id} uploaded (${completed}/${imageUploads.length})`)
+          } catch (err) {
             failed++
+            console.warn(`[new] image ${id} upload failed:`, err instanceof Error ? err.message : String(err))
           }
         }),
-      ).then(() => {
+      ).then(async () => {
         toast.dismiss(toastId)
         if (failed === 0) {
-          if (completed > 0) toast.success(`${completed} image(s) uploaded`)
+          if (completed > 0) {
+            toast.success(`${completed} image(s) uploaded`)
+            console.warn(`[new] all ${completed} image(s) uploaded, saving draft`)
+            await saveNow()
+          }
         } else {
           toast.error(`${failed} image(s) failed. Auto-save will retry.`)
+          console.warn(`[new] ${completed} uploaded, ${failed} failed — auto-save will retry`)
         }
       })
     }
