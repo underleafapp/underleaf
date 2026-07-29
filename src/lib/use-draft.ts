@@ -53,7 +53,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
 
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const lastGlobalRevisionRef = useRef(0)
+  const lastGlobalRevisionRef = useRef(-1)
 
   function hasChanged(): boolean {
     const currentRevision = useDraftStore.getState().globalRevision

@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useState, useRef, useEffect, useCallback } from "react"
+import { useState, useRef, useEffect, useCallback, useMemo } from "react"
 import { useDraft } from "@/lib/use-draft"
 import { useBreakpoint } from "@/lib/use-media-query"
 import { getMaxDrafts, deleteCachedChatSession } from "@/lib/draft-storage"
@@ -1040,11 +1040,11 @@ function NewAssignment() {
     return validateBlocks(blocks, pdfOptions.enforceMandatory)
   }
 
-  const validationErrors = validateBlocksFn().errors
+  const validationErrors = useMemo(() => validateBlocksFn().errors, [blocks, pdfOptions.enforceMandatory])
 
-  const culpritIds = new Set(culprits?.map(c => c.blockId) ?? [])
+  const culpritIds = useMemo(() => new Set(culprits?.map(c => c.blockId) ?? []), [culprits])
 
-  const modifiedBlocks = (() => {
+  const modifiedBlocks = useMemo(() => {
     const hashes = lastCompiledBlockHashesRef.current
     if (hashes.size === 0) return new Set<string>()
     const modified = new Set<string>()
@@ -1053,7 +1053,7 @@ function NewAssignment() {
       if (hashes.get(b.id) !== hash) modified.add(b.id)
     }
     return modified
-  })()
+  }, [blocks])
 
   const compilePdf = async () => {
     compileAbortControllerRef.current?.abort()
