@@ -3,7 +3,7 @@ import { act, render, screen, fireEvent } from "@testing-library/react"
 
 const pdfMocks = vi.hoisted(() => ({
   onLoadSuccess: null as ((p: { numPages: number }) => void) | null,
-  onLoadError: null as (() => void) | null,
+  onLoadError: null as ((error: Error) => void) | null,
 }))
 
 let resizeObserverCallback: ((entries: { contentRect: { width: number } }[]) => void) | null = null
@@ -28,7 +28,7 @@ vi.mock("react-pdf", () => ({
 
 vi.mock("motion/react", () => ({
   motion: {
-    div: ({ children, animate, initial, exit, transition, ...props }: any) => (
+    div: ({ children, animate, ...props }: any) => (
       <div data-testid="motion-div" data-blurred={animate?.filter !== "blur(0px)"} {...props}>
         {children}
       </div>
@@ -39,9 +39,16 @@ vi.mock("motion/react", () => ({
 
 vi.mock("@phosphor-icons/react", () => ({
   WarningCircleIcon: () => <svg data-testid="warning-icon" />,
+  ArrowCounterClockwiseIcon: () => <svg data-testid="retry-icon" />,
 }))
 
-import { PdfFallbackViewer } from "./pdf-fallback-viewer"
+vi.mock("@/components/ui/button", () => ({
+  Button: ({ children, onClick, variant, size, ...props }: any) => (
+    <button data-testid="pdf-button" onClick={onClick} {...props}>{children}</button>
+  ),
+}))
+
+import { PdfViewer } from "./pdf-viewer"
 
 function triggerLoadSuccess(numPages = 1) {
   act(() => {
@@ -49,9 +56,9 @@ function triggerLoadSuccess(numPages = 1) {
   })
 }
 
-function triggerLoadError() {
+function triggerLoadError(message = "PDF parsing failed") {
   act(() => {
-    pdfMocks.onLoadError?.()
+    pdfMocks.onLoadError?.(new Error(message))
   })
 }
 
@@ -75,31 +82,31 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("PdfFallbackViewer", () => {
+describe("PdfViewer", () => {
   it("renders Document with pdfUrl as file prop", () => {
-    render(<PdfFallbackViewer pdfUrl="blob:test-123" />)
+    render(<PdfViewer pdfUrl="blob:test-123" />)
     expect(screen.getByTestId("pdf-document")).toHaveAttribute("data-file", "blob:test-123")
   })
 
   it("starts blurred on mount", () => {
-    render(<PdfFallbackViewer pdfUrl="blob:test" />)
+    render(<PdfViewer pdfUrl="blob:test" />)
     expect(screen.getByTestId("motion-div")).toHaveAttribute("data-blurred", "true")
   })
 
   it("removes blur after successful load", () => {
-    render(<PdfFallbackViewer pdfUrl="blob:test" />)
+    render(<PdfViewer pdfUrl="blob:test" />)
     triggerLoadSuccess(1)
     expect(screen.getByTestId("motion-div")).toHaveAttribute("data-blurred", "false")
   })
 
   it("renders Page component after successful load", () => {
-    render(<PdfFallbackViewer pdfUrl="blob:test" />)
+    render(<PdfViewer pdfUrl="blob:test" />)
     triggerLoadSuccess(1)
     expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "1")
   })
 
   it("renders all pages for multi-page PDF", () => {
-    render(<PdfFallbackViewer pdfUrl="blob:test" />)
+    render(<PdfViewer pdfUrl="blob:test" />)
     triggerLoadSuccess(5)
     const pages = screen.getAllByTestId("pdf-page")
     expect(pages).toHaveLength(5)
@@ -109,44 +116,43 @@ describe("PdfFallbackViewer", () => {
   })
 
   it("renders no pages when numPages is 0", () => {
-    render(<PdfFallbackViewer pdfUrl="blob:test" />)
+    render(<PdfViewer pdfUrl="blob:test" />)
     triggerLoadSuccess(0)
     expect(screen.queryByTestId("pdf-page")).not.toBeInTheDocument()
   })
 
-  it("shows iframe fallback on load error", () => {
-    render(<PdfFallbackViewer pdfUrl="blob:test-error" />)
+  it("shows error state with retry button on load error", () => {
+    render(<PdfViewer pdfUrl="blob:test-error" />)
     triggerLoadError()
-    const iframe = document.querySelector("iframe")
-    expect(iframe).toBeInTheDocument()
-    expect(iframe).toHaveAttribute("src", "blob:test-error#toolbar=0")
-    expect(iframe).toHaveAttribute("title", "PDF Preview")
+    expect(screen.getByText("Failed to load PDF preview")).toBeInTheDocument()
+    expect(screen.getByText("Retry")).toBeInTheDocument()
   })
 
-  it("calls onError prop when document fails to load", () => {
-    const onError = vi.fn()
-    render(<PdfFallbackViewer pdfUrl="blob:test" onError={onError} />)
+  it("calls onLoadError prop when document fails to load", () => {
+    const onLoadError = vi.fn()
+    render(<PdfViewer pdfUrl="blob:test" onLoadError={onLoadError} />)
     triggerLoadError()
-    expect(onError).toHaveBeenCalledOnce()
+    expect(onLoadError).toHaveBeenCalledOnce()
   })
 
-  it("removes motion div and renders iframe after load error", () => {
-    render(<PdfFallbackViewer pdfUrl="blob:test" />)
-    expect(screen.getByTestId("motion-div")).toBeInTheDocument()
-    triggerLoadError()
-    expect(screen.queryByTestId("motion-div")).not.toBeInTheDocument()
-    expect(document.querySelector("iframe")).toBeInTheDocument()
-  })
-
-  it("no iframe render when load succeeds", () => {
-    render(<PdfFallbackViewer pdfUrl="blob:test" />)
+  it("no error state when load succeeds", () => {
+    render(<PdfViewer pdfUrl="blob:test" />)
     triggerLoadSuccess(1)
-    expect(document.querySelector("iframe")).not.toBeInTheDocument()
+    expect(screen.queryByText("Failed to load PDF preview")).not.toBeInTheDocument()
     expect(screen.getByTestId("pdf-page")).toBeInTheDocument()
   })
 
+  it("retry button resets error state and attempts reload", () => {
+    render(<PdfViewer pdfUrl="blob:test" />)
+    triggerLoadError()
+    expect(screen.getByText("Retry")).toBeInTheDocument()
+    fireEvent.click(screen.getByText("Retry"))
+    expect(screen.getByTestId("pdf-document")).toBeInTheDocument()
+    expect(screen.queryByText("Failed to load PDF preview")).not.toBeInTheDocument()
+  })
+
   it("passes scale to Page width via containerWidth", () => {
-    render(<PdfFallbackViewer pdfUrl="blob:test" scale={0.5} />)
+    render(<PdfViewer pdfUrl="blob:test" scale={0.5} />)
     act(() => {
       resizeObserverCallback?.([{ contentRect: { width: 800 } }])
     })
@@ -156,7 +162,7 @@ describe("PdfFallbackViewer", () => {
   })
 
   it("page width accounts for 32px padding", () => {
-    render(<PdfFallbackViewer pdfUrl="blob:test" scale={1} />)
+    render(<PdfViewer pdfUrl="blob:test" scale={1} />)
     act(() => {
       resizeObserverCallback?.([{ contentRect: { width: 1000 } }])
     })
@@ -165,31 +171,31 @@ describe("PdfFallbackViewer", () => {
   })
 
   it("page width is undefined when containerWidth is not set", () => {
-    render(<PdfFallbackViewer pdfUrl="blob:test" scale={0.5} />)
+    render(<PdfViewer pdfUrl="blob:test" scale={0.5} />)
     triggerLoadSuccess(1)
     expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-width", "undefined")
   })
 
   describe("recovery", () => {
     it("recovers from load error when given a new pdfUrl", () => {
-      const { rerender } = render(<PdfFallbackViewer pdfUrl="blob:first" />)
+      const { rerender } = render(<PdfViewer pdfUrl="blob:first" />)
       triggerLoadError()
-      expect(document.querySelector("iframe")).toBeInTheDocument()
-      rerender(<PdfFallbackViewer pdfUrl="blob:second" />)
+      expect(screen.getByText("Failed to load PDF preview")).toBeInTheDocument()
+      rerender(<PdfViewer pdfUrl="blob:second" />)
       expect(screen.getByTestId("pdf-document")).toHaveAttribute("data-file", "blob:second")
     })
 
     it("loads pages after error recovery with new pdfUrl", () => {
-      const { rerender } = render(<PdfFallbackViewer pdfUrl="blob:first" />)
+      const { rerender } = render(<PdfViewer pdfUrl="blob:first" />)
       triggerLoadError()
-      rerender(<PdfFallbackViewer pdfUrl="blob:second" />)
+      rerender(<PdfViewer pdfUrl="blob:second" />)
       triggerLoadSuccess(2)
-      expect(document.querySelector("iframe")).not.toBeInTheDocument()
+      expect(screen.queryByText("Failed to load PDF preview")).not.toBeInTheDocument()
       expect(screen.getAllByTestId("pdf-page")).toHaveLength(2)
     })
 
     it("handles rapid load success calls gracefully", () => {
-      render(<PdfFallbackViewer pdfUrl="blob:test" />)
+      render(<PdfViewer pdfUrl="blob:test" />)
       triggerLoadSuccess(3)
       triggerLoadSuccess(3)
       triggerLoadSuccess(3)
@@ -198,57 +204,55 @@ describe("PdfFallbackViewer", () => {
   })
 
   describe("loading timeout", () => {
-    it("switches to iframe fallback after 15s timeout", () => {
+    it("shows error state after 30s timeout", () => {
       vi.useFakeTimers()
-      render(<PdfFallbackViewer pdfUrl="blob:test" />)
+      render(<PdfViewer pdfUrl="blob:test" />)
       expect(screen.getByTestId("pdf-document")).toBeInTheDocument()
 
-      act(() => { vi.advanceTimersByTime(15000) })
+      act(() => { vi.advanceTimersByTime(30000) })
 
-      expect(document.querySelector("iframe")).toBeInTheDocument()
-      expect(document.querySelector("iframe")).toHaveAttribute("src", "blob:test#toolbar=0")
+      expect(screen.getByText("Failed to load PDF preview")).toBeInTheDocument()
       vi.useRealTimers()
     })
 
-    it("calls onError when loading times out", () => {
+    it("calls onLoadError when loading times out", () => {
       vi.useFakeTimers()
-      const onError = vi.fn()
-      render(<PdfFallbackViewer pdfUrl="blob:test" onError={onError} />)
+      const onLoadError = vi.fn()
+      render(<PdfViewer pdfUrl="blob:test" onLoadError={onLoadError} />)
 
-      act(() => { vi.advanceTimersByTime(15000) })
+      act(() => { vi.advanceTimersByTime(30000) })
 
-      expect(onError).toHaveBeenCalledOnce()
+      expect(onLoadError).toHaveBeenCalledOnce()
       vi.useRealTimers()
     })
 
     it("does not timeout after successful load", () => {
       vi.useFakeTimers()
-      render(<PdfFallbackViewer pdfUrl="blob:test" />)
+      render(<PdfViewer pdfUrl="blob:test" />)
       triggerLoadSuccess(2)
 
       act(() => { vi.advanceTimersByTime(15000) })
 
-      expect(document.querySelector("iframe")).not.toBeInTheDocument()
+      expect(screen.queryByText("Failed to load PDF preview")).not.toBeInTheDocument()
       expect(screen.getAllByTestId("pdf-page")).toHaveLength(2)
       vi.useRealTimers()
     })
 
     it("does not timeout after load error", () => {
       vi.useFakeTimers()
-      render(<PdfFallbackViewer pdfUrl="blob:test" />)
+      render(<PdfViewer pdfUrl="blob:test" />)
       triggerLoadError()
 
       act(() => { vi.advanceTimersByTime(15000) })
 
-      expect(document.querySelector("iframe")).toBeInTheDocument()
-      expect(screen.queryByTestId("motion-div")).not.toBeInTheDocument()
+      expect(screen.getByText("Failed to load PDF preview")).toBeInTheDocument()
       vi.useRealTimers()
     })
   })
 
   describe("loading skeleton", () => {
     it("always shows 3 skeleton rows while PDF is loading", () => {
-      const { container } = render(<PdfFallbackViewer pdfUrl="blob:test" />)
+      const { container } = render(<PdfViewer pdfUrl="blob:test" />)
       const skeletons = container.querySelectorAll('[class*="animate-pulse"]')
       expect(skeletons).toHaveLength(3)
     })
@@ -258,7 +262,7 @@ describe("PdfFallbackViewer", () => {
     it("calls onScaleChange on ctrl+wheel when pinch enabled", () => {
       const onScaleChange = vi.fn()
       const { container } = render(
-        <PdfFallbackViewer pdfUrl="blob:test" onScaleChange={onScaleChange} enablePinchToResize />,
+        <PdfViewer pdfUrl="blob:test" onScaleChange={onScaleChange} enablePinchToResize />,
       )
       const scrollContainer = container.querySelector('[class*="overflow-y-scroll"]')!
       fireEvent.wheel(scrollContainer, { deltaY: -100, ctrlKey: true })
@@ -269,7 +273,7 @@ describe("PdfFallbackViewer", () => {
     it("does not call onScaleChange on wheel without ctrlKey when pinch enabled", () => {
       const onScaleChange = vi.fn()
       const { container } = render(
-        <PdfFallbackViewer pdfUrl="blob:test" onScaleChange={onScaleChange} enablePinchToResize />,
+        <PdfViewer pdfUrl="blob:test" onScaleChange={onScaleChange} enablePinchToResize />,
       )
       const scrollContainer = container.querySelector('[class*="overflow-y-scroll"]')!
       fireEvent.wheel(scrollContainer, { deltaY: -100 })
@@ -279,7 +283,7 @@ describe("PdfFallbackViewer", () => {
     it("does not call onScaleChange on ctrl+wheel when pinch disabled", () => {
       const onScaleChange = vi.fn()
       const { container } = render(
-        <PdfFallbackViewer pdfUrl="blob:test" onScaleChange={onScaleChange} />,
+        <PdfViewer pdfUrl="blob:test" onScaleChange={onScaleChange} />,
       )
       const scrollContainer = container.querySelector('[class*="overflow-y-scroll"]')!
       fireEvent.wheel(scrollContainer, { deltaY: -100, ctrlKey: true })
@@ -289,7 +293,7 @@ describe("PdfFallbackViewer", () => {
     it("zooms in on ctrl+wheel down (negative deltaY)", () => {
       const onScaleChange = vi.fn()
       const { container } = render(
-        <PdfFallbackViewer pdfUrl="blob:test" onScaleChange={onScaleChange} enablePinchToResize />,
+        <PdfViewer pdfUrl="blob:test" onScaleChange={onScaleChange} enablePinchToResize />,
       )
       const scrollContainer = container.querySelector('[class*="overflow-y-scroll"]')!
       fireEvent.wheel(scrollContainer, { deltaY: -100, ctrlKey: true })
@@ -299,7 +303,7 @@ describe("PdfFallbackViewer", () => {
     it("zooms out on ctrl+wheel up (positive deltaY)", () => {
       const onScaleChange = vi.fn()
       const { container } = render(
-        <PdfFallbackViewer pdfUrl="blob:test" onScaleChange={onScaleChange} enablePinchToResize scale={2} />,
+        <PdfViewer pdfUrl="blob:test" onScaleChange={onScaleChange} enablePinchToResize scale={2} />,
       )
       const scrollContainer = container.querySelector('[class*="overflow-y-scroll"]')!
       fireEvent.wheel(scrollContainer, { deltaY: 100, ctrlKey: true })
@@ -309,7 +313,7 @@ describe("PdfFallbackViewer", () => {
     it("clamps zoom to minimum of 0.25", () => {
       const onScaleChange = vi.fn()
       const { container } = render(
-        <PdfFallbackViewer pdfUrl="blob:test" onScaleChange={onScaleChange} enablePinchToResize scale={0.25} />,
+        <PdfViewer pdfUrl="blob:test" onScaleChange={onScaleChange} enablePinchToResize scale={0.25} />,
       )
       const scrollContainer = container.querySelector('[class*="overflow-y-scroll"]')!
       fireEvent.wheel(scrollContainer, { deltaY: 100, ctrlKey: true })
@@ -320,7 +324,7 @@ describe("PdfFallbackViewer", () => {
     it("clamps zoom to maximum of 5", () => {
       const onScaleChange = vi.fn()
       const { container } = render(
-        <PdfFallbackViewer pdfUrl="blob:test" onScaleChange={onScaleChange} enablePinchToResize scale={5} />,
+        <PdfViewer pdfUrl="blob:test" onScaleChange={onScaleChange} enablePinchToResize scale={5} />,
       )
       const scrollContainer = container.querySelector('[class*="overflow-y-scroll"]')!
       fireEvent.wheel(scrollContainer, { deltaY: -100, ctrlKey: true })
@@ -331,7 +335,7 @@ describe("PdfFallbackViewer", () => {
     it("supports metaKey as alternative to ctrlKey", () => {
       const onScaleChange = vi.fn()
       const { container } = render(
-        <PdfFallbackViewer pdfUrl="blob:test" onScaleChange={onScaleChange} enablePinchToResize />,
+        <PdfViewer pdfUrl="blob:test" onScaleChange={onScaleChange} enablePinchToResize />,
       )
       const scrollContainer = container.querySelector('[class*="overflow-y-scroll"]')!
       fireEvent.wheel(scrollContainer, { deltaY: -100, metaKey: true })
@@ -340,7 +344,7 @@ describe("PdfFallbackViewer", () => {
 
     it("touch pinch stores initial distance for two-finger touch", () => {
       const { container } = render(
-        <PdfFallbackViewer pdfUrl="blob:test" enablePinchToResize />,
+        <PdfViewer pdfUrl="blob:test" enablePinchToResize />,
       )
       const scrollContainer = container.querySelector('[class*="overflow-y-scroll"]')!
       fireEvent.touchStart(scrollContainer, {

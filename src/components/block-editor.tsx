@@ -47,10 +47,8 @@ import { getRunner } from "@/lib/code-runners"
 import { isTauri as checkIsTauri } from "@/lib/is-tauri"
 import { getApiUrl } from "@/lib/api-url"
 import { getDefaultBlockName } from "@/types/block"
-import { Document as PdfDocument, Page as PdfPage } from "react-pdf"
-import "react-pdf/dist/Page/AnnotationLayer.css"
-import "react-pdf/dist/Page/TextLayer.css"
 import { ColorPicker } from "@/components/ui/color-picker"
+import { EquationPdfPreview } from "@/components/equation-pdf-preview"
 
 import {
   Chart as ChartJS,
@@ -1553,32 +1551,24 @@ function PageBreakEditor() {
 function MathEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as MathBlockData
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [pdfUrl, setPdfUrl] = useState<string | null>(null)
+  const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null)
   const [compileError, setCompileError] = useState<string | null>(null)
-  const docKeyRef = useRef(0)
 
   useEffect(() => {
     if (previewTimerRef.current) clearTimeout(previewTimerRef.current)
-    if (pdfUrl) { URL.revokeObjectURL(pdfUrl); setPdfUrl(null) }
+    setPdfBytes(null)
     setCompileError(null)
     previewTimerRef.current = setTimeout(async () => {
       if (!d.equation.trim()) return
       try {
-        const pdfBytes = await compileEquationPreview(d.equation, d.isBlock)
-        const blob = new Blob([pdfBytes], { type: "application/pdf" })
-        const url = URL.createObjectURL(blob)
-        docKeyRef.current += 1
-        setPdfUrl(url)
+        const bytes = await compileEquationPreview(d.equation, d.isBlock)
+        setPdfBytes(bytes)
       } catch (err) {
         setCompileError(err instanceof Error ? err.message : "Equation preview failed")
       }
     }, 600)
     return () => { if (previewTimerRef.current) clearTimeout(previewTimerRef.current) }
   }, [d.equation, d.isBlock])
-
-  useEffect(() => {
-    return () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl) }
-  }, [])
 
   return (
     <FieldGroup>
@@ -1617,13 +1607,7 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
           <FieldLabel>Preview</FieldLabel>
           <FieldContent>
             <div className="w-full min-h-[60px] rounded-lg border bg-white overflow-hidden">
-              {pdfUrl ? (
-                <PdfDocument file={pdfUrl} key={docKeyRef.current}>
-                  <PdfPage pageNumber={1} width={500} />
-                </PdfDocument>
-              ) : (
-                <div className="flex items-center justify-center h-[60px] text-xs text-muted-foreground">Compiling preview...</div>
-              )}
+              <EquationPdfPreview pdfBytes={pdfBytes} width={500} />
             </div>
           </FieldContent>
         </Field>

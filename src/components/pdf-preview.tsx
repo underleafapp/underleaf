@@ -5,7 +5,7 @@ import {
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
-import { PdfFallbackViewer } from "./pdf-fallback-viewer"
+import { PdfViewer } from "./pdf-viewer"
 import { CompileLogs } from "./compile-logs"
 import { DotGridSpotlight } from "./dot-grid-spotlight"
 import { useTheme } from "@/lib/theme-provider"
@@ -321,7 +321,7 @@ export function PdfPreview({
           </div>
         ) : pdfUrl ? (
           <div className="absolute inset-0">
-            <PdfFallbackViewer key={pdfUrl} pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} enablePinchToResize={pinchToResize ?? false} />
+            <PdfViewer key={pdfUrl} pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} enablePinchToResize={pinchToResize ?? false} />
           </div>
         ) : null}
         <AnimatePresence>

@@ -97,10 +97,8 @@ vi.mock("chart.js", () => ({
 vi.mock("react-pdf", () => ({
   Document: ({ children }: any) => <div data-testid="pdf-document">{children}</div>,
   Page: () => <div data-testid="pdf-page" />,
+  pdfjs: { GlobalWorkerOptions: { workerSrc: "" } },
 }))
-
-vi.mock("react-pdf/dist/Page/AnnotationLayer.css", () => ({}))
-vi.mock("react-pdf/dist/Page/TextLayer.css", () => ({}))
 
 vi.mock("@iconify/react", () => ({
   Icon: ({ icon }: any) => <svg data-testid={`icon-${icon}`} />,

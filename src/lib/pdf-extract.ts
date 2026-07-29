@@ -1,7 +1,7 @@
 import { pdfjs } from "react-pdf"
-import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url"
+import { ensurePdfjsWorker } from "@/lib/pdfjs-setup"
 
-pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
+ensurePdfjsWorker()
 
 export interface ExtractedPage {
   pageNumber: number
