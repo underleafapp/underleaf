@@ -2,7 +2,10 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useState, useRef, useEffect, useCallback } from "react"
 import { useDraft } from "@/lib/use-draft"
 import { useBreakpoint } from "@/lib/use-media-query"
-import { getMaxDrafts, deleteCachedChatSession, uploadImage as uploadDraftImage } from "@/lib/draft-storage"
+import { getMaxDrafts, deleteCachedChatSession } from "@/lib/draft-storage"
+import { useDraftStore } from "@/lib/draft-store"
+import { uploadWithRetry } from "@/lib/upload-service"
+import { useUploadStore } from "@/lib/upload-store"
 import {
   DndContext,
   DragOverlay,
@@ -92,9 +95,9 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { validateBlocks, validatePdfOptions, validateImageFile, validatePdfFile, validateDocxFile, isImageFile } from "@/lib/validation"
 import { enrichImageBlock } from "@/lib/ocr"
 import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
-import { CompileError, type TypstDiagnostic } from "@/lib/typst"
-import { usePdfBlobUrl } from "@/lib/use-pdf-blob-url"
-import type { BlockCulprit } from "@/lib/compile-diagnostics"
+import { CompileError } from "@/lib/typst"
+import { useCompileStore } from "@/lib/compile-store"
+import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { TemplatePicker } from "@/components/template-picker"
 import { SaveTemplateDialog } from "@/components/save-template-dialog"
 import { ImportDialog } from "@/components/import-dialog"
@@ -224,62 +227,19 @@ function NewAssignment() {
   const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, deleteDraft, undo, redo, canUndo, canRedo, pushUndo, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
   const isDesktop = useBreakpoint("desktop")
 
-  const [leftPanelWidth, setLeftPanelWidth] = useState(() => {
-    if (typeof window === "undefined") return 320
-    const stored = localStorage.getItem("panel-left-width")
-    if (!stored) return 320
-    return Math.max(240, Math.min(window.innerWidth * 0.35, Number(stored)))
-  })
-  const [rightPanelWidth, setRightPanelWidth] = useState(() => {
-    if (typeof window === "undefined") return 480
-    const stored = localStorage.getItem("panel-right-width")
-    if (!stored) return 480
-    return Math.max(360, Math.min(window.innerWidth * 0.45, Number(stored)))
-  })
-
-  const [leftSidebarTab, setLeftSidebarTab] = useState<"blocks" | "history">("blocks")
+  const leftPanelWidth = useEditorUIStore((s) => s.leftPanelWidth)
+  const setLeftPanelWidth = useEditorUIStore((s) => s.setLeftPanelWidth)
+  const rightPanelWidth = useEditorUIStore((s) => s.rightPanelWidth)
+  const setRightPanelWidth = useEditorUIStore((s) => s.setRightPanelWidth)
+  const leftSidebarTab = useEditorUIStore((s) => s.leftSidebarTab)
+  const setLeftSidebarTab = useEditorUIStore((s) => s.setLeftSidebarTab)
   const [chatSessions, setChatSessions] = useState<{ id: string; title: string; updatedAt?: string | number }[]>([])
   const [isLoadingChatSessions, setIsLoadingChatSessions] = useState(false)
   const [chatSearch, setChatSearch] = useState("")
   const [renamingSession, setRenamingSession] = useState<{ id: string; title: string } | null>(null)
   const [renameInput, setRenameInput] = useState("")
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null)
-  const [showBlockDock, setShowBlockDock] = useState(() => {
-    if (typeof window === "undefined") return true
-    return localStorage.getItem("show-block-dock") !== "false"
-  })
-  useEffect(() => {
-    localStorage.setItem("show-block-dock", String(showBlockDock))
-  }, [showBlockDock])
-
-  const DEFAULT_PINNED_TYPES: BlockType[] = [
-    "cover", "toc", "section", "appendix", "pagebreak", "hr",
-    "code", "image", "table", "math", "barchart", "problem",
-    "callout", "blockquote", "definition", "list", "footnote",
-  ]
-
-  const [pinnedBlockTypes, setPinnedBlockTypes] = useState<BlockType[]>(() => {
-    if (typeof window === "undefined") return DEFAULT_PINNED_TYPES
-    try {
-      const stored = localStorage.getItem("pinned-block-types:v1")
-      if (stored) {
-        const parsed = JSON.parse(stored)
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed
-      }
-    } catch {}
-    return DEFAULT_PINNED_TYPES
-  })
-  useEffect(() => {
-    localStorage.setItem("pinned-block-types:v1", JSON.stringify(pinnedBlockTypes))
-  }, [pinnedBlockTypes])
-
-  const togglePinnedType = (type: BlockType) => {
-    setPinnedBlockTypes((prev) =>
-      prev.includes(type)
-        ? prev.filter((t) => t !== type)
-        : [...prev, type],
-    )
-  }
+  const showBlockDock = useEditorUIStore((s) => s.showBlockDock)
 
   const skipAutoSelectRef = useRef(false)
 
@@ -315,7 +275,6 @@ function NewAssignment() {
   const { blockDefaults, saveBlockDefault, clearBlockDefault } = useUserDefaults()
 
   const compileAbortControllerRef = useRef<AbortController | null>(null)
-  const { pdfUrl, setPdfBlob, clearPdfUrl } = usePdfBlobUrl()
   const lastCompiledBlockHashesRef = useRef<Map<string, string>>(new Map())
 
   function recordCompiledHashes(bs: Block[]) {
@@ -338,9 +297,9 @@ function NewAssignment() {
   }, [])
 
   useEffect(() => {
-    clearPdfUrl()
-    setError(null)
-    setCulprits(null)
+    useCompileStore.getState().clearPdfUrl()
+    useCompileStore.getState().setError(null)
+    useCompileStore.getState().setCulprits(null)
   }, [draftId])
 
 
@@ -388,8 +347,11 @@ function NewAssignment() {
       })
     }
   }, [draftId, isLoaded, navigate])
-  const [error, setError] = useState<string | null>(null)
-  const [culprits, setCulprits] = useState<BlockCulprit[] | null>(null)
+  const error = useCompileStore((s) => s.error)
+  const culprits = useCompileStore((s) => s.culprits)
+  const proposedFixes = useCompileStore((s) => s.proposedFixes)
+  const globalFixError = useCompileStore((s) => s.globalFixError)
+  const isAiFixing = useCompileStore((s) => s.isAiFixing)
   const [checkedBlocks, setCheckedBlocks] = useState<Set<string>>(new Set())
   const [selectionMode, setSelectionMode] = useState(false)
   const [multiDragBlockIds, setMultiDragBlockIds] = useState<Set<string>>(new Set())
@@ -404,18 +366,13 @@ function NewAssignment() {
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
   const [restoredVersionId, setRestoredVersionId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [rightPanelTab, setRightPanelTab] = useState<"preview" | "source">("preview")
+  const rightPanelTab = useEditorUIStore((s) => s.rightPanelTab)
+  const setRightPanelTab = useEditorUIStore((s) => s.setRightPanelTab)
   const [showDocxLimitDialog, setShowDocxLimitDialog] = useState(false)
 
   const handleSaveAsTemplate = () => {
     setSaveTemplateOpen(true)
   }
-  const [compileKey, setCompileKey] = useState(0)
-  const [aiFixing, setAiFixing] = useState(false)
-  const [proposedFixes, setProposedFixes] = useState<Array<{ blockId: string; updatedData: Record<string, unknown>; explanation: string }> | null>(null)
-  const [globalFixError, setGlobalFixError] = useState<string | null>(null)
-  const [compileDiagnostics, setCompileDiagnostics] = useState<TypstDiagnostic[]>([])
-  const [compileElapsedMs, setCompileElapsedMs] = useState(0)
   const [showTerminal, setShowTerminal] = useState(false)
   const terminalRef = useRef<TerminalPanelHandle>(null)
   const blocksRef = useRef(blocks)
@@ -542,6 +499,10 @@ function NewAssignment() {
 
   const compile = useCompile()
   const exportDocx = useExportDocx()
+
+  useEffect(() => {
+    useCompileStore.getState().setIsCompiling(compile.isPending || agentStatus === "thinking")
+  }, [compile.isPending, agentStatus])
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
@@ -785,36 +746,42 @@ function NewAssignment() {
     }
     if (imageUploads.length > 0) {
       const toastId = toast.loading(`Uploading ${imageUploads.length} image(s)...`)
-      let completed = 0
-      let failed = 0
-      console.warn(`[new] starting upload of ${imageUploads.length} image(s)`)
-      Promise.allSettled(
+      const setProgress = useUploadStore.getState().setProgress
+      const setStatus = useUploadStore.getState().setStatus
+      const results = await Promise.allSettled(
         imageUploads.map(async ({ id, file }) => {
+          setStatus(id, "compressing")
           try {
-            const url = await uploadDraftImage(draftId, id, file)
-            setBlocks((prev) => prev.map((b) =>
-              b.id === id ? { ...b, data: { ...b.data, imageUrl: url, file: null } } as Block : b
-            ))
-            completed++
-            console.warn(`[new] image ${id} uploaded (${completed}/${imageUploads.length})`)
+            const result = await uploadWithRetry(id, file, {
+              type: "draft-image",
+              draftId,
+              compress: true,
+              onProgress: (pct) => setProgress(id, pct),
+            })
+            const store = useDraftStore.getState()
+            const updatedBlocks = store.blocks.map((b) =>
+              b.id === id && b.type === "image"
+                ? { ...b, data: { ...b.data, imageUrl: result.url, file: null, preview: "" } } as Block
+                : b,
+            )
+            store.setBlocks(updatedBlocks)
+            setStatus(id, "done")
+            return result
           } catch (err) {
-            failed++
-            console.warn(`[new] image ${id} upload failed:`, err instanceof Error ? err.message : String(err))
+            setStatus(id, "error", err instanceof Error ? err.message : String(err))
+            throw err
           }
         }),
-      ).then(async () => {
-        toast.dismiss(toastId)
-        if (failed === 0) {
-          if (completed > 0) {
-            toast.success(`${completed} image(s) uploaded`)
-            console.warn(`[new] all ${completed} image(s) uploaded, saving draft`)
-            await saveNow()
-          }
-        } else {
-          toast.error(`${failed} image(s) failed. Auto-save will retry.`)
-          console.warn(`[new] ${completed} uploaded, ${failed} failed — auto-save will retry`)
-        }
-      })
+      )
+      toast.dismiss(toastId)
+      const succeeded = results.filter(r => r.status === "fulfilled").length
+      const failed = results.filter(r => r.status === "rejected").length
+      if (failed === 0 && succeeded > 0) {
+        toast.success(`${succeeded} image(s) uploaded`)
+        await saveNow()
+      } else if (failed > 0) {
+        toast.error(`${failed} image(s) failed, ${succeeded} uploaded. Auto-save will retry.`)
+      }
     }
   }
 
@@ -1128,13 +1095,13 @@ function NewAssignment() {
     const controller = new AbortController()
     compileAbortControllerRef.current = controller
 
-    setError(null)
-    setCulprits(null)
+    useCompileStore.getState().setError(null)
+    useCompileStore.getState().setCulprits(null)
     try {
       const result = await compile.mutateAsync({ title, blocks, pdfOptions, variables, signal: controller.signal })
-      setCompileDiagnostics(result.diagnostics)
-      setCompileElapsedMs(result.elapsedMs)
-      setPdfBlob(result.pdf)
+      useCompileStore.getState().setCompileDiagnostics(result.diagnostics)
+      useCompileStore.getState().setCompileElapsedMs(result.elapsedMs)
+      useCompileStore.getState().setPdfBlob(result.pdf)
       getStorage().saveVersionSnapshot(draftId, title, blocks, selectedId, pdfOptions)
       recordCompiledHashes(blocks)
       return result.pdf
@@ -1143,25 +1110,25 @@ function NewAssignment() {
         throw err
       }
       if (err instanceof CompileError) {
-        setCompileDiagnostics(err.diagnostics)
-        setCompileElapsedMs(err.elapsedMs)
+        useCompileStore.getState().setCompileDiagnostics(err.diagnostics)
+        useCompileStore.getState().setCompileElapsedMs(err.elapsedMs)
       }
       throw err
     }
   }
 
   const handleAgentComplete = async (latestBlocks: Block[], latestTitle: string, latestPdfOptions: PdfOptions) => {
-    setCompileKey((k) => k + 1)
+    useCompileStore.getState().incrementCompileKey()
     compileAbortControllerRef.current?.abort()
     const controller = new AbortController()
     compileAbortControllerRef.current = controller
 
-    setError(null)
+    useCompileStore.getState().setError(null)
     try {
       const result = await compile.mutateAsync({ title: latestTitle, blocks: latestBlocks, pdfOptions: latestPdfOptions, variables, signal: controller.signal })
-      setCompileDiagnostics(result.diagnostics)
-      setCompileElapsedMs(result.elapsedMs)
-      setPdfBlob(result.pdf)
+      useCompileStore.getState().setCompileDiagnostics(result.diagnostics)
+      useCompileStore.getState().setCompileElapsedMs(result.elapsedMs)
+      useCompileStore.getState().setPdfBlob(result.pdf)
       getStorage().saveVersionSnapshot(draftId, latestTitle, latestBlocks, selectedId, latestPdfOptions)
       recordCompiledHashes(latestBlocks)
       return { success: true }
@@ -1170,13 +1137,13 @@ function NewAssignment() {
         return { success: false, error: "Compilation aborted" }
       }
       if (err instanceof CompileError) {
-        setCompileDiagnostics(err.diagnostics)
-        setCompileElapsedMs(err.elapsedMs)
+        useCompileStore.getState().setCompileDiagnostics(err.diagnostics)
+        useCompileStore.getState().setCompileElapsedMs(err.elapsedMs)
       }
       const message = err instanceof CompileError ? err.message : ((err as Error)?.message || "Compilation failed")
       const details = err instanceof CompileError ? err.details : undefined
       const fullError = details || message
-      setError(fullError)
+      useCompileStore.getState().setError(fullError)
       return {
         success: false,
         error: fullError,
@@ -1191,7 +1158,7 @@ function NewAssignment() {
       handleAbortCompile()
       return
     }
-    setCompileKey((k) => k + 1)
+    useCompileStore.getState().incrementCompileKey()
     const check = validateBlocksFn()
     if (!check.valid) {
       const firstError = Object.values(check.errors)[0]
@@ -1232,42 +1199,42 @@ function NewAssignment() {
         const diagnosis = await diagnoseCompilationErrors(blocks, title, pdfOptions, sourceMap, diagnostics)
 
         if (diagnosis.nonBlockError) {
-          setError(`Template or PDF options error:\n${diagnosis.nonBlockError}`)
-          setCulprits(null)
+          useCompileStore.getState().setError(`Template or PDF options error:\n${diagnosis.nonBlockError}`)
+          useCompileStore.getState().setCulprits(null)
         } else if (diagnosis.culpritCount > 0) {
-          setCulprits(diagnosis.culprits)
-          setError(details || message)
+          useCompileStore.getState().setCulprits(diagnosis.culprits)
+          useCompileStore.getState().setError(details || message)
         } else {
-          setError(details || message)
-          setCulprits(null)
+          useCompileStore.getState().setError(details || message)
+          useCompileStore.getState().setCulprits(null)
         }
       } catch {
-        setError(details || message)
-        setCulprits(null)
+        useCompileStore.getState().setError(details || message)
+        useCompileStore.getState().setCulprits(null)
       }
     }
   }
 
   const handleAgentRejectChanges = (revertedBlocks: Block[], revertedTitle: string, revertedPdfOptions: PdfOptions) => {
     pushUndo()
-    setCompileKey((k) => k + 1)
+    useCompileStore.getState().incrementCompileKey()
     compileAbortControllerRef.current?.abort()
     const controller = new AbortController()
     compileAbortControllerRef.current = controller
-    setError(null)
-    setCulprits(null)
+    useCompileStore.getState().setError(null)
+    useCompileStore.getState().setCulprits(null)
     compile.mutateAsync({ title: revertedTitle, blocks: revertedBlocks, pdfOptions: revertedPdfOptions, variables, signal: controller.signal })
       .then((result) => {
-        setCompileDiagnostics(result.diagnostics)
-        setCompileElapsedMs(result.elapsedMs)
-        setPdfBlob(result.pdf)
+        useCompileStore.getState().setCompileDiagnostics(result.diagnostics)
+        useCompileStore.getState().setCompileElapsedMs(result.elapsedMs)
+        useCompileStore.getState().setPdfBlob(result.pdf)
         getStorage().saveVersionSnapshot(draftId, revertedTitle, revertedBlocks, selectedId, revertedPdfOptions)
       })
       .catch((err) => {
         if (err instanceof DOMException && err.name === "AbortError") return
         if (err instanceof CompileError) {
-          setCompileDiagnostics(err.diagnostics)
-          setCompileElapsedMs(err.elapsedMs)
+          useCompileStore.getState().setCompileDiagnostics(err.diagnostics)
+          useCompileStore.getState().setCompileElapsedMs(err.elapsedMs)
         }
       })
   }
@@ -1275,9 +1242,9 @@ function NewAssignment() {
   const handleFixWithAi = async () => {
     if (!error) return
     Analytics.aiFixRequested()
-    setAiFixing(true)
-    setProposedFixes(null)
-    setGlobalFixError(null)
+    useCompileStore.getState().setIsAiFixing(true)
+    useCompileStore.getState().setProposedFixes(null)
+    useCompileStore.getState().setGlobalFixError(null)
     try {
       const sanitizedBlocks = blocks.map((b) => {
         const data = { ...(b.data as Record<string, unknown>) }
@@ -1296,9 +1263,9 @@ function NewAssignment() {
       }
       const data = await res.json()
       if (data.globalError) {
-        setGlobalFixError(data.globalError)
+        useCompileStore.getState().setGlobalFixError(data.globalError)
       } else if (data.fixes && data.fixes.length > 0) {
-        setProposedFixes(data.fixes)
+        useCompileStore.getState().setProposedFixes(data.fixes)
       } else {
         toast.info("AI couldn't determine a fix. Try reviewing the error manually.")
       }
@@ -1306,7 +1273,7 @@ function NewAssignment() {
       const msg = err?.message || "AI fix request failed"
       toast.error(msg)
     } finally {
-      setAiFixing(false)
+      useCompileStore.getState().setIsAiFixing(false)
     }
   }
 
@@ -1319,15 +1286,15 @@ function NewAssignment() {
         )
       )
     }
-    setProposedFixes(null)
-    setError(null)
-    setCulprits(null)
+    useCompileStore.getState().setProposedFixes(null)
+    useCompileStore.getState().setError(null)
+    useCompileStore.getState().setCulprits(null)
     toast.success(`Applied ${proposedFixes.length} fix(es)`)
   }
 
   const handleRejectFixes = () => {
-    setProposedFixes(null)
-    setGlobalFixError(null)
+    useCompileStore.getState().setProposedFixes(null)
+    useCompileStore.getState().setGlobalFixError(null)
   }
 
   const handleNewDraft = (templateOrId?: string | TemplateDefinition) => {
@@ -1352,7 +1319,7 @@ function NewAssignment() {
       }
     }
 
-    setCompileKey((k) => k + 1)
+    useCompileStore.getState().incrementCompileKey()
     const check = validateBlocksFn()
     if (!check.valid) {
       const firstError = Object.values(check.errors)[0]
@@ -1398,18 +1365,18 @@ function NewAssignment() {
         const diagnosis = await diagnoseCompilationErrors(blocks, title, pdfOptions, sourceMap, diagnostics)
 
         if (diagnosis.nonBlockError) {
-          setError(`Template or PDF options error:\n${diagnosis.nonBlockError}`)
-          setCulprits(null)
+          useCompileStore.getState().setError(`Template or PDF options error:\n${diagnosis.nonBlockError}`)
+          useCompileStore.getState().setCulprits(null)
         } else if (diagnosis.culpritCount > 0) {
-          setCulprits(diagnosis.culprits)
-          setError(details || message)
+          useCompileStore.getState().setCulprits(diagnosis.culprits)
+          useCompileStore.getState().setError(details || message)
         } else {
-          setError(details || message)
-          setCulprits(null)
+          useCompileStore.getState().setError(details || message)
+          useCompileStore.getState().setCulprits(null)
         }
       } catch {
-        setError(details || message)
-        setCulprits(null)
+        useCompileStore.getState().setError(details || message)
+        useCompileStore.getState().setCulprits(null)
       }
     }
   }
@@ -2195,8 +2162,6 @@ function NewAssignment() {
           onDeselectAll={handleDeselectAll}
           onDeleteSelected={deleteCheckedBlocks}
           onStartSelection={handleStartSelection}
-          showBlockDock={showBlockDock}
-          onShowBlockDockChange={setShowBlockDock}
           leftPanelWidth={isDesktop ? leftPanelWidth : 320}
           rightPanelWidth={isDesktop ? rightPanelWidth : 0}
         quickActions={[
@@ -2223,10 +2188,8 @@ function NewAssignment() {
         <BlockPickerDock
           onAdd={addBlock}
           visible={showBlockDock}
-          pinnedTypes={pinnedBlockTypes}
           canAddBlocks={canAddBlocks}
           canAddImages={canAddImages}
-          onTogglePin={togglePinnedType}
         />
         <div className={cn("flex-col mb-3", isDesktop ? "flex" : "hidden md:flex shrink-0 w-80")} style={isDesktop ? { width: leftPanelWidth, flexShrink: 0 } : undefined}>
           <div className={cn("flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden relative transition-opacity duration-200", isDraggingFile && "opacity-50")}>
@@ -2427,7 +2390,7 @@ function NewAssignment() {
 
           <div className="px-3 pt-6 pb-5 shrink-0">
             {leftSidebarTab === "blocks" ? (
-              <BlockPickerPopover onAddBlock={addBlock} pinnedTypes={pinnedBlockTypes} onTogglePin={togglePinnedType} />
+              <BlockPickerPopover onAddBlock={addBlock} />
             ) : (
               <Button
                 variant="default"
@@ -2571,17 +2534,9 @@ function NewAssignment() {
       <Sheet open={previewOpen} onOpenChange={(open) => { setPreviewOpen(open); if (open) { Analytics.previewOpened(); setHasUnviewedCompile(false); handleCompile() } else { Analytics.previewClosed() } }}>
         <SheetContent side="right" className="p-0 flex flex-col" showCloseButton={false}>
           <PdfPreview
-            pdfUrl={pdfUrl}
-            isCompiling={compile.isPending || agentStatus === "thinking"}
-            isAiFixing={aiFixing}
-            compileKey={compileKey}
-            error={error}
-            culprits={culprits}
             onCompile={handleCompile}
             onFixWithAi={handleFixWithAi}
             title={title}
-            diagnostics={compileDiagnostics}
-            elapsedMs={compileElapsedMs}
             sheet
             imageCompression={pdfOptions.imageCompression}
             onImageCompressionChange={(c) => setPdfOptions((p) => ({ ...p, imageCompression: c }))}
@@ -2857,7 +2812,7 @@ function NewAssignment() {
 
                   <div className="px-3 pt-3 pb-4 shrink-0">
                     {leftSidebarTab === "blocks" ? (
-                      <BlockPickerPopover onAddBlock={addBlock} pinnedTypes={pinnedBlockTypes} onTogglePin={togglePinnedType} />
+                      <BlockPickerPopover onAddBlock={addBlock} />
                     ) : (
                       <Button
                         variant="default"
@@ -3226,17 +3181,9 @@ function NewAssignment() {
           </div>
           {rightPanelTab === "preview" ? (
           <PdfPreview
-            pdfUrl={pdfUrl}
-            isCompiling={compile.isPending || agentStatus === "thinking"}
-            isAiFixing={aiFixing}
-            compileKey={compileKey}
-            error={error}
-            culprits={culprits}
             onCompile={handleCompile}
             onFixWithAi={handleFixWithAi}
             title={title}
-            diagnostics={compileDiagnostics}
-            elapsedMs={compileElapsedMs}
             pinchToResize={pdfOptions.pinchToResize ?? false}
             imageCompression={pdfOptions.imageCompression}
             onImageCompressionChange={(c) => setPdfOptions((p) => ({ ...p, imageCompression: c }))}
@@ -3357,7 +3304,7 @@ function NewAssignment() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={proposedFixes !== null && proposedFixes.length > 0} onOpenChange={(open: boolean) => { if (!open) setProposedFixes(null) }}>
+      <Dialog open={proposedFixes !== null && proposedFixes.length > 0} onOpenChange={(open: boolean) => { if (!open) useCompileStore.getState().setProposedFixes(null) }}>
         <DialogContent className="sm:max-w-lg max-h-[80vh] flex flex-col">
           <DialogHeader>
             <DialogTitle>AI Suggested Fixes</DialogTitle>
@@ -3392,7 +3339,7 @@ function NewAssignment() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={globalFixError !== null} onOpenChange={(open: boolean) => { if (!open) setGlobalFixError(null) }}>
+      <Dialog open={globalFixError !== null} onOpenChange={(open: boolean) => { if (!open) useCompileStore.getState().setGlobalFixError(null) }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>AI Could Not Fix This Error</DialogTitle>
@@ -3404,7 +3351,7 @@ function NewAssignment() {
             {globalFixError}
           </p>
           <div className="flex justify-end">
-            <Button variant="outline" size="sm" onClick={() => setGlobalFixError(null)}>
+            <Button variant="outline" size="sm" onClick={() => useCompileStore.getState().setGlobalFixError(null)}>
               <XIcon weight="regular" className="size-3.5" />
               Dismiss
             </Button>
@@ -3412,7 +3359,7 @@ function NewAssignment() {
         </DialogContent>
       </Dialog>
 
-      {aiFixing && (
+      {isAiFixing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
           <div className="flex flex-col items-center gap-3">
             <CursorIcon className="size-8 animate-pulse text-amber-500" />

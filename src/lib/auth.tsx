@@ -1,43 +1,8 @@
-import { createContext, useContext, useState, useEffect, type ReactNode } from "react"
-import { getUserId } from "@/lib/utils"
-import { toast } from "sonner"
+import { useEffect, type ReactNode } from "react"
+import { useAuthStore } from "./auth-store"
+import type { User, WaitlistStatus } from "./auth-store"
 
-interface User {
-  id: string
-  email: string
-  name: string | null
-  avatar_url: string | null
-  plan: string
-  whitelisted?: number
-}
-
-export interface WaitlistStatus {
-  access_granted: boolean
-  position: number | null
-  status: string | null
-}
-
-interface AuthContext {
-  user: User | null
-  loading: boolean
-  effectiveUserId: string
-  signOut: () => Promise<void>
-  refreshUser: () => Promise<User | null>
-  isNewUser: boolean
-  clearIsNewUser: () => void
-  waitlist: WaitlistStatus | null
-}
-
-const AuthContext = createContext<AuthContext | null>(null)
-
-export async function claimSession(sessionId: string): Promise<void> {
-  await fetch("/api/auth/claim-session", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sessionId }),
-    credentials: "same-origin",
-  })
-}
+export type { User, WaitlistStatus }
 
 interface MeResponse {
   user: User | null
@@ -63,97 +28,33 @@ export function getInitialAuthCheck(): Promise<User | null> {
   return _initialAuthCheck
 }
 
-async function migrateSessions(anonymousId: string): Promise<void> {
-  await fetch("/api/sessions/migrate", {
+export async function claimSession(sessionId: string): Promise<void> {
+  await fetch("/api/auth/claim-session", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ anonymousId }),
+    body: JSON.stringify({ sessionId }),
     credentials: "same-origin",
   })
 }
 
-async function fetchFullUser(): Promise<MeResponse> {
-  try {
-    const res = await fetch("/api/auth/me", { credentials: "same-origin" })
-    if (!res.ok) return { user: null, waitlist: null }
-    return await res.json() as MeResponse
-  } catch {
-    return { user: null, waitlist: null }
-  }
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [isNewUser, setIsNewUser] = useState(false)
-  const [waitlist, setWaitlist] = useState<WaitlistStatus | null>(null)
-
-  const effectiveUserId = user ? user.id : getUserId()
-  const anonymousId = getUserId()
-  const clearIsNewUser = () => setIsNewUser(false)
-
-  const refreshUser = async (): Promise<User | null> => {
-    setLoading(true)
-    const data = await fetchFullUser()
-    setUser(data.user)
-    setWaitlist(data.waitlist)
-    setLoading(false)
-    return data.user
-  }
+  const initAuth = useAuthStore((s) => s.initAuth)
 
   useEffect(() => {
-    (async () => {
-      const params = new URLSearchParams(window.location.search)
-      const sessionToken = params.get("session")
-      if (sessionToken) {
-        const isNewParam = params.get("is_new") === "true"
-        if (isNewParam) {
-          setIsNewUser(true)
-        }
-        await claimSession(sessionToken)
-        const url = new URL(window.location.href)
-        url.searchParams.delete("session")
-        url.searchParams.delete("is_new")
-        window.history.replaceState({}, "", url.toString())
-      }
+    initAuth()
+  }, [initAuth])
 
-      const data = await fetchFullUser()
-      setUser(data.user)
-      setWaitlist(data.waitlist)
-
-      const justSignedIn = sessionStorage.getItem("underleaf_just_signed_in") === "true"
-      if (justSignedIn) {
-        sessionStorage.removeItem("underleaf_just_signed_in")
-        if (data.waitlist && !data.waitlist.access_granted && data.waitlist.position) {
-          toast.success(`You're #${data.waitlist.position} on the waitlist!`)
-        }
-      }
-
-      if (data.user && anonymousId !== data.user.id) {
-        migrateSessions(anonymousId).catch((err) => {
-          console.warn("[auth] session migration failed:", err)
-        })
-      }
-
-      setLoading(false)
-    })()
-  }, [])
-
-  const signOut = async () => {
-    await fetch("/api/auth/signout", { method: "POST", credentials: "same-origin" })
-    setUser(null)
-    setWaitlist(null)
-  }
-
-  return (
-    <AuthContext value={{ user, loading, effectiveUserId, signOut, refreshUser, isNewUser, clearIsNewUser, waitlist }}>
-      {children}
-    </AuthContext>
-  )
+  return <>{children}</>
 }
 
 export function useAuth() {
-  const ctx = useContext(AuthContext)
-  if (!ctx) throw new Error("useAuth must be used within AuthProvider")
-  return ctx
+  const user = useAuthStore((s) => s.user)
+  const loading = useAuthStore((s) => s.loading)
+  const effectiveUserId = useAuthStore((s) => s.effectiveUserId)
+  const signOut = useAuthStore((s) => s.signOut)
+  const refreshUser = useAuthStore((s) => s.refreshUser)
+  const isNewUser = useAuthStore((s) => s.isNewUser)
+  const clearIsNewUser = useAuthStore((s) => s.clearIsNewUser)
+  const waitlist = useAuthStore((s) => s.waitlist)
+  return { user, loading, effectiveUserId, signOut, refreshUser, isNewUser, clearIsNewUser, waitlist }
 }

@@ -39,6 +39,7 @@ import { ModeToggle } from "@/components/mode-toggle"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { useTheme } from "@/lib/theme-provider"
 import { useAuth } from "@/lib/auth"
+import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { AccountSettings } from "@/components/account-settings"
 
 import type { BlockType } from "@/types/block"
@@ -182,8 +183,6 @@ interface EditorMenubarProps {
   onDeleteSelected?: () => void
   onStartSelection?: () => void
   quickActions?: QuickAction[]
-  showBlockDock?: boolean
-  onShowBlockDockChange?: (show: boolean) => void
   leftPanelWidth?: number
   rightPanelWidth?: number
 }
@@ -306,11 +305,11 @@ export function EditorMenubar({
   onDeleteSelected = () => {},
   onStartSelection = () => {},
   quickActions = [],
-  showBlockDock = true,
-  onShowBlockDockChange = () => {},
   leftPanelWidth,
   rightPanelWidth,
 }: EditorMenubarProps) {
+  const showBlockDock = useEditorUIStore((s) => s.showBlockDock)
+  const setShowBlockDock = useEditorUIStore((s) => s.setShowBlockDock)
   const { theme, setTheme } = useTheme()
   const title = useDraftStore((s) => s.title)
   const setTitle = useDraftStore((s) => s.setTitle)
@@ -596,7 +595,7 @@ export function EditorMenubar({
           <MenubarCheckboxItem checked={pdfOptions.showAgentTab ?? true} onCheckedChange={(show) => setPdfOptions((p) => ({ ...p, showAgentTab: show }))}>
             Show AI Agent Tab
           </MenubarCheckboxItem>
-          <MenubarCheckboxItem checked={showBlockDock} onCheckedChange={onShowBlockDockChange}>
+          <MenubarCheckboxItem checked={showBlockDock} onCheckedChange={setShowBlockDock}>
             Show Block Toolbar
           </MenubarCheckboxItem>
           {quickActions.length > 0 && (

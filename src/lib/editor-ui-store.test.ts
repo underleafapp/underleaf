@@ -1,0 +1,67 @@
+import { describe, it, expect } from "vitest"
+import { useEditorUIStore } from "./editor-ui-store"
+
+describe("editor-ui-store", () => {
+  it("initializes with default values", () => {
+    const s = useEditorUIStore.getState()
+    expect(s.leftPanelWidth).toBeGreaterThan(0)
+    expect(s.rightPanelWidth).toBeGreaterThan(0)
+    expect(s.pinnedBlockTypes.length).toBeGreaterThan(0)
+    expect(s.showBlockDock).toBe(true)
+    expect(s.leftSidebarTab).toBe("blocks")
+    expect(s.rightPanelTab).toBe("preview")
+    expect(s.centerTab).toBe("editor")
+  })
+
+  it("setLeftPanelWidth updates width", () => {
+    useEditorUIStore.getState().setLeftPanelWidth(400)
+    expect(useEditorUIStore.getState().leftPanelWidth).toBe(400)
+  })
+
+  it("setRightPanelWidth updates width", () => {
+    useEditorUIStore.getState().setRightPanelWidth(600)
+    expect(useEditorUIStore.getState().rightPanelWidth).toBe(600)
+  })
+
+  it("setPinnedBlockTypes replaces types", () => {
+    useEditorUIStore.getState().setPinnedBlockTypes(["section", "code"])
+    expect(useEditorUIStore.getState().pinnedBlockTypes).toEqual(["section", "code"])
+  })
+
+  it("togglePinnedType adds a new type", () => {
+    const before = useEditorUIStore.getState().pinnedBlockTypes
+    useEditorUIStore.getState().togglePinnedType("barchart")
+    const after = useEditorUIStore.getState().pinnedBlockTypes
+    expect(after.length).toBe(before.length + 1)
+    expect(after).toContain("barchart")
+  })
+
+  it("togglePinnedType removes an existing type", () => {
+    const before = useEditorUIStore.getState().pinnedBlockTypes
+    const first = before[0]
+    useEditorUIStore.getState().togglePinnedType(first)
+    expect(useEditorUIStore.getState().pinnedBlockTypes).not.toContain(first)
+  })
+
+  it("setShowBlockDock toggles visibility", () => {
+    useEditorUIStore.getState().setShowBlockDock(false)
+    expect(useEditorUIStore.getState().showBlockDock).toBe(false)
+    useEditorUIStore.getState().setShowBlockDock(true)
+    expect(useEditorUIStore.getState().showBlockDock).toBe(true)
+  })
+
+  it("setLeftSidebarTab updates tab", () => {
+    useEditorUIStore.getState().setLeftSidebarTab("history")
+    expect(useEditorUIStore.getState().leftSidebarTab).toBe("history")
+  })
+
+  it("setRightPanelTab updates tab", () => {
+    useEditorUIStore.getState().setRightPanelTab("source")
+    expect(useEditorUIStore.getState().rightPanelTab).toBe("source")
+  })
+
+  it("setCenterTab updates tab", () => {
+    useEditorUIStore.getState().setCenterTab("agent")
+    expect(useEditorUIStore.getState().centerTab).toBe("agent")
+  })
+})
