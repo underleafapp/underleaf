@@ -3,10 +3,7 @@ import { Document, Page } from "react-pdf"
 import { WarningCircleIcon, ArrowCounterClockwiseIcon } from "@phosphor-icons/react"
 import { motion } from "motion/react"
 import { Button } from "@/components/ui/button"
-import { ensurePdfjsWorker } from "@/lib/pdfjs-setup"
 import { logger } from "@/lib/client-logger"
-
-ensurePdfjsWorker()
 
 interface PdfViewerProps {
   pdfUrl: string

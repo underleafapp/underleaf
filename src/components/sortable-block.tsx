@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { Block, BlockType } from "@/types/block"
 import { useUploadStore } from "@/lib/upload-store"
+import { useEditorUIStore } from "@/lib/editor-ui-store"
 
 export const icons: Record<BlockType, typeof FileTextIcon> = {
   cover: BookIcon,
@@ -71,6 +72,33 @@ export const labels: Record<BlockType, string> = {
   bibliography: "Bibliography",
 }
 
+export const blockColors: Record<BlockType, string> = {
+  cover: "text-amber-500",
+  section: "text-blue-500",
+  code: "text-green-500",
+  image: "text-purple-500",
+  problem: "text-yellow-500",
+  table: "text-orange-500",
+  toc: "text-pink-500",
+  appendix: "text-indigo-500",
+  hr: "text-slate-400",
+  pagebreak: "text-gray-400",
+  math: "text-red-500",
+  barchart: "text-cyan-500",
+  callout: "text-rose-500",
+  blockquote: "text-emerald-500",
+  definition: "text-sky-500",
+  contact: "text-violet-500",
+  experience: "text-stone-500",
+  education: "text-fuchsia-500",
+  project: "text-lime-500",
+  shape: "text-neutral-400",
+  list: "text-teal-500",
+  footnote: "text-zinc-400",
+  ref: "text-blue-400",
+  bibliography: "text-violet-400",
+}
+
 export function renderRichPreview(block: Block): ReactNode {
   const d = block.data as any
   switch (block.type) {
@@ -124,9 +152,10 @@ export function BlockCardContent({ block, nameSlot, showRichPreview }: { block: 
   const blockLabel = labels[block.type]
   const preview = getPreview(block)
   const richPreview = showRichPreview ? renderRichPreview(block) : null
+  const showBlockIconColors = useEditorUIStore((s) => s.showBlockIconColors)
   return (
     <>
-      {richPreview ?? <Icon className="size-4 text-muted-foreground shrink-0" />}
+      {richPreview ?? <Icon className={cn("size-4 shrink-0", showBlockIconColors ? (blockColors[block.type] ?? "text-muted-foreground") : "text-muted-foreground")} />}
       <div className="flex-1 min-w-0">
         {nameSlot ?? <span className="text-sm font-medium truncate block">{displayName}</span>}
         <p className="text-xs text-muted-foreground truncate">

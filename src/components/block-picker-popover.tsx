@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
-import { icons, labels } from "@/components/sortable-block"
+import { icons, labels, blockColors } from "@/components/sortable-block"
 import { useMediaQuery } from "@/lib/use-media-query"
 import { useEditorUIStore } from "@/lib/editor-ui-store"
 import type { BlockType } from "@/types/block"
@@ -45,6 +45,7 @@ interface BlockPickerPopoverProps {
 }
 
 function BlockPickerContent({ onAdd, onClose, pinnedTypes, onTogglePin }: { onAdd: (type: BlockType) => void; onClose: () => void; pinnedTypes: BlockType[]; onTogglePin: (type: BlockType) => void }) {
+  const showBlockIconColors = useEditorUIStore((s) => s.showBlockIconColors)
   return (
     <>
       {categories.map((cat, i) => (
@@ -65,7 +66,7 @@ function BlockPickerContent({ onAdd, onClose, pinnedTypes, onTogglePin }: { onAd
                   onClose()
                 }}
               >
-                <Icon className="size-4 text-muted-foreground shrink-0" />
+                <Icon className={cn("size-4 shrink-0", showBlockIconColors ? (blockColors[type] ?? "text-muted-foreground") : "text-muted-foreground")} />
                 <span className="flex-1 text-left">{label}</span>
                 <button
                   type="button"

@@ -1,26 +1,17 @@
-import {
-  CubeIcon,
-  FileTextIcon,
-  CodeSimpleIcon,
-  ImageIcon,
-  CalculatorIcon,
-  ChartBarHorizontalIcon,
-  TableIcon,
-  StackSimpleIcon,
-  ArrowRightIcon,
-} from "@phosphor-icons/react"
+import { ArrowRightIcon, FileTextIcon } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
+import { icons, blockColors } from "@/components/sortable-block"
 
-const BLOCKS = [
-  { icon: CubeIcon, label: "Cover", color: "text-amber-500" },
-  { icon: FileTextIcon, label: "Section", color: "text-blue-500" },
-  { icon: CodeSimpleIcon, label: "Code", color: "text-green-500" },
-  { icon: ImageIcon, label: "Image", color: "text-purple-500" },
-  { icon: CalculatorIcon, label: "Math", color: "text-red-500" },
-  { icon: ChartBarHorizontalIcon, label: "Chart", color: "text-cyan-500" },
-  { icon: TableIcon, label: "Table", color: "text-orange-500" },
-  { icon: StackSimpleIcon, label: "TOC", color: "text-pink-500" },
+const BLOCK_TYPES: Array<{ type: keyof typeof icons; label: string }> = [
+  { type: "cover", label: "Cover" },
+  { type: "section", label: "Section" },
+  { type: "code", label: "Code" },
+  { type: "image", label: "Image" },
+  { type: "math", label: "Math" },
+  { type: "barchart", label: "Chart" },
+  { type: "table", label: "Table" },
+  { type: "toc", label: "TOC" },
 ]
 
 export function BlockModelDiagram() {
@@ -32,15 +23,15 @@ export function BlockModelDiagram() {
             Blocks
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {BLOCKS.map((block) => {
-              const Icon = block.icon
+            {BLOCK_TYPES.map((b) => {
+              const Icon = icons[b.type]
               return (
                 <div
-                  key={block.label}
+                  key={b.type}
                   className="flex items-center gap-1.5 rounded-lg border bg-card px-2.5 py-2 text-xs"
                 >
-                  <Icon className={cn("size-3.5 shrink-0", block.color)} />
-                  <span className="text-foreground/80">{block.label}</span>
+                  <Icon className={cn("size-3.5 shrink-0", blockColors[b.type])} />
+                  <span className="text-foreground/80">{b.label}</span>
                 </div>
               )
             })}

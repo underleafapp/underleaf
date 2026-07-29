@@ -32,6 +32,7 @@ import {
   MenubarSubContent,
   MenubarCheckboxItem,
 } from "@/components/ui/menubar"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -43,6 +44,7 @@ import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { AccountSettings } from "@/components/account-settings"
 
 import type { BlockType } from "@/types/block"
+import { blockColors } from "@/components/sortable-block"
 import { useDraftStore } from "@/lib/draft-store"
 import { useUploadStore, hasUploadingImages } from "@/lib/upload-store"
 
@@ -312,6 +314,7 @@ export function EditorMenubar({
   const showBlockDock = useEditorUIStore((s) => s.showBlockDock)
   const setShowBlockDock = useEditorUIStore((s) => s.setShowBlockDock)
   const { theme, setTheme } = useTheme()
+  const showBlockIconColors = useEditorUIStore((s) => s.showBlockIconColors)
   const title = useDraftStore((s) => s.title)
   const setTitle = useDraftStore((s) => s.setTitle)
   const recentDrafts = useDraftStore((s) => s.recentDrafts)
@@ -666,7 +669,7 @@ export function EditorMenubar({
               const Icon = blockIcon[b.type]
               return (
                 <MenubarItem key={b.type} onClick={() => onAddBlock(b.type)}>
-                  <Icon className="size-4" />
+                  <Icon className={cn("size-4", showBlockIconColors ? (blockColors[b.type] ?? "") : "")} />
                   {b.label}
                 </MenubarItem>
               )
@@ -678,7 +681,7 @@ export function EditorMenubar({
               const Icon = blockIcon[b.type]
               return (
                 <MenubarItem key={b.type} onClick={() => onAddBlock(b.type)}>
-                  <Icon className="size-4" />
+                  <Icon className={cn("size-4", showBlockIconColors ? (blockColors[b.type] ?? "") : "")} />
                   {b.label}
                 </MenubarItem>
               )
@@ -690,7 +693,7 @@ export function EditorMenubar({
               const Icon = blockIcon[b.type]
               return (
                 <MenubarItem key={b.type} onClick={() => onAddBlock(b.type)}>
-                  <Icon className="size-4" />
+                  <Icon className={cn("size-4", showBlockIconColors ? (blockColors[b.type] ?? "") : "")} />
                   {b.label}
                 </MenubarItem>
               )
@@ -702,7 +705,7 @@ export function EditorMenubar({
               const Icon = blockIcon[b.type]
               return (
                 <MenubarItem key={b.type} onClick={() => onAddBlock(b.type)}>
-                  <Icon className="size-4" />
+                  <Icon className={cn("size-4", showBlockIconColors ? (blockColors[b.type] ?? "") : "")} />
                   {b.label}
                 </MenubarItem>
               )

@@ -3,8 +3,6 @@ import { isImageFile } from "@/lib/validation"
 
 async function getPdfjs() {
   const { pdfjs } = await import("react-pdf")
-  const { ensurePdfjsWorker } = await import("@/lib/pdfjs-setup")
-  ensurePdfjsWorker()
   return pdfjs
 }
 

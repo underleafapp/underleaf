@@ -16,6 +16,7 @@ export interface EditorUIState {
   leftSidebarTab: "blocks" | "history"
   rightPanelTab: "preview" | "source"
   centerTab: "editor" | "agent"
+  showBlockIconColors: boolean
 
   setLeftPanelWidth: (w: number) => void
   setRightPanelWidth: (w: number) => void
@@ -25,6 +26,7 @@ export interface EditorUIState {
   setLeftSidebarTab: (t: "blocks" | "history") => void
   setRightPanelTab: (t: "preview" | "source") => void
   setCenterTab: (t: "editor" | "agent") => void
+  setShowBlockIconColors: (v: boolean) => void
 }
 
 function getInitialPanelWidth(key: string, defaultVal: number, min: number, maxFraction: number): number {
@@ -44,6 +46,7 @@ export const useEditorUIStore = create<EditorUIState>()(
       leftSidebarTab: "blocks",
       rightPanelTab: "preview",
       centerTab: "editor",
+      showBlockIconColors: true,
 
       setLeftPanelWidth: (leftPanelWidth) => set({ leftPanelWidth }),
       setRightPanelWidth: (rightPanelWidth) => set({ rightPanelWidth }),
@@ -58,6 +61,7 @@ export const useEditorUIStore = create<EditorUIState>()(
       setLeftSidebarTab: (leftSidebarTab) => set({ leftSidebarTab }),
       setRightPanelTab: (rightPanelTab) => set({ rightPanelTab }),
       setCenterTab: (centerTab) => set({ centerTab }),
+      setShowBlockIconColors: (showBlockIconColors) => set({ showBlockIconColors }),
     }),
     {
       name: "editor-ui",
@@ -66,6 +70,7 @@ export const useEditorUIStore = create<EditorUIState>()(
         rightPanelWidth: state.rightPanelWidth,
         pinnedBlockTypes: state.pinnedBlockTypes,
         showBlockDock: state.showBlockDock,
+        showBlockIconColors: state.showBlockIconColors,
       }),
     }
   )

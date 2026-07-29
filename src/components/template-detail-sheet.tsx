@@ -1,9 +1,11 @@
 import type { ReactNode } from "react"
 import type { TemplateDefinition, InitialBlock } from "@/types/template"
-import { labels } from "@/components/sortable-block"
+import { cn } from "@/lib/utils"
+import { icons, labels, blockColors } from "@/components/sortable-block"
+import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { CaretUpIcon, BookIcon, FileTextIcon, CodeSimpleIcon, NotePencilIcon, FlaskIcon, SquaresFourIcon } from "@phosphor-icons/react"
+import { CaretUpIcon, BookIcon, FileTextIcon, CodeSimpleIcon, NotePencilIcon, SquaresFourIcon } from "@phosphor-icons/react"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet"
 
 const categoryIcons: Record<string, typeof BookIcon> = {
@@ -31,17 +33,9 @@ interface TemplateDetailSheetProps {
   hasUpvoted?: boolean
 }
 
-function renderBlockIcon(type: string): ReactNode {
-  const iconMap: Record<string, typeof BookIcon> = {
-    cover: BookIcon,
-    section: FileTextIcon,
-    code: CodeSimpleIcon,
-    table: SquaresFourIcon,
-    toc: FileTextIcon,
-    barchart: FlaskIcon,
-  }
-  const Icon = iconMap[type] || FileTextIcon
-  return <Icon className="size-3.5" />
+function renderBlockIcon(type: string, showBlockIconColors: boolean): ReactNode {
+  const Icon = icons[type as keyof typeof icons] ?? FileTextIcon
+  return <Icon className={cn("size-3.5", showBlockIconColors ? (blockColors[type as keyof typeof blockColors] ?? "text-muted-foreground") : "text-muted-foreground")} />
 }
 
 function getBlockName(block: InitialBlock): string {
@@ -63,6 +57,7 @@ export function TemplateDetailSheet({
 }: TemplateDetailSheetProps) {
   if (!template) return null
 
+  const showBlockIconColors = useEditorUIStore((s) => s.showBlockIconColors)
   const Icon = categoryIcons[template.category] || BookIcon
 
   return (
@@ -124,7 +119,7 @@ export function TemplateDetailSheet({
                     key={`${block.type}-${i}`}
                     className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-muted/30 dark:bg-muted/10"
                   >
-                    {renderBlockIcon(block.type)}
+                    {renderBlockIcon(block.type, showBlockIconColors)}
                     <span className="text-sm flex-1 truncate">{getBlockName(block)}</span>
                     {getBlockVariant(block) && (
                       <span className="text-[10px] text-muted-foreground/50 capitalize">

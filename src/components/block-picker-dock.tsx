@@ -1,5 +1,5 @@
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "@/components/ui/tooltip"
-import { icons, labels } from "@/components/sortable-block"
+import { icons, labels, blockColors } from "@/components/sortable-block"
 import { cn } from "@/lib/utils"
 import { PlusIcon, XIcon } from "@phosphor-icons/react"
 import type { Block, BlockType } from "@/types/block"
@@ -30,6 +30,7 @@ export function BlockPickerDock({
 }: BlockPickerDockProps) {
   const pinnedTypes = useEditorUIStore((s) => s.pinnedBlockTypes)
   const onTogglePin = useEditorUIStore((s) => s.togglePinnedType)
+  const showBlockIconColors = useEditorUIStore((s) => s.showBlockIconColors)
   const blocks = useDraftStore((s) => s.blocks)
   const canAddAny = _canAddBlocks(blocks, 1)
   const [draggedType, setDraggedType] = useState<BlockType | null>(null)
@@ -103,7 +104,7 @@ export function BlockPickerDock({
                           )}
                           aria-label={labels[type]}
                         >
-                          <Icon className="size-4" />
+                          <Icon className={cn("size-4", showBlockIconColors ? (blockColors[type] ?? "") : "")} />
                         </button>
                       }
                     />
