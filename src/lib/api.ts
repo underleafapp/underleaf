@@ -14,9 +14,13 @@ interface ImageCacheEntry {
 const imageCompileCache = new Map<string, ImageCacheEntry>()
 const IMAGE_CACHE_MAX = 30
 
-function computeImageBlockHash(block: Block): string {
+function computeImageBlockHash(block: Block, pdfOptions?: PdfOptions): string {
   const d = block.data as Record<string, unknown>
-  return `${d.imageUrl as string}|${d.crop ? JSON.stringify(d.crop) : ""}|${String(d.naturalWidth)}|${String(d.naturalHeight)}|${String(d.width)}`
+  const file = d.file as File | null
+  const fileTag = file ? `${file.name}:${file.size}:${file.lastModified}` : ""
+  const comp = pdfOptions?.imageCompression
+  const compTag = comp?.enabled ? `comp:${comp.level ?? 70}` : "comp:off"
+  return `${fileTag}|${d.imageUrl ?? ""}|${d.crop ? JSON.stringify(d.crop) : ""}|${String(d.naturalWidth)}|${String(d.naturalHeight)}|${String(d.width)}|${compTag}`
 }
 
 export function clearImageCompileCache() {
@@ -144,7 +148,7 @@ export async function submitCompile(
     if (b.type === "image") {
       const imgData = b.data as any
 
-      const blockHash = computeImageBlockHash(b)
+      const blockHash = computeImageBlockHash(b, pdfOptions)
       const cached = imageCompileCache.get(b.id)
       if (cached && cached.blockHash === blockHash) {
         images.push({ id: cached.localId, file: cached.file })

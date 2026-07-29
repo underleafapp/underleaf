@@ -22,6 +22,7 @@ export interface DraftState {
   versions: VersionSnapshot[]
   canUndo: boolean
   canRedo: boolean
+  blockRevision: number
   globalRevision: number
 }
 
@@ -69,6 +70,7 @@ const initialState: DraftState = {
   versions: [],
   canUndo: false,
   canRedo: false,
+  blockRevision: 0,
   globalRevision: 0,
 }
 
@@ -78,14 +80,21 @@ export const useDraftStore = create<DraftState & DraftActions>((set, get) => ({
   setIsLoaded: (v) => set({ isLoaded: v }),
   setDraftId: (draftId) => set({ draftId }),
   setTemplate: (template) => set((s) => ({ template, globalRevision: s.globalRevision + 1 })),
-  setBlocks: (b) => set((s) => ({ blocks: typeof b === "function" ? b(s.blocks) : b, globalRevision: s.globalRevision + 1 })),
-  setSelectedId: (selectedId) => set((s) => ({ selectedId: typeof selectedId === "function" ? (selectedId as (prev: string | null) => string | null)(s.selectedId) : selectedId })),
+  setBlocks: (b) => set((s) => ({
+    blocks: typeof b === "function" ? b(s.blocks) : b,
+    blockRevision: s.blockRevision + 1,
+    globalRevision: s.globalRevision + 1,
+  })),
+  setSelectedId: (selectedId) => set((s) => ({
+    selectedId: typeof selectedId === "function" ? (selectedId as (prev: string | null) => string | null)(s.selectedId) : selectedId,
+    globalRevision: s.globalRevision + 1,
+  })),
   setTitle: (title) => set((s) => ({ title, globalRevision: s.globalRevision + 1 })),
   setPdfOptions: (v) => set((s) => ({
     pdfOptions: { ...defaultPdfOptions, ...(typeof v === "function" ? v(s.pdfOptions) : v) },
     globalRevision: s.globalRevision + 1,
   })),
-  setAgentSessionId: (agentSessionId) => set({ agentSessionId }),
+  setAgentSessionId: (agentSessionId) => set((s) => ({ agentSessionId, globalRevision: s.globalRevision + 1 })),
   setVariables: (variables) => set({ variables }),
   setSaveStatus: (saveStatus) => set({ saveStatus }),
   setRecentDrafts: (recentDrafts) => set({ recentDrafts }),
