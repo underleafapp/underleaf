@@ -22,7 +22,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
-  const { limited } = await isRateLimited(env.DB, request.headers.get("CF-Connecting-IP") ?? "unknown", 120, 60, "drafts")
+  const { limited } = await isRateLimited(env.DB, request.headers.get("CF-Connecting-IP") ?? "unknown", 120, 60, "draft-images")
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const url = new URL(request.url)
@@ -63,7 +63,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
-  const { limited } = await isRateLimited(env.DB, request.headers.get("CF-Connecting-IP") ?? "unknown", 60, 60, "drafts")
+  const { limited } = await isRateLimited(env.DB, request.headers.get("CF-Connecting-IP") ?? "unknown", 60, 60, "draft-images")
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)

@@ -1,5 +1,3 @@
-"use no memo"
-
 import { useState, useRef, useEffect } from "react"
 import { compileEquationPreview } from "@/lib/typst"
 import Editor from "react-simple-code-editor"
