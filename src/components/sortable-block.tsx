@@ -416,6 +416,8 @@ export const SortableBlock = memo(function SortableBlock(props: SortableBlockPro
   )
 }, (prev, next) => {
   if (prev.block.id !== next.block.id) return false
+  if (prev.block.type !== next.block.type) return false
+  if (prev.block.name !== next.block.name) return false
   if (prev.isSelected !== next.isSelected) return false
   if (prev.isChecked !== next.isChecked) return false
   if (prev.isMultiSelected !== next.isMultiSelected) return false
