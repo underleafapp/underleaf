@@ -10,7 +10,6 @@ import { installGlobalErrorHandlers } from "@/lib/report-error"
 import { reportWebVitals } from "@/lib/web-vitals"
 import { initSentry } from "@/lib/sentry"
 import { isAnalyticsOptedOut } from "@/lib/consent-manager"
-import "@/lib/pdfjs-setup"
 import "./index.css"
 
 // Auto-reload on stale Vite bundle hashes after deployment.

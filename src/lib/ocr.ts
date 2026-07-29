@@ -2,7 +2,11 @@ import Tesseract from "tesseract.js"
 import { isImageFile } from "@/lib/validation"
 
 async function getPdfjs() {
-  const { pdfjs } = await import("react-pdf")
+  const [{ pdfjs }, { ensurePdfjsWorker }] = await Promise.all([
+    import("react-pdf"),
+    import("@/lib/pdfjs-setup"),
+  ])
+  ensurePdfjsWorker()
   return pdfjs
 }
 

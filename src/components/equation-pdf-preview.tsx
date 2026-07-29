@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react"
-import { Document, Page } from "react-pdf"
+import { pdfjs, Document, Page } from "react-pdf"
+
+pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs"
 
 interface EquationPdfPreviewProps {
   pdfBytes: Uint8Array | null

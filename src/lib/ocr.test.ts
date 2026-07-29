@@ -15,6 +15,10 @@ vi.mock("@/lib/validation", () => ({
   isImageFile: (file: File) => file.type.startsWith("image/"),
 }))
 
+vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => ({
+  default: "/mock/pdf.worker.min.mjs",
+}))
+
 vi.mock("react-pdf", () => ({
   pdfjs: {
     GlobalWorkerOptions: { workerSrc: "" },
