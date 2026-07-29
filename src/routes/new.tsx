@@ -105,6 +105,7 @@ import { enrichImageBlock } from "@/lib/ocr"
 import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { CompileError } from "@/lib/typst"
 import { useCompileStore } from "@/lib/compile-store"
+import { logger } from "@/lib/client-logger"
 import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { TemplatePicker } from "@/components/template-picker"
 import { SaveTemplateDialog } from "@/components/save-template-dialog"
@@ -118,6 +119,15 @@ import heic2any from "heic2any"
 import type { TemplateDefinition } from "@/types/template"
 import { SignInDialog } from "@/components/sign-in-dialog"
 import { DocumentSettingsSheet } from "@/components/settings-dialog"
+import { ErrorBoundary } from "@/components/error-boundary"
+
+function NewAssignmentWrapper() {
+  return (
+    <ErrorBoundary>
+      <NewAssignment />
+    </ErrorBoundary>
+  )
+}
 
 export const Route = createFileRoute("/new")({
   validateSearch: (search: Record<string, unknown>) => {
@@ -126,7 +136,7 @@ export const Route = createFileRoute("/new")({
     if (typeof search.upgrade === "string") result.upgrade = search.upgrade
     return result
   },
-  component: NewAssignment,
+  component: NewAssignmentWrapper,
 })
 
 function findBlockById(blocks: Block[], id: string): Block | undefined {
@@ -265,7 +275,7 @@ function NewAssignment() {
         headers: { "x-user-id": effectiveUserId },
       })
       if (res.ok) {
-        const sessions = await res.json()
+        const sessions = await res.json() as { id: string; title: string; updatedAt?: number; draftId?: string }[]
         setChatSessions(sessions)
         const currentId = agentSessionIdRef.current
         const draftSessions = sessions.filter((s: any) => !s.draftId || s.draftId === draftId)
@@ -429,7 +439,9 @@ function NewAssignment() {
   const [customTemplates, setCustomTemplates] = useState<TemplateDefinition[]>([])
 
   const openTemplatePicker = () => {
-    loadCustomTemplates().then(setCustomTemplates).catch(() => {})
+    loadCustomTemplates().then(setCustomTemplates).catch((err) => {
+      logger.warn(`[new] loadCustomTemplates (picker) failed: ${err instanceof Error ? err.message : String(err)}`)
+    })
     setTemplatePickerOpen(true)
   }
 
@@ -496,19 +508,25 @@ function NewAssignment() {
 
   useEffect(() => {
     if (!isLoaded) return
-    const stored = localStorage.getItem(`underleaf:centerTab:${draftId}`) as "editor" | "agent" | null
-    if (stored) {
-      setCenterTab(stored)
-    }
+    try {
+      const stored = localStorage.getItem(`underleaf:centerTab:${draftId}`) as "editor" | "agent" | null
+      if (stored) {
+        setCenterTab(stored)
+      }
+    } catch {}
   }, [isLoaded, draftId])
 
   useEffect(() => {
     if (!isLoaded) return
-    localStorage.setItem(`underleaf:centerTab:${draftId}`, centerTab)
+    try {
+      localStorage.setItem(`underleaf:centerTab:${draftId}`, centerTab)
+    } catch {}
   }, [centerTab, draftId, isLoaded])
 
   useEffect(() => {
-    loadCustomTemplates().then(setCustomTemplates).catch(() => {})
+    loadCustomTemplates().then(setCustomTemplates).catch((err) => {
+      logger.warn(`[new] loadCustomTemplates failed: ${err instanceof Error ? err.message : String(err)}`)
+    })
   }, [])
 
 
@@ -646,7 +664,9 @@ function NewAssignment() {
         if (meta.description || meta.ocrText) {
           setBlocks((prev) => prev.map((b) => b.id === id && b.type === "image" ? { ...b, data: { ...b.data, ...meta } } as Block : b))
         }
-      }).catch(() => {})
+      }).catch((err) => {
+        logger.warn(`[new] enrichImageBlock failed: ${err instanceof Error ? err.message : String(err)}`)
+      })
 
       const dimImg = new Image()
       dimImg.onload = () => {
@@ -1039,7 +1059,7 @@ function NewAssignment() {
       document.removeEventListener("mouseup", onMouseUp)
       document.body.style.cursor = ""
       document.body.style.userSelect = ""
-      localStorage.setItem("panel-left-width", String(currentWidth))
+      try { localStorage.setItem("panel-left-width", String(currentWidth)) } catch {}
     }
 
     document.addEventListener("mousemove", onMouseMove)
@@ -1064,7 +1084,7 @@ function NewAssignment() {
       document.removeEventListener("mouseup", onMouseUp)
       document.body.style.cursor = ""
       document.body.style.userSelect = ""
-      localStorage.setItem("panel-right-width", String(currentWidth))
+      try { localStorage.setItem("panel-right-width", String(currentWidth)) } catch {}
     }
 
     document.addEventListener("mousemove", onMouseMove)
@@ -2100,7 +2120,9 @@ function NewAssignment() {
         method: "DELETE",
         headers: { "x-user-id": effectiveUserId },
       })
-    } catch {}
+    } catch (err) {
+      logger.warn(`[new] handleDeleteSession failed: ${err instanceof Error ? err.message : String(err)}`)
+    }
     setChatSessions((prev) => prev.filter((item) => item.id !== session.id))
     if (agentSessionId === session.id) setAgentSessionId(null)
     deleteCachedChatSession(session.id)
@@ -2127,9 +2149,11 @@ function NewAssignment() {
         body: JSON.stringify({ title }),
       })
       if (!res.ok) return
-      const updated = await res.json()
+      const updated = await res.json() as { title: string; updatedAt: number }
       setChatSessions((prev) => prev.map((s) => (s.id === renamingSession.id ? { id: s.id, title: updated.title, updatedAt: updated.updatedAt } : s)))
-    } catch {}
+    } catch (err) {
+      logger.warn(`[new] handleConfirmRename failed: ${err instanceof Error ? err.message : String(err)}`)
+    }
     setRenamingSession(null)
     setRenameInput("")
   }
@@ -2407,7 +2431,7 @@ function NewAssignment() {
                             Rename
                           </ContextMenuItem>
                           <ContextMenuSeparator />
-                          <ContextMenuItem onClick={() => { navigator.clipboard.writeText(s.id); toast.success("Session ID copied") }}>
+                          <ContextMenuItem onClick={() => { navigator.clipboard.writeText(s.id).catch(() => {}); toast.success("Session ID copied") }}>
                             <ClipboardIcon className="size-4" />
                             Copy Session ID
                           </ContextMenuItem>
@@ -2538,7 +2562,7 @@ function NewAssignment() {
                       Restore
                     </ContextMenuItem>
                     <ContextMenuItem onClick={() => {
-                      navigator.clipboard.writeText(v.id)
+                      navigator.clipboard.writeText(v.id).catch(() => {})
                       toast.success("Version ID copied")
                     }}>
                       <ClipboardIcon className="size-4" />
@@ -2825,7 +2849,7 @@ function NewAssignment() {
                                       Rename
                                     </ContextMenuItem>
                                     <ContextMenuSeparator />
-                                    <ContextMenuItem onClick={() => { navigator.clipboard.writeText(s.id); toast.success("Session ID copied") }}>
+                                    <ContextMenuItem onClick={() => { navigator.clipboard.writeText(s.id).catch(() => {}); toast.success("Session ID copied") }}>
                                       <ClipboardIcon className="size-4" />
                                       Copy Session ID
                                     </ContextMenuItem>

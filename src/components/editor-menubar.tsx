@@ -83,7 +83,9 @@ function loadActionOrder(): string[] {
 }
 
 function saveActionOrder(order: string[]) {
-  localStorage.setItem(ACTION_ORDER_KEY, JSON.stringify(order))
+  try {
+    localStorage.setItem(ACTION_ORDER_KEY, JSON.stringify(order))
+  } catch {}
 }
 
 const blockIcon: Record<BlockType, typeof FileTextIcon> = {
