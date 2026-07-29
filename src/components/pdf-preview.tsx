@@ -1,5 +1,3 @@
-"use no memo"
-
 import { useState, useRef, useEffect, useLayoutEffect } from "react"
 import {
   FileTextIcon, WarningCircleIcon, PlayIcon, DownloadSimpleIcon,   MagnifyingGlassPlusIcon,   MagnifyingGlassMinusIcon,

@@ -117,7 +117,8 @@ describe("draft-storage", () => {
       const block = makeImageBlock("img1", file)
       await saveDraft("d-1", "Title", opts, [block], null)
       expect(fetchSpy).toHaveBeenCalledTimes(3)  // 2 upload attempts + 1 JSON save
-      expect((block.data as any).imageUrl).toBe("/api/drafts/d-1/images/img1")
+      const body = JSON.parse(fetchSpy.mock.calls[2][1].body)
+      expect(body.blocks[0].data.imageUrl).toBe("/api/drafts/d-1/images/img1")
     })
 
     it("sets imageUrl on block data after successful upload", async () => {
@@ -126,7 +127,8 @@ describe("draft-storage", () => {
       const file = new File(["img-data"], "photo.png", { type: "image/png" })
       const block = makeImageBlock("img1", file)
       await saveDraft("d-1", "Title", opts, [block], null)
-      expect((block.data as any).imageUrl).toBe("/api/drafts/d-1/images/img1")
+      const body = JSON.parse(fetchSpy.mock.calls[1][1].body)
+      expect(body.blocks[0].data.imageUrl).toBe("/api/drafts/d-1/images/img1")
       expect(fetchSpy).toHaveBeenCalledTimes(2)
     })
 

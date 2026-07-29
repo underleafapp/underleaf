@@ -143,14 +143,17 @@ export async function saveDraft(
   _maxDrafts?: number,
   variables?: VariableDefinition[],
 ): Promise<void> {
+  console.warn(`[draft-storage] saveDraft — ${blocks.length} block(s), ${blocks.filter(b => b.type === "image").length} image(s)`)
+
   const imageBlocks = blocks.filter(b => b.type === "image" && (b.data as Record<string, unknown>).file)
+  const imageUrlByBlockId = new Map<string, string>()
 
   if (imageBlocks.length > 0) {
     const uploadResults = await Promise.allSettled(
       imageBlocks.map(async (b) => {
         const file = (b.data as Record<string, unknown>).file as File
         const url = await uploadImageWithRetry(id, b.id, file)
-        ;(b.data as Record<string, unknown>).imageUrl = url
+        imageUrlByBlockId.set(b.id, url)
       }),
     )
 
@@ -166,6 +169,14 @@ export async function saveDraft(
   }
 
   const serialized = serializeBlocksForSave(blocks)
+  if (imageUrlByBlockId.size > 0) {
+    for (const block of serialized) {
+      const url = imageUrlByBlockId.get(block.id)
+      if (url) {
+        block.data = { ...block.data, imageUrl: url }
+      }
+    }
+  }
 
   const body: Record<string, unknown> = {
     title,

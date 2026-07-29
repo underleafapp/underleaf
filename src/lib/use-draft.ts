@@ -140,6 +140,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
         return
       }
       s.setSaveStatus("saving")
+      console.warn(`[useDraft] auto-save firing — ${s.blocks.length} block(s)`)
       ;(async () => {
         const storage = getStorage()
         try {
@@ -175,6 +176,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       if (document.hidden) {
         const s = useDraftStore.getState()
         const storage = getStorage()
+        console.warn("[useDraft] visibility hidden, saving draft")
         storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables).catch((err) => {
           console.warn("[useDraft] visibility change save failed:", err)
         })
@@ -183,6 +185,19 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     document.addEventListener("visibilitychange", handleVisibility)
     return () => document.removeEventListener("visibilitychange", handleVisibility)
   }, [])
+
+  useEffect(() => {
+    if (!isLoaded) return
+    const handleBeforeUnload = () => {
+      const s = useDraftStore.getState()
+      if (!hasChanged(s.blocks, s.title, s.selectedId, s.pdfOptions, s.template)) return
+      console.warn("[useDraft] beforeunload — sending keepalive save")
+      const storage = getStorage()
+      storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables).catch(() => {})
+    }
+    window.addEventListener("beforeunload", handleBeforeUnload)
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload)
+  }, [isLoaded])
 
   const pushUndo = () => {
     const s = useDraftStore.getState()
