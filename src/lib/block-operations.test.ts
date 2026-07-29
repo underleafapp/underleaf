@@ -1,0 +1,240 @@
+import { describe, it, expect } from "vitest"
+import type { Block } from "@/types/block"
+import {
+  reorderSingleBlock,
+  reorderMultiBlocks,
+  moveBlockToTop,
+  moveBlockToBottom,
+  insertBlockAt,
+  removeBlockById,
+  updateBlockData,
+} from "./block-operations"
+
+function block(id: string, name?: string): Block {
+  return { id, type: "section", data: { heading: name ?? id, content: "" }, name } as unknown as Block
+}
+
+describe("reorderSingleBlock", () => {
+  const blocks = [block("a"), block("b"), block("c"), block("d"), block("e")]
+
+  it("moves a block to an earlier position", () => {
+    const result = reorderSingleBlock(blocks, "c", "a")
+    expect(result.map((b) => b.id)).toEqual(["c", "a", "b", "d", "e"])
+  })
+
+  it("moves a block to a later position", () => {
+    const result = reorderSingleBlock(blocks, "a", "c")
+    expect(result.map((b) => b.id)).toEqual(["b", "c", "a", "d", "e"])
+  })
+
+  it("does nothing when activeId === overId", () => {
+    const result = reorderSingleBlock(blocks, "c", "c")
+    expect(result.map((b) => b.id)).toEqual(["a", "b", "c", "d", "e"])
+  })
+
+  it("moves first block to last position", () => {
+    const result = reorderSingleBlock(blocks, "a", "e")
+    expect(result.map((b) => b.id)).toEqual(["b", "c", "d", "e", "a"])
+  })
+
+  it("moves last block to first position", () => {
+    const result = reorderSingleBlock(blocks, "e", "a")
+    expect(result.map((b) => b.id)).toEqual(["e", "a", "b", "c", "d"])
+  })
+
+  it("returns original if activeId is not found", () => {
+    const result = reorderSingleBlock(blocks, "z", "a")
+    expect(result).toBe(blocks)
+  })
+
+  it("returns original if overId is not found", () => {
+    const result = reorderSingleBlock(blocks, "a", "z")
+    expect(result).toBe(blocks)
+  })
+})
+
+describe("reorderMultiBlocks", () => {
+  const blocks = [block("a"), block("b"), block("c"), block("d"), block("e")]
+
+  it("moves adjacent selected blocks to a new position", () => {
+    const result = reorderMultiBlocks(blocks, new Set(["a", "b"]), "d")
+    expect(result.map((b) => b.id)).toEqual(["c", "a", "b", "d", "e"])
+  })
+
+  it("moves non-adjacent selected blocks as a group preserving relative order", () => {
+    const result = reorderMultiBlocks(blocks, new Set(["a", "c"]), "d")
+    expect(result.map((b) => b.id)).toEqual(["b", "a", "c", "d", "e"])
+  })
+
+  it("moves blocks to the start of the list", () => {
+    const result = reorderMultiBlocks(blocks, new Set(["c", "d"]), "a")
+    expect(result.map((b) => b.id)).toEqual(["c", "d", "a", "b", "e"])
+  })
+
+  it("drops blocks before the target, so end-of-list drop goes before last", () => {
+    const result = reorderMultiBlocks(blocks, new Set(["a", "b"]), "e")
+    expect(result.map((b) => b.id)).toEqual(["c", "d", "a", "b", "e"])
+  })
+
+  it("returns original when idsToMove is empty", () => {
+    const result = reorderMultiBlocks(blocks, new Set(), "d")
+    expect(result).toBe(blocks)
+  })
+
+  it("appends to end when overId is not found in remaining", () => {
+    const result = reorderMultiBlocks(blocks, new Set(["a", "b"]), "z")
+    expect(result.map((b) => b.id)).toEqual(["c", "d", "e", "a", "b"])
+  })
+
+  it("ignores idsToMove entries not in the array", () => {
+    const result = reorderMultiBlocks(blocks, new Set(["a", "z"]), "c")
+    expect(result.map((b) => b.id)).toEqual(["b", "a", "c", "d", "e"])
+  })
+
+  it("preserves original order for remaining blocks", () => {
+    const result = reorderMultiBlocks(blocks, new Set(["b"]), "d")
+    expect(result.map((b) => b.id)).toEqual(["a", "c", "b", "d", "e"])
+  })
+
+  it("handles moving all blocks", () => {
+    const result = reorderMultiBlocks(blocks, new Set(["a", "b", "c", "d", "e"]), "c")
+    expect(result).toEqual(blocks)
+  })
+})
+
+describe("moveBlockToTop", () => {
+  const blocks = [block("a"), block("b"), block("c"), block("d")]
+
+  it("moves a middle block to the top", () => {
+    const result = moveBlockToTop(blocks, "c")
+    expect(result.map((b) => b.id)).toEqual(["c", "a", "b", "d"])
+  })
+
+  it("does nothing if block is already at top", () => {
+    const result = moveBlockToTop(blocks, "a")
+    expect(result).toBe(blocks)
+  })
+
+  it("does nothing if id is not found", () => {
+    const result = moveBlockToTop(blocks, "z")
+    expect(result).toBe(blocks)
+  })
+
+  it("moves second block to top", () => {
+    const result = moveBlockToTop(blocks, "b")
+    expect(result.map((b) => b.id)).toEqual(["b", "a", "c", "d"])
+  })
+})
+
+describe("moveBlockToBottom", () => {
+  const blocks = [block("a"), block("b"), block("c"), block("d")]
+
+  it("moves a middle block to the bottom", () => {
+    const result = moveBlockToBottom(blocks, "b")
+    expect(result.map((b) => b.id)).toEqual(["a", "c", "d", "b"])
+  })
+
+  it("does nothing if block is already at bottom", () => {
+    const result = moveBlockToBottom(blocks, "d")
+    expect(result).toBe(blocks)
+  })
+
+  it("does nothing if id is not found", () => {
+    const result = moveBlockToBottom(blocks, "z")
+    expect(result).toBe(blocks)
+  })
+
+  it("moves second-to-last block to bottom", () => {
+    const result = moveBlockToBottom(blocks, "c")
+    expect(result.map((b) => b.id)).toEqual(["a", "b", "d", "c"])
+  })
+})
+
+describe("insertBlockAt", () => {
+  const newBlock = block("new")
+  const blocks = [block("a"), block("b"), block("c")]
+
+  it("inserts after a middle block (offset = 1)", () => {
+    const result = insertBlockAt(blocks, "a", newBlock, 1)
+    expect(result.map((b) => b.id)).toEqual(["a", "new", "b", "c"])
+  })
+
+  it("inserts before a middle block (offset = 0)", () => {
+    const result = insertBlockAt(blocks, "b", newBlock, 0)
+    expect(result.map((b) => b.id)).toEqual(["a", "new", "b", "c"])
+  })
+
+  it("appends when targetId is not found", () => {
+    const result = insertBlockAt(blocks, "z", newBlock, 0)
+    expect(result.map((b) => b.id)).toEqual(["a", "b", "c", "new"])
+  })
+
+  it("inserts at the end when offset points beyond array", () => {
+    const result = insertBlockAt(blocks, "c", newBlock, 1)
+    expect(result.map((b) => b.id)).toEqual(["a", "b", "c", "new"])
+  })
+
+  it("inserts at beginning when target is first and offset is 0", () => {
+    const result = insertBlockAt(blocks, "a", newBlock, 0)
+    expect(result.map((b) => b.id)).toEqual(["new", "a", "b", "c"])
+  })
+})
+
+describe("removeBlockById", () => {
+  const blocks = [block("a"), block("b"), block("c"), block("d")]
+
+  it("removes a middle block", () => {
+    const result = removeBlockById(blocks, "b")
+    expect(result.map((b) => b.id)).toEqual(["a", "c", "d"])
+  })
+
+  it("removes the first block", () => {
+    const result = removeBlockById(blocks, "a")
+    expect(result.map((b) => b.id)).toEqual(["b", "c", "d"])
+  })
+
+  it("removes the last block", () => {
+    const result = removeBlockById(blocks, "d")
+    expect(result.map((b) => b.id)).toEqual(["a", "b", "c"])
+  })
+
+  it("returns original array if id is not found", () => {
+    const result = removeBlockById(blocks, "z")
+    expect(result).toEqual(blocks)
+    expect(result).not.toBe(blocks)
+  })
+
+  it("removes multiple blocks when called repeatedly", () => {
+    const r1 = removeBlockById(blocks, "a")
+    const r2 = removeBlockById(r1, "c")
+    expect(r2.map((b) => b.id)).toEqual(["b", "d"])
+  })
+})
+
+describe("updateBlockData", () => {
+  const blocks = [block("a"), block("b")]
+
+  it("updates data on the matching block", () => {
+    const result = updateBlockData(blocks, "a", { heading: "Updated" })
+    expect(result[0].id).toBe("a")
+    expect((result[0].data as Record<string, unknown>).heading).toBe("Updated")
+    expect(result[1]).toBe(blocks[1])
+  })
+
+  it("returns original blocks if id is not found", () => {
+    const result = updateBlockData(blocks, "z", { heading: "X" })
+    expect(result.map((b) => b.id)).toEqual(["a", "b"])
+  })
+
+  it("merges partial data without removing existing fields", () => {
+    const blocksWithExtra = [
+      { ...block("a"), data: { heading: "Original", content: "keep", extra: "stay" } as Record<string, unknown> },
+      block("b"),
+    ] as Block[]
+    const result = updateBlockData(blocksWithExtra, "a", { heading: "Modified" })
+    const data = result[0].data as Record<string, unknown>
+    expect(data.heading).toBe("Modified")
+    expect(data.content).toBe("keep")
+    expect(data.extra).toBe("stay")
+  })
+})

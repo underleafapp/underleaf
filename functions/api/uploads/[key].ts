@@ -47,6 +47,11 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     return json({ error: "Content-Type must be an image type" }, 400, cors)
   }
 
+  const contentLength = request.headers.get("Content-Length")
+  if (contentLength && parseInt(contentLength, 10) > MAX_FILE_SIZE) {
+    return json({ error: "File too large (max 20MB)" }, 413, cors)
+  }
+
   const blob = await request.blob()
   if (blob.size > MAX_FILE_SIZE) {
     return json({ error: "File too large (max 20MB)" }, 413, cors)

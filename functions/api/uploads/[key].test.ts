@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest"
+import { Blob as NodeBlob } from "buffer"
 
 const BASE = "http://127.0.0.1:8788/api"
 
@@ -29,10 +30,16 @@ describe("PUT /api/uploads/:key", () => {
   })
 
   it("rejects files over 20MB", async () => {
-    const largeBlob = new Blob(["x".repeat(21 * 1024 * 1024)])
+    const largeBlob = new NodeBlob(["x".repeat(21 * 1024 * 1024)])
     const res = await fetch(`${BASE}/uploads/test-key`, {
       method: "PUT",
-      headers: { "x-user-id": "user-1", "Content-Type": "image/png", "x-upload-type": "draft-image", "x-draft-id": "draft-1" },
+      headers: {
+        "x-user-id": "user-1",
+        "Content-Type": "image/png",
+        "x-upload-type": "draft-image",
+        "x-draft-id": "draft-1",
+        "Content-Length": String(21 * 1024 * 1024),
+      },
       body: largeBlob,
     })
     expect(res.status).toBe(413)
