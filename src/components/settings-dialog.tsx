@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { useDraftStore } from "@/lib/draft-store"
+import { useEditorUIStore } from "@/lib/editor-ui-store"
 import type { PdfOptions } from "@/lib/api"
 import type { Block } from "@/types/block"
 
@@ -85,6 +86,8 @@ function AppearanceTab({
   pdfOptions: PdfOptions
   setPdfOptions: (v: PdfOptions | ((prev: PdfOptions) => PdfOptions)) => void
 }) {
+  const showBlockIconColors = useEditorUIStore((s) => s.showBlockIconColors)
+  const setShowBlockIconColors = useEditorUIStore((s) => s.setShowBlockIconColors)
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
@@ -144,6 +147,14 @@ function AppearanceTab({
           id="s-dialog-line-numbers"
           checked={pdfOptions.lineNumbers}
           onChange={() => setPdfOptions((p) => ({ ...p, lineNumbers: !p.lineNumbers }))}
+        />
+      </div>
+      <div className="flex items-center justify-between">
+        <Label htmlFor="s-dialog-block-colors">Block Icon Colors</Label>
+        <Switch
+          id="s-dialog-block-colors"
+          checked={showBlockIconColors}
+          onChange={() => setShowBlockIconColors(!showBlockIconColors)}
         />
       </div>
       <Separator />
