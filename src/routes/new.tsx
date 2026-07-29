@@ -55,6 +55,7 @@ import { Analytics } from "@/lib/analytics"
 import { useAuth } from "@/lib/auth"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { AccountSettings } from "@/components/account-settings"
+import { PdfOptionsSubmenu } from "@/components/pdf-options-submenu"
 import { useTheme } from "@/lib/theme-provider"
 import {
   DropdownMenu,
@@ -2964,6 +2965,8 @@ function NewAssignment() {
                   </DropdownMenuItem>
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
+              <DropdownMenuSeparator />
+              <PdfOptionsSubmenu pdfOptions={pdfOptions} setPdfOptions={setPdfOptions} />
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

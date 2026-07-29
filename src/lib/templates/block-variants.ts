@@ -68,7 +68,7 @@ export function renderCode(
 ): string {
   const { language, code, backgroundColor } = data
   const lang = opts?.syntaxHighlighting !== false ? (language || "text") : ""
-  const numberedCode = opts?.lineNumbers !== false ? addLineNumbers(code) : code
+  const numberedCode = opts?.lineNumbers ? addLineNumbers(code) : code
   const codeBlock = lang ? `\`\`\`${lang}\n${numberedCode}\n\`\`\`` : `\`\`\`\n${numberedCode}\n\`\`\``
   if (backgroundColor) {
     return `#block(fill: rgb("${backgroundColor}"), inset: 8pt, radius: 4pt)[\n  ${codeBlock.replace(/\n/g, "\n  ")}\n]`

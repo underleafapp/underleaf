@@ -36,7 +36,7 @@ export const defaultPdfOptions: PdfOptions = {
   header: false,
   footer: true,
   syntaxHighlighting: true,
-  lineNumbers: true,
+  lineNumbers: false,
   figureLabels: true,
   figureLabelPrefix: "Figure",
   tableLabels: true,
