@@ -32,8 +32,9 @@ import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
 
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { cn, getUserId } from "@/lib/utils"
-import { uploadImage, saveDraft as saveDraftStorage } from "@/lib/draft-storage"
+import { cn } from "@/lib/utils"
+import { useAuthStore } from "@/lib/auth-store"
+import { useDraftImageUpload } from "@/hooks/use-draft-image-upload"
 import { useDraftStore } from "@/lib/draft-store"
 import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
@@ -789,7 +790,10 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
     onUpdate(block.id, { crop: undefined })
   }
 
+  const uploadMutation = useDraftImageUpload()
+
   const processFile = async (f: File) => {
+    if (d.preview) URL.revokeObjectURL(d.preview)
     const preview = URL.createObjectURL(f)
     onUpdate(block.id, { file: f, preview })
 
@@ -808,11 +812,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
     setUploading(true)
     try {
       const s = useDraftStore.getState()
-      const url = await uploadImage(s.draftId, block.id, f)
-      onUpdate(block.id, { imageUrl: url, file: null })
-      const fresh = useDraftStore.getState()
-      await saveDraftStorage(fresh.draftId, fresh.title, fresh.pdfOptions, fresh.blocks, fresh.selectedId, fresh.template ?? undefined, fresh.agentSessionId ?? undefined)
-      useDraftStore.getState().setSaveStatus("saved")
+      await uploadMutation.mutateAsync({ blockId: block.id, file: f, draftId: s.draftId })
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to upload image"
       toast.error(msg)
@@ -850,20 +850,40 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
   }
 
   useEffect(() => {
+    let cancelled = false
     if (d.imageUrl && !d.preview && !d.file) {
-      fetch(`${getApiUrl(d.imageUrl)}?uid=${getUserId()}`)
+      const uid = useAuthStore.getState().effectiveUserId
+      const fetchUrl = d.imageUrl.includes("?")
+        ? `${getApiUrl(d.imageUrl)}&uid=${uid}`
+        : `${getApiUrl(d.imageUrl)}?uid=${uid}`
+      console.warn(`[ImageEditor] re-fetching image from ${fetchUrl}`)
+      fetch(fetchUrl)
         .then((res) => {
-          if (!res.ok) return null
+          if (!res.ok || cancelled) {
+            if (!cancelled) console.warn(`[ImageEditor] re-fetch failed: ${res.status} ${res.statusText}`)
+            return null
+          }
           return res.blob()
         })
         .then((blob) => {
-          if (!blob) return
+          if (!blob || cancelled) return
           const name = d.filename || `image.${blob.type.split("/")[1] || "png"}`
           const file = new File([blob], name, { type: blob.type })
+          if (d.preview) URL.revokeObjectURL(d.preview)
           const preview = URL.createObjectURL(file)
           onUpdate(block.id, { file, preview })
+          console.warn(`[ImageEditor] re-fetch succeeded, preview set`)
         })
-        .catch(() => {})
+        .catch((err) => {
+          console.warn(`[ImageEditor] re-fetch error:`, err)
+        })
+    }
+    return () => { cancelled = true }
+  }, [d.imageUrl])
+
+  useEffect(() => {
+    return () => {
+      if (d.preview) URL.revokeObjectURL(d.preview)
     }
   }, [])
 
