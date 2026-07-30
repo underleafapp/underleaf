@@ -42,6 +42,7 @@ import { ApiKeySettings } from "@/components/api-key-settings"
 import { AppSidebar } from "@/components/app-sidebar"
 import { Sheet, SheetContent } from "@/components/ui/sheet"
 import { Analytics } from "@/lib/analytics"
+import { captureSentryException } from "@/lib/sentry"
 import { toast } from "sonner"
 
 export const Route = createFileRoute("/settings")({
@@ -145,6 +146,7 @@ function AccountSection() {
       window.location.href = url
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to start checkout")
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "settingsAccountUpgrade" })
       setLoading(null)
     }
   }
@@ -156,6 +158,7 @@ function AccountSection() {
       window.location.href = url
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to open subscription management")
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "settingsAccountPortal" })
       setLoading(null)
     }
   }
@@ -176,8 +179,9 @@ function AccountSection() {
       toast.success("Account deactivated. You can reactivate it by signing in again.")
       await signOut()
       window.location.reload()
-    } catch {
+    } catch (err) {
       toast.error("Failed to deactivate account")
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "settingsDeleteAccount" })
       setDeleting(false)
     }
   }

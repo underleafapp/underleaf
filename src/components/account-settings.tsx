@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input"
 import { useAuth } from "@/lib/auth"
 import { createCheckoutSession, createPortalSession } from "@/lib/payments"
 import { SignOutIcon, SparkleIcon, SpinnerGapIcon, KeyIcon, TrashIcon } from "@phosphor-icons/react"
+import { captureSentryException } from "@/lib/sentry"
 import { toast } from "sonner"
 import { ApiKeySettings } from "@/components/api-key-settings"
 
@@ -34,6 +35,7 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
       window.location.href = url
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to start checkout")
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "upgradeCheckout" })
       setLoading(null)
     }
   }
@@ -45,6 +47,7 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
       window.location.href = url
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to open subscription management")
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "portalSession" })
       setLoading(null)
     }
   }
@@ -67,8 +70,9 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
       toast.success("Account deactivated. You can reactivate it by signing in again.")
       await signOut()
       window.location.reload()
-    } catch {
+    } catch (err) {
       toast.error("Failed to deactivate account")
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "deleteAccount" })
       setDeleting(false)
     }
   }

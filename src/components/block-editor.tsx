@@ -11,6 +11,8 @@ import "prismjs/components/prism-c"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { logger } from "@/lib/client-logger"
+import { captureSentryException } from "@/lib/sentry"
+import { Analytics } from "@/lib/analytics"
 import "prismjs/components/prism-cpp"
 import "prismjs/components/prism-csharp"
 import "prismjs/components/prism-go"
@@ -567,6 +569,7 @@ function InlineAiActions({ text, onResult, context }: { text: string; onResult: 
 
   const handleAction = async (action: string, prompt?: string) => {
     if (!hasText && action !== "custom") return
+    Analytics.inlineAiAction(action)
     setLoading(action)
     try {
       const body: Record<string, string> = { text, action, context: context || "text" }
@@ -591,6 +594,7 @@ function InlineAiActions({ text, onResult, context }: { text: string; onResult: 
     } catch (err: any) {
       const msg = err?.message || "AI request failed"
       toast.error(msg)
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "inlineAi" })
     } finally {
       setLoading(null)
     }
@@ -811,7 +815,10 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
       if (meta.description || meta.ocrText) {
         onUpdate(block.id, meta)
       }
-    }).catch(() => {})
+    }).catch((err) => {
+      logger.warn("[block-editor] enrichImageBlock failed", { error: err instanceof Error ? err.message : String(err) })
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "enrichImageBlock" })
+    })
 
     try {
       const s = useDraftStore.getState()
@@ -819,6 +826,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to upload image"
       toast.error(msg)
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "imageUpload" })
     }
   }
 
@@ -846,7 +854,10 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
       if (meta.ocrText) {
         onUpdate(block.id, meta)
       }
-    } catch {}
+    } catch (err) {
+      logger.warn("[block-editor] retry OCR failed", { error: err instanceof Error ? err.message : String(err) })
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "retryOcr" })
+    }
     setOcrLoading(false)
   }
 

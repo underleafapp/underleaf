@@ -8,6 +8,7 @@ import { isTauri } from "@/lib/is-tauri"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/lib/theme-provider"
 import { logger } from "@/lib/client-logger"
+import { captureSentryException } from "@/lib/sentry"
 
 // biome-ignore lint/suspicious/noEmptyInterface: empty handle is intentional
 export interface TerminalPanelHandle {}
@@ -37,6 +38,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
         setConnected(true)
       } catch (err) {
         logger.error("Failed to start terminal", { error: err instanceof Error ? err.message : String(err) })
+        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "terminalStart" })
         setConnected(false)
       }
     }, [])
@@ -48,6 +50,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
         await invoke("stop_terminal")
       } catch (err) {
         logger.warn(`[terminal] stop_terminal failed: ${err instanceof Error ? err.message : String(err)}`)
+        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "terminalStop" })
       }
       isRunning.current = false
       setConnected(false)
@@ -124,6 +127,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
           await invoke("resize_terminal", { cols: term.cols, rows: term.rows })
         } catch (err) {
           logger.warn(`[terminal] resize_terminal failed: ${err instanceof Error ? err.message : String(err)}`)
+          captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "terminalResize" })
         }
       })()
 
@@ -144,11 +148,13 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
                 await invoke("resize_terminal", { cols, rows })
               } catch (err) {
                 logger.warn(`[terminal] resize_terminal (observer) failed: ${err instanceof Error ? err.message : String(err)}`)
+                captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "terminalResizeObserver" })
               }
             })()
           }
         } catch (err) {
           logger.warn(`[terminal] fitAddon.fit failed: ${err instanceof Error ? err.message : String(err)}`)
+          captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "terminalFitAddon" })
         }
       }
       let ro: ResizeObserver | null = null
@@ -157,6 +163,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
         ro.observe(containerRef.current)
       } catch (err) {
         logger.warn(`[terminal] ResizeObserver failed: ${err instanceof Error ? err.message : String(err)}`)
+        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "terminalResizeObserverInit" })
       }
 
       // Start backend terminal
@@ -178,6 +185,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
             term.write(bytes)
           } catch (err) {
             logger.warn(`[terminal] term.write failed: ${err instanceof Error ? err.message : String(err)}`)
+            captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "terminalWrite" })
           }
         })
         unlistenClose = await listen("pty-close", () => {
@@ -197,6 +205,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
             await invoke("write_terminal", { data })
           } catch (err) {
             logger.warn(`[terminal] write_terminal failed: ${err instanceof Error ? err.message : String(err)}`)
+            captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "terminalWriteInput" })
           }
         })()
       })
@@ -235,11 +244,13 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
                   await invoke("resize_terminal", { cols: term.cols, rows: term.rows })
                 } catch (err) {
                   logger.warn(`[terminal] resize_terminal (refit) failed: ${err instanceof Error ? err.message : String(err)}`)
+                  captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "terminalResizeRefit" })
                 }
               })()
             }
           } catch (err) {
             logger.warn(`[terminal] fitAddonRef.fit failed: ${err instanceof Error ? err.message : String(err)}`)
+            captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "terminalFitRefit" })
           }
         }, 50)
         return () => clearTimeout(id)
