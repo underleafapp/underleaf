@@ -451,6 +451,81 @@ describe("compileEquationPreview", () => {
   })
 })
 
+describe("compileToPdf edge cases", () => {
+  it("handles very long source string", async () => {
+    mockCompiler.compile.mockResolvedValueOnce(SUCCESS_RESULT)
+    const longSource = "= Test\n" + "lorem ipsum\n".repeat(1000)
+    const result = await compileToPdf(longSource)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+  })
+
+  it("handles many image mappings (50 images)", async () => {
+    mockCompiler.compile.mockResolvedValueOnce(SUCCESS_RESULT)
+    const images = Array.from({ length: 50 }, (_, i) => ({
+      id: `img-${i}`,
+      file: { name: `img-${i}.png`, arrayBuffer: () => Promise.resolve(new ArrayBuffer(100)) } as File,
+    }))
+    const result = await compileToPdf("#test", images)
+    expect(mockCompiler.mapShadow).toHaveBeenCalledTimes(50)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+  })
+
+  it("handles images with svg extension", async () => {
+    mockCompiler.compile.mockResolvedValueOnce(SUCCESS_RESULT)
+    const img = { id: "svg1", file: { name: "drawing.svg", arrayBuffer: () => Promise.resolve(new ArrayBuffer(50)) } as File }
+    await compileToPdf("#test", [img])
+    expect(mockCompiler.mapShadow).toHaveBeenCalledWith("/images/svg1.svg", expect.any(Uint8Array))
+  })
+
+  it("handles empty images array", async () => {
+    mockCompiler.compile.mockResolvedValueOnce(SUCCESS_RESULT)
+    const result = await compileToPdf("#test", [])
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+  })
+
+  it("handles compile with only whitespace source", async () => {
+    mockCompiler.compile.mockResolvedValueOnce(SUCCESS_RESULT)
+    const result = await compileToPdf("   \n  \n  ")
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+  })
+
+  it("does not throw when image file has no arrayBuffer", async () => {
+    mockCompiler.compile.mockResolvedValueOnce(SUCCESS_RESULT)
+    const img = { id: "bad-img", file: null as unknown as File }
+    const result = await compileToPdf("#test", [img])
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+  })
+
+  it("logs warning when image mapping fails", async () => {
+    mockCompiler.compile.mockResolvedValueOnce(SUCCESS_RESULT)
+    const { logger } = await import("@/lib/client-logger")
+    const img = { id: "fail-img", file: { name: "bad.png", arrayBuffer: () => Promise.reject(new Error("Corrupt")) } as unknown as File }
+    await compileToPdf("#test", [img])
+    expect(logger.warn).toHaveBeenCalled()
+  })
+
+  it("handles compilation that succeeds but result object is minimal", async () => {
+    mockCompiler.compile.mockResolvedValueOnce({ diagnostics: [], result: new Uint8Array([1]) })
+    const result = await compileToPdf("#test")
+    expect(result.pdf).toEqual(new Uint8Array([1]))
+  })
+})
+
+describe("compileEquationPreview edge cases", () => {
+  it("handles equation with special characters", async () => {
+    mockCompiler.compile.mockResolvedValueOnce(SUCCESS_RESULT)
+    const result = await compileEquationPreview("\\alpha + \\beta^2", true)
+    expect(result).toBeInstanceOf(Uint8Array)
+  })
+
+  it("handles very long equation", async () => {
+    mockCompiler.compile.mockResolvedValueOnce(SUCCESS_RESULT)
+    const longEq = "x + ".repeat(100) + "y"
+    const result = await compileEquationPreview(longEq, true)
+    expect(result).toBeInstanceOf(Uint8Array)
+  })
+})
+
 describe("warmTypst", () => {
   it("schedules init via setTimeout fallback when requestIdleCallback unavailable", async () => {
     vi.useFakeTimers()

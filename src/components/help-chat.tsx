@@ -1,6 +1,9 @@
 import { useState, useRef, useEffect } from "react"
 import { CursorIcon, UserIcon } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
+import { captureSentryException } from "@/lib/sentry"
+import { logger } from "@/lib/client-logger"
+import { Analytics } from "@/lib/analytics"
 import { ChatInput } from "@/components/chat-input"
 import { ShimmeringText } from "@/components/shimmering-text"
 import { toast } from "sonner"
@@ -37,6 +40,7 @@ export function HelpChat({ topic }: HelpChatProps) {
   const handleSend = async (text: string) => {
     if (!text.trim() || isLoading) return
 
+    Analytics.helpChatSent(text.length)
     const userMessage: Message = { id: crypto.randomUUID(), role: "user", content: text }
     const assistantMessage: Message = { id: crypto.randomUUID(), role: "assistant", content: "" }
 
@@ -88,7 +92,10 @@ export function HelpChat({ topic }: HelpChatProps) {
                   return next
                 })
               }
-            } catch {}
+            } catch (err) {
+              logger.warn("[help-chat] SSE parse failed", { error: err instanceof Error ? err.message : String(err) })
+              captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "helpChatSSE" })
+            }
           }
         }
       }
@@ -114,6 +121,7 @@ export function HelpChat({ topic }: HelpChatProps) {
         })
       } else {
         toast.error("Failed to get response from AI assistant")
+        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "helpChat" })
         setMessages((prev) => prev.slice(0, -1))
       }
     } finally {

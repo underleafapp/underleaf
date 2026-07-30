@@ -41,7 +41,7 @@ turndownService.addRule("underline", {
   replacement: (content) => `<u>${content}</u>`,
 })
 
-function markdownToHtml(md: string): string {
+export function markdownToHtml(md: string): string {
   if (!md) return ""
   try {
     let html = marked.parse(md, { async: false }) as string
@@ -52,7 +52,7 @@ function markdownToHtml(md: string): string {
   }
 }
 
-function htmlToMarkdown(html: string): string {
+export function htmlToMarkdown(html: string): string {
   if (!html) return ""
   let md = turndownService.turndown(html)
   // TipTap puts a leading \n inside <pre><code>, clean it up

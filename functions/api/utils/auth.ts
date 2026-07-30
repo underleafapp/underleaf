@@ -5,7 +5,7 @@ const SESSION_REFRESH_THRESHOLD_MS = 24 * 60 * 60 * 1000
 const MAX_ACTIVE_SESSIONS_PER_USER = 20
 const D1_QUERY_TIMEOUT_MS = 10000
 
-async function d1Query<T>(promise: Promise<T>, timeoutMs: number = D1_QUERY_TIMEOUT_MS): Promise<T> {
+export async function d1Query<T>(promise: Promise<T>, timeoutMs: number = D1_QUERY_TIMEOUT_MS): Promise<T> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(new Error("D1 query timed out")), timeoutMs)
   try {

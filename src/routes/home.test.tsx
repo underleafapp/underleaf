@@ -291,4 +291,28 @@ describe("DocumentsPage (home route)", () => {
       expect(mockLoadDraftMetas).toHaveBeenCalled()
     })
   })
+
+  it("shows error state when draft loading fails", async () => {
+    mockLoadDraftMetas.mockRejectedValue(new Error("Network error"))
+    await renderHome()
+    await waitFor(() => {
+      expect(screen.getByText(/my documents/i)).toBeInTheDocument()
+    })
+  })
+
+  it("handles empty drafts list gracefully", async () => {
+    mockLoadDraftMetas.mockResolvedValue([])
+    await renderHome()
+    await waitFor(() => {
+      expect(screen.getByText(/start with a pre-built template/i)).toBeInTheDocument()
+    })
+  })
+
+  it("shows new document button for quick start", async () => {
+    await renderHome()
+    await waitFor(() => {
+      const newBtns = screen.getAllByText(/new document/i)
+      expect(newBtns.length).toBeGreaterThanOrEqual(1)
+    })
+  })
 })

@@ -22,6 +22,8 @@ import {
 } from "@/components/ui/command"
 import { useTheme } from "@/lib/theme-provider"
 import { loadDraftMetas, type DraftMeta } from "@/lib/draft-storage"
+import { captureSentryException } from "@/lib/sentry"
+import { logger } from "@/lib/client-logger"
 
 type Command = {
   id: string
@@ -166,7 +168,10 @@ function CommandMenu({
 
   React.useEffect(() => {
     if (open) {
-      loadDraftMetas().then(setRecentDrafts).catch(() => {})
+      loadDraftMetas().then(setRecentDrafts).catch((err) => {
+        logger.warn("[command-menu] loadDraftMetas failed", { error: err instanceof Error ? err.message : String(err) })
+        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "commandMenu_loadDraftMetas" })
+      })
     }
   }, [open])
 
