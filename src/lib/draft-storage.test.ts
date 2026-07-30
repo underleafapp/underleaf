@@ -569,6 +569,7 @@ describe("draft-storage", () => {
         blob: () => Promise.resolve(new Blob()), headers: new Map(),
       } as unknown as Response))
       const promise = loadDraft("fail-draft")
+      promise.catch(() => {})
       await vi.advanceTimersByTimeAsync(2000)
       await expect(promise).rejects.toThrow(StorageError)
       vi.useRealTimers()
@@ -578,6 +579,7 @@ describe("draft-storage", () => {
       vi.useFakeTimers()
       fetchSpy.mockImplementation(async () => { throw new TypeError("Network down") })
       const promise = loadDraft("net-fail")
+      promise.catch(() => {})
       await vi.advanceTimersByTimeAsync(2000)
       await expect(promise).rejects.toThrow()
       vi.useRealTimers()

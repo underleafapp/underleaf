@@ -313,6 +313,7 @@ describe("d1Query timeout", () => {
     const { d1Query } = await import("./auth")
     const slowPromise = new Promise<string>(() => {})
     const queryPromise = d1Query(slowPromise, 100)
+    queryPromise.catch(() => {})
     await vi.advanceTimersByTimeAsync(100)
     await expect(queryPromise).rejects.toThrow("D1 query timed out")
     vi.useRealTimers()
