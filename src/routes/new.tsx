@@ -106,6 +106,7 @@ import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { CompileError } from "@/lib/typst"
 import { useCompileStore } from "@/lib/compile-store"
 import { logger } from "@/lib/client-logger"
+import { captureSentryException } from "@/lib/sentry"
 import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { TemplatePicker } from "@/components/template-picker"
 import { SaveTemplateDialog } from "@/components/save-template-dialog"
@@ -513,19 +514,26 @@ function NewAssignment() {
       if (stored) {
         setCenterTab(stored)
       }
-    } catch {}
+    } catch (err) {
+      logger.warn("[new] localStorage read failed", { error: err instanceof Error ? err.message : String(err) })
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "localStorage_read_centerTab" })
+    }
   }, [isLoaded, draftId])
 
   useEffect(() => {
     if (!isLoaded) return
     try {
       localStorage.setItem(`underleaf:centerTab:${draftId}`, centerTab)
-    } catch {}
+    } catch (err) {
+      logger.warn("[new] localStorage write failed", { error: err instanceof Error ? err.message : String(err) })
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "localStorage_write_centerTab" })
+    }
   }, [centerTab, draftId, isLoaded])
 
   useEffect(() => {
     loadCustomTemplates().then(setCustomTemplates).catch((err) => {
       logger.warn(`[new] loadCustomTemplates failed: ${err instanceof Error ? err.message : String(err)}`)
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "loadCustomTemplates" })
     })
   }, [])
 
@@ -825,7 +833,9 @@ function NewAssignment() {
         const id = crypto.randomUUID()
         const name = file.name.replace(/\.[^.]+$/, "")
         newBlocks.push({ id, type: "code" as const, data: { language, code }, name })
-      } catch {
+      } catch (err) {
+        logger.warn("[new] file read failed", { error: err instanceof Error ? err.message : String(err), fileName: file.name })
+        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "fileRead", fileName: file.name })
         errors.push(`${file.name}: Failed to read file`)
       }
     }
@@ -1240,7 +1250,9 @@ function NewAssignment() {
           useCompileStore.getState().setError(details || message)
           useCompileStore.getState().setCulprits(null)
         }
-      } catch {
+      } catch (diagErr) {
+        logger.warn("[new] compile diagnostics failed", { error: diagErr instanceof Error ? diagErr.message : String(diagErr) })
+        captureSentryException(diagErr instanceof Error ? diagErr : new Error(String(diagErr)), { context: "compileDiagnostics" })
         useCompileStore.getState().setError(details || message)
         useCompileStore.getState().setCulprits(null)
       }
@@ -1304,6 +1316,7 @@ function NewAssignment() {
     } catch (err: any) {
       const msg = err?.message || "AI fix request failed"
       toast.error(msg)
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "aiFixRequest" })
     } finally {
       useCompileStore.getState().setIsAiFixing(false)
     }
@@ -1420,7 +1433,9 @@ function NewAssignment() {
           useCompileStore.getState().setError(details || message)
           useCompileStore.getState().setCulprits(null)
         }
-      } catch {
+      } catch (diagErr) {
+        logger.warn("[new] compile diagnostics failed", { error: diagErr instanceof Error ? diagErr.message : String(diagErr) })
+        captureSentryException(diagErr instanceof Error ? diagErr : new Error(String(diagErr)), { context: "compileDiagnostics2" })
         useCompileStore.getState().setError(details || message)
         useCompileStore.getState().setCulprits(null)
       }
@@ -1429,12 +1444,14 @@ function NewAssignment() {
 
   const handleRunCodeBlock = async (blockId: string, code: string, language: string, args: string) => {
     if (!isTauriEnv()) return
+    Analytics.codeBlockExecuted(language)
     try {
       const { invoke } = await import("@tauri-apps/api/core")
       await invoke("run_code_block", { blockId, code, language, args })
       setShowTerminal(true)
     } catch (err: any) {
       toast.error(err?.toString() || "Failed to run code block")
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "codeBlockRun" })
     }
   }
 
@@ -1476,6 +1493,7 @@ function NewAssignment() {
       toast.success(`Word document downloaded (${exportCheck.remaining} remaining this week)`)
     } catch (err: any) {
       toast.error(err?.message || "Word export failed")
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "docxExport" })
       Analytics.compileFailed("ExportError")
     }
   }
@@ -1492,6 +1510,7 @@ function NewAssignment() {
       toast.success("Document exported as .underleaf")
     } catch (err: any) {
       toast.error(err?.message || "Failed to export document")
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "underleafExport" })
     }
   }
 
@@ -1547,6 +1566,7 @@ function NewAssignment() {
       })
     } catch (err: any) {
       toast.error(err?.message || "Failed to import .underleaf file")
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "underleafImport" })
     }
   }
 
@@ -1604,6 +1624,7 @@ function NewAssignment() {
     } catch (err: any) {
       toast.dismiss(loadingToast)
       toast.error(err?.message || "Failed to import PDF")
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "pdfImport" })
     }
   }
   useEffect(() => { handleImportPdfRef.current = handleImportPdf }, [handleImportPdf])
@@ -1662,6 +1683,7 @@ function NewAssignment() {
     } catch (err: any) {
       toast.dismiss(loadingToast)
       toast.error(err?.message || "Failed to import Word document")
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "docxImport" })
     }
   }
   useEffect(() => { handleImportDocxRef.current = handleImportDocx }, [handleImportDocx])
@@ -1867,7 +1889,9 @@ function NewAssignment() {
             const converted = await heic2any({ blob: file, toType: "image/png" })
             const blob = Array.isArray(converted) ? converted[0] : converted
             convertedFiles.push(new File([blob], "pasted-image.png", { type: "image/png" }))
-          } catch {
+          } catch (err) {
+            logger.warn("[new] HEIC conversion failed", { error: err instanceof Error ? err.message : String(err) })
+            captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "heicConversion" })
             convertedFiles.push(file)
           }
         } else {
@@ -2122,6 +2146,7 @@ function NewAssignment() {
       })
     } catch (err) {
       logger.warn(`[new] handleDeleteSession failed: ${err instanceof Error ? err.message : String(err)}`)
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "deleteSession" })
     }
     setChatSessions((prev) => prev.filter((item) => item.id !== session.id))
     if (agentSessionId === session.id) setAgentSessionId(null)
@@ -2431,7 +2456,7 @@ function NewAssignment() {
                             Rename
                           </ContextMenuItem>
                           <ContextMenuSeparator />
-                          <ContextMenuItem onClick={() => { navigator.clipboard.writeText(s.id).catch(() => {}); toast.success("Session ID copied") }}>
+                          <ContextMenuItem onClick={() => { navigator.clipboard.writeText(s.id).catch((err) => { logger.warn("[new] clipboard copy failed", { error: err instanceof Error ? err.message : String(err) }); captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "clipboard_session_id" }) }); toast.success("Session ID copied") }}>
                             <ClipboardIcon className="size-4" />
                             Copy Session ID
                           </ContextMenuItem>
@@ -2454,7 +2479,7 @@ function NewAssignment() {
             {leftSidebarTab === "blocks" ? (
               <BlockPickerPopover onAddBlock={addBlock} />
             ) : (
-              <Button variant="default" className="w-full rounded-full text-xs font-medium gap-1.5 shrink-0 active:scale-[0.98] h-9" onClick={() => { setAgentSessionId(crypto.randomUUID()); setCenterTab("agent") }}>
+              <Button variant="default" className="w-full rounded-full text-xs font-medium gap-1.5 shrink-0 active:scale-[0.98] h-9" onClick={() => { Analytics.agentTabOpened(); setAgentSessionId(crypto.randomUUID()); setCenterTab("agent") }}>
                 <ChatTextIcon className="size-4" />
                 New Chat
               </Button>
@@ -2562,7 +2587,7 @@ function NewAssignment() {
                       Restore
                     </ContextMenuItem>
                     <ContextMenuItem onClick={() => {
-                      navigator.clipboard.writeText(v.id).catch(() => {})
+                      navigator.clipboard.writeText(v.id).catch((err) => { logger.warn("[new] clipboard copy failed", { error: err instanceof Error ? err.message : String(err) }); captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "clipboard_version_id" }) })
                       toast.success("Version ID copied")
                     }}>
                       <ClipboardIcon className="size-4" />
@@ -2849,7 +2874,7 @@ function NewAssignment() {
                                       Rename
                                     </ContextMenuItem>
                                     <ContextMenuSeparator />
-                                    <ContextMenuItem onClick={() => { navigator.clipboard.writeText(s.id).catch(() => {}); toast.success("Session ID copied") }}>
+                                    <ContextMenuItem onClick={() => { navigator.clipboard.writeText(s.id).catch((err) => { logger.warn("[new] clipboard copy failed", { error: err instanceof Error ? err.message : String(err) }); captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "clipboard_session_id_mobile" }) }); toast.success("Session ID copied") }}>
                                       <ClipboardIcon className="size-4" />
                                       Copy Session ID
                                     </ContextMenuItem>
@@ -2875,7 +2900,7 @@ function NewAssignment() {
                   {leftSidebarTab === "blocks" ? (
                     <BlockPickerPopover onAddBlock={addBlock} />
                   ) : (
-                    <Button variant="default" className="w-full rounded-full text-xs font-medium gap-1.5 shrink-0 active:scale-[0.98] h-9" onClick={() => { setAgentSessionId(crypto.randomUUID()); setCenterTab("agent") }}>
+                    <Button variant="default" className="w-full rounded-full text-xs font-medium gap-1.5 shrink-0 active:scale-[0.98] h-9" onClick={() => { Analytics.agentTabOpened(); setAgentSessionId(crypto.randomUUID()); setCenterTab("agent") }}>
                       <ChatTextIcon className="size-4" />
                       New Chat
                     </Button>

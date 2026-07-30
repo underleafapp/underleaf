@@ -104,11 +104,6 @@ describe("analytics", () => {
       expect(mockPosthog.capture).toHaveBeenCalledWith("block_reordered", { block_count: 10, ...ENV })
     })
 
-    it("blockUpdated captures correct event", () => {
-      Analytics.blockUpdated("image")
-      expect(mockPosthog.capture).toHaveBeenCalledWith("block_updated", { block_type: "image", ...ENV })
-    })
-
     it("draftCreated captures correct event", () => {
       Analytics.draftCreated("blank")
       expect(mockPosthog.capture).toHaveBeenCalledWith("draft_created", { template: "blank", ...ENV })
@@ -142,11 +137,6 @@ describe("analytics", () => {
     it("exportDocx captures correct event", () => {
       Analytics.exportDocx()
       expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "export_docx", ENV)
-    })
-
-    it("chatOpened captures correct event", () => {
-      Analytics.chatOpened()
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "chat_opened", ENV)
     })
 
     it("chatMessageSent captures correct event", () => {

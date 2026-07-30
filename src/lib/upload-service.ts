@@ -111,6 +111,10 @@ export async function uploadBlob(
   file: File,
   options: UploadOptions,
 ): Promise<UploadResult> {
+  if (options.signal?.aborted) {
+    throw new DOMException("Upload aborted", "AbortError")
+  }
+
   const processed = await compressBeforeUpload(file, options)
   const headers = buildHeaders(options.type, processed, options.draftId)
   const url = getApiUrl(`/api/uploads/${key}`)

@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react"
 import { genDraftId } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
 import { logger } from "@/lib/client-logger"
+import { captureSentryException } from "@/lib/sentry"
 import { toast } from "sonner"
 import { getDefaultVariables } from "@/types/block"
 import type { TemplateDefinition } from "@/types/template"
@@ -98,7 +99,9 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       try {
         const metas = await storage.list()
         useDraftStore.getState().setRecentDrafts(metas)
-      } catch {
+      } catch (err) {
+        logger.warn("[useDraft] Failed to list drafts", { error: err instanceof Error ? err.message : String(err) })
+        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "storage.list" })
       }
       useDraftStore.getState().setIsLoaded(true)
     })()
@@ -154,6 +157,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
         }
       })().catch((err) => {
         logger.warn(`[useDraft] auto-save unhandled rejection: ${err instanceof Error ? err.message : String(err)}`)
+        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "autoSaveUnhandled" })
       })
     }, 1500)
     return () => { if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current) }
@@ -191,6 +195,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
           )
         } catch (err) {
           logger.warn(`[useDraft] visibility change beacon failed: ${err instanceof Error ? err.message : String(err)}`)
+          captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "visibilityChangeBeacon" })
         }
       }
     }
@@ -204,7 +209,10 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       const s = useDraftStore.getState()
       if (!hasChanged()) return
       const storage = getStorage()
-      storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables).catch(() => {})
+      storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables).catch((err) => {
+        logger.warn("[useDraft] beforeunload save failed", { error: err instanceof Error ? err.message : String(err) })
+        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "beforeunload_save" })
+      })
     }
     window.addEventListener("beforeunload", handleBeforeUnload)
     return () => window.removeEventListener("beforeunload", handleBeforeUnload)

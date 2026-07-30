@@ -1,4 +1,5 @@
 import { logger } from "@/lib/client-logger"
+import { captureSentryException } from "@/lib/sentry"
 
 export type VitalName = "CLS" | "FCP" | "FID" | "INP" | "LCP" | "TTFB"
 
@@ -45,7 +46,10 @@ function sendVital(report: VitalReport) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
       keepalive: true,
-    }).catch(() => {})
+    }).catch((err) => {
+      logger.warn("[web-vitals] fetch beacon failed", { error: err instanceof Error ? err.message : String(err) })
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "webVitalsFetch" })
+    })
   }
 }
 
@@ -71,5 +75,6 @@ export async function reportWebVitals() {
     onTTFB(report("TTFB"))
   } catch (e) {
     logger.warn("Failed to load web-vitals", { error: e instanceof Error ? e.message : String(e) })
+    captureSentryException(e instanceof Error ? e : new Error(String(e)), { context: "webVitalsLoad" })
   }
 }

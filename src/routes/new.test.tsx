@@ -610,6 +610,5 @@ describe("/new route", () => {
         expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
       })
     })
-
   })
 })

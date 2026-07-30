@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
 import { Skeleton } from "@/components/ui/skeleton"
 import { logger } from "@/lib/client-logger"
+import { captureSentryException } from "@/lib/sentry"
 
 import { TextFlip } from "@/components/text-flip"
 import { AnimatePresence, motion } from "motion/react"
@@ -391,6 +392,7 @@ export function AgentChat({
       }
     } catch (err) {
       logger.warn(`[agent-chat] loadHistory failed: ${err instanceof Error ? err.message : String(err)}`)
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "agentLoadHistory" })
       toast.error("Failed to load chat history")
     } finally {
       setIsLoadingHistory(false)
@@ -473,6 +475,7 @@ export function AgentChat({
       }
     } catch (err) {
       logger.warn(`[agent-chat] loadSession failed: ${err instanceof Error ? err.message : String(err)}`)
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "agentLoadSession" })
       loaded()
     }
   }
@@ -784,6 +787,7 @@ export function AgentChat({
               data = JSON.parse(line.slice(6))
             } catch (err) {
               logger.warn(`[agent-chat] SSE parse failed: ${err instanceof Error ? err.message : String(err)}`)
+              captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "agentSseParse" })
               continue
             }
 
@@ -1082,6 +1086,7 @@ export function AgentChat({
           gen === generationRef.current
         ) {
           if (!navigator.onLine) {
+            Analytics.offlineDetected()
             toast.error("You are offline. Please check your internet connection.")
             setEntries((prev) => [
               ...prev,
@@ -1093,10 +1098,12 @@ export function AgentChat({
               },
             ])
           } else if (err.message === "BOTH_MODELS_RATE_LIMITED") {
+            Analytics.rateLimited("both_models")
             setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
             setRateLimitDialog({ open: true, type: "both_models", retryAfter: 30 })
             setStatus("idle")
           } else if (err.message === "MODEL_RATE_LIMITED" || err.message === "RATE_LIMIT_EXCEEDED" || err.message.includes("429") || err.message.includes("Rate limit")) {
+            Analytics.rateLimited("model")
             setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
             setRateLimitDialog({ open: true, type: "model", retryAfter: 30 })
             setStatus("idle")
@@ -1211,6 +1218,7 @@ export function AgentChat({
     }
 
   const handleAcceptChanges = () => {
+    Analytics.agentChangesAccepted(pendingChanges.length)
     blocksSnapshotRef.current = {
       blocks: latestBlocksRef.current.map(deepCloneBlock),
       title: latestTitleRef.current,
@@ -1221,6 +1229,8 @@ export function AgentChat({
   }
 
   const handleRejectChanges = () => {
+    const rejectedCount = agentTouchedBlockIdsRef.current.size + agentRemovedBlockIdsRef.current.size
+    Analytics.agentChangesRejected(rejectedCount)
     const snap = blocksSnapshotRef.current
     const touched = agentTouchedBlockIdsRef.current
     const removed = agentRemovedBlockIdsRef.current

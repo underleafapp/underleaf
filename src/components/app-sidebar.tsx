@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { loadDraftMetas, type DraftMeta } from "@/lib/draft-storage"
 import { guides } from "@/lib/help-content"
+import { captureSentryException } from "@/lib/sentry"
+import { logger } from "@/lib/client-logger"
 import type { ReactNode } from "react"
 import { useState, useEffect } from "react"
 
@@ -39,7 +41,10 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
   const [searchQuery, setSearchQuery] = useState("")
   const [draftMetas, setDraftMetas] = useState<DraftMeta[]>([])
   useEffect(() => {
-    loadDraftMetas().then(setDraftMetas).catch(() => {})
+    loadDraftMetas().then(setDraftMetas).catch((err) => {
+      logger.warn("[app-sidebar] loadDraftMetas failed", { error: err instanceof Error ? err.message : String(err) })
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "sidebar_loadDraftMetas" })
+    })
   }, [])
 
   const isActive = (to: string) => {

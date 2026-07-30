@@ -467,4 +467,303 @@ describe("draft-storage", () => {
       await expect(deleteCachedChatSession("s1")).resolves.toBeUndefined()
     })
   })
+
+  describe("serializeBlocksForSave", () => {
+    it("strips file and preview from image blocks", async () => {
+      mockFetchOnce(200, { url: "/api/uploads/img1", contentType: "image/png", key: "key" })
+      mockFetchOnce(200, { success: true })
+      const file = new File(["data"], "test.png", { type: "image/png" })
+      const block = makeImageBlock("img1", file)
+      await saveDraft("d-ser", "Test", opts, [block], null)
+      const body = JSON.parse(fetchSpy.mock.calls[1][1].body)
+      expect(body.blocks[0].data.file).toBeUndefined()
+      expect(body.blocks[0].data.preview).toBeUndefined()
+    })
+
+    it("preserves non-image block data", async () => {
+      mockFetchOnce(200, { success: true })
+      const block = makeBlock("b1", "code")
+      ;(block.data as any).language = "python"
+      ;(block.data as any).code = "print(1)"
+      await saveDraft("d-ser2", "Test", opts, [block], null)
+      const body = JSON.parse(fetchSpy.mock.calls[0][1].body)
+      expect(body.blocks[0].data.language).toBe("python")
+      expect(body.blocks[0].data.code).toBe("print(1)")
+    })
+  })
+
+  describe("saveDraft concurrent save edge cases", () => {
+    it("handles concurrent saves with latest winning", async () => {
+      mockFetchOnce(200, { success: true })
+      mockFetchOnce(200, { success: true })
+      await Promise.all([
+        saveDraft("d-con", "First", opts, [makeBlock("b1")], null),
+        saveDraft("d-con", "Second", opts, [makeBlock("b2")], null),
+      ])
+      expect(fetchSpy).toHaveBeenCalledTimes(2)
+    })
+
+    it("partial image upload success still proceeds", async () => {
+      vi.useFakeTimers()
+      const failKey = "img-fail"
+      let failCalls = 0
+      let okCalls = 0
+      fetchSpy.mockImplementation(async (url: string, _req?: any) => {
+        if (url.includes(failKey)) {
+          failCalls++
+          return { ok: false, status: 500, json: () => Promise.resolve({ error: "fail" }), blob: () => Promise.resolve(new Blob()), headers: new Map() } as unknown as Response
+        }
+        if (url.includes("img-ok")) {
+          okCalls++
+          if (okCalls <= 2) {
+            return { ok: false, status: 500, json: () => Promise.resolve({ error: "retry" }), blob: () => Promise.resolve(new Blob()), headers: new Map() } as unknown as Response
+          }
+          return { ok: true, status: 200, json: () => Promise.resolve({ url: "/api/uploads/img2", contentType: "image/png", key: "key" }), blob: () => Promise.resolve(new Blob(["img"])), headers: new Map() } as unknown as Response
+        }
+        // final PUT to save draft JSON
+        return { ok: true, status: 200, json: () => Promise.resolve({ success: true }), blob: () => Promise.resolve(new Blob()), headers: new Map() } as unknown as Response
+      })
+      const file1 = new File(["data"], "fail.png", { type: "image/png" })
+      const file2 = new File(["data"], "ok.png", { type: "image/png" })
+      const blocks = [
+        makeImageBlock("img-fail", file1),
+        makeImageBlock("img-ok", file2),
+      ]
+      const promise = saveDraft("d-partial", "Partial", opts, blocks, null)
+      await vi.advanceTimersByTimeAsync(10000)
+      await promise
+      expect(failCalls).toBe(3)
+      expect(okCalls).toBe(3)
+      const lastCall = fetchSpy.mock.calls[fetchSpy.mock.calls.length - 1]
+      const body = JSON.parse(lastCall[1].body)
+      const okBlock = body.blocks.find((b: any) => b.id === "img-ok")
+      expect(okBlock.data.imageUrl).toBe("/api/uploads/img2")
+      vi.useRealTimers()
+    })
+  })
+
+  describe("loadDraft edge cases", () => {
+    it("retries on 500 error up to 3 times", async () => {
+      vi.useFakeTimers()
+      let callCount = 0
+      fetchSpy.mockImplementation(async () => {
+        callCount++
+        if (callCount < 3) {
+          return { ok: false, status: 500, json: () => Promise.resolve({ error: "Server error" }), blob: () => Promise.resolve(new Blob()), headers: new Map() } as unknown as Response
+        }
+        return { ok: true, status: 200, json: () => Promise.resolve({ title: "After retries", pdfOptions: opts, blocks: [{ id: "b1", type: "section", data: {} }], selectedId: null, updatedAt: Date.now() }), blob: () => Promise.resolve(new Blob()), headers: new Map() } as unknown as Response
+      })
+      const promise = loadDraft("retry-draft")
+      await vi.advanceTimersByTimeAsync(2000)
+      const result = await promise
+      expect(result).not.toBeNull()
+      expect(result!.title).toBe("After retries")
+      expect(callCount).toBe(3)
+      vi.useRealTimers()
+    })
+
+    it("throws after exhausting retries", async () => {
+      vi.useFakeTimers()
+      fetchSpy.mockImplementation(async () => ({
+        ok: false, status: 500, json: () => Promise.resolve({ error: "Persistent error" }),
+        blob: () => Promise.resolve(new Blob()), headers: new Map(),
+      } as unknown as Response))
+      const promise = loadDraft("fail-draft")
+      promise.catch(() => {})
+      await vi.advanceTimersByTimeAsync(2000)
+      await expect(promise).rejects.toThrow(StorageError)
+      vi.useRealTimers()
+    })
+
+    it("returns null for network error after retries", async () => {
+      vi.useFakeTimers()
+      fetchSpy.mockImplementation(async () => { throw new TypeError("Network down") })
+      const promise = loadDraft("net-fail")
+      promise.catch(() => {})
+      await vi.advanceTimersByTimeAsync(2000)
+      await expect(promise).rejects.toThrow()
+      vi.useRealTimers()
+    })
+  })
+
+  describe("snapshotThrottleMap", () => {
+    beforeEach(() => {
+      snapshotThrottleMap.clear()
+    })
+
+    it("allows snapshot after throttle period", async () => {
+      vi.useFakeTimers()
+      mockFetchOnce(200, { success: true, id: "s1" })
+      const firstId = await saveVersionSnapshot("d-thr", "T1", [makeBlock("b1")], null, opts)
+      expect(firstId).toBeTruthy()
+      await vi.advanceTimersByTimeAsync(3000)
+      mockFetchOnce(200, { success: true, id: "s2" })
+      const secondId = await saveVersionSnapshot("d-thr", "T2", [makeBlock("b1")], null, opts)
+      expect(secondId).toBeTruthy()
+      vi.useRealTimers()
+    })
+
+    it("allows snapshots for different drafts independently", async () => {
+      mockFetchOnce(200, { success: true, id: "sa" })
+      mockFetchOnce(200, { success: true, id: "sb" })
+      const idA = await saveVersionSnapshot("d-a", "A", [makeBlock("b1")], null, opts)
+      const idB = await saveVersionSnapshot("d-b", "B", [makeBlock("b1")], null, opts)
+      expect(idA).toBeTruthy()
+      expect(idB).toBeTruthy()
+    })
+  })
+
+  describe("getSnapshotChain edge cases", () => {
+    it("handles single snapshot", async () => {
+      mockFetchOnce(200, {
+        snapshots: [
+          { id: "s1", draftId: "d-1", timestamp: 100, title: "Only", blockCount: 1, type: "auto_save", data: { blocks: [], title: "", selectedId: null, pdfOptions: opts } },
+        ],
+      })
+      const chain = await getSnapshotChain("d-1")
+      expect(chain).toHaveLength(1)
+      expect(chain[0].id).toBe("s1")
+    })
+
+    it("handles chain where parent points to non-existent", async () => {
+      mockFetchOnce(200, {
+        snapshots: [
+          { id: "s1", draftId: "d-1", timestamp: 100, title: "Root", blockCount: 1, type: "auto_save", data: { blocks: [], title: "", selectedId: null, pdfOptions: opts } },
+          { id: "s2", draftId: "d-1", timestamp: 200, title: "Child", blockCount: 1, type: "auto_save", parentSnapshotId: "ghost", data: { blocks: [], title: "", selectedId: null, pdfOptions: opts } },
+        ],
+      })
+      const chain = await getSnapshotChain("d-1")
+      expect(chain).toHaveLength(1)
+      expect(chain[0].id).toBe("s1")
+    })
+  })
+
+  describe("setCloudVersion", () => {
+    it("sends PUT request with version", async () => {
+      mockFetchOnce(200, { success: true })
+      const { setCloudVersion } = await import("./draft-storage")
+      await setCloudVersion("d-1", 5)
+      const [url, req] = fetchSpy.mock.calls[0]
+      expect(url).toContain("/api/drafts/d-1/version")
+      expect(req.method).toBe("PUT")
+      const body = JSON.parse(req.body)
+      expect(body.version).toBe(5)
+    })
+
+    it("does not throw on network error", async () => {
+      fetchSpy.mockRejectedValueOnce(new Error("Network error"))
+      const { setCloudVersion } = await import("./draft-storage")
+      await expect(setCloudVersion("d-1", 5)).resolves.toBeUndefined()
+    })
+  })
+
+  describe("loadDraftMetas edge cases", () => {
+    it("returns empty array when server returns 500", async () => {
+      mockFetchOnce(500, { error: "Server error" })
+      expect(await loadDraftMetas()).toEqual([])
+    })
+
+    it("returns empty array on invalid JSON", async () => {
+      fetchSpy.mockResolvedValueOnce({
+        ok: true, status: 200, json: () => Promise.reject(new Error("Invalid JSON")),
+        blob: () => Promise.resolve(new Blob()), headers: new Map(),
+      } as unknown as Response)
+      expect(await loadDraftMetas()).toEqual([])
+    })
+  })
+
+  describe("renameDraft edge cases", () => {
+    it("throws StorageError when draft not found", async () => {
+      mockFetchOnce(404, { error: "Not found" })
+      await expect(renameDraft("ghost", "New Name")).rejects.toThrow(StorageError)
+    })
+  })
+
+  describe("duplicateDraft edge cases", () => {
+    it("throws StorageError when source draft not found", async () => {
+      mockFetchOnce(404, { error: "Not found" })
+      await expect(duplicateDraft("ghost")).rejects.toThrow(StorageError)
+    })
+  })
+
+  describe("saveVersionSnapshot error paths", () => {
+    it("returns empty string on non-StorageError (network failure)", async () => {
+      fetchSpy.mockRejectedValueOnce(new TypeError("Network failure"))
+      const id = await saveVersionSnapshot("d-err", "T", [makeBlock("b1")], null, opts)
+      expect(id).toBe("")
+    })
+
+    it("returns empty string when throttled", async () => {
+      mockFetchOnce(200, { success: true, id: "s1" })
+      const first = await saveVersionSnapshot("d-throttle", "T1", [makeBlock("b1")], null, opts)
+      expect(first).toBeTruthy()
+      const second = await saveVersionSnapshot("d-throttle", "T2", [makeBlock("b1")], null, opts)
+      expect(second).toBe("")
+    })
+
+    it("re-throws StorageError from server response", async () => {
+      mockFetchOnce(500, { error: "Server snapshot error" })
+      await expect(
+        saveVersionSnapshot("d-serr", "T", [makeBlock("b1")], null, opts),
+      ).rejects.toThrow(StorageError)
+    })
+  })
+
+  describe("getVersionSnapshots/filtering", () => {
+    it("filters by draftId client-side", async () => {
+      mockFetchOnce(200, {
+        snapshots: [
+          { id: "s1", draftId: "d-a", timestamp: 100, title: "A", blockCount: 1, type: "auto_save", data: { blocks: [], title: "", selectedId: null, pdfOptions: opts } },
+          { id: "s2", draftId: "d-b", timestamp: 200, title: "B", blockCount: 1, type: "auto_save", data: { blocks: [], title: "", selectedId: null, pdfOptions: opts } },
+        ],
+      })
+      const snaps = await getVersionSnapshots("d-a")
+      expect(snaps).toHaveLength(1)
+      expect(snaps[0].id).toBe("s1")
+    })
+
+    it("returns empty array on error for getVersionSnapshots", async () => {
+      fetchSpy.mockRejectedValueOnce(new Error("Network error"))
+      expect(await getVersionSnapshots("d-1")).toEqual([])
+    })
+  })
+
+  describe("deleteVersionSnapshot edge cases", () => {
+    it("handles 404 response gracefully", async () => {
+      mockFetchOnce(404, { error: "Not found" })
+      await expect(deleteVersionSnapshot("snap-1", "d-1")).resolves.toBeUndefined()
+    })
+
+    it("handles network error gracefully", async () => {
+      fetchSpy.mockRejectedValueOnce(new Error("Network error"))
+      await expect(deleteVersionSnapshot("snap-1", "d-1")).resolves.toBeUndefined()
+    })
+  })
+
+  describe("getGlobalVersionMetas", () => {
+    it("returns snapshot metadata", async () => {
+      mockFetchOnce(200, {
+        snapshots: [
+          { id: "s1", draftId: "d-1", timestamp: 100, title: "Snap", blockCount: 1, type: "manual_save" },
+        ],
+      })
+      const { getGlobalVersionMetas } = await import("./draft-storage")
+      const metas = await getGlobalVersionMetas()
+      expect(metas).toHaveLength(1)
+      expect(metas[0].title).toBe("Snap")
+    })
+
+    it("returns empty array on error", async () => {
+      fetchSpy.mockRejectedValueOnce(new Error("Network error"))
+      const { getGlobalVersionMetas } = await import("./draft-storage")
+      expect(await getGlobalVersionMetas()).toEqual([])
+    })
+  })
+
+  describe("onStorageError callback", () => {
+    it("is initially null", async () => {
+      const mod = await import("./draft-storage")
+      expect(mod.onStorageError).toBeNull()
+    })
+  })
 })

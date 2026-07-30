@@ -1,6 +1,7 @@
 import { create } from "zustand"
 import { getUserId } from "@/lib/utils"
 import { logger } from "@/lib/client-logger"
+import { captureSentryException } from "@/lib/sentry"
 import { toast } from "sonner"
 
 export interface User {
@@ -60,6 +61,7 @@ async function claimSession(sessionId: string): Promise<void> {
     })
   } catch (err) {
     logger.warn(`[auth] claimSession failed: ${err instanceof Error ? err.message : String(err)}`)
+    captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "claimSession" })
   }
 }
 
@@ -73,6 +75,7 @@ async function migrateSessions(anonymousId: string): Promise<void> {
     })
   } catch (err) {
     logger.warn(`[auth] migrateSessions failed: ${err instanceof Error ? err.message : String(err)}`)
+    captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "migrateSessions" })
   }
 }
 
@@ -94,6 +97,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       await fetch("/api/auth/signout", { method: "POST", credentials: "same-origin" })
     } catch (err) {
       logger.warn(`[auth] signOut failed: ${err instanceof Error ? err.message : String(err)}`)
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "signOut" })
     }
     set({ user: null, waitlist: null, effectiveUserId: getUserId() })
   },
@@ -132,7 +136,10 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
 
     if (data.user && anonymousId !== data.user.id) {
-      migrateSessions(anonymousId).catch(() => {})
+      migrateSessions(anonymousId).catch((err) => {
+        logger.warn("[auth] migrateSessions unhandled rejection", { error: err instanceof Error ? err.message : String(err) })
+        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "migrateSessions" })
+      })
     }
 
     set({ user: data.user, waitlist: data.waitlist, loading: false })

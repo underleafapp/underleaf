@@ -172,3 +172,165 @@ describe("expiredCookie", () => {
     expect(expiredCookie).toContain("HttpOnly")
   })
 })
+
+describe("deleteSession", () => {
+  it("marks already deleted session as deleted again (idempotent)", async () => {
+    const { db, runMock, prepareMock } = mockDb()
+    await deleteSession(db, "sess_ghost")
+    expect(prepareMock).toHaveBeenCalledWith(
+      expect.stringContaining("UPDATE sessions SET deleted_at")
+    )
+  })
+})
+
+describe("cleanupExpiredSessions", () => {
+  it("handles D1 error gracefully", async () => {
+    const { db, runMock } = mockDb()
+    runMock.mockRejectedValue(new Error("D1 error"))
+    await expect(cleanupExpiredSessions(db)).rejects.toThrow()
+  })
+})
+
+describe("createSession edge cases", () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2024-01-15T12:00:00Z"))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("does not prune sessions when under limit", async () => {
+    const { db, firstMock, runMock } = mockDb()
+    firstMock.mockResolvedValue({ count: 5 })
+
+    await createSession(db, "u1")
+    expect(runMock).toHaveBeenCalledTimes(2)  // insert + cleanupExpired
+  })
+
+  it("prunes sessions when over limit", async () => {
+    const { db, firstMock, runMock } = mockDb()
+    firstMock.mockResolvedValue({ count: 25 })
+
+    const result = await createSession(db, "u1")
+    expect(result.sessionId).toBeTruthy()
+    expect(runMock).toHaveBeenCalledTimes(3)
+  })
+
+  it("handles null activeCount gracefully", async () => {
+    const { db, firstMock, runMock } = mockDb()
+    firstMock.mockResolvedValue(null)
+
+    await createSession(db, "u1")
+    expect(runMock).toHaveBeenCalledTimes(2)
+  })
+
+  it("generates a valid session ID", async () => {
+    const { db, firstMock } = mockDb()
+    firstMock.mockResolvedValue({ count: 1 })
+
+    const result = await createSession(db, "u1")
+    expect(result.sessionId).toBeTruthy()
+    expect(typeof result.sessionId).toBe("string")
+  })
+
+  it("returns a cookie with SameSite=Lax", async () => {
+    const { db, firstMock } = mockDb()
+    firstMock.mockResolvedValue({ count: 1 })
+
+    const result = await createSession(db, "u1")
+    expect(result.cookie).toContain("SameSite=Lax")
+    expect(result.cookie).toContain("Path=/")
+  })
+})
+
+describe("getSessionUser edge cases", () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2024-01-15T12:00:00Z"))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("returns null when session query throws", async () => {
+    const { db, firstMock } = mockDb()
+    firstMock.mockRejectedValue(new Error("DB error"))
+    const request = new Request("https://example.com", {
+      headers: { Cookie: "__session=sess_err" },
+    })
+    const result = await getSessionUser(request, { DB: db })
+    expect(result).toBeNull()
+  })
+
+  it("returns null when user query throws", async () => {
+    const { db, firstMock } = mockDb()
+    const future = Date.now() + 30 * 24 * 60 * 60 * 1000
+    firstMock
+      .mockResolvedValueOnce({ id: "sess_123", user_id: "u1", created_at: Date.now(), expires_at: future })
+      .mockRejectedValueOnce(new Error("DB error"))
+    const request = new Request("https://example.com", {
+      headers: { Cookie: "__session=sess_123" },
+    })
+    const result = await getSessionUser(request, { DB: db })
+    expect(result).toBeNull()
+  })
+
+  it("does not refresh session when far from expiry", async () => {
+    const { db, firstMock, runMock } = mockDb()
+    const farFuture = Date.now() + 25 * 24 * 60 * 60 * 1000
+    firstMock
+      .mockResolvedValueOnce({ id: "sess_123", user_id: "u1", created_at: Date.now(), expires_at: farFuture })
+      .mockResolvedValueOnce({ id: "u1", email: "a@b.com", name: "A", avatar_url: null, plan: "free", dodo_customer_id: null, created_at: Date.now(), updated_at: Date.now() })
+    const request = new Request("https://example.com", {
+      headers: { Cookie: "__session=sess_123" },
+    })
+    await getSessionUser(request, { DB: db })
+    expect(runMock).not.toHaveBeenCalled()
+  })
+
+  it("handles session refresh failure gracefully", async () => {
+    const { db, firstMock, runMock } = mockDb()
+    const almostExpired = Date.now() + 60 * 60 * 1000
+    firstMock
+      .mockResolvedValueOnce({ id: "sess_123", user_id: "u1", created_at: Date.now(), expires_at: almostExpired })
+      .mockResolvedValueOnce({ id: "u1", email: "a@b.com", name: "A", avatar_url: null, plan: "free", dodo_customer_id: null, created_at: Date.now(), updated_at: Date.now() })
+    runMock.mockRejectedValueOnce(new Error("Update failed"))
+    const request = new Request("https://example.com", {
+      headers: { Cookie: "__session=sess_123" },
+    })
+    const result = await getSessionUser(request, { DB: db })
+    expect(result).not.toBeNull()
+    expect(result!.user.email).toBe("a@b.com")
+  })
+})
+
+describe("d1Query timeout", () => {
+  it("rejects when D1 query times out", async () => {
+    vi.useFakeTimers()
+    const { d1Query } = await import("./auth")
+    const slowPromise = new Promise<string>(() => {})
+    const queryPromise = d1Query(slowPromise, 100)
+    queryPromise.catch(() => {})
+    await vi.advanceTimersByTimeAsync(100)
+    await expect(queryPromise).rejects.toThrow("D1 query timed out")
+    vi.useRealTimers()
+  })
+
+  it("resolves before timeout when query is fast", async () => {
+    const { d1Query } = await import("./auth")
+    const result = await d1Query(Promise.resolve("fast result"), 5000)
+    expect(result).toBe("fast result")
+  })
+
+  it("clears timeout on resolution", async () => {
+    vi.useFakeTimers()
+    const clearSpy = vi.spyOn(globalThis, "clearTimeout")
+    const { d1Query } = await import("./auth")
+    await d1Query(Promise.resolve("ok"), 5000)
+    expect(clearSpy).toHaveBeenCalled()
+    vi.useRealTimers()
+  })
+})

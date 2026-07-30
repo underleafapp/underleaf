@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router"
 import { useState, useEffect, useRef, useCallback } from "react"
 import { logger } from "@/lib/client-logger"
+import { captureSentryException } from "@/lib/sentry"
 import {
   PlusIcon,
   UploadIcon,
@@ -152,6 +153,7 @@ function DocumentsPage() {
       setDrafts(metas)
     } catch (err) {
       logger.warn(`[home] loadDrafts failed: ${err instanceof Error ? err.message : String(err)}`)
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "homeLoadDrafts" })
       toast.error("Failed to load documents")
     }
   }, [])
@@ -173,6 +175,7 @@ function DocumentsPage() {
         }
       } catch (err) {
         logger.warn(`[home] auth drafts fetch failed: ${err instanceof Error ? err.message : String(err)}`)
+        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "homeAuthDraftsFetch" })
       }
     })()
   }, [user])
@@ -180,7 +183,10 @@ function DocumentsPage() {
   useEffect(() => {
     try {
       localStorage.setItem("underleaf:document-sort", sortBy)
-    } catch {}
+    } catch (err) {
+      logger.warn("[home] localStorage write failed", { error: err instanceof Error ? err.message : String(err) })
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "localStorage_write_sort" })
+    }
   }, [sortBy])
 
   useEffect(() => {
@@ -224,6 +230,7 @@ function DocumentsPage() {
         toast.success("Document deleted")
       } catch (err) {
         logger.warn(`[home] deleteDraft failed: ${err instanceof Error ? err.message : String(err)}`)
+        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "homeDeleteDraft" })
         toast.error("Failed to delete document")
       }
       setDeleteTarget(null)
@@ -243,6 +250,7 @@ function DocumentsPage() {
         toast.success("Document renamed")
       } catch (err) {
         logger.warn(`[home] renameDraft failed: ${err instanceof Error ? err.message : String(err)}`)
+        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "homeRenameDraft" })
         toast.error("Failed to rename document")
       }
       setRenameTarget(null)
@@ -505,6 +513,7 @@ function DocumentsPage() {
       setMarketCursor(result.nextCursor)
     } catch (err) {
       logger.warn(`[home] fetchMarketTemplates failed: ${err instanceof Error ? err.message : String(err)}`)
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "fetchMarketTemplates" })
       setMarketError("Failed to load templates")
     } finally {
       setMarketLoading(false)

@@ -56,8 +56,12 @@ export const Analytics = {
     trackEvent("block_reordered", { block_count: blockCount })
   },
 
-  blockUpdated(type: BlockType): void {
-    trackEvent("block_updated", { block_type: type })
+  blockContentEdited(blockType: BlockType, charCount: number): void {
+    trackEvent("block_content_edited", { block_type: blockType, char_count: charCount })
+  },
+
+  blockToggled(blockType: BlockType, enabled: boolean): void {
+    trackEvent("block_toggled", { block_type: blockType, enabled })
   },
 
   draftCreated(template: string): void {
@@ -66,6 +70,14 @@ export const Analytics = {
 
   draftDeleted(): void {
     trackEvent("draft_deleted")
+  },
+
+  draftRenamed(): void {
+    trackEvent("draft_renamed")
+  },
+
+  manualSave(blockCount: number): void {
+    trackEvent("manual_save", { block_count: blockCount })
   },
 
   compileStarted(): void {
@@ -88,12 +100,28 @@ export const Analytics = {
     trackEvent("export_docx")
   },
 
-  chatOpened(): void {
-    trackEvent("chat_opened")
-  },
-
   chatMessageSent(charCount: number): void {
     trackEvent("chat_message_sent", { char_count: charCount })
+  },
+
+  agentTabOpened(): void {
+    trackEvent("agent_tab_opened")
+  },
+
+  agentTabClosed(): void {
+    trackEvent("agent_tab_closed")
+  },
+
+  agentChangesAccepted(blockCount: number): void {
+    trackEvent("agent_changes_accepted", { block_count: blockCount })
+  },
+
+  agentChangesRejected(blockCount: number): void {
+    trackEvent("agent_changes_rejected", { block_count: blockCount })
+  },
+
+  inlineAiAction(action: string): void {
+    trackEvent("inline_ai_action", { action })
   },
 
   agentToolUsed(toolName: string): void {
@@ -106,6 +134,10 @@ export const Analytics = {
 
   templateSaved(templateId: string): void {
     trackEvent("template_saved", { template_id: templateId })
+  },
+
+  templatePickerOpened(): void {
+    trackEvent("template_picker_opened")
   },
 
   undo(): void {
@@ -186,5 +218,57 @@ export const Analytics = {
 
   draftLimitHit(): void {
     trackEvent("draft_limit_hit")
+  },
+
+  userSignedIn(method: string): void {
+    trackEvent("user_signed_in", { method })
+  },
+
+  userSignedOut(): void {
+    trackEvent("user_signed_out")
+  },
+
+  accountDeleted(): void {
+    trackEvent("account_deleted")
+  },
+
+  marketplaceOpened(): void {
+    trackEvent("marketplace_opened")
+  },
+
+  marketplaceSearched(query: string): void {
+    trackEvent("marketplace_searched", { query })
+  },
+
+  templateUpvoted(templateId: string): void {
+    trackEvent("template_upvoted", { template_id: templateId })
+  },
+
+  helpChatOpened(): void {
+    trackEvent("help_chat_opened")
+  },
+
+  helpChatSent(charCount: number): void {
+    trackEvent("help_chat_sent", { char_count: charCount })
+  },
+
+  codeBlockExecuted(language: string): void {
+    trackEvent("code_block_executed", { language })
+  },
+
+  offlineDetected(): void {
+    trackEvent("offline_detected")
+  },
+
+  rateLimited(actionType: string): void {
+    trackEvent("rate_limited", { action_type: actionType })
+  },
+
+  saveConflict(): void {
+    trackEvent("save_conflict")
+  },
+
+  errorSeenByUser(errorType: string): void {
+    trackEvent("error_seen_by_user", { error_type: errorType })
   },
 }
