@@ -13,6 +13,7 @@ async function getPdfjs() {
 const MAX_OCR_ATTEMPTS = 3
 const OCR_BASE_DELAY_MS = 1000
 const OCR_MAX_RETRY_DELAY_MS = 10_000
+const PDF_TEXT_LAYER_THRESHOLD = 100
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -55,7 +56,7 @@ export async function ocrImage(file: File): Promise<string> {
   return data.text.trim()
 }
 
-export async function serverOcrImage(file: File): Promise<string | null> {
+async function fetchServerOcr(file: File): Promise<string | null> {
   const formData = new FormData()
   formData.append("file", file)
   let delay = OCR_BASE_DELAY_MS
@@ -95,6 +96,14 @@ export async function serverOcrImage(file: File): Promise<string | null> {
   }
 
   return null
+}
+
+export async function serverOcrImage(file: File): Promise<string | null> {
+  return fetchServerOcr(file)
+}
+
+export async function serverPdfOcr(file: File): Promise<string | null> {
+  return fetchServerOcr(file)
 }
 
 export async function enrichImageBlock(file: File, isAuthenticated: boolean): Promise<{ description?: string; ocrText?: string }> {
@@ -137,7 +146,11 @@ async function ocrPdfPage(page: unknown, scale = 2): Promise<string> {
   return ocrImage(file)
 }
 
-export async function extractFileText(file: File): Promise<string> {
+export interface ExtractFileTextOptions {
+  useServerOcr?: boolean
+}
+
+export async function extractFileText(file: File, opts?: ExtractFileTextOptions): Promise<string> {
   const name = file.name.toLowerCase()
 
   if (isImageFile(file)) {
@@ -145,23 +158,21 @@ export async function extractFileText(file: File): Promise<string> {
   }
 
   if (name.endsWith(".pdf")) {
+    // Structured extraction (headings, line grouping) via the text layer when available
+    const { extractTextFromPdf } = await import("@/lib/pdf-extract")
+    const result = await extractTextFromPdf(file)
+    const extracted = result.pages.map((p) => p.text).filter(Boolean).join("\n\n").trim()
+    if (extracted.length > PDF_TEXT_LAYER_THRESHOLD) return extracted
+
+    // Scanned (image-only) PDF — no text layer. Try server AI OCR first, then local Tesseract.
+    if (opts?.useServerOcr) {
+      const serverText = await serverPdfOcr(file)
+      if (serverText) return serverText
+    }
+
     const pdfjs = await getPdfjs()
     const arrayBuffer = await file.arrayBuffer()
     const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise
-    let totalText = ""
-
-    for (let i = 1; i <= pdf.numPages; i++) {
-      const page = await pdf.getPage(i)
-      const textContent = await page.getTextContent()
-      const text = textContent.items
-        .map((item) => ("str" in item ? (item as { str: string }).str : ""))
-        .join(" ")
-      totalText += text + "\n"
-    }
-
-    const trimmed = totalText.trim()
-    if (trimmed.length > 100) return trimmed
-
     const ocrResults: string[] = []
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i)

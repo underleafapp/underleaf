@@ -166,6 +166,22 @@ describe("onRequest POST", () => {
     expect(response.status).toBe(400)
   })
 
+  it("returns 400 when multipart file has unsupported type", async () => {
+    globalThis.fetch = vi.fn()
+    const file = new File([new Uint8Array([1, 2, 3])], "notes.txt", { type: "text/plain" })
+    const formData = new FormData()
+    formData.set("file", file)
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/ocr", {
+        method: "POST",
+        body: formData,
+      }),
+    })
+    const response = await onRequest(ctx)
+    expect(response.status).toBe(400)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
   it("returns 500 when no API keys configured", async () => {
     const ctx = makeContext({
       env: {
@@ -188,6 +204,18 @@ describe("onRequest POST", () => {
     const body = await response.json()
     expect(body.text).toBe("Extracted text")
     expect(openaiCreateMock).not.toHaveBeenCalled()
+  })
+
+  it("sends image data to Gemini inline", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(geminiSuccess("text"))
+    globalThis.fetch = fetchMock
+    const ctx = makeContext()
+    await onRequest(ctx)
+    const geminiUrl = fetchMock.mock.calls[0][0] as string
+    const geminiBody = JSON.parse(fetchMock.mock.calls[0][1].body as string)
+    expect(geminiUrl).toContain("gemini-3.1-flash-lite:generateContent")
+    expect(geminiBody.contents[0].parts[1].inline_data.mime_type).toBe("image/png")
+    expect(geminiBody.generationConfig).toBeUndefined()
   })
 
   it("rotates Gemini keys and succeeds on the second key", async () => {
@@ -294,5 +322,149 @@ describe("onRequest POST", () => {
     const body = await response.json()
     expect(body.text).toBe("Second OpenAI key")
     expect(openaiCreateMock).toHaveBeenCalledTimes(2)
+  })
+
+  it("caps extracted text at 30000 characters", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(geminiSuccess("x".repeat(35_000)))
+    const response = await onRequest(makeContext())
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.text.length).toBe(30_000)
+  })
+
+  it("processes raw PDF and returns extracted text", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(geminiSuccess("PDF text"))
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/ocr", {
+        method: "POST",
+        headers: { "Content-Type": "application/pdf" },
+        body: new Uint8Array([37, 80, 68, 70]),
+      }),
+    })
+    const response = await onRequest(ctx)
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.text).toBe("PDF text")
+    expect(openaiCreateMock).not.toHaveBeenCalled()
+  })
+
+  it("sends PDF to Gemini with the document prompt and token cap", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(geminiSuccess("text"))
+    globalThis.fetch = fetchMock
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/ocr", {
+        method: "POST",
+        headers: { "Content-Type": "application/pdf" },
+        body: new Uint8Array([37, 80, 68, 70]),
+      }),
+    })
+    await onRequest(ctx)
+    const geminiBody = JSON.parse(fetchMock.mock.calls[0][1].body as string)
+    expect(geminiBody.contents[0].parts[0].text).toContain("Extract all text from this document")
+    expect(geminiBody.contents[0].parts[1].inline_data.mime_type).toBe("application/pdf")
+    expect(geminiBody.generationConfig.maxOutputTokens).toBe(8192)
+  })
+
+  it("accepts raw PDF with charset parameter in content-type", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(geminiSuccess("PDF text"))
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/ocr", {
+        method: "POST",
+        headers: { "Content-Type": "application/pdf; charset=utf-8" },
+        body: new Uint8Array([37, 80, 68, 70]),
+      }),
+    })
+    const response = await onRequest(ctx)
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.text).toBe("PDF text")
+  })
+
+  it("returns 413 when raw PDF exceeds max size", async () => {
+    globalThis.fetch = vi.fn()
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/ocr", {
+        method: "POST",
+        headers: { "Content-Type": "application/pdf", "Content-Length": String(11 * 1024 * 1024) },
+      }),
+    })
+    const response = await onRequest(ctx)
+    expect(response.status).toBe(413)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
+  it("processes PDF from form-data", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(geminiSuccess("Form PDF text"))
+    const file = new File([new Uint8Array([37, 80, 68, 70])], "scan.pdf", { type: "application/pdf" })
+    const formData = new FormData()
+    formData.set("file", file)
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/ocr", {
+        method: "POST",
+        body: formData,
+      }),
+    })
+    const response = await onRequest(ctx)
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.text).toBe("Form PDF text")
+  })
+
+  it("returns 413 when form-data PDF exceeds max size", async () => {
+    globalThis.fetch = vi.fn()
+    const file = new File([new Uint8Array(11 * 1024 * 1024)], "scan.pdf", { type: "application/pdf" })
+    const formData = new FormData()
+    formData.set("file", file)
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/ocr", {
+        method: "POST",
+        body: formData,
+      }),
+    })
+    const response = await onRequest(ctx)
+    expect(response.status).toBe(413)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
+  it("falls back to OpenAI with a file content part when Gemini fails on a PDF", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(geminiFailure(503, "overloaded"))
+    openaiCreateMock.mockResolvedValue(openaiSuccess("OpenAI PDF text"))
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/ocr", {
+        method: "POST",
+        headers: { "Content-Type": "application/pdf" },
+        body: new Uint8Array([37, 80, 68, 70]),
+      }),
+    })
+    const response = await onRequest(ctx)
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.text).toBe("OpenAI PDF text")
+    expect(openaiCreateMock).toHaveBeenCalledTimes(1)
+    const params = openaiCreateMock.mock.calls[0][0]
+    expect(params.model).toBe("gpt-5.4-nano")
+    expect(params.max_tokens).toBe(8192)
+    const filePart = params.messages[1].content[0]
+    expect(filePart.type).toBe("file")
+    expect(filePart.file.file_data).toMatch(/^data:application\/pdf;base64,/)
+    expect(filePart.file.filename).toBe("document.pdf")
+    expect(params.messages[1].content[1].text).toBe("Analyze this document.")
+    expect(params.messages[0].content).toContain("Extract all text from this document")
+  })
+
+  it("returns 502 when Gemini and OpenAI both fail on a PDF", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(geminiFailure(503, "overloaded"))
+    openaiCreateMock.mockRejectedValue(new Error("openai pdf down"))
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/ocr", {
+        method: "POST",
+        headers: { "Content-Type": "application/pdf" },
+        body: new Uint8Array([37, 80, 68, 70]),
+      }),
+    })
+    const response = await onRequest(ctx)
+    expect(response.status).toBe(502)
+    const body = await response.json()
+    expect(body.detail).toBe("openai pdf down")
   })
 })
