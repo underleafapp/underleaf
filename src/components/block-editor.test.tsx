@@ -33,7 +33,7 @@ vi.mock("@/lib/api-url", () => ({
 }))
 
 vi.mock("sonner", () => ({
-  toast: { error: vi.fn() },
+  toast: { error: vi.fn(), success: vi.fn() },
 }))
 
 vi.mock("prismjs", () => ({
@@ -284,6 +284,16 @@ describe("BlockEditor", () => {
   it("renders math editor for math block", () => {
     render(<BlockEditor block={makeBlock("math", { data: { equation: "x^2" } } as any)} onUpdate={onUpdate} />)
     expect(screen.getByDisplayValue("x^2")).toBeInTheDocument()
+  })
+
+  it("shows math AI prompt bar for empty equation", () => {
+    render(<BlockEditor block={makeBlock("math", { data: { equation: "" } } as any)} onUpdate={onUpdate} />)
+    expect(screen.getByPlaceholderText("Describe the equation you want... e.g. quadratic formula")).toBeInTheDocument()
+  })
+
+  it("shows math AI prompt bar for existing equation", () => {
+    render(<BlockEditor block={makeBlock("math", { data: { equation: "x^2" } } as any)} onUpdate={onUpdate} />)
+    expect(screen.getByPlaceholderText("Describe how to change the equation...")).toBeInTheDocument()
   })
 
   it("renders table editor for table block", () => {

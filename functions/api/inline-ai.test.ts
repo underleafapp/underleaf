@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { onRequest } from "./inline-ai"
+import { onRequest, sanitizeMathResult } from "./inline-ai"
 
 vi.mock("./utils/auth", () => ({
   getSessionUser: vi.fn(),
@@ -135,6 +135,101 @@ describe("inline-ai", () => {
         request: makePostRequest({ text: "", action: "grammar" }),
       })
       const response = await onRequest(ctx)
+      expect(response.status).toBe(400)
+    })
+  })
+
+  describe("sanitizeMathResult", () => {
+    it("passes clean math through unchanged", () => {
+      expect(sanitizeMathResult("x^2 + y^2 = z^2")).toBe("x^2 + y^2 = z^2")
+    })
+
+    it("strips inline $ delimiters", () => {
+      expect(sanitizeMathResult("$x^2 + y^2$")).toBe("x^2 + y^2")
+    })
+
+    it("strips display $$ delimiters", () => {
+      expect(sanitizeMathResult("$$x^2 + y^2$$")).toBe("x^2 + y^2")
+    })
+
+    it("strips LaTeX inline delimiters", () => {
+      expect(sanitizeMathResult("\\(x^2\\)")).toBe("x^2")
+    })
+
+    it("strips LaTeX display delimiters", () => {
+      expect(sanitizeMathResult("\\[x^2\\]")).toBe("x^2")
+    })
+
+    it("leaves math with multiple $ segments untouched", () => {
+      expect(sanitizeMathResult("$x$ = $y$")).toBe("$x$ = $y$")
+    })
+
+    it("strips markdown code fences with language tag", () => {
+      expect(sanitizeMathResult("```typst\nx^2 + y^2\n```")).toBe("x^2 + y^2")
+    })
+
+    it("strips result labels", () => {
+      expect(sanitizeMathResult("Typst: x^2")).toBe("x^2")
+      expect(sanitizeMathResult("Equation: x^2")).toBe("x^2")
+    })
+
+    it("strips labels before and after delimiters", () => {
+      expect(sanitizeMathResult("Typst: $x^2$")).toBe("x^2")
+      expect(sanitizeMathResult("$x^2$ (answer)")).toBe("$x^2$ (answer)")
+    })
+  })
+
+  describe("math mode", () => {
+    beforeEach(() => {
+      vi.mocked(getSessionUser).mockResolvedValue({
+        user: { id: "u1", email: "a@b.com", name: "User" },
+      } as any)
+    })
+
+    it("generates math from a prompt when text is empty", async () => {
+      const mockCreate = vi.fn().mockResolvedValue({
+        choices: [{ message: { content: "x = frac(-b +- sqrt(b^2 - 4ac), 2a)" } }],
+      })
+      const origImpl = vi.mocked(OpenAI).getMockImplementation()
+      vi.mocked(OpenAI).mockImplementation(() => ({ chat: { completions: { create: mockCreate } } }) as any)
+      try {
+        const response = await onRequest(makeContext({
+          request: makePostRequest({ text: "", action: "custom", prompt: "quadratic formula", context: "math" }),
+        }))
+        expect(response.status).toBe(200)
+        expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({
+          messages: [
+            expect.objectContaining({ role: "system", content: expect.stringContaining("Typst math expression") }),
+            expect.objectContaining({ role: "user", content: "quadratic formula" }),
+          ],
+        }))
+      } finally {
+        vi.mocked(OpenAI).mockImplementation(origImpl!)
+      }
+    })
+
+    it("strips $ delimiters from math output", async () => {
+      const mockCreate = vi.fn().mockResolvedValue({
+        choices: [{ message: { content: "$$x^2 + y^2 = 1$$" } }],
+      })
+      const origImpl = vi.mocked(OpenAI).getMockImplementation()
+      vi.mocked(OpenAI).mockImplementation(() => ({ chat: { completions: { create: mockCreate } } }) as any)
+      try {
+        const response = await onRequest(makeContext({
+          request: makePostRequest({ text: "", action: "custom", prompt: "unit circle", context: "math" }),
+        }))
+        expect(response.status).toBe(200)
+        const body = await response.json()
+        expect(body.result).toBe("x^2 + y^2 = 1")
+      } finally {
+        vi.mocked(OpenAI).mockImplementation(origImpl!)
+      }
+    })
+
+    it("returns 400 for custom action with no text and no prompt", async () => {
+      const response = await onRequest(makeContext({
+        request: makePostRequest({ text: "", action: "custom", context: "math" }),
+      }))
       expect(response.status).toBe(400)
     })
   })

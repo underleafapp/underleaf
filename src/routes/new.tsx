@@ -627,30 +627,33 @@ function NewAssignment() {
     setFileDropIndex(null)
   }
 
+  const computeDropIndex = (e: React.DragEvent): { displayIndex: number; realIndex: number } => {
+    const blockElements = e.currentTarget.querySelectorAll("[data-block-id]")
+    const mouseY = e.clientY
+
+    let displayIndex = blockElements.length
+    for (let i = 0; i < blockElements.length; i++) {
+      const rect = blockElements[i].getBoundingClientRect()
+      if (mouseY < rect.top + rect.height / 2) {
+        displayIndex = i
+        break
+      }
+    }
+
+    const displayedBlocks = blockSearch ? blocks.filter((b) => matchesSearch(b, blockSearch)) : blocks
+    const realBlockId = displayedBlocks[displayIndex]?.id
+    const foundIndex = realBlockId ? blocks.findIndex((b: Block) => b.id === realBlockId) : -1
+    return { displayIndex, realIndex: foundIndex >= 0 ? foundIndex : blocks.length }
+  }
+
   const handleDragOverBlocks = (e: React.DragEvent) => {
     if (e.dataTransfer.types.includes("Files") || e.dataTransfer.types.includes("text/plain")) {
       e.preventDefault()
       e.dataTransfer.dropEffect = "copy"
 
-      if (blockSearch) return
-
-      const blockElements = e.currentTarget.querySelectorAll("[data-block-id]")
-      const mouseY = e.clientY
-
-      let displayIndex = blockElements.length
-      for (let i = 0; i < blockElements.length; i++) {
-        const rect = blockElements[i].getBoundingClientRect()
-        if (mouseY < rect.top + rect.height / 2) {
-          displayIndex = i
-          break
-        }
-      }
-
-      const displayedBlocks = blocks
-      const realBlockId = displayedBlocks[displayIndex]?.id
-      const realIndex = realBlockId ? blocks.findIndex((b: Block) => b.id === realBlockId) : blocks.length
+      const { displayIndex, realIndex } = computeDropIndex(e)
       fileDropIndexRef.current = realIndex
-      setFileDropIndex(realIndex)
+      setFileDropIndex(displayIndex)
     }
   }
 
@@ -677,7 +680,7 @@ function NewAssignment() {
     await Promise.all(workers)
   }
 
-  const processImageFiles = async (files: File[]) => {
+  const processImageFiles = async (files: File[], index?: number | null) => {
     const imageUploads: Array<{ id: string; file: File }> = []
     const newBlocks: Block[] = []
     const errors: string[] = []
@@ -711,7 +714,12 @@ function NewAssignment() {
     if (!canAddImages(blocks, newBlocks.length)) return
 
     pushUndo()
-    setBlocks((prev) => [...prev, ...newBlocks])
+    setBlocks((prev) => {
+      const idx = index !== undefined && index !== null ? Math.min(index, prev.length) : prev.length
+      const result = [...prev]
+      result.splice(idx, 0, ...newBlocks)
+      return result
+    })
     setSelectedId(newBlocks[0].id)
     if (errors.length > 0) toast.error(`${errors.length} file(s) skipped: ${errors[0]}`)
 
@@ -766,7 +774,10 @@ function NewAssignment() {
   const handleDropOnBlocks = async (e: React.DragEvent) => {
     e.preventDefault()
     setIsDraggingFile(false)
-    const dropIdx = fileDropIndexRef.current
+    let dropIdx = fileDropIndexRef.current
+    if (dropIdx === null) {
+      dropIdx = computeDropIndex(e).realIndex
+    }
     fileDropIndexRef.current = null
     setFileDropIndex(null)
 
@@ -782,7 +793,7 @@ function NewAssignment() {
       const data = defaults ? { ...getDefaultData(type), ...defaults } : getDefaultData(type)
       const newBlock: Block = { id: newId, type, data, name: getDefaultBlockName(type) }
       setBlocks((prev) => {
-        const idx = dropIdx !== null ? Math.min(dropIdx, prev.length) : prev.length
+        const idx = Math.min(dropIdx, prev.length)
         const result = [...prev]
         result.splice(idx, 0, newBlock)
         return result
@@ -821,7 +832,7 @@ function NewAssignment() {
             if (!canAddBlocks(prev, newBlocks.length)) return prev
             const imageCount = newBlocks.filter(b => b.type === "image").length
             if (imageCount > 0 && !canAddImages(prev, imageCount)) return prev
-            const idx = dropIdx !== null ? Math.min(dropIdx, prev.length) : prev.length
+            const idx = Math.min(dropIdx, prev.length)
             const result = [...prev]
             result.splice(idx, 0, ...newBlocks)
             return result
@@ -869,7 +880,7 @@ function NewAssignment() {
 
     const imageFiles = files.filter((f) => isImageFile(f))
     if (imageFiles.length > 0) {
-      await processImageFiles(imageFiles)
+      await processImageFiles(imageFiles, dropIdx)
     }
 
     if (newBlocks.length === 0 && imageFiles.length === 0) {
@@ -880,7 +891,7 @@ function NewAssignment() {
     pushUndo()
     setBlocks((prev) => {
       if (!canAddBlocks(prev, newBlocks.length)) return prev
-      const idx = dropIdx !== null ? Math.min(dropIdx, prev.length) : prev.length
+      const idx = Math.min(dropIdx, prev.length)
       const result = [...prev]
       result.splice(idx, 0, ...newBlocks)
       return result
@@ -2490,7 +2501,7 @@ function NewAssignment() {
 
           {leftSidebarTab === "blocks" ? (
             <>
-              <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-2 scroll-fade-b" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
+              <div data-testid="blocks-drop-target" className="flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-2 scroll-fade-b" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
                 {blocks.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
                     <BookIcon className="size-10 opacity-40" />
@@ -2901,7 +2912,7 @@ function NewAssignment() {
 
                   {leftSidebarTab === "blocks" ? (
                     <>
-                      <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-2" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
+                      <div data-testid="blocks-drop-target" className="flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-2" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
                         {blocks.length === 0 ? (
                           <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4 py-8">
                             <BookIcon className="size-10 opacity-40" />
