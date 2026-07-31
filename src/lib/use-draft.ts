@@ -11,7 +11,7 @@ import { defaultPdfOptions } from "@/lib/api"
 import { getStorage, isTauriEnv } from "./storage-adapter"
 import type { VersionSnapshot } from "./draft-storage"
 import { getMaxDrafts, restoreBlocksFromSnapshot } from "./draft-storage"
-import { createDefaultBlocks, getTemplate } from "./template-registry"
+import { createDefaultBlocks, getTemplate, getStartingTemplate } from "./template-registry"
 import { useDraftStore, type DraftSnapshot } from "./draft-store"
 import { getApiUrl } from "@/lib/api-url"
 
@@ -306,11 +306,11 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
 
   const createNewDraft = async (templateOrId?: string | TemplateDefinition) => {
     const def: TemplateDefinition = !templateOrId
-      ? getTemplate("blank")
+      ? getStartingTemplate()
       : typeof templateOrId === "object"
         ? templateOrId
         : getTemplate(templateOrId)
-    const tid = typeof templateOrId === "object" ? templateOrId.id : templateOrId || "blank"
+    const tid = def.id
     undoStack.current = []
     redoStack.current = []
     updateUndoButtons()

@@ -30,6 +30,7 @@ import {
   HouseIcon,
   ImageIcon,
   CopyIcon,
+  RocketIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -86,6 +87,7 @@ interface EditorToolbarProps {
   checkedCount?: number
   onToggleTerminal?: () => void
   terminalActive?: boolean
+  onReplayTour?: () => void
 }
 
 export function EditorToolbar({
@@ -114,6 +116,7 @@ export function EditorToolbar({
   checkedCount = 0,
   onToggleTerminal,
   terminalActive,
+  onReplayTour,
 }: EditorToolbarProps) {
   const canUndo = useDraftStore((s) => s.canUndo)
   const canRedo = useDraftStore((s) => s.canRedo)
@@ -303,6 +306,7 @@ export function EditorToolbar({
                   disabled={disableActions}
                   aria-label={isUploadingImages ? "Uploading images" : compilePending ? "Compiling" : "Compile PDF"}
                   className="rounded-r-none gap-1.5 shadow-sm"
+                  data-tour="compile"
                 >
                   {disableActions ? (
                     <SpinnerGapIcon className="size-4 animate-spin" />
@@ -534,6 +538,12 @@ export function EditorToolbar({
                   <FileTextIcon className="size-4" />
                   <span>Keyboard Shortcuts</span>
                 </DropdownMenuItem>
+                {onReplayTour && (
+                  <DropdownMenuItem onClick={onReplayTour}>
+                    <RocketIcon className="size-4" />
+                    <span>Replay Tour</span>
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => window.open("/privacy", "_self")}>
                   <FileTextIcon className="size-4" />

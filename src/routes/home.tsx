@@ -36,7 +36,7 @@ import {
 } from "@/lib/draft-storage"
 import { genDraftId, cn } from "@/lib/utils"
 import { getStorage, importFromUnderleafFile } from "@/lib/storage-adapter"
-import { createDefaultBlocks, getTemplate, getBuiltInTemplates } from "@/lib/template-registry"
+import { createDefaultBlocks, getBuiltInTemplates, getStartingTemplate } from "@/lib/template-registry"
 import { defaultPdfOptions } from "@/lib/api"
 import { toast } from "sonner"
 import {
@@ -201,13 +201,8 @@ function DocumentsPage() {
 
   const handleNewDraft = 
     async (template?: string | TemplateDefinition) => {
-      const def =
-        !template
-          ? getTemplate("blank")
-          : typeof template === "object"
-            ? template
-            : getTemplate(template)
-      const tid = typeof template === "object" ? template.id : template || "blank"
+      const def = getStartingTemplate(template)
+      const tid = def.id
       const newId = genDraftId()
       const storage = getStorage()
       const defaultBlocks = createDefaultBlocks(def)

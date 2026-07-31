@@ -1,6 +1,7 @@
 import type { TemplateDefinition } from "@/types/template"
 import type { Block } from "@/types/block"
 import { getDefaultBlockName, getDefaultData } from "@/types/block"
+import { isTourCompleted } from "@/lib/onboarding"
 
 const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
   {
@@ -16,6 +17,31 @@ const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
       accentColor: "",
     },
     styleDefaults: {},
+  },
+  {
+    id: "welcome",
+    name: "Getting Started",
+    description: "A guided example document that introduces the editor's core features.",
+    category: "blank",
+    icon: "file-text",
+    initialBlocks: [
+      { type: "cover", overrides: { title: "Welcome to Underleaf", subject: "A guided introduction to writing with blocks", variant: "centered" } },
+      { type: "section", name: "How this document works", overrides: { heading: "How this document works", content: "Everything you see is made of blocks — text, images, charts, code, and more. Click any block to edit it, drag to reorder, and watch the PDF update on the right.", level: 1 } },
+      { type: "section", name: "Add blocks from the dock", overrides: { heading: "Add blocks from the dock", content: "The dock on the left holds every block type. Click one to append it to your document — or ask the AI Agent to build it for you.", level: 1 } },
+      { type: "barchart", overrides: { title: "Blocks you can add", labels: ["Text", "Math", "Chart", "Code", "Image"], datasets: [{ label: "Example", data: [5, 4, 3, 4, 5] }], caption: "Your document can mix any of these" } },
+      { type: "callout", overrides: { content: "**Tip:** press ⌘K to jump between documents, commands, and settings from anywhere.", variant: "tip" } },
+      { type: "section", name: "Ready to start?", overrides: { heading: "Ready to start?", content: "Delete these blocks and start writing your own document — or open the template picker for a head start.", level: 1 } },
+    ],
+    pdfDefaults: {
+      margin: "normal",
+      paperSize: "a4",
+      pageNumbers: true,
+    },
+    styleDefaults: {
+      cover: "centered",
+      section: "plain",
+      callout: "tip",
+    },
   },
   {
     id: "academic-report",
@@ -124,6 +150,19 @@ export function getTemplate(id: string): TemplateDefinition {
   const builtIn = BUILT_IN_TEMPLATES.find(t => t.id === id)
   if (builtIn) return builtIn
   return BUILT_IN_TEMPLATES[0]
+}
+
+/**
+ * Resolves the template for a brand-new document. First-time users (tour not
+ * yet completed) get the "Getting Started" sample document instead of a blank
+ * one when no template is specified. Explicitly requested templates (including
+ * blank) are always respected.
+ */
+export function getStartingTemplate(preferred?: string | TemplateDefinition): TemplateDefinition {
+  if (preferred === undefined) {
+    return isTourCompleted() ? getTemplate("blank") : getTemplate("welcome")
+  }
+  return typeof preferred === "object" ? preferred : getTemplate(preferred)
 }
 
 export function getBuiltInTemplates(): TemplateDefinition[] {

@@ -43,6 +43,13 @@ vi.mock("@/lib/template-registry", () => ({
   createDefaultBlocks: vi.fn(() => []),
   getTemplate: vi.fn(() => ({ name: "Blank", id: "blank", icon: "file-text", description: "", pdfDefaults: {} })),
   getBuiltInTemplates: vi.fn(),
+  getStartingTemplate: vi.fn((preferred?: string | { id?: string }) =>
+    typeof preferred === "string"
+      ? { name: "Blank", id: preferred, icon: "file-text", description: "", pdfDefaults: {} }
+      : preferred && typeof preferred === "object" && "id" in preferred
+        ? preferred
+        : { name: "Blank", id: "blank", icon: "file-text", description: "", pdfDefaults: {} },
+  ),
 }))
 
 vi.mock("@/lib/api", () => ({
@@ -111,6 +118,8 @@ vi.mock("@phosphor-icons/react", () => ({
   XIcon: () => <svg />,
   ListIcon: () => <svg />,
   CheckIcon: () => <svg />,
+  SquareIcon: () => <svg />,
+  CheckSquareIcon: () => <svg />,
 }))
 
 vi.mock("@/components/ui/button", () => ({

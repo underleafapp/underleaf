@@ -8,6 +8,7 @@ import { SpinnerGapIcon, SpinnerIcon, PlusIcon, CheckSquareIcon, NotePencilIcon,
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
+import { TOUR_CHAT_SENT_EVENT } from "@/lib/onboarding"
 import { Skeleton } from "@/components/ui/skeleton"
 import { logger } from "@/lib/client-logger"
 import { captureSentryException } from "@/lib/sentry"
@@ -663,6 +664,7 @@ export function AgentChat({
 
       if (!isSystemSilent) {
         Analytics.chatMessageSent(text.length)
+        window.dispatchEvent(new Event(TOUR_CHAT_SENT_EVENT))
       }
 
       if (!sessionId) {
