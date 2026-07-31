@@ -20,7 +20,7 @@ export interface CompileState {
   proposedFixes: ProposedFix[] | null
   globalFixError: string | null
 
-  setPdfBlob: (pdf: Uint8Array) => void
+  setPdfBlob: (pdf: Uint8Array<ArrayBuffer>) => void
   clearPdfUrl: () => void
   incrementCompileKey: () => void
   setError: (e: string | null) => void
@@ -59,7 +59,7 @@ export const useCompileStore = create<CompileState>()((set) => ({
   proposedFixes: initialProposedFixes,
   globalFixError: initialGlobalFixError,
 
-  setPdfBlob: (pdf: Uint8Array) => {
+  setPdfBlob: (pdf: Uint8Array<ArrayBuffer>) => {
     if (currentUrlRef) {
       URL.revokeObjectURL(currentUrlRef)
     }

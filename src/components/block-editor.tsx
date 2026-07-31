@@ -1655,7 +1655,7 @@ function PageBreakEditor() {
 function MathEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as MathBlockData
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null)
+  const [pdfBytes, setPdfBytes] = useState<Uint8Array<ArrayBuffer> | null>(null)
   const [compileError, setCompileError] = useState<string | null>(null)
 
   useEffect(() => {
