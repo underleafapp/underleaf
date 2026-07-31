@@ -47,10 +47,6 @@ vi.mock("@/lib/utils", () => ({
   cn: (...args: any[]) => args.filter(Boolean).join(" "),
 }))
 
-vi.mock("@/components/api-key-settings", () => ({
-  ApiKeySettings: () => <div data-testid="api-key-settings" />,
-}))
-
 vi.mock("@/components/app-sidebar", () => ({
   AppSidebar: () => <div data-testid="app-sidebar" />,
 }))
@@ -258,7 +254,7 @@ describe("SettingsPage", () => {
     renderPage()
     const navButtons = getSectionNavButtons()
     await userEvent.click(navButtons[2])
-    expect(screen.getByTestId("api-key-settings")).toBeInTheDocument()
+    expect(screen.getByText("AI Usage")).toBeInTheDocument()
   })
 
   describe("Privacy section", () => {
@@ -281,7 +277,6 @@ describe("SettingsPage", () => {
     it("renders with usage data showing chart", () => {
       renderPage()
       fireEvent.click(getSectionNavButtons()[2])
-      expect(screen.getByTestId("api-key-settings")).toBeInTheDocument()
       expect(screen.getByTestId("bar-chart")).toBeInTheDocument()
       expect(screen.getByText(/^Today:/)).toBeInTheDocument()
     })
@@ -392,7 +387,6 @@ describe("SettingsPage", () => {
       await userEvent.click(screen.getByText("AI & Usage"))
       expect(screen.getByText("AI & Usage")).toBeInTheDocument()
       expect(screen.getByLabelText("Back")).toBeInTheDocument()
-      expect(screen.getByTestId("api-key-settings")).toBeInTheDocument()
     })
 
     it("goes back from drilldown when back button is clicked", async () => {

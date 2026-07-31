@@ -178,10 +178,6 @@ function TermsPage() {
                   <li>Your document data is not used for training or retained by the AI provider beyond the duration of the request</li>
                   <li>Underleaf is not responsible for the accuracy, legality, or appropriateness of AI-generated content</li>
                 </ul>
-                <p>
-                  You may bring your own API keys for OpenAI and Gemini models. When using your own key, your requests are sent under your own account with that provider.
-                </p>
-
                 <h2 id="ip">7. Intellectual Property</h2>
                 <p>
                   The Service, including its code, design, branding, and underlying technology, is the intellectual property of Underleaf. The name "Underleaf," the Underleaf logo, and related branding are trademarks of Underleaf.

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react"
-import { TimerIcon, SparkleIcon, KeyIcon, ArrowsClockwiseIcon, UserPlusIcon } from "@phosphor-icons/react"
+import { TimerIcon, SparkleIcon, ArrowsClockwiseIcon } from "@phosphor-icons/react"
 import {
   Dialog,
   DialogContent,
@@ -18,12 +18,37 @@ interface RateLimitDialogProps {
   onOpenChange: (open: boolean) => void
   plan: string
   retryAfter?: number | null
-  type: "kv" | "model" | "both_models"
-  hasApiKeys?: boolean
-  onConfigureApiKeys?: () => void
+  type: "budget" | "model" | "both_models"
+  reason?: "high_demand" | "user_limit_free" | "user_limit_premium"
 }
 
-function getMessages(plan: string, type: string, hasApiKeys: boolean) {
+function getMessages(plan: string, type: string, reason?: string) {
+  if (type === "budget") {
+    if (reason === "user_limit_free") {
+      return {
+        title: "Daily AI Limit Reached",
+        description: "You've reached today's AI limit. Upgrade to Premium for more usage, or try again after the limit resets.",
+        retryLabel: "Try again",
+        showCtas: true,
+        ctaLabel: "Upgrade to Premium",
+        ctaIcon: SparkleIcon,
+      }
+    }
+    if (reason === "user_limit_premium") {
+      return {
+        title: "Daily AI Limit Reached",
+        description: "You've reached your Premium daily AI limit. Please try again after the limit resets.",
+        retryLabel: "Try again",
+        showCtas: false,
+      }
+    }
+    return {
+      title: "AI Temporarily Unavailable",
+      description: "AI is unavailable for today because of high usage. Please try again later.",
+      retryLabel: "Try again",
+      showCtas: false,
+    }
+  }
   if (type === "both_models") {
     return {
       title: "All AI Models Unavailable",
@@ -40,39 +65,27 @@ function getMessages(plan: string, type: string, hasApiKeys: boolean) {
       showCtas: false,
     }
   }
-  if (hasApiKeys) {
-    return {
-      title: "Rate Limit Reached",
-      description: "Your API key's rate limit has been reached. Please wait a moment before retrying.",
-      retryLabel: "Try again",
-      showCtas: false,
-    }
-  }
   if (plan === "free") {
     return {
       title: "Rate Limit Reached",
-      description: "You've hit the request limit. Start a free trial for higher limits, or bring your own API key to bypass limits entirely.",
+      description: "You've hit the request limit. Start a free trial for higher limits, or try again after the limit resets.",
       retryLabel: "Retry",
       showCtas: true,
       ctaLabel: "Start free trial",
       ctaIcon: SparkleIcon,
-      secondaryCtaLabel: "Use your own key",
-secondaryCtaIcon: KeyIcon,
     }
   }
   return {
     title: "Rate Limit Reached",
-    description: "You've hit the request limit. Join the waitlist to increase your limit, or bring your own API key to bypass limits entirely.",
+    description: "You've hit the request limit. Please try again after the limit resets.",
     retryLabel: "Retry",
     showCtas: true,
-    ctaLabel: "Join the waitlist",
-    ctaIcon: UserPlusIcon,
-    secondaryCtaLabel: "Use your own key",
-    secondaryCtaIcon: KeyIcon,
+    ctaLabel: "Start free trial",
+    ctaIcon: SparkleIcon,
   }
 }
 
-export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, hasApiKeys = false, onConfigureApiKeys }: RateLimitDialogProps) {
+export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, reason }: RateLimitDialogProps) {
   const [countdown, setCountdown] = useState(retryAfter ?? 0)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const [subscribing, setSubscribing] = useState(false)
@@ -96,10 +109,8 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, ha
     }
   }, [countdown > 0])
 
-  const messages = getMessages(plan, type, hasApiKeys)
+  const messages = getMessages(plan, type, reason)
   const CtaIcon = messages.ctaIcon
-  const SecondaryCtaIcon = "secondaryCtaIcon" in messages ? (messages as any).secondaryCtaIcon : null
-  const secondaryCtaLabel = "secondaryCtaLabel" in messages ? (messages as any).secondaryCtaLabel : null
 
   const handleCta = async () => {
     if (plan === "anonymous") {
@@ -114,11 +125,6 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, ha
       toast.error(err instanceof Error ? err.message : "Failed to start checkout")
       setSubscribing(false)
     }
-  }
-
-  const handleConfigureKeys = () => {
-    onOpenChange(false)
-    onConfigureApiKeys?.()
   }
 
   return (
@@ -144,17 +150,6 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, ha
         )}
 
         <DialogFooter className="flex flex-col sm:flex-row gap-2 sm:flex-wrap sm:justify-end">
-          {secondaryCtaLabel && SecondaryCtaIcon && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleConfigureKeys}
-              className="w-full sm:w-auto"
-            >
-              <SecondaryCtaIcon data-icon="inline-start" />
-              {secondaryCtaLabel}
-            </Button>
-          )}
           {messages.showCtas && CtaIcon && (
             <Button
               variant="outline"

@@ -68,8 +68,6 @@ interface ChatInputProps {
   reasoningEffort?: ReasoningEffort
   onReasoningEffortChange?: (effort: ReasoningEffort) => void
   userPlan?: string
-  hasOpenAiKey?: boolean
-  hasGeminiKey?: boolean
   onAuthRequired?: () => void
   onUploadImage?: (file: File, attachmentId: string) => Promise<string>
 }
@@ -86,8 +84,6 @@ export function ChatInput({
   reasoningEffort = "medium",
   onReasoningEffortChange,
   userPlan,
-  hasOpenAiKey,
-  hasGeminiKey,
   onAuthRequired,
   onUploadImage,
 }: ChatInputProps) {
@@ -589,7 +585,7 @@ export function ChatInput({
                       </DropdownMenuRadioItem>
                     </DropdownMenuRadioGroup>
                     {(() => {
-                      const available = getAvailableModels(userPlan ?? "anonymous", hasOpenAiKey ?? false, hasGeminiKey ?? false)
+                       const available = getAvailableModels(userPlan ?? "anonymous")
                       const openAiModels = available.filter((m) => m.provider === "openai")
                       const googleModels = available.filter((m) => m.provider === "google")
 
