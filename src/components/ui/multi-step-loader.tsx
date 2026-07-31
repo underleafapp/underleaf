@@ -1,5 +1,3 @@
-"use client"
-
 import { cn } from "@/lib/utils"
 import { AnimatePresence, motion } from "motion/react"
 import { useState, useEffect } from "react"
@@ -17,7 +15,7 @@ const LoaderCore = ({
   value?: number
 }) => {
   return (
-    <div className="flex relative justify-start mx-auto flex-col">
+    <div className="flex relative justify-start mx-auto flex-col w-fit">
       {loadingStates.map((loadingState, index) => {
         const distance = Math.abs(index - value)
         const opacity = Math.max(1 - distance * 0.2, 0)
