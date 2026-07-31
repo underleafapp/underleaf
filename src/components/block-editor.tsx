@@ -296,6 +296,18 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
           />
         </FieldContent>
       </Field>
+      {d.variant === "decorative" && (
+        <Field>
+          <FieldLabel>Accent Color</FieldLabel>
+          <FieldContent>
+            <ColorPicker
+              value={d.accentColor || ""}
+              onChange={(v) => onUpdate(block.id, { accentColor: v || undefined })}
+            />
+            {!d.accentColor && <p className="text-[10px] text-muted-foreground mt-1">Falls back to the document accent color (or indigo)</p>}
+          </FieldContent>
+        </Field>
+      )}
       <Field>
         <FieldLabel>Heading</FieldLabel>
         <FieldContent><InputBorderless value={d.heading} onChange={(e) => onUpdate(block.id, { heading: e.target.value })} placeholder="Section heading" /></FieldContent>
