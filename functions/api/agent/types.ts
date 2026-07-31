@@ -55,6 +55,7 @@ export interface Session {
   updatedAt: number
   compilationFixCount?: number
   turnIndex?: number
+  lessons?: string[]
 }
 
 export function computeBlocksVersion(blocks: unknown[]): number {

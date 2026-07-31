@@ -470,3 +470,87 @@ export async function generatePlanningText(
   })
   return response.text || ""
 }
+
+export interface VerificationResult {
+  ok: boolean
+  issues: string[]
+}
+
+/**
+ * Critic pass: verify the finished document against the user's request using
+ * the provider's cheap model. Returns issues the agent must fix before
+ * complete() is accepted. Fails open (ok:true) on unparseable output so the
+ * critic can never brick a session.
+ */
+export async function verifyDocumentState(
+  provider: Provider,
+  env: Env,
+  userRequest: string,
+  changesSummary: string,
+  blocksSummary: string,
+  apiKey: string,
+  signal?: AbortSignal,
+): Promise<VerificationResult> {
+  const modelName = getDefaultModel(provider, true, env)
+
+  const prompt = [
+    "You are the final quality checker for a document-editing assistant. Documents are built from blocks that compile to a PDF.",
+    "",
+    "USER REQUEST:",
+    userRequest.slice(0, 2000),
+    "",
+    "CHANGES MADE THIS TURN:",
+    changesSummary.slice(0, 4000),
+    "",
+    "FINAL DOCUMENT (block summaries):",
+    blocksSummary.slice(0, 8000),
+    "",
+    "Check whether the changes fully satisfy the user's request. Flag ONLY concrete, verifiable problems:",
+    "- Requested items that are entirely missing",
+    "- Content that contradicts or ignores the request",
+    "- Duplicated content",
+    "- Obviously wrong values (wrong numbers, names, or facts)",
+    "Ignore cosmetic differences, wording choices, and anything not verifiable from the summaries.",
+    "",
+    "Reply with EXACTLY one line, either:",
+    "VERIFY_OK",
+    "or:",
+    "VERIFY_FAIL: <issue 1>; <issue 2>; ...",
+  ].join("\n")
+
+  let text = ""
+  try {
+    if (provider === "openai") {
+      const openai = new OpenAI({ apiKey })
+      const completion = await openai.chat.completions.create({
+        model: modelName,
+        messages: [{ role: "system", content: prompt }],
+        temperature: 0,
+        max_completion_tokens: 500,
+      }, { signal })
+      text = completion.choices[0]?.message?.content || ""
+    } else {
+      const ai = new GoogleGenAI({ apiKey })
+      const response = await ai.models.generateContent({
+        model: modelName,
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: { temperature: 0, maxOutputTokens: 500 },
+      })
+      text = response.text || ""
+    }
+  } catch (err: any) {
+    if (err?.name === "AbortError") return { ok: true, issues: [] }
+    throw err
+  }
+
+  const trimmed = text.trim()
+  if (/^VERIFY_OK/i.test(trimmed)) return { ok: true, issues: [] }
+
+  const failMatch = trimmed.match(/^VERIFY_FAIL:\s*(.+)/is)
+  if (failMatch && failMatch[1]?.trim()) {
+    const issues = failMatch[1].split(";").map(s => s.trim()).filter(Boolean).slice(0, 5)
+    return { ok: false, issues }
+  }
+
+  return { ok: true, issues: [] }
+}
