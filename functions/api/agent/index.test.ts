@@ -7,12 +7,10 @@ vi.mock("../utils/auth", () => ({
   getSessionUser: vi.fn(),
 }))
 
-vi.mock("../utils/rate-limit", () => ({
-  isRateLimited: vi.fn(),
-}))
-
 vi.mock("../utils/budget", () => ({
   reserveBudget: vi.fn(),
+  releaseBudget: vi.fn(),
+  getBudgetRetryAfter: vi.fn(() => 3600),
 }))
 
 vi.mock("./messages", () => ({
@@ -31,7 +29,6 @@ vi.mock("./session", () => ({
 }))
 
 import * as auth from "../utils/auth"
-import * as rateLimit from "../utils/rate-limit"
 import * as budget from "../utils/budget"
 import * as messages from "./messages"
 import * as runAgent from "./run-agent"
@@ -92,7 +89,6 @@ describe("onRequestOptions", () => {
 describe("onRequestPost", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
     vi.mocked(auth.getSessionUser).mockResolvedValue({
       user: { id: "u1", email: "test@test.com", name: "Test", plan: "premium", avatar_url: null, dodo_customer_id: null, created_at: Date.now(), updated_at: Date.now() },
       session: { id: "sess_1" },
@@ -100,7 +96,7 @@ describe("onRequestPost", () => {
     vi.mocked(session.loadSession).mockResolvedValue(makeSession())
     vi.mocked(session.createSession).mockReturnValue(makeSession())
     vi.mocked(session.saveSession).mockResolvedValue(undefined)
-    vi.mocked(budget.reserveBudget).mockResolvedValue(true)
+    vi.mocked(budget.reserveBudget).mockResolvedValue({ totalReserved: true, freeReserved: false, userReserved: true })
     vi.mocked(runAgent.runAgentLoop).mockResolvedValue(undefined)
   })
 
@@ -147,41 +143,18 @@ describe("onRequestPost", () => {
     expect(response.status).toBe(400)
   })
 
-  it("returns 429 when rate limited", async () => {
-    vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: true, retryAfter: 30 })
-    const ctx = makeContext()
-    const response = await onRequestPost(ctx)
-    expect(response.status).toBe(429)
-    const body = await response.json()
-    expect(body.error).toBe("Rate limit exceeded")
-  })
-
-  it("rates free users at 20 RPM", async () => {
-    vi.mocked(auth.getSessionUser).mockResolvedValue({
-      user: { id: "u1", email: "t@t.com", name: "T", plan: "free", avatar_url: null, dodo_customer_id: null, created_at: Date.now(), updated_at: Date.now() },
-      session: { id: "sess_1" },
-    } as any)
-    const ctx = makeContext()
-    await onRequestPost(ctx)
-    expect(rateLimit.isRateLimited).toHaveBeenCalledWith(expect.anything(), expect.anything(), 20, 60, "ai")
-  })
-
-  it("rates premium users at 60 RPM", async () => {
-    const ctx = makeContext()
-    await onRequestPost(ctx)
-    expect(rateLimit.isRateLimited).toHaveBeenCalledWith(expect.anything(), expect.anything(), 60, 60, "ai")
-  })
-
-  it("rates BYOK sessions at 120 RPM", async () => {
+  it("returns 403 for anonymous users even when an anonymous id is supplied", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue(null)
     const ctx = makeContext({
       request: new Request("https://example.com/api/agent", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: "hello", geminiApiKey: "user-key" }),
+        headers: { "Content-Type": "application/json", "x-user-id": "anonymous-id" },
+        body: JSON.stringify({ message: "hello" }),
       }),
     })
-    await onRequestPost(ctx)
-    expect(rateLimit.isRateLimited).toHaveBeenCalledWith(expect.anything(), expect.anything(), 120, 60, "ai")
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(403)
+    expect(await response.json()).toEqual({ error: "ACCOUNT_REQUIRED" })
   })
 
   it("returns 400 when message exceeds MAX_MESSAGE_LENGTH", async () => {
@@ -287,38 +260,6 @@ describe("onRequestPost", () => {
     expect(capturedMessage).toContain("[base64 data stripped]")
   })
 
-  it("selects OpenAI when user has OpenAI key (modelPreference=auto)", async () => {
-    const ctx = makeContext({
-      request: new Request("https://example.com/api/agent", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: "hello", openAiApiKey: "sk-user-key" }),
-      }),
-    })
-    await onRequestPost(ctx)
-    // Should use OpenAI without budget reservation
-    expect(budget.reserveBudget).not.toHaveBeenCalled()
-    expect(runAgent.runAgentLoop).toHaveBeenCalled()
-    // Extract the useOpenAI flag: the runAgentLoop is called, check if it uses OpenAI
-    // The actual useOpenAI flag isn't directly observable from the mock calls
-    // But the key thing is it didn't fail with MODEL_UNAVAILABLE
-  })
-
-  it("selects Gemini when user has Gemini key (modelPreference=auto)", async () => {
-    const ctx = makeContext({
-      request: new Request("https://example.com/api/agent", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: "hello", geminiApiKey: "user-gemini-key" }),
-      }),
-      // Clear server keys so user key is used directly
-      env: { DB: {}, GEMINI_API_KEYS: "", OPENAI_API_KEYS: "", GEMINI_API_KEY: "", OPENAI_API_KEY: "" } as any,
-    })
-    await onRequestPost(ctx)
-    expect(budget.reserveBudget).not.toHaveBeenCalled()
-    expect(runAgent.runAgentLoop).toHaveBeenCalled()
-  })
-
   it("reserves budget for server-provisioned OpenAI", async () => {
     const ctx = makeContext({
       request: new Request("https://example.com/api/agent", {
@@ -330,6 +271,66 @@ describe("onRequestPost", () => {
     })
     await onRequestPost(ctx)
     expect(budget.reserveBudget).toHaveBeenCalled()
+  })
+
+  it("blocks free users when the shared budget is exhausted", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({
+      user: { id: "u1", email: "t@t.com", name: "T", plan: "free" },
+      session: { id: "sess_1" },
+    } as any)
+    vi.mocked(budget.reserveBudget).mockResolvedValue({
+      totalReserved: false,
+      freeReserved: false,
+      userReserved: true,
+      failure: "total",
+    })
+    const response = await onRequestPost(makeContext())
+    expect(response.status).toBe(402)
+    expect(await response.json()).toMatchObject({ error: "BUDGET_EXHAUSTED", reason: "high_demand" })
+    expect(budget.releaseBudget).toHaveBeenCalled()
+    expect(runAgent.runAgentLoop).not.toHaveBeenCalled()
+  })
+
+  it("blocks free users at their personal limit with an upgrade reason", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({
+      user: { id: "u1", email: "t@t.com", name: "T", plan: "free" },
+      session: { id: "sess_1" },
+    } as any)
+    vi.mocked(budget.reserveBudget).mockResolvedValue({
+      totalReserved: true,
+      freeReserved: true,
+      userReserved: false,
+      failure: "user",
+    })
+    const response = await onRequestPost(makeContext())
+    expect(response.status).toBe(402)
+    expect(await response.json()).toMatchObject({ reason: "user_limit_free" })
+  })
+
+  it("uses Luna for premium users after the promotional total is exhausted", async () => {
+    vi.mocked(budget.reserveBudget).mockResolvedValue({
+      totalReserved: false,
+      freeReserved: false,
+      userReserved: true,
+      failure: "total",
+    })
+    await onRequestPost(makeContext())
+    expect(runAgent.runAgentLoop).toHaveBeenCalledWith(expect.objectContaining({
+      budgetOverrideModel: "gpt-5.6-luna",
+      skipTotalSettlement: true,
+    }))
+  })
+
+  it("blocks premium users at their personal limit", async () => {
+    vi.mocked(budget.reserveBudget).mockResolvedValue({
+      totalReserved: true,
+      freeReserved: false,
+      userReserved: false,
+      failure: "user",
+    })
+    const response = await onRequestPost(makeContext())
+    expect(response.status).toBe(402)
+    expect(await response.json()).toMatchObject({ reason: "user_limit_premium" })
   })
 
   it("returns MODEL_UNAVAILABLE when explicit model is unavailable (OpenAI)", async () => {
@@ -548,7 +549,7 @@ describe("onRequestPost", () => {
     expect(response.status).toBe(400)
   })
 
-  it("handles getSessionUser rejection and falls back to x-user-id header", async () => {
+  it("rejects requests when authentication fails even with an x-user-id header", async () => {
     vi.mocked(auth.getSessionUser).mockRejectedValue(new Error("Auth error"))
     const ctx = makeContext({
       request: new Request("https://example.com/api/agent", {
@@ -557,11 +558,9 @@ describe("onRequestPost", () => {
         body: JSON.stringify({ message: "hello" }),
       }),
     })
-    // getSessionUser rejection is caught (.catch(() => null)), falls back to x-user-id header
-    // With x-user-id present, request proceeds as anonymous plan
     const response = await onRequestPost(ctx)
-    expect(response.status).toBe(200)
-    expect(response.headers.get("Content-Type")).toBe("text/event-stream")
+    expect(response.status).toBe(403)
+    expect(await response.json()).toEqual({ error: "ACCOUNT_REQUIRED" })
   })
 
   it("reads API keys from env", async () => {

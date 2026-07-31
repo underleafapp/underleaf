@@ -1823,7 +1823,7 @@ function Home() {
               <GlobeIcon className="size-5 text-primary" weight="regular" />
               <h3 className="text-sm font-semibold text-foreground">Choose Your Model</h3>
               <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
-                Pick between OpenAI and Gemini, or bring your own API key.
+                Choose between supported OpenAI and Gemini models.
               </p>
             </div>
           </div>
@@ -1935,7 +1935,7 @@ function Home() {
                     "Everything in Free",
                     "Unlimited blocks & images",
                     "5x higher daily AI Agent usage",
-                    "BYOK to access the most powerful AI models",
+                    "Higher daily AI limits and fallback capacity",
                     "200 DOCX exports / week",
                     "Custom Templates",
                     "Priority support",
@@ -2127,7 +2127,7 @@ function Home() {
               <AccordionTrigger>What AI models does the agent use?</AccordionTrigger>
               <AccordionContent>
                 The AI agent supports OpenAI and Gemini models. You can choose which model to use for each session,
-                or bring your own API key to access the most capable models.
+                Premium users get higher daily limits and continued access when the shared promotional pool is exhausted.
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="cost">

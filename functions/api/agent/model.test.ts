@@ -23,108 +23,98 @@ const mockEnv = (overrides: Partial<Env> = {}): Env => ({
 
 describe("selectProvider", () => {
   it("returns OpenAI when preference is auto and user has OpenAI key", () => {
-    const result = selectProvider("auto", true, false, false, false, "free")
+    const result = selectProvider("auto", true, false, "free")
     expect(result.provider).toBe("openai")
     expect(result.modelName).toBeUndefined()
   })
 
   it("returns OpenAI when auto and server has OpenAI key (non-anonymous)", () => {
-    const result = selectProvider("auto", false, true, false, false, "free")
+    const result = selectProvider("auto", true, false, "free")
     expect(result.provider).toBe("openai")
   })
 
   it("returns Gemini when auto and only server has Gemini key", () => {
-    const result = selectProvider("auto", false, false, false, true, "free")
+    const result = selectProvider("auto", false, true, "free")
     expect(result.provider).toBe("gemini")
   })
 
   it("returns Gemini when auto and user has Gemini key but no OpenAI", () => {
-    const result = selectProvider("auto", false, false, true, false, "free")
+    const result = selectProvider("auto", false, true, "free")
     expect(result.provider).toBe("gemini")
   })
 
   it("falls back to OpenAI when no keys available (auto)", () => {
-    const result = selectProvider("auto", false, false, false, false, "free")
+    const result = selectProvider("auto", false, false, "free")
     expect(result.provider).toBe("openai")
   })
 
   it("anonymous skips server OpenAI keys, uses Gemini when available", () => {
-    const result = selectProvider("auto", false, true, false, true, "anonymous")
+    const result = selectProvider("auto", true, true, "anonymous")
     expect(result.provider).toBe("gemini")
   })
 
   it("anonymous with only server Gemini keys returns Gemini", () => {
-    const result = selectProvider("auto", false, false, false, true, "anonymous")
+    const result = selectProvider("auto", false, true, "anonymous")
     expect(result.provider).toBe("gemini")
   })
 
   it("returns specific OpenAI model by name", () => {
-    const result = selectProvider("gpt-5.4-mini", false, false, false, false, "free")
+    const result = selectProvider("gpt-5.4-mini", false, false, "free")
     expect(result.provider).toBe("openai")
     expect(result.modelName).toBe("gpt-5.4-mini")
   })
 
   it("returns specific Gemini model by name", () => {
-    const result = selectProvider("gemini-3.6-flash", false, false, false, false, "free")
+    const result = selectProvider("gemini-3.6-flash", false, false, "free")
     expect(result.provider).toBe("gemini")
     expect(result.modelName).toBe("gemini-3.6-flash")
   })
 
   it("defaults to OpenAI for unknown model preference", () => {
-    const result = selectProvider("unknown-model", false, false, false, false, "free")
+    const result = selectProvider("unknown-model", false, false, "free")
     expect(result.provider).toBe("openai")
     expect(result.modelName).toBeUndefined()
   })
 
   it("prefers user OpenAI key over server OpenAI key", () => {
-    const result = selectProvider("auto", true, true, false, false, "free")
+    const result = selectProvider("auto", true, true, "free")
     expect(result.provider).toBe("openai")
   })
 })
 
 describe("getApiKeys", () => {
-  it("returns user OpenAI key when provided", () => {
-    const keys = getApiKeys(mockEnv(), { openAiApiKey: "user-key" }, "openai")
-    expect(keys).toEqual(["user-key"])
-  })
-
   it("returns server OpenAI keys from comma-separated env var", () => {
     const env = mockEnv({ OPENAI_API_KEYS: "key1,key2,key3" })
-    const keys = getApiKeys(env, undefined, "openai")
+    const keys = getApiKeys(env, "openai")
     expect(keys).toEqual(["key1", "key2", "key3"])
   })
 
   it("returns single server OpenAI key", () => {
     const env = mockEnv({ OPENAI_API_KEY: "single-key" })
-    const keys = getApiKeys(env, undefined, "openai")
+    const keys = getApiKeys(env, "openai")
     expect(keys).toEqual(["single-key"])
   })
 
   it("prefers OPENAI_API_KEYS over OPENAI_API_KEY", () => {
     const env = mockEnv({ OPENAI_API_KEYS: "k1,k2", OPENAI_API_KEY: "fallback" })
-    const keys = getApiKeys(env, undefined, "openai")
+    const keys = getApiKeys(env, "openai")
     expect(keys).toEqual(["k1", "k2"])
   })
 
   it("returns empty array when no OpenAI keys available", () => {
-    const keys = getApiKeys(mockEnv(), undefined, "openai")
+    const keys = getApiKeys(mockEnv(), "openai")
     expect(keys).toEqual([])
-  })
-
-  it("returns user Gemini key when provided", () => {
-    const keys = getApiKeys(mockEnv(), { geminiApiKey: "user-gemini" }, "gemini")
-    expect(keys).toEqual(["user-gemini"])
   })
 
   it("returns server Gemini keys from comma-separated env var", () => {
     const env = mockEnv({ GEMINI_API_KEYS: "gk1,gk2" })
-    const keys = getApiKeys(env, undefined, "gemini")
+    const keys = getApiKeys(env, "gemini")
     expect(keys).toEqual(["gk1", "gk2"])
   })
 
   it("returns single server Gemini key", () => {
     const env = mockEnv({ GEMINI_API_KEY: "single-gemini" })
-    const keys = getApiKeys(env, undefined, "gemini")
+    const keys = getApiKeys(env, "gemini")
     expect(keys).toEqual(["single-gemini"])
   })
 })

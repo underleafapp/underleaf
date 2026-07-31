@@ -6,25 +6,15 @@ describe("RateLimitDialog", () => {
   const defaultProps = {
     open: true,
     onOpenChange: vi.fn(),
-    plan: "anonymous",
+    plan: "free",
     retryAfter: null,
-    type: "kv" as const,
+    type: "model" as const,
   }
 
   it("shows rate limit title and description", () => {
     render(<RateLimitDialog {...defaultProps} />)
     expect(screen.getByText("Rate Limit Reached")).toBeInTheDocument()
     expect(screen.getByText(/request limit/i)).toBeInTheDocument()
-  })
-
-  it("shows Join the waitlist button for anonymous users", () => {
-    render(<RateLimitDialog {...defaultProps} />)
-    expect(screen.getByRole("button", { name: /join the waitlist/i })).toBeInTheDocument()
-  })
-
-  it("does not show Join the waitlist for free users", () => {
-    render(<RateLimitDialog {...defaultProps} plan="free" />)
-    expect(screen.queryByRole("button", { name: /join the waitlist/i })).not.toBeInTheDocument()
   })
 
   it("shows Start free trial for free users", () => {
@@ -38,7 +28,7 @@ describe("RateLimitDialog", () => {
     expect(screen.queryByRole("button", { name: /start free trial/i })).not.toBeInTheDocument()
   })
 
-  it("shows retry button for anonymous users", () => {
+  it("shows retry button for free users", () => {
     render(<RateLimitDialog {...defaultProps} />)
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument()
   })

@@ -12,15 +12,13 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useAuth } from "@/lib/auth"
 import { createCheckoutSession, createPortalSession } from "@/lib/payments"
-import { SignOutIcon, SparkleIcon, SpinnerGapIcon, KeyIcon, TrashIcon } from "@phosphor-icons/react"
+import { SignOutIcon, SparkleIcon, SpinnerGapIcon, TrashIcon } from "@phosphor-icons/react"
 import { captureSentryException } from "@/lib/sentry"
 import { toast } from "sonner"
-import { ApiKeySettings } from "@/components/api-key-settings"
 
 export function AccountSettings({ children, defaultOpen }: { children: React.ReactNode; defaultOpen?: boolean }) {
   const { user, signOut } = useAuth()
   const [showUpgrade, setShowUpgrade] = useState(defaultOpen ?? false)
-  const [showApiKeys, setShowApiKeys] = useState(false)
   const [showDelete, setShowDelete] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState("")
   const [deleting, setDeleting] = useState(false)
@@ -103,10 +101,6 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
             </div>
           </div>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => setShowApiKeys(true)}>
-            <KeyIcon className="size-4" />
-            API Keys
-          </DropdownMenuItem>
           {isPremium ? (
             <DropdownMenuItem onClick={handlePortal} disabled={loading === "portal"}>
               {loading === "portal" ? (
@@ -174,8 +168,6 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
           </div>
         </DialogContent>
       </Dialog>
-
-      <ApiKeySettings open={showApiKeys} onOpenChange={setShowApiKeys} />
 
       <Dialog open={showUpgrade} onOpenChange={setShowUpgrade}>
         <DialogContent className="sm:max-w-md">

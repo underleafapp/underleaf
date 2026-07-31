@@ -4,12 +4,8 @@ import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
 
 vi.mock("@/lib/auth", () => ({
-  useAuth: () => ({ user: { id: "user1", name: "Test", plan: "free" }, isLoading: false, userPlan: "free", hasOpenAiKey: true, hasGeminiKey: true, effectiveUserId: "user1" }),
+  useAuth: () => ({ user: { id: "user1", name: "Test", plan: "free" }, isLoading: false, userPlan: "free", effectiveUserId: "user1" }),
   AuthProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
-}))
-
-vi.mock("@/lib/api-key-storage", () => ({
-  useApiKeys: () => ({ openAiKey: null, geminiKey: null, setOpenAiKey: vi.fn(), setGeminiKey: vi.fn() }),
 }))
 
 vi.mock("@/components/ui/sheet", () => ({
@@ -97,10 +93,6 @@ vi.mock("@/components/ui/dialog", () => ({
   DialogHeader: ({ children }: any) => <div>{children}</div>,
   DialogTitle: ({ children }: any) => <div>{children}</div>,
   DialogDescription: ({ children }: any) => <div>{children}</div>,
-}))
-
-vi.mock("@/components/api-key-settings", () => ({
-  ApiKeySettings: () => null,
 }))
 
 vi.mock("@/components/rate-limit-dialog", () => ({

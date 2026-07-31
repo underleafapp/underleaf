@@ -38,7 +38,6 @@ import { useTheme } from "@/lib/theme-provider"
 
 import { useAnalyticsConsent } from "@/hooks/use-analytics-consent"
 import { createCheckoutSession, createPortalSession } from "@/lib/payments"
-import { ApiKeySettings } from "@/components/api-key-settings"
 import { AppSidebar } from "@/components/app-sidebar"
 import { Sheet, SheetContent } from "@/components/ui/sheet"
 import { Analytics } from "@/lib/analytics"
@@ -388,13 +387,6 @@ function AiUsageSection() {
 
   return (
     <div className="space-y-4">
-      <CardGroup title="AI Provider Keys">
-        <p className="text-xs text-muted-foreground/70 leading-relaxed">
-          Use your own API keys to avoid global rate limits. Keys are encrypted and stored locally. Falls back to the built-in server key if not configured.
-        </p>
-        <ApiKeySettings variant="inline" />
-      </CardGroup>
-
       <CardGroup title="AI Usage">
         {hasData ? (
           <div className="h-48">
