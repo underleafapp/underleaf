@@ -69,7 +69,7 @@ export interface TypstDiagnostic {
 }
 
 export interface CompileResult {
-  pdf: Uint8Array
+  pdf: Uint8Array<ArrayBuffer>
   diagnostics: TypstDiagnostic[]
   elapsedMs: number
   sourceMap?: SourceMapEntry[]
@@ -185,7 +185,7 @@ export async function compileToPdf(
     }
 
     return {
-      pdf: result.result as Uint8Array,
+      pdf: result.result as Uint8Array<ArrayBuffer>,
       diagnostics: rawDiagnostics,
       elapsedMs,
       sourceMap,
@@ -207,7 +207,7 @@ export async function compileToPdf(
   }
 }
 
-export async function compileEquationPreview(equation: string, isBlock: boolean): Promise<Uint8Array> {
+export async function compileEquationPreview(equation: string, isBlock: boolean): Promise<Uint8Array<ArrayBuffer>> {
   if (!equation.trim()) throw new Error("Empty equation")
   const converted = convertLatexToTypstMath(equation)
   const source = `#set page(width: 400pt, height: 120pt, margin: 12pt)\n${isBlock ? `$ ${converted} $` : `$${converted}$`}`
