@@ -141,7 +141,7 @@ export function ChatInput({
           note = "Used local OCR (server unavailable)"
         }
       } else {
-        text = await extractFileText(attachment.file)
+        text = await extractFileText(attachment.file, { useServerOcr: userPlan !== "anonymous" })
       }
 
       setAttachments((prev) =>

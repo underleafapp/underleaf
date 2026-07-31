@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor, fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 const mockNavigate = vi.fn()
@@ -51,6 +51,10 @@ vi.mock("@/lib/api", () => ({
 
 vi.mock("@/lib/pdf-extract", () => ({
   extractTextFromPdf: vi.fn(),
+}))
+
+vi.mock("@/lib/ocr", () => ({
+  serverPdfOcr: vi.fn(),
 }))
 
 vi.mock("@/lib/docx-extract", () => ({
@@ -179,6 +183,12 @@ import { isTauri } from "@/lib/is-tauri"
 import { loadDraftMetas, deleteDrafts } from "@/lib/draft-storage"
 import { getBuiltInTemplates } from "@/lib/template-registry"
 import { listMarketplaceTemplates } from "@/lib/marketplace"
+import { extractTextFromPdf } from "@/lib/pdf-extract"
+import { serverPdfOcr } from "@/lib/ocr"
+import { toast } from "sonner"
+
+const mockExtractTextFromPdf = vi.mocked(extractTextFromPdf)
+const mockServerPdfOcr = vi.mocked(serverPdfOcr)
 
 const mockUseAuth = vi.mocked(useAuth)
 const mockIsTauri = vi.mocked(isTauri)
@@ -421,6 +431,57 @@ describe("DocumentsPage (home route)", () => {
     await user.click(screen.getAllByRole("button", { name: "Delete" })[1])
     await waitFor(() => {
       expect(mockDeleteDrafts).toHaveBeenCalledWith(["d1"])
+    })
+  })
+
+  describe("PDF import", () => {
+    it("uses server OCR for scanned PDFs and imports the draft", async () => {
+      await renderHome()
+      await waitFor(() => {
+        expect(screen.getByText(/my documents/i)).toBeInTheDocument()
+      })
+      mockExtractTextFromPdf.mockResolvedValue({
+        pages: [{ pageNumber: 1, text: "" }],
+        totalPages: 2,
+        title: "Scanned Doc",
+      })
+      mockServerPdfOcr.mockResolvedValue("server extracted text")
+      const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
+
+      fireEvent.drop(screen.getAllByTestId("sidebar")[0], { dataTransfer: { files: [pdf] } as any })
+
+      await waitFor(() => {
+        expect(mockExtractTextFromPdf).toHaveBeenCalled()
+      })
+      await waitFor(() => {
+        expect(mockServerPdfOcr).toHaveBeenCalledWith(pdf)
+      })
+      await waitFor(() => {
+        expect(vi.mocked(toast.success)).toHaveBeenCalledWith('Imported "Scanned Doc"')
+      })
+      expect(mockNavigate).toHaveBeenCalledWith(expect.objectContaining({ to: "/new" }))
+      expect(vi.mocked(toast.error)).not.toHaveBeenCalled()
+    })
+
+    it("shows an error when server OCR also fails on a scanned PDF", async () => {
+      await renderHome()
+      await waitFor(() => {
+        expect(screen.getByText(/my documents/i)).toBeInTheDocument()
+      })
+      mockExtractTextFromPdf.mockResolvedValue({
+        pages: [{ pageNumber: 1, text: "" }],
+        totalPages: 1,
+        title: "Scanned Doc",
+      })
+      mockServerPdfOcr.mockResolvedValue(null)
+      const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
+
+      fireEvent.drop(screen.getAllByTestId("sidebar")[0], { dataTransfer: { files: [pdf] } as any })
+
+      await waitFor(() => {
+        expect(vi.mocked(toast.error)).toHaveBeenCalledWith("No text could be extracted from this PDF")
+      })
+      expect(mockNavigate).not.toHaveBeenCalled()
     })
   })
 })

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest"
+import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen, waitFor, fireEvent } from "@testing-library/react"
 
 vi.mock("@tanstack/react-router", () => ({
@@ -92,13 +92,10 @@ vi.mock("@/lib/use-media-query", () => ({
   useBreakpoint: () => "desktop",
 }))
 
+const { mockUseAuth } = vi.hoisted(() => ({ mockUseAuth: vi.fn() }))
+
 vi.mock("@/lib/auth", () => ({
-  useAuth: () => ({
-    user: { id: "user1", email: "test@test.com", plan: "free" },
-    effectiveUserId: "user1",
-    loading: false,
-    waitlist: false,
-  }),
+  useAuth: mockUseAuth,
 }))
 
 vi.mock("@/lib/theme-provider", () => ({
@@ -117,6 +114,7 @@ vi.mock("@/lib/analytics", () => ({
     blockAdded: vi.fn(),
     blockRemoved: vi.fn(),
     keyboardShortcut: vi.fn(),
+    fileImported: vi.fn(),
   },
 }))
 
@@ -169,6 +167,7 @@ vi.mock("@/lib/validation", () => ({
 
 vi.mock("@/lib/ocr", () => ({
   enrichImageBlock: vi.fn(b => b),
+  serverPdfOcr: vi.fn(),
 }))
 
 vi.mock("@/lib/language-map", () => ({
@@ -416,7 +415,16 @@ vi.mock("@/components/save-template-dialog", () => ({
 }))
 
 vi.mock("@/components/import-dialog", () => ({
-  ImportDialog: () => null,
+  ImportDialog: ({ open, fileName, fileType, summary, onNewDraft, onAppend }: any) =>
+    open ? (
+      <div data-testid="import-dialog">
+        <span data-testid="import-file-name">{fileName}</span>
+        <span data-testid="import-file-type">{fileType}</span>
+        <span data-testid="import-summary">{summary}</span>
+        <button data-testid="import-new-draft" onClick={onNewDraft}>New draft</button>
+        <button data-testid="import-append" onClick={onAppend}>Append</button>
+      </div>
+    ) : null,
 }))
 
 vi.mock("@/components/sign-in-dialog", () => ({
@@ -459,7 +467,7 @@ vi.mock("@use-gesture/react", () => ({
 }))
 
 vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
+  toast: { error: vi.fn(), success: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
 }))
 
 vi.mock("heic2any", () => ({
@@ -561,6 +569,12 @@ vi.mock("@phosphor-icons/react", () => {
 })
 
 import { Route } from "./new"
+import { extractTextFromPdf } from "@/lib/pdf-extract"
+import { serverPdfOcr } from "@/lib/ocr"
+import { toast } from "sonner"
+
+const mockExtractTextFromPdf = vi.mocked(extractTextFromPdf)
+const mockServerPdfOcr = vi.mocked(serverPdfOcr)
 
 async function renderNewRoute() {
   const lazyComp = (Route.options as any).component as () => Promise<{ component: any }>
@@ -593,6 +607,16 @@ describe("/new route", () => {
   })
 
   describe("NewAssignment component", () => {
+    beforeEach(() => {
+      vi.clearAllMocks()
+      mockUseAuth.mockReturnValue({
+        user: { id: "user1", email: "test@test.com", plan: "free" },
+        effectiveUserId: "user1",
+        loading: false,
+        waitlist: false,
+      } as any)
+    })
+
     it("renders without crashing", async () => {
       const { container } = await renderNewRoute()
       await waitFor(() => {
@@ -822,6 +846,137 @@ describe("/new route", () => {
       expect(screen.getByTestId("delete-selected")).toHaveTextContent("Delete Selected (1)")
       expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("false")
       expect(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("true")
+    })
+
+    describe("PDF import", () => {
+      async function dropPdf(container: HTMLElement, file: File) {
+        fireEvent.drop(container.querySelector("[data-block-id='b1']")!, {
+          dataTransfer: { getData: () => "", files: [file] } as any,
+        })
+      }
+
+      it("uses server OCR for scanned PDFs and offers append", async () => {
+        const { container } = await renderNewRoute()
+        await waitFor(() => {
+          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        })
+        mockExtractTextFromPdf.mockResolvedValue({
+          pages: [{ pageNumber: 1, text: "" }],
+          totalPages: 3,
+          title: "Scanned Doc",
+        })
+        mockServerPdfOcr.mockResolvedValue("server extracted text")
+        const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
+
+        await dropPdf(container, pdf)
+
+        await waitFor(() => {
+          expect(mockExtractTextFromPdf).toHaveBeenCalled()
+        })
+        await waitFor(() => {
+          expect(mockServerPdfOcr).toHaveBeenCalledWith(pdf)
+        })
+        await waitFor(() => {
+          expect(screen.getByTestId("import-dialog")).toBeInTheDocument()
+        })
+        expect(screen.getByTestId("import-file-name")).toHaveTextContent("scan.pdf")
+        expect(screen.getByTestId("import-file-type")).toHaveTextContent("pdf")
+        expect(screen.getByTestId("import-summary")).toHaveTextContent("3 page(s) · ~3 words extracted")
+      })
+
+      it("appends server-OCR'd scanned PDF as a section block", async () => {
+        const { container } = await renderNewRoute()
+        await waitFor(() => {
+          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        })
+        mockExtractTextFromPdf.mockResolvedValue({
+          pages: [{ pageNumber: 1, text: "" }],
+          totalPages: 1,
+          title: "Scanned Doc",
+        })
+        mockServerPdfOcr.mockResolvedValue("server extracted text")
+        const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
+
+        await dropPdf(container, pdf)
+
+        await waitFor(() => {
+          expect(screen.getByTestId("import-append")).toBeInTheDocument()
+        })
+        fireEvent.click(screen.getByTestId("import-append"))
+
+        await waitFor(() => {
+          expect(screen.getByText("Page 1")).toBeInTheDocument()
+        })
+        expect(vi.mocked(toast.success)).toHaveBeenCalledWith('Appended 1 section(s) from "scan.pdf"')
+      })
+
+      it("shows an error when server OCR also fails on a scanned PDF", async () => {
+        const { container } = await renderNewRoute()
+        await waitFor(() => {
+          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        })
+        mockExtractTextFromPdf.mockResolvedValue({
+          pages: [{ pageNumber: 1, text: "" }],
+          totalPages: 1,
+          title: "Scanned Doc",
+        })
+        mockServerPdfOcr.mockResolvedValue(null)
+        const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
+
+        await dropPdf(container, pdf)
+
+        await waitFor(() => {
+          expect(vi.mocked(toast.error)).toHaveBeenCalledWith("No text could be extracted from this PDF")
+        })
+        expect(screen.queryByTestId("import-dialog")).not.toBeInTheDocument()
+      })
+
+      it("skips server OCR for anonymous users", async () => {
+        mockUseAuth.mockReturnValue({
+          user: { id: "anon", email: "", plan: "anonymous" },
+          effectiveUserId: "anon",
+          loading: false,
+          waitlist: false,
+        } as any)
+        const { container } = await renderNewRoute()
+        await waitFor(() => {
+          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        })
+        mockExtractTextFromPdf.mockResolvedValue({
+          pages: [{ pageNumber: 1, text: "" }],
+          totalPages: 1,
+          title: "Scanned Doc",
+        })
+        const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
+
+        await dropPdf(container, pdf)
+
+        await waitFor(() => {
+          expect(vi.mocked(toast.error)).toHaveBeenCalledWith("No text could be extracted from this PDF")
+        })
+        expect(mockServerPdfOcr).not.toHaveBeenCalled()
+      })
+
+      it("does not call server OCR when the PDF has a text layer", async () => {
+        const { container } = await renderNewRoute()
+        await waitFor(() => {
+          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        })
+        mockExtractTextFromPdf.mockResolvedValue({
+          pages: [{ pageNumber: 1, text: "Real PDF text" }],
+          totalPages: 1,
+          title: "Text Doc",
+        })
+        const pdf = new File(["%PDF-1.4 fake"], "text.pdf", { type: "application/pdf" })
+
+        await dropPdf(container, pdf)
+
+        await waitFor(() => {
+          expect(screen.getByTestId("import-dialog")).toBeInTheDocument()
+        })
+        expect(mockServerPdfOcr).not.toHaveBeenCalled()
+        expect(screen.getByTestId("import-summary")).toHaveTextContent("1 page(s) · ~3 words extracted")
+      })
     })
   })
 })

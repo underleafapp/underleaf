@@ -26,12 +26,24 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(binary)
 }
 
+function isPdf(mimeType: string): boolean {
+  return mimeType === "application/pdf"
+}
+
+function isSupportedMime(mimeType: string): boolean {
+  return mimeType.startsWith("image/") || isPdf(mimeType)
+}
+
 const MAX_FILE_SIZE = 10 * 1024 * 1024
 const RATE_LIMIT = 30
 const RATE_LIMIT_PERIOD_SECONDS = 60
+const MAX_TEXT_CHARS = 30_000
 const GEMINI_MODEL = "gemini-3.1-flash-lite"
 const FALLBACK_MODEL = "gpt-5.4-nano"
 const IMAGE_PROMPT = "Extract all text if present, otherwise briefly describe the image. Be concise."
+const PDF_PROMPT = "Extract all text from this document. If pages contain figures or diagrams without text, briefly describe them. Be concise."
+const IMAGE_MAX_TOKENS = 300
+const PDF_MAX_TOKENS = 8192
 
 function splitKeys(value: string | undefined, single: string | undefined): string[] {
   return typeof value === "string"
@@ -39,29 +51,34 @@ function splitKeys(value: string | undefined, single: string | undefined): strin
     : single ? [single] : []
 }
 
-async function tryGemini(apiKey: string, mimeType: string, imageData: string): Promise<VisionResult> {
+async function tryGemini(apiKey: string, mimeType: string, imageData: string, prompt: string): Promise<VisionResult> {
   try {
+    const body: Record<string, unknown> = {
+      contents: [
+        {
+          parts: [
+            { text: prompt },
+            { inline_data: { mime_type: mimeType, data: imageData } },
+          ],
+        },
+      ],
+    }
+    if (isPdf(mimeType)) {
+      body.generationConfig = { maxOutputTokens: PDF_MAX_TOKENS }
+    }
+
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: IMAGE_PROMPT },
-                { inline_data: { mime_type: mimeType, data: imageData } },
-              ],
-            },
-          ],
-        }),
+        body: JSON.stringify(body),
       },
     )
 
     if (!res.ok) {
-      const body = await res.text()
-      return { retryable: res.status === 429 || res.status >= 500, error: body }
+      const bodyText = await res.text()
+      return { retryable: res.status === 429 || res.status >= 500, error: bodyText }
     }
 
     const data = await res.json() as {
@@ -79,22 +96,27 @@ async function tryGemini(apiKey: string, mimeType: string, imageData: string): P
   }
 }
 
-async function tryOpenAI(apiKey: string, mimeType: string, imageData: string): Promise<VisionResult> {
+async function tryOpenAI(apiKey: string, mimeType: string, imageData: string, prompt: string): Promise<VisionResult> {
   try {
+    const isPdfFile = isPdf(mimeType)
+    const userContent: OpenAI.Chat.Completions.ChatCompletionContentPart[] = isPdfFile
+      ? [
+          { type: "file", file: { file_data: `data:application/pdf;base64,${imageData}`, filename: "document.pdf" } },
+          { type: "text", text: "Analyze this document." },
+        ]
+      : [
+          { type: "text", text: "Analyze this image." },
+          { type: "image_url", image_url: { url: `data:${mimeType};base64,${imageData}` } },
+        ]
+
     const openai = new OpenAI({ apiKey })
     const completion = await openai.chat.completions.create({
       model: FALLBACK_MODEL,
       messages: [
-        { role: "system", content: IMAGE_PROMPT },
-        {
-          role: "user",
-          content: [
-            { type: "text", text: "Analyze this image." },
-            { type: "image_url", image_url: { url: `data:${mimeType};base64,${imageData}` } },
-          ],
-        },
+        { role: "system", content: prompt },
+        { role: "user", content: userContent },
       ],
-      max_tokens: 300,
+      max_tokens: isPdfFile ? PDF_MAX_TOKENS : IMAGE_MAX_TOKENS,
       temperature: 0.2,
     })
     const extracted = completion.choices[0]?.message?.content?.trim() ?? ""
@@ -148,15 +170,23 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     mimeType = file.type
     imageData = arrayBufferToBase64(bytes)
   } else {
-    if (!contentType.startsWith("image/")) {
-      return json({ error: "Content-Type must be an image type" }, 400, cors)
+    mimeType = contentType.split(";")[0].trim()
+    if (!isSupportedMime(mimeType)) {
+      return json({ error: "Content-Type must be an image or PDF" }, 400, cors)
+    }
+    const contentLength = Number(request.headers.get("Content-Length") ?? 0)
+    if (contentLength > MAX_FILE_SIZE) {
+      return json({ error: "File too large (max 10MB)" }, 413, cors)
     }
     const bytes = await request.arrayBuffer()
     if (bytes.byteLength > MAX_FILE_SIZE) {
       return json({ error: "File too large (max 10MB)" }, 413, cors)
     }
-    mimeType = contentType
     imageData = arrayBufferToBase64(bytes)
+  }
+
+  if (!isSupportedMime(mimeType)) {
+    return json({ error: "Content-Type must be an image or PDF" }, 400, cors)
   }
 
   const geminiKeys = splitKeys(env.GEMINI_API_KEYS, env.GEMINI_API_KEY)
@@ -166,13 +196,15 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     return json({ error: "Server configuration error" }, 500, cors)
   }
 
+  const prompt = isPdf(mimeType) ? PDF_PROMPT : IMAGE_PROMPT
+
   let lastError = ""
   let retryable = false
 
   for (const apiKey of geminiKeys) {
-    const result = await tryGemini(apiKey, mimeType, imageData)
+    const result = await tryGemini(apiKey, mimeType, imageData, prompt)
     if (result.text) {
-      return json({ text: result.text }, 200, cors)
+      return json({ text: result.text.slice(0, MAX_TEXT_CHARS) }, 200, cors)
     }
     if (result.retryable) retryable = true
     lastError = result.error ?? ""
@@ -181,9 +213,9 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   // Fall back to OpenAI for rate limits (429), provider outages (5xx), and network errors
   if (openAiKeys.length > 0 && (geminiKeys.length === 0 || retryable)) {
     for (const apiKey of openAiKeys) {
-      const result = await tryOpenAI(apiKey, mimeType, imageData)
+      const result = await tryOpenAI(apiKey, mimeType, imageData, prompt)
       if (result.text) {
-        return json({ text: result.text }, 200, cors)
+        return json({ text: result.text.slice(0, MAX_TEXT_CHARS) }, 200, cors)
       }
       lastError = result.error ?? ""
     }
