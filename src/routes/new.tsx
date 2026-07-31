@@ -5,6 +5,7 @@ import { useBreakpoint } from "@/lib/use-media-query"
 import { getMaxDrafts, deleteCachedChatSession } from "@/lib/draft-storage"
 import { useDraftStore } from "@/lib/draft-store"
 import { uploadWithRetry } from "@/lib/upload-service"
+import { createImagePreview } from "@/lib/image-preview"
 import { useUploadStore, hasUploadingImages } from "@/lib/upload-store"
 import {
   DndContext,
@@ -650,6 +651,29 @@ function NewAssignment() {
     }
   }
 
+  const generateImagePreviews = async (targets: Array<{ id: string; file: File }>, concurrency = 4) => {
+    let cursor = 0
+    const workers = Array.from({ length: Math.min(concurrency, targets.length) }, async () => {
+      while (cursor < targets.length) {
+        const target = targets[cursor]
+        cursor += 1
+        try {
+          const result = await createImagePreview(target.file)
+          useDraftStore.getState().setBlocks((prev) =>
+            prev.map((b) =>
+              b.id === target.id && b.type === "image" && !(b.data as ImageBlockData).imageUrl
+                ? { ...b, data: { ...b.data, ...result } } as Block
+                : b,
+            ),
+          )
+        } catch (err) {
+          logger.warn(`[new] preview generation failed for ${target.id}: ${err instanceof Error ? err.message : String(err)}`)
+        }
+      }
+    })
+    await Promise.all(workers)
+  }
+
   const processImageFiles = async (files: File[]) => {
     const imageUploads: Array<{ id: string; file: File }> = []
     const newBlocks: Block[] = []
@@ -662,9 +686,8 @@ function NewAssignment() {
         continue
       }
       const id = crypto.randomUUID()
-      const preview = URL.createObjectURL(file)
       const imgName = file.name.replace(/\.[^.]+$/, "")
-      newBlocks.push({ id, type: "image" as const, data: { file, preview, caption: "", width: "100%" }, name: imgName })
+      newBlocks.push({ id, type: "image" as const, data: { file, preview: "", caption: "", width: "100%" }, name: imgName })
       imageUploads.push({ id, file })
       Analytics.imageUploaded()
 
@@ -675,12 +698,6 @@ function NewAssignment() {
       }).catch((err) => {
         logger.warn(`[new] enrichImageBlock failed: ${err instanceof Error ? err.message : String(err)}`)
       })
-
-      const dimImg = new Image()
-      dimImg.onload = () => {
-        setBlocks((prev) => prev.map((b) => b.id === id && b.type === "image" ? { ...b, data: { ...b.data, naturalWidth: dimImg.naturalWidth, naturalHeight: dimImg.naturalHeight } } as Block : b))
-      }
-      dimImg.src = preview
     }
 
     if (newBlocks.length === 0) {
@@ -694,6 +711,8 @@ function NewAssignment() {
     setBlocks((prev) => [...prev, ...newBlocks])
     setSelectedId(newBlocks[0].id)
     if (errors.length > 0) toast.error(`${errors.length} file(s) skipped: ${errors[0]}`)
+
+    void generateImagePreviews(imageUploads)
 
     if (imageUploads.length > 0) {
       const toastId = toast.loading(`Uploading ${imageUploads.length} image(s)...`)
@@ -710,6 +729,11 @@ function NewAssignment() {
               onProgress: (pct) => setProgress(id, pct),
             })
             const store = useDraftStore.getState()
+            const current = store.blocks.find((b) => b.id === id && b.type === "image")
+            const oldPreview = (current?.data as ImageBlockData | undefined)?.preview
+            if (oldPreview && oldPreview.startsWith("blob:")) {
+              URL.revokeObjectURL(oldPreview)
+            }
             const updatedBlocks = store.blocks.map((b) =>
               b.id === id && b.type === "image"
                 ? { ...b, data: { ...b.data, imageUrl: result.url, file: null, preview: "" } } as Block

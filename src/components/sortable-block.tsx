@@ -106,7 +106,7 @@ export function renderRichPreview(block: Block): ReactNode {
       if (d.preview || d.imageUrl) {
         return (
           <div className="size-5 shrink-0 rounded overflow-hidden bg-muted ring-1 ring-border/50 flex items-center justify-center">
-            <img src={d.preview || d.imageUrl} alt="" className="w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none" }} />
+            <img src={d.preview || d.imageUrl} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none" }} />
           </div>
         )
       }
@@ -253,7 +253,7 @@ export const SortableBlock = memo(function SortableBlock(props: SortableBlockPro
             size="sm"
             data-dragging={isDragging || undefined}
             className={cn(
-              "cursor-pointer transition-all duration-200 group/card bg-card dark:bg-neutral-800 dark:hover:bg-neutral-800 dark:border-neutral-700/80 py-1.5 relative overflow-hidden",
+              "cursor-pointer transition-all duration-200 group/card bg-card dark:bg-neutral-800 dark:hover:bg-neutral-800 dark:border-neutral-700/80 py-1.5 relative overflow-hidden [content-visibility:auto] [contain-intrinsic-size:auto_38px]",
               isSelected && "ring-2 ring-primary bg-card dark:bg-neutral-800 opacity-100",
               isMultiSelected && "ring-2 ring-primary/60 dark:ring-primary/40",
               isDragging && "invisible",
