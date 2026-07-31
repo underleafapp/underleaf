@@ -13,6 +13,7 @@ import { Route as WaitlistRouteImport } from './routes/waitlist'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PreviewRouteImport } from './routes/preview'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as HomeRouteImport } from './routes/home'
@@ -42,6 +43,11 @@ const SettingsRoute = SettingsRouteImport.update({
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PricingRoute = PricingRouteImport.update({
+  id: '/pricing',
+  path: '/pricing',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PreviewRoute = PreviewRouteImport.update({
@@ -102,6 +108,7 @@ export interface FileRoutesByFullPath {
   '/home': typeof HomeRoute
   '/new': typeof NewRoute
   '/preview': typeof PreviewRoute
+  '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
@@ -117,6 +124,7 @@ export interface FileRoutesByTo {
   '/home': typeof HomeRoute
   '/new': typeof NewRoute
   '/preview': typeof PreviewRoute
+  '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
@@ -134,6 +142,7 @@ export interface FileRoutesById {
   '/home': typeof HomeRoute
   '/new': typeof NewRoute
   '/preview': typeof PreviewRoute
+  '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
@@ -152,6 +161,7 @@ export interface FileRouteTypes {
     | '/home'
     | '/new'
     | '/preview'
+    | '/pricing'
     | '/privacy'
     | '/settings'
     | '/terms'
@@ -167,6 +177,7 @@ export interface FileRouteTypes {
     | '/home'
     | '/new'
     | '/preview'
+    | '/pricing'
     | '/privacy'
     | '/settings'
     | '/terms'
@@ -183,6 +194,7 @@ export interface FileRouteTypes {
     | '/home'
     | '/new'
     | '/preview'
+    | '/pricing'
     | '/privacy'
     | '/settings'
     | '/terms'
@@ -200,6 +212,7 @@ export interface RootRouteChildren {
   HomeRoute: typeof HomeRoute
   NewRoute: typeof NewRoute
   PreviewRoute: typeof PreviewRoute
+  PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
   SettingsRoute: typeof SettingsRoute
   TermsRoute: typeof TermsRoute
@@ -236,6 +249,13 @@ declare module '@tanstack/react-router' {
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pricing': {
+      id: '/pricing'
+      path: '/pricing'
+      fullPath: '/pricing'
+      preLoaderRoute: typeof PricingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/preview': {
@@ -330,6 +350,7 @@ const rootRouteChildren: RootRouteChildren = {
   HomeRoute: HomeRoute,
   NewRoute: NewRoute,
   PreviewRoute: PreviewRoute,
+  PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
   SettingsRoute: SettingsRoute,
   TermsRoute: TermsRoute,
