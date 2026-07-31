@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen, waitFor, fireEvent } from "@testing-library/react"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { render, screen, waitFor, fireEvent, act } from "@testing-library/react"
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: any) => ({
@@ -115,6 +115,28 @@ vi.mock("@/lib/analytics", () => ({
     blockRemoved: vi.fn(),
     keyboardShortcut: vi.fn(),
     fileImported: vi.fn(),
+    agentTabOpened: vi.fn(),
+    aiFixRequested: vi.fn(),
+    autoTitleGenerated: vi.fn(),
+    blockReordered: vi.fn(),
+    codeBlockExecuted: vi.fn(),
+    compileFailed: vi.fn(),
+    compileStarted: vi.fn(),
+    compileSucceeded: vi.fn(),
+    downloadLimitHit: vi.fn(),
+    draftLimitHit: vi.fn(),
+    exportDocx: vi.fn(),
+    exportPdf: vi.fn(),
+    imageUploaded: vi.fn(),
+    previewClosed: vi.fn(),
+    previewFullSizeOpened: vi.fn(),
+    previewOpened: vi.fn(),
+    templateChanged: vi.fn(),
+    templateSelected: vi.fn(),
+    upgradeClicked: vi.fn(),
+    upgradeDialogViewed: vi.fn(),
+    versionHistoryOpened: vi.fn(),
+    versionRestored: vi.fn(),
   },
 }))
 
@@ -162,17 +184,28 @@ vi.mock("@/lib/validation", () => ({
   validateImageFile: vi.fn(() => null),
   validatePdfFile: vi.fn(() => null),
   validateDocxFile: vi.fn(() => null),
-  isImageFile: vi.fn(() => false),
+  isImageFile: vi.fn((f: File) => f.type.startsWith("image/")),
 }))
 
 vi.mock("@/lib/ocr", () => ({
-  enrichImageBlock: vi.fn(b => b),
+  enrichImageBlock: vi.fn().mockResolvedValue({}),
   serverPdfOcr: vi.fn(),
 }))
 
 vi.mock("@/lib/language-map", () => ({
-  isCodeFile: () => false,
+  isCodeFile: vi.fn((f: File) => {
+    const ext = f.name.split(".").pop()?.toLowerCase() ?? ""
+    return ["py", "ts", "tsx", "js", "jsx", "rs", "go", "java", "c", "cpp", "h", "hpp", "html", "css", "json", "sh", "md", "txt", "yml", "yaml", "toml", "sql"].includes(ext)
+  }),
   EXTENSION_TO_LANGUAGE: {},
+}))
+
+vi.mock("@/lib/upload-service", () => ({
+  uploadWithRetry: vi.fn().mockResolvedValue({ url: "blob:mock-upload", contentType: "image/png", key: "mock-key" }),
+}))
+
+vi.mock("@/lib/image-preview", () => ({
+  createImagePreview: vi.fn().mockResolvedValue({ preview: "blob:mock-preview", naturalWidth: 10, naturalHeight: 10 }),
 }))
 
 vi.mock("@/lib/typst", () => ({
@@ -229,7 +262,6 @@ vi.mock("@/components/sortable-block", async () => {
     SwipeableBlock: ({ block, isSelected, isInSelection, selectionCount, showCheckbox, isChecked, onSelect, onToggleCheck }: any) => (
       <div
         data-testid="sortable-block"
-        data-block-id={block.id}
         data-selected={isSelected}
         data-in-selection={isInSelection}
         data-selection-count={selectionCount}
@@ -247,7 +279,7 @@ vi.mock("@/components/sortable-block", async () => {
     ),
     icons: (actual as any).icons,
     labels: (actual as any).labels,
-    getPreview: vi.fn(),
+    getPreview: vi.fn(() => ""),
   }
 })
 
@@ -976,6 +1008,181 @@ describe("/new route", () => {
         })
         expect(mockServerPdfOcr).not.toHaveBeenCalled()
         expect(screen.getByTestId("import-summary")).toHaveTextContent("1 page(s) · ~3 words extracted")
+      })
+    })
+
+    describe("position-aware file drops", () => {
+      const originalGetBoundingClientRect = Element.prototype.getBoundingClientRect
+      let uuidSpy: ReturnType<typeof vi.spyOn> | null = null
+      let rectSpy: ReturnType<typeof vi.spyOn> | null = null
+      let uuidCounter = 0
+
+      beforeEach(() => {
+        uuidCounter = 0
+        uuidSpy = vi.spyOn(crypto, "randomUUID").mockImplementation(() => `test-uuid-${++uuidCounter}` as any)
+      })
+
+      afterEach(() => {
+        uuidSpy?.mockRestore()
+        rectSpy?.mockRestore()
+        uuidSpy = null
+        rectSpy = null
+      })
+
+      function mockBlockRects(ids: string[]) {
+        rectSpy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+          const id = this.getAttribute("data-block-id")
+          const pos = ids.indexOf(id ?? "")
+          if (pos === -1) return originalGetBoundingClientRect.call(this)
+          return {
+            top: pos * 100,
+            height: 100,
+            bottom: pos * 100 + 100,
+            left: 0,
+            right: 300,
+            width: 300,
+            x: 0,
+            y: pos * 100,
+            toJSON: () => ({}),
+          } as DOMRect
+        })
+      }
+
+      function dataTransfer(files: File[]) {
+        return {
+          types: ["Files"],
+          files,
+          getData: () => "",
+          setData: () => {},
+        }
+      }
+
+      function dispatchDrag(target: Element, type: string, files: File[], clientY: number) {
+        const event = new Event(type, { bubbles: true, cancelable: true })
+        Object.defineProperty(event, "clientY", { value: clientY, configurable: true })
+        Object.defineProperty(event, "dataTransfer", { value: dataTransfer(files), configurable: true })
+        target.dispatchEvent(event)
+      }
+
+      async function actDrag(target: Element, type: string, files: File[], clientY: number) {
+        await act(async () => {
+          dispatchDrag(target, type, files, clientY)
+        })
+      }
+
+      function codeFile(name: string, contents: string) {
+        const file = new File([contents], name, { type: "text/plain" })
+        Object.assign(file, { text: () => Promise.resolve(contents) })
+        return file
+      }
+
+      function blockIds(target: HTMLElement) {
+        return Array.from(target.querySelectorAll("[data-block-id]")).map((el) => el.getAttribute("data-block-id"))
+      }
+
+      it("inserts a dropped image at the drop position", async () => {
+        const { container } = await renderNewRoute()
+        await waitFor(() => {
+          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        })
+        mockBlockRects(["b1", "b2", "b3"])
+        const target = screen.getByTestId("blocks-drop-target")
+        const img = new File(["fake-png"], "photo.png", { type: "image/png" })
+
+        await actDrag(target, "dragenter", [img], 150)
+        await actDrag(target, "dragover", [img], 150)
+
+        await waitFor(() => {
+          expect(container.querySelector("[data-drop-indicator]")).toBeInTheDocument()
+        })
+
+        await actDrag(target, "drop", [img], 150)
+
+        await waitFor(() => {
+          expect(blockIds(target)).toEqual(["b1", "b2", "test-uuid-1", "b3"])
+        })
+        expect(screen.getByText("photo")).toBeInTheDocument()
+      })
+
+      it("inserts a dropped code file at the drop position", async () => {
+        const { container } = await renderNewRoute()
+        await waitFor(() => {
+          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        })
+        mockBlockRects(["b1", "b2", "b3"])
+        const target = screen.getByTestId("blocks-drop-target")
+        const code = codeFile("script.py", "print('hi')")
+
+        await actDrag(target, "dragenter", [code], 50)
+        await actDrag(target, "dragover", [code], 50)
+        await actDrag(target, "drop", [code], 50)
+
+        await waitFor(() => {
+          expect(blockIds(target)).toEqual(["b1", "test-uuid-1", "b2", "b3"])
+        })
+        expect(screen.getByText("script")).toBeInTheDocument()
+      })
+
+      it("computes the drop position from the drop event when dragover was missed", async () => {
+        const { container } = await renderNewRoute()
+        await waitFor(() => {
+          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        })
+        mockBlockRects(["b1", "b2", "b3"])
+        const target = screen.getByTestId("blocks-drop-target")
+        const img = new File(["fake-png"], "photo.png", { type: "image/png" })
+
+        await actDrag(target, "drop", [img], 150)
+
+        await waitFor(() => {
+          expect(blockIds(target)).toEqual(["b1", "b2", "test-uuid-1", "b3"])
+        })
+      })
+
+      it("positions drops relative to the filtered list while search is active", async () => {
+        const { container } = await renderNewRoute()
+        await waitFor(() => {
+          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        })
+        mockBlockRects(["b1", "b2", "b3"])
+        fireEvent.change(screen.getByPlaceholderText("Search blocks..."), { target: { value: "Second" } })
+        await waitFor(() => {
+          expect(screen.getByTestId("blocks-drop-target").querySelectorAll("[data-block-id]")).toHaveLength(1)
+        })
+        const target = screen.getByTestId("blocks-drop-target")
+        const img = new File(["fake-png"], "photo.png", { type: "image/png" })
+
+        await actDrag(target, "dragover", [img], 30)
+        await waitFor(() => {
+          expect(container.querySelector("[data-drop-indicator]")).toBeInTheDocument()
+        })
+        await actDrag(target, "drop", [img], 30)
+
+        fireEvent.change(screen.getByPlaceholderText("Search blocks..."), { target: { value: "" } })
+        await waitFor(() => {
+          expect(blockIds(target)).toEqual(["b1", "test-uuid-1", "b2", "b3"])
+        })
+      })
+
+      it("inserts mixed image and code drops at the drop position", async () => {
+        const { container } = await renderNewRoute()
+        await waitFor(() => {
+          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        })
+        mockBlockRects(["b1", "b2", "b3"])
+        const target = screen.getByTestId("blocks-drop-target")
+        const img = new File(["fake-png"], "photo.png", { type: "image/png" })
+        const code = codeFile("script.py", "print('hi')")
+
+        await actDrag(target, "dragover", [img, code], 150)
+        await actDrag(target, "drop", [img, code], 150)
+
+        await waitFor(() => {
+          expect(blockIds(target)).toEqual(["b1", "b2", "test-uuid-1", "test-uuid-2", "b3"])
+        })
+        const wrappers = Array.from(target.querySelectorAll("[data-block-id]"))
+        expect(wrappers[2].textContent).toContain("script")
+        expect(wrappers[3].textContent).toContain("photo")
       })
     })
   })
