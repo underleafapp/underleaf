@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 vi.mock("tesseract.js", () => ({
   default: {
@@ -67,6 +67,10 @@ describe("ocr", () => {
     vi.clearAllMocks()
   })
 
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   describe("ocrImage", () => {
     it("returns recognized text from image", async () => {
       const file = new File(["fake"], "test.png", { type: "image/png" })
@@ -114,6 +118,7 @@ describe("ocr", () => {
       const file = new File(["fake"], "test.png", { type: "image/png" })
       const text = await serverOcrImage(file)
       expect(text).toBe("server text")
+      expect(global.fetch).toHaveBeenCalledTimes(1)
     })
 
     it("returns null on non-ok response", async () => {
@@ -125,13 +130,140 @@ describe("ocr", () => {
       const file = new File(["fake"], "test.png", { type: "image/png" })
       const text = await serverOcrImage(file)
       expect(text).toBeNull()
+      expect(global.fetch).toHaveBeenCalledTimes(1)
     })
 
-    it("returns null on network error", async () => {
-      global.fetch = vi.fn(() => Promise.reject(new Error("Network error"))) as any
+    it("returns null immediately on non-retryable 4xx errors", async () => {
+      global.fetch = vi.fn(() =>
+        Promise.resolve({
+          ok: false,
+          status: 400,
+          headers: new Headers(),
+        } as Response)
+      ) as any
       const file = new File(["fake"], "test.png", { type: "image/png" })
       const text = await serverOcrImage(file)
       expect(text).toBeNull()
+      expect(global.fetch).toHaveBeenCalledTimes(1)
+    })
+
+    it("retries with backoff on 429 and succeeds", async () => {
+      vi.useFakeTimers()
+      global.fetch = vi.fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 429,
+          headers: new Headers(),
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () => Promise.resolve({ text: "retried text" }),
+        } as Response) as any
+      const file = new File(["fake"], "test.png", { type: "image/png" })
+      const promise = serverOcrImage(file)
+      await vi.advanceTimersByTimeAsync(1000)
+      const text = await promise
+      expect(text).toBe("retried text")
+      expect(global.fetch).toHaveBeenCalledTimes(2)
+    })
+
+    it("honors Retry-After header on 429", async () => {
+      vi.useFakeTimers()
+      const headers = new Headers()
+      headers.set("retry-after", "5")
+      global.fetch = vi.fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 429,
+          headers,
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () => Promise.resolve({ text: "after wait" }),
+        } as Response) as any
+      const file = new File(["fake"], "test.png", { type: "image/png" })
+      const promise = serverOcrImage(file)
+      await vi.advanceTimersByTimeAsync(4999)
+      expect(global.fetch).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(1)
+      const text = await promise
+      expect(text).toBe("after wait")
+      expect(global.fetch).toHaveBeenCalledTimes(2)
+    })
+
+    it("caps Retry-After backoff at 10 seconds", async () => {
+      vi.useFakeTimers()
+      const headers = new Headers()
+      headers.set("retry-after", "60")
+      global.fetch = vi.fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 429,
+          headers,
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () => Promise.resolve({ text: "capped wait" }),
+        } as Response) as any
+      const file = new File(["fake"], "test.png", { type: "image/png" })
+      const promise = serverOcrImage(file)
+      await vi.advanceTimersByTimeAsync(10_000)
+      const text = await promise
+      expect(text).toBe("capped wait")
+      expect(global.fetch).toHaveBeenCalledTimes(2)
+    })
+
+    it("retries on 503 twice then succeeds", async () => {
+      vi.useFakeTimers()
+      global.fetch = vi.fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 503,
+          headers: new Headers(),
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 503,
+          headers: new Headers(),
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () => Promise.resolve({ text: "third time" }),
+        } as Response) as any
+      const file = new File(["fake"], "test.png", { type: "image/png" })
+      const promise = serverOcrImage(file)
+      await vi.advanceTimersByTimeAsync(3000)
+      const text = await promise
+      expect(text).toBe("third time")
+      expect(global.fetch).toHaveBeenCalledTimes(3)
+    })
+
+    it("returns null after exhausting retries on persistent 503", async () => {
+      vi.useFakeTimers()
+      global.fetch = vi.fn(() =>
+        Promise.resolve({
+          ok: false,
+          status: 503,
+          headers: new Headers(),
+        } as Response)
+      ) as any
+      const file = new File(["fake"], "test.png", { type: "image/png" })
+      const promise = serverOcrImage(file)
+      await vi.advanceTimersByTimeAsync(3000)
+      const text = await promise
+      expect(text).toBeNull()
+      expect(global.fetch).toHaveBeenCalledTimes(3)
+    })
+
+    it("returns null on network error", async () => {
+      vi.useFakeTimers()
+      global.fetch = vi.fn(() => Promise.reject(new Error("Network error"))) as any
+      const file = new File(["fake"], "test.png", { type: "image/png" })
+      const promise = serverOcrImage(file)
+      await vi.advanceTimersByTimeAsync(3000)
+      const text = await promise
+      expect(text).toBeNull()
+      expect(global.fetch).toHaveBeenCalledTimes(3)
     })
   })
 
@@ -160,10 +292,30 @@ describe("ocr", () => {
       expect(result.description).toContain("Image contains text")
     })
 
+    it("falls back to local OCR after server retries are exhausted", async () => {
+      vi.useFakeTimers()
+      global.fetch = vi.fn(() =>
+        Promise.resolve({
+          ok: false,
+          status: 503,
+          headers: new Headers(),
+        } as Response)
+      ) as any
+      const file = new File(["fake"], "test.png", { type: "image/png" })
+      const promise = enrichImageBlock(file, true)
+      await vi.advanceTimersByTimeAsync(3000)
+      const result = await promise
+      expect(result.description).toContain("Image contains text")
+      expect(global.fetch).toHaveBeenCalledTimes(3)
+    })
+
     it("falls back to local OCR when server fails", async () => {
+      vi.useFakeTimers()
       global.fetch = vi.fn(() => Promise.reject(new Error("fail"))) as any
       const file = new File(["fake"], "test.png", { type: "image/png" })
-      const result = await enrichImageBlock(file, true)
+      const promise = enrichImageBlock(file, true)
+      await vi.advanceTimersByTimeAsync(3000)
+      const result = await promise
       expect(result.description).toContain("Image contains text")
     })
   })

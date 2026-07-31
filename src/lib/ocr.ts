@@ -10,6 +10,28 @@ async function getPdfjs() {
   return pdfjs
 }
 
+const MAX_OCR_ATTEMPTS = 3
+const OCR_BASE_DELAY_MS = 1000
+const OCR_MAX_RETRY_DELAY_MS = 10_000
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function isRetryableStatus(status: number | undefined): boolean {
+  return status === 429 || (typeof status === "number" && status >= 500)
+}
+
+function parseRetryAfter(headers: Headers | undefined): number | null {
+  const raw = headers?.get("retry-after")
+  if (!raw) return null
+  const seconds = Number.parseInt(raw, 10)
+  if (!Number.isNaN(seconds)) return seconds
+  const date = Date.parse(raw)
+  if (!Number.isNaN(date)) return Math.max(1, Math.ceil((date - Date.now()) / 1000))
+  return null
+}
+
 let worker: Tesseract.Worker | null = null
 let workerInit: Promise<Tesseract.Worker> | null = null
 
@@ -34,20 +56,45 @@ export async function ocrImage(file: File): Promise<string> {
 }
 
 export async function serverOcrImage(file: File): Promise<string | null> {
-  try {
-    const formData = new FormData()
-    formData.append("file", file)
-    const res = await fetch("/api/ocr", {
-      method: "POST",
-      body: formData,
-      credentials: "same-origin",
-    })
-    if (!res.ok) return null
-    const data = await res.json() as { text?: string }
-    return typeof data.text === "string" ? data.text.trim() || null : null
-  } catch {
-    return null
+  const formData = new FormData()
+  formData.append("file", file)
+  let delay = OCR_BASE_DELAY_MS
+
+  for (let attempt = 1; attempt <= MAX_OCR_ATTEMPTS; attempt++) {
+    try {
+      const res = await fetch("/api/ocr", {
+        method: "POST",
+        body: formData,
+        credentials: "same-origin",
+      })
+      if (res.ok) {
+        const data = await res.json() as { text?: string }
+        return typeof data.text === "string" ? data.text.trim() || null : null
+      }
+
+      // Retry rate limits (429) and server errors (5xx) with exponential backoff,
+      // honoring Retry-After when present. Other 4xx errors are permanent.
+      if (attempt < MAX_OCR_ATTEMPTS && isRetryableStatus(res.status)) {
+        const retryAfter = parseRetryAfter(res.headers)
+        const backoff = retryAfter !== null
+          ? Math.min(retryAfter * 1000, OCR_MAX_RETRY_DELAY_MS)
+          : delay
+        await sleep(backoff)
+        delay = Math.min(delay * 2, OCR_MAX_RETRY_DELAY_MS)
+        continue
+      }
+      return null
+    } catch {
+      if (attempt < MAX_OCR_ATTEMPTS) {
+        await sleep(delay)
+        delay = Math.min(delay * 2, OCR_MAX_RETRY_DELAY_MS)
+        continue
+      }
+      return null
+    }
   }
+
+  return null
 }
 
 export async function enrichImageBlock(file: File, isAuthenticated: boolean): Promise<{ description?: string; ocrText?: string }> {
