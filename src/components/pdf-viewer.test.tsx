@@ -250,11 +250,10 @@ describe("PdfViewer", () => {
     })
   })
 
-  describe("loading skeleton", () => {
-    it("always shows 3 skeleton rows while PDF is loading", () => {
+  describe("loading", () => {
+    it("does not render skeleton rows while the PDF is loading", () => {
       const { container } = render(<PdfViewer pdfUrl="blob:test" />)
-      const skeletons = container.querySelectorAll('[class*="animate-pulse"]')
-      expect(skeletons).toHaveLength(3)
+      expect(container.querySelectorAll('[class*="animate-pulse"]')).toHaveLength(0)
     })
   })
 

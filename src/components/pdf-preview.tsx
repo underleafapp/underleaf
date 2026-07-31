@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useLayoutEffect } from "react"
 import {
   FileTextIcon, WarningCircleIcon, PlayIcon, MagnifyingGlassPlusIcon, MagnifyingGlassMinusIcon,
-  SpinnerGapIcon, CursorIcon, ArrowCounterClockwiseIcon,
+  SpinnerGapIcon, CursorIcon, ArrowCounterClockwiseIcon, ArrowSquareOutIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { PdfViewer } from "./pdf-viewer"
@@ -12,6 +12,7 @@ import { useCompileStore } from "@/lib/compile-store"
 import { useUploadStore, hasUploadingImages } from "@/lib/upload-store"
 import { motion, AnimatePresence } from "motion/react"
 import { cn } from "@/lib/utils"
+import { isTauri } from "@/lib/is-tauri"
 
 const MIN_COMPILE_MS = 500
 const ZOOM_STEPS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2]
@@ -19,12 +20,13 @@ const ZOOM_STEPS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2]
 interface PdfPreviewProps {
   onCompile?: () => void
   onFixWithAi?: () => void
+  onOpenFullSize?: () => void
   sheet?: boolean
   pinchToResize?: boolean
 }
 
 export function PdfPreview({
-  onCompile, onFixWithAi,
+  onCompile, onFixWithAi, onOpenFullSize,
   sheet, pinchToResize,
 }: PdfPreviewProps) {
   const { resolvedTheme } = useTheme()
@@ -105,6 +107,21 @@ export function PdfPreview({
             <MagnifyingGlassPlusIcon className="size-3.5" />
           </Button>
         </div>
+        {!isTauri() && onOpenFullSize && (
+          <>
+            <div className="mx-1 h-5 w-px bg-border shrink-0" />
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onOpenFullSize}
+              title="Open full-size preview in a new tab"
+              aria-label="Open full-size preview in a new tab"
+              className="shrink-0"
+            >
+              <ArrowSquareOutIcon className="size-3.5" />
+            </Button>
+          </>
+        )}
         {hasLogs && (
           <button
             type="button"

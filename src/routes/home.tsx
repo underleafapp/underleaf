@@ -444,7 +444,7 @@ function DocumentsPage() {
           const block: Block = {
             id,
             type: "image",
-            data: { file: null, preview: "", imageUrl: result.url, caption: "", width: "100%" },
+            data: { file: null, preview: "", imageUrl: result.url, contentType: result.contentType, caption: "", width: "100%" },
             name: file.name.replace(/\.[^.]+$/, ""),
           }
           const storage = getStorage()

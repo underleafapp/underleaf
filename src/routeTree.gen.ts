@@ -13,6 +13,7 @@ import { Route as WaitlistRouteImport } from './routes/waitlist'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as PreviewRouteImport } from './routes/preview'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as HomeRouteImport } from './routes/home'
 import { Route as Compare07RouteImport } from './routes/compare-07'
@@ -41,6 +42,11 @@ const SettingsRoute = SettingsRouteImport.update({
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PreviewRoute = PreviewRouteImport.update({
+  id: '/preview',
+  path: '/preview',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NewRoute = NewRouteImport.update({
@@ -95,6 +101,7 @@ export interface FileRoutesByFullPath {
   '/compare-07': typeof Compare07Route
   '/home': typeof HomeRoute
   '/new': typeof NewRoute
+  '/preview': typeof PreviewRoute
   '/privacy': typeof PrivacyRoute
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
@@ -109,6 +116,7 @@ export interface FileRoutesByTo {
   '/compare-07': typeof Compare07Route
   '/home': typeof HomeRoute
   '/new': typeof NewRoute
+  '/preview': typeof PreviewRoute
   '/privacy': typeof PrivacyRoute
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
@@ -125,6 +133,7 @@ export interface FileRoutesById {
   '/compare-07': typeof Compare07Route
   '/home': typeof HomeRoute
   '/new': typeof NewRoute
+  '/preview': typeof PreviewRoute
   '/privacy': typeof PrivacyRoute
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
@@ -142,6 +151,7 @@ export interface FileRouteTypes {
     | '/compare-07'
     | '/home'
     | '/new'
+    | '/preview'
     | '/privacy'
     | '/settings'
     | '/terms'
@@ -156,6 +166,7 @@ export interface FileRouteTypes {
     | '/compare-07'
     | '/home'
     | '/new'
+    | '/preview'
     | '/privacy'
     | '/settings'
     | '/terms'
@@ -171,6 +182,7 @@ export interface FileRouteTypes {
     | '/compare-07'
     | '/home'
     | '/new'
+    | '/preview'
     | '/privacy'
     | '/settings'
     | '/terms'
@@ -187,6 +199,7 @@ export interface RootRouteChildren {
   Compare07Route: typeof Compare07Route
   HomeRoute: typeof HomeRoute
   NewRoute: typeof NewRoute
+  PreviewRoute: typeof PreviewRoute
   PrivacyRoute: typeof PrivacyRoute
   SettingsRoute: typeof SettingsRoute
   TermsRoute: typeof TermsRoute
@@ -223,6 +236,13 @@ declare module '@tanstack/react-router' {
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/preview': {
+      id: '/preview'
+      path: '/preview'
+      fullPath: '/preview'
+      preLoaderRoute: typeof PreviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/new': {
@@ -309,6 +329,7 @@ const rootRouteChildren: RootRouteChildren = {
   Compare07Route: Compare07Route,
   HomeRoute: HomeRoute,
   NewRoute: NewRoute,
+  PreviewRoute: PreviewRoute,
   PrivacyRoute: PrivacyRoute,
   SettingsRoute: SettingsRoute,
   TermsRoute: TermsRoute,

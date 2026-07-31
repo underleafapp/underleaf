@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest"
-import { getTargetWidth, qualityFromLevel, compressImage, applyImageCrop } from "./image-compression"
+import { getTargetWidth, qualityFromLevel, compressImage, applyImageCrop, isCropSupported } from "./image-compression"
 
 const mockCompress = vi.hoisted(() => vi.fn())
 vi.mock("browser-image-compression", () => ({
@@ -150,6 +150,53 @@ describe("compressImage", () => {
     mockCompress.mockResolvedValue(new File(["larger-data-here"], "photo.jpeg", { type: "image/jpeg" }))
     const result = await compressImage(file, { maxWidth: 800 })
     expect(result).toBe(file)
+  })
+})
+
+describe("isCropSupported", () => {
+  it("supports raster types by mime", () => {
+    expect(isCropSupported("image/jpeg", undefined)).toBe(true)
+    expect(isCropSupported("image/png", undefined)).toBe(true)
+    expect(isCropSupported("image/webp", undefined)).toBe(true)
+  })
+
+  it("is case-insensitive for mime types", () => {
+    expect(isCropSupported("IMAGE/JPEG", undefined)).toBe(true)
+  })
+
+  it("rejects SVG, GIF, HEIC, and HEIF by mime", () => {
+    expect(isCropSupported("image/svg+xml", undefined)).toBe(false)
+    expect(isCropSupported("image/gif", undefined)).toBe(false)
+    expect(isCropSupported("image/heic", undefined)).toBe(false)
+    expect(isCropSupported("image/heif", undefined)).toBe(false)
+  })
+
+  it("rejects unsupported mime regardless of url", () => {
+    expect(isCropSupported("image/gif", "https://example.com/photo.png")).toBe(false)
+  })
+
+  it("returns false when neither type nor url is available", () => {
+    expect(isCropSupported(undefined, undefined)).toBe(false)
+    expect(isCropSupported("", undefined)).toBe(false)
+  })
+
+  it("allows extensionless service URLs (legacy uploaded images)", () => {
+    expect(isCropSupported(undefined, "/api/uploads/abc123?type=draft-image")).toBe(true)
+    expect(isCropSupported(undefined, "https://example.com/images/uuid")).toBe(true)
+  })
+
+  it("rejects unsupported extensions in urls", () => {
+    expect(isCropSupported(undefined, "https://example.com/img.gif")).toBe(false)
+    expect(isCropSupported(undefined, "https://example.com/img.svg?token=1")).toBe(false)
+    expect(isCropSupported(undefined, "https://example.com/img.heic#frag")).toBe(false)
+    expect(isCropSupported(undefined, "https://example.com/img.heif")).toBe(false)
+  })
+
+  it("handles data urls by mime", () => {
+    expect(isCropSupported(undefined, "data:image/jpeg;base64,/9j/4AAQ")).toBe(true)
+    expect(isCropSupported(undefined, "data:image/gif;base64,R0lGOD")).toBe(false)
+    expect(isCropSupported(undefined, "data:image/svg+xml;base64,PHN2Zz4=")).toBe(false)
+    expect(isCropSupported(undefined, "data:;base64,AAAA")).toBe(true)
   })
 })
 
