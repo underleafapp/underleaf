@@ -454,4 +454,15 @@ describe("OnboardingTour", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     expect(Analytics.tourStarted).not.toHaveBeenCalled()
   })
+
+  it("does not auto-start for anonymous users who cannot chat", () => {
+    vi.useFakeTimers()
+    render(<Harness initialOpen={false} canChat={false} />)
+
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(Analytics.tourStarted).not.toHaveBeenCalled()
+  })
 })

@@ -1459,16 +1459,19 @@ function NewAssignment() {
   useRegisterCommands(
     "Getting started",
     useMemo(
-      () => [
-        {
-          id: "replay-tour",
-          label: "Replay onboarding tour",
-          description: "Walk through the editor basics again",
-          icon: RocketIcon,
-          onSelect: () => setTourOpen(true),
-        },
-      ],
-      [],
+      () =>
+        userPlan === "anonymous"
+          ? []
+          : [
+              {
+                id: "replay-tour",
+                label: "Replay onboarding tour",
+                description: "Walk through the editor basics again",
+                icon: RocketIcon,
+                onSelect: () => setTourOpen(true),
+              },
+            ],
+      [userPlan],
     ),
   )
 
@@ -2447,7 +2450,7 @@ function NewAssignment() {
         checkedCount={selectedIds.length}
         onToggleTerminal={() => setShowTerminal((v) => !v)}
         terminalActive={showTerminal}
-        onReplayTour={() => setTourOpen(true)}
+        onReplayTour={userPlan === "anonymous" ? undefined : () => setTourOpen(true)}
       />
       <div className="flex flex-1 min-h-0 relative md:pt-2">
         <BlockPickerDock
@@ -3698,14 +3701,16 @@ function NewAssignment() {
         }}
       />
 
-      <OnboardingTour
-        ready={isLoaded}
-        canAddBlocks={tourCanAddBlocks}
-        canChat={userPlan !== "anonymous"}
-        open={tourOpen}
-        onOpenChange={setTourOpen}
-        onStepActive={handleTourStepActive}
-      />
+      {userPlan !== "anonymous" && (
+        <OnboardingTour
+          ready={isLoaded && !loading}
+          canAddBlocks={tourCanAddBlocks}
+          canChat={userPlan !== "anonymous"}
+          open={tourOpen}
+          onOpenChange={setTourOpen}
+          onStepActive={handleTourStepActive}
+        />
+      )}
 
     </div>
   )
