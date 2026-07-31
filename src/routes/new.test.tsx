@@ -74,6 +74,15 @@ vi.mock("@/lib/draft-store", () => ({
   },
 }))
 
+vi.mock("@/components/command-menu", () => ({
+  useCommandMenu: () => ({ setOpen: vi.fn() }),
+  useRegisterCommands: vi.fn(),
+}))
+
+vi.mock("@/components/onboarding-tour", () => ({
+  OnboardingTour: () => null,
+}))
+
 vi.mock("@/lib/use-compile", () => ({
   useCompile: () => ({
     mutate: vi.fn(),

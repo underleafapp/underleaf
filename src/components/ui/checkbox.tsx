@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils"
-import { CheckIcon } from "@phosphor-icons/react"
+import { CheckSquareIcon, SquareIcon } from "@phosphor-icons/react"
 
 interface CheckboxProps {
   checked: boolean
@@ -25,15 +25,13 @@ function Checkbox({ checked, onCheckedChange, className, disabled, id, ariaLabel
       }}
       id={id}
       className={cn(
-        "peer size-4 shrink-0 rounded-sm border border-input bg-background shadow-sm",
-        "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+        "shrink-0 text-muted-foreground hover:text-foreground transition-colors",
+        "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded",
         "disabled:cursor-not-allowed disabled:opacity-50",
-        "data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=checked]:border-primary",
-        "transition-colors",
         className
       )}
     >
-      {checked && <CheckIcon className="size-3 mx-auto" weight="bold" />}
+      {checked ? <CheckSquareIcon className="size-4" /> : <SquareIcon className="size-4" />}
     </button>
   )
 }

@@ -390,7 +390,12 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
           const result = executeTool("complete", tc.args, session, initialBlocks)
           toolResults.set(tc.id, result)
           if (result.success) {
-            const summary = generateAiSessionSummary(session.messages)
+            let summary = "Document completed"
+            try {
+              summary = await generateAiSessionSummary(session.messages)
+            } catch (err) {
+              logger.warn("[agent] failed to generate session summary, using fallback title", { error: String(err) })
+            }
             session.title = summary
             await send({
               type: "complete",

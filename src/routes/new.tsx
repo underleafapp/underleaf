@@ -54,6 +54,9 @@ import {
 } from "@/lib/block-operations"
 import { Analytics } from "@/lib/analytics"
 import { useAuth } from "@/lib/auth"
+import { useRegisterCommands } from "@/components/command-menu"
+import { OnboardingTour } from "@/components/onboarding-tour"
+import { TOUR_BLOCK_ADDED_EVENT, TOUR_COMPILE_EVENT } from "@/lib/onboarding"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { AccountSettings } from "@/components/account-settings"
 import { PdfOptionsSubmenu } from "@/components/pdf-options-submenu"
@@ -429,6 +432,7 @@ function NewAssignment() {
   const mainRef = useRef<HTMLElement>(null)
   const [centerTab, setCenterTab] = useState<"editor" | "agent">("editor")
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [tourOpen, setTourOpen] = useState(false)
   const [hasUnviewedCompile, setHasUnviewedCompile] = useState(false)
   const [swipeIndicator, setSwipeIndicator] = useState<{ direction: "left" | "right"; progress: number } | null>(null)
   const [importDialogOpen, setImportDialogOpen] = useState(false)
@@ -1023,6 +1027,7 @@ function NewAssignment() {
     for (const t of targets) {
       Analytics.blockAdded(t.type, blocks.length + targets.length)
     }
+    window.dispatchEvent(new Event(TOUR_BLOCK_ADDED_EVENT))
   }
 
   const addBlock = (type: BlockType) => {
@@ -1035,6 +1040,7 @@ function NewAssignment() {
     setBlocks((prev) => [...prev, { id, type, data, name: getDefaultBlockName(type) }])
     setSelectedId(id)
     Analytics.blockAdded(type, blocks.length + 1)
+    window.dispatchEvent(new Event(TOUR_BLOCK_ADDED_EVENT))
   }
 
   const toggleBlocksDisabled = (ids: string[]) => {
@@ -1069,6 +1075,7 @@ function NewAssignment() {
     setBlocks((prev) => insertBlockAtOperation(prev, id, newBlock, offset))
     setSelectedId(newId)
     Analytics.blockAdded(type, blocks.length + 1)
+    window.dispatchEvent(new Event(TOUR_BLOCK_ADDED_EVENT))
   }
 
   const insertBlockAbove = (id: string) => {
@@ -1316,6 +1323,7 @@ function NewAssignment() {
       return
     }
     Analytics.compileStarted()
+    window.dispatchEvent(new Event(TOUR_COMPILE_EVENT))
     try {
       const start = performance.now()
       await compilePdf(undefined, effectiveTitle)
@@ -1448,6 +1456,30 @@ function NewAssignment() {
     useCompileStore.getState().setGlobalFixError(null)
   }
 
+  useRegisterCommands(
+    "Getting started",
+    useMemo(
+      () => [
+        {
+          id: "replay-tour",
+          label: "Replay onboarding tour",
+          description: "Walk through the editor basics again",
+          icon: RocketIcon,
+          onSelect: () => setTourOpen(true),
+        },
+      ],
+      [],
+    ),
+  )
+
+  const tourCanAddBlocks = getBlockLimit() === Infinity || blocks.length < getBlockLimit()
+
+  // The agent step points at the chat input, which only exists on the agent
+  // tab — switch over when the step becomes active so the anchor is visible.
+  const handleTourStepActive = useCallback((stepId: string) => {
+    if (stepId === "agent" && pdfOptions.showAgentTab) setCenterTab("agent")
+  }, [pdfOptions.showAgentTab])
+
   const handleNewDraft = (templateOrId?: string | TemplateDefinition) => {
     if (!user && recentDrafts.length >= getMaxDrafts("anonymous")) {
       Analytics.draftLimitHit()
@@ -1507,6 +1539,7 @@ function NewAssignment() {
       return
     }
     Analytics.compileStarted()
+    window.dispatchEvent(new Event(TOUR_COMPILE_EVENT))
     try {
       const start = performance.now()
       const pdfBytes = await compilePdf(effectivePdfOptions, effectiveTitle)
@@ -2388,6 +2421,7 @@ function NewAssignment() {
         }}
       />
       <EditorToolbar
+        data-tour="toolbar"
         compilePending={compile.isPending}
         onUndo={undo}
         onRedo={redo}
@@ -2413,9 +2447,11 @@ function NewAssignment() {
         checkedCount={selectedIds.length}
         onToggleTerminal={() => setShowTerminal((v) => !v)}
         terminalActive={showTerminal}
+        onReplayTour={() => setTourOpen(true)}
       />
       <div className="flex flex-1 min-h-0 relative md:pt-2">
         <BlockPickerDock
+          data-tour="dock"
           onAdd={addBlock}
           visible={showBlockDock}
           canAddBlocks={canAddBlocks}
@@ -2501,7 +2537,7 @@ function NewAssignment() {
 
           {leftSidebarTab === "blocks" ? (
             <>
-              <div data-testid="blocks-drop-target" className="flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-2 scroll-fade-b" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
+              <div data-tour="blocks-list" data-testid="blocks-drop-target" className="flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-2 scroll-fade-b" onDragEnter={handleDragEnterBlocks} onDragLeave={handleDragLeaveBlocks} onDragOver={handleDragOverBlocks} onDrop={handleDropOnBlocks}>
                 {blocks.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
                     <BookIcon className="size-10 opacity-40" />
@@ -3400,7 +3436,7 @@ function NewAssignment() {
           <div className="size-1 rounded-full bg-transparent group-hover:bg-border/60 transition-colors duration-200" />
         </div>
 
-        <div className={cn("flex-col mb-3", isDesktop ? "flex" : "hidden xl:flex shrink-0 w-[480px]")} style={isDesktop ? { width: rightPanelWidth, flexShrink: 0 } : undefined}>
+        <div className={cn("flex-col mb-3", isDesktop ? "flex" : "hidden xl:flex shrink-0 w-[480px]")} style={isDesktop ? { width: rightPanelWidth, flexShrink: 0 } : undefined} data-tour="pdf-panel">
           <div className="flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden">
           <PdfPreview
             onCompile={handleCompile}
@@ -3660,6 +3696,15 @@ function NewAssignment() {
         onCancel={() => {
           setImportDialogOpen(false)
         }}
+      />
+
+      <OnboardingTour
+        ready={isLoaded}
+        canAddBlocks={tourCanAddBlocks}
+        canChat={userPlan !== "anonymous"}
+        open={tourOpen}
+        onOpenChange={setTourOpen}
+        onStepActive={handleTourStepActive}
       />
 
     </div>

@@ -51,7 +51,7 @@ export async function loadSession(
     messages,
     blocks: savedBlocks,
     blocksVersion: computeBlocksVersion(savedBlocks),
-    title: row.title,
+    title: typeof row.title === "string" ? row.title : "Untitled Chat",
     pdfOptions,
     blockDefaults,
     status: row.status,
