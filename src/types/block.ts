@@ -95,6 +95,7 @@ export interface ImageBlockData extends WithCaption, WithAlignment {
   file: File | null
   preview: string
   imageUrl?: string
+  contentType?: string
   filename?: string
   width: string
   borderRadius?: number

@@ -33,8 +33,9 @@ Object.defineProperty(globalThis, "crypto", {
   },
 })
 
-if (typeof URL !== "undefined" && URL.createObjectURL) {
+if (typeof URL !== "undefined") {
   URL.createObjectURL = vi.fn(() => "blob:mock")
+  URL.revokeObjectURL = vi.fn()
 }
 
 const store: Record<string, string> = {}

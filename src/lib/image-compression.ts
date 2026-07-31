@@ -62,8 +62,29 @@ export const COMPRESS_FOR_PDF: CompressOptions = {
   quality: 0.6,
 }
 
+const UNSUPPORTED_CROP_TYPES = ["image/svg+xml", "image/gif"]
+const UNSUPPORTED_CROP_EXT_RE = /\.(svg|gif|heic|heif)(?:[?#]|$)/i
+
+function isUnsupportedCropType(type: string): boolean {
+  const t = type.toLowerCase()
+  return UNSUPPORTED_CROP_TYPES.includes(t) || t.startsWith("image/heic") || t.startsWith("image/heif")
+}
+
+export function isCropSupported(type: string | undefined, url: string | undefined): boolean {
+  if (type != null && type !== "") {
+    return !isUnsupportedCropType(type)
+  }
+  if (!url) return false
+  const path = url.split(/[?#]/)[0]
+  if (path.startsWith("data:")) {
+    const mime = path.slice(5).split(/[;,]/)[0]
+    return mime ? !isUnsupportedCropType(mime) : true
+  }
+  return !UNSUPPORTED_CROP_EXT_RE.test(path)
+}
+
 function isCanvasCroppable(file: File): boolean {
-  return !(file.type === "image/svg+xml" || file.type === "image/gif" || file.type.startsWith("image/heic") || file.type.startsWith("image/heif"))
+  return isCropSupported(file.type, undefined)
 }
 
 export async function applyImageCrop(file: File, crop: CropRect): Promise<File> {

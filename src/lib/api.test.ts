@@ -4,6 +4,20 @@ import { CompileError } from "./typst"
 
 beforeAll(() => {
   File.prototype.arrayBuffer = vi.fn().mockResolvedValue(new ArrayBuffer(0))
+  vi.stubGlobal("Image", vi.fn(() => {
+    let onload: (() => void) | null = null
+    const img = {
+      naturalWidth: 1000,
+      naturalHeight: 800,
+      get onload() { return onload },
+      set onload(handler: (() => void) | null) {
+        onload = handler
+        if (handler) queueMicrotask(handler)
+      },
+      src: "",
+    }
+    return img
+  }))
 })
 
 const { mockCompileToPdf } = vi.hoisted(() => ({

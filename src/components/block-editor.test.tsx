@@ -222,6 +222,56 @@ describe("BlockEditor", () => {
     expect(screen.getByText(/click or drag/i)).toBeInTheDocument()
   })
 
+  describe("image crop availability", () => {
+    function renderImage(data: Record<string, unknown>) {
+      return render(<BlockEditor block={makeBlock("image", { data } as any)} onUpdate={onUpdate} />)
+    }
+
+    it("shows crop button for local raster file", () => {
+      renderImage({ file: new File(["data"], "photo.jpeg", { type: "image/jpeg" }), preview: "blob:mock", caption: "", width: "100%" })
+      expect(screen.getByLabelText("Crop image")).toBeInTheDocument()
+    })
+
+    it("shows crop button for uploaded image with persisted contentType", () => {
+      renderImage({ file: null, preview: "", imageUrl: "/api/uploads/abc?type=draft-image", contentType: "image/jpeg", caption: "", width: "100%" })
+      expect(screen.getByLabelText("Crop image")).toBeInTheDocument()
+    })
+
+    it("shows crop button for legacy uploaded image without contentType", () => {
+      renderImage({ file: null, preview: "", imageUrl: "/api/uploads/abc?type=draft-image", caption: "", width: "100%" })
+      expect(screen.getByLabelText("Crop image")).toBeInTheDocument()
+    })
+
+    it("enters crop mode for uploaded image", async () => {
+      const user = userEvent.setup()
+      renderImage({ file: null, preview: "", imageUrl: "/api/uploads/abc?type=draft-image", contentType: "image/jpeg", caption: "", width: "100%" })
+      await user.click(screen.getByLabelText("Crop image"))
+      expect(screen.getByTestId("image-crop")).toBeInTheDocument()
+    })
+
+    it("hides crop button for local GIF", () => {
+      renderImage({ file: new File(["GIF89a"], "anim.gif", { type: "image/gif" }), preview: "blob:mock", caption: "", width: "100%" })
+      expect(screen.queryByLabelText("Crop image")).not.toBeInTheDocument()
+    })
+
+    it("hides crop button for uploaded GIF", () => {
+      renderImage({ file: null, preview: "", imageUrl: "/api/uploads/abc?type=draft-image", contentType: "image/gif", caption: "", width: "100%" })
+      expect(screen.queryByLabelText("Crop image")).not.toBeInTheDocument()
+    })
+
+    it("hides crop button for local SVG", () => {
+      renderImage({ file: new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" }), preview: "blob:mock", caption: "", width: "100%" })
+      expect(screen.queryByLabelText("Crop image")).not.toBeInTheDocument()
+    })
+
+    it("remove image clears file, preview, imageUrl, and crop", async () => {
+      const user = userEvent.setup()
+      renderImage({ file: null, preview: "", imageUrl: "/api/uploads/abc?type=draft-image", contentType: "image/jpeg", caption: "", width: "100%", crop: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 } })
+      await user.click(screen.getByLabelText("Remove image"))
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { file: null, preview: "", imageUrl: undefined, crop: undefined })
+    })
+  })
+
   it("calls onUpdate when section heading changes", async () => {
     const user = userEvent.setup()
     render(<BlockEditor block={makeBlock("section", { data: { heading: "Old", content: "" } } as any)} onUpdate={onUpdate} />)
