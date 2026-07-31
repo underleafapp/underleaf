@@ -23,6 +23,7 @@ vi.mock("@/lib/is-tauri", () => ({
 vi.mock("@/lib/draft-storage", () => ({
   loadDraftMetas: vi.fn(),
   deleteDraft: vi.fn(),
+  deleteDrafts: vi.fn(),
   renameDraft: vi.fn(),
   duplicateDraft: vi.fn(),
 }))
@@ -105,6 +106,7 @@ vi.mock("@phosphor-icons/react", () => ({
   SquaresFourIcon: () => <svg />,
   XIcon: () => <svg />,
   ListIcon: () => <svg />,
+  CheckIcon: () => <svg />,
 }))
 
 vi.mock("@/components/ui/button", () => ({
@@ -174,13 +176,14 @@ vi.mock("@/components/template-detail-sheet", () => ({
 
 import { useAuth } from "@/lib/auth"
 import { isTauri } from "@/lib/is-tauri"
-import { loadDraftMetas } from "@/lib/draft-storage"
+import { loadDraftMetas, deleteDrafts } from "@/lib/draft-storage"
 import { getBuiltInTemplates } from "@/lib/template-registry"
 import { listMarketplaceTemplates } from "@/lib/marketplace"
 
 const mockUseAuth = vi.mocked(useAuth)
 const mockIsTauri = vi.mocked(isTauri)
 const mockLoadDraftMetas = vi.mocked(loadDraftMetas)
+const mockDeleteDrafts = vi.mocked(deleteDrafts)
 const mockGetBuiltInTemplates = vi.mocked(getBuiltInTemplates)
 const mockListMarketplaceTemplates = vi.mocked(listMarketplaceTemplates)
 
@@ -313,6 +316,111 @@ describe("DocumentsPage (home route)", () => {
     await waitFor(() => {
       const newBtns = screen.getAllByText(/new document/i)
       expect(newBtns.length).toBeGreaterThanOrEqual(1)
+    })
+  })
+
+  it("enters selection mode with checkboxes and selected count", async () => {
+    const user = userEvent.setup()
+    mockLoadDraftMetas.mockResolvedValue([
+      { id: "d1", title: "Alpha Doc", updatedAt: Date.now(), blockCount: 1 },
+      { id: "d2", title: "Beta Doc", updatedAt: Date.now(), blockCount: 2 },
+    ])
+    await renderHome()
+    await waitFor(() => {
+      expect(screen.getByText("Alpha Doc")).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole("button", { name: "Select" }))
+    const alphaCheckbox = screen.getByRole("checkbox", { name: "Select Alpha Doc" })
+    expect(alphaCheckbox).not.toBeChecked()
+
+    await user.click(alphaCheckbox)
+    expect(screen.getByRole("checkbox", { name: "Select Alpha Doc" })).toBeChecked()
+    expect(screen.getByText("1 selected")).toBeInTheDocument()
+  })
+
+  it("select all marks every document and deselect all clears", async () => {
+    const user = userEvent.setup()
+    mockLoadDraftMetas.mockResolvedValue([
+      { id: "d1", title: "Alpha Doc", updatedAt: Date.now(), blockCount: 1 },
+      { id: "d2", title: "Beta Doc", updatedAt: Date.now(), blockCount: 2 },
+    ])
+    await renderHome()
+    await waitFor(() => {
+      expect(screen.getByText("Alpha Doc")).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole("button", { name: "Select" }))
+    await user.click(screen.getByRole("button", { name: "Select all" }))
+    expect(screen.getByRole("checkbox", { name: "Select Alpha Doc" })).toBeChecked()
+    expect(screen.getByRole("checkbox", { name: "Select Beta Doc" })).toBeChecked()
+    expect(screen.getByText("2 selected")).toBeInTheDocument()
+
+    await user.click(screen.getByRole("button", { name: "Deselect all" }))
+    expect(screen.getByRole("checkbox", { name: "Select Alpha Doc" })).not.toBeChecked()
+    expect(screen.getByText("0 selected")).toBeInTheDocument()
+  })
+
+  it("done exits selection mode", async () => {
+    const user = userEvent.setup()
+    mockLoadDraftMetas.mockResolvedValue([
+      { id: "d1", title: "Alpha Doc", updatedAt: Date.now(), blockCount: 1 },
+    ])
+    await renderHome()
+    await waitFor(() => {
+      expect(screen.getByText("Alpha Doc")).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole("button", { name: "Select" }))
+    await user.click(screen.getByRole("checkbox", { name: "Select Alpha Doc" }))
+    await user.click(screen.getByRole("button", { name: "Done" }))
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
+    expect(screen.queryByText(/selected/)).not.toBeInTheDocument()
+  })
+
+  it("batch deletes selected documents after confirmation", async () => {
+    const user = userEvent.setup()
+    mockLoadDraftMetas.mockResolvedValue([
+      { id: "d1", title: "Alpha Doc", updatedAt: Date.now(), blockCount: 1 },
+      { id: "d2", title: "Beta Doc", updatedAt: Date.now(), blockCount: 2 },
+    ])
+    mockDeleteDrafts.mockResolvedValue()
+    await renderHome()
+    await waitFor(() => {
+      expect(screen.getByText("Alpha Doc")).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole("button", { name: "Select" }))
+    await user.click(screen.getByRole("button", { name: "Select all" }))
+    await user.click(screen.getAllByRole("button", { name: "Delete (2)" })[0])
+    expect(screen.getByText("Delete 2 documents")).toBeInTheDocument()
+
+    await user.click(screen.getAllByRole("button", { name: "Delete (2)" })[1])
+    await waitFor(() => {
+      expect(mockDeleteDrafts).toHaveBeenCalledWith(["d1", "d2"])
+    })
+    await waitFor(() => {
+      expect(screen.getByText(/start with a pre-built template/i)).toBeInTheDocument()
+    })
+  })
+
+  it("deletes a single document from the kebab menu", async () => {
+    const user = userEvent.setup()
+    mockLoadDraftMetas.mockResolvedValue([
+      { id: "d1", title: "Alpha Doc", updatedAt: Date.now(), blockCount: 1 },
+    ])
+    mockDeleteDrafts.mockResolvedValue()
+    await renderHome()
+    await waitFor(() => {
+      expect(screen.getByText("Alpha Doc")).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole("button", { name: "Delete" }))
+    expect(screen.getByText("Delete document")).toBeInTheDocument()
+
+    await user.click(screen.getAllByRole("button", { name: "Delete" })[1])
+    await waitFor(() => {
+      expect(mockDeleteDrafts).toHaveBeenCalledWith(["d1"])
     })
   })
 })
