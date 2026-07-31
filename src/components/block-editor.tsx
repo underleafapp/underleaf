@@ -41,6 +41,7 @@ import { useUploadStore } from "@/lib/upload-store"
 import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
 import { enrichImageBlock } from "@/lib/ocr"
+import { createImagePreview } from "@/lib/image-preview"
 import ReactCrop, { type Crop } from "react-image-crop"
 import "react-image-crop/dist/ReactCrop.css"
 
@@ -802,14 +803,8 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
 
   const processFile = async (f: File) => {
     if (d.preview) URL.revokeObjectURL(d.preview)
-    const preview = URL.createObjectURL(f)
-    onUpdate(block.id, { file: f, preview })
-
-    const img = new Image()
-    img.onload = () => {
-      onUpdate(block.id, { naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight })
-    }
-    img.src = preview
+    const { preview, naturalWidth, naturalHeight } = await createImagePreview(f)
+    onUpdate(block.id, { file: f, preview, naturalWidth, naturalHeight })
 
     enrichImageBlock(f, isAuthenticated).then((meta) => {
       if (meta.description || meta.ocrText) {
