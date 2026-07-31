@@ -474,6 +474,83 @@ describe("AgentChat", () => {
     })
   })
 
+  it("ignores non-string titles in state_update SSE events", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const onTitleChange = vi.fn()
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 1) return Promise.resolve({ done: true, value: undefined })
+          const data = JSON.stringify({
+            type: "state_update",
+            blocks: [{ id: "b1", type: "section", data: { heading: "Agent Section", content: "Updated" } }],
+            title: {},
+            sessionId: "s1",
+          })
+          return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    render(<AgentChat {...defaultProps} embedded onTitleChange={onTitleChange} />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => {
+      expect(onTitleChange).not.toHaveBeenCalled()
+    })
+  })
+
+  it("ignores non-string titles in complete SSE events", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const onTitleChange = vi.fn()
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 2) return Promise.resolve({ done: true, value: undefined })
+          const events = [
+            "data: " + JSON.stringify({
+              type: "state_update",
+              title: "Agent Title",
+              sessionId: "s1",
+            }) + "\n\n",
+            "data: " + JSON.stringify({ type: "complete", title: {}, sessionTitle: {}, sessionId: "s1" }) + "\n\n",
+          ]
+          return Promise.resolve({ done: false, value: new TextEncoder().encode(events[readCallCount - 1] || "") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    render(<AgentChat {...defaultProps} embedded onTitleChange={onTitleChange} />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => {
+      expect(onTitleChange).toHaveBeenCalledTimes(1)
+      expect(onTitleChange).toHaveBeenCalledWith("Agent Title")
+    })
+  })
+
   it("handles question event with pending changes", async () => {
     const user = userEvent.setup()
     let readCallCount = 0

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import { renderHook, act, waitFor } from "@testing-library/react"
 import { useDraft } from "./use-draft"
 import { useDraftStore } from "./draft-store"
+import { markTourCompleted, resetTourCompleted } from "./onboarding"
 
 const mockStorage = {
   save: vi.fn().mockResolvedValue(undefined),
@@ -182,6 +183,7 @@ describe("useDraft", () => {
   })
 
   it("creates a new draft", async () => {
+    markTourCompleted()
     mockStorage.list.mockResolvedValue([])
 
     const { result } = renderHook(() => useDraft())
@@ -196,6 +198,24 @@ describe("useDraft", () => {
 
     expect(result.current.title).toBe("Document 1")
     expect(result.current.template).toBe("blank")
+    expect(mockStorage.save).toHaveBeenCalled()
+  })
+
+  it("creates the getting-started draft for first-time users", async () => {
+    resetTourCompleted()
+    mockStorage.list.mockResolvedValue([])
+
+    const { result } = renderHook(() => useDraft())
+
+    await waitFor(() => {
+      expect(result.current.isLoaded).toBe(true)
+    })
+
+    await act(async () => {
+      await result.current.createNewDraft()
+    })
+
+    expect(result.current.template).toBe("welcome")
     expect(mockStorage.save).toHaveBeenCalled()
   })
 

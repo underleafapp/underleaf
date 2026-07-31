@@ -44,6 +44,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         avatar_url: user.avatar_url,
         plan: user.plan,
         whitelisted: user.whitelisted,
+        onboarding_completed_at: user.onboarding_completed_at,
       },
       waitlist: {
         access_granted: accessGranted,

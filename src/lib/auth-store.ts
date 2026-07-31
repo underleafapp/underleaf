@@ -1,5 +1,6 @@
 import { create } from "zustand"
 import { getUserId } from "@/lib/utils"
+import { applyUserOnboardingState } from "@/lib/onboarding"
 import { logger } from "@/lib/client-logger"
 import { captureSentryException } from "@/lib/sentry"
 import { toast } from "sonner"
@@ -11,6 +12,7 @@ export interface User {
   avatar_url: string | null
   plan: string
   whitelisted?: number
+  onboarding_completed_at?: number | null
 }
 
 export interface WaitlistStatus {
@@ -99,6 +101,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       logger.warn(`[auth] signOut failed: ${err instanceof Error ? err.message : String(err)}`)
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "signOut" })
     }
+    applyUserOnboardingState(null)
     set({ user: null, waitlist: null, effectiveUserId: getUserId() })
   },
 
@@ -106,6 +109,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ loading: true })
     const data = await fetchFullUser()
     set({ user: data.user, waitlist: data.waitlist, loading: false })
+    applyUserOnboardingState(data.user)
     return data.user
   },
 
@@ -143,5 +147,6 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
 
     set({ user: data.user, waitlist: data.waitlist, loading: false })
+    applyUserOnboardingState(data.user)
   },
 }))

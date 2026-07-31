@@ -89,7 +89,7 @@ export const useDraftStore = create<DraftState & DraftActions>((set, get) => ({
     selectedId: typeof selectedId === "function" ? (selectedId as (prev: string | null) => string | null)(s.selectedId) : selectedId,
     globalRevision: s.globalRevision + 1,
   })),
-  setTitle: (title) => set((s) => ({ title, globalRevision: s.globalRevision + 1 })),
+  setTitle: (title) => set((s) => ({ title: typeof title === "string" ? title : "Untitled Document", globalRevision: s.globalRevision + 1 })),
   setPdfOptions: (v) => set((s) => ({
     pdfOptions: { ...defaultPdfOptions, ...(typeof v === "function" ? v(s.pdfOptions) : v) },
     globalRevision: s.globalRevision + 1,
@@ -102,7 +102,11 @@ export const useDraftStore = create<DraftState & DraftActions>((set, get) => ({
   setCanUndo: (canUndo) => set({ canUndo }),
   setCanRedo: (canRedo) => set({ canRedo }),
 
-  replaceDraftState: (s) => set((state) => ({ ...s, globalRevision: state.globalRevision + 1 })),
+  replaceDraftState: (s) => set((state) => ({
+    ...s,
+    title: typeof s.title === "string" ? s.title : "Untitled Document",
+    globalRevision: state.globalRevision + 1,
+  })),
   captureSnapshot: () => {
     const { blocks, title, selectedId, pdfOptions, template, variables } = get()
     return { blocks: blocks.map(b => ({ ...b, data: { ...b.data } })), title, selectedId, pdfOptions: { ...pdfOptions }, template, variables: [...variables] }

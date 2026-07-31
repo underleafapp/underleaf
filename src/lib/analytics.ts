@@ -283,4 +283,16 @@ export const Analytics = {
   autoTitleGenerated(): void {
     trackEvent("auto_title_generated")
   },
+
+  tourStarted(): void {
+    trackEvent("tour_started")
+  },
+
+  tourCompleted(): void {
+    trackEvent("tour_completed")
+  },
+
+  tourSkipped(): void {
+    trackEvent("tour_skipped")
+  },
 }

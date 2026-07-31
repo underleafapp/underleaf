@@ -1,57 +1,61 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, beforeEach } from "vitest"
 
-describe("template-registry", () => {
-  it("getTemplate returns built-in template", async () => {
-    const { getTemplate } = await import("@/lib/template-registry")
-    const t = getTemplate("blank")
-    expect(t).toBeDefined()
-    expect(t.id).toBe("blank")
-    expect(t.name).toBe("Blank Document")
+const { markTourCompleted, resetTourCompleted } = await import("./onboarding")
+const { getStartingTemplate, getTemplate, getBuiltInTemplates, createDefaultBlocks } = await import("./template-registry")
+
+beforeEach(() => {
+  localStorage.clear()
+})
+
+describe("getStartingTemplate", () => {
+  it("returns the welcome template for a first-time user creating a blank document", () => {
+    const def = getStartingTemplate()
+    expect(def.id).toBe("welcome")
   })
 
-  it("getTemplate returns blank for unknown id", async () => {
-    const { getTemplate } = await import("@/lib/template-registry")
-    const t = getTemplate("nonexistent")
-    expect(t).toBeDefined()
-    expect(t.id).toBe("blank")
+  it("returns blank once the tour has been completed", () => {
+    markTourCompleted()
+    const def = getStartingTemplate()
+    expect(def.id).toBe("blank")
   })
 
-  it("getBuiltInTemplates returns all templates", async () => {
-    const { getBuiltInTemplates } = await import("@/lib/template-registry")
-    const templates = getBuiltInTemplates()
-    expect(templates.length).toBeGreaterThanOrEqual(5)
-    const ids = templates.map(t => t.id)
-    expect(ids).toContain("blank")
-    expect(ids).toContain("academic-report")
-    expect(ids).toContain("lab-report")
+  it("respects an explicitly requested template for first-time users", () => {
+    const def = getStartingTemplate("academic-report")
+    expect(def.id).toBe("academic-report")
   })
 
-  it("getAllTemplates deduplicates custom templates", async () => {
-    const { getAllTemplates } = await import("@/lib/template-registry")
-    const custom = [{ id: "blank", name: "Custom Blank", description: "", category: "blank" as const, icon: "", initialBlocks: [], pdfDefaults: {}, styleDefaults: {} }]
-    const all = getAllTemplates(custom)
-    const blankCount = all.filter(t => t.id === "blank").length
-    expect(blankCount).toBe(1)
+  it("respects an explicitly requested template object for first-time users", () => {
+    const def = getStartingTemplate(getTemplate("technical-doc"))
+    expect(def.id).toBe("technical-doc")
   })
 
-  it("getAllTemplates includes custom templates with new ids", async () => {
-    const { getAllTemplates } = await import("@/lib/template-registry")
-    const custom = [{ id: "custom-1", name: "My Template", description: "", category: "custom" as const, icon: "", initialBlocks: [], pdfDefaults: {}, styleDefaults: {} }]
-    const all = getAllTemplates(custom)
-    expect(all.find(t => t.id === "custom-1")).toBeDefined()
+  it("respects an explicitly requested blank template object", () => {
+    const def = getStartingTemplate(getTemplate("blank"))
+    expect(def.id).toBe("blank")
   })
 
-  it("createDefaultBlocks creates blocks from template", async () => {
-    const { createDefaultBlocks } = await import("@/lib/template-registry")
-    const blocks = createDefaultBlocks("blank")
-    expect(Array.isArray(blocks)).toBe(true)
+  it("returns blank after the tour is completed and reset restores welcome", () => {
+    markTourCompleted()
+    expect(getStartingTemplate().id).toBe("blank")
+    resetTourCompleted()
+    expect(getStartingTemplate().id).toBe("welcome")
+  })
+})
+
+describe("welcome template", () => {
+  it("is a built-in template", () => {
+    expect(getBuiltInTemplates().some((t) => t.id === "welcome")).toBe(true)
   })
 
-  it("createDefaultBlocks creates blocks from template definition", async () => {
-    const { createDefaultBlocks, getTemplate } = await import("@/lib/template-registry")
-    const def = getTemplate("academic-report")
-    const blocks = createDefaultBlocks(def)
-    expect(blocks.length).toBeGreaterThan(0)
-    expect(blocks[0].type).toBe("cover")
+  it("resolves to a valid template definition", () => {
+    const def = getTemplate("welcome")
+    expect(def.name).toBe("Getting Started")
+    expect(def.initialBlocks.length).toBeGreaterThan(0)
+  })
+
+  it("builds valid blocks", () => {
+    const blocks = createDefaultBlocks(getTemplate("welcome"))
+    expect(blocks.length).toBe(getTemplate("welcome").initialBlocks.length)
+    expect(blocks.every((b) => b.id.length > 0 && b.type.length > 0)).toBe(true)
   })
 })

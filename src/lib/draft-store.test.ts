@@ -112,6 +112,19 @@ describe("draft-store", () => {
     expect(useDraftStore.getState().title).toBe("Only Title")
   })
 
+  it("setTitle rejects non-string values", () => {
+    useDraftStore.getState().setTitle({} as any)
+    expect(useDraftStore.getState().title).toBe("Untitled Document")
+    useDraftStore.getState().setTitle("Real Title")
+    expect(useDraftStore.getState().title).toBe("Real Title")
+  })
+
+  it("replaceDraftState sanitizes non-string titles from stored drafts", () => {
+    useDraftStore.getState().replaceDraftState({ draftId: "corrupt-id", title: {} as any, blocks: [] })
+    expect(useDraftStore.getState().draftId).toBe("corrupt-id")
+    expect(useDraftStore.getState().title).toBe("Untitled Document")
+  })
+
   it("captureSnapshot returns shallow copy of blocks", () => {
     const blocks = [makeSectionBlock("a", "Hello")]
     useDraftStore.getState().setBlocks(blocks)

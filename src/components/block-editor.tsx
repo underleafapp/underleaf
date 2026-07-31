@@ -32,6 +32,7 @@ import { InputBorderless } from "@/components/ui/input-borderless"
 import { TextareaBorderless } from "@/components/ui/textarea-borderless"
 import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
+import { Checkbox } from "@/components/ui/checkbox"
 
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
@@ -378,11 +379,9 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
           <div className="flex items-center gap-2">
             <span>Content (Markdown)</span>
             <label className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground cursor-pointer ml-auto">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={d.dropCap || false}
-                onChange={(e) => onUpdate(block.id, { dropCap: e.target.checked })}
-                className="size-3.5"
+                onCheckedChange={(checked) => onUpdate(block.id, { dropCap: checked })}
               />
               Drop cap
             </label>
@@ -1410,11 +1409,9 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
           <div className="flex items-center gap-2 mb-1">
             <span>Table</span>
             <label className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground cursor-pointer ml-auto">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={d.showHeader !== false}
-                onChange={(e) => onUpdate(block.id, { showHeader: e.target.checked })}
-                className="size-3.5"
+                onCheckedChange={(checked) => onUpdate(block.id, { showHeader: checked })}
               />
               Header row
             </label>
@@ -1897,7 +1894,7 @@ function ExperienceEditor({ block, onUpdate }: BlockEditorProps) {
           <div className="flex items-center gap-2">
             <InputBorderless value={d.endDate} onChange={(e) => onUpdate(block.id, { endDate: e.target.value })} placeholder="Dec 2022" disabled={d.isCurrent} className="flex-1" />
             <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer shrink-0">
-              <input type="checkbox" checked={d.isCurrent} onChange={(e) => onUpdate(block.id, { isCurrent: e.target.checked })} className="size-3.5" />
+              <Checkbox checked={d.isCurrent} onCheckedChange={(checked) => onUpdate(block.id, { isCurrent: checked })} />
               Present
             </label>
           </div>
@@ -2287,11 +2284,9 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
               <span className="text-[10px]">pt</span>
             </label>
             <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={d.showValues ?? false}
-                onChange={(e) => onUpdate(block.id, { showValues: e.target.checked })}
-                className="rounded border-input"
+                onCheckedChange={(checked) => onUpdate(block.id, { showValues: checked })}
               />
               Show values on bars
             </label>

@@ -142,6 +142,53 @@ describe("runAgentLoop", () => {
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "state_update" }))
   })
 
+  it("complete event carries a string title (never a Promise)", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+
+    vi.mocked(model.streamOpenAI)
+      .mockResolvedValueOnce({
+        textContent: "Let me add a section",
+        toolCalls: [{
+          id: "tc1", name: "addBlock",
+          args: { reasoning: "Adding section", type: "section", data: { heading: "Intro", content: "Hello" } },
+        }],
+        usage: { promptTokens: 20, completionTokens: 30, totalTokens: 50 },
+        finishReason: "tool_calls",
+      })
+      .mockResolvedValueOnce({
+        textContent: "",
+        toolCalls: [{
+          id: "tc2", name: "complete",
+          args: { changesMade: ["Added section"], validation: "ok", message: "Done" },
+        }],
+        usage: { promptTokens: 10, completionTokens: 10, totalTokens: 20 },
+        finishReason: "tool_calls",
+      })
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "add a section called Intro" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
+    })
+
+    expect(session.status).toBe("complete")
+    expect(typeof session.title).toBe("string")
+    const completeEvent = send.mock.calls.find((c: any[]) => c[0]?.type === "complete")?.[0]
+    expect(completeEvent).toBeDefined()
+    expect(typeof completeEvent.title).toBe("string")
+    expect(typeof completeEvent.sessionTitle).toBe("string")
+    // The complete payload must survive JSON serialization (a Promise would become {})
+    expect(JSON.parse(JSON.stringify(completeEvent)).title).toEqual(completeEvent.title)
+  })
+
   it("reports tool errors without crashing", async () => {
     vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
     vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
