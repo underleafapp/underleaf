@@ -740,6 +740,81 @@ function InlineAiDiffReview({
   )
 }
 
+function MathInlineAi({ text, onResult }: { text: string; onResult: (newText: string) => void }) {
+  const [loading, setLoading] = useState(false)
+  const [prompt, setPrompt] = useState("")
+  const [proposedChange, setProposedChange] = useState<{ original: string; proposed: string } | null>(null)
+  const isEmpty = !text.trim()
+
+  const handleSubmit = async () => {
+    const trimmed = prompt.trim()
+    if (!trimmed || loading || proposedChange) return
+    Analytics.inlineAiAction("math-ai")
+    setLoading(true)
+    try {
+      const res = await fetch(getApiUrl("/api/inline-ai"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, action: "custom", prompt: trimmed, context: "math" }),
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: "AI request failed" }))
+        throw new Error(err.error || "AI request failed")
+      }
+      const data = await res.json()
+      if (data.result) {
+        if (data.result !== text) {
+          setProposedChange({ original: text, proposed: data.result })
+        } else {
+          toast.success("No changes suggested")
+        }
+      }
+    } catch (err: any) {
+      const msg = err?.message || "AI request failed"
+      toast.error(msg)
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "inlineAiMath" })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="space-y-2 mb-2">
+      <div className="flex items-center gap-2">
+        <InputBorderless
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") handleSubmit()
+          }}
+          placeholder={isEmpty ? "Describe the equation you want... e.g. quadratic formula" : "Describe how to change the equation..."}
+          className="flex-1 h-8 px-2 text-xs font-mono"
+        />
+        <Button
+          variant="default"
+          size="sm"
+          onClick={handleSubmit}
+          disabled={loading || !prompt.trim() || proposedChange !== null}
+        >
+          {loading ? <SpinnerGapIcon className="size-3 animate-spin" /> : <CursorIcon className="size-3" />}
+          {isEmpty ? "Generate" : "Go"}
+        </Button>
+      </div>
+      {proposedChange && (
+        <InlineAiDiffReview
+          original={proposedChange.original}
+          proposed={proposedChange.proposed}
+          onAccept={() => {
+            onResult(proposedChange.proposed)
+            setProposedChange(null)
+          }}
+          onReject={() => setProposedChange(null)}
+        />
+      )}
+    </div>
+  )
+}
+
 function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
   const d = block.data as ImageBlockData
   const [fileError, setFileError] = useState<string | null>(null)
@@ -1604,6 +1679,10 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
       <Field>
         <FieldLabel>Equation (Typst math)</FieldLabel>
         <FieldContent>
+          <MathInlineAi
+            text={d.equation}
+            onResult={(eq) => onUpdate(block.id, { equation: eq })}
+          />
           <TextareaBorderless
             value={d.equation}
             onChange={(e) => onUpdate(block.id, { equation: e.target.value })}

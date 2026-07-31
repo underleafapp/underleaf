@@ -22,7 +22,45 @@ const SYSTEM_PROMPTS: Record<string, string> = {
 
 const CONTEXT_INSTRUCTIONS: Record<string, string> = {
   code: "The content is source code. Respond with ONLY the raw code — no markdown fences, no explanations, no backticks, no labels.",
+  math: "The content is a math equation. Respond with ONLY a valid Typst math expression — no $ or $$ delimiters, no LaTeX backslash commands (e.g. \\frac, \\sqrt, \\sum, \\begin{}), no markdown code fences, no explanations, prefixes, or labels.",
   text: "",
+}
+
+const MATH_LABEL_PREFIX = /^(?:typst|result|equation|math|answer|solution)\s*:\s*/i
+
+export function sanitizeMathResult(raw: string): string {
+  let out = raw.trim()
+
+  const fence = out.match(/^```[^\n]*\n([\s\S]*?)\n?```$/)
+  if (fence) {
+    out = fence[1].trim()
+  } else if (out.startsWith("```") && out.endsWith("```")) {
+    out = out.slice(3, -3).trim()
+  }
+
+  out = out.replace(MATH_LABEL_PREFIX, "").trim()
+
+  const countOf = (s: string, sub: string) => {
+    let count = 0
+    let i = 0
+    while ((i = s.indexOf(sub, i)) !== -1) {
+      count++
+      i += sub.length
+    }
+    return count
+  }
+
+  if (out.startsWith("$$") && out.endsWith("$$") && countOf(out, "$") === 4) {
+    out = out.slice(2, -2).trim()
+  } else if (out.startsWith("$") && out.endsWith("$") && countOf(out, "$") === 2) {
+    out = out.slice(1, -1).trim()
+  } else if (out.startsWith("\\[") && out.endsWith("\\]") && countOf(out, "\\[") === 1 && countOf(out, "\\]") === 1) {
+    out = out.slice(2, -2).trim()
+  } else if (out.startsWith("\\(") && out.endsWith("\\)") && countOf(out, "\\(") === 1 && countOf(out, "\\)") === 1) {
+    out = out.slice(2, -2).trim()
+  }
+
+  return out.replace(MATH_LABEL_PREFIX, "").trim()
 }
 
 export const onRequest: PagesFunction<Env> = async (context) => {
@@ -79,13 +117,22 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       })
     }
 
+    if (action === "custom" && !customPrompt?.trim() && !text?.trim()) {
+      return new Response(JSON.stringify({ error: "Describe what you want" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
+    }
+
     const ctxInstruction = CONTEXT_INSTRUCTIONS[ctx || "text"] || ""
     let systemPrompt: string
     if (action === "custom" && customPrompt) {
-      systemPrompt = ctxInstruction ? `${customPrompt}\n\n${ctxInstruction}` : customPrompt
+      systemPrompt = text?.trim() ? `${customPrompt}\n\n${ctxInstruction}` : ctxInstruction
     } else {
       systemPrompt = [SYSTEM_PROMPTS[action], ctxInstruction].filter(Boolean).join("\n\n")
     }
+
+    const userContent = text?.trim() || customPrompt?.trim() || ""
 
     let resultText: string
 
@@ -98,7 +145,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         model: "llama-3.3-70b-versatile",
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: text },
+          { role: "user", content: userContent },
         ],
         temperature: 0.3,
         max_tokens: 4000,
@@ -118,10 +165,14 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const ai = new GoogleGenAI({ apiKey: geminiKey })
       const response = await ai.models.generateContent({
         model: "gemini-3.5-flash-lite",
-        contents: text,
+        contents: userContent,
         config: { systemInstruction: systemPrompt, maxOutputTokens: 4000 },
       })
       resultText = response.text?.trim() || ""
+    }
+
+    if (ctx === "math" && resultText) {
+      resultText = sanitizeMathResult(resultText)
     }
 
     return new Response(JSON.stringify({ result: resultText }), {
