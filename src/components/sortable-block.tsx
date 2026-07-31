@@ -183,6 +183,9 @@ interface SortableBlockProps {
   isCulprit?: boolean
   isMultiSelected?: boolean
   isBeingMultiDragged?: boolean
+  isInSelection?: boolean
+  selectionCount?: number
+  onMenuOpen?: () => void
   onMoveToTop?: () => void
   onMoveToBottom?: () => void
   onInsertAbove?: () => void
@@ -193,7 +196,7 @@ export const SortableBlock = memo(function SortableBlock(props: SortableBlockPro
   const propsRef = useRef(props)
   propsRef.current = props
 
-  const { block, isSelected, isMultiSelected, isBeingMultiDragged, showCheckbox, isChecked, validationError, isModified, isCulprit } = props
+  const { block, isSelected, isMultiSelected, isBeingMultiDragged, showCheckbox, isChecked, validationError, isModified, isCulprit, isInSelection, selectionCount } = props
 
   const onSelect = useCallback((e: React.MouseEvent) => propsRef.current.onSelect(e), [])
   const onRemove = useCallback(() => propsRef.current.onRemove(), [])
@@ -202,10 +205,13 @@ export const SortableBlock = memo(function SortableBlock(props: SortableBlockPro
   const onToggleDisabled = useCallback(() => propsRef.current.onToggleDisabled?.(), [])
   const onRunCodeBlock = useCallback((code: string, language: string) => propsRef.current.onRunCodeBlock?.(code, language), [])
   const onToggleCheck = useCallback(() => propsRef.current.onToggleCheck?.(), [])
+  const onMenuOpen = useCallback(() => propsRef.current.onMenuOpen?.(), [])
   const onMoveToTop = useCallback(() => propsRef.current.onMoveToTop?.(), [])
   const onMoveToBottom = useCallback(() => propsRef.current.onMoveToBottom?.(), [])
   const onInsertAbove = useCallback(() => propsRef.current.onInsertAbove?.(), [])
   const onInsertBelow = useCallback(() => propsRef.current.onInsertBelow?.(), [])
+
+  const multi = (selectionCount ?? 0) > 1 && Boolean(isInSelection)
 
   const { attributes, listeners, setNodeRef, transform, isDragging } = useSortable({
     id: block.id,
@@ -242,10 +248,17 @@ export const SortableBlock = memo(function SortableBlock(props: SortableBlockPro
 
   return (
     <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform) }}>
-      <DropdownMenu open={contextMenuOpen} onOpenChange={setContextMenuOpen}>
+      <DropdownMenu
+        open={contextMenuOpen}
+        onOpenChange={(open) => {
+          if (open) onMenuOpen()
+          setContextMenuOpen(open)
+        }}
+      >
         <div
           onContextMenu={(e) => {
             e.preventDefault()
+            onMenuOpen()
             setContextMenuOpen(true)
           }}
         >
@@ -344,38 +357,43 @@ export const SortableBlock = memo(function SortableBlock(props: SortableBlockPro
         </div>
 
         <DropdownMenuContent align="end" className="min-w-40">
-          <DropdownMenuItem onClick={() => { setEditingName(true); setContextMenuOpen(false) }}>
-            <PencilIcon className="size-4" />
-            Rename
-          </DropdownMenuItem>
+          {!multi && (
+            <>
+              <DropdownMenuItem onClick={() => { setEditingName(true); setContextMenuOpen(false) }}>
+                <PencilIcon className="size-4" />
+                Rename
+              </DropdownMenuItem>
 
-          <DropdownMenuSeparator />
+              <DropdownMenuSeparator />
 
-          {onInsertAbove && (
-            <DropdownMenuItem onClick={() => { onInsertAbove(); setContextMenuOpen(false) }}>
-              <ArrowUpIcon className="size-4" />
-              Insert Above
-            </DropdownMenuItem>
+              {onInsertAbove && (
+                <DropdownMenuItem onClick={() => { onInsertAbove(); setContextMenuOpen(false) }}>
+                  <ArrowUpIcon className="size-4" />
+                  Insert Above
+                </DropdownMenuItem>
+              )}
+              {onInsertBelow && (
+                <DropdownMenuItem onClick={() => { onInsertBelow(); setContextMenuOpen(false) }}>
+                  <ArrowDownIcon className="size-4" />
+                  Insert Below
+                </DropdownMenuItem>
+              )}
+
+              {block.type === "code" && props.onRunCodeBlock && (
+                <DropdownMenuItem onClick={() => { const d = block.data as any; onRunCodeBlock(d.code || "", d.language || "python"); setContextMenuOpen(false) }}>
+                  <TerminalIcon className="size-4" />
+                  Run in Terminal
+                </DropdownMenuItem>
+              )}
+
+              <DropdownMenuSeparator />
+            </>
           )}
-          {onInsertBelow && (
-            <DropdownMenuItem onClick={() => { onInsertBelow(); setContextMenuOpen(false) }}>
-              <ArrowDownIcon className="size-4" />
-              Insert Below
-            </DropdownMenuItem>
-          )}
 
-          <DropdownMenuSeparator />
-
-          {block.type === "code" && props.onRunCodeBlock && (
-            <DropdownMenuItem onClick={() => { const d = block.data as any; onRunCodeBlock(d.code || "", d.language || "python"); setContextMenuOpen(false) }}>
-              <TerminalIcon className="size-4" />
-              Run in Terminal
-            </DropdownMenuItem>
-          )}
           {onDuplicate && (
             <DropdownMenuItem onClick={() => { onDuplicate(); setContextMenuOpen(false) }}>
               <CopyIcon className="size-4" />
-              Duplicate
+              {multi ? `Duplicate (${selectionCount})` : "Duplicate"}
             </DropdownMenuItem>
           )}
           {onToggleDisabled && (
@@ -408,7 +426,7 @@ export const SortableBlock = memo(function SortableBlock(props: SortableBlockPro
             onClick={() => { onRemove(); setContextMenuOpen(false) }}
           >
             <TrashIcon className="size-4" />
-            Delete
+            {multi ? `Delete (${selectionCount})` : "Delete"}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -421,6 +439,8 @@ export const SortableBlock = memo(function SortableBlock(props: SortableBlockPro
   if (prev.isSelected !== next.isSelected) return false
   if (prev.isChecked !== next.isChecked) return false
   if (prev.isMultiSelected !== next.isMultiSelected) return false
+  if (prev.isInSelection !== next.isInSelection) return false
+  if (prev.selectionCount !== next.selectionCount) return false
   if (prev.validationError !== next.validationError) return false
   if (prev.isModified !== next.isModified) return false
   if (prev.isCulprit !== next.isCulprit) return false

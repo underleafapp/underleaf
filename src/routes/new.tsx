@@ -24,9 +24,9 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { MagnifyingGlassIcon, SlidersIcon, SunIcon, MoonIcon, MonitorIcon, ListIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, CheckSquareIcon, RocketIcon, UserPlusIcon, ClipboardIcon, CursorIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, SlidersIcon, SunIcon, MoonIcon, MonitorIcon, ListIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, CheckSquareIcon, RocketIcon, UserPlusIcon, ClipboardIcon, CursorIcon, CopyIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 
@@ -46,10 +46,10 @@ import { cn } from "@/lib/utils"
 import {
   reorderSingleBlock,
   reorderMultiBlocks,
-  moveBlockToTop as moveBlockToTopOperation,
-  moveBlockToBottom as moveBlockToBottomOperation,
+  moveBlocksToTop as moveBlocksToTopOperation,
+  moveBlocksToBottom as moveBlocksToBottomOperation,
   insertBlockAt as insertBlockAtOperation,
-  removeBlockById,
+  removeBlocksById,
   updateBlockData,
 } from "@/lib/block-operations"
 import { Analytics } from "@/lib/analytics"
@@ -102,7 +102,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 
 
 import { validateBlocks, validatePdfOptions, validateImageFile, validatePdfFile, validateDocxFile, isImageFile } from "@/lib/validation"
-import { enrichImageBlock } from "@/lib/ocr"
+import { enrichImageBlock, serverPdfOcr } from "@/lib/ocr"
 import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { CompileError } from "@/lib/typst"
 import { useCompileStore } from "@/lib/compile-store"
@@ -379,9 +379,10 @@ function NewAssignment() {
   const proposedFixes = useCompileStore((s) => s.proposedFixes)
   const globalFixError = useCompileStore((s) => s.globalFixError)
   const isAiFixing = useCompileStore((s) => s.isAiFixing)
-  const [checkedBlocks, setCheckedBlocks] = useState<Set<string>>(new Set())
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [selectionMode, setSelectionMode] = useState(false)
   const [multiDragBlockIds, setMultiDragBlockIds] = useState<Set<string>>(new Set())
+  const [deleteTargetIds, setDeleteTargetIds] = useState<string[] | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [isDraggingFile, setIsDraggingFile] = useState(false)
   const [fileDropIndex, setFileDropIndex] = useState<number | null>(null)
@@ -738,7 +739,7 @@ function NewAssignment() {
             }
             const updatedBlocks = store.blocks.map((b) =>
               b.id === id && b.type === "image"
-                ? { ...b, data: { ...b.data, imageUrl: result.url, file: null, preview: "" } } as Block
+                ? { ...b, data: { ...b.data, imageUrl: result.url, contentType: result.contentType, file: null, preview: "" } } as Block
                 : b,
             )
             store.setBlocks(updatedBlocks)
@@ -893,8 +894,8 @@ function NewAssignment() {
   const handleDragStart = (event: DragStartEvent) => {
     const id = event.active.id.toString()
     setActiveId(id)
-    if (checkedBlocks.has(id) && checkedBlocks.size > 1) {
-      setMultiDragBlockIds(new Set(checkedBlocks))
+    if (selectedIds.includes(id) && selectedIds.length > 1) {
+      setMultiDragBlockIds(new Set(selectedIds))
     } else {
       setMultiDragBlockIds(new Set())
     }
@@ -940,21 +941,30 @@ function NewAssignment() {
     setBlocks((prev) => prev.map((b) => b.id === id ? { ...b, name } : b))
   }
 
-  const removeBlock = (id: string) => {
+  const removeBlocks = (ids: string[]) => {
+    const idSet = new Set(ids)
+    if (idSet.size === 0) return
     pushUndo()
-    const block = blocks.find(b => b.id === id)
-    setSelectedId((prev) => prev === id ? null : prev)
-    setCheckedBlocks((prev) => { const next = new Set(prev); next.delete(id); return next })
-    setBlocks((prev) => removeBlockById(prev, id))
-    if (block) Analytics.blockRemoved(block.type, blocks.length - 1)
+    const removed = blocks.filter((b) => idSet.has(b.id))
+    setSelectedId((prev) => (prev && idSet.has(prev) ? null : prev))
+    setSelectedIds((prev) => prev.filter((id) => !idSet.has(id)))
+    setBlocks((prev) => removeBlocksById(prev, idSet))
+    for (const block of removed) {
+      Analytics.blockRemoved(block.type, blocks.length - removed.length)
+    }
   }
 
-  const deleteCheckedBlocks = () => {
-    pushUndo()
-    const ids = [...checkedBlocks]
-    setSelectedId((prev) => ids.includes(prev!) ? null : prev)
-    setCheckedBlocks(new Set())
-    setBlocks((prev) => ids.reduce((acc, id) => removeBlockById(acc, id), prev))
+  const requestDeleteBlocks = (ids: string[] = selectedIds) => {
+    const existing = [...new Set(ids.filter((id) => blocks.some((b) => b.id === id)))]
+    if (existing.length === 0) return
+    setDeleteTargetIds(existing)
+  }
+
+  const confirmDeleteBlocks = () => {
+    if (!deleteTargetIds) return
+    const ids = deleteTargetIds
+    setDeleteTargetIds(null)
+    removeBlocks(ids)
   }
 
   function cloneBlockData(data: Block["data"], type: BlockType): Block["data"] {
@@ -968,28 +978,40 @@ function NewAssignment() {
     return { ...data } as Block["data"]
   }
 
-  const duplicateBlock = (id: string) => {
-    const block = findBlockById(blocks, id)
-    if (!block) return
-    if (!canAddBlocks(blocks, 1)) return
-    if (block.type === "image" && !canAddImages(blocks, 1)) return
+  const duplicateBlocks = (ids: string[]) => {
+    const targets = ids
+      .map((id) => findBlockById(blocks, id))
+      .filter((b): b is Block => Boolean(b))
+    if (targets.length === 0) return
+    if (!canAddBlocks(blocks, targets.length)) return
+    const imageTargets = targets.filter((t) => t.type === "image").length
+    if (imageTargets > 0 && !canAddImages(blocks, imageTargets)) return
     pushUndo()
-    const newId = crypto.randomUUID() as string
-    const duplicated: Block = {
-      id: newId,
-      type: block.type,
-      name: block.name ? `${block.name} (copy)` : undefined,
-      data: cloneBlockData(block.data, block.type),
-    }
+    const copies: Block[] = targets.map((t) => ({
+      id: crypto.randomUUID(),
+      type: t.type,
+      name: t.name ? `${t.name} (copy)` : undefined,
+      data: cloneBlockData(t.data, t.type),
+    }))
+    const copyIds = copies.map((c) => c.id)
     setBlocks((prev) => {
-      const idx = prev.findIndex((b) => b.id === id)
-      if (idx === -1) return [...prev, duplicated]
+      const copyByOriginalId = new Map(targets.map((t, i) => [t.id, copies[i]]))
       const result = [...prev]
-      result.splice(idx + 1, 0, duplicated)
+      for (let i = prev.length - 1; i >= 0; i--) {
+        const copy = copyByOriginalId.get(prev[i].id)
+        if (copy) result.splice(i + 1, 0, copy)
+      }
+      const missingOriginals = targets.filter((t) => !prev.some((b) => b.id === t.id))
+      for (const t of missingOriginals) {
+        result.push(copyByOriginalId.get(t.id)!)
+      }
       return result
     })
-    setSelectedId(newId)
-    Analytics.blockAdded(block.type, blocks.length + 1)
+    setSelectedId(copyIds[copyIds.length - 1])
+    setSelectedIds(copyIds)
+    for (const t of targets) {
+      Analytics.blockAdded(t.type, blocks.length + targets.length)
+    }
   }
 
   const addBlock = (type: BlockType) => {
@@ -1004,19 +1026,25 @@ function NewAssignment() {
     Analytics.blockAdded(type, blocks.length + 1)
   }
 
-  const toggleBlockDisabled = (id: string) => {
+  const toggleBlocksDisabled = (ids: string[]) => {
+    if (ids.length === 0) return
     pushUndo()
-    setBlocks((prev) => prev.map((b) => b.id === id ? { ...b, disabled: !b.disabled } : b))
+    const idSet = new Set(ids)
+    setBlocks((prev) => prev.map((b) => (idSet.has(b.id) ? { ...b, disabled: !b.disabled } : b)))
   }
 
-  const moveBlockToTop = (id: string) => {
+  const moveBlocksToTopFor = (id: string) => {
+    const ids = new Set(selectionFor(id))
+    if (ids.size === 0) return
     pushUndo()
-    setBlocks((prev) => moveBlockToTopOperation(prev, id))
+    setBlocks((prev) => moveBlocksToTopOperation(prev, ids))
   }
 
-  const moveBlockToBottom = (id: string) => {
+  const moveBlocksToBottomFor = (id: string) => {
+    const ids = new Set(selectionFor(id))
+    if (ids.size === 0) return
     pushUndo()
-    setBlocks((prev) => moveBlockToBottomOperation(prev, id))
+    setBlocks((prev) => moveBlocksToBottomOperation(prev, ids))
   }
 
   const insertBlockAt = (id: string, type: BlockType, offset: number) => {
@@ -1040,41 +1068,52 @@ function NewAssignment() {
     insertBlockAt(id, "section", 1)
   }
 
+  const selectionFor = (id: string): string[] => {
+    return selectedIds.includes(id) ? selectedIds : [id]
+  }
+
+  const toggleBlockInSelection = (id: string, makeFocused: boolean) => {
+    const togglingOn = !selectedIds.includes(id)
+    const next = togglingOn ? [...selectedIds, id] : selectedIds.filter((x) => x !== id)
+    setSelectedIds(next)
+    if (makeFocused && togglingOn) {
+      setSelectedId(id)
+    } else if (!togglingOn && selectedId === id) {
+      setSelectedId(next.length > 0 ? next[next.length - 1] : null)
+    }
+  }
+
   const toggleCheck = (id: string) => {
-    setCheckedBlocks((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
+    toggleBlockInSelection(id, false)
   }
 
   const handleSelectAll = () => {
     setSelectionMode(true)
-    setCheckedBlocks(new Set(blocks.map((b) => b.id)))
+    setSelectedIds(blocks.map((b) => b.id))
   }
 
   const handleDeselectAll = () => {
-    setCheckedBlocks(new Set())
+    setSelectedIds([])
     setSelectionMode(false)
   }
 
   const handleStartSelection = () => {
     setSelectionMode(true)
-    setCheckedBlocks(new Set())
+    setSelectedIds([])
+  }
+
+  const handleBlockMenuOpen = (id: string) => {
+    if (!selectionMode && !selectedIds.includes(id)) {
+      setSelectedIds([id])
+      setSelectedId(id)
+    }
   }
 
   const handleBlockClick = (e: React.MouseEvent, id: string) => {
-    if (e.metaKey || e.ctrlKey) {
-      setCheckedBlocks((prev) => {
-        const next = new Set(prev)
-        if (next.has(id)) next.delete(id)
-        else next.add(id)
-        return next
-      })
-      setSelectedId(id)
+    if (e.metaKey || e.ctrlKey || selectionMode) {
+      toggleBlockInSelection(id, true)
     } else {
-      setCheckedBlocks(new Set())
+      setSelectedIds([id])
       setSelectedId(id)
     }
   }
@@ -1640,9 +1679,23 @@ function NewAssignment() {
     }
     const loadingToast = toast.loading("Extracting text from PDF...")
     try {
-      const result = await extractTextFromPdf(file)
+      let result = await extractTextFromPdf(file)
+
+      // Scanned (image-only) PDFs have no text layer — try server AI OCR before giving up
+      const isEmpty = result.pages.every((p) => !p.text.trim())
+      if (isEmpty && userRef.current && userRef.current.plan !== "anonymous") {
+        const serverText = await serverPdfOcr(file)
+        if (serverText) {
+          result = {
+            pages: [{ pageNumber: 1, text: serverText }],
+            totalPages: result.totalPages,
+            title: result.title,
+          }
+        }
+      }
       toast.dismiss(loadingToast)
-      if (result.pages.length === 0) {
+
+      if (result.pages.every((p) => !p.text.trim())) {
         toast.error("No text could be extracted from this PDF")
         return
       }
@@ -1879,22 +1932,34 @@ function NewAssignment() {
             }
             break
         }
-      } else if (!isInput) {
+      }
+
+      if (!isInput) {
         if (e.key === "?") {
           e.preventDefault()
           Analytics.keyboardShortcut("help")
           window.open("/help", "_self")
-        } else if ((e.key === "Delete" || e.key === "Backspace") && selectionMode && checkedBlocks.size > 0) {
-          e.preventDefault()
-          Analytics.keyboardShortcut("delete_selected")
-          deleteCheckedBlocks()
+        } else if (e.key === "Delete" || e.key === "Backspace") {
+          if (selectedIds.length > 0) {
+            e.preventDefault()
+            Analytics.keyboardShortcut("delete_selected")
+            requestDeleteBlocks()
+          }
+        } else if (e.key === "Escape") {
+          const target = e.target as HTMLElement | null
+          const inOverlay = Boolean(target?.closest?.('[role="dialog"], [role="menu"]'))
+          if (!inOverlay && (selectedIds.length > 1 || selectionMode)) {
+            e.preventDefault()
+            setSelectedIds([])
+            setSelectionMode(false)
+          }
         }
       }
     }
 
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
-  }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, handleNewDraft, handleOpenVersionHistory, createNewDraft, handleOpenFileBrowser, handleExportUnderleaf, handleOpenFile, handleSaveAs, handleSelectAll, selectionMode, checkedBlocks, deleteCheckedBlocks])
+  }, [undo, redo, saveNow, handleCompile, handleCompileAndDownload, handleNewDraft, handleOpenVersionHistory, createNewDraft, handleOpenFileBrowser, handleExportUnderleaf, handleOpenFile, handleSaveAs, handleSelectAll, selectionMode, selectedIds, requestDeleteBlocks])
 
   useEffect(() => {
     const handlePaste = async (e: ClipboardEvent) => {
@@ -1987,7 +2052,7 @@ function NewAssignment() {
     handleSelectAll,
     handleDeselectAll,
     handleStartSelection,
-    deleteCheckedBlocks,
+    requestDeleteBlocks,
   })
   useEffect(() => { menuHandlersRef.current = {
     addBlock,
@@ -2008,8 +2073,8 @@ function NewAssignment() {
     handleSelectAll,
     handleDeselectAll,
     handleStartSelection,
-    deleteCheckedBlocks,
-  }}, [addBlock, createNewDraft, handleOpenFile, handleOpenFileBrowser, saveNow, handleSaveAs, handleExportUnderleaf, handleCompile, handleCompileAndDownload, handleDownloadClick, undo, redo, handleOpenVersionHistory, setPdfOptions, setTheme, handleSelectAll, handleDeselectAll, handleStartSelection, deleteCheckedBlocks])
+    requestDeleteBlocks,
+  }}, [addBlock, createNewDraft, handleOpenFile, handleOpenFileBrowser, saveNow, handleSaveAs, handleExportUnderleaf, handleCompile, handleCompileAndDownload, handleDownloadClick, undo, redo, handleOpenVersionHistory, setPdfOptions, setTheme, handleSelectAll, handleDeselectAll, handleStartSelection, requestDeleteBlocks])
 
   useEffect(() => {
     if (!isTauriEnv()) return
@@ -2083,7 +2148,7 @@ function NewAssignment() {
           case "deselect-all":
             h.handleDeselectAll(); break
           case "delete-selected":
-            h.deleteCheckedBlocks(); break
+            h.requestDeleteBlocks(); break
           case "help-center":
             window.open("/help", "_self"); break
           case "getting-started":
@@ -2152,22 +2217,25 @@ function NewAssignment() {
           <SwipeableBlock
             block={block}
             isSelected={block.id === selectedId}
-            isMultiSelected={checkedBlocks.has(block.id) && !selectionMode}
+            isMultiSelected={selectedIds.includes(block.id) && !selectionMode}
             isBeingMultiDragged={multiDragBlockIds.has(block.id) && block.id !== activeId}
+            isInSelection={selectedIds.includes(block.id)}
+            selectionCount={selectedIds.length}
+            onMenuOpen={() => handleBlockMenuOpen(block.id)}
             onSelect={(e) => handleBlockClick(e, block.id)}
-            onRemove={() => removeBlock(block.id)}
-            onDuplicate={() => duplicateBlock(block.id)}
+            onRemove={() => requestDeleteBlocks(selectionFor(block.id))}
+            onDuplicate={() => duplicateBlocks(selectionFor(block.id))}
             onRename={renameBlock}
-            onToggleDisabled={() => toggleBlockDisabled(block.id)}
+            onToggleDisabled={() => toggleBlocksDisabled(selectionFor(block.id))}
             onRunCodeBlock={isTauriEnv() ? (code, lang) => handleRunCodeBlock(block.id, code, lang, "") : undefined}
             showCheckbox={selectionMode}
-            isChecked={checkedBlocks.has(block.id)}
+            isChecked={selectedIds.includes(block.id)}
             onToggleCheck={() => toggleCheck(block.id)}
             validationError={validationErrors[block.id]}
             isModified={modifiedBlocks.has(block.id)}
             isCulprit={culpritIds.has(block.id)}
-            onMoveToTop={() => moveBlockToTop(block.id)}
-            onMoveToBottom={() => moveBlockToBottom(block.id)}
+            onMoveToTop={() => moveBlocksToTopFor(block.id)}
+            onMoveToBottom={() => moveBlocksToBottomFor(block.id)}
             onInsertAbove={() => insertBlockAbove(block.id)}
             onInsertBelow={() => insertBlockBelow(block.id)}
           />
@@ -2328,9 +2396,10 @@ function NewAssignment() {
         onToggleSettings={() => setSettingsOpen((o) => !o)}
         onStartSelection={handleStartSelection}
         onDeselectAll={handleDeselectAll}
-        onDeleteSelected={deleteCheckedBlocks}
+        onDeleteSelected={() => requestDeleteBlocks()}
+        onDuplicateSelected={() => duplicateBlocks(selectedIds)}
         selectionMode={selectionMode}
-        checkedCount={checkedBlocks.size}
+        checkedCount={selectedIds.length}
         onToggleTerminal={() => setShowTerminal((v) => !v)}
         terminalActive={showTerminal}
       />
@@ -3033,15 +3102,32 @@ function NewAssignment() {
                 Redo
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => { setSelectionMode(true); setCheckedBlocks(new Set()) }}>
-                <CheckSquareIcon className="size-4" />
-                Select Blocks
-              </DropdownMenuItem>
-              {selectionMode && (
-                <DropdownMenuItem variant="destructive" onClick={deleteCheckedBlocks}>
-                  <TrashIcon className="size-4" />
-                  Delete Selected
+              {!selectionMode && selectedIds.length <= 1 ? (
+                <DropdownMenuItem onClick={handleStartSelection}>
+                  <CheckSquareIcon className="size-4" />
+                  Select Blocks
                 </DropdownMenuItem>
+              ) : (
+                <>
+                  {selectionMode && (
+                    <DropdownMenuItem onClick={() => setSelectionMode(false)}>
+                      <CheckIcon className="size-4" />
+                      Done
+                    </DropdownMenuItem>
+                  )}
+                  {selectedIds.length > 0 && (
+                    <>
+                      <DropdownMenuItem variant="destructive" onClick={() => requestDeleteBlocks()}>
+                        <TrashIcon className="size-4" />
+                        Delete Selected ({selectedIds.length})
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => duplicateBlocks(selectedIds)}>
+                        <CopyIcon className="size-4" />
+                        Duplicate Selected ({selectedIds.length})
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </>
               )}
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={openTemplatePicker}>
@@ -3199,6 +3285,13 @@ function NewAssignment() {
           <TabsContent value="editor" keepMounted className="flex-1 flex flex-col min-h-0 outline-none overflow-y-auto p-4 md:p-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom)+48px)] transition-opacity duration-200 data-[state=inactive]:hidden data-[state=active]:animate-in data-[state=active]:fade-in-50">
             {selected ? (
               <div>
+                {selectedIds.length > 1 && (
+                  <div className="mb-2">
+                    <span className="inline-flex items-center rounded-full bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 text-[11px] font-medium">
+                      {selectedIds.length} blocks selected
+                    </span>
+                  </div>
+                )}
                 <BlockEditor
                   block={selected}
                   onUpdate={updateBlock}
@@ -3382,6 +3475,30 @@ function NewAssignment() {
         onOpenChange={setShowUpgradeSignInDialog}
         title="Sign in to continue"
       />
+
+      <Dialog open={deleteTargetIds !== null} onOpenChange={(open: boolean) => { if (!open) setDeleteTargetIds(null) }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>
+              {deleteTargetIds?.length === 1 ? "Delete block?" : `Delete ${deleteTargetIds?.length ?? ""} blocks?`}
+            </DialogTitle>
+            <DialogDescription>
+              {deleteTargetIds?.length === 1
+                ? "Are you sure you want to delete this block? You can undo this deletion."
+                : `Are you sure you want to delete these ${deleteTargetIds?.length} blocks? You can undo this deletion.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteTargetIds(null)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={confirmDeleteBlocks}>
+              <TrashIcon data-icon="inline-start" />
+              {deleteTargetIds?.length === 1 ? "Delete" : `Delete (${deleteTargetIds?.length})`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <DownloadDialog
         open={showDownloadDialog}
