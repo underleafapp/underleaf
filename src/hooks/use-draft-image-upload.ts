@@ -4,7 +4,7 @@ import { useUploadStore } from "@/lib/upload-store"
 import { useDraftStore } from "@/lib/draft-store"
 import { saveDraft as saveDraftStorage } from "@/lib/draft-storage"
 import { toast } from "sonner"
-import type { Block } from "@/types/block"
+import type { Block, ImageBlockData } from "@/types/block"
 
 interface UploadInput {
   blockId: string
@@ -34,6 +34,11 @@ export function useDraftImageUpload() {
 
     onSuccess: async (result, { blockId, draftId: _draftId }) => {
       const store = useDraftStore.getState()
+      const current = store.blocks.find((b) => b.id === blockId && b.type === "image")
+      const oldPreview = (current?.data as ImageBlockData | undefined)?.preview
+      if (oldPreview && oldPreview.startsWith("blob:")) {
+        URL.revokeObjectURL(oldPreview)
+      }
       const blocks = store.blocks.map((b) =>
         b.id === blockId && b.type === "image"
           ? { ...b, data: { ...b.data, imageUrl: result.url, file: null, preview: "" } } as Block
