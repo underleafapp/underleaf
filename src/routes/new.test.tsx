@@ -612,6 +612,7 @@ vi.mock("@phosphor-icons/react", () => {
 import { Route } from "./new"
 import { extractTextFromPdf } from "@/lib/pdf-extract"
 import { serverPdfOcr } from "@/lib/ocr"
+import { useRegisterCommands } from "@/components/command-menu"
 import { toast } from "sonner"
 
 const mockExtractTextFromPdf = vi.mocked(extractTextFromPdf)
@@ -663,6 +664,24 @@ describe("/new route", () => {
       await waitFor(() => {
         expect(container.querySelector("[data-testid='editor-menubar']")).toBeInTheDocument()
       })
+    })
+
+    it("registers the replay tour command for signed-in users", async () => {
+      await renderNewRoute()
+      const commands = vi.mocked(useRegisterCommands).mock.calls.flatMap(([, cmds]) => cmds as { id: string }[])
+      expect(commands.some((c) => c.id === "replay-tour")).toBe(true)
+    })
+
+    it("does not register the replay tour command for anonymous users", async () => {
+      mockUseAuth.mockReturnValue({
+        user: { id: "anon", email: "", plan: "anonymous" },
+        effectiveUserId: "anon",
+        loading: false,
+        waitlist: false,
+      } as any)
+      await renderNewRoute()
+      const commands = vi.mocked(useRegisterCommands).mock.calls.flatMap(([, cmds]) => cmds as { id: string }[])
+      expect(commands.some((c) => c.id === "replay-tour")).toBe(false)
     })
 
     it("renders editor layout elements", async () => {

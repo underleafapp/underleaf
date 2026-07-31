@@ -4,9 +4,11 @@ import { CaretLeftIcon, CaretRightIcon, XIcon, PlayIcon } from "@phosphor-icons/
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
+import { useAuthStore } from "@/lib/auth-store"
 import {
   isTourCompleted,
   markTourCompleted,
+  persistTourCompletion,
   TOUR_BLOCK_ADDED_EVENT,
   TOUR_CHAT_SENT_EVENT,
   TOUR_COMPILE_EVENT,
@@ -212,6 +214,7 @@ export function OnboardingTour({ ready, canAddBlocks, canChat, open, onOpenChang
 
   const finish = useCallback(() => {
     markTourCompleted()
+    persistTourCompletion(useAuthStore.getState().user)
     Analytics.tourCompleted()
     setAnchorRect(null)
     setTooltipPos(null)
@@ -220,6 +223,7 @@ export function OnboardingTour({ ready, canAddBlocks, canChat, open, onOpenChang
 
   const close = useCallback(() => {
     markTourCompleted()
+    persistTourCompletion(useAuthStore.getState().user)
     Analytics.tourSkipped()
     setAnchorRect(null)
     setTooltipPos(null)
@@ -250,12 +254,14 @@ export function OnboardingTour({ ready, canAddBlocks, canChat, open, onOpenChang
     }
   }, [open])
 
-  // Auto-start once on the first document open.
+  // Auto-start once on the first document open. Skipped for users who can't
+  // chat (anonymous users are redirected to /waitlist for the AI agent) — the
+  // tour assumes the agent step is usable.
   useEffect(() => {
-    if (!ready || open || isTourCompleted()) return
+    if (!ready || open || isTourCompleted() || !canChat) return
     const id = setTimeout(() => onOpenChange(true), AUTO_START_DELAY)
     return () => clearTimeout(id)
-  }, [ready, open, onOpenChange])
+  }, [ready, open, canChat, onOpenChange])
 
   // Analytics: one "started" event per tour run.
   useEffect(() => {

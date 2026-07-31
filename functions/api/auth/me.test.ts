@@ -64,4 +64,13 @@ describe("onRequestGet (me)", () => {
     expect(body.waitlist.access_granted).toBe(true)
     expect(body.waitlist.position).toBeNull()
   })
+
+  it("includes the onboarding completion timestamp in the user payload", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({
+      user: { id: "u3", email: "done@example.com", name: "Done", avatar_url: null, plan: "free", whitelisted: 1, onboarding_completed_at: 1234567890 },
+    })
+    const response = await onRequestGet(makeContext())
+    const body = await response.json()
+    expect(body.user.onboarding_completed_at).toBe(1234567890)
+  })
 })

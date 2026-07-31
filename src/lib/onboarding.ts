@@ -1,4 +1,5 @@
 const TOUR_COMPLETED_KEY = "underleaf:tour-completed"
+const ONBOARDING_COMPLETE_URL = "/api/auth/onboarding-complete"
 
 export const TOUR_BLOCK_ADDED_EVENT = "underleaf:onboarding:block-added"
 export const TOUR_COMPILE_EVENT = "underleaf:onboarding:compiled"
@@ -22,4 +23,39 @@ export function resetTourCompleted(): void {
   try {
     localStorage.removeItem(TOUR_COMPLETED_KEY)
   } catch {}
+}
+
+/**
+ * Pushes the local tour-completion flag to the signed-in user's account
+ * (idempotent server-side). No-op for anonymous users — they have no account,
+ * so their completion stays in localStorage only.
+ */
+export function persistTourCompletion(user?: { onboarding_completed_at?: number | null } | null): void {
+  if (!user || user.onboarding_completed_at) return
+  fetch(ONBOARDING_COMPLETE_URL, {
+    method: "POST",
+    credentials: "same-origin",
+  }).catch(() => {})
+}
+
+/**
+ * Reconciles the local tour flag with the signed-in user's server state so
+ * onboarding follows the account, not the browser:
+ * - signed out → treat this browser as fresh (clears the flag)
+ * - server says completed → set the flag (covers sign-in on a new device)
+ * - server has no record but the flag is set (completed while anonymous) →
+ *   migrate the completion to the account and keep the flag
+ */
+export function applyUserOnboardingState(user: { onboarding_completed_at?: number | null } | null): void {
+  if (!user) {
+    resetTourCompleted()
+    return
+  }
+  if (user.onboarding_completed_at) {
+    markTourCompleted()
+    return
+  }
+  if (isTourCompleted()) {
+    persistTourCompletion(user)
+  }
 }
