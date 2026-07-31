@@ -22,7 +22,8 @@ const SYSTEM_PROMPT = `You are a document title generator for an academic docume
 Given excerpts from the start of a document (text sections and image descriptions), generate a concise, professional document title of 2-6 words that accurately reflects the content.
 
 Rules:
-- Return ONLY the title. No quotes, no labels like "Title:", no trailing punctuation, no explanations.
+- Return ONLY the title itself. Never output anything else: no quotes, no labels like "Title:", no trailing punctuation, no explanations, no commentary, no markdown.
+- NEVER refuse or apologize. Never write sentences like "I couldn't generate a title" or "Here is a title for you". Even if the excerpts seem insufficient, always produce a title — pick the most representative phrase from the excerpts.
 - Prefer the most specific topic over a generic category.
 - If the excerpts already contain a clear title, keep or closely adapt it.`
 
@@ -154,5 +155,7 @@ function cleanTitle(raw: string): string {
   if (!t) return ""
   if (t.length > MAX_TITLE_CHARS) return ""
   if (GENERIC_TITLE_PATTERN.test(t)) return ""
+  if (/^(i\s+)?(can'?t|cannot|couldn'?t|unable|unfortunately|sorry|failed|no (title|meaningful)|here is|here's)/i.test(t)) return ""
+  if (/\b(couldn'?t|cannot|unable to)\b/i.test(t)) return ""
   return t
 }

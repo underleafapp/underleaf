@@ -237,6 +237,46 @@ describe("auto-title endpoint", () => {
       expect(body.title).toBe("")
     })
 
+    it("returns empty title when the model refuses with a sentence", async () => {
+      groqCreateMock.mockResolvedValue({
+        choices: [{ message: { content: "I couldn't generate a title from the provided content" } }],
+      })
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.title).toBe("")
+    })
+
+    it("returns empty title when the model apologizes", async () => {
+      groqCreateMock.mockResolvedValue({
+        choices: [{ message: { content: "Sorry, I can't produce a title for this text." } }],
+      })
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.title).toBe("")
+    })
+
+    it("returns empty title when the model prefixes with 'here is a title'", async () => {
+      groqCreateMock.mockResolvedValue({
+        choices: [{ message: { content: "Here is a title: Quantum Mechanics" } }],
+      })
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.title).toBe("")
+    })
+
+    it("returns empty title when the model says it was unable mid-sentence", async () => {
+      groqCreateMock.mockResolvedValue({
+        choices: [{ message: { content: "I was unable to find a meaningful title" } }],
+      })
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.title).toBe("")
+    })
+
     it("returns 503 when no AI service is configured", async () => {
       const ctx = makeContext({
         env: { DB: { prepare: vi.fn() } as unknown as D1Database, GROQ_API_KEY: undefined },
