@@ -28,6 +28,7 @@ import {
   SignInIcon,
   CommandIcon,
   HouseIcon,
+  ListIcon,
   ImageIcon,
   CopyIcon,
   RocketIcon,
@@ -88,6 +89,10 @@ interface EditorToolbarProps {
   onToggleTerminal?: () => void
   terminalActive?: boolean
   onReplayTour?: () => void
+  onOpenMobileBlocks?: () => void
+  onOpenPreview?: () => void
+  hasUnviewedBlocks?: boolean
+  hasUnviewedCompile?: boolean
 }
 
 export function EditorToolbar({
@@ -117,6 +122,10 @@ export function EditorToolbar({
   onToggleTerminal,
   terminalActive,
   onReplayTour,
+  onOpenMobileBlocks,
+  onOpenPreview,
+  hasUnviewedBlocks,
+  hasUnviewedCompile,
 }: EditorToolbarProps) {
   const canUndo = useDraftStore((s) => s.canUndo)
   const canRedo = useDraftStore((s) => s.canRedo)
@@ -164,6 +173,31 @@ export function EditorToolbar({
         )}
       >
         <div ref={leftGroupRef} className="flex items-center gap-1">
+        {/* Blocks (mobile) */}
+        {onOpenMobileBlocks && (
+          <div className="md:hidden">
+            <Button variant="secondary" size="icon" onClick={onOpenMobileBlocks} aria-label="Blocks" className="relative" data-cuelume-press>
+              <ListIcon className="size-4" />
+              {hasUnviewedBlocks && (
+                <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-2 ring-background animate-pulse" />
+              )}
+            </Button>
+          </div>
+        )}
+
+        {/* Home */}
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button variant="secondary" size="default" onClick={() => window.open("/home", "_self")} aria-label="Home" className="gap-1.5">
+                <HouseIcon className="size-4" />
+                <span className="text-xs hidden md:inline">Home</span>
+              </Button>
+            }
+          />
+          <TooltipContent side="bottom">Home</TooltipContent>
+        </Tooltip>
+
         {/* Avatar + Name */}
         <div className="ml-0.5">
           {user ? (
@@ -204,23 +238,10 @@ export function EditorToolbar({
           )}
         </div>
 
-        {/* Home */}
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button variant="secondary" size="default" onClick={() => window.open("/", "_self")} aria-label="Home" className="gap-1.5">
-                <HouseIcon className="size-4" />
-                <span className="text-xs">Home</span>
-              </Button>
-            }
-          />
-          <TooltipContent side="bottom">Home</TooltipContent>
-        </Tooltip>
-
         <div className="w-px h-5 bg-border mx-1.5" />
 
         {/* Undo / Redo */}
-        <div className="flex items-center gap-0.5">
+        <div className="hidden md:flex items-center gap-0.5">
           <Tooltip>
             <TooltipTrigger
               render={
@@ -247,7 +268,7 @@ export function EditorToolbar({
         <div className="flex-1" />
 
         {/* Title — roughly centered over the editor content area */}
-        <div className="flex justify-center min-w-0 flex-1" style={{ marginLeft: titleMarginLeft }}>
+        <div className="hidden md:flex justify-center min-w-0 flex-1" style={{ marginLeft: titleMarginLeft }}>
           <Input
             value={title || ""}
             onChange={(e) => setTitle(e.target.value.slice(0, 100))}
@@ -261,41 +282,45 @@ export function EditorToolbar({
         <div ref={rightGroupRef} className="flex items-center gap-1">
 
         {/* Cmd+K */}
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="secondary"
-                size="default"
-                onClick={() => cmdMenu.setOpen(true)}
-                className="gap-1 text-xs text-muted-foreground"
-                aria-label="Commands"
-              >
-                <CommandIcon className="size-3.5" />
-                <kbd className="inline-flex items-center gap-0.5 rounded-md border border-border bg-muted px-1.5 py-0.5 text-[10px] font-mono font-medium text-muted-foreground">
-                  {modDisplay("K")}
-                </kbd>
-              </Button>
-            }
-          />
-          <TooltipContent side="bottom">Command palette</TooltipContent>
-        </Tooltip>
+        <div className="hidden md:flex">
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="secondary"
+                  size="default"
+                  onClick={() => cmdMenu.setOpen(true)}
+                  className="gap-1 text-xs text-muted-foreground"
+                  aria-label="Commands"
+                >
+                  <CommandIcon className="size-3.5" />
+                  <kbd className="inline-flex items-center gap-0.5 rounded-md border border-border bg-muted px-1.5 py-0.5 text-[10px] font-mono font-medium text-muted-foreground">
+                    {modDisplay("K")}
+                  </kbd>
+                </Button>
+              }
+            />
+            <TooltipContent side="bottom">Command palette</TooltipContent>
+          </Tooltip>
+        </div>
 
         {/* Version History */}
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button variant="secondary" size="default" onClick={onOpenVersionHistory} aria-label="Version History" className="gap-1.5">
-                <ClockCounterClockwiseIcon className="size-4" />
-                <span className="text-xs">History</span>
-              </Button>
-            }
-          />
-          <TooltipContent side="bottom">Version History ({modDisplay("H")})</TooltipContent>
-        </Tooltip>
+        <div className="hidden md:flex">
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button variant="secondary" size="default" onClick={onOpenVersionHistory} aria-label="Version History" className="gap-1.5">
+                  <ClockCounterClockwiseIcon className="size-4" />
+                  <span className="text-xs">History</span>
+                </Button>
+              }
+            />
+            <TooltipContent side="bottom">Version History ({modDisplay("H")})</TooltipContent>
+          </Tooltip>
+        </div>
 
         {/* Compile split button */}
-        <div className="flex items-center">
+        <div className="hidden md:flex items-center">
           <Tooltip>
             <TooltipTrigger
               render={
@@ -377,6 +402,19 @@ export function EditorToolbar({
           </Tooltip>
         )}
 
+        {/* Preview (mobile) */}
+        {onOpenPreview && (
+          <div className="md:hidden">
+            <Button variant="secondary" size="default" onClick={onOpenPreview} aria-label="Preview" className="gap-1.5 relative" data-cuelume-press>
+              <FileTextIcon className="size-4" />
+              <span className="text-xs">Preview</span>
+              {hasUnviewedCompile && (
+                <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-2 ring-background animate-pulse" />
+              )}
+            </Button>
+          </div>
+        )}
+
         {/* Overflow menu (farthest right) */}
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -409,6 +447,18 @@ export function EditorToolbar({
                 <span>Save as Template</span>
               </DropdownMenuItem>
             )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={onUndo} disabled={!canUndo}>
+              <ArrowCounterClockwiseIcon className="size-4" />
+              <span>Undo</span>
+              <span className="ml-auto text-xs text-muted-foreground">{modDisplay("Z")}</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={onRedo} disabled={!canRedo}>
+              <ArrowClockwiseIcon className="size-4" />
+              <span>Redo</span>
+              <span className="ml-auto text-xs text-muted-foreground">{modDisplay("⇧Z")}</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <UploadIcon className="size-4" />

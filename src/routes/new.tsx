@@ -24,7 +24,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { MagnifyingGlassIcon, SlidersIcon, SunIcon, MoonIcon, MonitorIcon, ListIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, CheckSquareIcon, RocketIcon, UserPlusIcon, ClipboardIcon, CursorIcon, CopyIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, SlidersIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, RocketIcon, UserPlusIcon, ClipboardIcon, CursorIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -35,7 +35,6 @@ import { TerminalPanel, type TerminalPanelHandle } from "@/components/terminal-p
 
 import {
   Sheet,
-  SheetTrigger,
   SheetContent,
   SheetHeader,
   SheetTitle,
@@ -57,9 +56,6 @@ import { useAuth } from "@/lib/auth"
 import { useRegisterCommands } from "@/components/command-menu"
 import { OnboardingTour } from "@/components/onboarding-tour"
 import { TOUR_BLOCK_ADDED_EVENT, TOUR_COMPILE_EVENT } from "@/lib/onboarding"
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
-import { AccountSettings } from "@/components/account-settings"
-import { PdfOptionsSubmenu } from "@/components/pdf-options-submenu"
 import { useTheme } from "@/lib/theme-provider"
 import {
   DropdownMenu,
@@ -186,32 +182,6 @@ function DragOverlayContent({ blockId, blocks, multiDragCount }: { blockId: stri
 }
 
 
-function MobileAuthButton({ showUpgrade }: { showUpgrade?: boolean }) {
-  const { user, loading } = useAuth()
-  if (loading) return null
-  if (!user) {
-    return (
-      <Button variant="secondary" size="sm" className="rounded-full gap-1.5" onClick={() => { Analytics.waitlistClicked("mobile"); window.location.href = "/waitlist" }}>
-        <UserPlusIcon className="size-3.5" />
-        <span>Get access</span>
-      </Button>
-    )
-  }
-  return (
-    <AccountSettings defaultOpen={showUpgrade}>
-      <Button variant="secondary" size="icon-sm" className="rounded-full">
-        <Avatar className="size-4">
-          {user.avatar_url ? (
-            <AvatarImage src={user.avatar_url} alt={user.name ?? user.email} />
-          ) : (
-            <AvatarFallback className="text-[8px]">{user.email.charAt(0).toUpperCase()}</AvatarFallback>
-          )}
-        </Avatar>
-      </Button>
-    </AccountSettings>
-  )
-}
-
 function formatConciseDistance(dateInput: Date | string | number): string {
   const date = new Date(dateInput)
   const now = new Date()
@@ -239,8 +209,7 @@ function formatConciseDistance(dateInput: Date | string | number): string {
 }
 
 function NewAssignment() {
-  const { draft: requestedDraftId, upgrade } = Route.useSearch()
-  const showUpgrade = upgrade === "1"
+  const { draft: requestedDraftId } = Route.useSearch()
   const navigate = useNavigate()
   const { user, effectiveUserId, waitlist, loading } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
@@ -251,7 +220,7 @@ function NewAssignment() {
     }
   }, [user, waitlist, loading, navigate])
 
-  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, canUndo, canRedo, pushUndo, pushUndoDebounced, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
+  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, pushUndo, pushUndoDebounced, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
   const isDesktop = useBreakpoint("desktop")
 
   const leftPanelWidth = useEditorUIStore((s) => s.leftPanelWidth)
@@ -1866,7 +1835,7 @@ function NewAssignment() {
     imageInputRef.current?.click()
   }
 
-  const { theme, setTheme, resolvedTheme } = useTheme()
+  const { setTheme, resolvedTheme } = useTheme()
 
   const handleOpenVersionHistory = () => {
     setVersionHistoryOpen(true)
@@ -2450,7 +2419,11 @@ function NewAssignment() {
         checkedCount={selectedIds.length}
         onToggleTerminal={() => setShowTerminal((v) => !v)}
         terminalActive={showTerminal}
-        onReplayTour={userPlan === "anonymous" ? undefined : () => setTourOpen(true)}
+        onReplayTour={() => setTourOpen(true)}
+        onOpenMobileBlocks={() => { setMobileBlocksOpen(true); setHasUnviewedBlocks(false) }}
+        onOpenPreview={() => { Analytics.previewOpened(); setPreviewOpen(true); setHasUnviewedCompile(false) }}
+        hasUnviewedBlocks={hasUnviewedBlocks}
+        hasUnviewedCompile={hasUnviewedCompile}
       />
       <div className="flex flex-1 min-h-0 relative md:pt-2">
         <BlockPickerDock
@@ -2880,14 +2853,12 @@ function NewAssignment() {
 
         {/* Mobile toolbar */}
         <div className="flex md:hidden items-center justify-between px-3 py-2 border-none shrink-0 relative min-h-[44px]">
-          <div className="flex items-center gap-1 z-20">
+          <div className="shrink-0 flex items-center gap-1 z-20">
+            <Button variant="secondary" size="icon-sm" className="rounded-full" onClick={handleOpenVersionHistory} data-cuelume-press title="Version history">
+              <ClockCounterClockwiseIcon className="size-4" />
+            </Button>
+          </div>
             <Sheet open={mobileBlocksOpen} onOpenChange={(open) => { setMobileBlocksOpen(open); if (open) setHasUnviewedBlocks(false) }}>
-              <SheetTrigger render={<Button variant="secondary" size="icon-sm" className="relative rounded-full" data-cuelume-press />}>
-                <ListIcon className="size-4" />
-                {hasUnviewedBlocks && (
-                  <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background animate-pulse" />
-                )}
-              </SheetTrigger>
               <SheetContent side="left" className="p-0 flex flex-col pl-[env(safe-area-inset-left)]" showCloseButton={false}>
                 <div className="flex flex-col flex-1 min-h-0">
                   <div className="px-3 pt-3 pb-1">
@@ -3116,8 +3087,6 @@ function NewAssignment() {
                 </Dialog>
               </SheetContent>
             </Sheet>
-            <MobileAuthButton showUpgrade={showUpgrade} />
-          </div>
 
           <div className="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 z-10 max-w-[40%] text-center pointer-events-none">
             <span className="block truncate text-sm font-medium text-foreground">{title || "Untitled"}</span>
@@ -3127,104 +3096,11 @@ function NewAssignment() {
           <Button variant="secondary" size="icon-sm" className="rounded-full" onClick={() => setSettingsOpen(true)} data-cuelume-press>
             <SlidersIcon className="size-4" />
           </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="secondary" size="icon-sm" className="rounded-full" data-cuelume-press />}>
-              <DotsThreeIcon weight="regular" className="size-4" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-52">
-              <DropdownMenuItem onClick={() => { handleNewDraft() }}>
-                <PlusIcon weight="regular" className="size-4" />
-                New Document
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => { saveNow() }}>
-                <CheckIcon className="size-4" />
-                Save
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => { undo() }} disabled={!canUndo}>
-                <ClockIcon className="size-4" />
-                Undo
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => { redo() }} disabled={!canRedo}>
-                <ClockIcon className="size-4" />
-                Redo
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              {!selectionMode && selectedIds.length <= 1 ? (
-                <DropdownMenuItem onClick={handleStartSelection}>
-                  <CheckSquareIcon className="size-4" />
-                  Select Blocks
-                </DropdownMenuItem>
-              ) : (
-                <>
-                  {selectionMode && (
-                    <DropdownMenuItem onClick={() => setSelectionMode(false)}>
-                      <CheckIcon className="size-4" />
-                      Done
-                    </DropdownMenuItem>
-                  )}
-                  {selectedIds.length > 0 && (
-                    <>
-                      <DropdownMenuItem variant="destructive" onClick={() => requestDeleteBlocks()}>
-                        <TrashIcon className="size-4" />
-                        Delete Selected ({selectedIds.length})
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => duplicateBlocks(selectedIds)}>
-                        <CopyIcon className="size-4" />
-                        Duplicate Selected ({selectedIds.length})
-                      </DropdownMenuItem>
-                    </>
-                  )}
-                </>
-              )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={openTemplatePicker}>
-                <SquaresFourIcon className="size-4" weight="regular" />
-                Templates
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={handleSaveAsTemplate}>
-                <BookIcon className="size-4" weight="regular" />
-                Save as Template
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <SunIcon className="size-4 dark:hidden" weight="regular" />
-                  <MoonIcon className="size-4 hidden dark:block" weight="regular" />
-                  <span>Theme</span>
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="w-40">
-                  <DropdownMenuItem onClick={() => setTheme("light")}>
-                    <SunIcon className="size-4" weight="regular" />
-                    <span>Light</span>
-                    {theme === "light" && <CheckIcon className="size-4 ml-auto" weight="regular" />}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setTheme("dark")}>
-                    <MoonIcon className="size-4" weight="regular" />
-                    <span>Dark</span>
-                    {theme === "dark" && <CheckIcon className="size-4 ml-auto" weight="regular" />}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setTheme("system")}>
-                    <MonitorIcon className="size-4" weight="regular" />
-                    <span>System</span>
-                    {theme === "system" && <CheckIcon className="size-4 ml-auto" weight="regular" />}
-                  </DropdownMenuItem>
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-              <DropdownMenuSeparator />
-              <PdfOptionsSubmenu pdfOptions={pdfOptions} setPdfOptions={setPdfOptions} />
-            </DropdownMenuContent>
-          </DropdownMenu>
         </div>
       </div>
 
         {/* Mobile quick actions */}
         <div className="md:hidden flex items-center justify-between gap-1 px-3 py-1.5 border-none relative min-h-[40px]">
-          <div className="shrink-0 flex items-center gap-1 z-20">
-            <Button variant="secondary" size="sm" className="rounded-full size-8 p-0 shrink-0" onClick={handleOpenVersionHistory} data-cuelume-press title="Version history">
-              <ClockCounterClockwiseIcon className="size-3.5" />
-            </Button>
-          </div>
           {pdfOptions.showAgentTab && (
             <div className="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 z-10">
               <Tabs value={centerTab} onValueChange={(v) => { 
@@ -3286,16 +3162,11 @@ function NewAssignment() {
                 </Button>
               )}
             </div>
-            <Button variant="secondary" size="sm" onClick={() => { Analytics.previewOpened(); setPreviewOpen(true); setHasUnviewedCompile(false) }} className="relative rounded-full size-8 p-0 shrink-0" data-cuelume-press>
-              <FileTextIcon className="size-3.5" />
-              {hasUnviewedCompile && (
-                <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-1 ring-background animate-pulse" />
-              )}
-            </Button>
             <DropdownMenu>
               <DropdownMenuTrigger render={
-                <Button variant="secondary" size="icon-sm" disabled={compile.isPending || hasUploadingImages(uploads)} data-cuelume-press className="rounded-full">
-                  <DownloadSimpleIcon weight="regular" className="size-4" />
+                <Button variant="secondary" size="sm" disabled={compile.isPending || hasUploadingImages(uploads)} data-cuelume-press className="rounded-full gap-1.5">
+                  <DownloadSimpleIcon weight="regular" className="size-3.5" />
+                  <span className="text-xs">Download</span>
                 </Button>
               } />
               <DropdownMenuContent align="end" className="w-52">
