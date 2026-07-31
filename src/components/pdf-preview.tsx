@@ -2,8 +2,16 @@ import { useState, useRef, useEffect, useLayoutEffect } from "react"
 import {
   FileTextIcon, WarningCircleIcon, PlayIcon, MagnifyingGlassPlusIcon, MagnifyingGlassMinusIcon,
   SpinnerGapIcon, CursorIcon, ArrowCounterClockwiseIcon, ArrowSquareOutIcon,
+  CaretDownIcon, DownloadSimpleIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu"
 import { PdfViewer } from "./pdf-viewer"
 import { CompileLogs } from "./compile-logs"
 import { DotGridSpotlight } from "./dot-grid-spotlight"
@@ -21,12 +29,15 @@ interface PdfPreviewProps {
   onCompile?: () => void
   onFixWithAi?: () => void
   onOpenFullSize?: () => void
+  onDownload?: () => void
+  onExportDocx?: () => void
+  onExportUnderleaf?: () => void
   sheet?: boolean
   pinchToResize?: boolean
 }
 
 export function PdfPreview({
-  onCompile, onFixWithAi, onOpenFullSize,
+  onCompile, onFixWithAi, onOpenFullSize, onDownload, onExportDocx, onExportUnderleaf,
   sheet, pinchToResize,
 }: PdfPreviewProps) {
   const { resolvedTheme } = useTheme()
@@ -87,14 +98,46 @@ export function PdfPreview({
         sheet ? "min-h-[52px]" : "min-h-[48px]",
       )}>
         {sheet && (
-        <Button
-          onClick={onCompile}
-          disabled={isCompiling || isUploadingImages}
-          className="h-8 px-4 text-xs font-normal gap-1.5 bg-neutral-200/80 hover:bg-neutral-300/80 dark:bg-neutral-800/90 dark:hover:bg-neutral-700 text-foreground dark:text-white border-none shadow-none shrink-0 cursor-pointer disabled:opacity-50 active:scale-[0.98]"
-        >
-          {(isUploadingImages || isCompiling) ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <PlayIcon weight="regular" className="size-3.5 fill-current" />}
-          {isUploadingImages ? "Uploading images..." : isCompiling ? "Compiling..." : "Compile"}
-        </Button>
+        <div className="flex items-center shrink-0">
+          <Button
+            onClick={onCompile}
+            disabled={isCompiling || isUploadingImages}
+            className="h-8 px-4 text-xs font-normal gap-1.5 rounded-r-none shadow-sm shrink-0 cursor-pointer disabled:opacity-50 active:scale-[0.98]"
+          >
+            {(isUploadingImages || isCompiling) ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <PlayIcon weight="regular" className="size-3.5 fill-current" />}
+            {isUploadingImages ? "Uploading images..." : isCompiling ? "Compiling..." : "Compile"}
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="default"
+                  size="icon-sm"
+                  disabled={isCompiling || isUploadingImages}
+                  aria-label="More compile options"
+                  className="h-8 rounded-l-none px-1.5 border-l border-primary-foreground/20 shadow-sm shrink-0 cursor-pointer disabled:opacity-50 active:scale-[0.98]"
+                >
+                  <CaretDownIcon weight="regular" className="size-3" />
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem onClick={onDownload}>
+                <DownloadSimpleIcon className="size-4" />
+                <span>Download PDF</span>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={onExportDocx}>
+                <FileTextIcon className="size-4" />
+                <span>Export as Word</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={onExportUnderleaf}>
+                <DownloadSimpleIcon className="size-4" />
+                <span>Export as .underleaf</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
         )}
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="icon-sm" onClick={zoomOut} disabled={zoom <= ZOOM_STEPS[0]} title="Zoom out">
