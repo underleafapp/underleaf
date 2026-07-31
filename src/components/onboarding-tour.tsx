@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { motion } from "motion/react"
-import { CaretLeftIcon, CaretRightIcon, XIcon, RocketIcon, PlayIcon } from "@phosphor-icons/react"
+import { CaretLeftIcon, CaretRightIcon, XIcon, PlayIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
@@ -11,7 +11,7 @@ import {
   TOUR_CHAT_SENT_EVENT,
   TOUR_COMPILE_EVENT,
 } from "@/lib/onboarding"
-import { modDisplay } from "@/lib/platform"
+import { modDisplay, isMac } from "@/lib/platform"
 
 export type TourPlacement = "top" | "bottom" | "left" | "right"
 
@@ -45,6 +45,9 @@ export interface TourStep {
   /** Shortcut cheat-sheet rows rendered at the bottom of the tooltip. */
   shortcuts?: { key: string; desc: string }[]
 }
+
+/** Platform modifier glyph for shortcut hints (⌘ on macOS, Ctrl+ elsewhere). */
+const MOD = isMac() ? "⌘" : "Ctrl+"
 
 export const TOUR_STEPS: TourStep[] = [
   {
@@ -96,33 +99,33 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     id: "agent",
-    selector: '[data-tour="agent"]',
-    placement: "bottom",
+    selector: '[data-tour="agent-input"]',
+    placement: "top",
     doMode: true,
     advanceOn: TOUR_CHAT_SENT_EVENT,
     hint: "Send a message to continue",
     needsChat: true,
     title: "Your AI co-writer",
-    body: "The AI Agent tab can draft, edit, and restructure your document. Open it and send a message — even \"make it more professional\" works.",
+    body: "The AI Agent can draft, edit, and restructure your document. Send it a message — even \"add an executive summary\" works.",
   },
   {
     id: "shortcuts",
     title: "Command palette",
     doMode: true,
     advanceOnShortcut: { key: "k", mod: true },
-    hint: `Press ${modDisplay("K")} to continue`,
-    body: `Press ${modDisplay("K")} to jump between documents, commands, and settings from anywhere. Try it now.`,
+    hint: `Press ${MOD}K to continue`,
+    body: `Press ${MOD}K to open the command palette — jump between documents, commands, and settings from anywhere. Try it now.`,
   },
   {
     id: "done",
     title: "You're all set!",
     body: "Start writing, or pick a template from the Home page to kick things off. Happy writing!",
     shortcuts: [
-      { key: "K", desc: "Command palette" },
-      { key: "S", desc: "Save document" },
+      { key: `${MOD}K`, desc: "Command palette" },
+      { key: `${MOD}S`, desc: "Save document" },
       { key: "⏎", desc: "Compile PDF" },
-      { key: "Z", desc: "Undo" },
-      { key: "H", desc: "Version history" },
+      { key: `${MOD}Z`, desc: "Undo" },
+      { key: `${MOD}H`, desc: "Version history" },
     ],
   },
 ]
@@ -136,6 +139,8 @@ interface OnboardingTourProps {
   canChat: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Notified whenever the active step changes (e.g. to reveal tab-gated UI before measuring). */
+  onStepActive?: (stepId: string) => void
 }
 
 const MARGIN = 16
@@ -155,7 +160,23 @@ function hasSize(rect: RectLike): boolean {
   return rect.width >= 4 && rect.height >= 4
 }
 
-export function OnboardingTour({ ready, canAddBlocks, canChat, open, onOpenChange }: OnboardingTourProps) {
+/**
+ * Clip-path polygon (even-odd) that dims the whole viewport except a padded
+ * rectangle around the anchored element. The hole is click-through, so the
+ * user can actually interact with the spotlighted UI element.
+ */
+function clipHole(rect: RectLike): string {
+  const top = rect.top - SPOTLIGHT_PADDING
+  const left = rect.left - SPOTLIGHT_PADDING
+  const right = rect.left + rect.width + SPOTLIGHT_PADDING
+  const bottom = rect.top + rect.height + SPOTLIGHT_PADDING
+  return `polygon(evenodd,
+    0% 0%, 100% 0%, 100% 100%, 0% 100%,
+    0% ${top}px, ${left}px ${top}px, ${left}px ${bottom}px, ${right}px ${bottom}px, ${right}px ${top}px, 0% ${top}px
+  )`
+}
+
+export function OnboardingTour({ ready, canAddBlocks, canChat, open, onOpenChange, onStepActive }: OnboardingTourProps) {
   const [stepIndex, setStepIndex] = useState(0)
   const [anchorRect, setAnchorRect] = useState<RectLike | null>(null)
   const [tooltipPos, setTooltipPos] = useState<{ top: number; left: number } | null>(null)
@@ -243,6 +264,13 @@ export function OnboardingTour({ ready, canAddBlocks, canChat, open, onOpenChang
       Analytics.tourStarted()
     }
   }, [open])
+
+  // Notify the host whenever the active step changes so it can reveal
+  // tab-gated UI (e.g. switch to the agent tab) before the step is measured.
+  useEffect(() => {
+    if (!open || !current) return
+    onStepActive?.(current.id)
+  }, [open, current, onStepActive])
 
   // Measure the anchored element synchronously before paint so the spotlight
   // and tooltip never flash between steps. If the element is unavailable
@@ -394,30 +422,39 @@ export function OnboardingTour({ ready, canAddBlocks, canChat, open, onOpenChang
   if (!open || steps.length === 0) return null
 
   return (
-    <motion.div
-      key="tour-backdrop"
-      className="fixed inset-0 z-[60]"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.2 }}
-    >
+    <>
       {anchorRect && !isCentered ? (
-        <motion.div
-          key="tour-spotlight"
-          className="fixed z-[61] pointer-events-none rounded-xl ring-2 ring-primary"
-          initial={{ opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.2 }}
-          style={{
-            top: anchorRect.top - SPOTLIGHT_PADDING,
-            left: anchorRect.left - SPOTLIGHT_PADDING,
-            width: anchorRect.width + SPOTLIGHT_PADDING * 2,
-            height: anchorRect.height + SPOTLIGHT_PADDING * 2,
-            boxShadow: "0 0 0 9999px rgba(0, 0, 0, 0.45)",
-          }}
-        />
+        <>
+          <motion.div
+            key="tour-backdrop"
+            className="fixed inset-0 z-[60] bg-black/45"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.2 }}
+            style={{ clipPath: clipHole(anchorRect) }}
+          />
+          <motion.div
+            key="tour-spotlight"
+            className="fixed z-[61] pointer-events-none rounded-xl ring-2 ring-primary"
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.2 }}
+            style={{
+              top: anchorRect.top - SPOTLIGHT_PADDING,
+              left: anchorRect.left - SPOTLIGHT_PADDING,
+              width: anchorRect.width + SPOTLIGHT_PADDING * 2,
+              height: anchorRect.height + SPOTLIGHT_PADDING * 2,
+            }}
+          />
+        </>
       ) : (
-        <div className="fixed inset-0 bg-black/40" />
+        <motion.div
+          key="tour-backdrop"
+          className="fixed inset-0 z-[60] bg-black/40"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.2 }}
+        />
       )}
 
       <div
@@ -513,18 +550,17 @@ export function OnboardingTour({ ready, canAddBlocks, canChat, open, onOpenChang
             ) : (
               <>
                 <Button variant="outline" size="sm" onClick={() => goToStep(0)} className="gap-1.5">
-                  <RocketIcon className="size-3.5" />
                   Replay tour
                 </Button>
                 <Button size="sm" onClick={finish} className="gap-1.5">
                   <PlayIcon className="size-3.5" />
-                  Start writing
+                  Start
                 </Button>
               </>
             )}
           </div>
         </div>
       </div>
-    </motion.div>
+    </>
   )
 }

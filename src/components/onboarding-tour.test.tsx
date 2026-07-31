@@ -47,7 +47,7 @@ function Anchors({ includeDock = true }: { includeDock?: boolean }) {
       <div data-tour="blocks-list">blocks</div>
       <div data-tour="compile">compile</div>
       <div data-tour="pdf-panel">pdf</div>
-      <div data-tour="agent">agent</div>
+      <div data-tour="agent-input">agent input</div>
     </div>
   )
 }
@@ -58,14 +58,15 @@ interface HarnessProps {
   canChat?: boolean
   includeDock?: boolean
   initialOpen?: boolean
+  onStepActive?: (stepId: string) => void
 }
 
-function Harness({ ready = true, canAddBlocks = true, canChat = true, includeDock = true, initialOpen = true }: HarnessProps) {
+function Harness({ ready = true, canAddBlocks = true, canChat = true, includeDock = true, initialOpen = true, onStepActive }: HarnessProps) {
   const [open, setOpen] = useState(initialOpen)
   return (
     <div>
       <Anchors includeDock={includeDock} />
-      <OnboardingTour ready={ready} canAddBlocks={canAddBlocks} canChat={canChat} open={open} onOpenChange={setOpen} />
+      <OnboardingTour ready={ready} canAddBlocks={canAddBlocks} canChat={canChat} open={open} onOpenChange={setOpen} onStepActive={onStepActive} />
     </div>
   )
 }
@@ -170,6 +171,29 @@ describe("OnboardingTour", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Previous step" }))
     await waitFor(() => expect(screen.getByText("Everything starts here")).toBeInTheDocument())
+  })
+
+  it("cuts a click-through hole in the backdrop over the anchored element", async () => {
+    render(<Harness />)
+    stubAllAnchors()
+    await waitFor(() => expect(screen.getByText("Welcome to Underleaf")).toBeInTheDocument())
+
+    // Centered step: full-dim backdrop without a hole.
+    expect(document.querySelector(".bg-black\\/40")).not.toBeNull()
+
+    clickNext() // toolbar (anchored)
+    await waitFor(() => expect(screen.getByText("Everything starts here")).toBeInTheDocument())
+
+    const backdrop = await waitFor(() => {
+      const el = document.querySelector(".bg-black\\/45")
+      expect(el).not.toBeNull()
+      return el!
+    })
+    expect(backdrop.getAttribute("style")).toContain("clip-path")
+    expect(backdrop.getAttribute("style")).toContain("polygon(evenodd")
+
+    // The spotlight ring must never intercept clicks on the anchored element.
+    expect(document.querySelector(".ring-2")?.classList.contains("pointer-events-none")).toBe(true)
   })
 
   it("blocks the dock step until a block is added", async () => {
@@ -280,6 +304,30 @@ describe("OnboardingTour", () => {
     await waitFor(() => expect(screen.getByText("Command palette")).toBeInTheDocument())
   })
 
+  it("reports the active step id so the host can reveal tab-gated UI", async () => {
+    const onStepActive = vi.fn()
+    render(<Harness onStepActive={onStepActive} />)
+    stubAllAnchors()
+    await waitFor(() => expect(screen.getByText("Welcome to Underleaf")).toBeInTheDocument())
+    expect(onStepActive).toHaveBeenCalledWith("welcome")
+
+    clickNext() // toolbar
+    await waitFor(() => expect(screen.getByText("Everything starts here")).toBeInTheDocument())
+    expect(onStepActive).toHaveBeenCalledWith("toolbar")
+
+    clickNext() // dock
+    await waitFor(() => expect(screen.getByText("Add blocks from the dock")).toBeInTheDocument())
+    addBlockAction()
+    await waitFor(() => expect(screen.getByText("Edit & rearrange")).toBeInTheDocument())
+    clickNext() // compile
+    await waitFor(() => expect(screen.getByText("Compile to PDF")).toBeInTheDocument())
+    compileAction()
+    await waitFor(() => expect(screen.getByText("Live PDF preview")).toBeInTheDocument())
+    clickNext() // agent
+    await waitFor(() => expect(screen.getByText("Your AI co-writer")).toBeInTheDocument())
+    expect(onStepActive).toHaveBeenLastCalledWith("agent")
+  })
+
   it("falls back to look-mode for the agent step when chat is unavailable", async () => {
     await renderAtWelcome({ canChat: false })
     await advancePastGates() // ends on the agent step
@@ -342,7 +390,7 @@ describe("OnboardingTour", () => {
   it("completing the tour marks it completed and fires analytics", async () => {
     await reachDoneStep()
 
-    fireEvent.click(screen.getByRole("button", { name: /start writing/i }))
+    fireEvent.click(screen.getByRole("button", { name: /^start$/i }))
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
     expect(isTourCompleted()).toBe(true)
     expect(Analytics.tourCompleted).toHaveBeenCalledOnce()
@@ -359,11 +407,12 @@ describe("OnboardingTour", () => {
   it("done step lists the keyboard shortcut cheat-sheet", async () => {
     await reachDoneStep()
 
-    expect(screen.getByText("K")).toBeInTheDocument()
-    expect(screen.getByText("S")).toBeInTheDocument()
+    // jsdom reports no macOS platform, so shortcuts render with Ctrl+.
+    expect(screen.getByText("Ctrl+K")).toBeInTheDocument()
+    expect(screen.getByText("Ctrl+S")).toBeInTheDocument()
     expect(screen.getByText("⏎")).toBeInTheDocument()
-    expect(screen.getByText("Z")).toBeInTheDocument()
-    expect(screen.getByText("H")).toBeInTheDocument()
+    expect(screen.getByText("Ctrl+Z")).toBeInTheDocument()
+    expect(screen.getByText("Ctrl+H")).toBeInTheDocument()
     expect(screen.getByText("Command palette")).toBeInTheDocument()
     expect(screen.getByText("Save document")).toBeInTheDocument()
     expect(screen.getByText("Undo")).toBeInTheDocument()

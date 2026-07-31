@@ -1641,7 +1641,7 @@ export function AgentChat({
       </MessageScrollerProvider>
       </div>
 
-      <div className="flex flex-col shrink-0">
+      <div className="flex flex-col shrink-0" data-tour="agent-input">
         <ChatInput
           onSend={(text, inputAttachments) => {
             const atts = inputAttachments?.map((a) => ({

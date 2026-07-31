@@ -1474,6 +1474,12 @@ function NewAssignment() {
 
   const tourCanAddBlocks = getBlockLimit() === Infinity || blocks.length < getBlockLimit()
 
+  // The agent step points at the chat input, which only exists on the agent
+  // tab — switch over when the step becomes active so the anchor is visible.
+  const handleTourStepActive = useCallback((stepId: string) => {
+    if (stepId === "agent" && pdfOptions.showAgentTab) setCenterTab("agent")
+  }, [pdfOptions.showAgentTab])
+
   const handleNewDraft = (templateOrId?: string | TemplateDefinition) => {
     if (!user && recentDrafts.length >= getMaxDrafts("anonymous")) {
       Analytics.draftLimitHit()
@@ -2796,7 +2802,7 @@ function NewAssignment() {
         if (v === "editor") setHasUnviewedEditorSelection(false);
       }} className="flex-1 flex flex-col min-w-0 min-h-0 relative">
         {pdfOptions.showAgentTab && (
-          <div className="hidden md:flex items-center justify-center shrink-0 py-1 absolute top-3 left-0 right-0 z-10" data-tour="agent">
+          <div className="hidden md:flex items-center justify-center shrink-0 py-1 absolute top-3 left-0 right-0 z-10">
             <TabsList className="h-11 rounded-full p-0 bg-neutral-200/50 dark:bg-neutral-800/60 border-none shadow-none inline-flex items-center overflow-hidden relative">
               <TabsTrigger
                 value="editor"
@@ -3698,6 +3704,7 @@ function NewAssignment() {
         canChat={userPlan !== "anonymous"}
         open={tourOpen}
         onOpenChange={setTourOpen}
+        onStepActive={handleTourStepActive}
       />
 
     </div>
