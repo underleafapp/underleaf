@@ -372,7 +372,7 @@ function renderSectionBlock(data: any, options?: Partial<PdfOptions>): Paragraph
     if (variant === "decorative") {
       paragraphs.push(new Paragraph({
         children: [
-          new TextRun({ text: "▎", font: BODY_FONT, size: ptToHalfPt(14), color: options?.accentColor || "4f46e5" }),
+          new TextRun({ text: "▎", font: BODY_FONT, size: ptToHalfPt(14), color: data.accentColor || options?.accentColor || "4f46e5" }),
           new TextRun({ text: ` ${heading}`, font: BODY_FONT, size: ptToHalfPt(14), bold: true }),
         ],
         spacing: { before: 240, after: 120 },

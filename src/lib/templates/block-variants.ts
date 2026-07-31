@@ -14,10 +14,11 @@ function wrapInColumns(content: string, columns?: number): string {
 }
 
 export function renderSection(
-  data: { heading: string; content: string; alignment?: string; level?: number; columns?: number; dropCap?: boolean; backgroundColor?: string },
+  data: { heading: string; content: string; alignment?: string; level?: number; columns?: number; dropCap?: boolean; backgroundColor?: string; accentColor?: string },
   variant?: SectionVariant,
+  opts?: { accentColor?: string },
 ): string {
-  const { heading, content, alignment, columns, dropCap, backgroundColor } = data
+  const { heading, content, alignment, columns, dropCap, backgroundColor, accentColor } = data
   let body = content
 
   if (dropCap && body.length > 0) {
@@ -47,9 +48,11 @@ export function renderSection(
 
   let headingOut: string
   switch (variant) {
-    case "decorative":
-      headingOut = `#block({\n  align(left)[\n    #box(rect(width: 3pt, height: 1em, fill: rgb("#4f46e5")))\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${escapeTypst(cleanHeading)}]\n  ]\n})`
+    case "decorative": {
+      const barColor = accentColor?.trim() || opts?.accentColor?.trim() || "#4f46e5"
+      headingOut = `#block({\n  align(left)[\n    #box(rect(width: 3pt, height: 1em, fill: rgb("${barColor}")))\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${escapeTypst(cleanHeading)}]\n  ]\n})`
       break
+    }
     default:
       headingOut = `${headingPrefix} ${escapeTypst(cleanHeading)}`
   }

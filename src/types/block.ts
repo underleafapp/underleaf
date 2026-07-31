@@ -82,6 +82,7 @@ export interface SectionBlockData extends WithAlignment {
   dropCap?: boolean
   label?: string
   backgroundColor?: string
+  accentColor?: string
 }
 
 export interface CodeBlockData {

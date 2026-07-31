@@ -177,7 +177,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         content: [
           { type: "badges", items: ["Plain", "Decorative"] },
           { type: "ul", items: [
-            "Variants: Plain (standard Typst heading), Decorative (indigo vertical bar accent)",
+            "Variants: Plain (standard Typst heading), Decorative (vertical accent bar — color via the block's Accent Color, falling back to the document accent color, then indigo)",
             "Heading level: H1 through H6",
             "Alignment: left, center, or right",
           ]},
@@ -411,7 +411,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Accent Color for Theming",
         content: [
-          { type: "p", text: "Set an accent color in Document settings to theme your PDF headings, links, table strokes, and list markers. Pick any hex color or choose from 22 preset swatches." },
+          { type: "p", text: "Set an accent color in Document settings → Appearance to theme your PDF headings, links, table strokes, and decorative section accents. Pick any hex color or choose from 22 preset swatches." },
         ],
       },
       {

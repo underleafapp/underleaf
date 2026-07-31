@@ -20,6 +20,30 @@ describe("renderSection", () => {
     expect(result).toContain("Content")
   })
 
+  it("renders decorative variant with custom accent color", () => {
+    const result = renderSection({ heading: "Deco", content: "Content", accentColor: "#ff0000" }, "decorative")
+    expect(result).toContain('rgb("#ff0000")')
+    expect(result).not.toContain("4f46e5")
+  })
+
+  it("falls back to global accent color for decorative variant", () => {
+    const result = renderSection({ heading: "Deco", content: "Content" }, "decorative", { accentColor: "#00ff00" })
+    expect(result).toContain('rgb("#00ff00")')
+    expect(result).not.toContain("4f46e5")
+  })
+
+  it("prefers block accent color over global accent color", () => {
+    const result = renderSection({ heading: "Deco", content: "Content", accentColor: "#ff0000" }, "decorative", { accentColor: "#00ff00" })
+    expect(result).toContain('rgb("#ff0000")')
+    expect(result).not.toContain('rgb("#00ff00")')
+  })
+
+  it("ignores accent color for plain variant", () => {
+    const result = renderSection({ heading: "H", content: "C", accentColor: "#ff0000" }, "plain", { accentColor: "#00ff00" })
+    expect(result).toContain("= H")
+    expect(result).not.toContain("rgb(")
+  })
+
   it("respects heading level", () => {
     expect(renderSection({ heading: "H", content: "", level: 2 })).toContain("== H")
     expect(renderSection({ heading: "H", content: "", level: 3 })).toContain("=== H")

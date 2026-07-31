@@ -141,6 +141,13 @@ describe("blocksToDocxBlob", () => {
     expect(blob).toBeInstanceOf(Blob)
   })
 
+  it("renders decorative section with per-block accent color overriding global", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      { id: "1", type: "section", data: { heading: "Decorative Section", content: "Body text", level: 2, variant: "decorative", accentColor: "00ff00" } },
+    ] as any[], [], { accentColor: "ff0000" })
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
   it("renders table with minimal variant", async () => {
     const blob = await blocksToDocxBlob("T", [
       { id: "1", type: "table", data: { headers: ["H1"], rows: [["c1"]], variant: "minimal" } },
