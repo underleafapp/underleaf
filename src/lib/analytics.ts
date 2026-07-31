@@ -271,4 +271,8 @@ export const Analytics = {
   errorSeenByUser(errorType: string): void {
     trackEvent("error_seen_by_user", { error_type: errorType })
   },
+
+  autoTitleGenerated(): void {
+    trackEvent("auto_title_generated")
+  },
 }
