@@ -168,6 +168,14 @@ export const Analytics = {
     trackEvent("preview_closed")
   },
 
+  previewFullSizeOpened(): void {
+    trackEvent("preview_full_size_opened")
+  },
+
+  previewFullSizeDownloaded(): void {
+    trackEvent("preview_full_size_downloaded")
+  },
+
   sourceViewToggled(enabled: boolean): void {
     trackEvent("source_view_toggled", { enabled })
   },

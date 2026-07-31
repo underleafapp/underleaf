@@ -41,7 +41,7 @@ export function useDraftImageUpload() {
       }
       const blocks = store.blocks.map((b) =>
         b.id === blockId && b.type === "image"
-          ? { ...b, data: { ...b.data, imageUrl: result.url, file: null, preview: "" } } as Block
+          ? { ...b, data: { ...b.data, imageUrl: result.url, contentType: result.contentType, file: null, preview: "" } } as Block
           : b,
       )
       store.setBlocks(blocks)

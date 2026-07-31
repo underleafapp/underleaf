@@ -42,6 +42,7 @@ import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
 import { enrichImageBlock } from "@/lib/ocr"
 import { createImagePreview } from "@/lib/image-preview"
+import { isCropSupported } from "@/lib/image-compression"
 import ReactCrop, { type Crop } from "react-image-crop"
 import "react-image-crop/dist/ReactCrop.css"
 
@@ -752,7 +753,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
   const auth = useAuth()
   const isAuthenticated = Boolean(auth?.user && auth.user.plan !== "anonymous")
 
-  const canCrop = d.file && !["image/svg+xml", "image/gif"].includes(d.file.type) && !d.file.type.startsWith("image/heic") && !d.file.type.startsWith("image/heif")
+  const canCrop = Boolean(d.file || d.imageUrl) && isCropSupported(d.file?.type ?? d.contentType, d.imageUrl)
 
   const ASPECT_PRESETS: { label: string; value: number | undefined }[] = [
     { label: "Freeform", value: undefined },
@@ -905,7 +906,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
             {d.preview || d.imageUrl ? (
               <div className={cn("relative", isDragOver && "opacity-70")}>
                 {isCropping ? (
-                  <div className="relative rounded-lg border overflow-hidden">
+                  <div className="relative rounded-lg overflow-hidden">
                     <ReactCrop crop={pendingCrop} onChange={(c) => setPendingCrop(c)} aspect={cropAspect}>
                       <img
                         ref={imgRef}
@@ -951,7 +952,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
                     )}
                   </div>
                 ) : (
-                  <div className="relative rounded-lg border overflow-hidden max-h-48">
+                  <div className="relative rounded-lg overflow-hidden max-h-48">
                     <div className={cn("flex items-center justify-center w-full h-full", d.crop && "block")}>
                       <img
                         ref={imgRef}
@@ -1013,7 +1014,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
                       <Icon icon="lucide:undo" className="size-3.5" />
                     </Button>
                   )}
-                  <Button variant="ghost" size="icon-xs" onClick={() => onUpdate(block.id, { file: null, preview: "" })} aria-label="Remove image"><XIcon weight="regular" /></Button>
+                  <Button variant="ghost" size="icon-xs" onClick={() => onUpdate(block.id, { file: null, preview: "", imageUrl: undefined, crop: undefined })} aria-label="Remove image"><XIcon weight="regular" /></Button>
                 </div>
               </div>
             ) : (

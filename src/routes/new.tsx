@@ -1308,6 +1308,13 @@ function NewAssignment() {
     }
   }
 
+  const handleOpenFullSizePreview = async () => {
+    if (!draftId) return
+    await saveNow()
+    window.open(`/preview?draft=${encodeURIComponent(draftId)}`, "_blank")
+    Analytics.previewFullSizeOpened()
+  }
+
   const handleAgentRejectChanges = (revertedBlocks: Block[], revertedTitle: string, revertedPdfOptions: PdfOptions) => {
     pushUndo()
     useCompileStore.getState().incrementCompileKey()
@@ -2669,6 +2676,7 @@ function NewAssignment() {
           <PdfPreview
             onCompile={handleCompile}
             onFixWithAi={handleFixWithAi}
+            onOpenFullSize={handleOpenFullSizePreview}
             sheet
           />
         </SheetContent>
@@ -3295,6 +3303,7 @@ function NewAssignment() {
           <PdfPreview
             onCompile={handleCompile}
             onFixWithAi={handleFixWithAi}
+            onOpenFullSize={handleOpenFullSizePreview}
             pinchToResize={pdfOptions.pinchToResize ?? false}
           />
         </div>
