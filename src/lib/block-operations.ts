@@ -51,6 +51,24 @@ export function removeBlockById(blocks: Block[], id: string): Block[] {
   return blocks.filter((b) => b.id !== id)
 }
 
+export function removeBlocksById(blocks: Block[], ids: Set<string>): Block[] {
+  return blocks.filter((b) => !ids.has(b.id))
+}
+
+export function moveBlocksToTop(blocks: Block[], ids: Set<string>): Block[] {
+  const selected = blocks.filter((b) => ids.has(b.id))
+  if (selected.length === 0 || selected.length === blocks.length) return blocks
+  const remaining = blocks.filter((b) => !ids.has(b.id))
+  return [...selected, ...remaining]
+}
+
+export function moveBlocksToBottom(blocks: Block[], ids: Set<string>): Block[] {
+  const selected = blocks.filter((b) => ids.has(b.id))
+  if (selected.length === 0 || selected.length === blocks.length) return blocks
+  const remaining = blocks.filter((b) => !ids.has(b.id))
+  return [...remaining, ...selected]
+}
+
 export function updateBlockData(blocks: Block[], id: string, data: Record<string, unknown>): Block[] {
   return blocks.map((b) => {
     if (b.id === id) return { ...b, data: { ...b.data, ...data } as Block["data"] }

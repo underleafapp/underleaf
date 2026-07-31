@@ -29,6 +29,7 @@ import {
   CommandIcon,
   HouseIcon,
   ImageIcon,
+  CopyIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -80,6 +81,7 @@ interface EditorToolbarProps {
   onStartSelection?: () => void
   onDeselectAll?: () => void
   onDeleteSelected?: () => void
+  onDuplicateSelected?: () => void
   selectionMode?: boolean
   checkedCount?: number
   onToggleTerminal?: () => void
@@ -107,6 +109,7 @@ export function EditorToolbar({
   onStartSelection,
   onDeselectAll,
   onDeleteSelected,
+  onDuplicateSelected,
   selectionMode,
   checkedCount = 0,
   onToggleTerminal,
@@ -481,23 +484,31 @@ export function EditorToolbar({
 
             <DropdownMenuSeparator />
 
-            {!selectionMode ? (
+            {!selectionMode && checkedCount <= 1 ? (
               <DropdownMenuItem onClick={onStartSelection}>
                 <CheckSquareIcon className="size-4" />
                 <span>Select Blocks</span>
               </DropdownMenuItem>
             ) : (
               <>
-                <DropdownMenuItem onClick={onDeselectAll}>
-                  <CheckIcon className="size-4" />
-                  <span>Done</span>
-                </DropdownMenuItem>
+                {selectionMode && (
+                  <DropdownMenuItem onClick={onDeselectAll}>
+                    <CheckIcon className="size-4" />
+                    <span>Done</span>
+                  </DropdownMenuItem>
+                )}
                 {checkedCount > 0 && (
                   <>
                     <DropdownMenuItem onClick={onDeselectAll}>
                       <CheckIcon className="size-4" />
                       <span>Deselect All</span>
                     </DropdownMenuItem>
+                    {onDuplicateSelected && (
+                      <DropdownMenuItem onClick={onDuplicateSelected}>
+                        <CopyIcon className="size-4" />
+                        <span>Duplicate Selected ({checkedCount})</span>
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem onClick={onDeleteSelected} className="text-destructive focus:text-destructive">
                       <TrashIcon className="size-4" />
                       <span>Delete Selected ({checkedCount})</span>

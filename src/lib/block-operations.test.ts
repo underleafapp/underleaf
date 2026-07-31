@@ -5,8 +5,11 @@ import {
   reorderMultiBlocks,
   moveBlockToTop,
   moveBlockToBottom,
+  moveBlocksToTop,
+  moveBlocksToBottom,
   insertBlockAt,
   removeBlockById,
+  removeBlocksById,
   updateBlockData,
 } from "./block-operations"
 
@@ -150,6 +153,74 @@ describe("moveBlockToBottom", () => {
   })
 })
 
+describe("moveBlocksToTop", () => {
+  const blocks = [block("a"), block("b"), block("c"), block("d")]
+
+  it("moves adjacent selected blocks to the top preserving order", () => {
+    const result = moveBlocksToTop(blocks, new Set(["b", "c"]))
+    expect(result.map((b) => b.id)).toEqual(["b", "c", "a", "d"])
+  })
+
+  it("moves non-adjacent selected blocks to the top preserving order", () => {
+    const result = moveBlocksToTop(blocks, new Set(["b", "d"]))
+    expect(result.map((b) => b.id)).toEqual(["b", "d", "a", "c"])
+  })
+
+  it("does nothing when selection is empty", () => {
+    const result = moveBlocksToTop(blocks, new Set())
+    expect(result).toBe(blocks)
+  })
+
+  it("does nothing when all blocks are selected", () => {
+    const result = moveBlocksToTop(blocks, new Set(["a", "b", "c", "d"]))
+    expect(result).toBe(blocks)
+  })
+
+  it("ignores ids not present in the array", () => {
+    const result = moveBlocksToTop(blocks, new Set(["b", "z"]))
+    expect(result.map((b) => b.id)).toEqual(["b", "a", "c", "d"])
+  })
+
+  it("does nothing when selected blocks are already at the top", () => {
+    const result = moveBlocksToTop(blocks, new Set(["a", "b"]))
+    expect(result.map((b) => b.id)).toEqual(["a", "b", "c", "d"])
+  })
+})
+
+describe("moveBlocksToBottom", () => {
+  const blocks = [block("a"), block("b"), block("c"), block("d")]
+
+  it("moves adjacent selected blocks to the bottom preserving order", () => {
+    const result = moveBlocksToBottom(blocks, new Set(["b", "c"]))
+    expect(result.map((b) => b.id)).toEqual(["a", "d", "b", "c"])
+  })
+
+  it("moves non-adjacent selected blocks to the bottom preserving order", () => {
+    const result = moveBlocksToBottom(blocks, new Set(["a", "c"]))
+    expect(result.map((b) => b.id)).toEqual(["b", "d", "a", "c"])
+  })
+
+  it("does nothing when selection is empty", () => {
+    const result = moveBlocksToBottom(blocks, new Set())
+    expect(result).toBe(blocks)
+  })
+
+  it("does nothing when all blocks are selected", () => {
+    const result = moveBlocksToBottom(blocks, new Set(["a", "b", "c", "d"]))
+    expect(result).toBe(blocks)
+  })
+
+  it("ignores ids not present in the array", () => {
+    const result = moveBlocksToBottom(blocks, new Set(["b", "z"]))
+    expect(result.map((b) => b.id)).toEqual(["a", "c", "d", "b"])
+  })
+
+  it("does nothing when selected blocks are already at the bottom", () => {
+    const result = moveBlocksToBottom(blocks, new Set(["c", "d"]))
+    expect(result.map((b) => b.id)).toEqual(["a", "b", "c", "d"])
+  })
+})
+
 describe("insertBlockAt", () => {
   const newBlock = block("new")
   const blocks = [block("a"), block("b"), block("c")]
@@ -208,6 +279,36 @@ describe("removeBlockById", () => {
     const r1 = removeBlockById(blocks, "a")
     const r2 = removeBlockById(r1, "c")
     expect(r2.map((b) => b.id)).toEqual(["b", "d"])
+  })
+})
+
+describe("removeBlocksById", () => {
+  const blocks = [block("a"), block("b"), block("c"), block("d")]
+
+  it("removes multiple blocks at once", () => {
+    const result = removeBlocksById(blocks, new Set(["a", "c"]))
+    expect(result.map((b) => b.id)).toEqual(["b", "d"])
+  })
+
+  it("removes a single block", () => {
+    const result = removeBlocksById(blocks, new Set(["b"]))
+    expect(result.map((b) => b.id)).toEqual(["a", "c", "d"])
+  })
+
+  it("returns a new array when ids do not match anything", () => {
+    const result = removeBlocksById(blocks, new Set(["z"]))
+    expect(result.map((b) => b.id)).toEqual(["a", "b", "c", "d"])
+    expect(result).not.toBe(blocks)
+  })
+
+  it("returns empty array when everything is removed", () => {
+    const result = removeBlocksById(blocks, new Set(["a", "b", "c", "d"]))
+    expect(result).toEqual([])
+  })
+
+  it("returns original array when selection is empty", () => {
+    const result = removeBlocksById(blocks, new Set())
+    expect(result.map((b) => b.id)).toEqual(["a", "b", "c", "d"])
   })
 })
 
