@@ -511,6 +511,66 @@ describe("buildToolResultMessages", () => {
     expect(session.status).toBe("complete")
   })
 
+  it("verifies completion even when no doc edits were made this turn", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+
+    // Step 1: complete with NO edits (critic rejects), Step 2: addBlock, Step 3: complete (accepted)
+    vi.mocked(model.streamOpenAI)
+      .mockResolvedValueOnce({
+        textContent: "",
+        toolCalls: [{
+          id: "tc1", name: "complete",
+          args: { changesMade: [], validation: "no edits", message: "Done" },
+        }],
+        usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+        finishReason: "tool_calls",
+      })
+      .mockResolvedValueOnce({
+        textContent: "",
+        toolCalls: [{
+          id: "tc2", name: "addBlock",
+          args: { reasoning: "Adding section", type: "section", data: { heading: "Intro", content: "Hello" } },
+        }],
+        usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+        finishReason: "tool_calls",
+      })
+      .mockResolvedValueOnce({
+        textContent: "",
+        toolCalls: [{
+          id: "tc3", name: "complete",
+          args: { changesMade: ["Added section"], validation: "ok", message: "Done" },
+        }],
+        usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+        finishReason: "tool_calls",
+      })
+
+    vi.mocked(model.verifyDocumentState)
+      .mockResolvedValueOnce({ ok: false, issues: ["No changes were made to the document"] })
+      .mockResolvedValueOnce({ ok: true, issues: [] })
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "add a section to my document" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userKeys: undefined, userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+    })
+
+    // Critic ran on the no-edit completion AND the fixed completion
+    expect(model.verifyDocumentState).toHaveBeenCalledTimes(2)
+    expect(session.status).toBe("complete")
+    // The no-edit completion was rejected as a tool_error
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "tool_error", toolName: "complete", error: expect.stringContaining("No changes were made") }))
+    // A lesson was recorded from the rejected completion
+    expect(session.lessons?.some(l => l.includes("verification"))).toBe(true)
+  })
+
   // ─── Content previews & lessons ─────────────────────────────────────────
 
   it("includes content previews in the system prompt", async () => {

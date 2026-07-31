@@ -330,8 +330,10 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
           // Critic gate: before accepting completion, verify the work against
           // the user's request using the provider's cheap model. Bounded to
           // MAX_VERIFICATION_ATTEMPTS re-checks, then accept regardless so a
-          // strict critic can never trap the loop.
-          if (docEditedInTurn && verificationAttempts < MAX_VERIFICATION_ATTEMPTS) {
+          // strict critic can never trap the loop. Runs even when no doc edits
+          // happened this turn — "completed without doing anything" is a real
+          // failure mode and must be caught.
+          if (verificationAttempts < MAX_VERIFICATION_ATTEMPTS) {
             let verify: VerificationResult = { ok: true, issues: [] }
             let criticError: unknown = null
             try {
