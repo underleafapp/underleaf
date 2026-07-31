@@ -63,7 +63,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
   const [retryKey, setRetryKey] = useState(0)
 
   const urlRef = useRef<string | null>(null)
-  const pdfBytesRef = useRef<Uint8Array | null>(null)
+  const pdfBytesRef = useRef<Uint8Array<ArrayBuffer> | null>(null)
 
   useEffect(() => {
     if (!draftId) {

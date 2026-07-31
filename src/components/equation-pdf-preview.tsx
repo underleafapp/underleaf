@@ -4,7 +4,7 @@ import { pdfjs, Document, Page } from "react-pdf"
 pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs"
 
 interface EquationPdfPreviewProps {
-  pdfBytes: Uint8Array | null
+  pdfBytes: Uint8Array<ArrayBuffer> | null
   width?: number
 }
 
