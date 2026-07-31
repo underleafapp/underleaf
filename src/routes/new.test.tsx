@@ -1,53 +1,65 @@
 import { describe, it, expect, vi } from "vitest"
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor, fireEvent } from "@testing-library/react"
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: any) => ({
-    options: {
-      ...options,
-      component: () => <div data-testid="editor-menubar" />,
-    },
+    options: { ...options },
+    useSearch: () => ({ draft: undefined, upgrade: undefined }),
+    useNavigate: () => vi.fn(),
+    useParams: () => ({}),
   }),
   useNavigate: () => vi.fn(),
   Link: ({ children, ...props }: any) => <a {...props}>{children}</a>,
   lazyRouteComponent: (fn: any) => fn,
 }))
 
-vi.mock("@/lib/use-draft", () => ({
-  useDraft: () => ({
-    isLoaded: true,
-    draftId: "test-draft-id",
-    template: "blank",
-    setTemplate: vi.fn(),
-    blocks: [],
-    setBlocks: vi.fn(),
-    selectedId: null,
-    setSelectedId: vi.fn(),
-    title: "Test Document",
-    setTitle: vi.fn(),
-    pdfOptions: { pageNumbers: true, margin: "normal", paperSize: "a4" } as any,
-    setPdfOptions: vi.fn(),
-    variables: [],
-    setVariables: vi.fn(),
-    agentSessionId: null,
-    setAgentSessionId: vi.fn(),
-    recentDrafts: [],
-    switchDraft: vi.fn(),
-    createNewDraft: vi.fn(),
-    deleteDraft: vi.fn(),
-    undo: vi.fn(),
-    redo: vi.fn(),
-    canUndo: false,
-    canRedo: false,
-    pushUndo: vi.fn(),
-    pushUndoDebounced: vi.fn(),
-    saveStatus: "idle",
-    saveNow: vi.fn(),
-    versions: [],
-    loadVersions: vi.fn(),
-    restoreVersion: vi.fn(),
-  }),
-}))
+vi.mock("@/lib/use-draft", async () => {
+  const { useState } = await vi.importActual<typeof import("react")>("react")
+  const initialBlocks = [
+    { id: "b1", type: "section", name: "First Block", data: { heading: "H1", content: "" } },
+    { id: "b2", type: "code", name: "Second Block", data: { language: "python", code: "x = 1" } },
+    { id: "b3", type: "image", name: "Third Block", data: {} },
+  ]
+  return {
+    useDraft: () => {
+      const [blocks, setBlocks] = useState(initialBlocks)
+      const [selectedId, setSelectedId] = useState<string | null>(null)
+      return {
+        isLoaded: true,
+        draftId: "test-draft-id",
+        template: "blank",
+        setTemplate: vi.fn(),
+        blocks,
+        setBlocks,
+        selectedId,
+        setSelectedId,
+        title: "Test Document",
+        setTitle: vi.fn(),
+        pdfOptions: { pageNumbers: true, margin: "normal", paperSize: "a4" } as any,
+        setPdfOptions: vi.fn(),
+        variables: [],
+        setVariables: vi.fn(),
+        agentSessionId: null,
+        setAgentSessionId: vi.fn(),
+        recentDrafts: [],
+        switchDraft: vi.fn(),
+        createNewDraft: vi.fn(),
+        deleteDraft: vi.fn(),
+        undo: vi.fn(),
+        redo: vi.fn(),
+        canUndo: false,
+        canRedo: false,
+        pushUndo: vi.fn(),
+        pushUndoDebounced: vi.fn(),
+        saveStatus: "idle",
+        saveNow: vi.fn(),
+        versions: [],
+        loadVersions: vi.fn(),
+        restoreVersion: vi.fn(),
+      }
+    },
+  }
+})
 
 vi.mock("@/lib/draft-store", () => ({
   useDraftStore: {
@@ -94,7 +106,18 @@ vi.mock("@/lib/theme-provider", () => ({
 }))
 
 vi.mock("@/lib/analytics", () => ({
-  Analytics: { draftViewed: vi.fn(), draftCreated: vi.fn(), draftDeleted: vi.fn(), draftSwitched: vi.fn(), undo: vi.fn(), redo: vi.fn(), waitlistClicked: vi.fn() },
+  Analytics: {
+    draftViewed: vi.fn(),
+    draftCreated: vi.fn(),
+    draftDeleted: vi.fn(),
+    draftSwitched: vi.fn(),
+    undo: vi.fn(),
+    redo: vi.fn(),
+    waitlistClicked: vi.fn(),
+    blockAdded: vi.fn(),
+    blockRemoved: vi.fn(),
+    keyboardShortcut: vi.fn(),
+  },
 }))
 
 vi.mock("@/lib/api", () => ({
@@ -136,7 +159,7 @@ vi.mock("@/lib/utils", () => ({
 }))
 
 vi.mock("@/lib/validation", () => ({
-  validateBlocks: vi.fn(() => null),
+  validateBlocks: vi.fn(() => ({ errors: [] })),
   validatePdfOptions: vi.fn(() => null),
   validateImageFile: vi.fn(() => null),
   validatePdfFile: vi.fn(() => null),
@@ -204,9 +227,23 @@ vi.mock("@/components/sortable-block", async () => {
   const actual = await vi.importActual("@/components/sortable-block")
   return {
     ...actual as any,
-    SwipeableBlock: ({ block, isSelected, onSelect }: any) => (
-      <div data-testid="sortable-block" data-block-id={block.id} data-selected={isSelected} onClick={onSelect}>
+    SwipeableBlock: ({ block, isSelected, isInSelection, selectionCount, showCheckbox, isChecked, onSelect, onToggleCheck }: any) => (
+      <div
+        data-testid="sortable-block"
+        data-block-id={block.id}
+        data-selected={isSelected}
+        data-in-selection={isInSelection}
+        data-selection-count={selectionCount}
+        data-checked={isChecked}
+        data-show-checkbox={showCheckbox}
+        onClick={onSelect}
+      >
         {block.name || block.type}
+        {showCheckbox && (
+          <button type="button" data-testid={`check-${block.id}`} onClick={(e) => { e.stopPropagation(); onToggleCheck() }}>
+            {isChecked ? "checked" : "unchecked"}
+          </button>
+        )}
       </div>
     ),
     icons: (actual as any).icons,
@@ -242,11 +279,25 @@ vi.mock("@/components/agent-chat", () => ({
 }))
 
 vi.mock("@/components/editor-toolbar", () => ({
-  EditorToolbar: ({ onSave, onUndo, onRedo }: any) => (
+  EditorToolbar: ({ onSave, onUndo, onRedo, onStartSelection, onDeselectAll, onDeleteSelected, onDuplicateSelected, selectionMode, checkedCount }: any) => (
     <div data-testid="editor-menubar">
       <button onClick={onSave} data-testid="save-btn">Save</button>
       <button onClick={onUndo} data-testid="undo-btn">Undo</button>
       <button onClick={onRedo} data-testid="redo-btn">Redo</button>
+      {!selectionMode && checkedCount <= 1 ? (
+        <button onClick={onStartSelection} data-testid="select-blocks">Select Blocks</button>
+      ) : (
+        <>
+          {selectionMode && <span data-testid="selection-mode">selection mode</span>}
+          {checkedCount > 0 && (
+            <>
+              <button onClick={onDeselectAll} data-testid="deselect-all">Deselect All</button>
+              <button onClick={onDeleteSelected} data-testid="delete-selected">Delete Selected ({checkedCount})</button>
+              <button onClick={onDuplicateSelected} data-testid="duplicate-selected">Duplicate Selected ({checkedCount})</button>
+            </>
+          )}
+        </>
+      )}
     </div>
   ),
 }))
@@ -278,10 +329,11 @@ vi.mock("@/components/ui/dialog", () => ({
   DialogHeader: ({ children }: any) => <div>{children}</div>,
   DialogTitle: ({ children }: any) => <div>{children}</div>,
   DialogDescription: ({ children }: any) => <div>{children}</div>,
+  DialogFooter: ({ children }: any) => <div>{children}</div>,
 }))
 
 vi.mock("@/components/ui/sheet", () => ({
-  Sheet: ({ children }: any) => <div>{children}</div>,
+  Sheet: ({ children, open }: any) => (open === false ? null : <div>{children}</div>),
   SheetTrigger: ({ children }: any) => <div>{children}</div>,
   SheetContent: ({ children }: any) => <div>{children}</div>,
   SheetHeader: ({ children }: any) => <div>{children}</div>,
@@ -332,6 +384,7 @@ vi.mock("@/components/ui/dropdown-menu", () => ({
   DropdownMenuSubContent: ({ children }: any) => <div>{children}</div>,
   DropdownMenuRadioGroup: ({ children }: any) => <div>{children}</div>,
   DropdownMenuRadioItem: ({ children }: any) => <div>{children}</div>,
+  DropdownMenuCheckboxItem: ({ children, onClick }: any) => <button onClick={onClick}>{children}</button>,
 }))
 
 vi.mock("@/components/ui/context-menu", () => ({
@@ -386,6 +439,10 @@ vi.mock("@/components/mode-toggle", () => ({
   ModeToggle: () => null,
 }))
 
+vi.mock("@/components/error-boundary", () => ({
+  ErrorBoundary: ({ children }: any) => <>{children}</>,
+}))
+
 vi.mock("@/components/account-settings", () => ({
   AccountSettings: ({ children }: any) => <>{children}</>,
 }))
@@ -403,6 +460,10 @@ vi.mock("@use-gesture/react", () => ({
 
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn() },
+}))
+
+vi.mock("heic2any", () => ({
+  default: vi.fn(),
 }))
 
 vi.mock("@phosphor-icons/react", () => {
@@ -454,9 +515,12 @@ vi.mock("@phosphor-icons/react", () => {
     TextAlignRightIcon: createIcon("align-right"),
     PlayIcon: createIcon("play"),
     CopyIcon: createIcon("copy"),
+    BroomIcon: createIcon("broom"),
     EyeSlashIcon: createIcon("eye-slash"),
     EyeIcon: createIcon("eye"),
     TerminalIcon: createIcon("terminal"),
+    CodeIcon: createIcon("code"),
+    SquareIcon: createIcon("square"),
 
     RowsIcon: createIcon("rows"),
     NumberCircleOneIcon: createIcon("number-1"),
@@ -498,6 +562,12 @@ vi.mock("@phosphor-icons/react", () => {
 
 import { Route } from "./new"
 
+async function renderNewRoute() {
+  const lazyComp = (Route.options as any).component as () => Promise<{ component: any }>
+  const resolved = await lazyComp()
+  return render(<resolved.component />)
+}
+
 describe("/new route", () => {
   describe("validateSearch", () => {
     it("extracts draft param", () => {
@@ -524,91 +594,234 @@ describe("/new route", () => {
 
   describe("NewAssignment component", () => {
     it("renders without crashing", async () => {
-      const Component = (Route.options as any).component
-      const { container } = render(<Component />)
+      const { container } = await renderNewRoute()
       await waitFor(() => {
         expect(container.querySelector("[data-testid='editor-menubar']")).toBeInTheDocument()
       })
     })
 
     it("renders editor layout elements", async () => {
-      const Component = (Route.options as any).component
-      render(<Component />)
+      await renderNewRoute()
       await waitFor(() => {
         expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
       })
     })
 
     it("renders block picker area", async () => {
-      const Component = (Route.options as any).component
-      render(<Component />)
+      await renderNewRoute()
       await waitFor(() => {
         expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
       })
     })
 
     it("renders agent chat trigger", async () => {
-      const Component = (Route.options as any).component
-      render(<Component />)
+      await renderNewRoute()
       await waitFor(() => {
         expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
       })
     })
 
     it("renders title input", async () => {
-      const Component = (Route.options as any).component
-      render(<Component />)
+      await renderNewRoute()
       await waitFor(() => {
         expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
       })
     })
 
     it("shows error state when compile fails", async () => {
-      const Component = (Route.options as any).component
-      render(<Component />)
+      await renderNewRoute()
       await waitFor(() => {
         expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
       })
     })
 
     it("renders undo/redo buttons", async () => {
-      const Component = (Route.options as any).component
-      render(<Component />)
+      await renderNewRoute()
       await waitFor(() => {
         expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
       })
     })
 
     it("undo button is disabled initially", async () => {
-      const Component = (Route.options as any).component
-      render(<Component />)
+      await renderNewRoute()
       await waitFor(() => {
         expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
       })
     })
 
     it("redo button is disabled initially", async () => {
-      const Component = (Route.options as any).component
-      render(<Component />)
+      await renderNewRoute()
       await waitFor(() => {
         expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
       })
     })
 
     it("renders without block list when blocks is empty", async () => {
-      const Component = (Route.options as any).component
-      render(<Component />)
+      await renderNewRoute()
       await waitFor(() => {
         expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
       })
     })
 
     it("renders source view area", async () => {
-      const Component = (Route.options as any).component
-      render(<Component />)
+      await renderNewRoute()
       await waitFor(() => {
         expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
       })
+    })
+
+    it("cmd+click selects multiple blocks and shows bulk actions", async () => {
+      const { container } = await renderNewRoute()
+      await waitFor(() => {
+        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+      })
+
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!, { ctrlKey: true })
+
+      expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("true")
+      expect(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("true")
+      expect(screen.getByTestId("delete-selected")).toHaveTextContent("Delete Selected (2)")
+      expect(screen.getByTestId("duplicate-selected")).toHaveTextContent("Duplicate Selected (2)")
+    })
+
+    it("ctrl+click (windows/linux) also multi-selects", async () => {
+      const { container } = await renderNewRoute()
+      await waitFor(() => {
+        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+      })
+
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b3'] [data-testid='sortable-block']")!, { metaKey: true })
+
+      expect(container.querySelector("[data-block-id='b3'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("true")
+      expect(screen.getByTestId("delete-selected")).toHaveTextContent("Delete Selected (2)")
+    })
+
+    it("plain click collapses multi-selection to the clicked block", async () => {
+      const { container } = await renderNewRoute()
+      await waitFor(() => {
+        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+      })
+
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!, { ctrlKey: true })
+      fireEvent.click(container.querySelector("[data-block-id='b3'] [data-testid='sortable-block']")!)
+
+      expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("false")
+      expect(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("false")
+      expect(container.querySelector("[data-block-id='b3'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("true")
+      expect(screen.queryByTestId("delete-selected")).not.toBeInTheDocument()
+    })
+
+    it("deselect all clears the selection", async () => {
+      const { container } = await renderNewRoute()
+      await waitFor(() => {
+        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+      })
+
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!, { ctrlKey: true })
+      fireEvent.click(screen.getByTestId("deselect-all"))
+
+      expect(screen.queryByTestId("delete-selected")).not.toBeInTheDocument()
+      expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("false")
+    })
+
+    it("esc clears a multi-selection", async () => {
+      const { container } = await renderNewRoute()
+      await waitFor(() => {
+        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+      })
+
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!, { ctrlKey: true })
+      expect(screen.getByTestId("delete-selected")).toHaveTextContent("Delete Selected (2)")
+
+      fireEvent.keyDown(window, { key: "Escape" })
+      expect(screen.queryByTestId("delete-selected")).not.toBeInTheDocument()
+    })
+
+    it("delete selected requires confirmation then removes the blocks", async () => {
+      const { container } = await renderNewRoute()
+      await waitFor(() => {
+        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+      })
+
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!, { ctrlKey: true })
+      fireEvent.click(screen.getByTestId("delete-selected"))
+
+      expect(screen.getByText("Delete 2 blocks?")).toBeInTheDocument()
+      expect(container.querySelector("[data-block-id='b1']")).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole("button", { name: "Delete (2)" }))
+
+      await waitFor(() => {
+        expect(container.querySelector("[data-block-id='b1']")).not.toBeInTheDocument()
+      })
+      expect(container.querySelector("[data-block-id='b2']")).not.toBeInTheDocument()
+      expect(container.querySelector("[data-block-id='b3']")).toBeInTheDocument()
+    })
+
+    it("cancel keeps the blocks and the selection", async () => {
+      const { container } = await renderNewRoute()
+      await waitFor(() => {
+        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+      })
+
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!, { ctrlKey: true })
+      fireEvent.click(screen.getByTestId("delete-selected"))
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+
+      expect(container.querySelector("[data-block-id='b1']")).toBeInTheDocument()
+      expect(container.querySelector("[data-block-id='b2']")).toBeInTheDocument()
+      expect(screen.getByTestId("delete-selected")).toHaveTextContent("Delete Selected (2)")
+    })
+
+    it("delete key opens the confirmation dialog", async () => {
+      const { container } = await renderNewRoute()
+      await waitFor(() => {
+        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+      })
+
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!, { ctrlKey: true })
+      fireEvent.keyDown(window, { key: "Delete" })
+
+      expect(screen.getByText("Delete 2 blocks?")).toBeInTheDocument()
+    })
+
+    it("duplicate selected duplicates every selected block", async () => {
+      const { container } = await renderNewRoute()
+      await waitFor(() => {
+        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+      })
+
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b3'] [data-testid='sortable-block']")!, { ctrlKey: true })
+      fireEvent.click(screen.getByTestId("duplicate-selected"))
+
+      await waitFor(() => {
+        expect(container.querySelectorAll("[data-testid='sortable-block']").length).toBe(5)
+      })
+    })
+
+    it("selection mode checkboxes toggle membership without collapsing", async () => {
+      const { container } = await renderNewRoute()
+      await waitFor(() => {
+        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+      })
+
+      fireEvent.click(screen.getByTestId("select-blocks"))
+      fireEvent.click(screen.getByTestId("check-b1"))
+      fireEvent.click(screen.getByTestId("check-b2"))
+      fireEvent.click(screen.getByTestId("check-b1"))
+
+      expect(screen.getByTestId("delete-selected")).toHaveTextContent("Delete Selected (1)")
+      expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("false")
+      expect(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!.getAttribute("data-in-selection")).toBe("true")
     })
   })
 })
