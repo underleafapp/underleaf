@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { onRequestGet, onRequestOptions } from "./index"
+import { onRequestGet, onRequestOptions, onRequestDelete } from "./index"
 
 vi.mock("../utils/auth", () => ({
   getSessionUser: vi.fn(),
@@ -20,8 +20,13 @@ vi.mock("../utils/rate-limit", () => ({
   isRateLimited: vi.fn(),
 }))
 
+vi.mock("../utils/drafts", () => ({
+  deleteDraftResource: vi.fn(),
+}))
+
 import * as auth from "../utils/auth"
 import * as rateLimit from "../utils/rate-limit"
+import * as drafts from "../utils/drafts"
 
 function mockLogger() {
   return { info: vi.fn(), error: vi.fn(), warn: vi.fn() }
@@ -141,6 +146,107 @@ describe("onRequestGet", () => {
     db.prepare = vi.fn().mockImplementation(() => { throw new Error("DB error") })
     const ctx = makeContext({ env: { DB: db } })
     const response = await onRequestGet(ctx)
+    expect(response.status).toBe(500)
+  })
+})
+
+describe("onRequestDelete", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
+    vi.mocked(auth.getSessionUser).mockResolvedValue({
+      user: { id: "u1", email: "t@t.com", name: "T", plan: "free", avatar_url: null, dodo_customer_id: null, created_at: Date.now(), updated_at: Date.now() },
+      session: { id: "sess_1" },
+    } as any)
+    vi.mocked(drafts.deleteDraftResource).mockResolvedValue("ok")
+  })
+
+  function makeDeleteRequest(body: unknown) {
+    return new Request("https://example.com/api/drafts", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+  }
+
+  it("returns 429 when rate limited", async () => {
+    vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: true, retryAfter: 10 })
+    const response = await onRequestDelete(makeContext({ request: makeDeleteRequest({ ids: ["d1"] }) }))
+    expect(response.status).toBe(429)
+  })
+
+  it("returns 401 when not authenticated", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue(null)
+    const response = await onRequestDelete(makeContext({ request: makeDeleteRequest({ ids: ["d1"] }) }))
+    expect(response.status).toBe(401)
+  })
+
+  it("returns 400 on invalid JSON body", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/drafts", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: "{not json",
+      }),
+    })
+    const response = await onRequestDelete(ctx)
+    expect(response.status).toBe(400)
+  })
+
+  it("returns 400 when ids is missing", async () => {
+    const response = await onRequestDelete(makeContext({ request: makeDeleteRequest({}) }))
+    expect(response.status).toBe(400)
+  })
+
+  it("returns 400 when ids is empty", async () => {
+    const response = await onRequestDelete(makeContext({ request: makeDeleteRequest({ ids: [] }) }))
+    expect(response.status).toBe(400)
+  })
+
+  it("returns 400 when ids contains no valid strings", async () => {
+    const response = await onRequestDelete(makeContext({ request: makeDeleteRequest({ ids: [123, "", null] }) }))
+    expect(response.status).toBe(400)
+  })
+
+  it("returns 400 when more than 100 ids", async () => {
+    const ids = Array.from({ length: 101 }, (_, i) => `d${i}`)
+    const response = await onRequestDelete(makeContext({ request: makeDeleteRequest({ ids }) }))
+    expect(response.status).toBe(400)
+    expect(drafts.deleteDraftResource).not.toHaveBeenCalled()
+  })
+
+  it("deletes owned drafts and returns the deleted count", async () => {
+    const response = await onRequestDelete(makeContext({ request: makeDeleteRequest({ ids: ["d1", "d2"] }) }))
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body).toEqual({ success: true, deleted: 2 })
+    expect(drafts.deleteDraftResource).toHaveBeenCalledTimes(2)
+    expect(drafts.deleteDraftResource).toHaveBeenCalledWith(expect.anything(), expect.anything(), "d1", "u1", "")
+  })
+
+  it("filters out non-string ids and dedupes", async () => {
+    const response = await onRequestDelete(makeContext({ request: makeDeleteRequest({ ids: ["d1", "d1", 42, ""] }) }))
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.deleted).toBe(1)
+    expect(drafts.deleteDraftResource).toHaveBeenCalledTimes(1)
+    expect(drafts.deleteDraftResource).toHaveBeenCalledWith(expect.anything(), expect.anything(), "d1", "u1", "")
+  })
+
+  it("skips drafts that are missing or not owned", async () => {
+    vi.mocked(drafts.deleteDraftResource)
+      .mockResolvedValueOnce("ok")
+      .mockResolvedValueOnce("not-found")
+      .mockResolvedValueOnce("forbidden")
+    const response = await onRequestDelete(makeContext({ request: makeDeleteRequest({ ids: ["d1", "d2", "d3"] }) }))
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.deleted).toBe(1)
+  })
+
+  it("returns 500 on error", async () => {
+    vi.mocked(drafts.deleteDraftResource).mockRejectedValue(new Error("R2 error"))
+    const response = await onRequestDelete(makeContext({ request: makeDeleteRequest({ ids: ["d1"] }) }))
     expect(response.status).toBe(500)
   })
 })
