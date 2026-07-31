@@ -40,6 +40,7 @@ vi.mock("@phosphor-icons/react", () => ({
   CursorIcon: () => <svg data-testid="cursor" />,
   ArrowCounterClockwiseIcon: () => <svg />,
   ArrowSquareOutIcon: () => <svg data-testid="full-size" />,
+  CaretDownIcon: () => <svg data-testid="caret-down" />,
   ImageIcon: () => <svg />,
 }))
 
