@@ -1,6 +1,7 @@
 import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { ensureDraftIndexed } from "../utils/permissions"
+import { deleteDraftResource, r2Key } from "../utils/drafts"
 import { isRateLimited } from "../utils/rate-limit"
 import type { Logger } from "../utils/logger"
 
@@ -8,10 +9,6 @@ interface Env {
   DB: D1Database
   AGENT_SESSIONS: KVNamespace
   RELEASES_BUCKET: R2Bucket
-}
-
-function r2Key(userId: string, draftId: string): string {
-  return `drafts/${userId}/${draftId}/draft.json`
 }
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
@@ -159,28 +156,10 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
-  const ownerId = await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
-  if (!ownerId) return json({ error: "Draft not found" }, 404, cors)
-  if (ownerId !== userId && ownerId !== xUserId) {
-    return json({ error: "Only the draft owner can delete" }, 403, cors)
-  }
-
   try {
-    const imagePrefix = `drafts/${ownerId}/${draftId}/images/`
-    let cursor: string | undefined
-    do {
-      const listed = await env.RELEASES_BUCKET.list({ prefix: imagePrefix, cursor, limit: 1000 })
-      if (listed.objects.length > 0) {
-        await env.RELEASES_BUCKET.delete(listed.objects.map(o => o.key))
-      }
-      cursor = listed.cursor
-    } while (cursor)
-
-    await env.RELEASES_BUCKET.delete(r2Key(ownerId, draftId))
-
-    await env.DB.prepare("DELETE FROM drafts WHERE id = ? AND user_id = ?").bind(draftId, ownerId).run()
-
-
+    const status = await deleteDraftResource(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
+    if (status === "not-found") return json({ error: "Draft not found" }, 404, cors)
+    if (status === "forbidden") return json({ error: "Only the draft owner can delete" }, 403, cors)
     return json({ success: true }, 200, cors)
   } catch (err) {
     logger.error("Failed to delete draft", { error: err instanceof Error ? err.message : String(err), draftId })

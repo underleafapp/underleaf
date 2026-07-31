@@ -7,16 +7,22 @@ interface CheckboxProps {
   className?: string
   disabled?: boolean
   id?: string
+  ariaLabel?: string
+  onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
 }
 
-function Checkbox({ checked, onCheckedChange, className, disabled, id }: CheckboxProps) {
+function Checkbox({ checked, onCheckedChange, className, disabled, id, ariaLabel, onClick }: CheckboxProps) {
   return (
     <button type="button"
       role="checkbox"
       aria-checked={checked}
+      aria-label={ariaLabel}
       data-state={checked ? "checked" : "unchecked"}
       disabled={disabled}
-      onClick={() => onCheckedChange(!checked)}
+      onClick={(e) => {
+        onClick?.(e)
+        onCheckedChange(!checked)
+      }}
       id={id}
       className={cn(
         "peer size-4 shrink-0 rounded-sm border border-input bg-background shadow-sm",

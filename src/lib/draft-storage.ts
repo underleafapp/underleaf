@@ -304,6 +304,20 @@ export async function deleteDraft(id: string): Promise<void> {
   }
 }
 
+export async function deleteDrafts(ids: string[]): Promise<void> {
+  if (ids.length === 0) return
+  const res = await fetch(getApiUrl("/api/drafts"), {
+    method: "DELETE",
+    headers: apiHeaders(),
+    credentials: "same-origin",
+    body: JSON.stringify({ ids }),
+  })
+  if (!res.ok) {
+    const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
+    throw new StorageError((errorBody.error as string) || `Failed to delete drafts (${res.status})`, res)
+  }
+}
+
 export const snapshotThrottleMap = new Map<string, number>()
 
 export async function saveVersionSnapshot(

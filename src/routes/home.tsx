@@ -29,12 +29,12 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { AppSidebar } from "@/components/app-sidebar"
 import {
   loadDraftMetas,
-  deleteDraft,
+  deleteDrafts,
   renameDraft,
   duplicateDraft,
   type DraftMeta,
 } from "@/lib/draft-storage"
-import { genDraftId } from "@/lib/utils"
+import { genDraftId, cn } from "@/lib/utils"
 import { getStorage, importFromUnderleafFile } from "@/lib/storage-adapter"
 import { createDefaultBlocks, getTemplate, getBuiltInTemplates } from "@/lib/template-registry"
 import { defaultPdfOptions } from "@/lib/api"
@@ -69,6 +69,7 @@ import type { Block } from "@/types/block"
 import type { TemplateDefinition } from "@/types/template"
 
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
+import { Checkbox } from "@/components/ui/checkbox"
 import { TemplateCard, TemplateCardSkeleton } from "@/components/template-card"
 import { TemplateDetailSheet } from "@/components/template-detail-sheet"
 import { listMarketplaceTemplates, toggleUpvote } from "@/lib/marketplace"
@@ -116,7 +117,9 @@ function DocumentsPage() {
   const { user } = useAuth()
   const [drafts, setDrafts] = useState<DraftMeta[]>([])
   const [dragOver, setDragOver] = useState(false)
-  const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
+  const [deleteTargets, setDeleteTargets] = useState<string[] | null>(null)
+  const [selectionMode, setSelectionMode] = useState(false)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
   const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null)
   const [renameTitle, setRenameTitle] = useState("")
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -221,19 +224,59 @@ function DocumentsPage() {
       navigate({ to: "/new", search: { draft: id } })
     }
 
-  const handleDeleteDraft = 
-    async (id: string) => {
-      try {
-        await deleteDraft(id)
-        Analytics.draftDeleted()
-        setDrafts((prev) => prev.filter((d) => d.id !== id))
-        toast.success("Document deleted")
-      } catch (err) {
-        logger.warn(`[home] deleteDraft failed: ${err instanceof Error ? err.message : String(err)}`)
-        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "homeDeleteDraft" })
-        toast.error("Failed to delete document")
+  const toggleSelect = 
+    (id: string) => {
+      setSelected((prev) => {
+        const next = new Set(prev)
+        if (next.has(id)) {
+          next.delete(id)
+        } else {
+          next.add(id)
+        }
+        return next
+      })
+    }
+
+  const handleSelectAll = 
+    () => {
+      setSelected(new Set(sortedDrafts.map((d) => d.id)))
+    }
+
+  const handleDeselectAll = 
+    () => {
+      setSelected(new Set())
+    }
+
+  const handleExitSelection = 
+    () => {
+      setSelectionMode(false)
+      setSelected(new Set())
+    }
+
+  const handleDeleteDrafts = 
+    async (ids: string[]) => {
+      if (ids.length === 0) {
+        setDeleteTargets(null)
+        return
       }
-      setDeleteTarget(null)
+      try {
+        await deleteDrafts(ids)
+        for (let i = 0; i < ids.length; i++) Analytics.draftDeleted()
+        setDrafts((prev) => prev.filter((d) => !ids.includes(d.id)))
+        setSelected((prev) => {
+          if (prev.size === 0) return prev
+          const next = new Set(prev)
+          for (const id of ids) next.delete(id)
+          return next
+        })
+        toast.success(ids.length === 1 ? "Document deleted" : `${ids.length} documents deleted`)
+      } catch (err) {
+        logger.warn(`[home] deleteDrafts failed: ${err instanceof Error ? err.message : String(err)}`)
+        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "homeDeleteDrafts" })
+        toast.error(ids.length === 1 ? "Failed to delete document" : "Failed to delete documents")
+      } finally {
+        setDeleteTargets(null)
+      }
     }
 
   const handleRenameDraft = 
@@ -686,42 +729,114 @@ function DocumentsPage() {
               <div className="pt-6">
               {sortedDrafts.length > 0 && (
                 <div className="mb-6">
-                  <div className="mb-3 flex items-center justify-between">
-                    <h2 className="text-sm text-muted-foreground">All documents</h2>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger className="text-xs text-muted-foreground/60 hover:text-foreground flex items-center gap-1 transition-colors focus:outline-none">
-                        {SORT_OPTIONS.find((o) => o.value === sortBy)?.label ?? "Most Recent"}
-                        <CaretDownIcon className="size-3" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-40">
-                        {SORT_OPTIONS.map((option) => {
-                          const Icon = option.icon
-                          return (
-                            <DropdownMenuItem
-                              key={option.value}
-                              onClick={() => setSortBy(option.value)}
-                              className="gap-2"
-                            >
-                              <Icon className="size-3.5" />
-                              <span className={sortBy === option.value ? "font-medium" : ""}>
-                                {option.label}
-                              </span>
-                              {sortBy === option.value && (
-                                <span className="ml-auto text-primary text-xs">&#10003;</span>
-                              )}
-                            </DropdownMenuItem>
-                          )
-                        })}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-sm text-muted-foreground">
+                      {selectionMode ? `${selected.size} selected` : "All documents"}
+                    </h2>
+                    {selectionMode ? (
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-xs"
+                          onClick={handleSelectAll}
+                          disabled={selected.size === sortedDrafts.length}
+                        >
+                          Select all
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-xs"
+                          onClick={handleDeselectAll}
+                          disabled={selected.size === 0}
+                        >
+                          Deselect all
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          className="text-xs"
+                          onClick={() => setDeleteTargets([...selected])}
+                          disabled={selected.size === 0}
+                        >
+                          <TrashIcon data-icon="inline-start" />
+                          Delete ({selected.size})
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-xs"
+                          onClick={handleExitSelection}
+                        >
+                          Done
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger className="text-xs text-muted-foreground/60 hover:text-foreground flex items-center gap-1 transition-colors focus:outline-none">
+                            {SORT_OPTIONS.find((o) => o.value === sortBy)?.label ?? "Most Recent"}
+                            <CaretDownIcon className="size-3" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-40">
+                            {SORT_OPTIONS.map((option) => {
+                              const Icon = option.icon
+                              return (
+                                <DropdownMenuItem
+                                  key={option.value}
+                                  onClick={() => setSortBy(option.value)}
+                                  className="gap-2"
+                                >
+                                  <Icon className="size-3.5" />
+                                  <span className={sortBy === option.value ? "font-medium" : ""}>
+                                    {option.label}
+                                  </span>
+                                  {sortBy === option.value && (
+                                    <span className="ml-auto text-primary text-xs">&#10003;</span>
+                                  )}
+                                </DropdownMenuItem>
+                              )
+                            })}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-xs"
+                          onClick={() => {
+                            setSelectionMode(true)
+                            setSelected(new Set())
+                          }}
+                        >
+                          Select
+                        </Button>
+                      </div>
+                    )}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {sortedDrafts.map((draft) => (
+                    {sortedDrafts.map((draft) => {
+                      const isSelected = selectionMode && selected.has(draft.id)
+                      return (
                         <div
                           key={draft.id}
-                          onClick={() => handleOpenDraft(draft.id)}
-                          className="group flex w-full items-center gap-3 px-4 py-3 rounded-xl bg-neutral-100/70 dark:bg-neutral-800/50 hover:bg-neutral-200/60 dark:hover:bg-neutral-700/60 transition-colors cursor-pointer"
+                          onClick={() => selectionMode ? toggleSelect(draft.id) : handleOpenDraft(draft.id)}
+                          className={cn(
+                            "group flex w-full items-center gap-3 px-4 py-3 rounded-xl transition-colors cursor-pointer",
+                            isSelected
+                              ? "bg-primary/10 dark:bg-primary/20"
+                              : "bg-neutral-100/70 dark:bg-neutral-800/50 hover:bg-neutral-200/60 dark:hover:bg-neutral-700/60"
+                          )}
                         >
+                          {selectionMode && (
+                            <Checkbox
+                              checked={isSelected}
+                              onCheckedChange={() => toggleSelect(draft.id)}
+                              onClick={(e) => e.stopPropagation()}
+                              ariaLabel={`Select ${draft.title}`}
+                              className="mt-0.5"
+                            />
+                          )}
                           <FileTextIcon className="size-5 shrink-0 mt-0.5 text-muted-foreground" />
                           <div className="flex-1 min-w-0">
                             <div className="text-sm font-medium truncate">{draft.title}</div>
@@ -771,7 +886,7 @@ function DocumentsPage() {
                                 variant="destructive"
                                 onClick={(e) => {
                                   e.stopPropagation()
-                                  setDeleteTarget(draft.id)
+                                  setDeleteTargets([draft.id])
                                 }}
                                 className="gap-2"
                               >
@@ -781,7 +896,8 @@ function DocumentsPage() {
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </div>
-                      ))}
+                      )
+                    })}
                   </div>
                 </div>
               )}
@@ -960,24 +1076,28 @@ function DocumentsPage() {
         hasUpvoted={selectedTemplate?.hasUpvoted}
       />
 
-      <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
+      <Dialog open={!!deleteTargets} onOpenChange={(open) => { if (!open) setDeleteTargets(null) }}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>Delete document</DialogTitle>
+            <DialogTitle>
+              {deleteTargets?.length === 1 ? "Delete document" : `Delete ${deleteTargets?.length ?? ""} documents`}
+            </DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete this document? This action cannot be undone.
+              {deleteTargets?.length === 1
+                ? "Are you sure you want to delete this document? This action cannot be undone."
+                : `Are you sure you want to delete these ${deleteTargets?.length} documents? This action cannot be undone.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteTarget(null)}>
+            <Button variant="outline" onClick={() => setDeleteTargets(null)}>
               Cancel
             </Button>
             <Button
               variant="destructive"
-              onClick={() => deleteTarget && handleDeleteDraft(deleteTarget)}
+              onClick={() => deleteTargets && handleDeleteDrafts(deleteTargets)}
             >
               <TrashIcon data-icon="inline-start" />
-              Delete
+              {deleteTargets?.length === 1 ? "Delete" : `Delete (${deleteTargets?.length})`}
             </Button>
           </DialogFooter>
         </DialogContent>
