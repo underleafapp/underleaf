@@ -39,6 +39,7 @@ vi.mock("@phosphor-icons/react", () => ({
   SpinnerGapIcon: () => <svg data-testid="spinner" />,
   CursorIcon: () => <svg data-testid="cursor" />,
   ArrowCounterClockwiseIcon: () => <svg />,
+  ArrowSquareOutIcon: () => <svg data-testid="full-size" />,
   ImageIcon: () => <svg />,
 }))
 
@@ -219,6 +220,19 @@ describe("PdfPreview", () => {
       await user.click(screen.getByTitle("Zoom out"))
     }
     expect(screen.getByTitle("Zoom out")).toBeDisabled()
+  })
+
+  it("hides full-size preview button when onOpenFullSize is not provided", () => {
+    render(<PdfPreview {...defaultProps} />)
+    expect(screen.queryByTestId("full-size")).not.toBeInTheDocument()
+  })
+
+  it("calls onOpenFullSize when full-size preview button clicked", async () => {
+    const user = userEvent.setup()
+    const onOpenFullSize = vi.fn()
+    render(<PdfPreview {...defaultProps} onOpenFullSize={onOpenFullSize} />)
+    await user.click(screen.getByTitle("Open full-size preview in a new tab"))
+    expect(onOpenFullSize).toHaveBeenCalledOnce()
   })
 
 })

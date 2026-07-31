@@ -210,18 +210,6 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
           onLoadSuccess={onDocumentLoadSuccess}
           onLoadError={onDocumentLoadError}
           externalLinkTarget="_blank"
-          loading={
-            <div className="flex flex-col items-center gap-4 py-4 px-4">
-              {Array.from(new Array(3), (_, i) => (
-                <div
-                  key={i}
-                  className="w-full rounded-2xl bg-muted/50 animate-pulse"
-                  style={{ height: i === 0 ? 260 : 180 }}
-                />
-              ))}
-              <p className="text-xs text-muted-foreground mt-1">Loading PDF...</p>
-            </div>
-          }
           error={
             <div className="flex-1 flex flex-col items-center justify-center p-8 gap-3 text-destructive text-center h-full min-h-[50vh]">
               <WarningCircleIcon className="size-8" />
