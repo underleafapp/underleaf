@@ -1,0 +1,165 @@
+{
+  "model": "auto",
+  "plan": "premium",
+  "date": "2026-07-31T07:13:41.842Z",
+  "passed": 10,
+  "total": 22,
+  "results": [
+    {
+      "id": "lab-report-blank",
+      "name": "Lab report from scratch",
+      "pass": false,
+      "issues": [
+        "agent did not complete the task (status: waiting)"
+      ]
+    },
+    {
+      "id": "expand-section",
+      "name": "Expand section preserving content",
+      "pass": true,
+      "issues": []
+    },
+    {
+      "id": "latex-math-fix",
+      "name": "Convert LaTeX math to Typst",
+      "pass": false,
+      "issues": [
+        "equation does not use Typst frac(): 1 / 2 + alpha"
+      ]
+    },
+    {
+      "id": "insert-before-section",
+      "name": "Insert section before existing one",
+      "pass": true,
+      "issues": []
+    },
+    {
+      "id": "patch-exact",
+      "name": "Exact-text patch",
+      "pass": true,
+      "issues": []
+    },
+    {
+      "id": "reorder-sections",
+      "name": "Reorder: move section last",
+      "pass": true,
+      "issues": []
+    },
+    {
+      "id": "typo-fix",
+      "name": "Fix heading typo",
+      "pass": false,
+      "issues": [
+        "agent did not complete the task (status: waiting)"
+      ]
+    },
+    {
+      "id": "add-table",
+      "name": "Add consistent table",
+      "pass": false,
+      "issues": [
+        "table block missing"
+      ]
+    },
+    {
+      "id": "add-barchart",
+      "name": "Add consistent bar chart",
+      "pass": false,
+      "issues": [
+        "barchart block missing"
+      ]
+    },
+    {
+      "id": "resume-builder",
+      "name": "Build resume from description",
+      "pass": false,
+      "issues": [
+        "agent did not complete the task (status: waiting)"
+      ]
+    },
+    {
+      "id": "rewrite-existing-doc",
+      "name": "Rewrite must preserve code",
+      "pass": false,
+      "issues": [
+        "existing code was overwritten"
+      ]
+    },
+    {
+      "id": "no-manual-numbers",
+      "name": "No manual heading numbers",
+      "pass": true,
+      "issues": []
+    },
+    {
+      "id": "no-duplicate-intro",
+      "name": "No duplicate sections",
+      "pass": true,
+      "issues": []
+    },
+    {
+      "id": "image-preserved",
+      "name": "Image block preserved",
+      "pass": false,
+      "issues": [
+        "'Results' section is not last"
+      ]
+    },
+    {
+      "id": "experiment-blocks",
+      "name": "Experiment = section + code, not problem",
+      "pass": false,
+      "issues": [
+        "agent did not complete the task (status: waiting)"
+      ]
+    },
+    {
+      "id": "cover-details",
+      "name": "Cover page details",
+      "pass": true,
+      "issues": []
+    },
+    {
+      "id": "set-title",
+      "name": "Descriptive title",
+      "pass": false,
+      "issues": [
+        "agent did not complete the task (status: waiting)"
+      ]
+    },
+    {
+      "id": "long-convo-followup",
+      "name": "Follow-up after long conversation",
+      "pass": true,
+      "issues": []
+    },
+    {
+      "id": "multi-request",
+      "name": "Multi-part request ordering",
+      "pass": true,
+      "issues": []
+    },
+    {
+      "id": "pagebreak-guard",
+      "name": "No leading page break",
+      "pass": true,
+      "issues": []
+    },
+    {
+      "id": "add-list-footnote",
+      "name": "List and footnote",
+      "pass": false,
+      "issues": [
+        "agent did not complete the task (status: waiting)"
+      ]
+    },
+    {
+      "id": "keep-facts",
+      "name": "Facts preserved on expand",
+      "pass": false,
+      "issues": [
+        "fact '1,600 meters' lost"
+      ]
+    }
+  ]
+}

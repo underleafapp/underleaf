@@ -1,7 +1,7 @@
 import type { Session, Env, UserKeys, Provider, StreamChunk } from "./types"
 import type { Logger } from "../utils/logger"
 import { sanitizeMessages, compactPastSetBlocks, extractCleanTitle, generateAccomplishmentSummary, classifyTask } from "./messages"
-import { streamOpenAI, streamGemini, selectProvider, getApiKeys, getDefaultModel, generatePlanningText } from "./model"
+import { streamOpenAI, streamGemini, selectProvider, getApiKeys, getDefaultModel, generatePlanningText, verifyDocumentState, type VerificationResult } from "./model"
 import { TOOL_DEFINITIONS, executeTool, type ToolResult } from "./tools"
 import { saveSession, pruneSessions } from "./session"
 import { SYSTEM_PROMPT, PLANNING_SYSTEM_PROMPT } from "./prompts"
@@ -25,6 +25,8 @@ const MAX_STEPS_COMPLEX = 12
 const MAX_STEPS_APPROVAL = 16
 const MAX_STEPS_ERROR_EXEMPTION = true
 const OVERALL_TIMEOUT_MS = 180_000
+const MAX_VERIFICATION_ATTEMPTS = 2
+const MAX_LESSONS = 12
 
 export async function runAgentLoop(params: RunAgentParams): Promise<void> {
   const { env, session, userId, send, writer, userKeys, userPlan, logger, modelPreference, reasoningEffort, didReserve } = params
@@ -55,6 +57,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
   let stepCount = 0
   let errorStepCount = 0
   let consecutiveErrorCount = 0
+  let verificationAttempts = 0
 
   const getCurrentKey = () => keys[Math.min(apiKeyIndex, keys.length - 1)]
 
@@ -146,16 +149,19 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         "- [ ] Verify requirements and call complete()\n\n" +
         "Important Context:\n" +
         "- The user can see the blocks and the generated PDF.\n" +
-        "- Use the block summaries above to know which IDs exist and what content they hold.\n" +
+        "- Use the block summaries above to know which IDs exist and what content they hold. 'preview' fields are abbreviated (whitespace collapsed, truncated) — call readBlock/readBlocks for verbatim content, especially before patchBlockContent.\n" +
         "- BATCH READING: Do NOT call 'readBlock' repeatedly. Always call 'readBlocks()' to inspect multiple blocks at once.\n" +
         "- If you need to know what content is in a block, call 'readBlock' or 'readBlocks' first before editing.\n" +
-        "- setBlocks is for NEW DOCUMENTS only. On existing docs with code/image/math blocks, use addBlock/insertBlock/updateBlock/removeBlock.\n" +
+        "- setBlocks is for NEW DOCUMENTS only. On existing docs with code/image/math blocks, use addBlock/insertBlock/updateBlock.\n" +
         "- INSERTING HEADINGS: Use insertBlock(type, targetBlockId, position: 'before'). One call per heading.\n" +
         "- BEFORE reorderBlocks: Call readBlocks() with no filter to get ALL block IDs.\n" +
         "- NEVER hallucinate block types.\n" +
         "- UNIQUE CONTENT: Every block must have unique content. No duplication across blocks.\n" +
         "- Build/modify blocks FIRST before calling setTitle.\n" +
         "- USER DEFAULTS: " + defaultsStr +
+        (session.lessons?.length
+          ? "\n\nLESSONS LEARNED (from past mistakes — do not repeat them):\n- " + session.lessons.join("\n- ")
+          : "") +
         (planText ? "\n\nEXECUTION PLAN (follow this plan step by step):\n" + planText : "")
 
       // Prepare messages
@@ -318,9 +324,55 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         }
 
         if (tc.name === "complete") {
-          completed = true
           tc.args._docEditedInTurn = docEditedInTurn
           tc.args._turnStartIndex = initialMessagesLength
+
+          // Critic gate: before accepting completion, verify the work against
+          // the user's request using the provider's cheap model. Bounded to
+          // MAX_VERIFICATION_ATTEMPTS re-checks, then accept regardless so a
+          // strict critic can never trap the loop.
+          if (docEditedInTurn && verificationAttempts < MAX_VERIFICATION_ATTEMPTS) {
+            let verify: VerificationResult = { ok: true, issues: [] }
+            let criticError: unknown = null
+            try {
+              const showChangesResult = executeTool("showChanges", { reasoning: "pre-completion verification" }, session, initialBlocks)
+              const changesSummary = showChangesResult.success && typeof showChangesResult.state?.diff === "string"
+                ? showChangesResult.state.diff
+                : "(no changes summarized)"
+              const blocksSummary = JSON.stringify(formatBlockSummary(session.blocks ?? []))
+              verify = await verifyDocumentState(
+                provider,
+                env,
+                userRequest,
+                changesSummary,
+                blocksSummary,
+                getCurrentKey(),
+                overallAbortController.signal,
+              )
+            } catch (err) {
+              criticError = err
+              logger.warn("[VERIFY] critic call failed, accepting completion", { error: String(err) })
+            }
+
+            if (!criticError && !verify.ok && verify.issues.length > 0) {
+              verificationAttempts++
+              const issuesText = verify.issues.join("; ")
+              logger.info("[VERIFY] rejected, requesting fixes", { issues: issuesText, attempt: verificationAttempts })
+              const rejection = "Verification failed: " + issuesText
+              await send({ type: "tool_error", toolName: "complete", error: rejection }).catch(() => { logger.warn("[agent] failed to send verification rejection") })
+              toolResults.set(tc.id, { toolName: "complete", success: false, error: rejection })
+              addLesson(session, `complete() was rejected by verification: ${issuesText}`)
+              const feedback = {
+                role: "user" as const,
+                content: `SYSTEM: Your completion was checked against the user's request and failed verification: ${issuesText} Fix these issues with the appropriate tools, then call complete() again.`,
+              }
+              currentMessages.push(feedback)
+              session.messages.push(feedback)
+              continue
+            }
+          }
+
+          completed = true
           const result = executeTool("complete", tc.args, session, initialBlocks)
           toolResults.set(tc.id, result)
           if (result.success) {
@@ -381,6 +433,8 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
             toolName: tc.name,
             error: result.error,
           }).catch(() => { logger.warn("[agent] failed to send tool_error") })
+
+          addLesson(session, deriveLesson(tc.name, result.error))
 
           const errorFeedback = {
             role: "user",
@@ -517,9 +571,81 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
 
 // ─── Helper Functions ──────────────────────────────────────────────────
 
+const MAX_PREVIEW_CHARS = 200
+const MAX_SUMMARY_JSON_CHARS = 12000
+
+function previewOf(value: unknown, max = MAX_PREVIEW_CHARS): string | undefined {
+  if (value === undefined || value === null) return undefined
+  const text = String(value).replace(/\s+/g, " ").trim()
+  if (!text) return undefined
+  return text.length > max ? text.slice(0, max) + "…" : text
+}
+
+function joinPreviews(...parts: Array<string | undefined>): string | undefined {
+  const nonEmpty = parts.filter((p): p is string => !!p)
+  if (nonEmpty.length === 0) return undefined
+  return nonEmpty.join(" — ")
+}
+
+function buildBlockPreview(b: any): string | undefined {
+  const data = b.data || {}
+  switch (b.type) {
+    case "cover":
+      return joinPreviews(previewOf(data.author), previewOf(data.subject), previewOf(data.college))
+    case "section":
+      return previewOf(data.content, 240)
+    case "code":
+      return joinPreviews(previewOf(data.language ? `(${data.language})` : undefined), previewOf(data.code, 240))
+    case "problem":
+      return joinPreviews(previewOf(data.question, 200), previewOf(data.solution, 160))
+    case "table": {
+      const headerPreview = Array.isArray(data.headers) && data.headers.length > 0
+        ? "headers: " + data.headers.join(", ")
+        : undefined
+      return joinPreviews(previewOf(data.caption), previewOf(headerPreview, 200))
+    }
+    case "appendix":
+      return previewOf(data.content, 240)
+    case "math":
+      return previewOf(data.equation, 240)
+    case "barchart": {
+      const labelsPreview = Array.isArray(data.labels) && data.labels.length > 0
+        ? "labels: " + data.labels.join(", ")
+        : undefined
+      return previewOf(labelsPreview, 200)
+    }
+    case "callout":
+      return previewOf(data.content, 200)
+    case "blockquote":
+      return joinPreviews(previewOf(data.quote, 200), previewOf(data.citation))
+    case "definition":
+      return previewOf(data.definition, 200)
+    case "contact":
+      return joinPreviews(previewOf(data.name), previewOf(data.title), previewOf(data.email))
+    case "experience":
+      return joinPreviews(previewOf(data.company), previewOf(data.role), previewOf(data.startDate), previewOf(data.endDate))
+    case "education":
+      return joinPreviews(previewOf(data.school), previewOf(data.degree), previewOf(data.startDate), previewOf(data.endDate))
+    case "project":
+      return joinPreviews(previewOf(data.role), previewOf(data.description, 200))
+    case "shape":
+      return previewOf(data.shapeType)
+    case "list":
+      return Array.isArray(data.items) ? previewOf(data.items.join(", "), 200) : undefined
+    case "footnote":
+      return previewOf(data.content, 200)
+    case "ref":
+      return previewOf(data.target)
+    case "bibliography":
+      return Array.isArray(data.entries) && data.entries.length > 0 ? `${data.entries.length} entries` : undefined
+    default:
+      return undefined
+  }
+}
+
 function formatBlockSummary(blocks: any[]): any[] {
   if (!blocks?.length) return []
-  return blocks.map((b: any) => {
+  const summaries = blocks.map((b: any) => {
     if (!b || typeof b !== "object") return b
     let label: string | undefined
     const data = b.data || {}
@@ -547,10 +673,28 @@ function formatBlockSummary(blocks: any[]): any[] {
     if (b.type === "image") {
       if (data.description) summary.imageDescription = String(data.description).slice(0, 500)
       if (data.ocrText) summary.imageOcrText = String(data.ocrText).slice(0, 2000)
+    } else {
+      // Content preview so the agent can see what each block holds without a read call
+      const preview = buildBlockPreview(b)
+      if (preview) summary.preview = preview
     }
 
     return summary
   })
+
+  // Global size guard — shrink previews if the full summary would flood the system prompt
+  if (JSON.stringify(summaries).length > MAX_SUMMARY_JSON_CHARS) {
+    for (const s of summaries) {
+      if (s && typeof s === "object") {
+        const preview = (s as Record<string, unknown>).preview
+        if (typeof preview === "string" && preview.length > 80) {
+          (s as Record<string, unknown>).preview = preview.slice(0, 80) + "…"
+        }
+      }
+    }
+  }
+
+  return summaries
 }
 
 function summarizeTypeCounts(blocks: any[]): string {
@@ -660,5 +804,44 @@ async function generateAiSessionSummary(
   }
 
   return "Document edited"
+}
+
+// ─── Mistake Memory ────────────────────────────────────────────────────
+
+function addLesson(session: Session, lesson: string): void {
+  const trimmed = lesson.trim().slice(0, 300)
+  if (!trimmed) return
+  const existing = session.lessons ?? []
+  const deduped = existing.filter(l => l.toLowerCase() !== trimmed.toLowerCase())
+  deduped.unshift(trimmed)
+  session.lessons = deduped.slice(0, MAX_LESSONS)
+}
+
+function deriveLesson(toolName: string, error: string | undefined): string {
+  const err = (error ?? "").toLowerCase()
+  if (err.includes("not found") && (toolName === "updateBlock" || toolName === "removeBlock" || toolName === "patchBlockContent" || toolName === "insertBlock")) {
+    return `${toolName} failed: block IDs come from readBlocks() output — never guess or invent them.`
+  }
+  if (toolName === "patchBlockContent" && err.includes("targettext")) {
+    return "patchBlockContent: copy targetText verbatim from readBlock()/readBlocks() output — exact text, no paraphrasing."
+  }
+  if (toolName === "reorderBlocks") {
+    return "reorderBlocks: include EVERY block ID, in the desired order, taken from readBlocks() — no omissions, no extras."
+  }
+  if (toolName === "setBlocks") {
+    return "setBlocks is only for brand-new documents. On existing documents use addBlock/insertBlock/updateBlock."
+  }
+  if (toolName === "addBlock" || toolName === "insertBlock" || toolName === "updateBlock" || toolName === "setBlocks") {
+    if (err.includes("latex") || err.includes("\\frac") || err.includes("typst")) {
+      return "Math blocks must use Typst syntax (frac(a,b), sum_(i=1)^n) — never LaTeX (\\frac{a}{b})."
+    }
+    if (err.includes("unknown language") || err.includes("valid options")) {
+      return "code blocks: language must be one of python, js, ts, java, cpp, c, go, rust, bash, sql, html, css."
+    }
+    if (err.includes("same number of columns")) {
+      return "table blocks: every row must have the same number of cells as the headers."
+    }
+  }
+  return `${toolName} failed: ${(error ?? "").slice(0, 200)}. Understand the error and retry with a corrected approach.`
 }
 

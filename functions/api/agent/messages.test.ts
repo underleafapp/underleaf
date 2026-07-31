@@ -622,4 +622,42 @@ describe("classifyTask", () => {
   it("returns 'simple' for short explanatory questions", () => {
     expect(classifyTask("what is typst?", 0, [])).toBe("simple")
   })
+
+  it("returns 'complex' for improvement verbs", () => {
+    expect(classifyTask("improve the layout", 0, [])).toBe("complex")
+    expect(classifyTask("enhance the conclusion", 0, [])).toBe("complex")
+    expect(classifyTask("polish this document", 0, [])).toBe("complex")
+    expect(classifyTask("redo the cover page", 0, [])).toBe("complex")
+    expect(classifyTask("expand the methodology section", 0, [])).toBe("complex")
+  })
+
+  it("returns 'complex' for short follow-ups after document edits", () => {
+    const pastMsgs = [{
+      role: "assistant",
+      content: [{ type: "tool-call", toolName: "addBlock", input: { type: "section" } }],
+    }]
+    expect(classifyTask("more details", 0, pastMsgs)).toBe("complex")
+    expect(classifyTask("shorter", 0, pastMsgs)).toBe("complex")
+    expect(classifyTask("the second section", 0, pastMsgs)).toBe("complex")
+  })
+
+  it("returns 'simple' for short follow-ups without prior edits", () => {
+    expect(classifyTask("more details", 0, [])).toBe("simple")
+  })
+
+  it("returns 'simple' for follow-up questions after edits", () => {
+    const pastMsgs = [{
+      role: "assistant",
+      content: [{ type: "tool-call", toolName: "addBlock", input: { type: "section" } }],
+    }]
+    expect(classifyTask("what is typst?", 0, pastMsgs)).toBe("simple")
+  })
+
+  it("does not route pure greetings as complex after edits", () => {
+    const pastMsgs = [{
+      role: "assistant",
+      content: [{ type: "tool-call", toolName: "addBlock", input: { type: "section" } }],
+    }]
+    expect(classifyTask("thanks", 0, pastMsgs)).toBe("simple")
+  })
 })
