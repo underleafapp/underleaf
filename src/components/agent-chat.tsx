@@ -4,7 +4,7 @@ import {
   SheetContent,
   SheetTitle,
 } from "@/components/ui/sheet"
-import { SpinnerGapIcon, SpinnerIcon, PlusIcon, CheckSquareIcon, NotePencilIcon, TrashIcon, ArrowsDownUpIcon, FileTextIcon, SlidersHorizontalIcon, LayoutIcon, CaretDownIcon, KeyIcon, ArrowsInIcon, PlayIcon, ArrowCounterClockwiseIcon, SigmaIcon, WarningIcon, ImageIcon, ChartBarHorizontalIcon, QuotesIcon, BookOpenIcon, ListChecksIcon, ListIcon, FolderOpenIcon, CursorIcon } from "@phosphor-icons/react"
+import { SpinnerGapIcon, SpinnerIcon, PlusIcon, CheckSquareIcon, NotePencilIcon, TrashIcon, ArrowsDownUpIcon, FileTextIcon, SlidersHorizontalIcon, LayoutIcon, CaretDownIcon, ArrowsInIcon, PlayIcon, ArrowCounterClockwiseIcon, SigmaIcon, WarningIcon, ImageIcon, ChartBarHorizontalIcon, QuotesIcon, BookOpenIcon, ListChecksIcon, ListIcon, FolderOpenIcon, CursorIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
@@ -41,10 +41,8 @@ import {
 } from "@/components/ui/message-scroller"
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker"
 
-import { useApiKeys } from "@/lib/api-key-storage"
 import type { ModelPreference, ModelId, ReasoningEffort } from "@/types/models"
 import { MODEL_REGISTRY } from "@/types/models"
-import { ApiKeySettings } from "@/components/api-key-settings"
 import { getApiUrl } from "@/lib/api-url"
 import { uploadWithRetry } from "@/lib/upload-service"
 import { play } from "cuelume"
@@ -342,23 +340,17 @@ export function AgentChat({
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
   const [isLoadingChat, setIsLoadingChat] = useState(false)
   const loadingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false)
   const [rateLimitDialog, setRateLimitDialog] = useState<{
     open: boolean
-    type: "kv" | "model" | "both_models"
+    type: "budget" | "model" | "both_models"
+    reason?: "high_demand" | "user_limit_free" | "user_limit_premium"
     retryAfter: number | null
-  }>({ open: false, type: "kv", retryAfter: null })
-  const { geminiApiKey, openAiApiKey } = useApiKeys()
-  const apiKeysRef = useRef({ geminiApiKey: null as string | null, openAiApiKey: null as string | null })
+  }>({ open: false, type: "budget", retryAfter: null })
   const [modelName, setModelName] = useState<string>(
     user ? "GPT-5.4 Mini" : "Gemini 3.5 Flash Lite"
   )
   const [modelPreference, setModelPreference] = useState<ModelPreference>("auto")
   const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>("medium")
-
-  useEffect(() => {
-    apiKeysRef.current = { geminiApiKey, openAiApiKey }
-  }, [geminiApiKey, openAiApiKey])
 
   useEffect(() => {
     latestBlocksRef.current = blocks
@@ -742,8 +734,6 @@ export function AgentChat({
             title: latestTitleRef.current,
             pdfOptions: latestPdfOptionsRef.current,
             blockDefaults,
-            geminiApiKey: apiKeysRef.current.geminiApiKey || undefined,
-            openAiApiKey: apiKeysRef.current.openAiApiKey || undefined,
             modelPreference,
             reasoningEffort,
           }),
@@ -751,13 +741,19 @@ export function AgentChat({
         })
 
         if (!response.ok) {
-          if (response.status === 429) {
+          if (response.status === 402 || response.status === 403) {
             setStatus("idle")
             const errBody = await response.json().catch(() => ({})) as Record<string, unknown>
+            if (response.status === 403 || errBody.error === "ACCOUNT_REQUIRED") {
+              window.location.href = "/waitlist"
+              return
+            }
+            const reason = errBody.reason as "high_demand" | "user_limit_free" | "user_limit_premium" | undefined
             setRateLimitDialog({
               open: true,
-              type: "kv",
-              retryAfter: (errBody.retryAfter as number) ?? 60,
+              type: "budget",
+              reason,
+              retryAfter: typeof errBody.retryAfter === "number" ? errBody.retryAfter : null,
             })
             return
           }
@@ -1370,16 +1366,6 @@ export function AgentChat({
           </div>
           <div className="flex items-center gap-1">
             <button type="button"
-              onClick={() => setApiKeyDialogOpen(true)}
-              className={cn(
-                "text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted",
-                geminiApiKey && "text-primary"
-              )}
-              title="API Keys"
-            >
-              <KeyIcon className="size-4" />
-            </button>
-            <button type="button"
               onClick={newChat}
               className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-muted"
               title="New chat"
@@ -1669,7 +1655,7 @@ export function AgentChat({
           modelName={modelName}
           modelPreference={modelPreference}
           onModelChange={(model) => {
-            if (userPlan === "anonymous" && MODEL_REGISTRY[model as ModelId]?.provider === "openai" && !openAiApiKey) {
+            if (userPlan === "anonymous") {
               window.location.href = "/waitlist"
               return
             }
@@ -1678,8 +1664,6 @@ export function AgentChat({
           reasoningEffort={reasoningEffort}
           onReasoningEffortChange={setReasoningEffort}
           userPlan={userPlan}
-          hasOpenAiKey={!!openAiApiKey}
-          hasGeminiKey={!!geminiApiKey}
           onAuthRequired={() => {
             window.location.href = "/waitlist"
           }}
@@ -1722,15 +1706,13 @@ export function AgentChat({
           </SheetContent>
         </Sheet>
       )}
-      <ApiKeySettings open={apiKeyDialogOpen} onOpenChange={setApiKeyDialogOpen} />
       <RateLimitDialog
         open={rateLimitDialog.open}
         onOpenChange={(open) => setRateLimitDialog((prev) => ({ ...prev, open }))}
         plan={userPlan}
         retryAfter={rateLimitDialog.retryAfter}
         type={rateLimitDialog.type}
-        hasApiKeys={!!(geminiApiKey || openAiApiKey)}
-        onConfigureApiKeys={() => setApiKeyDialogOpen(true)}
+        reason={rateLimitDialog.reason}
       />
     </>
   )

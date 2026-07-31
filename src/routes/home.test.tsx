@@ -200,7 +200,7 @@ const mockListMarketplaceTemplates = vi.mocked(listMarketplaceTemplates)
 beforeEach(() => {
   vi.clearAllMocks()
   mockIsTauri.mockReturnValue(false)
-  mockUseAuth.mockReturnValue({ user: { id: "u1", email: "test@test.com", name: "Test", plan: "free" }, isLoading: false, userPlan: "free", hasOpenAiKey: true, hasGeminiKey: true, effectiveUserId: "u1" } as any)
+  mockUseAuth.mockReturnValue({ user: { id: "u1", email: "test@test.com", name: "Test", plan: "free" }, isLoading: false, userPlan: "free", effectiveUserId: "u1" } as any)
   mockLoadDraftMetas.mockResolvedValue([])
   mockGetBuiltInTemplates.mockReturnValue([])
   mockListMarketplaceTemplates.mockResolvedValue({ templates: [], nextCursor: null })

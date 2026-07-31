@@ -137,18 +137,14 @@ export interface AvailableModel extends ModelInfo {
   lockedReason?: string
 }
 
-export function getAvailableModels(userPlan: string, hasOpenAiKey: boolean, hasGeminiKey: boolean = false): AvailableModel[] {
+export function getAvailableModels(userPlan: string): AvailableModel[] {
   const models: AvailableModel[] = []
-  const canUseServerOpenAi = userPlan === "premium" || userPlan === "free"
 
   for (const id of MODEL_IDS) {
     const info = MODEL_REGISTRY[id]
 
-    if (info.provider === "openai" && !info.serverKeyAvailable && !hasOpenAiKey) continue
-
-    if (info.provider === "google" && !info.serverKeyAvailable && !hasGeminiKey) continue
-
-    if (info.provider === "openai" && !info.serverKeyAvailable && !hasOpenAiKey && !canUseServerOpenAi) continue
+    if (userPlan === "anonymous") continue
+    if (!info.serverKeyAvailable) continue
 
     models.push({ ...info, locked: false })
   }

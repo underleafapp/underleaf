@@ -1,6 +1,6 @@
 import OpenAI from "openai"
 import { GoogleGenAI } from "@google/genai"
-import type { Provider, Env, UserKeys, StreamChunk } from "./types"
+import type { Provider, Env, StreamChunk } from "./types"
 import { DEFAULT_MODELS, OPENAI_MODELS_LIST, GEMINI_MODELS_LIST } from "./types"
 import type { Logger } from "../utils/logger"
 
@@ -48,17 +48,13 @@ function mapReasoningEffort(effort: string | undefined): { openaiEffort?: string
 
 export function selectProvider(
   modelPreference: string,
-  hasUserOpenAIKey: boolean,
   hasServerOpenAIKey: boolean,
-  hasUserGeminiKey: boolean,
   hasServerGeminiKey: boolean,
   userPlan: string,
 ): { provider: Provider; modelName?: string } {
   if (modelPreference === "auto") {
-    if (hasUserOpenAIKey) return { provider: "openai" }
     if (hasServerOpenAIKey && userPlan !== "anonymous") return { provider: "openai" }
     if (hasServerGeminiKey) return { provider: "gemini" }
-    if (hasUserGeminiKey) return { provider: "gemini" }
     return { provider: "openai" }
   }
 
@@ -72,16 +68,14 @@ export function selectProvider(
   return { provider: "openai" }
 }
 
-export function getApiKeys(env: Env, userKeys: UserKeys | undefined, provider: Provider): string[] {
+export function getApiKeys(env: Env, provider: Provider): string[] {
   if (provider === "openai") {
-    if (userKeys?.openAiApiKey) return [userKeys.openAiApiKey]
     const keys = typeof env.OPENAI_API_KEYS === "string"
       ? env.OPENAI_API_KEYS.split(",").map(k => k.trim()).filter(Boolean)
       : env.OPENAI_API_KEY ? [env.OPENAI_API_KEY] : []
     return keys
   }
 
-  if (userKeys?.geminiApiKey) return [userKeys.geminiApiKey]
   const keys = typeof env.GEMINI_API_KEYS === "string"
     ? env.GEMINI_API_KEYS.split(",").map(k => k.trim()).filter(Boolean)
     : env.GEMINI_API_KEY ? [env.GEMINI_API_KEY] : []

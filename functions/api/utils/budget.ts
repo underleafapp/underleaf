@@ -10,6 +10,15 @@ const PER_USER_LIMITS: Record<string, number> = {
   free: 500_000,
 }
 
+export type BudgetFailure = "total" | "free" | "user"
+
+export interface BudgetReservation {
+  totalReserved: boolean
+  freeReserved: boolean
+  userReserved: boolean
+  failure?: BudgetFailure
+}
+
 function getTodayDate(): string {
   const d = new Date()
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`
@@ -35,17 +44,19 @@ export async function reserveBudget(
   userPlan: string,
   userId?: string,
   estimated?: number,
-): Promise<boolean> {
+): Promise<BudgetReservation> {
   const date = getTodayDate()
   const now = Date.now()
   const amount = estimated ?? ESTIMATED_TOKENS_PER_REQUEST
   const totalLimit = TIER_LIMITS.premium
 
-  // 1. Reserve from total daily budget
+  // Reserve every applicable tier so premium users can fall back to the
+  // paid model when only the promotional total pool is exhausted.
   const totalResult = await env.DB.prepare(RESERVE_TIER)
     .bind(date, "total", amount, now, amount, now, amount, totalLimit).run()
-
-  if (totalResult.meta.changes === 0) return false
+  const totalReserved = totalResult.meta.changes > 0
+  let freeReserved = false
+  let userReserved = false
 
   // 2. Reserve from shared free daily budget (if free plan)
   if (userPlan === "free") {
@@ -53,11 +64,7 @@ export async function reserveBudget(
     const freeResult = await env.DB.prepare(RESERVE_TIER)
       .bind(date, "free", amount, now, amount, now, amount, freeLimit).run()
 
-    if (freeResult.meta.changes === 0) {
-      await env.DB.prepare(SETTLE)
-        .bind(amount, 0, now, date, "total").run()
-      return false
-    }
+    freeReserved = freeResult.meta.changes > 0
   }
 
   // 3. Reserve from per-user daily budget
@@ -67,18 +74,41 @@ export async function reserveBudget(
     const userResult = await env.DB.prepare(RESERVE_TIER)
       .bind(date, userTierKey, amount, now, amount, now, amount, userLimit).run()
 
-    if (userResult.meta.changes === 0) {
-      await env.DB.prepare(SETTLE)
-        .bind(amount, 0, now, date, "total").run()
-      if (userPlan === "free") {
-        await env.DB.prepare(SETTLE)
-          .bind(amount, 0, now, date, "free").run()
-      }
-      return false
-    }
+    userReserved = userResult.meta.changes > 0
   }
 
-  return true
+  return {
+    totalReserved,
+    freeReserved,
+    userReserved,
+    failure: userId && !userReserved ? "user"
+      : userPlan === "free" && !freeReserved ? "free"
+        : !totalReserved ? "total" : undefined,
+  }
+}
+
+export async function releaseBudget(
+  env: { DB: D1Database },
+  reservation: BudgetReservation,
+  userPlan: string,
+  userId?: string,
+  estimated?: number,
+): Promise<void> {
+  const date = getTodayDate()
+  const now = Date.now()
+  const amount = estimated ?? ESTIMATED_TOKENS_PER_REQUEST
+  const releases: Promise<unknown>[] = []
+
+  if (reservation.totalReserved) {
+    releases.push(env.DB.prepare(SETTLE).bind(amount, 0, now, date, "total").run())
+  }
+  if (reservation.freeReserved && userPlan === "free") {
+    releases.push(env.DB.prepare(SETTLE).bind(amount, 0, now, date, "free").run())
+  }
+  if (reservation.userReserved && userId) {
+    releases.push(env.DB.prepare(SETTLE).bind(amount, 0, now, date, `user:${userId}`).run())
+  }
+  await Promise.all(releases)
 }
 
 export async function settleBudget(
@@ -87,14 +117,17 @@ export async function settleBudget(
   userId?: string,
   estimated?: number,
   actual?: number,
+  options?: { skipTotal?: boolean },
 ): Promise<void> {
   const date = getTodayDate()
   const now = Date.now()
   const est = estimated ?? ESTIMATED_TOKENS_PER_REQUEST
   const act = actual ?? 0
 
-  await env.DB.prepare(SETTLE)
-    .bind(est, act, now, date, "total").run()
+  if (!options?.skipTotal) {
+    await env.DB.prepare(SETTLE)
+      .bind(est, act, now, date, "total").run()
+  }
 
   if (userPlan === "free") {
     await env.DB.prepare(SETTLE)
@@ -106,6 +139,12 @@ export async function settleBudget(
     await env.DB.prepare(SETTLE)
       .bind(est, act, now, date, userTierKey).run()
   }
+}
+
+export function getBudgetRetryAfter(): number {
+  const now = new Date()
+  const nextDay = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)
+  return Math.max(1, Math.ceil((nextDay - now.getTime()) / 1000))
 }
 
 export async function getBudgetStatus(env: { DB: D1Database }, userId?: string, userPlan: string = "free") {

@@ -1,4 +1,5 @@
-import type { Session, Env, UserKeys, Provider, StreamChunk } from "./types"
+import type { Session, Env, Provider, StreamChunk } from "./types"
+import type { BudgetReservation } from "../utils/budget"
 import type { Logger } from "../utils/logger"
 import { sanitizeMessages, compactPastSetBlocks, extractCleanTitle, generateAccomplishmentSummary, classifyTask } from "./messages"
 import { streamOpenAI, streamGemini, selectProvider, getApiKeys, getDefaultModel, generatePlanningText, verifyDocumentState, type VerificationResult } from "./model"
@@ -12,12 +13,13 @@ interface RunAgentParams {
   userId: string
   send: (data: unknown) => Promise<void>
   writer: WritableStreamDefaultWriter
-  userKeys: UserKeys | undefined
   userPlan: string
   logger: Logger
   modelPreference: string
   reasoningEffort?: string
-  didReserve: boolean
+  budgetReservation?: BudgetReservation
+  budgetOverrideModel?: string
+  skipTotalSettlement?: boolean
 }
 
 const MAX_STEPS_SIMPLE = 6
@@ -29,23 +31,27 @@ const MAX_VERIFICATION_ATTEMPTS = 2
 const MAX_LESSONS = 12
 
 export async function runAgentLoop(params: RunAgentParams): Promise<void> {
-  const { env, session, userId, send, writer, userKeys, userPlan, logger, modelPreference, reasoningEffort, didReserve } = params
+  const { env, session, userId, send, writer, userPlan, logger, modelPreference, reasoningEffort, budgetReservation, budgetOverrideModel, skipTotalSettlement } = params
 
   const initialBlocks = JSON.stringify(session.blocks)
   const initialTitle = session.title
   const initialPdfOptions = JSON.stringify(session.pdfOptions)
   const initialMessagesLength = session.messages.length
 
-  const hasUserOpenAIKey = !!userKeys?.openAiApiKey
-  const hasUserGeminiKey = !!userKeys?.geminiApiKey
   const hasServerOpenAIKey = !!(typeof env.OPENAI_API_KEYS === "string" ? env.OPENAI_API_KEYS : env.OPENAI_API_KEY)
   const hasServerGeminiKey = !!(typeof env.GEMINI_API_KEYS === "string" ? env.GEMINI_API_KEYS : env.GEMINI_API_KEY)
 
-  const { provider, modelName: explicitModel } = selectProvider(
-    modelPreference, hasUserOpenAIKey, hasServerOpenAIKey, hasUserGeminiKey, hasServerGeminiKey, userPlan
-  )
-  const modelName = explicitModel || getDefaultModel(provider, userPlan === "free" || userPlan === "anonymous", env)
-  const keys = getApiKeys(env, userKeys, provider)
+  let provider: Provider
+  let modelName: string
+  if (budgetOverrideModel) {
+    provider = hasServerOpenAIKey ? "openai" : "gemini"
+    modelName = hasServerOpenAIKey ? budgetOverrideModel : getDefaultModel("gemini", true, env)
+  } else {
+    const selected = selectProvider(modelPreference, hasServerOpenAIKey, hasServerGeminiKey, userPlan)
+    provider = selected.provider
+    modelName = selected.modelName || getDefaultModel(provider, userPlan === "free" || userPlan === "anonymous", env)
+  }
+  const keys = getApiKeys(env, provider)
 
   if (keys.length === 0) {
     throw new Error("No API keys available for " + provider)
@@ -76,12 +82,16 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
     else if (taskComplexity === "approval") maxSteps = MAX_STEPS_APPROVAL
     else maxSteps = MAX_STEPS_SIMPLE
 
+    const budgetStatus = budgetReservation
+      ? await import("../utils/budget").then(({ getBudgetStatus }) => getBudgetStatus(env, userId, userPlan)).catch(() => null)
+      : null
+
     // Send model info
     await send({
       type: "model_info",
       model: modelName,
       provider,
-      budget_remaining: 0,
+      budget_remaining: budgetStatus?.userRemaining ?? 0,
       complexity: taskComplexity,
       max_steps: maxSteps,
     }).catch(() => {
@@ -229,16 +239,20 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       } catch (err: any) {
         logger.error("Stream error", { error: err.message, step: stepCount })
 
-        if (err.status === 429 || err.message?.includes("429") || err.message?.includes("rate limit") || err.message?.includes("overloaded")) {
+        const isRateLimited = err.status === 429 || err.message?.includes("429") || err.message?.includes("rate limit") || err.message?.includes("overloaded")
+        const isUnavailable = err.status === 503 || err.message?.includes("503") || err.message?.includes("unavailable")
+
+        if (isRateLimited || isUnavailable) {
           apiKeyIndex++
           if (apiKeyIndex < keys.length) {
-            logger.info("Rate limited, rotating to next key", { keyIndex: apiKeyIndex })
+            logger.info("Provider unavailable, rotating to next key", { keyIndex: apiKeyIndex, provider })
             stepCount-- // retry this step
             continue
           }
-          // Bidirectional fallback: OpenAI -> Gemini and Gemini -> OpenAI
-          const altProvider: Provider = provider === "openai" ? "gemini" : "openai"
-          const altKeys = getApiKeys(env, userKeys, altProvider)
+          // Gemini is the shared fallback for server OpenAI failures. Do not
+          // route a failed Gemini request back to OpenAI.
+          const altProvider: Provider = "gemini"
+          const altKeys = provider === "openai" ? getApiKeys(env, altProvider) : []
           if (altKeys.length > 0) {
             logger.info(`${provider} keys exhausted, falling back to ${altProvider}`)
             const altResult = altProvider === "openai"
@@ -272,10 +286,8 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
             stepUsage = altResult.usage
             totalTokensUsed += altResult.usage.totalTokens
           } else {
-            throw new Error("MODEL_RATE_LIMITED")
+            throw new Error(isRateLimited ? "MODEL_RATE_LIMITED" : "MODEL_UNAVAILABLE")
           }
-        } else if (err.status === 503 || err.message?.includes("unavailable")) {
-          throw new Error("MODEL_UNAVAILABLE")
         } else {
           throw err
         }
@@ -378,7 +390,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
           const result = executeTool("complete", tc.args, session, initialBlocks)
           toolResults.set(tc.id, result)
           if (result.success) {
-            const summary = await generateAiSessionSummary(env, userKeys, session.messages)
+            const summary = generateAiSessionSummary(session.messages)
             session.title = summary
             await send({
               type: "complete",
@@ -506,9 +518,9 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       await saveSession(env.DB, userId, session, logger)
     }
 
-    if (didReserve && totalTokensUsed > 0) {
+    if (budgetReservation && totalTokensUsed > 0) {
       const { settleBudget } = await import("../utils/budget")
-      await settleBudget(env, userPlan, userId, 50_000, totalTokensUsed)
+      await settleBudget(env, userPlan, userId, 50_000, totalTokensUsed, { skipTotal: skipTotalSettlement })
     }
 
     // If the loop ended without complete/askUser and some changes were made, set waiting
@@ -557,9 +569,9 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
 
   } catch (err: any) {
     logger.error("Agent loop error", { error: err.stack || err.message || String(err) })
-    if (didReserve) {
+    if (budgetReservation) {
       const { settleBudget } = await import("../utils/budget")
-      await settleBudget(env, userPlan, userId, 50_000, 0).catch(() => { logger.warn("[agent] failed to settle budget on error") })
+      await settleBudget(env, userPlan, userId, 50_000, 0, { skipTotal: skipTotalSettlement }).catch(() => { logger.warn("[agent] failed to settle budget on error") })
     }
     throw err
 
@@ -752,8 +764,6 @@ export function buildToolResultMessages(
 }
 
 async function generateAiSessionSummary(
-  env: Env,
-  userKeys: UserKeys | undefined,
   messages: any[],
 ): Promise<string> {
   // Use structured parsing of tool calls instead of an LLM call — more reliable and free
@@ -846,4 +856,3 @@ function deriveLesson(toolName: string, error: string | undefined): string {
   }
   return `${toolName} failed: ${(error ?? "").slice(0, 200)}. Understand the error and retry with a corrected approach.`
 }
-

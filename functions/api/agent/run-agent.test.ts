@@ -61,8 +61,8 @@ describe("runAgentLoop", () => {
 
     await expect(runAgentLoop({
       env, session, userId: "user1", send, writer,
-      userKeys: undefined, userPlan: "free", logger: mockLogger,
-      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
     })).rejects.toThrow("No API keys available for openai")
   })
 
@@ -85,8 +85,8 @@ describe("runAgentLoop", () => {
 
     await runAgentLoop({
       env, session, userId: "user1", send, writer,
-      userKeys: undefined, userPlan: "free", logger: mockLogger,
-      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
     })
 
     // Should send model_info event
@@ -129,8 +129,8 @@ describe("runAgentLoop", () => {
 
     await runAgentLoop({
       env, session, userId: "user1", send, writer,
-      userKeys: undefined, userPlan: "free", logger: mockLogger,
-      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
     })
 
     // Should have added a block
@@ -189,8 +189,8 @@ describe("runAgentLoop", () => {
 
     await runAgentLoop({
       env, session, userId: "user1", send, writer,
-      userKeys: undefined, userPlan: "free", logger: mockLogger,
-      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
     })
 
     // Should have sent tool_error for the failed removeBlock
@@ -235,8 +235,8 @@ describe("runAgentLoop", () => {
 
     await runAgentLoop({
       env, session, userId: "user1", send, writer,
-      userKeys: undefined, userPlan: "free", logger: mockLogger,
-      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
     })
 
     // Should have sent at least one tool_error (after model_info)
@@ -287,8 +287,8 @@ describe("runAgentLoop", () => {
 
     await runAgentLoop({
       env, session, userId: "user1", send, writer,
-      userKeys: undefined, userPlan: "free", logger: mockLogger,
-      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
     })
 
     // Block should be added (approval was granted)
@@ -330,8 +330,8 @@ describe("runAgentLoop", () => {
 
     await runAgentLoop({
       env, session, userId: "user1", send, writer,
-      userKeys: undefined, userPlan: "free", logger: mockLogger,
-      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
     })
 
     // Should eventually succeed (key rotation worked)
@@ -390,8 +390,8 @@ describe("buildToolResultMessages", () => {
 
     await expect(runAgentLoop({
       env, session, userId: "user1", send, writer,
-      userKeys: undefined, userPlan: "free", logger: mockLogger,
-      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
     })).rejects.toThrow()
   })
 
@@ -453,8 +453,8 @@ describe("buildToolResultMessages", () => {
 
     await runAgentLoop({
       env, session, userId: "user1", send, writer,
-      userKeys: undefined, userPlan: "free", logger: mockLogger,
-      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
     })
 
     // Critic ran twice (reject + accept)
@@ -504,8 +504,8 @@ describe("buildToolResultMessages", () => {
 
     await runAgentLoop({
       env, session, userId: "user1", send, writer,
-      userKeys: undefined, userPlan: "free", logger: mockLogger,
-      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
     })
 
     expect(session.status).toBe("complete")
@@ -558,8 +558,8 @@ describe("buildToolResultMessages", () => {
 
     await runAgentLoop({
       env, session, userId: "user1", send, writer,
-      userKeys: undefined, userPlan: "free", logger: mockLogger,
-      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
     })
 
     // Critic ran on the no-edit completion AND the fixed completion
@@ -599,8 +599,8 @@ describe("buildToolResultMessages", () => {
 
     await runAgentLoop({
       env, session, userId: "user1", send, writer,
-      userKeys: undefined, userPlan: "free", logger: mockLogger,
-      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
     })
 
     const firstCall = vi.mocked(model.streamOpenAI).mock.calls[0][0]
@@ -653,8 +653,8 @@ describe("buildToolResultMessages", () => {
 
     await runAgentLoop({
       env, session, userId: "user1", send, writer,
-      userKeys: undefined, userPlan: "free", logger: mockLogger,
-      modelPreference: "auto", reasoningEffort: undefined, didReserve: false,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
     })
 
     // Lesson recorded from the failed removeBlock

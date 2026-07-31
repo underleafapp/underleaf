@@ -80,11 +80,6 @@ export function computeBlocksVersion(blocks: unknown[]): number {
   return Math.abs(hash)
 }
 
-export interface UserKeys {
-  geminiApiKey?: string
-  openAiApiKey?: string
-}
-
 export type TaskComplexity = "simple" | "complex" | "approval"
 
 export type Provider = "openai" | "gemini"

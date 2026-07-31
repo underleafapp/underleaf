@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { reserveBudget, settleBudget, getBudgetStatus } from "./budget"
+import { reserveBudget, releaseBudget, settleBudget, getBudgetStatus } from "./budget"
 
 function mockDb() {
   const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
@@ -17,10 +17,10 @@ function mockDb() {
 }
 
 describe("reserveBudget", () => {
-  it("reserves from total budget and returns true", async () => {
+  it("reserves all applicable tiers", async () => {
     const { DB, runMock } = mockDb()
     const result = await reserveBudget({ DB }, "premium", "user1")
-    expect(result).toBe(true)
+    expect(result).toEqual({ totalReserved: true, freeReserved: false, userReserved: true, failure: undefined })
     expect(runMock).toHaveBeenCalled()
   })
 
@@ -28,7 +28,8 @@ describe("reserveBudget", () => {
     const { DB, runMock } = mockDb()
     runMock.mockResolvedValueOnce({ meta: { changes: 0 } })
     const result = await reserveBudget({ DB }, "premium", "user1")
-    expect(result).toBe(false)
+    expect(result.failure).toBe("total")
+    expect(result.totalReserved).toBe(false)
   })
 
   it("reserves from free tier for free users", async () => {
@@ -38,7 +39,7 @@ describe("reserveBudget", () => {
       .mockResolvedValueOnce({ meta: { changes: 1 } }) // free
       .mockResolvedValueOnce({ meta: { changes: 1 } }) // per-user
     const result = await reserveBudget({ DB }, "free", "user1")
-    expect(result).toBe(true)
+    expect(result.failure).toBeUndefined()
   })
 
   it("rolls back total reservation when free tier is exhausted", async () => {
@@ -47,9 +48,8 @@ describe("reserveBudget", () => {
       .mockResolvedValueOnce({ meta: { changes: 1 } }) // total succeeds
       .mockResolvedValueOnce({ meta: { changes: 0 } }) // free fails
     const result = await reserveBudget({ DB }, "free", "user1")
-    expect(result).toBe(false)
-    // Should have been called 3 times: total reserve, free reserve (fails), total settle rollback
-    expect(runMock).toHaveBeenCalledTimes(3)
+    expect(result.failure).toBe("free")
+    expect(result.totalReserved).toBe(true)
   })
 
   it("rolls back total and free when per-user limit is exhausted", async () => {
@@ -59,9 +59,8 @@ describe("reserveBudget", () => {
       .mockResolvedValueOnce({ meta: { changes: 1 } }) // free succeeds
       .mockResolvedValueOnce({ meta: { changes: 0 } }) // per-user fails
     const result = await reserveBudget({ DB }, "free", "user1")
-    expect(result).toBe(false)
-    // Should rollback: total settle + free settle
-    expect(runMock).toHaveBeenCalledTimes(5)
+    expect(result.failure).toBe("user")
+    expect(result.userReserved).toBe(false)
   })
 
   it("rolls back total when per-user limit exhausted for premium", async () => {
@@ -70,16 +69,15 @@ describe("reserveBudget", () => {
       .mockResolvedValueOnce({ meta: { changes: 1 } }) // total succeeds
       .mockResolvedValueOnce({ meta: { changes: 0 } }) // per-user fails
     const result = await reserveBudget({ DB }, "premium", "user1")
-    expect(result).toBe(false)
-    // total reserve + per-user reserve (fails) + total settle rollback
-    expect(runMock).toHaveBeenCalledTimes(3)
+    expect(result.failure).toBe("user")
+    expect(result.totalReserved).toBe(true)
   })
 
   it("works without userId (anonymous)", async () => {
     const { DB, runMock } = mockDb()
     runMock.mockResolvedValueOnce({ meta: { changes: 1 } })
     const result = await reserveBudget({ DB }, "anonymous")
-    expect(result).toBe(true)
+    expect(result.failure).toBeUndefined()
     // Only total reservation (no per-user)
     expect(runMock).toHaveBeenCalledTimes(1)
   })
@@ -87,7 +85,7 @@ describe("reserveBudget", () => {
   it("uses custom estimated amount", async () => {
     const { DB, bindMock } = mockDb()
     const result = await reserveBudget({ DB }, "premium", "user1", 100000)
-    expect(result).toBe(true)
+    expect(result.failure).toBeUndefined()
     // bindMock is called with params: date, tier, amount, now, amount, now, amount, limit
     const bindCalls = bindMock.mock.calls
     expect(bindCalls[0][2]).toBe(100000)
@@ -120,6 +118,18 @@ describe("settleBudget", () => {
     const { DB, runMock } = mockDb()
     await settleBudget({ DB }, "anonymous")
     // Only total settle
+    expect(runMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not settle the promotional total for the paid fallback", async () => {
+    const { DB, runMock } = mockDb()
+    await settleBudget({ DB }, "premium", "user1", 50000, 10000, { skipTotal: true })
+    expect(runMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("releases only tiers that were reserved", async () => {
+    const { DB, runMock } = mockDb()
+    await releaseBudget({ DB }, { totalReserved: false, freeReserved: false, userReserved: true }, "premium", "user1")
     expect(runMock).toHaveBeenCalledTimes(1)
   })
 })

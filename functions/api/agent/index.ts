@@ -1,10 +1,9 @@
-import type { Env, Session, UserKeys } from "./types"
+import type { Env, Session } from "./types"
 import { OPENAI_MODELS_LIST, GEMINI_MODELS_LIST } from "./types"
 import type { Logger } from "../utils/logger"
 import { getCorsHeaders } from "../utils/cors"
 import { getSessionUser } from "../utils/auth"
-import { isRateLimited } from "../utils/rate-limit"
-import { reserveBudget } from "../utils/budget"
+import { getBudgetRetryAfter, releaseBudget, reserveBudget } from "../utils/budget"
 import { extractCleanTitle, compactPastSetBlocks } from "./messages"
 import { runAgentLoop } from "./run-agent"
 import { loadSession, createSession, saveSession } from "./session"
@@ -40,6 +39,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       })
     }
     userPlan = "anonymous"
+    return new Response(JSON.stringify({ error: "ACCOUNT_REQUIRED" }), {
+      status: 403,
+      headers: { "Content-Type": "application/json", ...corsHeaders },
+    })
   }
 
   let body: {
@@ -50,8 +53,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     title?: string
     pdfOptions?: Record<string, unknown>
     blockDefaults?: Record<string, Record<string, unknown>>
-    geminiApiKey?: string
-    openAiApiKey?: string
     modelPreference?: string
     reasoningEffort?: string
   }
@@ -63,25 +64,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     })
   }
 
-  {
-    const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-    // Higher rate limit for BYOK sessions, lower for server-provisioned
-    const isByok = !!body.geminiApiKey || !!body.openAiApiKey
-    const perMinuteLimit = isByok ? 120 : userPlan === "premium" ? 60 : userPlan === "free" ? 20 : 5
-    const { limited, retryAfter } = await isRateLimited(env.DB, ip, perMinuteLimit, 60, "ai")
-    if (limited) {
-      return new Response(JSON.stringify({
-        error: "Rate limit exceeded", retryAfter, plan: userPlan, limit: perMinuteLimit,
-      }), {
-        status: 429,
-        headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60), ...corsHeaders },
-      })
-    }
-  }
-
-  const hasUserOpenAIKey = !!body.openAiApiKey
-  const hasUserGeminiKey = !!body.geminiApiKey
-  let didReserve = false
+  let budgetReservation: Awaited<ReturnType<typeof reserveBudget>> | undefined
+  let budgetOverrideModel: string | undefined
+  let skipTotalSettlement = false
 
   const geminiApiKeys = typeof env.GEMINI_API_KEYS === "string"
     ? env.GEMINI_API_KEYS.split(",").map(k => k.trim()).filter(Boolean)
@@ -90,38 +75,28 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     ? env.OPENAI_API_KEYS.split(",").map(k => k.trim()).filter(Boolean)
     : env.OPENAI_API_KEY ? [env.OPENAI_API_KEY] : []
 
-  let useOpenAI = false
   const modelPreference = body.modelPreference ?? "auto"
   const reasoningEffort = body.reasoningEffort
 
   if (modelPreference === "auto") {
-    if (hasUserOpenAIKey) {
-      useOpenAI = true
-    } else if (openAiApiKeys.length > 0 && !hasUserGeminiKey && userPlan !== "anonymous") {
-      didReserve = await reserveBudget(env, userPlan, userId)
-      useOpenAI = didReserve
-    } else if (geminiApiKeys.length > 0 && !hasUserOpenAIKey && userPlan !== "anonymous") {
-      didReserve = await reserveBudget(env, userPlan, userId)
-      useOpenAI = false
-    } else if (hasUserGeminiKey) {
-      useOpenAI = false
-    } else {
-      useOpenAI = openAiApiKeys.length > 0
+    if (openAiApiKeys.length === 0 && geminiApiKeys.length === 0) {
+      return new Response(JSON.stringify({ error: "MODEL_UNAVAILABLE" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
     }
   } else {
     const isOpenAIModel = OPENAI_MODELS_LIST.includes(modelPreference)
     const isGeminiModel = GEMINI_MODELS_LIST.includes(modelPreference)
     if (isOpenAIModel) {
-      useOpenAI = true
-      if (!hasUserOpenAIKey && !openAiApiKeys.length) {
+      if (!openAiApiKeys.length) {
         return new Response(JSON.stringify({ error: "MODEL_UNAVAILABLE" }), {
           status: 503,
           headers: { "Content-Type": "application/json", ...corsHeaders },
         })
       }
     } else if (isGeminiModel) {
-      useOpenAI = false
-      if (!hasUserGeminiKey && !geminiApiKeys.length) {
+      if (!geminiApiKeys.length) {
         return new Response(JSON.stringify({ error: "MODEL_UNAVAILABLE" }), {
           status: 503,
           headers: { "Content-Type": "application/json", ...corsHeaders },
@@ -134,7 +109,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     logger.info("[REQUEST]", {
       geminiKeyCount: geminiApiKeys.length,
       openAiKeyCount: openAiApiKeys.length,
-      userPlan, userId, useOpenAI,
+      userPlan, userId,
       hasBlocks: !!body.blocks?.length,
       blockCount: body.blocks?.length ?? 0,
       messagePreview: body.message?.slice(0, 200),
@@ -341,6 +316,33 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       })
     }
 
+    budgetReservation = await reserveBudget(env, userPlan, userId)
+    if (budgetReservation.failure) {
+      const premiumPaidFallback = userPlan === "premium"
+        && budgetReservation.failure === "total"
+        && budgetReservation.userReserved
+
+      if (premiumPaidFallback) {
+        budgetOverrideModel = "gpt-5.6-luna"
+        skipTotalSettlement = true
+      } else {
+        await releaseBudget(env, budgetReservation, userPlan, userId)
+        const retryAfter = getBudgetRetryAfter()
+        const reason = budgetReservation.failure === "user"
+          ? userPlan === "free" ? "user_limit_free" : "user_limit_premium"
+          : "high_demand"
+        const message = reason === "user_limit_free"
+          ? "You've reached your daily AI limit. Upgrade to Premium or try again after the limit resets."
+          : reason === "user_limit_premium"
+            ? "You've reached your daily AI limit. Please try again after the limit resets."
+            : "AI is unavailable for today because of high usage. Please try again later."
+        return new Response(JSON.stringify({ error: "BUDGET_EXHAUSTED", reason, message, retryAfter }), {
+          status: 402,
+          headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter), ...corsHeaders },
+        })
+      }
+    }
+
     // Create SSE stream
     const { readable, writable } = new TransformStream()
     const writer = writable.getWriter()
@@ -372,11 +374,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
     }
 
-    const userKeys: UserKeys = {
-      geminiApiKey: body.geminiApiKey,
-      openAiApiKey: body.openAiApiKey,
-    }
-
     context.waitUntil(
       runAgentLoop({
         env,
@@ -384,12 +381,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         userId,
         send,
         writer,
-        userKeys,
         userPlan,
         logger,
         modelPreference,
         reasoningEffort,
-        didReserve,
+        budgetReservation,
+        budgetOverrideModel,
+        skipTotalSettlement,
       }).catch(async (err: Error) => {
         logger.error("Agent loop error", { error: err.stack || err.message || String(err) })
         try {
@@ -426,6 +424,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   } catch (err: unknown) {
     logger.error("Agent API error", { error: err instanceof Error ? err.message : String(err) })
+    if (budgetReservation) {
+      await releaseBudget(env, budgetReservation, userPlan, userId).catch(() => {
+        logger.warn("[agent] failed to release budget after request setup error")
+      })
+    }
     return new Response(JSON.stringify({ error: "Invalid request" }), {
       status: 400, headers: { "Content-Type": "application/json", ...corsHeaders },
     })
