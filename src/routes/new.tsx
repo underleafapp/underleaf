@@ -106,6 +106,7 @@ import { enrichImageBlock } from "@/lib/ocr"
 import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { CompileError } from "@/lib/typst"
 import { useCompileStore } from "@/lib/compile-store"
+import { isDefaultTitle, maybeAutoTitle } from "@/lib/auto-title"
 import { logger } from "@/lib/client-logger"
 import { captureSentryException } from "@/lib/sentry"
 import { useEditorUIStore } from "@/lib/editor-ui-store"
@@ -299,6 +300,7 @@ function NewAssignment() {
   const { blockDefaults, saveBlockDefault, clearBlockDefault } = useUserDefaults()
 
   const compileAbortControllerRef = useRef<AbortController | null>(null)
+  const autoTitlePendingRef = useRef(false)
   const lastCompiledBlockHashesRef = useRef<Map<string, string>>(new Map())
 
   function recordCompiledHashes(bs: Block[]) {
@@ -1146,20 +1148,21 @@ function NewAssignment() {
     return modified
   }, [blocks])
 
-  const compilePdf = async (overridePdfOptions?: PdfOptions) => {
+  const compilePdf = async (overridePdfOptions?: PdfOptions, overrideTitle?: string) => {
     compileAbortControllerRef.current?.abort()
     const controller = new AbortController()
     compileAbortControllerRef.current = controller
 
     const compilePdfOptions = overridePdfOptions ?? pdfOptions
+    const compileTitle = overrideTitle ?? title
     useCompileStore.getState().setError(null)
     useCompileStore.getState().setCulprits(null)
     try {
-      const result = await compile.mutateAsync({ title, blocks, pdfOptions: compilePdfOptions, variables, signal: controller.signal })
+      const result = await compile.mutateAsync({ title: compileTitle, blocks, pdfOptions: compilePdfOptions, variables, signal: controller.signal })
       useCompileStore.getState().setCompileDiagnostics(result.diagnostics)
       useCompileStore.getState().setCompileElapsedMs(result.elapsedMs)
       useCompileStore.getState().setPdfBlob(result.pdf)
-      getStorage().saveVersionSnapshot(draftId, title, blocks, selectedId, compilePdfOptions)
+      getStorage().saveVersionSnapshot(draftId, compileTitle, blocks, selectedId, compilePdfOptions)
       recordCompiledHashes(blocks)
       return result.pdf
     } catch (err) {
@@ -1171,6 +1174,23 @@ function NewAssignment() {
         useCompileStore.getState().setCompileElapsedMs(err.elapsedMs)
       }
       throw err
+    }
+  }
+
+  const autoTitleIfNeeded = async (): Promise<string> => {
+    if (!user || !isDefaultTitle(title)) return title
+    autoTitlePendingRef.current = true
+    try {
+      const generated = await maybeAutoTitle(blocks)
+      if (generated) {
+        setTitle(generated)
+        Analytics.autoTitleGenerated()
+        toast.success(`Auto-generated title: "${generated}"`)
+        return generated
+      }
+      return title
+    } finally {
+      autoTitlePendingRef.current = false
     }
   }
 
@@ -1215,10 +1235,15 @@ function NewAssignment() {
       handleAbortCompile()
       return
     }
+    if (autoTitlePendingRef.current) {
+      toast.info("Generating a document title…")
+      return
+    }
     if (hasUploadingImages(useUploadStore.getState().uploads)) {
       toast.error("Please wait for images to finish uploading")
       return
     }
+    const effectiveTitle = await autoTitleIfNeeded()
     useCompileStore.getState().incrementCompileKey()
     const check = validateBlocksFn()
     if (!check.valid) {
@@ -1231,7 +1256,7 @@ function NewAssignment() {
       toast.error(`PDF settings error: ${Object.values(pdfErrors)[0]}`)
       return
     }
-    if (!title.trim()) {
+    if (!effectiveTitle.trim()) {
       toast.error("Document title is required")
       return
     }
@@ -1243,7 +1268,7 @@ function NewAssignment() {
     Analytics.compileStarted()
     try {
       const start = performance.now()
-      await compilePdf()
+      await compilePdf(undefined, effectiveTitle)
       Analytics.compileSucceeded(performance.now() - start)
       if (!previewOpen) {
         setHasUnviewedCompile(true)
@@ -1393,6 +1418,12 @@ function NewAssignment() {
       return
     }
 
+    if (autoTitlePendingRef.current) {
+      toast.info("Generating a document title…")
+      return
+    }
+
+    const effectiveTitle = await autoTitleIfNeeded()
     const effectivePdfOptions = compressionOverride
       ? { ...pdfOptions, imageCompression: compressionOverride }
       : pdfOptions
@@ -1409,7 +1440,7 @@ function NewAssignment() {
       toast.error(`PDF settings error: ${Object.values(pdfErrors)[0]}`)
       return
     }
-    if (!title.trim()) {
+    if (!effectiveTitle.trim()) {
       toast.error("Document title is required")
       return
     }
@@ -1421,14 +1452,14 @@ function NewAssignment() {
     Analytics.compileStarted()
     try {
       const start = performance.now()
-      const pdfBytes = await compilePdf(effectivePdfOptions)
+      const pdfBytes = await compilePdf(effectivePdfOptions, effectiveTitle)
       Analytics.compileSucceeded(performance.now() - start)
       Analytics.exportPdf()
       const blob = new Blob([pdfBytes], { type: "application/pdf" })
       const downloadUrl = URL.createObjectURL(blob)
       const a = document.createElement("a")
       a.href = downloadUrl
-      a.download = `${title.replace(/\s+/g, "_")}.pdf`
+      a.download = `${effectiveTitle.replace(/\s+/g, "_")}.pdf`
       a.click()
       URL.revokeObjectURL(downloadUrl)
       toast.success("PDF downloaded")

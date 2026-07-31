@@ -1,0 +1,254 @@
+// @vitest-environment node
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import { onRequest } from "./title"
+
+const { groqCreateMock, geminiGenerateMock } = vi.hoisted(() => ({
+  groqCreateMock: vi.fn(),
+  geminiGenerateMock: vi.fn(),
+}))
+
+vi.mock("./utils/auth", () => ({
+  getSessionUser: vi.fn(),
+}))
+
+vi.mock("./utils/rate-limit", () => ({
+  isRateLimited: vi.fn(),
+}))
+
+vi.mock("./utils/cors", () => ({
+  getCorsHeaders: vi.fn(() => ({ "Access-Control-Allow-Origin": "*" })),
+}))
+
+vi.mock("openai", () => ({
+  default: vi.fn(() => ({
+    chat: {
+      completions: {
+        create: groqCreateMock,
+      },
+    },
+  })),
+}))
+
+vi.mock("@google/genai", () => ({
+  GoogleGenAI: vi.fn(() => ({
+    models: {
+      generateContent: geminiGenerateMock,
+    },
+  })),
+}))
+
+import { getSessionUser } from "./utils/auth"
+import * as rateLimit from "./utils/rate-limit"
+
+const AUTHENTICATED = { user: { id: "u1", email: "a@b.com", name: "User" } } as any
+
+function mockLogger() {
+  return { info: vi.fn(), error: vi.fn(), warn: vi.fn() }
+}
+
+function makePostRequest(body: unknown) {
+  return new Request("https://example.com/api/title", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+}
+
+function makeContext(overrides: Record<string, unknown> = {}) {
+  const logger = mockLogger()
+  const defaultEnv: Record<string, unknown> = {
+    DB: { prepare: vi.fn() } as unknown as D1Database,
+    GROQ_API_KEY: "groq-key",
+  }
+  const mergedEnv = overrides.env
+    ? { ...defaultEnv, ...(overrides.env as Record<string, unknown>) }
+    : defaultEnv
+  const { env: _env, ...restOverrides } = overrides
+  return {
+    request: makePostRequest({ snippets: [{ kind: "text", text: "Quantum entanglement overview" }] }),
+    env: mergedEnv,
+    data: { logger },
+    params: {},
+    ...restOverrides,
+  } as any
+}
+
+describe("auto-title endpoint", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
+    groqCreateMock.mockResolvedValue({ choices: [{ message: { content: "Quantum Computing" } }] })
+    geminiGenerateMock.mockResolvedValue({ text: "Quantum Computing" })
+  })
+
+  describe("transport", () => {
+    it("returns 200 with CORS headers for OPTIONS", async () => {
+      const ctx = makeContext({
+        request: new Request("https://example.com/api/title", { method: "OPTIONS" }),
+      })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(200)
+      expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*")
+    })
+
+    it("returns 405 for non-POST methods", async () => {
+      const ctx = makeContext({
+        request: new Request("https://example.com/api/title", { method: "GET" }),
+      })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(405)
+    })
+  })
+
+  describe("auth and rate limiting", () => {
+    it("returns 401 when not authenticated", async () => {
+      vi.mocked(getSessionUser).mockResolvedValueOnce(null)
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(401)
+    })
+
+    it("returns 429 when rate limited", async () => {
+      vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: true, retryAfter: 10 })
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(429)
+    })
+  })
+
+  describe("validation", () => {
+    beforeEach(() => {
+      vi.mocked(getSessionUser).mockResolvedValue(AUTHENTICATED)
+    })
+
+    it("returns 400 for invalid JSON body", async () => {
+      const ctx = makeContext({
+        request: new Request("https://example.com/api/title", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{not json",
+        }),
+      })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(400)
+    })
+
+    it("returns 400 when snippets is missing", async () => {
+      const ctx = makeContext({ request: makePostRequest({}) })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(400)
+    })
+
+    it("returns 400 when snippets is not an array", async () => {
+      const ctx = makeContext({ request: makePostRequest({ snippets: "nope" }) })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(400)
+    })
+
+    it("returns 400 when snippets is empty", async () => {
+      const ctx = makeContext({ request: makePostRequest({ snippets: [] }) })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(400)
+    })
+
+    it("returns 400 when all snippet texts are empty", async () => {
+      const ctx = makeContext({
+        request: makePostRequest({ snippets: [{ kind: "text", text: "  " }, { kind: "image", text: "" }] }),
+      })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(400)
+    })
+
+    it("returns 400 when snippet items are malformed", async () => {
+      const ctx = makeContext({
+        request: makePostRequest({ snippets: [42, null, { kind: "image" }] }),
+      })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(400)
+    })
+  })
+
+  describe("AI completion", () => {
+    beforeEach(() => {
+      vi.mocked(getSessionUser).mockResolvedValue(AUTHENTICATED)
+    })
+
+    it("returns a cleaned title via Groq", async () => {
+      groqCreateMock.mockResolvedValue({ choices: [{ message: { content: "Title: \"Quantum Computing.\"" } }] })
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.title).toBe("Quantum Computing")
+    })
+
+    it("truncates snippets to 5 and truncates long texts", async () => {
+      const snippets = Array.from({ length: 8 }, (_, i) => ({ kind: "text", text: `Snippet ${i + 1}` }))
+      snippets[0].text = "x".repeat(1000)
+      const ctx = makeContext({ request: makePostRequest({ snippets }) })
+      await onRequest(ctx)
+      const messages = groqCreateMock.mock.calls[0][0].messages as { role: string; content: string }[]
+      const userContent = messages.find((m) => m.role === "user")?.content ?? ""
+      const numbered = userContent.split("\n").filter((line) => /^\d+\. /.test(line))
+      expect(numbered).toHaveLength(5)
+      expect(userContent).not.toContain("Snippet 6")
+      expect(userContent).not.toContain("x".repeat(401))
+    })
+
+    it("labels image snippets as image descriptions", async () => {
+      const ctx = makeContext({
+        request: makePostRequest({ snippets: [{ kind: "image", text: "A bar chart of revenue" }] }),
+      })
+      await onRequest(ctx)
+      const messages = groqCreateMock.mock.calls[0][0].messages as { role: string; content: string }[]
+      const userContent = messages.find((m) => m.role === "user")?.content ?? ""
+      expect(userContent).toContain("[image description] A bar chart of revenue")
+    })
+
+    it("falls back to Gemini when GROQ_API_KEY is missing", async () => {
+      const ctx = makeContext({
+        env: { GROQ_API_KEY: undefined, DB: { prepare: vi.fn() } as unknown as D1Database, GEMINI_API_KEY: "gemini-key" },
+      })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.title).toBe("Quantum Computing")
+      expect(geminiGenerateMock).toHaveBeenCalled()
+    })
+
+    it("returns empty title when the model returns a generic title", async () => {
+      groqCreateMock.mockResolvedValue({ choices: [{ message: { content: "report" } }] })
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.title).toBe("")
+    })
+
+    it("returns empty title when the model returns an over-long title", async () => {
+      groqCreateMock.mockResolvedValue({ choices: [{ message: { content: "t".repeat(100) } }] })
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.title).toBe("")
+    })
+
+    it("returns empty title when the model returns only whitespace", async () => {
+      groqCreateMock.mockResolvedValue({ choices: [{ message: { content: "   " } }] })
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.title).toBe("")
+    })
+
+    it("returns 503 when no AI service is configured", async () => {
+      const ctx = makeContext({
+        env: { DB: { prepare: vi.fn() } as unknown as D1Database, GROQ_API_KEY: undefined },
+      })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(503)
+    })
+
+    it("returns 500 on unexpected AI error", async () => {
+      groqCreateMock.mockRejectedValue(new Error("boom"))
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(500)
+    })
+  })
+})
