@@ -168,7 +168,7 @@ export function EditorToolbar({
         ref={toolbarRef}
         data-tauri-drag-region={isTauri ? true : undefined}
         className={cn(
-          "flex items-center h-11 px-2 gap-1 mt-1.5 shrink-0 bg-muted dark:bg-card",
+          "flex items-center h-11 px-2 gap-1 mt-1.5 shrink-0 bg-background dark:bg-background md:bg-muted md:dark:bg-card",
           isTauri && "pl-[80px]",
         )}
       >
@@ -238,7 +238,7 @@ export function EditorToolbar({
           )}
         </div>
 
-        <div className="w-px h-5 bg-border mx-1.5" />
+        <div className="w-px h-5 bg-border mx-1.5 hidden md:block" />
 
         {/* Undo / Redo */}
         <div className="hidden md:flex items-center gap-0.5">
