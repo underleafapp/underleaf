@@ -57,6 +57,7 @@ import {
 
 import { isTauri } from "@/lib/is-tauri"
 import { extractTextFromPdf } from "@/lib/pdf-extract"
+import { serverPdfOcr } from "@/lib/ocr"
 import { extractDocx } from "@/lib/docx-extract"
 import { validatePdfFile, validateDocxFile, isImageFile, validateImageFile } from "@/lib/validation"
 import { uploadWithRetry } from "@/lib/upload-service"
@@ -332,9 +333,23 @@ function DocumentsPage() {
         }
         const loadingToast = toast.loading("Extracting text from PDF...")
         try {
-          const result = await extractTextFromPdf(file)
+          let result = await extractTextFromPdf(file)
+
+          // Scanned (image-only) PDFs have no text layer — try server AI OCR before giving up
+          const isEmpty = result.pages.every((p) => !p.text.trim())
+          if (isEmpty && user?.plan !== "anonymous") {
+            const serverText = await serverPdfOcr(file)
+            if (serverText) {
+              result = {
+                pages: [{ pageNumber: 1, text: serverText }],
+                totalPages: result.totalPages,
+                title: result.title,
+              }
+            }
+          }
           toast.dismiss(loadingToast)
-          if (result.pages.length === 0) {
+
+          if (result.pages.every((p) => !p.text.trim())) {
             toast.error("No text could be extracted from this PDF")
             return
           }

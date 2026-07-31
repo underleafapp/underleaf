@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
+const { mockExtractTextFromPdf } = vi.hoisted(() => ({
+  mockExtractTextFromPdf: vi.fn(),
+}))
+
 vi.mock("tesseract.js", () => ({
   default: {
     createWorker: vi.fn(() =>
@@ -39,6 +43,10 @@ vi.mock("react-pdf", () => ({
   },
 }))
 
+vi.mock("@/lib/pdf-extract", () => ({
+  extractTextFromPdf: mockExtractTextFromPdf,
+}))
+
 if (typeof File.prototype.arrayBuffer === "undefined") {
   File.prototype.arrayBuffer = function () {
     return new Promise((resolve) => {
@@ -60,11 +68,22 @@ vi.mock("@/lib/docx-extract", () => ({
   ),
 }))
 
-import { extractFileText, enrichImageBlock, serverOcrImage, ocrImage } from "./ocr"
+import { extractFileText, enrichImageBlock, serverOcrImage, serverPdfOcr, ocrImage } from "./ocr"
+
+const originalFetch = global.fetch
 
 describe("ocr", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    global.fetch = originalFetch
+    HTMLCanvasElement.prototype.toBlob = function (cb: BlobCallback) {
+      cb(new Blob([], { type: "image/png" }))
+    }
+    mockExtractTextFromPdf.mockResolvedValue({
+      pages: [{ pageNumber: 1, text: "" }],
+      totalPages: 1,
+      title: "doc",
+    })
   })
 
   afterEach(() => {
@@ -86,11 +105,81 @@ describe("ocr", () => {
       expect(text).toBe("recognized text")
     })
 
-    it("extracts text from PDF with sufficient content", async () => {
+    it("extracts structured text from PDF with sufficient content", async () => {
+      mockExtractTextFromPdf.mockResolvedValue({
+        pages: [
+          { pageNumber: 1, text: "## Introduction\nThis is a long enough text that exceeds the hundred character threshold so PDF OCR fallback is not triggered" },
+          { pageNumber: 2, text: "And this is the second page content which also should be pretty long to make sure we have enough characters" },
+        ],
+        totalPages: 2,
+        title: "doc",
+      })
       const file = new File(["fake"], "doc.pdf", { type: "application/pdf" })
       const text = await extractFileText(file)
+      expect(text).toContain("## Introduction")
       expect(text).toContain("hundred character threshold")
       expect(text).toContain("second page content")
+    })
+
+    it("uses server OCR for scanned PDFs when allowed", async () => {
+      mockExtractTextFromPdf.mockResolvedValue({
+        pages: [
+          { pageNumber: 1, text: "" },
+          { pageNumber: 2, text: "" },
+        ],
+        totalPages: 2,
+        title: "scan",
+      })
+      global.fetch = vi.fn(() =>
+        Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ text: "server ocr text" }),
+        } as Response)
+      ) as any
+      const file = new File(["fake"], "scan.pdf", { type: "application/pdf" })
+      const text = await extractFileText(file, { useServerOcr: true })
+      expect(text).toBe("server ocr text")
+      expect(global.fetch).toHaveBeenCalledTimes(1)
+    })
+
+    it("uses server OCR when the text layer is too short", async () => {
+      mockExtractTextFromPdf.mockResolvedValue({
+        pages: [{ pageNumber: 1, text: "Hello" }],
+        totalPages: 1,
+        title: "tiny",
+      })
+      global.fetch = vi.fn(() =>
+        Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ text: "full text from server" }),
+        } as Response)
+      ) as any
+      const file = new File(["fake"], "tiny.pdf", { type: "application/pdf" })
+      const text = await extractFileText(file, { useServerOcr: true })
+      expect(text).toBe("full text from server")
+      expect(global.fetch).toHaveBeenCalledTimes(1)
+    })
+
+    it("falls back to local Tesseract when server OCR returns null", async () => {
+      global.fetch = vi.fn(() =>
+        Promise.resolve({
+          ok: false,
+          status: 400,
+          headers: new Headers(),
+        } as Response)
+      ) as any
+      const file = new File(["fake"], "scan.pdf", { type: "application/pdf" })
+      const text = await extractFileText(file, { useServerOcr: true })
+      expect(text).toContain("recognized text")
+      expect(global.fetch).toHaveBeenCalledTimes(1)
+    })
+
+    it("skips server OCR when not allowed", async () => {
+      global.fetch = vi.fn()
+      const file = new File(["fake"], "scan.pdf", { type: "application/pdf" })
+      const text = await extractFileText(file)
+      expect(text).toContain("recognized text")
+      expect(global.fetch).not.toHaveBeenCalled()
     })
 
     it("extracts text from DOCX file", async () => {
@@ -260,6 +349,58 @@ describe("ocr", () => {
       global.fetch = vi.fn(() => Promise.reject(new Error("Network error"))) as any
       const file = new File(["fake"], "test.png", { type: "image/png" })
       const promise = serverOcrImage(file)
+      await vi.advanceTimersByTimeAsync(3000)
+      const text = await promise
+      expect(text).toBeNull()
+      expect(global.fetch).toHaveBeenCalledTimes(3)
+    })
+  })
+
+  describe("serverPdfOcr", () => {
+    it("returns text on successful response", async () => {
+      global.fetch = vi.fn(() =>
+        Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ text: "pdf server text" }),
+        } as Response)
+      ) as any
+      const file = new File(["fake"], "scan.pdf", { type: "application/pdf" })
+      const text = await serverPdfOcr(file)
+      expect(text).toBe("pdf server text")
+      expect(global.fetch).toHaveBeenCalledTimes(1)
+    })
+
+    it("retries on 429 and succeeds", async () => {
+      vi.useFakeTimers()
+      global.fetch = vi.fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 429,
+          headers: new Headers(),
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () => Promise.resolve({ text: "retried pdf text" }),
+        } as Response) as any
+      const file = new File(["fake"], "scan.pdf", { type: "application/pdf" })
+      const promise = serverPdfOcr(file)
+      await vi.advanceTimersByTimeAsync(1000)
+      const text = await promise
+      expect(text).toBe("retried pdf text")
+      expect(global.fetch).toHaveBeenCalledTimes(2)
+    })
+
+    it("returns null after exhausting retries", async () => {
+      vi.useFakeTimers()
+      global.fetch = vi.fn(() =>
+        Promise.resolve({
+          ok: false,
+          status: 500,
+          headers: new Headers(),
+        } as Response)
+      ) as any
+      const file = new File(["fake"], "scan.pdf", { type: "application/pdf" })
+      const promise = serverPdfOcr(file)
       await vi.advanceTimersByTimeAsync(3000)
       const text = await promise
       expect(text).toBeNull()
