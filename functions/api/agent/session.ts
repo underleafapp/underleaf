@@ -38,6 +38,12 @@ export async function loadSession(
   } catch {
     blockDefaults = undefined
   }
+  let lessons: string[] | undefined
+  try {
+    lessons = row.lessons ? JSON.parse(row.lessons) : undefined
+  } catch {
+    lessons = undefined
+  }
 
   const session: Session = {
     id: row.id,
@@ -52,6 +58,7 @@ export async function loadSession(
     updatedAt: row.updated_at * 1000,
     compilationFixCount: 0,
     turnIndex: row.turn_index ?? 0,
+    lessons,
   }
 
   if (body.draftId && !session.draftId) {
@@ -115,14 +122,15 @@ export async function saveSession(
     const blocks = JSON.stringify(session.blocks)
     const pdfOptions = JSON.stringify(session.pdfOptions)
     const blockDefaults = session.blockDefaults ? JSON.stringify(session.blockDefaults) : null
+    const lessons = session.lessons?.length ? JSON.stringify(session.lessons) : null
     const now = Math.floor(Date.now() / 1000)
     const draftId = session.draftId ?? null
 
     const turnIndex = session.turnIndex ?? 0
 
     await db.prepare(
-      `INSERT INTO chat_sessions (id, user_id, draft_id, title, messages, blocks, pdf_options, block_defaults, status, updated_at, turn_index)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO chat_sessions (id, user_id, draft_id, title, messages, blocks, pdf_options, block_defaults, status, updated_at, turn_index, lessons)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (user_id, id) DO UPDATE SET
          draft_id = COALESCE(excluded.draft_id, chat_sessions.draft_id),
          title = excluded.title,
@@ -132,10 +140,11 @@ export async function saveSession(
          block_defaults = excluded.block_defaults,
          status = excluded.status,
          updated_at = excluded.updated_at,
-         turn_index = excluded.turn_index`
+         turn_index = excluded.turn_index,
+         lessons = excluded.lessons`
     ).bind(
       session.id, userId, draftId, session.title,
-      messages, blocks, pdfOptions, blockDefaults, session.status, now, turnIndex
+      messages, blocks, pdfOptions, blockDefaults, session.status, now, turnIndex, lessons
     ).run()
   } catch (err) {
     logger.error("Failed to save session", { sessionId: session.id, error: err instanceof Error ? err.message : String(err) })

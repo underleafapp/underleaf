@@ -322,7 +322,7 @@ export function classifyTask(
     return "simple"
   }
 
-  const actionPattern = /\b(add|adding|insert|inserting|create|creating|write|writing|generate|generating|make|making|build|building|update|updating|change|changing|edit|editing|fix|fixing|typo|spelling|grammar|rename|renaming|reorder|reordering|move|moving|delete|deleting|remove|removing|capitalize|capitalizing|format|formatting|rewrite|rewriting|organize|organizing|replace|replacing|style|styling|clean|cleaning|structure|structuring|section|heading|title|code|table|chart|toc|appendix|math|equation|callout|definition|quote|margin|font|header|footer|assignment|report|essay|paper|lab report|thesis|resume)\b/i
+  const actionPattern = /\b(add|adding|insert|inserting|create|creating|write|writing|generate|generating|make|making|build|building|update|updating|change|changing|edit|editing|fix|fixing|typo|spelling|grammar|rename|renaming|reorder|reordering|move|moving|delete|deleting|remove|removing|capitalize|capitalizing|format|formatting|rewrite|rewriting|organize|organizing|replace|replacing|style|styling|clean|cleaning|structure|structuring|improve|improving|enhance|enhancing|redo|redoing|rework|reworking|expand|expanding|extend|extending|refine|refining|polish|polishing|restructure|restructuring|redesign|redesigning|reorganize|reorganizing|revise|revising|shorten|shortening|proofread|elaborate|continue|section|heading|title|code|table|chart|toc|appendix|math|equation|callout|definition|quote|margin|font|header|footer|assignment|report|essay|paper|lab report|thesis|resume)\b/i
 
   if (actionPattern.test(trimmed)) {
     return "complex"
@@ -338,5 +338,29 @@ export function classifyTask(
 
   if (trimmed.length > 80) return "complex"
 
+  // Context-aware: short follow-ups after a document-editing turn are usually
+  // continuation requests ("more details", "shorter", "the second section"),
+  // not small talk. Route them into document processing.
+  if (!isGreetingOrGeneralQA(trimmed) && hasPriorDocEdits(pastMessages)) {
+    return "complex"
+  }
+
   return "simple"
+}
+
+function hasPriorDocEdits(messages?: any[]): boolean {
+  if (!Array.isArray(messages)) return false
+  const editingTools = new Set([
+    "addBlock", "insertBlock", "updateBlock", "patchBlockContent",
+    "removeBlock", "setBlocks", "reorderBlocks", "setTitle", "setPdfOption", "selectTemplate",
+  ])
+  for (const msg of messages) {
+    if (!msg || msg.role !== "assistant" || !Array.isArray(msg.content)) continue
+    for (const part of msg.content) {
+      if (part && typeof part === "object" && part.type === "tool-call" && editingTools.has(part.toolName)) {
+        return true
+      }
+    }
+  }
+  return false
 }
