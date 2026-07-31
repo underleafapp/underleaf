@@ -105,8 +105,9 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
         const url = URL.createObjectURL(blob)
         urlRef.current = url
         pdfBytesRef.current = result.pdf
-        document.title = `${draft.title} · Preview`
-        setTitle(draft.title)
+        const safeTitle = typeof draft.title === "string" ? draft.title : "Untitled Document"
+        document.title = `${safeTitle} · Preview`
+        setTitle(safeTitle)
         setPdfUrl(url)
         setBusy(null)
       } catch (err) {

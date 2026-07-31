@@ -449,8 +449,8 @@ export function AgentChat({
         const { entries: newEntries } = reconstructEntries(data.messages || [], nextEntryId)
         setEntries(newEntries)
         loaded()
-        if (data.title) {
-          const truncated = (data.title as string).length > 42 ? (data.title as string).slice(0, 42) + "…" : data.title as string
+        if (typeof data.title === "string") {
+          const truncated = data.title.length > 42 ? data.title.slice(0, 42) + "…" : data.title
           setSessionName(truncated)
         }
         if (data.status === "waiting") {
@@ -869,7 +869,7 @@ export function AgentChat({
               }
               case "state_update":
                 if (data.blocks) applyAgentBlocks(data.blocks as Block[])
-                if (data.title) onTitleChange(data.title as string)
+                if (typeof data.title === "string") onTitleChange(data.title)
                 if (data.pdfOptions) {
                   onPdfOptionsChange(data.pdfOptions as PdfOptions)
                 }
@@ -903,13 +903,13 @@ export function AgentChat({
               }
               case "complete": {
                 if (data.sessionId) setSessionId(data.sessionId as string)
-                if (data.sessionTitle) {
-                  const truncated = (data.sessionTitle as string).length > 42 ? (data.sessionTitle as string).slice(0, 42) + "…" : (data.sessionTitle as string)
+                if (typeof data.sessionTitle === "string") {
+                  const truncated = data.sessionTitle.length > 42 ? data.sessionTitle.slice(0, 42) + "…" : data.sessionTitle
                   setSessionName(truncated)
                 }
                 loadHistory()
                 const finalBlocks = (data.blocks as Block[]) || latestBlocksRef.current
-                const finalTitle = (data.title as string) || latestTitleRef.current
+                const finalTitle = typeof data.title === "string" ? data.title : latestTitleRef.current
                 const finalPdfOptions = (data.pdfOptions as PdfOptions) || latestPdfOptionsRef.current
 
                 let mergedFinalBlocks = finalBlocks
@@ -919,7 +919,7 @@ export function AgentChat({
                 } else {
                   mergedFinalBlocks = latestBlocksRef.current
                 }
-                if (data.title) onTitleChange(finalTitle)
+                if (typeof data.title === "string") onTitleChange(finalTitle)
                 if (data.pdfOptions) onPdfOptionsChange(finalPdfOptions)
 
                 if (onComplete) {
@@ -996,7 +996,7 @@ export function AgentChat({
               case "compile_request": {
                 setSessionId(data.sessionId as string)
                 if (data.blocks) applyAgentBlocks(data.blocks as Block[])
-                if (data.title) onTitleChange(data.title as string)
+                if (typeof data.title === "string") onTitleChange(data.title)
                 if (data.pdfOptions) onPdfOptionsChange(data.pdfOptions as PdfOptions)
                 pendingCompileRef.current = true
                 setStatus("compiling")
