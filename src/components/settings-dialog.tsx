@@ -1,19 +1,8 @@
 import { useState } from "react"
 import { motion } from "motion/react"
-import { ArrowLeftIcon, SunIcon, MoonIcon, MonitorIcon } from "@phosphor-icons/react"
-import { useBreakpoint } from "@/lib/use-media-query"
 import { Analytics } from "@/lib/analytics"
 
-
-import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog"
 import {
   Tabs,
   TabsList,
@@ -33,7 +22,6 @@ import {
   SelectGroup,
   SelectItem,
 } from "@/components/ui/select"
-import { cn } from "@/lib/utils"
 import { useDraftStore } from "@/lib/draft-store"
 import { useEditorUIStore } from "@/lib/editor-ui-store"
 import type { PdfOptions } from "@/lib/api"
@@ -42,105 +30,6 @@ import type { Block } from "@/types/block"
 interface SettingsDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  theme: string
-  setTheme: (theme: "light" | "dark" | "system") => void
-}
-
-function AppearanceTab({
-  theme,
-  setTheme,
-  pdfOptions,
-  setPdfOptions,
-}: {
-  theme: string
-  setTheme: (t: "light" | "dark" | "system") => void
-  pdfOptions: PdfOptions
-  setPdfOptions: (v: PdfOptions | ((prev: PdfOptions) => PdfOptions)) => void
-}) {
-  const showBlockIconColors = useEditorUIStore((s) => s.showBlockIconColors)
-  const setShowBlockIconColors = useEditorUIStore((s) => s.setShowBlockIconColors)
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <Label>Theme</Label>
-        <div className="flex gap-1 bg-muted dark:bg-neutral-800/60 p-0.5 rounded-full">
-          {([
-            { value: "light", icon: SunIcon },
-            { value: "dark", icon: MoonIcon },
-            { value: "system", icon: MonitorIcon },
-          ] as const).map(({ value, icon: Icon }) => (
-            <button type="button"
-              key={value}
-              onClick={() => setTheme(value)}
-              className={cn(
-                "inline-flex size-7 items-center justify-center rounded-full transition-all",
-                theme === value
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-              title={value}
-            >
-              <Icon className="size-4" />
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="flex items-center justify-between">
-        <Label htmlFor="s-dialog-show-source">Typst Source Tab</Label>
-        <Switch
-          id="s-dialog-show-source"
-          checked={pdfOptions.showSourceTab}
-          onCheckedChange={(c) => {
-            Analytics.sourceViewToggled(c)
-            setPdfOptions((p) => ({ ...p, showSourceTab: c }))
-          }}
-        />
-      </div>
-      <div className="flex items-center justify-between">
-        <Label htmlFor="s-dialog-show-agent">AI Agent Tab</Label>
-        <Switch
-          id="s-dialog-show-agent"
-          checked={pdfOptions.showAgentTab}
-          onCheckedChange={(c) => setPdfOptions((p) => ({ ...p, showAgentTab: c }))}
-        />
-      </div>
-      <div className="flex items-center justify-between">
-        <Label htmlFor="s-dialog-syntax-hl">Syntax Highlighting</Label>
-        <Switch
-          id="s-dialog-syntax-hl"
-          checked={pdfOptions.syntaxHighlighting}
-          onCheckedChange={(c) => setPdfOptions((p) => ({ ...p, syntaxHighlighting: c }))}
-        />
-      </div>
-      <div className="flex items-center justify-between">
-        <Label htmlFor="s-dialog-line-numbers">Code Line Numbers</Label>
-        <Switch
-          id="s-dialog-line-numbers"
-          checked={pdfOptions.lineNumbers}
-          onCheckedChange={(c) => setPdfOptions((p) => ({ ...p, lineNumbers: c }))}
-        />
-      </div>
-      <div className="flex items-center justify-between">
-        <Label htmlFor="s-dialog-block-colors">Block Icon Colors</Label>
-        <Switch
-          id="s-dialog-block-colors"
-          checked={showBlockIconColors}
-          onCheckedChange={setShowBlockIconColors}
-        />
-      </div>
-      <Separator />
-      <div className="flex items-center justify-between">
-        <Label>Accent Color</Label>
-        <ColorPicker
-          value={pdfOptions.accentColor || ""}
-          onChange={(v) => {
-            Analytics.pdfOptionChanged("accentColor", v || "none")
-            setPdfOptions((p) => ({ ...p, accentColor: v }))
-          }}
-        />
-      </div>
-    </div>
-  )
 }
 
 function LayoutTab({
@@ -693,114 +582,40 @@ function ContentTab({
   )
 }
 
-const tabs = [
+const sheetTabs = [
   { value: "appearance", label: "Appearance" },
   { value: "layout", label: "Layout" },
-  { value: "typography", label: "Typography" },
   { value: "content", label: "Content" },
 ] as const
 
-function SettingsDialog({
-  open,
-  onOpenChange,
-  theme,
-  setTheme,
-}: SettingsDialogProps) {
-  const isMobile = useBreakpoint("mobile")
+function SheetAppearanceTab() {
   const pdfOptions = useDraftStore((s) => s.pdfOptions)
   const setPdfOptions = useDraftStore((s) => s.setPdfOptions)
-  const variables = useDraftStore((s) => s.variables)
-  const setVariables = useDraftStore((s) => s.setVariables)
-  const coverBlock = useDraftStore((s) => s.blocks.find((b) => b.type === "cover" && !b.disabled))
-  const [activeTab, setActiveTab] = useState("appearance")
-
-  if (!open) return null
-
-  const content = (
-    <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col flex-1 min-h-0 gap-0">
-      <TabsList className="h-9 rounded-full p-0 bg-neutral-200/50 dark:bg-neutral-800/60 border-none shadow-none inline-flex items-center overflow-hidden relative shrink-0 self-start">
-        {tabs.map((t) => (
-          <TabsTrigger
-            key={t.value}
-            value={t.value}
-            className="!h-full py-0 rounded-full px-3 text-xs font-medium text-muted-foreground hover:text-foreground !border-none !border-transparent dark:!border-transparent dark:data-active:!border-transparent dark:data-[state=active]:!border-transparent data-active:!border-transparent shadow-none !shadow-none relative cursor-pointer select-none !bg-transparent data-[active]:!bg-transparent data-[state=active]:!bg-transparent data-[selected]:!bg-transparent dark:data-[active]:!bg-transparent dark:data-[state=active]:!bg-transparent dark:data-[selected]:!bg-transparent data-[selected]:text-foreground dark:data-[selected]:text-white z-10 transition-colors duration-300 ease-in-out"
-          >
-            {activeTab === t.value && (
-              <motion.div
-                layoutId="settingsTabActivePill"
-                className="absolute inset-0 rounded-full bg-zinc-300 dark:bg-neutral-700 -z-10 transition-colors duration-300 ease-in-out"
-                transition={{ type: "spring", stiffness: 420, damping: 26 }}
-              />
-            )}
-            <span className="relative z-10 transition-colors duration-300 ease-in-out whitespace-nowrap">{t.label}</span>
-          </TabsTrigger>
-        ))}
-      </TabsList>
-      <div className="flex-1 overflow-y-auto min-h-0 pt-4 pb-1">
-        <TabsContent value="appearance" className="px-px">
-          <AppearanceTab
-            theme={theme}
-            setTheme={setTheme}
-            pdfOptions={pdfOptions}
-            setPdfOptions={setPdfOptions}
-          />
-        </TabsContent>
-        <TabsContent value="layout" className="px-px">
-          <LayoutTab pdfOptions={pdfOptions} setPdfOptions={setPdfOptions} />
-        </TabsContent>
-        <TabsContent value="typography" className="px-px">
-          <TypographyTab pdfOptions={pdfOptions} setPdfOptions={setPdfOptions} />
-        </TabsContent>
-        <TabsContent value="content" className="px-px">
-          <ContentTab
-            pdfOptions={pdfOptions}
-            setPdfOptions={setPdfOptions}
-            variables={variables}
-            setVariables={setVariables}
-            coverBlock={coverBlock}
-          />
-        </TabsContent>
-
-      </div>
-    </Tabs>
-  )
-
-  if (isMobile) {
-    return (
-      <div className="fixed inset-0 z-50 bg-muted dark:bg-card flex flex-col">
-        <header className="flex items-center gap-2 px-4 h-11 border-b border-border/30 shrink-0">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => onOpenChange(false)}
-            aria-label="Back"
-          >
-            <ArrowLeftIcon className="size-4" />
-          </Button>
-          <h1 className="font-medium text-sm">Settings</h1>
-        </header>
-        <div className="px-4 pt-3 pb-4 flex flex-col flex-1 min-h-0">
-          {content}
-        </div>
-      </div>
-    )
-  }
-
+  const showBlockIconColors = useEditorUIStore((s) => s.showBlockIconColors)
+  const setShowBlockIconColors = useEditorUIStore((s) => s.setShowBlockIconColors)
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="sm:max-w-xl flex flex-col h-[85vh] max-h-[680px]"
-        showCloseButton
-      >
-        <DialogHeader>
-          <DialogTitle>Settings</DialogTitle>
-          <DialogDescription>
-            Configure theme, page layout, and formatting options
-          </DialogDescription>
-        </DialogHeader>
-        {content}
-      </DialogContent>
-    </Dialog>
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <Label>Accent Color</Label>
+        <ColorPicker
+          value={pdfOptions.accentColor || ""}
+          onChange={(v) => {
+            Analytics.pdfOptionChanged("accentColor", v || "none")
+            setPdfOptions((p) => ({ ...p, accentColor: v }))
+          }}
+        />
+      </div>
+      <p className="text-[11px] text-muted-foreground/70 -mt-1.5">Themes headings, links, table strokes, and decorative section accents in the PDF.</p>
+      <Separator />
+      <div className="flex items-center justify-between">
+        <Label htmlFor="s-dialog-block-colors">Block Icon Colors</Label>
+        <Switch
+          id="s-dialog-block-colors"
+          checked={showBlockIconColors}
+          onCheckedChange={setShowBlockIconColors}
+        />
+      </div>
+    </div>
   )
 }
 
@@ -819,11 +634,6 @@ function DocumentSettingsSheet(props: SettingsDialogProps) {
     </Sheet>
   )
 }
-
-const sheetTabs = [
-  { value: "layout", label: "Layout" },
-  { value: "content", label: "Content" },
-] as const
 
 function DocumentSettingsContent() {
   const [activeTab, setActiveTab] = useState("layout")
@@ -856,6 +666,9 @@ function DocumentSettingsContent() {
         </TabsList>
       </div>
       <div className="flex-1 overflow-y-auto min-h-0 px-5 pt-3 pb-5">
+        <TabsContent value="appearance" className="space-y-4">
+          <SheetAppearanceTab />
+        </TabsContent>
         <TabsContent value="layout" className="space-y-4">
           <LayoutTab pdfOptions={pdfOptions} setPdfOptions={setPdfOptions} />
           <TypographyTab pdfOptions={pdfOptions} setPdfOptions={setPdfOptions} />
@@ -868,4 +681,4 @@ function DocumentSettingsContent() {
   )
 }
 
-export { SettingsDialog, DocumentSettingsSheet }
+export { DocumentSettingsSheet }

@@ -62,10 +62,11 @@ describe("SectionBlockSchema", () => {
   })
 
   it("accepts optional fields", () => {
-    const result = SectionBlockSchema.parse({ heading: "H", content: "C", variant: "decorative", level: 2, alignment: "center" })
+    const result = SectionBlockSchema.parse({ heading: "H", content: "C", variant: "decorative", level: 2, alignment: "center", accentColor: "#ff0000" })
     expect(result.variant).toBe("decorative")
     expect(result.level).toBe(2)
     expect(result.alignment).toBe("center")
+    expect(result.accentColor).toBe("#ff0000")
   })
 
   it("rejects invalid level (0)", () => {

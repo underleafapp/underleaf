@@ -25,6 +25,7 @@ export const SectionBlockSchema = z.object({
   dropCap: z.boolean().optional(),
   label: z.string().optional(),
   backgroundColor: z.string().optional(),
+  accentColor: z.string().optional(),
 }).passthrough()
 
 export const CodeBlockSchema = z.object({

@@ -261,6 +261,22 @@ describe("renderTemplate - section variants", () => {
     expect(result).toContain("Decorated")
     expect(result).toContain("Content")
   })
+
+  it("themes decorative section accent with global accent color", () => {
+    const result = renderTemplate("T", [{ type: "section", id: "1", data: { heading: "Decorated", content: "Content", variant: "decorative" } }], { accentColor: "#ff0000" }).source
+    expect(result).toContain('rect(width: 3pt, height: 1em, fill: rgb("#ff0000"))')
+  })
+
+  it("prefers per-block accent color over global accent color", () => {
+    const result = renderTemplate("T", [{ type: "section", id: "1", data: { heading: "Decorated", content: "Content", variant: "decorative", accentColor: "#123456" } }], { accentColor: "#ff0000" }).source
+    expect(result).toContain('rect(width: 3pt, height: 1em, fill: rgb("#123456"))')
+    expect(result).not.toContain('rect(width: 3pt, height: 1em, fill: rgb("#ff0000"))')
+  })
+
+  it("keeps indigo accent for decorative section without any accent color", () => {
+    const result = renderTemplate("T", [{ type: "section", id: "1", data: { heading: "Decorated", content: "Content", variant: "decorative" } }]).source
+    expect(result).toContain('rect(width: 3pt, height: 1em, fill: rgb("#4f46e5"))')
+  })
 })
 
 describe("renderTemplate - image with sizing", () => {

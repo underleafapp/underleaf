@@ -330,7 +330,7 @@ const renderers: TypstRendererMap = {
   cover: (data, opts) => renderCover(data, data.variant ?? opts?.styleDefaults?.cover),
   section: (data, opts) => {
     const variant = data.variant ?? opts?.styleDefaults?.section
-    return wrapLabel(renderSection({ ...data, content: renderMarkdown(data.content || "") }, variant), data.label)
+    return wrapLabel(renderSection({ ...data, content: renderMarkdown(data.content || "") }, variant, opts), data.label)
   },
   code: (data, opts) => wrapLabel(renderCode(data, data.variant ?? opts?.styleDefaults?.code, opts), data.label),
   image: (data, opts) => wrapLabel(renderImage(data, opts), data.label),

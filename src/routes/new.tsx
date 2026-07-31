@@ -2747,8 +2747,6 @@ function NewAssignment() {
       <DocumentSettingsSheet
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
-        theme={theme}
-        setTheme={setTheme}
       />
 
       <Sheet open={previewOpen} onOpenChange={(open) => { setPreviewOpen(open); if (open) { Analytics.previewOpened(); setHasUnviewedCompile(false); handleCompile() } else { Analytics.previewClosed() } }}>
