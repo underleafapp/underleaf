@@ -3,6 +3,7 @@ import { getCorsHeaders, json } from "../utils/cors"
 import { ensureDraftIndexed } from "../utils/permissions"
 import { deleteDraftResource, r2Key } from "../utils/drafts"
 import { isRateLimited } from "../utils/rate-limit"
+import { readJsonBody, serializedSize, MAX_DRAFT_BODY, MAX_DOC_BLOCKS, MAX_BLOCK_DATA, MAX_TITLE } from "../utils/limits"
 import type { Logger } from "../utils/logger"
 
 interface Env {
@@ -75,13 +76,31 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   const effectiveOwnerId = ownerId ?? userId
 
   try {
-    const body = await request.json() as Record<string, unknown>
+    const parsed = await readJsonBody<Record<string, unknown>>(request, MAX_DRAFT_BODY)
+    if (!parsed.ok) return parsed.response
+    const body = parsed.body
 
     if (!body.title && !body.blocks) {
       return json({ error: "Missing required fields: title, blocks" }, 400, cors)
     }
 
     const blocks = Array.isArray(body.blocks) ? body.blocks : []
+
+    if (blocks.length > MAX_DOC_BLOCKS) {
+      return json({ error: `Blocks array exceeds ${MAX_DOC_BLOCKS} item limit` }, 400, cors)
+    }
+
+    for (const block of blocks) {
+      if (typeof block === "object" && block !== null && serializedSize(block) > MAX_BLOCK_DATA) {
+        const blockId = typeof (block as Record<string, unknown>).id === "string" ? (block as Record<string, unknown>).id : "unknown"
+        return json({ error: `Block ${blockId} exceeds ${(MAX_BLOCK_DATA / 1024).toFixed(0)} KB limit` }, 400, cors)
+      }
+    }
+
+    if (typeof body.title === "string" && body.title.length > MAX_TITLE) {
+      return json({ error: `Title exceeds ${MAX_TITLE} character limit` }, 400, cors)
+    }
+
     const now = Date.now()
 
     const clientVersion = typeof body.clientVersion === "number" ? body.clientVersion : null

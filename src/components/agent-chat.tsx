@@ -53,6 +53,12 @@ import { isTauri } from "@/lib/is-tauri"
 
 type ToolCallName = "setBlocks" | "addBlock" | "insertBlock" | "updateBlock" | "patchBlockContent" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument" | "revertChanges" | "readBlocks" | "showChanges"
 
+// Cap how many chat entries are rendered at once so long sessions can never
+// blow up the DOM. The full history lives on the server and reloads on switch.
+const MAX_RENDER_ENTRIES = 300
+const MAX_STREAMING_CONTENT = 64_000
+const MAX_CLIENT_COMPILE_FIXES = 3
+
 interface AttachmentData {
   filename: string
   text: string
@@ -511,6 +517,7 @@ export function AgentChat({
   const agentRemovedBlockIdsRef = useRef<Set<string>>(new Set())
   const pendingSystemMessageRef = useRef<string | null>(null)
   const wasAbortedRef = useRef(false)
+  const compileFixAttemptsRef = useRef(0)
   const onAgentAcceptChangesRef = useRef(onAgentAcceptChanges)
   const onAgentRejectChangesRef = useRef(onAgentRejectChanges)
 
@@ -655,6 +662,16 @@ export function AgentChat({
     latestBlocksRef.current = mergedBlocks
   }
 
+  const sendCompileDiagnosis = (message: string) => {
+    if (compileFixAttemptsRef.current >= MAX_CLIENT_COMPILE_FIXES) {
+      setStatus("idle")
+      toast.error("The agent couldn't fix the compilation errors automatically. Edit the document manually and recompile.")
+      return
+    }
+    compileFixAttemptsRef.current += 1
+    sendMessage(message, true, true)
+  }
+
   const sendMessage = 
     (text: string, isSystemSilent = false, preserveSnapshot = false, attachments?: AttachmentData[]) => {
       if (!text.trim()) return
@@ -667,6 +684,11 @@ export function AgentChat({
       if (!isSystemSilent) {
         Analytics.chatMessageSent(text.length)
         window.dispatchEvent(new Event(TOUR_CHAT_SENT_EVENT))
+      }
+
+      if (!isSystemSilent) {
+        // A fresh manual request resets the autonomous compile-fix budget
+        compileFixAttemptsRef.current = 0
       }
 
       if (!sessionId) {
@@ -823,7 +845,7 @@ export function AgentChat({
                     const updated = [...prev]
                     updated[updated.length - 1] = {
                       ...last,
-                      content: last.content + content,
+                      content: (last.content + content).slice(0, MAX_STREAMING_CONTENT),
                       isStreaming: true,
                       reasoning: last.reasoning || reasoning || undefined,
                     }
@@ -835,7 +857,7 @@ export function AgentChat({
                       id: nextEntryId(),
                       type: "message",
                       role: "assistant",
-                      content,
+                      content: content.slice(0, MAX_STREAMING_CONTENT),
                       isStreaming: true,
                       reasoning: reasoning || undefined,
                     },
@@ -941,7 +963,7 @@ export function AgentChat({
                       mergedFinalBlocks, finalTitle, finalPdfOptions, res.sourceMap, res.diagnostics,
                     )
                     if (diagnosis.nonBlockError) {
-                      sendMessage(`SYSTEM: COMPILATION DIAGNOSIS: ${diagnosis.nonBlockError}\n\nPlease fix the issue.`, true, true)
+                      sendCompileDiagnosis(`SYSTEM: COMPILATION DIAGNOSIS: ${diagnosis.nonBlockError}\n\nPlease fix the issue.`)
                       break
                     }
                     if (diagnosis.culpritCount > 0) {
@@ -950,7 +972,7 @@ export function AgentChat({
                         msg += `\n\n- Block "${c.blockName || c.blockType}" (id: ${c.blockId}, type: ${c.blockType}): ${c.error}`
                       }
                       msg += `\n\nFix these blocks with updateBlock, then call complete().`
-                      sendMessage(msg, true, true)
+                      sendCompileDiagnosis(msg)
                     }
                     break
                   }
@@ -1338,6 +1360,8 @@ export function AgentChat({
 
 
 
+  const visibleEntries = entries.length > MAX_RENDER_ENTRIES ? entries.slice(-MAX_RENDER_ENTRIES) : entries
+
   const chatContent = (
     <>
       {!embedded && (
@@ -1576,9 +1600,14 @@ export function AgentChat({
               )
             )}
 
-              {entries.map((entry, index) => {
+              {entries.length > MAX_RENDER_ENTRIES && (
+                <div className="px-2 py-2 text-center text-xs text-muted-foreground border border-dashed border-border/60 rounded-lg mx-4">
+                  Showing the most recent {MAX_RENDER_ENTRIES} messages. Start a new chat to revisit the full conversation.
+                </div>
+              )}
+              {visibleEntries.map((entry, index) => {
                 if (entry.type === "tool_call") {
-                  const nextEntry = entries[index + 1]
+                  const nextEntry = visibleEntries[index + 1]
                   const hasBorder = nextEntry?.type !== "tool_call"
                   return (
                     <MessageScrollerItem

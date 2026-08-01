@@ -1,5 +1,6 @@
 import { getSessionUser } from "../../../utils/auth"
 import { getCorsHeaders, json } from "../../../utils/cors"
+import { truncate, serializedSize, MAX_MARKETPLACE_INITIAL_BLOCKS, MAX_MARKETPLACE_PREAMBLE, MAX_MARKETPLACE_TAGS, MAX_MARKETPLACE_TAG_LENGTH, MAX_MARKETPLACE_NAME, MAX_MARKETPLACE_DESCRIPTION } from "../../../utils/limits"
 import type { Logger } from "../../../utils/logger"
 
 interface Env {
@@ -66,6 +67,19 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     const body = (await request.json()) as Record<string, unknown>
     const now = Math.floor(Date.now() / 1000)
 
+    const initialBlocks = Array.isArray(body.initialBlocks) ? JSON.stringify(body.initialBlocks) : "[]"
+    if (initialBlocks.length > MAX_MARKETPLACE_INITIAL_BLOCKS) {
+      return json({ error: `Template blocks exceed ${(MAX_MARKETPLACE_INITIAL_BLOCKS / 1024 / 1024).toFixed(1)} MB limit` }, 400, cors)
+    }
+
+    const tags = Array.isArray(body.tags)
+      ? (body.tags as unknown[])
+          .filter((t): t is string => typeof t === "string")
+          .map((t) => t.trim().slice(0, MAX_MARKETPLACE_TAG_LENGTH))
+          .filter(Boolean)
+          .slice(0, MAX_MARKETPLACE_TAGS)
+      : []
+
     await env.DB.prepare(
       `UPDATE marketplace_templates SET
         name = ?, description = ?, category = ?, icon = ?,
@@ -73,15 +87,15 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
         preamble = ?, tags = ?, updated_at = ?
        WHERE id = ?`
     ).bind(
-      body.name ?? existing,
-      (body.description as string) ?? "",
-      (body.category as string) ?? "custom",
-      (body.icon as string) ?? null,
-      JSON.stringify(body.initialBlocks ?? "[]"),
-      body.pdfDefaults ? JSON.stringify(body.pdfDefaults) : null,
-      body.styleDefaults ? JSON.stringify(body.styleDefaults) : null,
-      (body.preamble as string) ?? null,
-      JSON.stringify((body.tags as string[]) ?? []),
+      typeof body.name === "string" && body.name.trim() ? truncate(body.name, MAX_MARKETPLACE_NAME) : "Untitled Template",
+      truncate(body.description, MAX_MARKETPLACE_DESCRIPTION),
+      truncate(body.category, 50),
+      truncate(body.icon, 200) || null,
+      initialBlocks,
+      body.pdfDefaults && serializedSize(body.pdfDefaults) <= 64 * 1024 ? JSON.stringify(body.pdfDefaults) : null,
+      body.styleDefaults && serializedSize(body.styleDefaults) <= 64 * 1024 ? JSON.stringify(body.styleDefaults) : null,
+      body.preamble ? truncate(body.preamble, MAX_MARKETPLACE_PREAMBLE) : null,
+      JSON.stringify(tags),
       now,
       templateId,
     ).run()

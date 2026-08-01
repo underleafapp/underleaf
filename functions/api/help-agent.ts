@@ -2,6 +2,7 @@ import { GoogleGenAI } from "@google/genai"
 import { getSessionUser } from "./utils/auth"
 import { isRateLimited } from "./utils/rate-limit"
 import { getCorsHeaders } from "./utils/cors"
+import { readJsonBody, truncate, MAX_AI_TEXT, MAX_HELP_AGENT_BODY } from "./utils/limits"
 import type { Logger } from "./utils/logger"
 
 interface Env {
@@ -70,13 +71,18 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    const { messages: rawMessages, topic } = (await request.json()) as { messages: Message[]; topic?: string }
+    const parsed = await readJsonBody<{ messages: Message[]; topic?: string }>(request, MAX_HELP_AGENT_BODY)
+    if (!parsed.ok) return parsed.response
+    const { messages: rawMessages, topic } = parsed.body
 
     if (!rawMessages || !Array.isArray(rawMessages) || rawMessages.length === 0) {
       return new Response("Messages are required", { status: 400, headers: cors })
     }
 
-    const messages = rawMessages.slice(-10)
+    const messages = rawMessages.slice(-10).map((m) => ({
+      role: m.role,
+      content: truncate(m.content, MAX_AI_TEXT),
+    }))
 
     const systemPrompt = topic
       ? `${SYSTEM_PROMPT}\n\nThe user is currently viewing the "${topic.replace(/-/g, " ")}" guide. Tailor your answers to this topic when relevant.`

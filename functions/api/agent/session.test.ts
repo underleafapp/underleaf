@@ -254,10 +254,19 @@ describe("pruneSessions", () => {
     expect(runMock).toHaveBeenCalled()
   })
 
-  it("does nothing for premium users (unlimited)", async () => {
-    const { db, runMock } = mockDb()
+  it("does nothing for premium users within the 500-session cap", async () => {
+    const { db, allMock, runMock } = mockDb()
+    allMock.mockResolvedValue({ results: Array.from({ length: 300 }, (_, i) => ({ id: `s${i}` })) })
     await pruneSessions(db, "user1", "premium")
     expect(runMock).not.toHaveBeenCalled()
+  })
+
+  it("deletes oldest sessions for premium users over 500", async () => {
+    const { db, allMock, runMock } = mockDb()
+    const results = Array.from({ length: 505 }, (_, i) => ({ id: `s${i}` }))
+    allMock.mockResolvedValue({ results })
+    await pruneSessions(db, "user1", "premium")
+    expect(runMock).toHaveBeenCalled()
   })
 
   it("limits anonymous users to 10 sessions", async () => {

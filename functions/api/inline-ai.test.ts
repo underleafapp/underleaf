@@ -137,6 +137,14 @@ describe("inline-ai", () => {
       const response = await onRequest(ctx)
       expect(response.status).toBe(400)
     })
+
+    it("returns 400 when text exceeds the character limit", async () => {
+      const ctx = makeContext({
+        request: makePostRequest({ text: "x".repeat(33_000), action: "grammar" }),
+      })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(400)
+    })
   })
 
   describe("sanitizeMathResult", () => {

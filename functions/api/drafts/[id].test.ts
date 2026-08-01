@@ -251,6 +251,39 @@ describe("onRequestPut", () => {
     const response = await onRequestPut(ctx)
     expect(response.status).toBe(500)
   })
+
+  it("returns 400 when blocks exceed the 500 item limit", async () => {
+    const blocks = Array.from({ length: 501 }, (_, i) => ({ id: `b${i}`, type: "section", data: {} }))
+    const response = await onRequestPut(makeContext({ request: makePutRequest({ title: "T", blocks }) }))
+    expect(response.status).toBe(400)
+    const body = await response.json()
+    expect(body.error).toContain("500")
+  })
+
+  it("returns 400 when an individual block is too large", async () => {
+    const blocks = [{ id: "huge", type: "code", data: { code: "x".repeat(300_000) } }]
+    const response = await onRequestPut(makeContext({ request: makePutRequest({ title: "T", blocks }) }))
+    expect(response.status).toBe(400)
+  })
+
+  it("returns 400 when the title exceeds the character limit", async () => {
+    const response = await onRequestPut(makeContext({
+      request: makePutRequest({ title: "T".repeat(501), blocks: [] }),
+    }))
+    expect(response.status).toBe(400)
+  })
+
+  it("returns 413 when the Content-Length exceeds the body cap", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/drafts/draft_1", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "Content-Length": "100000000" },
+        body: "",
+      }),
+    })
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(413)
+  })
 })
 
 describe("onRequestDelete", () => {

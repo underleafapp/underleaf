@@ -2,6 +2,7 @@ import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders, json } from "../utils/cors"
 import { deleteDraftResource } from "../utils/drafts"
 import { isRateLimited } from "../utils/rate-limit"
+import { sanitizeInt } from "../utils/limits"
 import type { Logger } from "../utils/logger"
 
 interface Env {
@@ -11,6 +12,7 @@ interface Env {
 }
 
 const MAX_BATCH_DELETE = 100
+const MAX_DRAFT_LIST = 100
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
   return new Response(null, { headers: getCorsHeaders(context.request.headers.get("Origin")) })
@@ -30,9 +32,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (!userId) return json({ error: "Authentication required" }, 401, cors)
 
   try {
+    const url = new URL(request.url)
+    const offset = sanitizeInt(url.searchParams.get("offset"), 0, 10_000)
     const rows = await env.DB.prepare(
-      "SELECT id, title, updated_at, block_count, version FROM drafts WHERE user_id = ? ORDER BY updated_at DESC"
-    ).bind(userId).all<{ id: string; title: string; updated_at: number; block_count: number; version: number }>()
+      "SELECT id, title, updated_at, block_count, version FROM drafts WHERE user_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?"
+    ).bind(userId, MAX_DRAFT_LIST, offset).all<{ id: string; title: string; updated_at: number; block_count: number; version: number }>()
 
     const drafts = (rows.results ?? []).map(r => ({
       id: r.id,
