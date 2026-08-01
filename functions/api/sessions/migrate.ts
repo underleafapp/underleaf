@@ -31,11 +31,19 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     })
   }
 
-  const { meta } = await env.DB.prepare(
+  const { meta: chatChanges } = await env.DB.prepare(
     "UPDATE chat_sessions SET user_id = ? WHERE user_id = ?"
   ).bind(d1UserId, anonymousId).run()
 
-  return new Response(JSON.stringify({ ok: true, migrated: meta.changes ?? 0 }), {
+  // Re-own images uploaded while anonymous so authenticated reads keep working
+  // after signup (uploads are only served to their owner when a session exists).
+  const { meta: uploadChanges } = await env.DB.prepare(
+    "UPDATE uploads SET user_id = ? WHERE user_id = ?"
+  ).bind(d1UserId, anonymousId).run()
+
+  const migrated = (chatChanges.changes ?? 0) + (uploadChanges.changes ?? 0)
+
+  return new Response(JSON.stringify({ ok: true, migrated }), {
     headers: { "Content-Type": "application/json" },
   })
 }

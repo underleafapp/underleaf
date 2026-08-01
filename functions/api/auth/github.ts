@@ -17,6 +17,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   const state = crypto.randomUUID()
+  try {
+    await env.AGENT_SESSIONS.put(`auth_state:${state}`, "github", { expirationTtl: 600 })
+  } catch (err) {
+    console.error("[auth/github] failed to store OAuth state:", err)
+    return new Response("Internal server error", { status: 500 })
+  }
+
   const params = new URLSearchParams({
     client_id: env.GITHUB_CLIENT_ID,
     redirect_uri: env.GITHUB_REDIRECT_URI,
@@ -26,13 +33,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   const url = `https://github.com/login/oauth/authorize?${params}`
 
-  const cookies = [`auth_state=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`]
-
   return new Response(null, {
     status: 302,
-    headers: {
-      Location: url,
-      "Set-Cookie": cookies.join(", "),
-    },
+    headers: { Location: url },
   })
 }
