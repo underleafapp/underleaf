@@ -46,6 +46,9 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   if (!contentType.startsWith("image/")) {
     return json({ error: "Content-Type must be an image type" }, 400, cors)
   }
+  if (contentType.startsWith("image/heic") || contentType.startsWith("image/heif")) {
+    return json({ error: "HEIC/HEIF images are not supported. Please convert to JPEG or PNG before uploading." }, 415, cors)
+  }
 
   const contentLength = request.headers.get("Content-Length")
   if (contentLength && parseInt(contentLength, 10) > MAX_FILE_SIZE) {

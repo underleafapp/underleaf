@@ -8,10 +8,11 @@ export function ThemeShortcut() {
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key !== "d" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
-      const tag = (e.target as HTMLElement).tagName
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return
-      if ((e.target as HTMLElement).isContentEditable) return
+      // ⌘⌥D / Ctrl+Alt+D. Matches on e.code because Option swaps e.key to a
+      // symbol on macOS (⌥⌘D → "∂"), which would break key-based matching.
+      if (e.code !== "KeyD") return
+      if (!(e.metaKey || e.ctrlKey)) return
+      if (!e.altKey || e.shiftKey) return
       e.preventDefault()
       const idx = THEME_CYCLE.indexOf(theme)
       setTheme(THEME_CYCLE[(idx + 1) % THEME_CYCLE.length])

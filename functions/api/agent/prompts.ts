@@ -1,6 +1,6 @@
 const BLOCK_TYPES_DOC = `Block types:
 - cover: {title,author,registrationNumber,subject,college,date,lines[{label,value}],variant?(centered|minimal|academic)}
-- section: {heading,content(markdown),variant?(plain|decorative),level?(1-6),columns?(1|2|3),dropCap?,label?,backgroundColor?,accentColor?(hex, decorative variant only)}
+- section: {heading,content(markdown),variant?(plain|decorative),level?(1-6),columns?(1|2|3),label?,backgroundColor?,accentColor?(hex, decorative variant only)}
 - code: {language(python|js|ts|java|cpp|c|go|rust|bash|sql|html|css),code,variant?(default|minimal|bordered|terminal),backgroundColor?}
 - image: {caption?,description?,ocrText?,width?,alignment?(left|center|right),borderRadius?(0-50),label?,borderColor?,borderWidth?}
 - problem: {number,question,solution,variant?(standard|compact|boxed)}

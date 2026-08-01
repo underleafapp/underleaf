@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { useAuthStore } from "@/lib/auth-store"
 
+vi.mock("heic2any", () => ({
+  default: () => Promise.resolve(new Blob(["converted-png"], { type: "image/png" })),
+}))
+
 beforeEach(() => {
   useAuthStore.setState({ effectiveUserId: "test-user-id" })
 })
@@ -152,6 +156,23 @@ describe("uploadBlob", () => {
     const err = await uploadBlob("key9", file, { type: "draft-image" }).catch(e => e)
     expect(err).toBeInstanceOf(UploadError)
     expect(err.message).toContain("Network error")
+  })
+
+  it("converts HEIC files to PNG before uploading", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ url: "/api/uploads/key13", contentType: "image/png", key: "key13" }),
+    })
+    vi.stubGlobal("fetch", mockFetch)
+
+    const { uploadBlob } = await import("./upload-service")
+    const file = new File(["heic-bytes"], "photo.heic", { type: "image/heic" })
+    const result = await uploadBlob("key13", file, { type: "chat-image" })
+
+    expect(result.contentType).toBe("image/png")
+    const [, req] = mockFetch.mock.calls[0]
+    expect(req.headers["Content-Type"]).toBe("image/png")
+    expect(req.headers["x-filename"]).toBe("photo.png")
   })
 
   it("builds correct headers with draftId", async () => {

@@ -55,6 +55,53 @@ describe("renderMarkdown", () => {
     expect(result).toContain("+ second")
   })
 
+  it("renders nested unordered lists with proper indentation", () => {
+    const result = renderMarkdown("- parent\n  - child one\n  - child two\n- other")
+    expect(result).toBe("- parent\n  - child one\n  - child two\n- other")
+  })
+
+  it("renders deeply nested lists", () => {
+    const result = renderMarkdown("- a\n  - b\n    - c\n      - d")
+    expect(result).toBe("- a\n  - b\n    - c\n      - d")
+  })
+
+  it("renders nested ordered lists", () => {
+    const result = renderMarkdown("1. first\n   1. nested")
+    expect(result).toBe("+ first\n  + nested")
+  })
+
+  it("renders mixed ordered list nested inside unordered list", () => {
+    const result = renderMarkdown("- item\n  1. numbered")
+    expect(result).toBe("- item\n  + numbered")
+  })
+
+  it("keeps inline formatting inside nested items", () => {
+    const result = renderMarkdown("- **bold** parent\n  - *italic* child\n  - `code` child")
+    expect(result).toBe("- #strong[bold] parent\n  - #emph[italic] child\n  - `code` child")
+  })
+
+  it("renders loose list items as indented paragraphs", () => {
+    const result = renderMarkdown("- para one\n\n  para two\n- next")
+    expect(result).toBe("- para one\n\n  para two\n- next")
+  })
+
+  it("renders fenced code blocks inside list items", () => {
+    const result = renderMarkdown("- item\n  ```ts\n  const x = 1\n  ```")
+    expect(result).toBe("- item\n  ```ts\n  const x = 1\n  ```")
+  })
+
+  it("renders blockquotes inside list items indented", () => {
+    const result = renderMarkdown("- item\n  > quoted")
+    expect(result).toContain("- item")
+    expect(result).toContain("  #block(fill: luma(245)")
+    expect(result).toContain("quoted")
+  })
+
+  it("renders a nested list in a bare item", () => {
+    const result = renderMarkdown("- - weird")
+    expect(result).toBe("-\n  - weird")
+  })
+
   it("renders blockquotes", () => {
     const result = renderMarkdown("> quote")
     expect(result).toContain("block(fill: luma(245)")

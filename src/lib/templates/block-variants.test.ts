@@ -383,6 +383,21 @@ describe("renderList", () => {
     const result = renderList({ items: ["A", "", "B"] })
     expect(result).toBe("- A\n- B")
   })
+
+  it("renders items that carry their own nested markdown list without double prefixing", () => {
+    const result = renderList({ ordered: false, items: ["- Parent\n  - Child one\n  - Child two", "Other"] })
+    expect(result).toBe("- Parent\n  - Child one\n  - Child two\n- Other")
+  })
+
+  it("renders plain multi-line items with indented continuation", () => {
+    const result = renderList({ ordered: false, items: ["one\ntwo"] })
+    expect(result).toBe("- one\n  two")
+  })
+
+  it("renders ordered items with nested markdown lists", () => {
+    const result = renderList({ ordered: true, items: ["+ First\n  + Nested", "Second"] })
+    expect(result).toBe("+ First\n  + Nested\n+ Second")
+  })
 })
 
 describe("renderFootnote", () => {

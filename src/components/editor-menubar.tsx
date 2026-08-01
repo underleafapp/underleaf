@@ -434,14 +434,17 @@ export function EditorMenubar({
           <MenubarItem onClick={onNewDraft}>
             <PlusIcon className="size-4" />
             New Document
-            <MenubarShortcut>{modDisplay("N")}</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("Cmd+Alt+N")}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={() => onNewFromTemplate?.()}>
             <SquaresFourIcon className="size-4" />
             New from Template…
           </MenubarItem>
           <MenubarSub>
-            <MenubarSubTrigger>Open Document…</MenubarSubTrigger>
+            <MenubarSubTrigger>
+              Open Document…
+              <MenubarShortcut>{modDisplay("Cmd+Alt+O")}</MenubarShortcut>
+            </MenubarSubTrigger>
             <MenubarSubContent>
               {recentDrafts.length === 0 ? (
                 <MenubarItem disabled>No recent documents</MenubarItem>
@@ -467,7 +470,7 @@ export function EditorMenubar({
           <MenubarItem onClick={onSave}>
             <FloppyDiskIcon className="size-4" />
             Save
-            <MenubarShortcut>{modDisplay("S")}</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("Cmd+S")}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={() => onSaveAsTemplate?.()}>
             <BookIcon className="size-4" />
@@ -503,12 +506,12 @@ export function EditorMenubar({
           <MenubarItem onClick={onCompile} disabled={compilePending}>
             <PlayIcon className="size-4" />
             {isUploadingImages ? "Uploading images..." : "Compile PDF"}
-            <MenubarShortcut>{modDisplay("⏎")}</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("Cmd+Enter")}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={onDownload} disabled={compilePending}>
             <DownloadSimpleIcon className="size-4" />
             {isUploadingImages ? "Uploading images..." : "Download PDF"}
-            <MenubarShortcut>{modDisplay("⇧⏎")}</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("Cmd+Shift+Enter")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSub>
             <MenubarSubTrigger>
@@ -540,18 +543,18 @@ export function EditorMenubar({
           <MenubarItem onClick={onUndo} disabled={!canUndo}>
             <ArrowCounterClockwiseIcon className="size-4" />
             Undo
-            <MenubarShortcut>{modDisplay("Z")}</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("Cmd+Z")}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={onRedo} disabled={!canRedo}>
             <ArrowClockwiseIcon className="size-4" />
             Redo
-            <MenubarShortcut>{modDisplay("⇧Z")}</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("Cmd+Shift+Z")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={onOpenVersionHistory}>
             <ClockCounterClockwiseIcon className="size-4" />
             Version History
-            <MenubarShortcut>{modDisplay("H")}</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("Cmd+Alt+Y")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={onStartSelection}>
@@ -561,7 +564,7 @@ export function EditorMenubar({
           <MenubarItem onClick={onSelectAll}>
             <CheckSquareIcon className="size-4" />
             Select All
-            <MenubarShortcut>{modDisplay("A")}</MenubarShortcut>
+            <MenubarShortcut>{modDisplay("Cmd+A")}</MenubarShortcut>
           </MenubarItem>
           {selectionMode && (
             <>
@@ -631,7 +634,7 @@ export function EditorMenubar({
                   })}
                   {BUILTIN_ACTIONS.length > 0 && allExtraActions.length > 0 && <MenubarSeparator />}
                   <MenubarItem disabled className="text-xs text-muted-foreground">
-                    Hold {modDisplay("⌘")} and drag toolbar buttons to reorder
+                    Hold {modDisplay("Cmd")} and drag toolbar buttons to reorder
                   </MenubarItem>
                   <MenubarSeparator />
                   {allExtraActions.map((action) => {
@@ -853,7 +856,7 @@ export function EditorMenubar({
                 onClick = onOpenVersionHistory
               } else if (id === "download") {
                 icon = <DownloadSimpleIcon className="size-4" />
-                label = isUploadingImages ? "Uploading images..." : compilePendingProp ? "Compiling..." : `Download PDF (${modDisplay("⇧⏎")})`
+                label = isUploadingImages ? "Uploading images..." : compilePendingProp ? "Compiling..." : `Download PDF (${modDisplay("Cmd+Shift+Enter")})`
                 onClick = onDownload
                 disabled = compilePending
               } else {
