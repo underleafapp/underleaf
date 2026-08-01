@@ -12,7 +12,7 @@ const comparisonData = {
   features: [
     {
       name: "Speed",
-      column1: "Instant preview — compiles in your browser as you work",
+      column1: "Instant preview, compiles in your browser as you work",
       column2: "Takes 5–30 seconds on their servers",
     },
     {
@@ -48,7 +48,7 @@ const comparisonData = {
 
     {
       name: "Collaboration",
-      column1: "Coming soon — local-first with cloud sync on the way",
+      column1: "Coming soon: local-first with cloud sync on the way",
       column2: "Real-time editing with others",
     },
     {

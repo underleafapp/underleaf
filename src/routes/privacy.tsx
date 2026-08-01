@@ -127,7 +127,7 @@ function PrivacyPage() {
                   <li>A randomly-generated anonymous user ID stored in your browser (no personal identifiers)</li>
                 </ul>
                 <p>
-                  This data is received by a Cloudflare Pages Function, which forwards it to the selected AI provider — <strong>OpenAI</strong> (GPT and o-series models), <strong>Google</strong> (Gemini models), or <strong>Groq</strong> (Llama models) — solely to generate a response. Your document data is never used for training or retained by the AI provider beyond the duration of the request.
+                  This data is received by a Cloudflare Pages Function, which forwards it to the selected AI provider (<strong>OpenAI</strong> (GPT and o-series models), <strong>Google</strong> (Gemini models), or <strong>Groq</strong> (Llama models)) solely to generate a response. Your document data is never used for training or retained by the AI provider beyond the duration of the request.
                 </p>
                 <p>
                   The AI Agent is entirely optional. You can use all core features of Underleaf (creating documents, compiling PDFs, exporting Word files) without ever opening the AI Agent. No document content is sent anywhere unless you explicitly use this feature.
@@ -135,7 +135,7 @@ function PrivacyPage() {
 
                 <h2 id="chat-sessions">Chat Session Storage (Cloudflare KV)</h2>
                 <p>
-                  When you use the AI Agent, your chat session is stored in Cloudflare KV — a key-value data store. Each session stores your messages, the document state (blocks, title, PDF options) at the time of the conversation, and is linked to an anonymous user ID. Sessions are retained so you can resume previous conversations. We do not access, analyze, or share these stored sessions.
+                  When you use the AI Agent, your chat session is stored in Cloudflare KV, a key-value data store. Each session stores your messages, the document state (blocks, title, PDF options) at the time of the conversation, and is linked to an anonymous user ID. Sessions are retained so you can resume previous conversations. We do not access, analyze, or share these stored sessions.
                 </p>
                 <p>
                   You can start a new chat at any time by clicking the "+" button in the AI Agent panel. Sessions not actively used may be automatically pruned.
@@ -143,7 +143,7 @@ function PrivacyPage() {
 
                 <h2 id="network-loading">Network & App Loading</h2>
                 <p>
-                  Underleaf requires an internet connection to load the application and compile PDFs. When you visit the app, the browser fetches JavaScript, WASM binaries, fonts, and Typst compiler assets from Cloudflare Pages and a CDN. Your documents and edits are stored locally in IndexedDB, but a network connection is needed to load the app and initialize the Typst compiler. PDF compilation runs entirely in-browser via WebAssembly — no server-side processing.
+                  Underleaf requires an internet connection to load the application and compile PDFs. When you visit the app, the browser fetches JavaScript, WASM binaries, fonts, and Typst compiler assets from Cloudflare Pages and a CDN. Your documents and edits are stored locally in IndexedDB, but a network connection is needed to load the app and initialize the Typst compiler. PDF compilation runs entirely in-browser via WebAssembly with no server-side processing.
                 </p>
 
                 <h2 id="cookies">Cookies & Local Storage</h2>
@@ -151,8 +151,8 @@ function PrivacyPage() {
                   Underleaf uses only essential first-party cookies for authentication and security purposes. These are:
                 </p>
                 <ul>
-                  <li><strong>__session</strong> — Authentication cookie (essential, 30 days, HttpOnly, SameSite=Lax)</li>
-                  <li><strong>auth_state</strong> — OAuth security cookie (essential, 10 minutes, HttpOnly, SameSite=Lax)</li>
+                  <li><strong>__session</strong>: Authentication cookie (essential, 30 days, HttpOnly, SameSite=Lax)</li>
+                  <li><strong>auth_state</strong>: OAuth security cookie (essential, 10 minutes, HttpOnly, SameSite=Lax)</li>
                 </ul>
                 <p>
                   No third-party cookies, advertising cookies, or social media pixels are used. Local storage is used solely for user preferences (theme, panel layout, privacy settings) and an anonymous user ID for AI agent sessions. You can clear all local data at any time through your browser settings.
@@ -172,8 +172,8 @@ function PrivacyPage() {
                 </p>
                 <ul>
                   <li>Page views and feature usage (which block types are used, compilation events, exports, AI agent interactions)</li>
-                  <li>Session recordings of UI interactions (text content and inputs are masked — document text is never recorded)</li>
-                  <li>Anonymous user ID (a random UUID stored in your browser — no personal identifiers)</li>
+                  <li>Session recordings of UI interactions (text content and inputs are masked, so document text is never recorded)</li>
+                  <li>Anonymous user ID (a random UUID stored in your browser, with no personal identifiers)</li>
                   <li>Browser version, device type, and approximate location (country-level only, from IP)</li>
                 </ul>
                 <p>
@@ -190,10 +190,10 @@ function PrivacyPage() {
 
                 <h2 id="rights">Your Rights & Control</h2>
                 <p>
-                  <strong>Complete control.</strong> Your documents are stored in your browser — you own them. Delete documents individually from the landing page, or clear browser storage to remove everything.
+                  <strong>Complete control.</strong> Your documents are stored in your browser, and you own them. Delete documents individually from the landing page, or clear browser storage to remove everything.
                 </p>
                 <p>
-                  <strong>No account required.</strong> Underleaf has no user accounts or sign-up. The anonymous user ID used for AI sessions is a random UUID generated on first use and stored in localStorage — it cannot be linked to your identity.
+                  <strong>No account required.</strong> Underleaf has no user accounts or sign-up. The anonymous user ID used for AI sessions is a random UUID generated on first use and stored in localStorage, so it cannot be linked to your identity.
                 </p>
                 <p>
                   <strong>Export anytime.</strong> Export documents as PDF or Word (.docx) files. These are your documents.
@@ -202,7 +202,7 @@ function PrivacyPage() {
                   <strong>Opt out of AI.</strong> You can use the full editor, compile PDFs, and manage documents without ever using the AI Agent. No document data is sent anywhere unless you explicitly open and use the AI chat.
                 </p>
                 <p>
-                  <strong>Opt out of analytics.</strong> Usage analytics help us improve the product. You can disable them anytime in <strong>Settings → Privacy</strong> — no data will be collected after opting out.
+                  <strong>Opt out of analytics.</strong> Usage analytics help us improve the product. You can disable them anytime in <strong>Settings → Privacy</strong>; no data will be collected after opting out.
                 </p>
 
                 <h2 id="contact">Contact</h2>

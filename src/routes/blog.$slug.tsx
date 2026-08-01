@@ -181,7 +181,6 @@ function BlogPostPage() {
               <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span>&copy; {new Date().getFullYear()} Underleaf</span>
                 <div className="flex items-center gap-4">
-                  <Link to="/blog" className="hover:text-foreground transition-colors">Blog</Link>
                   <Link to="/" className="hover:text-foreground transition-colors">Home</Link>
                 </div>
               </div>

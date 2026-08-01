@@ -1,5 +1,5 @@
 import { useNavigate, useLocation } from "@tanstack/react-router"
-import { MagnifyingGlassIcon, SunIcon, MoonIcon, MonitorIcon, SignInIcon, CaretDownIcon, QuestionIcon, FileTextIcon, HouseSimpleIcon, ShieldIcon, BookOpenIcon, GearSixIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, SunIcon, MoonIcon, MonitorIcon, SignInIcon, CaretDownIcon, QuestionIcon, FileTextIcon, HouseSimpleIcon, ShieldIcon, GearSixIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { SignInDialog } from "@/components/sign-in-dialog"
@@ -28,7 +28,6 @@ interface AppSidebarProps {
 
 const NAV_ITEMS = [
   { to: "/home" as const, label: "Home", icon: HouseSimpleIcon },
-  { to: "/blog" as const, label: "Blog", icon: BookOpenIcon },
   { to: "/help" as const, label: "Help Center", icon: QuestionIcon },
   { to: "/settings" as const, label: "Settings", icon: GearSixIcon },
   { to: "/privacy" as const, label: "Privacy", icon: ShieldIcon },

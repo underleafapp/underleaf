@@ -6,7 +6,6 @@ import {
   FilePlus,
   House,
   Question,
-  Article,
   ArticleNyTimes,
   Palette,
   FileText,
@@ -204,15 +203,6 @@ function CommandMenu({
             onSelect: () => {
               setOpen(false)
               navigate({ to: "/help" })
-            },
-          },
-          {
-            id: "blog",
-            label: "Blog",
-            icon: Article,
-            onSelect: () => {
-              setOpen(false)
-              navigate({ to: "/blog" })
             },
           },
           {

@@ -125,7 +125,7 @@ function TermsPage() {
                 <ul>
                   <li><strong>Cloud-first.</strong> Your documents, images, and version history are stored securely in the cloud via Cloudflare's global network. They are automatically saved as you edit.</li>
                   <li><strong>No account required.</strong> Underleaf has no user accounts or sign-up. A random anonymous ID is generated locally for optional AI features.</li>
-                  <li><strong>Optional AI Agent.</strong> An AI assistant can help edit documents when explicitly activated. This is entirely optional — all core features work without it.</li>
+                  <li><strong>Optional AI Agent.</strong> An AI assistant can help edit documents when explicitly activated. This is entirely optional. All core features work without it.</li>
                   <li><strong>In-browser compilation.</strong> PDFs are compiled locally via WebAssembly. No document content is sent to a server for compilation.</li>
                 </ul>
 
@@ -147,7 +147,7 @@ function TermsPage() {
                   <li>Your content does not infringe on the rights of any third party</li>
                 </ul>
                 <p>
-                  Your documents are stored in the cloud so they're available across devices. Access is tied to your anonymous user ID — we cannot view your document content. You can delete your documents at any time.
+                  Your documents are stored in the cloud so they're available across devices. Access is tied to your anonymous user ID, so we cannot view your document content. You can delete your documents at any time.
                 </p>
 
                 <h2 id="acceptable-use">5. Acceptable Use</h2>
@@ -165,16 +165,16 @@ function TermsPage() {
                   Underleaf includes an optional AI Agent that can help draft, edit, and refine document content. This feature is powered by multiple third-party AI providers:
                 </p>
                 <ul>
-                  <li><strong>OpenAI</strong> — GPT-5 and o-series models (including GPT-5.4-nano, GPT-5.4-mini, GPT-5.4, GPT-5.6-sol, GPT-5.6-terra, GPT-5.6-luna, o3, o3-mini, and o4-mini)</li>
-                  <li><strong>Google</strong> — Gemini models (including Gemini 3.5 Flash Lite and Gemini 3.6 Flash)</li>
-                  <li><strong>Groq</strong> — Llama 3.3 70B Versatile</li>
+                  <li><strong>OpenAI</strong>: GPT-5 and o-series models (including GPT-5.4-nano, GPT-5.4-mini, GPT-5.4, GPT-5.6-sol, GPT-5.6-terra, GPT-5.6-luna, o3, o3-mini, and o4-mini)</li>
+                  <li><strong>Google</strong>: Gemini models (including Gemini 3.5 Flash Lite and Gemini 3.6 Flash)</li>
+                  <li><strong>Groq</strong>: Llama 3.3 70B Versatile</li>
                 </ul>
                 <p>
                   When you use the AI Agent, your message and relevant document context are sent to a Cloudflare Pages Function, which forwards them to the selected AI provider solely to generate a response. By using the AI Agent, you acknowledge and agree that:
                 </p>
                 <ul>
                   <li>Your content is processed by the AI provider in accordance with their terms and privacy policies</li>
-                  <li>AI-generated content may be inaccurate, incomplete, or inappropriate — you should review all output before use</li>
+                  <li>AI-generated content may be inaccurate, incomplete, or inappropriate; you should review all output before use</li>
                   <li>Your document data is not used for training or retained by the AI provider beyond the duration of the request</li>
                   <li>Underleaf is not responsible for the accuracy, legality, or appropriateness of AI-generated content</li>
                 </ul>
@@ -191,10 +191,10 @@ function TermsPage() {
                   Underleaf relies on several third-party services to operate:
                 </p>
                 <ul>
-                  <li><strong>Cloudflare</strong> — hosting, Pages Functions, KV storage for chat sessions, and rate limiting</li>
-                  <li><strong>OpenAI, Google, and Groq</strong> — AI processing (see Section 6)</li>
-                  <li><strong>Axiom</strong> — error monitoring and performance analytics</li>
-                  <li><strong>PostHog</strong> — product analytics (opt-out available in Settings → Privacy)</li>
+                  <li><strong>Cloudflare</strong>: hosting, Pages Functions, KV storage for chat sessions, and rate limiting</li>
+                  <li><strong>OpenAI, Google, and Groq</strong>: AI processing (see Section 6)</li>
+                  <li><strong>Axiom</strong>: error monitoring and performance analytics</li>
+                  <li><strong>PostHog</strong>: product analytics (opt-out available in Settings → Privacy)</li>
                 </ul>
                 <p>
                   Each third-party service operates under its own terms of service and privacy policy. Underleaf is not responsible for the practices of these third parties.

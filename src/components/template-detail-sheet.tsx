@@ -130,7 +130,7 @@ export function TemplateDetailSheet({
                 ))}
                 {template.initialBlocks.length === 0 && (
                   <p className="text-xs text-muted-foreground/50 italic px-1">
-                    Empty document — no blocks
+                    Empty document, no blocks
                   </p>
                 )}
               </div>

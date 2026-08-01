@@ -7,7 +7,6 @@ import { OfflineBanner } from "@/components/offline-banner"
 import { AuthProvider, useAuth } from "@/lib/auth"
 import { AnalyticsProvider } from "@/components/analytics-provider"
 import { PrivacyConsentDialog } from "@/components/privacy-consent-dialog"
-import { CookieNotice } from "@/components/cookie-notice"
 import { CommandMenuProvider } from "@/components/command-menu"
 import { isTauri } from "@/lib/is-tauri"
 import { bind } from "cuelume"
@@ -40,7 +39,7 @@ function CheckoutHandler() {
             const url = new URL(window.location.href)
             url.searchParams.delete("checkout")
             window.history.replaceState({}, "", url.toString())
-            toast.info("Plan update is processing — your account will be upgraded shortly.")
+            toast.info("Plan update is processing. Your account will be upgraded shortly.")
           }
         }).catch(() => {
           const url = new URL(window.location.href)
@@ -78,7 +77,6 @@ function RootLayout() {
         <AnalyticsProvider>
           <div className="min-h-screen bg-background text-foreground antialiased">
             <OfflineBanner />
-            <CookieNotice />
             <CommandMenuProvider>
               <Outlet />
             </CommandMenuProvider>
