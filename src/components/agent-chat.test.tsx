@@ -126,6 +126,8 @@ vi.mock("@phosphor-icons/react", () => ({
   ListIcon: () => <svg />,
   FolderOpenIcon: () => <svg />,
   XIcon: () => <svg />,
+  GoogleLogo: () => <svg />,
+  GithubLogo: () => <svg />,
 }))
 
 vi.mock("@/components/ui/button", () => ({

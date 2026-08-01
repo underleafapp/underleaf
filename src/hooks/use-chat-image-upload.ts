@@ -11,7 +11,7 @@ export function useChatImageUpload() {
     mutationFn: async ({ file, attachmentId }) => {
       return uploadWithRetry(attachmentId, file, {
         type: "chat-image",
-        compress: false,
+        compress: true,
       })
     },
 

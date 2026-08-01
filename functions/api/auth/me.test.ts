@@ -8,10 +8,10 @@ vi.mock("../utils/auth", () => ({
 
 import * as auth from "../utils/auth"
 
-function makeMockDb(waitlistEntry: { position: number; status: string } | null) {
+function makeMockDb() {
   const prepareMock = vi.fn((sql: string) => ({
     bind: vi.fn(() => ({
-      first: vi.fn().mockResolvedValue(waitlistEntry),
+      first: vi.fn().mockResolvedValue(null),
     })),
   }))
   return { prepare: prepareMock } as unknown as D1Database
@@ -20,7 +20,7 @@ function makeMockDb(waitlistEntry: { position: number; status: string } | null) 
 function makeContext(overrides: Record<string, unknown> = {}) {
   return {
     request: new Request("https://example.com/api/auth/me"),
-    env: { DB: makeMockDb(null) },
+    env: { DB: makeMockDb() },
     data: {},
     params: {},
     waitUntil: vi.fn(),
@@ -41,28 +41,19 @@ describe("onRequestGet (me)", () => {
     expect(body.user).toBeNull()
   })
 
-  it("returns user with waitlist info when not whitelisted", async () => {
+  it("returns the signed-in user payload", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValue({
-      user: { id: "u1", email: "test@example.com", name: "Test", avatar_url: null, plan: "free", whitelisted: 0 },
-    })
-    const db = makeMockDb({ position: 4, status: "waiting" })
-    const ctx = makeContext({ env: { DB: db } })
-    const response = await onRequestGet(ctx)
-    const body = await response.json()
-    expect(body.waitlist.access_granted).toBe(false)
-    expect(body.waitlist.position).toBe(4)
-    expect(body.waitlist.status).toBe("waiting")
-    expect(body.waitlist.referral_code).toBeUndefined()
-  })
-
-  it("grants access when whitelisted", async () => {
-    vi.mocked(auth.getSessionUser).mockResolvedValue({
-      user: { id: "u2", email: "pro@example.com", name: "Pro", avatar_url: null, plan: "pro", whitelisted: 1 },
+      user: { id: "u1", email: "test@example.com", name: "Test", avatar_url: null, plan: "free", whitelisted: 1 },
     })
     const response = await onRequestGet(makeContext())
     const body = await response.json()
-    expect(body.waitlist.access_granted).toBe(true)
-    expect(body.waitlist.position).toBeNull()
+    expect(body.user).toMatchObject({
+      id: "u1",
+      email: "test@example.com",
+      plan: "free",
+      whitelisted: 1,
+    })
+    expect(body.waitlist).toBeUndefined()
   })
 
   it("includes the onboarding completion timestamp in the user payload", async () => {

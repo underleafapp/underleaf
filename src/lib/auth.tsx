@@ -1,12 +1,11 @@
 import { useEffect, type ReactNode } from "react"
 import { useAuthStore } from "./auth-store"
-import type { User, WaitlistStatus } from "./auth-store"
+import type { User } from "./auth-store"
 
-export type { User, WaitlistStatus }
+export type { User }
 
 interface MeResponse {
   user: User | null
-  waitlist: WaitlistStatus | null
 }
 
 let _initialAuthCheck: Promise<User | null> | null = null
@@ -19,7 +18,7 @@ export function getInitialAuthCheck(): Promise<User | null> {
   if (!_initialAuthCheck) {
     _initialAuthCheck = fetch("/api/auth/me", { credentials: "same-origin" })
       .then(async (r) => {
-        if (!r.ok) return { user: null, waitlist: null } satisfies MeResponse
+        if (!r.ok) return { user: null } satisfies MeResponse
         return r.json() as Promise<MeResponse>
       })
       .then((data) => data.user ?? null)
@@ -59,6 +58,5 @@ export function useAuth() {
   const refreshUser = useAuthStore((s) => s.refreshUser)
   const isNewUser = useAuthStore((s) => s.isNewUser)
   const clearIsNewUser = useAuthStore((s) => s.clearIsNewUser)
-  const waitlist = useAuthStore((s) => s.waitlist)
-  return { user, loading, effectiveUserId, signOut, refreshUser, isNewUser, clearIsNewUser, waitlist }
+  return { user, loading, effectiveUserId, signOut, refreshUser, isNewUser, clearIsNewUser }
 }

@@ -53,7 +53,7 @@ describe("defaultPdfOptions", () => {
     expect(defaultPdfOptions.pageNumbers).toBe(true)
     expect(defaultPdfOptions.pageNumberStart).toBe(1)
     expect(defaultPdfOptions.enforceMandatory).toBe(false)
-    expect(defaultPdfOptions.imageCompression).toEqual({ enabled: true, level: 60 })
+    expect(defaultPdfOptions.imageCompression).toEqual({ enabled: false, level: 60 })
   })
 })
 

@@ -154,7 +154,6 @@ vi.mock("@/lib/analytics", () => ({
     draftSwitched: vi.fn(),
     undo: vi.fn(),
     redo: vi.fn(),
-    waitlistClicked: vi.fn(),
     blockAdded: vi.fn(),
     blockRemoved: vi.fn(),
     keyboardShortcut: vi.fn(),
@@ -690,7 +689,6 @@ describe("/new route", () => {
         user: { id: "user1", email: "test@test.com", plan: "free" },
         effectiveUserId: "user1",
         loading: false,
-        waitlist: false,
       } as any)
     })
 
@@ -712,7 +710,6 @@ describe("/new route", () => {
         user: { id: "anon", email: "", plan: "anonymous" },
         effectiveUserId: "anon",
         loading: false,
-        waitlist: false,
       } as any)
       await renderNewRoute()
       const commands = vi.mocked(useRegisterCommands).mock.calls.flatMap(([, cmds]) => cmds as { id: string }[])
@@ -1120,7 +1117,6 @@ describe("/new route", () => {
           user: { id: "anon", email: "", plan: "anonymous" },
           effectiveUserId: "anon",
           loading: false,
-          waitlist: false,
         } as any)
         const { container } = await renderNewRoute()
         await waitFor(() => {

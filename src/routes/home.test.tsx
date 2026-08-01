@@ -13,7 +13,6 @@ vi.mock("@tanstack/react-router", () => ({
 
 vi.mock("@/lib/auth", () => ({
   useAuth: vi.fn(),
-  getInitialAuthCheck: vi.fn(),
 }))
 
 vi.mock("@/lib/is-tauri", () => ({

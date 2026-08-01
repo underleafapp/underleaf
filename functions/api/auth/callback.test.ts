@@ -115,9 +115,9 @@ describe("onRequestGet", () => {
     expect(response.status).toBe(401)
   })
 
-  it("creates new user and adds to waitlist on first login", async () => {
+  it("creates new user and grants access on first login", async () => {
     const existingUser = null
-    const mockDb = makeMockDb(existingUser, null)
+    const mockDb = makeMockDb(existingUser)
     
     vi.mocked(fetch)
       .mockResolvedValueOnce({
@@ -141,16 +141,16 @@ describe("onRequestGet", () => {
     expect(location).toContain("session=sess_123")
     expect(location).toContain("is_new=true")
 
-    expect(findDbCall(mockDb, "INSERT INTO waitlist")).toBeDefined()
-    expect(findDbCall(mockDb, "INSERT INTO waitlist")).not.toContain("referral_code")
+    expect(findDbCall(mockDb, "INSERT INTO users")).toBeDefined()
+    expect(findDbCall(mockDb, "UPDATE users SET whitelisted = 1")).toBeDefined()
+    expect(findDbCall(mockDb, "INSERT INTO waitlist")).toBeUndefined()
     const setCookie = response.headers.get("Set-Cookie")
     expect(setCookie).not.toContain("auth_ref")
   })
 
   it("updates existing user on subsequent login", async () => {
     const mockDb = makeMockDb(
-      { id: "existing_u1", deleted_at: null, whitelisted: 1 },
-      null
+      { id: "existing_u1", deleted_at: null },
     )
 
     vi.mocked(fetch)
@@ -173,12 +173,12 @@ describe("onRequestGet", () => {
     expect(response.status).toBe(302)
     const location = response.headers.get("Location")
     expect(location).not.toContain("is_new=true")
+    expect(findDbCall(mockDb, "UPDATE users SET whitelisted = 1")).toBeDefined()
   })
 
   it("restores soft-deleted user", async () => {
     const mockDb = makeMockDb(
-      { id: "deleted_u1", deleted_at: 1000000, whitelisted: 1 },
-      null
+      { id: "deleted_u1", deleted_at: 1000000 },
     )
 
     vi.mocked(fetch)
@@ -218,8 +218,7 @@ describe("onRequestGet", () => {
       } as any)
 
     const mockDb = makeMockDb(
-      { id: "u1", deleted_at: null, whitelisted: 1 },
-      null
+      { id: "u1", deleted_at: null },
     )
     const ctx = makeContext({ env: { ...makeContext().env, DB: mockDb } })
     const response = await onRequestGet(ctx)
@@ -229,41 +228,9 @@ describe("onRequestGet", () => {
     expect(setCookie).not.toContain("auth_ref")
   })
 
-  it("adds non-whitelisted user to waitlist without referral_code", async () => {
+  it("grants access to all users on every sign-in", async () => {
     const mockDb = makeMockDb(
-      null,
-      null
-    )
-
-    vi.mocked(fetch)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({ access_token: "tok_123" }),
-      } as any)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({
-          id: "google_789",
-          email: "waitlistuser@example.com",
-          name: "Waitlist User",
-          picture: "",
-        }),
-      } as any)
-
-    const ctx = makeContext({ env: { ...makeContext().env, DB: mockDb } })
-    const response = await onRequestGet(ctx)
-    expect(response.status).toBe(302)
-
-    const insertSql = findDbCall(mockDb, "INSERT INTO waitlist")
-    expect(insertSql).toBeDefined()
-    expect(insertSql).not.toContain("referral_code")
-    expect(insertSql).not.toContain("referred_by")
-  })
-
-  it("does not add whitelisted user to waitlist", async () => {
-    const mockDb = makeMockDb(
-      { id: "whitelisted_u1", deleted_at: null, whitelisted: 1 },
-      null
+      { id: "u1", deleted_at: null },
     )
 
     vi.mocked(fetch)
@@ -285,79 +252,13 @@ describe("onRequestGet", () => {
     const response = await onRequestGet(ctx)
     expect(response.status).toBe(302)
 
+    expect(findDbCall(mockDb, "UPDATE users SET whitelisted = 1")).toBeDefined()
     expect(findDbCall(mockDb, "INSERT INTO waitlist")).toBeUndefined()
   })
 
-  it("pre-approves user when waitlist entry has pre_approved=1", async () => {
-    const mockDb = makeMockDb(
-      null,
-      { id: "wl_id", pre_approved: 1 }
-    )
-
-    vi.mocked(fetch)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({ access_token: "tok_123" }),
-      } as any)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({
-          id: "google_approved",
-          email: "approved@example.com",
-          name: "Approved User",
-          picture: "",
-        }),
-      } as any)
-
-    const ctx = makeContext({ env: { ...makeContext().env, DB: mockDb } })
-    const response = await onRequestGet(ctx)
-    expect(response.status).toBe(302)
-
-    const whitelistUpdate = findDbCall(mockDb, "UPDATE users SET whitelisted = 1")
-    expect(whitelistUpdate).toBeDefined()
-
-    const deleteCall = findDbCall(mockDb, "DELETE FROM waitlist")
-    expect(deleteCall).toBeDefined()
-
-    expect(findDbCall(mockDb, "INSERT INTO waitlist")).toBeUndefined()
-  })
-
-  it("does not pre-approve when waitlist entry has pre_approved=0", async () => {
-    const mockDb = makeMockDb(
-      null,
-      { id: "wl_id", pre_approved: 0 }
-    )
-
-    vi.mocked(fetch)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({ access_token: "tok_123" }),
-      } as any)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({
-          id: "google_notapproved",
-          email: "notapproved@example.com",
-          name: "Not Approved",
-          picture: "",
-        }),
-      } as any)
-
-    const ctx = makeContext({ env: { ...makeContext().env, DB: mockDb } })
-    const response = await onRequestGet(ctx)
-    expect(response.status).toBe(302)
-
-    expect(findDbCall(mockDb, "UPDATE users SET whitelisted = 1")).toBeUndefined()
-    expect(findDbCall(mockDb, "DELETE FROM waitlist")).toBeUndefined()
-    expect(findDbCall(mockDb, "INSERT INTO waitlist")).toBeUndefined()
-  })
-
-  it("sends welcome email when pre-approving with RESEND_API_KEY configured", async () => {
+  it("sends welcome email for new users when RESEND_API_KEY configured", async () => {
     vi.mocked(email.sendWelcomeEmail).mockClear()
-    const mockDb = makeMockDb(
-      null,
-      { id: "wl_id", pre_approved: 1 }
-    )
+    const mockDb = makeMockDb(null)
 
     vi.mocked(fetch)
       .mockResolvedValueOnce({
@@ -391,15 +292,47 @@ describe("onRequestGet", () => {
       expect.stringContaining("example.com"),
     )
   })
+
+  it("does not send welcome email for returning users", async () => {
+    vi.mocked(email.sendWelcomeEmail).mockClear()
+    const mockDb = makeMockDb(
+      { id: "u1", deleted_at: null },
+    )
+
+    vi.mocked(fetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({ access_token: "tok_123" }),
+      } as any)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          id: "google_returning",
+          email: "returning@example.com",
+          name: "Returning",
+          picture: "",
+        }),
+      } as any)
+
+    const ctx = makeContext({
+      env: {
+        ...makeContext().env,
+        DB: mockDb,
+        RESEND_API_KEY: "re_test_key",
+      },
+    })
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(302)
+
+    expect(vi.mocked(email.sendWelcomeEmail)).not.toHaveBeenCalled()
+  })
 })
 
 function makeMockDb(
-  existingUser: { id: string; deleted_at: number | null; whitelisted: number } | null,
-  waitlistEntry: { id: string; pre_approved?: number } | null,
+  existingUser: { id: string; deleted_at: number | null } | null,
 ) {
   const calls: string[] = []
   const runStub = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
-  const firstStub = vi.fn().mockResolvedValue(null)
   const prepareMock = vi.fn((sql: string) => {
     calls.push(sql)
     return {
@@ -407,15 +340,9 @@ function makeMockDb(
         if (sql.includes("FROM users WHERE google_sub")) {
           return { first: vi.fn().mockResolvedValue(existingUser), run: runStub }
         }
-        if (sql.includes("FROM waitlist WHERE email")) {
-          return { first: vi.fn().mockResolvedValue(waitlistEntry), run: runStub }
-        }
-        if (sql.includes("COALESCE(MAX(position)")) {
-          return { first: vi.fn().mockResolvedValue({ max_pos: 0 }), run: runStub }
-        }
         return { run: runStub }
       }),
-      first: firstStub,
+      first: vi.fn().mockResolvedValue(null),
       run: runStub,
     }
   })

@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
 import { createCheckoutSession } from "@/lib/payments"
+import { SignInDialog } from "@/components/sign-in-dialog"
 
 interface RateLimitDialogProps {
   open: boolean
@@ -30,7 +31,7 @@ function getMessages(plan: string, type: string, reason?: string) {
         description: "You've reached today's AI limit. Upgrade to Premium for more usage, or try again after the limit resets.",
         retryLabel: "Try again",
         showCtas: true,
-        ctaLabel: "Upgrade to Premium",
+        ctaLabel: plan === "anonymous" ? "Sign in" : "Upgrade to Premium",
         ctaIcon: SparkleIcon,
       }
     }
@@ -80,7 +81,7 @@ function getMessages(plan: string, type: string, reason?: string) {
     description: "You've hit the request limit. Please try again after the limit resets.",
     retryLabel: "Retry",
     showCtas: true,
-    ctaLabel: "Start free trial",
+    ctaLabel: "Sign in",
     ctaIcon: SparkleIcon,
   }
 }
@@ -89,6 +90,7 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, re
   const [countdown, setCountdown] = useState(retryAfter ?? 0)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const [subscribing, setSubscribing] = useState(false)
+  const [showSignIn, setShowSignIn] = useState(false)
   const countdownActive = countdown > 0
 
   useEffect(() => {
@@ -114,7 +116,7 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, re
 
   const handleCta = async () => {
     if (plan === "anonymous") {
-      window.location.href = "/waitlist"
+      setShowSignIn(true)
       return
     }
     setSubscribing(true)
@@ -128,7 +130,8 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, re
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{messages.title}</DialogTitle>
@@ -178,6 +181,8 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, re
           </p>
         )}
       </DialogContent>
-    </Dialog>
+      </Dialog>
+      <SignInDialog open={showSignIn} onOpenChange={setShowSignIn} title="Sign in to Underleaf" />
+    </>
   )
 }

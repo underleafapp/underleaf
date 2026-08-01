@@ -1,7 +1,8 @@
 import { useNavigate, useLocation } from "@tanstack/react-router"
-import { MagnifyingGlassIcon, SunIcon, MoonIcon, MonitorIcon, SignInIcon, CaretDownIcon, QuestionIcon, FileTextIcon, HouseSimpleIcon, ShieldIcon, BookOpenIcon, UserPlusIcon, GearSixIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, SunIcon, MoonIcon, MonitorIcon, SignInIcon, CaretDownIcon, QuestionIcon, FileTextIcon, HouseSimpleIcon, ShieldIcon, BookOpenIcon, GearSixIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { SignInDialog } from "@/components/sign-in-dialog"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { useAuth } from "@/lib/auth"
 import { useTheme } from "@/lib/theme-provider"
@@ -40,6 +41,7 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
   const { theme, setTheme } = useTheme()
   const [searchQuery, setSearchQuery] = useState("")
   const [draftMetas, setDraftMetas] = useState<DraftMeta[]>([])
+  const [signInOpen, setSignInOpen] = useState(false)
   useEffect(() => {
     loadDraftMetas().then(setDraftMetas).catch((err) => {
       logger.warn("[app-sidebar] loadDraftMetas failed", { error: err instanceof Error ? err.message : String(err) })
@@ -195,13 +197,14 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
             variant="outline"
             size="sm"
             className="gap-1.5 text-xs w-full h-10"
-            onClick={() => { setSearchQuery(""); onClose?.(); navigate({ to: "/waitlist" }) }}
+            onClick={() => { setSearchQuery(""); onClose?.(); setSignInOpen(true) }}
           >
-            <UserPlusIcon data-icon="inline-start" className="size-4" />
-            Join the waitlist
+            <SignInIcon data-icon="inline-start" className="size-4" />
+            Sign in
           </Button>
         )}
       </div>
+      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" />
     </>
   )
 }

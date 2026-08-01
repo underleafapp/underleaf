@@ -35,7 +35,7 @@ describe("useChatImageUpload", () => {
 
     expect(uploadService.uploadWithRetry).toHaveBeenCalledWith("att_1", file, {
       type: "chat-image",
-      compress: false,
+      compress: true,
     })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(result.current.data?.url).toBe("https://cdn.example.com/a.png")

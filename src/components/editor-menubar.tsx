@@ -36,6 +36,7 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { SignInDialog } from "@/components/sign-in-dialog"
 import { ModeToggle } from "@/components/mode-toggle"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { useTheme } from "@/lib/theme-provider"
@@ -261,15 +262,19 @@ function ToolbarButton({
 
 function AuthToolbarButton() {
   const { user, loading } = useAuth()
+  const [signInOpen, setSignInOpen] = useState(false)
 
   if (loading) return null
 
   if (!user) {
     return (
-      <Tooltip>
-        <TooltipTrigger render={<Button variant="ghost" size="icon-sm" onClick={() => { Analytics.waitlistClicked("menubar"); window.location.href = "/waitlist?source=menubar" }}><SignInIcon className="size-4" /></Button>} />
-        <TooltipContent side="bottom">Join the waitlist</TooltipContent>
-      </Tooltip>
+      <>
+        <Tooltip>
+          <TooltipTrigger render={<Button variant="ghost" size="icon-sm" onClick={() => setSignInOpen(true)}><SignInIcon className="size-4" /></Button>} />
+          <TooltipContent side="bottom">Sign in</TooltipContent>
+        </Tooltip>
+        <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" />
+      </>
     )
   }
 

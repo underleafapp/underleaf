@@ -49,6 +49,7 @@ import {
   DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { SignInDialog } from "@/components/sign-in-dialog"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { AccountSettings } from "@/components/account-settings"
 import { useDraftStore } from "@/lib/draft-store"
@@ -151,6 +152,7 @@ export function EditorToolbar({
   const leftGroupRef = useRef<HTMLDivElement>(null)
   const rightGroupRef = useRef<HTMLDivElement>(null)
   const [titleMarginLeft, setTitleMarginLeft] = useState(0)
+  const [signInOpen, setSignInOpen] = useState(false)
 
   useLayoutEffect(() => {
     if (!toolbarRef.current || !leftGroupRef.current || !rightGroupRef.current) return
@@ -227,13 +229,13 @@ export function EditorToolbar({
                   <Button
                     variant="secondary"
                     size="icon"
-                    onClick={() => { window.location.href = "/waitlist?source=toolbar" }}
+                    onClick={() => setSignInOpen(true)}
                   >
                     <SignInIcon className="size-4" />
                   </Button>
                 }
               />
-              <TooltipContent side="bottom">Join the waitlist</TooltipContent>
+              <TooltipContent side="bottom">Sign in</TooltipContent>
             </Tooltip>
           )}
         </div>
@@ -605,6 +607,7 @@ export function EditorToolbar({
         </DropdownMenu>
         </div>
       </div>
+      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" />
     </IconContext.Provider>
   )
 }

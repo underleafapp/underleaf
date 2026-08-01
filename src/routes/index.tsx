@@ -5,7 +5,7 @@ import { useState, useEffect } from "react"
 import {
   ArrowRightIcon,
   CheckIcon,
-  UserPlusIcon,
+  SignInIcon,
   LightningIcon,
   CursorIcon,
   FileTextIcon,
@@ -42,12 +42,10 @@ import {
   RulerIcon,
   ScanIcon,
 } from "@phosphor-icons/react"
-import { toast } from "sonner"
 import { motion } from "motion/react"
 
 import { useAuth } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { PixelHero } from "@/components/ui/pixel-perfect-hero"
@@ -94,7 +92,6 @@ export const Route = createFileRoute("/")({
 
     if (sessionToken) {
       await claimSession(sessionToken)
-      sessionStorage.setItem("underleaf_just_signed_in", "true")
       const url = new URL(window.location.href)
       url.searchParams.delete("session")
       url.searchParams.delete("is_new")
@@ -104,24 +101,15 @@ export const Route = createFileRoute("/")({
     const user = await (sessionToken
       ? fetch("/api/auth/me", { credentials: "same-origin" })
           .then(async (r) => {
-            if (!r.ok) return { user: null, waitlist: null }
-            return r.json() as Promise<{ user: unknown; waitlist: unknown }>
+            if (!r.ok) return { user: null }
+            return r.json() as Promise<{ user: unknown }>
           })
           .then((d) => d.user)
           .catch(() => null)
       : getInitialAuthCheck())
 
     if (user) {
-      const me = await fetch("/api/auth/me", { credentials: "same-origin" })
-        .then(async (r) => {
-          if (!r.ok) return { user: null, waitlist: null }
-          return r.json() as Promise<{ user: unknown; waitlist: { access_granted: boolean } }>
-        })
-        .catch(() => ({ user: null, waitlist: null }))
-      if (me.waitlist?.access_granted !== false) {
-        throw redirect({ to: "/home" })
-      }
-      throw redirect({ to: "/waitlist" })
+      throw redirect({ to: "/home" })
     }
   },
   component: Home,
@@ -364,89 +352,27 @@ function ScreenshotTilt() {
   )
 }
 
-function WaitlistCta() {
+function StartCta() {
   const { user } = useAuth()
-  const [email, setEmail] = useState("")
-  const [loading, setLoading] = useState(false)
-  const [done, setDone] = useState(false)
-  const [position, setPosition] = useState<number | null>(null)
   const [showSignIn, setShowSignIn] = useState(false)
-
-  const handleSubmit = async () => {
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      toast.error("Enter a valid email")
-      return
-    }
-    setLoading(true)
-    try {
-      const statusRes = await fetch(`/api/waitlist/status?email=${encodeURIComponent(email)}`)
-      const statusData = await statusRes.json()
-      if (statusData.on_waitlist) {
-        setDone(true)
-        setPosition(statusData.position)
-        toast.success(`You're #${statusData.position} on the waitlist!`)
-      } else {
-        const joinRes = await fetch("/api/waitlist/join", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email }),
-        })
-        const joinData = await joinRes.json()
-        if (joinRes.ok) {
-          setDone(true)
-          setPosition(joinData.position)
-          toast.success(`You're #${joinData.position} on the waitlist!`)
-        } else {
-          toast.error(joinData.error || "Failed to join")
-        }
-      }
-    } catch {
-      toast.error("Something went wrong")
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  if (done) {
-    return (
-      <div className="flex flex-col items-center gap-3 pt-2">
-        <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary">
-          <CheckIcon className="size-4" weight="regular" />
-          <span className="text-sm font-medium">You're #{position} on the waitlist!</span>
-        </div>
-      </div>
-    )
-  }
 
   return (
     <div className="flex flex-col items-center gap-3 pt-2">
-        <div className="flex w-full max-w-sm flex-col gap-2">
-          <div className="flex gap-2">
-            <Input
-              type="email"
-              placeholder="you@email.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
-              className="h-10 text-base border-input/60 dark:border-input/50 bg-muted/80 dark:bg-input/60"
-            />
-            <Button size="lg" className="h-10 px-5 text-sm rounded-xl shrink-0" onClick={handleSubmit} disabled={loading}>
-              {loading ? "..." : "Join Waitlist"}
-              <ArrowRightIcon data-icon="inline-end" />
-            </Button>
-          </div>
-        </div>
-      <div className="flex items-center gap-4">
-        <Link to={user ? "/home" : "/new"} className="text-sm text-muted-foreground hover:text-foreground underline underline-offset-2">
-          Try it now
+      <div className="flex flex-wrap items-center justify-center gap-4">
+        <Link to={user ? "/home" : "/new"} className="shrink-0">
+          <Button size="lg" className="h-10 px-5 text-sm rounded-xl">
+            {user ? "Go to dashboard" : "Start writing"}
+            <ArrowRightIcon data-icon="inline-end" />
+          </Button>
         </Link>
-        <span className="text-sm text-muted-foreground/60">|</span>
-        <button type="button"
-          onClick={() => setShowSignIn(true)}
-          className="text-sm text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer"
-        >
-          Already have access? Sign in
-        </button>
+        {!user && (
+          <button type="button"
+            onClick={() => setShowSignIn(true)}
+            className="text-sm text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer"
+          >
+            Sign in to save & sync
+          </button>
+        )}
         <SignInDialog open={showSignIn} onOpenChange={setShowSignIn} title="Sign in to Underleaf" />
       </div>
     </div>
@@ -457,6 +383,7 @@ function Home() {
   const [downloadOpen, setDownloadOpen] = useState(false)
   const [agentInView, setAgentInView] = useState(false)
   const [agentLoading, setAgentLoading] = useState(false)
+  const [signInOpen, setSignInOpen] = useState(false)
   const agentRef = (node: HTMLDivElement | null) => {
     if (!node) return
     const observer = new IntersectionObserver(
@@ -510,14 +437,16 @@ function Home() {
           </Link>
           <span className="text-foreground/20">|</span>
           <button type="button"
-            onClick={() => { window.location.href = "/waitlist" }}
-            className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors"
+            onClick={() => setSignInOpen(true)}
+            className="inline-flex items-center gap-1.5 text-sm text-foreground/50 hover:text-foreground transition-colors cursor-pointer"
           >
-            <UserPlusIcon className="size-3.5" />
-            Join waitlist
+            <SignInIcon className="size-3.5" />
+            Sign in
           </button>
         </div>
       </nav>
+
+      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" />
 
       <PixelHero
         word1="Turn your work into"
@@ -537,7 +466,7 @@ function Home() {
           </TextFlip>
         }
       >
-        <WaitlistCta />
+        <StartCta />
       </PixelHero>
 
       <main className="relative z-10 flex flex-col items-center w-full max-w-5xl px-6 pb-20 mx-auto">
@@ -974,7 +903,7 @@ function Home() {
           title="Ready to compile your next document?"
           description="No LaTeX setup. No formatting hell. Just drag blocks, write content, and get a gorgeous PDF in seconds."
         >
-          <WaitlistCta />
+          <StartCta />
         </CTASection>
 
       </main>

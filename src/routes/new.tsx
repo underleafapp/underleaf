@@ -25,7 +25,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { MagnifyingGlassIcon, SlidersIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, RocketIcon, UserPlusIcon, ClipboardIcon, CursorIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, SlidersIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, RocketIcon, SignInIcon, ClipboardIcon, CursorIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -228,14 +228,8 @@ function formatConciseDistance(dateInput: Date | string | number): string {
 function NewAssignment() {
   const { draft: requestedDraftId } = Route.useSearch()
   const navigate = useNavigate()
-  const { user, effectiveUserId, waitlist, loading } = useAuth()
+  const { user, effectiveUserId, loading } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
-
-  useEffect(() => {
-    if (!loading && user && waitlist && !waitlist.access_granted) {
-      navigate({ to: "/waitlist" })
-    }
-  }, [user, waitlist, loading, navigate])
 
   const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, pushUndo, pushUndoDebounced, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
   const isDesktop = useBreakpoint("desktop")
@@ -1525,7 +1519,7 @@ function NewAssignment() {
       const check = await res.json().catch(() => ({ allowed: true }))
       if (!check.allowed) {
         Analytics.downloadLimitHit()
-        window.location.href = "/waitlist"
+        setShowUpgradeSignInDialog(true)
         return
       }
     }
@@ -1630,7 +1624,7 @@ function NewAssignment() {
 
   const handleExportDocx = async () => {
     if (userPlan === "anonymous") {
-      window.location.href = "/waitlist"
+      setShowUpgradeSignInDialog(true)
       return
     }
     const exportCheck = await checkDocxExport()
@@ -3419,8 +3413,8 @@ function NewAssignment() {
           </div>
           {!user && (
             <p className="text-xs text-muted-foreground text-center">
-              <button type="button" onClick={() => { window.location.href = "/waitlist" }} className="underline underline-offset-3 hover:text-foreground transition-colors cursor-pointer">
-                Join the waitlist
+              <button type="button" onClick={() => setShowUpgradeSignInDialog(true)} className="underline underline-offset-3 hover:text-foreground transition-colors cursor-pointer">
+                Sign in
               </button>
               {" "}to upgrade your plan.
             </p>
@@ -3498,17 +3492,17 @@ function NewAssignment() {
           <DialogHeader>
             <DialogTitle>Document limit reached</DialogTitle>
             <DialogDescription>
-              You've reached the maximum number of saved documents for anonymous users. Join the waitlist to save more.
+              You've reached the maximum number of saved documents for anonymous users. Sign in to save more.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3 py-4">
-            <Button variant="default" size="lg" className="justify-center gap-2" onClick={() => { window.location.href = "/waitlist" }}>
-              <UserPlusIcon className="size-4" />
-              Join the waitlist
+            <Button variant="default" size="lg" className="justify-center gap-2" onClick={() => { setShowDraftLimitDialog(false); setShowUpgradeSignInDialog(true) }}>
+              <SignInIcon className="size-4" />
+              Sign in
             </Button>
           </div>
           <p className="text-xs text-muted-foreground text-center">
-            Your documents are saved locally — join the waitlist to keep them.
+            Your documents are saved locally — sign in to keep them.
           </p>
         </DialogContent>
       </Dialog>

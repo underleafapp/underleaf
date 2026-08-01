@@ -5,10 +5,6 @@ interface Env {
   DB: D1Database
 }
 
-function hasAccess(user: { whitelisted: number }): boolean {
-  return user.whitelisted === 1
-}
-
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const logger = context.data.logger as Logger
   try {
@@ -21,20 +17,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     const { user } = result
-    const accessGranted = hasAccess(user)
-
-    let waitlistInfo: Record<string, unknown> | null = null
-    if (!accessGranted && user.email) {
-      const entry = await env.DB.prepare(
-        "SELECT position, status FROM waitlist WHERE email = ?"
-      ).bind(user.email).first<{ position: number; status: string }>()
-      if (entry) {
-        waitlistInfo = {
-          position: entry.position,
-          status: entry.status,
-        }
-      }
-    }
 
     return new Response(JSON.stringify({
       user: {
@@ -45,11 +27,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         plan: user.plan,
         whitelisted: user.whitelisted,
         onboarding_completed_at: user.onboarding_completed_at,
-      },
-      waitlist: {
-        access_granted: accessGranted,
-        position: waitlistInfo?.position ?? null,
-        status: waitlistInfo?.status ?? null,
       },
     }), {
       headers: { "Content-Type": "application/json" },

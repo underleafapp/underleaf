@@ -118,13 +118,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     // 1. First try to match by github_sub (existing GitHub user)
     // 2. If no match, try by email (link with existing Google user)
     let existing = await env.DB.prepare(
-      "SELECT id, deleted_at, whitelisted FROM users WHERE github_sub = ?"
-    ).bind(githubSub).first<{ id: string; deleted_at: number | null; whitelisted: number }>()
+      "SELECT id, deleted_at FROM users WHERE github_sub = ?"
+    ).bind(githubSub).first<{ id: string; deleted_at: number | null }>()
 
     if (!existing) {
       existing = await env.DB.prepare(
-        "SELECT id, deleted_at, whitelisted FROM users WHERE email = ?"
-      ).bind(email).first<{ id: string; deleted_at: number | null; whitelisted: number }>()
+        "SELECT id, deleted_at FROM users WHERE email = ?"
+      ).bind(email).first<{ id: string; deleted_at: number | null }>()
     }
 
     let dbUserId: string
@@ -151,48 +151,21 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     // Create session early so we always have sessionId
     const { sessionId } = await createSession(env.DB, dbUserId)
 
-    // Auto-add to waitlist if not whitelisted
-    const isWhitelisted = existing?.whitelisted === 1
-    if (!isWhitelisted) {
-      const normalizedEmail = email.toLowerCase().trim()
-      const waitlistEntry = await env.DB.prepare(
-        "SELECT id, pre_approved FROM waitlist WHERE email = ?"
-      ).bind(normalizedEmail).first<{ id: string; pre_approved: number }>()
+    // Open access: whitelist unconditionally (idempotent for new/returning users)
+    await env.DB.prepare(
+      "UPDATE users SET whitelisted = 1 WHERE id = ?"
+    ).bind(dbUserId).run()
 
-      if (waitlistEntry) {
-        if (waitlistEntry.pre_approved === 1) {
-          // Pre-approved: auto-whitelist and remove from queue
-          await env.DB.prepare(
-            "UPDATE users SET whitelisted = 1 WHERE id = ?"
-          ).bind(dbUserId).run()
-
-          await env.DB.prepare(
-            "DELETE FROM waitlist WHERE id = ?"
-          ).bind(waitlistEntry.id).run()
-
-          if (env.RESEND_API_KEY) {
-            const frontendUrl = env.FRONTEND_URL || `${url.protocol}//${url.host}`
-            sendWelcomeEmail(
-              env.RESEND_API_KEY,
-              normalizedEmail,
-              githubUser.name,
-              frontendUrl,
-            ).catch((err: unknown) => {
-              console.error("[github/callback] welcome email failed:", err)
-            })
-          }
-        }
-      } else {
-        const waitlistId = crypto.randomUUID()
-        const maxPos = await env.DB.prepare(
-          "SELECT COALESCE(MAX(position), 0) as max_pos FROM waitlist"
-        ).first<{ max_pos: number }>()
-        const position = (maxPos?.max_pos ?? 0) + 1
-
-        await env.DB.prepare(
-          "INSERT INTO waitlist (id, email, position, status, created_at, updated_at) VALUES (?, ?, ?, 'waiting', ?, ?)"
-        ).bind(waitlistId, normalizedEmail, position, now, now).run()
-      }
+    if (isNew && env.RESEND_API_KEY) {
+      const frontendUrl = env.FRONTEND_URL || `${url.protocol}//${url.host}`
+      sendWelcomeEmail(
+        env.RESEND_API_KEY,
+        email.toLowerCase().trim(),
+        githubUser.name,
+        frontendUrl,
+      ).catch((err: unknown) => {
+        console.error("[github/callback] welcome email failed:", err)
+      })
     }
 
     // Redirect to frontend with session ID as query param

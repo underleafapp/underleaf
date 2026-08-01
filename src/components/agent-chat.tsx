@@ -48,6 +48,7 @@ import { getApiUrl } from "@/lib/api-url"
 import { uploadWithRetry } from "@/lib/upload-service"
 import { play } from "cuelume"
 import { RateLimitDialog } from "@/components/rate-limit-dialog"
+import { SignInDialog } from "@/components/sign-in-dialog"
 import { isTauri } from "@/lib/is-tauri"
 
 type ToolCallName = "setBlocks" | "addBlock" | "insertBlock" | "updateBlock" | "patchBlockContent" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument" | "revertChanges" | "readBlocks" | "showChanges"
@@ -347,6 +348,7 @@ export function AgentChat({
     reason?: "high_demand" | "user_limit_free" | "user_limit_premium"
     retryAfter: number | null
   }>({ open: false, type: "budget", retryAfter: null })
+  const [signInOpen, setSignInOpen] = useState(false)
   const [modelName, setModelName] = useState<string>(
     user ? "GPT-5.4 Mini" : "Gemini 3.5 Flash Lite"
   )
@@ -658,7 +660,7 @@ export function AgentChat({
       if (!text.trim()) return
 
       if (userPlan === "anonymous" && !isSystemSilent) {
-        window.location.href = "/waitlist"
+        setSignInOpen(true)
         return
       }
 
@@ -747,7 +749,7 @@ export function AgentChat({
             setStatus("idle")
             const errBody = await response.json().catch(() => ({})) as Record<string, unknown>
             if (response.status === 403 || errBody.error === "ACCOUNT_REQUIRED") {
-              window.location.href = "/waitlist"
+              setSignInOpen(true)
               return
             }
             const reason = errBody.reason as "high_demand" | "user_limit_free" | "user_limit_premium" | undefined
@@ -1658,7 +1660,7 @@ export function AgentChat({
           modelPreference={modelPreference}
           onModelChange={(model) => {
             if (userPlan === "anonymous") {
-              window.location.href = "/waitlist"
+              setSignInOpen(true)
               return
             }
             setModelPreference(model)
@@ -1667,7 +1669,7 @@ export function AgentChat({
           onReasoningEffortChange={setReasoningEffort}
           userPlan={userPlan}
           onAuthRequired={() => {
-            window.location.href = "/waitlist"
+            setSignInOpen(true)
           }}
           onUploadImage={async (file, attachmentId) => {
             const result = await uploadWithRetry(attachmentId, file, { type: "chat-image" })
@@ -1716,6 +1718,7 @@ export function AgentChat({
         type={rateLimitDialog.type}
         reason={rateLimitDialog.reason}
       />
+      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to use the AI Agent" />
     </>
   )
 }

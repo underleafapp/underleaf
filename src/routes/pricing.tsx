@@ -1,9 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { CheckIcon, RocketIcon } from "@phosphor-icons/react"
 import { toast } from "sonner"
+import { useState } from "react"
 
 import { useAuth } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
+import { SignInDialog } from "@/components/sign-in-dialog"
 import {
   Card,
   CardHeader,
@@ -43,6 +45,8 @@ function SubscribeButton({ user, onSignIn }: { user: ReturnType<typeof useAuth>[
 
 function PricingPage() {
   const { user } = useAuth()
+  const navigate = useNavigate()
+  const [signInOpen, setSignInOpen] = useState(false)
 
   return (
     <div className="dark relative flex flex-col min-h-screen bg-background text-foreground overflow-hidden">
@@ -109,8 +113,14 @@ function PricingPage() {
                   ))}
                 </CardContent>
                 <CardFooter className="border-t-0">
-                  <Button variant="outline" className="w-full text-xs" onClick={() => { window.location.href = "/waitlist" }}>
-                    Join the waitlist
+                  <Button variant="outline" className="w-full text-xs" onClick={() => {
+                    if (user) {
+                      navigate({ to: "/home" })
+                    } else {
+                      setSignInOpen(true)
+                    }
+                  }}>
+                    {user ? "Go to Editor" : "Sign in"}
                   </Button>
                 </CardFooter>
               </Card>
@@ -150,7 +160,7 @@ function PricingPage() {
                   ))}
                 </CardContent>
                 <CardFooter className="border-t-0">
-                  <SubscribeButton user={user} onSignIn={() => { window.location.href = "/waitlist" }} />
+                  <SubscribeButton user={user} onSignIn={() => setSignInOpen(true)} />
                 </CardFooter>
               </Card>
             </div>
@@ -209,6 +219,7 @@ function PricingPage() {
           </div>
         </div>
       </footer>
+      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" />
     </div>
   )
 }

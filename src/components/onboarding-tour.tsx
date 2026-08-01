@@ -136,7 +136,7 @@ interface OnboardingTourProps {
   ready: boolean
   /** Whether the user can currently add blocks (plan limits). Disables the action-gated dock step. */
   canAddBlocks: boolean
-  /** Whether the user can chat with the AI agent (anonymous users are redirected to /waitlist). Disables the action-gated agent step. */
+  /** Whether the user can chat with the AI agent (anonymous users are prompted to sign in). Disables the action-gated agent step. */
   canChat: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -254,7 +254,7 @@ export function OnboardingTour({ ready, canAddBlocks, canChat, open, onOpenChang
   }, [open])
 
   // Auto-start once on the first document open. Skipped for users who can't
-  // chat (anonymous users are redirected to /waitlist for the AI agent) — the
+  // chat (anonymous users are prompted to sign in for the AI agent) — the
   // tour assumes the agent step is usable.
   useEffect(() => {
     if (!ready || open || isTourCompleted() || !canChat) return
