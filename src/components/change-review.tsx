@@ -2,6 +2,7 @@ import { useState } from "react"
 import { CheckIcon, XIcon, CaretDownIcon, CaretUpIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { ChangeDiff, type ChangeRecord } from "@/components/change-diff"
+import { modDisplay } from "@/lib/platform"
 
 interface ChangeReviewProps {
   changes: ChangeRecord[]
@@ -48,7 +49,7 @@ export function ChangeReview({
           >
             <XIcon weight="regular" className="size-3" />
             <span>Undo</span>
-            <kbd className="hidden sm:inline ml-1 inline-flex items-center gap-0.5 text-[10px] text-muted-foreground font-sans">⌘Z</kbd>
+            <kbd className="hidden sm:inline ml-1 inline-flex items-center gap-0.5 text-[10px] text-muted-foreground font-sans">{modDisplay("Cmd+Z")}</kbd>
           </Button>
           <div className="w-px self-stretch bg-border shrink-0" />
           <Button
@@ -59,7 +60,7 @@ export function ChangeReview({
           >
             <CheckIcon weight="regular" className="size-3" />
             <span>Keep</span>
-            <kbd className="hidden sm:inline ml-1 inline-flex items-center gap-0.5 text-[10px] text-green-600/60 dark:text-green-400/60 font-sans">⌘Y</kbd>
+            <kbd className="hidden sm:inline ml-1 inline-flex items-center gap-0.5 text-[10px] text-green-600/60 dark:text-green-400/60 font-sans">{modDisplay("Cmd+Y")}</kbd>
           </Button>
         </div>
       </div>

@@ -103,7 +103,7 @@ export const BLOCK_TYPES = [
 
 export const BLOCK_DATA_FIELDS: Record<string, Set<string>> = {
   cover: new Set(["title", "author", "registrationNumber", "subject", "college", "date", "lines", "variant"]),
-  section: new Set(["heading", "content", "variant", "alignment", "level", "columns", "dropCap", "label", "backgroundColor", "accentColor"]),
+  section: new Set(["heading", "content", "variant", "alignment", "level", "columns", "label", "backgroundColor", "accentColor"]),
   code: new Set(["language", "code", "variant", "backgroundColor"]),
   image: new Set(["caption", "width", "alignment", "borderRadius", "file", "preview", "description", "ocrText", "label", "borderColor", "borderWidth", "descriptionTimestamp"]),
   problem: new Set(["number", "question", "solution", "variant"]),

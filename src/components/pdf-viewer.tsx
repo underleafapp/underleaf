@@ -209,6 +209,7 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
           key={pdfUrl}
           onLoadSuccess={onDocumentLoadSuccess}
           onLoadError={onDocumentLoadError}
+          loading={null}
           externalLinkTarget="_blank"
           error={
             <div className="flex-1 flex flex-col items-center justify-center p-8 gap-3 text-destructive text-center h-full min-h-[50vh]">

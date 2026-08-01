@@ -82,6 +82,32 @@ describe("PUT /api/uploads/:key", () => {
     expect(response.status).toBe(400)
   })
 
+  it("rejects HEIC content type with 415", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "u1" } } as any)
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/uploads/test-key", {
+        method: "PUT",
+        headers: { "x-user-id": "u1", "Content-Type": "image/heic", "x-upload-type": "draft-image", "x-draft-id": "draft-1" },
+        body: new Blob(["fake-heic"]),
+      }),
+    })
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(415)
+  })
+
+  it("rejects HEIF content type with 415", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "u1" } } as any)
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/uploads/test-key", {
+        method: "PUT",
+        headers: { "x-user-id": "u1", "Content-Type": "image/heif-sequence", "x-upload-type": "chat-image" },
+        body: new Blob(["fake-heif"]),
+      }),
+    })
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(415)
+  })
+
   it("requires x-draft-id header for draft-image type", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "u1" } } as any)
     const ctx = makeContext({

@@ -1,5 +1,9 @@
-import { describe, it, expect, vi } from "vitest"
+import { describe, it, expect, vi, afterEach } from "vitest"
 import { isMac, modDisplay } from "./platform"
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 describe("isMac", () => {
   it("returns false when navigator is undefined", () => {
@@ -31,9 +35,46 @@ describe("isMac", () => {
 })
 
 describe("modDisplay", () => {
-  it("returns the shortcut unchanged", () => {
-    expect(modDisplay("Ctrl+S")).toBe("Ctrl+S")
-    expect(modDisplay("⌘Z")).toBe("⌘Z")
+  it("renders Ctrl-style modifiers on non-Mac platforms", () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32")
+    expect(modDisplay("Cmd+S")).toBe("Ctrl+S")
+    expect(modDisplay("Cmd+Alt+N")).toBe("Ctrl+Alt+N")
+    expect(modDisplay("Cmd+Shift+K")).toBe("Ctrl+Shift+K")
+    expect(modDisplay("Cmd+Alt+Y")).toBe("Ctrl+Alt+Y")
+    expect(modDisplay("Cmd+Enter")).toBe("Ctrl+⏎")
+    expect(modDisplay("Cmd+Shift+Enter")).toBe("Ctrl+Shift+⏎")
+    expect(modDisplay("Cmd+/")).toBe("Ctrl+/")
+  })
+
+  it("renders symbol modifiers on macOS", () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel")
+    expect(modDisplay("Cmd+S")).toBe("⌘S")
+    expect(modDisplay("Cmd+Alt+N")).toBe("⌥⌘N")
+    expect(modDisplay("Cmd+Shift+K")).toBe("⇧⌘K")
+    expect(modDisplay("Cmd+Alt+Y")).toBe("⌥⌘Y")
+    expect(modDisplay("Cmd+Enter")).toBe("⌘⏎")
+    expect(modDisplay("Cmd+Shift+Enter")).toBe("⇧⌘⏎")
+    expect(modDisplay("Cmd+/")).toBe("⌘/")
+  })
+
+  it("renders a bare modifier without a trailing separator", () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32")
+    expect(modDisplay("Cmd")).toBe("Ctrl")
+    expect(modDisplay("Cmd+Shift")).toBe("Ctrl+Shift")
+  })
+
+  it("normalizes legacy symbol strings defensively", () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32")
+    expect(modDisplay("⌘Z")).toBe("Ctrl+Z")
+    expect(modDisplay("⌘⇧Z")).toBe("Ctrl+Shift+Z")
+    expect(modDisplay("⌘K")).toBe("Ctrl+K")
+  })
+
+  it("passes through plain keys and empty strings", () => {
     expect(modDisplay("")).toBe("")
+    expect(modDisplay("Tab")).toBe("Tab")
+    expect(modDisplay("Escape")).toBe("Escape")
+    expect(modDisplay("⏎")).toBe("⏎")
+    expect(modDisplay("Double-click")).toBe("Double-click")
   })
 })

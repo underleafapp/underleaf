@@ -474,10 +474,10 @@ fn setup_menu(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
 
     let new_item = MenuItemBuilder::with_id("new-draft", "New Draft")
-        .accelerator("CmdOrCtrl+N")
+        .accelerator("CmdOrCtrl+Alt+N")
         .build(app)?;
     let open_item = MenuItemBuilder::with_id("open-file", "Open File…")
-        .accelerator("CmdOrCtrl+O")
+        .accelerator("CmdOrCtrl+Alt+O")
         .build(app)?;
     let save_item = MenuItemBuilder::with_id("save", "Save")
         .accelerator("CmdOrCtrl+S")
@@ -513,7 +513,7 @@ fn setup_menu(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .accelerator("CmdOrCtrl+Shift+Z")
         .build(app)?;
     let history_item = MenuItemBuilder::with_id("version-history", "Version History")
-        .accelerator("CmdOrCtrl+Shift+H")
+        .accelerator("CmdOrCtrl+Alt+Y")
         .build(app)?;
 
     let edit_menu = SubmenuBuilder::new(app, "Edit")

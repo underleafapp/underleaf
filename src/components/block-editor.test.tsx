@@ -144,6 +144,8 @@ vi.mock("@phosphor-icons/react", () => ({
   GraduationCapIcon: () => <svg />,
   ListBulletsIcon: () => <svg />,
   ListNumbersIcon: () => <svg />,
+  TextIndentIcon: () => <svg />,
+  TextOutdentIcon: () => <svg />,
   TrashIcon: () => <svg />,
 }))
 
@@ -345,6 +347,58 @@ describe("BlockEditor", () => {
   it("renders list editor", () => {
     render(<BlockEditor block={makeBlock("list", { data: { variant: "bullet", entries: ["item1"] } } as any)} onUpdate={onUpdate} />)
     expect(screen.getByText("Items")).toBeInTheDocument()
+  })
+
+  it("renders nested list items with their text", () => {
+    render(<BlockEditor block={makeBlock("list", { data: { ordered: false, items: ["- Parent\n  - Child"] } } as any)} onUpdate={onUpdate} />)
+    expect(screen.getByDisplayValue("Parent")).toBeInTheDocument()
+    expect(screen.getByDisplayValue("Child")).toBeInTheDocument()
+  })
+
+  it("indents a list item under the previous sibling", async () => {
+    const user = userEvent.setup()
+    render(<BlockEditor block={makeBlock("list", { data: { ordered: false, items: ["Parent", "Child"] } } as any)} onUpdate={onUpdate} />)
+    await user.click(screen.getAllByTitle("Indent")[1])
+    expect(onUpdate).toHaveBeenCalledWith("test-id", { items: ["- Parent\n  - Child"] })
+  })
+
+  it("outdents a nested list item", async () => {
+    const user = userEvent.setup()
+    render(<BlockEditor block={makeBlock("list", { data: { ordered: false, items: ["- Parent\n  - Child"] } } as any)} onUpdate={onUpdate} />)
+    await user.click(screen.getAllByTitle("Outdent")[1])
+    expect(onUpdate).toHaveBeenCalledWith("test-id", { items: ["Parent", "Child"] })
+  })
+
+  it("indents with Tab and outdents with Shift+Tab", async () => {
+    const user = userEvent.setup()
+    render(<BlockEditor block={makeBlock("list", { data: { ordered: false, items: ["Parent", "Child"] } } as any)} onUpdate={onUpdate} />)
+    const inputs = screen.getAllByRole("textbox")
+    await user.click(inputs[1])
+    await user.keyboard("{Tab}")
+    expect(onUpdate).toHaveBeenLastCalledWith("test-id", { items: ["- Parent\n  - Child"] })
+    await user.keyboard("{Shift>}{Tab}{/Shift}")
+    expect(onUpdate).toHaveBeenLastCalledWith("test-id", { items: ["Parent", "Child"] })
+  })
+
+  it("removes an item and promotes its children", async () => {
+    const user = userEvent.setup()
+    render(<BlockEditor block={makeBlock("list", { data: { ordered: false, items: ["- Parent\n  - Child"] } } as any)} onUpdate={onUpdate} />)
+    await user.click(screen.getAllByTitle("Remove item")[0])
+    expect(onUpdate).toHaveBeenCalledWith("test-id", { items: ["Child"] })
+  })
+
+  it("adds a new top-level item", async () => {
+    const user = userEvent.setup()
+    render(<BlockEditor block={makeBlock("list", { data: { ordered: false, items: ["Parent"] } } as any)} onUpdate={onUpdate} />)
+    await user.click(screen.getByRole("button", { name: /add item/i }))
+    expect(onUpdate).toHaveBeenCalledWith("test-id", { items: ["Parent", ""] })
+  })
+
+  it("rewrites item markers when toggling between bullet and numbered", async () => {
+    const user = userEvent.setup()
+    render(<BlockEditor block={makeBlock("list", { data: { ordered: false, items: ["- Parent\n  - Child"] } } as any)} onUpdate={onUpdate} />)
+    await user.click(screen.getByRole("button", { name: /numbered/i }))
+    expect(onUpdate).toHaveBeenCalledWith("test-id", { ordered: true, items: ["+ Parent\n  + Child"] })
   })
 
   it("renders contact editor", () => {

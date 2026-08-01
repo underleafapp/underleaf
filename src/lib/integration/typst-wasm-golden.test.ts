@@ -85,9 +85,9 @@ describe("real WASM golden compilation", LONG_TIMEOUT, () => {
     await expectCompiles([{ id: "t", type: "table", data: { headers: ["A"], rows: [["1"]], showHeader: false, caption: "" } }])
   })
 
-  it("compiles decorative section with accent, drop cap, columns and background", async () => {
+  it("compiles decorative section with accent, columns and background", async () => {
     await expectCompiles([
-      { id: "s", type: "section", data: { heading: "Decorated", content: "Content here", variant: "decorative", level: 2, dropCap: true, columns: 2, backgroundColor: "#f3f4f6", accentColor: "#123456" } },
+      { id: "s", type: "section", data: { heading: "Decorated", content: "Content here", variant: "decorative", level: 2, columns: 2, backgroundColor: "#f3f4f6", accentColor: "#123456" } },
     ])
   })
 
@@ -115,6 +115,44 @@ describe("real WASM golden compilation", LONG_TIMEOUT, () => {
   it("compiles markdown tables inside section content", async () => {
     await expectCompiles([
       { id: "s", type: "section", data: { heading: "Data", content: "| A | B |\n|---|---|\n| 1 | 2 |\n\nAfter table" } },
+    ])
+  })
+
+  it("compiles nested lists in section content", async () => {
+    await expectCompiles([
+      { id: "s", type: "section", data: { heading: "Lists", content: "- parent\n  - child one\n  - child two\n- other\n\n1. first\n   1. nested\n\n- **bold** parent\n  - *italic* child\n\n- a\n  - b\n    - c" } },
+    ])
+  })
+
+  it("compiles loose, code and quote blocks inside list items", async () => {
+    await expectCompiles([
+      { id: "s", type: "section", data: { heading: "Lists", content: "- para one\n\n  para two\n- item\n  ```ts\n  const x = 1\n  ```\n- quoted\n  > block quote\n- after" } },
+    ])
+  })
+
+  it("compiles list blocks with nested markdown items", async () => {
+    await expectCompiles([
+      { id: "l", type: "list", data: { ordered: false, items: ["- Nested root\n  - Nested child", "Plain item", "- Empty root\n    - Deep child"] } },
+      { id: "l2", type: "list", data: { ordered: true, items: ["+ First\n  + Nested"], start: 3 } },
+    ])
+  })
+
+  it("compiles nested lists in section content", async () => {
+    await expectCompiles([
+      { id: "s", type: "section", data: { heading: "Lists", content: "- parent\n  - child one\n  - child two\n- other\n\n1. first\n   1. nested\n\n- **bold** parent\n  - *italic* child\n\n- a\n  - b\n    - c" } },
+    ])
+  })
+
+  it("compiles loose, code and quote blocks inside list items", async () => {
+    await expectCompiles([
+      { id: "s", type: "section", data: { heading: "Lists", content: "- para one\n\n  para two\n- item\n  ```ts\n  const x = 1\n  ```\n- quoted\n  > block quote\n- after" } },
+    ])
+  })
+
+  it("compiles list blocks with nested markdown items", async () => {
+    await expectCompiles([
+      { id: "l", type: "list", data: { ordered: false, items: ["- Nested root\n  - Nested child", "Plain item", "- Empty root\n    - Deep child"] } },
+      { id: "l2", type: "list", data: { ordered: true, items: ["+ First\n  + Nested"], start: 3 } },
     ])
   })
 

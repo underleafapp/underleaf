@@ -250,9 +250,13 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
         ) : pdfUrl ? (
           <PdfViewer key={pdfUrl} pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} />
         ) : (
-          <div className="h-full flex flex-col items-center justify-center gap-3 text-muted-foreground">
+          <div
+            className="h-full flex flex-col items-center justify-center gap-3 text-muted-foreground"
+            role="status"
+            aria-busy="true"
+            aria-label={busy === "compiling" ? "Compiling preview" : "Loading document"}
+          >
             <SpinnerGapIcon className="size-8 animate-spin" />
-            <p className="text-sm">{busy === "compiling" ? "Compiling preview…" : "Loading document…"}</p>
           </div>
         )}
       </main>

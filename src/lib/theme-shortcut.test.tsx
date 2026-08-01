@@ -12,8 +12,8 @@ vi.mock("@/lib/theme-provider", () => ({
   }),
 }))
 
-function dispatchKey(key: string, target?: EventTarget) {
-  const event = new KeyboardEvent("keydown", { key, cancelable: true })
+function dispatchKey(init: KeyboardEventInit, target?: EventTarget) {
+  const event = new KeyboardEvent("keydown", { cancelable: true, ...init })
   if (target) {
     Object.defineProperty(event, "target", { value: target })
   }
@@ -24,6 +24,7 @@ describe("ThemeShortcut", () => {
   afterEach(() => {
     cleanup()
     mockSetTheme.mockClear()
+    mockTheme = "light"
   })
 
   it("renders null (no visible output)", () => {
@@ -32,69 +33,75 @@ describe("ThemeShortcut", () => {
   })
 
   describe("keyboard shortcut", () => {
-    it("cycles from light to dark on 'd' keypress", () => {
+    it("cycles from light to dark on ⌘⌥D", () => {
       mockTheme = "light"
       render(<ThemeShortcut />)
-      dispatchKey("d")
+      dispatchKey({ key: "d", code: "KeyD", metaKey: true, altKey: true })
       expect(mockSetTheme).toHaveBeenCalledWith("dark")
     })
 
-    it("cycles from dark to system", () => {
+    it("cycles from dark to system on Ctrl+Alt+D", () => {
       mockTheme = "dark"
       render(<ThemeShortcut />)
-      dispatchKey("d")
+      dispatchKey({ key: "d", code: "KeyD", ctrlKey: true, altKey: true })
       expect(mockSetTheme).toHaveBeenCalledWith("system")
     })
 
     it("cycles from system back to light", () => {
       mockTheme = "system"
       render(<ThemeShortcut />)
-      dispatchKey("d")
+      dispatchKey({ key: "d", code: "KeyD", metaKey: true, altKey: true })
       expect(mockSetTheme).toHaveBeenCalledWith("light")
     })
 
-    it("does not fire when modifier keys are held", () => {
+    it("does not fire without the Alt modifier", () => {
       render(<ThemeShortcut />)
-      const modEvent = (mod: Partial<KeyboardEventInit>) => {
-        const e = new KeyboardEvent("keydown", { key: "d", cancelable: true, ...mod })
-        document.dispatchEvent(e)
-      }
-      modEvent({ ctrlKey: true })
-      modEvent({ metaKey: true })
-      modEvent({ altKey: true })
-      modEvent({ shiftKey: true })
+      dispatchKey({ key: "d", code: "KeyD" })
+      dispatchKey({ key: "d", code: "KeyD", metaKey: true })
+      dispatchKey({ key: "d", code: "KeyD", ctrlKey: true })
       expect(mockSetTheme).not.toHaveBeenCalled()
     })
 
-    it("does not fire for non-'d' keys", () => {
+    it("does not fire without the Cmd/Ctrl modifier", () => {
       render(<ThemeShortcut />)
-      dispatchKey("a")
-      dispatchKey("Escape")
-      dispatchKey("Enter")
+      dispatchKey({ key: "d", code: "KeyD", altKey: true })
       expect(mockSetTheme).not.toHaveBeenCalled()
     })
 
-    it("does not fire when target is INPUT", () => {
+    it("does not fire when Shift is held", () => {
+      render(<ThemeShortcut />)
+      dispatchKey({ key: "d", code: "KeyD", metaKey: true, altKey: true, shiftKey: true })
+      expect(mockSetTheme).not.toHaveBeenCalled()
+    })
+
+    it("does not fire for non-'D' physical keys", () => {
+      render(<ThemeShortcut />)
+      dispatchKey({ key: "a", code: "KeyA", metaKey: true, altKey: true })
+      dispatchKey({ key: "Escape", code: "Escape", metaKey: true, altKey: true })
+      dispatchKey({ key: "Enter", code: "Enter", metaKey: true, altKey: true })
+      expect(mockSetTheme).not.toHaveBeenCalled()
+    })
+
+    it("fires even when the target is an input", () => {
       render(<ThemeShortcut />)
       const input = document.createElement("input")
-      dispatchKey("d", input)
-      expect(mockSetTheme).not.toHaveBeenCalled()
+      dispatchKey({ key: "d", code: "KeyD", metaKey: true, altKey: true }, input)
+      expect(mockSetTheme).toHaveBeenCalledWith("dark")
     })
 
-    it("does not fire when target is TEXTAREA", () => {
+    it("fires even when the target is a textarea", () => {
       render(<ThemeShortcut />)
       const textarea = document.createElement("textarea")
-      dispatchKey("d", textarea)
-      expect(mockSetTheme).not.toHaveBeenCalled()
+      dispatchKey({ key: "d", code: "KeyD", metaKey: true, altKey: true }, textarea)
+      expect(mockSetTheme).toHaveBeenCalledWith("dark")
     })
 
-    it("does not fire when target is SELECT", () => {
+    it("fires even when the target is a select", () => {
       render(<ThemeShortcut />)
       const select = document.createElement("select")
-      dispatchKey("d", select)
-      expect(mockSetTheme).not.toHaveBeenCalled()
+      dispatchKey({ key: "d", code: "KeyD", metaKey: true, altKey: true }, select)
+      expect(mockSetTheme).toHaveBeenCalledWith("dark")
     })
-
   })
 
   it("removes event listener on unmount", () => {
@@ -113,7 +120,13 @@ describe("ThemeShortcut", () => {
 
   it("prevents default on the keydown event", () => {
     render(<ThemeShortcut />)
-    const event = new KeyboardEvent("keydown", { key: "d", cancelable: true })
+    const event = new KeyboardEvent("keydown", {
+      key: "d",
+      code: "KeyD",
+      metaKey: true,
+      altKey: true,
+      cancelable: true,
+    })
     const preventDefaultSpy = vi.spyOn(event, "preventDefault")
     document.dispatchEvent(event)
     expect(preventDefaultSpy).toHaveBeenCalled()

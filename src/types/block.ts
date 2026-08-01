@@ -79,7 +79,6 @@ export interface SectionBlockData extends WithAlignment {
   level?: HeadingLevel
   variant?: SectionVariant
   columns?: 1 | 2 | 3
-  dropCap?: boolean
   label?: string
   backgroundColor?: string
   accentColor?: string

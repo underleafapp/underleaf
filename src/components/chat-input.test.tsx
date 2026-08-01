@@ -2,7 +2,14 @@ import { describe, it, expect, vi } from "vitest"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
-vi.mock("heic2any", () => ({ default: vi.fn() }))
+vi.mock("heic2any", () => ({
+  default: () => Promise.resolve(new Blob(["converted-png"], { type: "image/png" })),
+}))
+
+vi.mock("@/lib/ocr", () => ({
+  extractFileText: vi.fn().mockResolvedValue("extracted text"),
+  serverOcrImage: vi.fn().mockResolvedValue(null),
+}))
 
 import { ChatInput } from "./chat-input"
 
@@ -79,6 +86,16 @@ describe("ChatInput", () => {
     const fileInput = document.querySelector('input[type="file"]')
     expect(fileInput).toBeInTheDocument()
     expect(fileInput).toHaveClass("hidden")
+  })
+
+  it("converts HEIC attachments to PNG", async () => {
+    const user = userEvent.setup()
+    render(<ChatInput onSend={() => {}} />)
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
+    const heicFile = new File(["heic-data"], "IMG_0001.HEIC", { type: "image/heic" })
+    await user.upload(fileInput, heicFile)
+    expect(await screen.findByText("IMG_0001.png")).toBeInTheDocument()
+    expect(screen.getByText(/^Image ·/)).toBeInTheDocument()
   })
 
   it("disables all buttons when disabled", () => {

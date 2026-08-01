@@ -1,4 +1,6 @@
 import imageCompression from "browser-image-compression"
+import { logger } from "@/lib/client-logger"
+import { captureSentryException } from "@/lib/sentry"
 import type { CropRect } from "@/types/block"
 
 export interface CompressOptions {
@@ -55,6 +57,40 @@ export async function compressImage(file: File, opts: CompressOptions): Promise<
 export const COMPRESS_FOR_UPLOAD: CompressOptions = {
   maxWidth: 2000,
   quality: 0.7,
+}
+
+const HEIC_MIME_RE = /^image\/heic/i
+const HEIF_MIME_RE = /^image\/heif/i
+const HEIC_EXT_RE = /\.(heic|heif)$/i
+
+export function isHeicFile(file: File): boolean {
+  return HEIC_MIME_RE.test(file.type) || HEIF_MIME_RE.test(file.type) || HEIC_EXT_RE.test(file.name)
+}
+
+/**
+ * Converts HEIC/HEIF files to PNG so browsers, canvas, Typst WASM, and DOCX
+ * export can decode them (only Safari can render HEIC natively). Non-HEIC
+ * files are returned unchanged. If conversion fails, the original file is
+ * returned so the caller can surface the error to the user.
+ *
+ * heic2any is imported lazily — it spawns a Worker (with bundled libheif
+ * WASM) at module load, so it should never be loaded eagerly.
+ */
+export async function ensureDecodableImage(file: File): Promise<File> {
+  if (!isHeicFile(file)) return file
+
+  try {
+    const { default: heic2any } = await import("heic2any")
+    const converted = await heic2any({ blob: file, toType: "image/png" })
+    const blob = Array.isArray(converted) ? converted[0] : converted
+    if (!blob) return file
+    const baseName = file.name.replace(HEIC_EXT_RE, "")
+    return new File([blob], baseName ? `${baseName}.png` : "image.png", { type: "image/png" })
+  } catch (err) {
+    logger.warn(`[image] HEIC conversion failed: ${err instanceof Error ? err.message : String(err)}`)
+    captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "heicConversion" })
+    return file
+  }
 }
 
 export const COMPRESS_FOR_PDF: CompressOptions = {

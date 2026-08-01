@@ -22,7 +22,6 @@ export const SectionBlockSchema = z.object({
   level: z.coerce.number().int().min(1).max(6).optional().default(1),
   alignment: z.enum(["left", "center", "right"]).optional().default("left"),
   columns: z.coerce.number().int().min(1).max(3).optional(),
-  dropCap: z.boolean().optional(),
   label: z.string().optional(),
   backgroundColor: z.string().optional(),
   accentColor: z.string().optional(),
@@ -378,7 +377,7 @@ function migrateUnderleafFile(data: Record<string, unknown>): Record<string, unk
   let migrated = { ...data }
 
   // v1 → v2: new block types (shape, list, footnote, ref, bibliography) and
-  // new optional fields (columns, dropCap, label, backgroundColor, borderColor, etc.) were added.
+  // new optional fields (columns, label, backgroundColor, borderColor, etc.) were added.
   // All new fields are optional with defaults — no transform needed.
   // Just bump the version marker.
   if (version === 1) migrated.version = 2

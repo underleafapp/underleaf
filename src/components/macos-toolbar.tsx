@@ -85,7 +85,7 @@ export function MacosToolbar({
               </Button>
             }
           />
-          <TooltipContent side="bottom">{isUploadingImages ? "Uploading images…" : compilePending ? "Compiling…" : `Compile PDF (${modDisplay("⏎")})`}</TooltipContent>
+          <TooltipContent side="bottom">{isUploadingImages ? "Uploading images…" : compilePending ? "Compiling…" : `Compile PDF (${modDisplay("Cmd+Enter")})`}</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger
@@ -95,7 +95,7 @@ export function MacosToolbar({
               </Button>
             }
           />
-          <TooltipContent side="bottom">{isUploadingImages ? "Uploading images…" : compilePending ? "Compiling…" : `Download PDF (${modDisplay("⇧⏎")})`}</TooltipContent>
+          <TooltipContent side="bottom">{isUploadingImages ? "Uploading images…" : compilePending ? "Compiling…" : `Download PDF (${modDisplay("Cmd+Shift+Enter")})`}</TooltipContent>
         </Tooltip>
         <ModeToggle />
         {onToggleTerminal && (

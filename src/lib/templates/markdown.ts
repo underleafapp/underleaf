@@ -118,15 +118,8 @@ function renderBlock(token: Token): string {
       return `\`\`\`${lang}\n${text}\n\`\`\`\n\n`
     }
     case "list": {
-      const list = token as Tokens.List
-      const prefix = list.ordered ? "+ " : "- "
-      const items = list.items
-        .map((item) => {
-          const text = item.tokens ? item.tokens.map(renderInlineToken).join("") : escapeTypst(item.text)
-          return `${prefix}${text.trim()}`
-        })
-        .join("\n")
-      return `${items}\n\n`
+      const rendered = renderMarkdownList(token as Tokens.List, 0)
+      return rendered ? `${rendered}\n\n` : ""
     }
     case "blockquote": {
       const bq = token as Tokens.Blockquote
@@ -159,6 +152,79 @@ function renderBlock(token: Token): string {
     default:
       return ""
   }
+}
+
+function renderMarkdownList(list: Tokens.List, depth: number): string {
+  const marker = list.ordered ? "+ " : "- "
+  const indent = "  ".repeat(depth)
+  const bodyIndent = "  ".repeat(depth + 1)
+  const lines: string[] = []
+  for (const item of list.items) {
+    const itemTokens =
+      item.tokens && item.tokens.length > 0
+        ? item.tokens
+        : [{ type: "text", text: item.text } as Token]
+    lines.push(...renderMarkdownListItem(itemTokens, marker, depth, indent, bodyIndent))
+  }
+  return lines.join("\n")
+}
+
+function renderMarkdownListItem(
+  itemTokens: Token[],
+  marker: string,
+  depth: number,
+  indent: string,
+  bodyIndent: string,
+): string[] {
+  const lines: string[] = []
+  let first = true
+  for (const token of itemTokens) {
+    if (token.type === "list") {
+      const nested = renderMarkdownList(token as Tokens.List, depth + 1)
+      if (!nested) continue
+      if (first) {
+        lines.push(indent + marker.trimEnd())
+        first = false
+      }
+      lines.push(nested)
+      continue
+    }
+    if (token.type === "space") {
+      lines.push("")
+      continue
+    }
+    if (token.type === "paragraph") {
+      const content = renderInline((token as Tokens.Paragraph).tokens).trim()
+      if (!content) continue
+      lines.push(first ? `${indent}${marker}${content}` : `${bodyIndent}${content}`)
+      first = false
+      continue
+    }
+    if (token.type === "code") {
+      const code = token as Tokens.Code
+      const lang = code.lang || "text"
+      const text = code.text.replace(/^\n+|\n+$/g, "")
+      lines.push(`${bodyIndent}\`\`\`${lang}`)
+      for (const line of text.split("\n")) lines.push(bodyIndent + line)
+      lines.push(`${bodyIndent}\`\`\``)
+      first = false
+      continue
+    }
+    if (token.type === "blockquote" || token.type === "hr" || token.type === "table" || token.type === "heading") {
+      const rendered = renderBlock(token).trim()
+      if (!rendered) continue
+      if (!first && lines[lines.length - 1] !== "") lines.push("")
+      lines.push(...rendered.split("\n").map((line) => `${bodyIndent}${line}`))
+      first = false
+      continue
+    }
+    const content = renderInlineToken(token).trim()
+    if (!content) continue
+    lines.push(first ? `${indent}${marker}${content}` : `${bodyIndent}${content}`)
+    first = false
+  }
+  if (first) lines.push(indent + marker.trimEnd())
+  return lines
 }
 
 export function renderMarkdown(md: string): string {

@@ -31,7 +31,7 @@ import { useSpeechRecognition } from "@/lib/use-speech-recognition"
 import { cn } from "@/lib/utils"
 import { extractFileText, serverOcrImage } from "@/lib/ocr"
 import { isImageFile } from "@/lib/validation"
-import heic2any from "heic2any"
+import { ensureDecodableImage } from "@/lib/image-compression"
 
 const MAX_CHARS = 100000
 
@@ -91,6 +91,7 @@ export function ChatInput({
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const attachmentsCountRef = useRef(0)
   const {
     isSupported,
     isRecording,
@@ -117,6 +118,7 @@ export function ChatInput({
   }, [isMobile])
 
   const removeAttachment = (id: string) => {
+    attachmentsCountRef.current = Math.max(0, attachmentsCountRef.current - 1)
     setAttachments((prev) => prev.filter((a) => a.id !== id))
   }
 
@@ -163,7 +165,7 @@ export function ChatInput({
   useEffect(() => { onUploadImageRef.current = onUploadImage }, [onUploadImage])
 
   const addFiles = 
-    (files: File[]) => {
+    async (files: File[]) => {
       if (files.length === 0) return
       if (disabled) return
 
@@ -179,22 +181,43 @@ export function ChatInput({
         return
       }
 
-      const totalAfter = attachments.length + files.length
+      const totalAfter = attachmentsCountRef.current + files.length
       if (totalAfter > MAX_ATTACHMENTS) {
         setInput(
           (prev) =>
-            prev + `\n\n[Too many files: max ${MAX_ATTACHMENTS}, have ${attachments.length}]`,
+            prev + `\n\n[Too many files: max ${MAX_ATTACHMENTS}, have ${attachmentsCountRef.current}]`,
         )
         return
       }
 
-      const newAttachments: Attachment[] = files.map((file) => ({
+      const convertedFiles: File[] = []
+      for (const file of files) {
+        convertedFiles.push(await ensureDecodableImage(file))
+      }
+
+      if (attachmentsCountRef.current + convertedFiles.length > MAX_ATTACHMENTS) {
+        setInput(
+          (prev) =>
+            prev + `\n\n[Too many files: max ${MAX_ATTACHMENTS}, have ${attachmentsCountRef.current}]`,
+        )
+        return
+      }
+
+      const oversizedConverted = convertedFiles.filter((f) => f.size > MAX_FILE_SIZE)
+      if (oversizedConverted.length > 0) {
+        const names = oversizedConverted.map((f) => f.name).join(", ")
+        setInput((prev) => prev + `\n\n[File(s) too large (max 20MB): ${names}]`)
+        return
+      }
+
+      const newAttachments: Attachment[] = convertedFiles.map((file) => ({
         id: crypto.randomUUID(),
         file,
         status: "pending" as const,
         text: "",
       }))
 
+      attachmentsCountRef.current += convertedFiles.length
       setAttachments((prev) => [...prev, ...newAttachments])
 
       for (const att of newAttachments) {
@@ -203,11 +226,11 @@ export function ChatInput({
     }
 
   const handleFileChange = 
-    (e: React.ChangeEvent<HTMLInputElement>) => {
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
       if (!e.target.files) return
       const files = Array.from(e.target.files)
       e.target.value = ""
-      addFiles(files)
+      await addFiles(files)
     }
 
   const handleDragEnter = (e: React.DragEvent) => {
@@ -234,7 +257,7 @@ export function ChatInput({
   }
 
   const handleDrop = 
-    (e: React.DragEvent) => {
+    async (e: React.DragEvent) => {
       e.preventDefault()
       e.stopPropagation()
       setIsDragging(false)
@@ -259,7 +282,7 @@ export function ChatInput({
         return
       }
 
-      addFiles(accepted)
+      await addFiles(accepted)
     }
 
   const handlePaste = 
@@ -283,7 +306,7 @@ export function ChatInput({
 
       if (pastedFiles.length > 0) {
         e.preventDefault()
-        addFiles(pastedFiles)
+        await addFiles(pastedFiles)
         return
       }
 
@@ -318,18 +341,8 @@ export function ChatInput({
 
       e.preventDefault()
 
-      if (bestType === "image/heic" || bestType === "image/heif") {
-        try {
-          const converted = await heic2any({ blob: bestFile, toType: "image/png" })
-          const blob = Array.isArray(converted) ? converted[0] : converted
-          addFiles([new File([blob], "pasted-image.png", { type: "image/png" })])
-        } catch {
-          addFiles([new File([bestFile], "pasted-image.heic", { type: bestFile.type || "image/heic" })])
-        }
-      } else {
-        const ext = bestType!.split("/")[1] || "png"
-        addFiles([new File([bestFile], bestFile.name || `pasted-image.${ext}`, { type: bestFile.type })])
-      }
+      const ext = bestType!.split("/")[1] || "png"
+      await addFiles([new File([bestFile], bestFile.name || `pasted-image.${ext}`, { type: bestFile.type })])
     }
 
   const [isUploading, setIsUploading] = useState(false)
@@ -415,6 +428,7 @@ export function ChatInput({
 
     onSend(message, inputAttachments.length > 0 ? inputAttachments : undefined)
     setInput("")
+    attachmentsCountRef.current = 0
     setAttachments([])
     resetTranscript()
     if (textareaRef.current) {
@@ -447,7 +461,7 @@ export function ChatInput({
 
   function fileTypeIcon(fileName: string) {
     const lower = fileName.toLowerCase()
-    if (lower.match(/\.(png|jpe?g|webp|gif|bmp|tiff?)$/)) return <ImageIcon className="size-4" />
+    if (lower.match(/\.(png|jpe?g|webp|gif|bmp|tiff?|heic|heif)$/)) return <ImageIcon className="size-4" />
     if (lower.endsWith(".pdf")) return <FileTextIcon className="size-4" />
     return <FileIcon className="size-4" />
   }
@@ -460,7 +474,7 @@ export function ChatInput({
 
   function fileTypeLabel(name: string): string {
     const ext = name.split(".").pop()?.toUpperCase() ?? ""
-    if (["PNG", "JPG", "JPEG", "WEBP", "GIF", "BMP", "TIFF", "TIF"].includes(ext)) return "Image"
+    if (["PNG", "JPG", "JPEG", "WEBP", "GIF", "BMP", "TIFF", "TIF", "HEIC", "HEIF"].includes(ext)) return "Image"
     if (ext === "PDF") return "PDF"
     if (ext === "DOCX") return "DOCX"
     return ext

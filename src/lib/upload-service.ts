@@ -1,6 +1,6 @@
 import { getApiUrl } from "@/lib/api-url"
 import { useAuthStore } from "@/lib/auth-store"
-import { compressImage, type CompressOptions } from "@/lib/image-compression"
+import { compressImage, ensureDecodableImage, type CompressOptions } from "@/lib/image-compression"
 
 export type UploadType = "draft-image" | "chat-image"
 
@@ -115,7 +115,8 @@ export async function uploadBlob(
     throw new DOMException("Upload aborted", "AbortError")
   }
 
-  const processed = await compressBeforeUpload(file, options)
+  const decodable = await ensureDecodableImage(file)
+  const processed = await compressBeforeUpload(decodable, options)
   const headers = buildHeaders(options.type, processed, options.draftId)
   const url = getApiUrl(`/api/uploads/${key}`)
 

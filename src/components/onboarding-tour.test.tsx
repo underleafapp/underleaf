@@ -98,7 +98,7 @@ function sendChatAction(): void {
 }
 
 function openCommandPalette(): void {
-  fireEvent.keyDown(window, { key: "k", metaKey: true })
+  fireEvent.keyDown(window, { key: "k", metaKey: true, shiftKey: true })
 }
 
 async function renderAtWelcome(opts: HarnessProps = {}): Promise<void> {
@@ -408,11 +408,11 @@ describe("OnboardingTour", () => {
     await reachDoneStep()
 
     // jsdom reports no macOS platform, so shortcuts render with Ctrl+.
-    expect(screen.getByText("Ctrl+K")).toBeInTheDocument()
+    expect(screen.getByText("Ctrl+Shift+K")).toBeInTheDocument()
     expect(screen.getByText("Ctrl+S")).toBeInTheDocument()
-    expect(screen.getByText("⏎")).toBeInTheDocument()
+    expect(screen.getByText("Ctrl+⏎")).toBeInTheDocument()
     expect(screen.getByText("Ctrl+Z")).toBeInTheDocument()
-    expect(screen.getByText("Ctrl+H")).toBeInTheDocument()
+    expect(screen.getByText("Ctrl+Alt+Y")).toBeInTheDocument()
     expect(screen.getByText("Command palette")).toBeInTheDocument()
     expect(screen.getByText("Save document")).toBeInTheDocument()
     expect(screen.getByText("Undo")).toBeInTheDocument()

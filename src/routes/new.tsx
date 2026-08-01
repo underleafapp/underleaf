@@ -6,6 +6,7 @@ import { getMaxDrafts, deleteCachedChatSession } from "@/lib/draft-storage"
 import { useDraftStore } from "@/lib/draft-store"
 import { uploadWithRetry } from "@/lib/upload-service"
 import { createImagePreview } from "@/lib/image-preview"
+import { ensureDecodableImage } from "@/lib/image-compression"
 import { useUploadStore, hasUploadingImages } from "@/lib/upload-store"
 import {
   DndContext,
@@ -116,7 +117,6 @@ import { ImportDialog } from "@/components/import-dialog"
 import { extractTextFromPdf } from "@/lib/pdf-extract"
 import { extractDocx } from "@/lib/docx-extract"
 import { loadCustomTemplates, deleteCustomTemplate } from "@/lib/template-storage"
-import heic2any from "heic2any"
 
 import type { TemplateDefinition } from "@/types/template"
 import { SignInDialog } from "@/components/sign-in-dialog"
@@ -658,7 +658,8 @@ function NewAssignment() {
     const newBlocks: Block[] = []
     const errors: string[] = []
 
-    for (const file of files) {
+    for (const originalFile of files) {
+      const file = await ensureDecodableImage(originalFile)
       const error = validateImageFile(file)
       if (error) {
         errors.push(`${file.name}: ${error}`)
@@ -1863,24 +1864,43 @@ function NewAssignment() {
         ((e.target as HTMLElement).isContentEditable ?? false)
 
       const isCmdOrCtrl = e.metaKey || e.ctrlKey
-      const isWeb = !isTauriEnv()
-      const allowNoModifier = isWeb && !isInput
 
-      if (isCmdOrCtrl || allowNoModifier) {
-        switch (e.key.toLowerCase()) {
-          case "o":
-            if (!isInput) {
-              e.preventDefault()
-              Analytics.keyboardShortcut("open_file")
-              if (isTauriEnv()) {
-                handleOpenFile()
-              } else {
-                handleOpenFileBrowser()
+      if (isCmdOrCtrl) {
+        // Alt-modified shortcuts match on e.code: Option swaps e.key to a symbol
+        // character on macOS (e.g. ⌥⌘O → "ø"), so key-based matching would break.
+        if (e.altKey) {
+          switch (e.code) {
+            case "KeyO":
+              if (!isInput) {
+                e.preventDefault()
+                Analytics.keyboardShortcut("open_file")
+                if (isTauriEnv()) {
+                  handleOpenFile()
+                } else {
+                  handleOpenFileBrowser()
+                }
               }
-            }
-            break
+              return
+            case "KeyN":
+              if (!isInput) {
+                e.preventDefault()
+                Analytics.keyboardShortcut("new_draft")
+                handleNewDraft()
+              }
+              return
+            case "KeyY":
+              if (!isInput) {
+                e.preventDefault()
+                Analytics.keyboardShortcut("version_history")
+                handleOpenVersionHistory()
+              }
+              return
+          }
+        }
+
+        switch (e.key.toLowerCase()) {
           case "s":
-            if (isCmdOrCtrl || !isInput) {
+            if (!e.altKey) {
               e.preventDefault()
               if (e.shiftKey) {
                 Analytics.keyboardShortcut("save_as")
@@ -1896,7 +1916,7 @@ function NewAssignment() {
             }
             break
           case "enter":
-            if (isCmdOrCtrl || !isInput) {
+            if (!e.altKey) {
               e.preventDefault()
               if (e.shiftKey) {
                 Analytics.keyboardShortcut("compile_and_download")
@@ -1907,22 +1927,8 @@ function NewAssignment() {
               }
             }
             break
-          case "n":
-            if (!isInput) {
-              e.preventDefault()
-              Analytics.keyboardShortcut("new_draft")
-              handleNewDraft()
-            }
-            break
-          case "h":
-            if (!isInput) {
-              e.preventDefault()
-              Analytics.keyboardShortcut("version_history")
-              handleOpenVersionHistory()
-            }
-            break
           case "z":
-            if (!isInput) {
+            if (!isInput && !e.altKey) {
               e.preventDefault()
               if (e.shiftKey) {
                 Analytics.keyboardShortcut("redo")
@@ -1934,28 +1940,31 @@ function NewAssignment() {
             }
             break
           case "y":
-            if (!isInput) {
+            if (!isInput && !e.altKey) {
               e.preventDefault()
               Analytics.keyboardShortcut("redo")
               redo()
             }
             break
           case "a":
-            if (!isInput) {
+            if (!isInput && !e.altKey) {
               e.preventDefault()
               Analytics.keyboardShortcut("select_all")
               handleSelectAll()
+            }
+            break
+          case "/":
+            if (!isInput && !e.altKey) {
+              e.preventDefault()
+              Analytics.keyboardShortcut("help")
+              window.open("/help", "_self")
             }
             break
         }
       }
 
       if (!isInput) {
-        if (e.key === "?") {
-          e.preventDefault()
-          Analytics.keyboardShortcut("help")
-          window.open("/help", "_self")
-        } else if (e.key === "Delete" || e.key === "Backspace") {
+        if (e.key === "Delete" || e.key === "Backspace") {
           if (selectedIds.length > 0) {
             e.preventDefault()
             Analytics.keyboardShortcut("delete_selected")
@@ -2024,25 +2033,7 @@ function NewAssignment() {
 
       e.preventDefault()
 
-      // 3. Convert HEIC/HEIF files
-      const convertedFiles: File[] = []
-      for (const file of pastedFiles) {
-        if (file.type === "image/heic" || file.type === "image/heif") {
-          try {
-            const converted = await heic2any({ blob: file, toType: "image/png" })
-            const blob = Array.isArray(converted) ? converted[0] : converted
-            convertedFiles.push(new File([blob], "pasted-image.png", { type: "image/png" }))
-          } catch (err) {
-            logger.warn("[new] HEIC conversion failed", { error: err instanceof Error ? err.message : String(err) })
-            captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "heicConversion" })
-            convertedFiles.push(file)
-          }
-        } else {
-          convertedFiles.push(file)
-        }
-      }
-
-      await processImageFiles(convertedFiles)
+      await processImageFiles(pastedFiles)
     }
 
     document.addEventListener("paste", handlePaste)

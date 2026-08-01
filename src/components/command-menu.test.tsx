@@ -36,13 +36,13 @@ describe("CommandMenu", () => {
     expect(screen.getByTestId("content")).toBeDefined()
   })
 
-  it("opens command menu on Cmd+K", async () => {
+  it("opens command menu on Shift+Cmd+K", async () => {
     render(
       <TestWrapper>
         <div>Content</div>
       </TestWrapper>,
     )
-    await userEvent.keyboard("{Meta>}k{/Meta}")
+    await userEvent.keyboard("{Meta>}{Shift>}k{/Shift}{/Meta}")
     await waitFor(() => {
       expect(screen.queryByPlaceholderText(/search|command/i)).toBeDefined()
     })

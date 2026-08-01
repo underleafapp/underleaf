@@ -23,7 +23,7 @@ import "prismjs/components/prism-json"
 import "prismjs/components/prism-yaml"
 import "prismjs/components/prism-markdown"
 import { Icon } from "@iconify/react"
-import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, CursorIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon, ArrowClockwiseIcon, ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon, ListBulletsIcon, ListNumbersIcon, TrashIcon } from "@phosphor-icons/react"
+import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, CursorIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon, ArrowClockwiseIcon, ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon, ListBulletsIcon, ListNumbersIcon, TextIndentIcon, TextOutdentIcon, TrashIcon } from "@phosphor-icons/react"
 
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
@@ -43,7 +43,7 @@ import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
 import { enrichImageBlock } from "@/lib/ocr"
 import { createImagePreview } from "@/lib/image-preview"
-import { isCropSupported } from "@/lib/image-compression"
+import { isCropSupported, ensureDecodableImage } from "@/lib/image-compression"
 import ReactCrop, { type Crop } from "react-image-crop"
 import "react-image-crop/dist/ReactCrop.css"
 
@@ -375,18 +375,7 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
         </FieldContent>
       </Field>
       <Field>
-        <FieldLabel>
-          <div className="flex items-center gap-2">
-            <span>Content (Markdown)</span>
-            <label className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground cursor-pointer ml-auto">
-              <Checkbox
-                checked={d.dropCap || false}
-                onCheckedChange={(checked) => onUpdate(block.id, { dropCap: checked })}
-              />
-              Drop cap
-            </label>
-          </div>
-        </FieldLabel>
+        <FieldLabel>Content (Markdown)</FieldLabel>
         <FieldContent>
           <InlineAiActions
             text={d.content}
@@ -889,11 +878,12 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
   const uploadMutation = useDraftImageUpload()
 
   const processFile = async (f: File) => {
+    const file = await ensureDecodableImage(f)
     if (d.preview) URL.revokeObjectURL(d.preview)
-    const { preview, naturalWidth, naturalHeight } = await createImagePreview(f)
-    onUpdate(block.id, { file: f, preview, naturalWidth, naturalHeight })
+    const { preview, naturalWidth, naturalHeight } = await createImagePreview(file)
+    onUpdate(block.id, { file, preview, naturalWidth, naturalHeight })
 
-    enrichImageBlock(f, isAuthenticated).then((meta) => {
+    enrichImageBlock(file, isAuthenticated).then((meta) => {
       if (meta.description || meta.ocrText) {
         onUpdate(block.id, meta)
       }
@@ -904,7 +894,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
 
     try {
       const s = useDraftStore.getState()
-      await uploadMutation.mutateAsync({ blockId: block.id, file: f, draftId: s.draftId })
+      await uploadMutation.mutateAsync({ blockId: block.id, file, draftId: s.draftId })
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to upload image"
       toast.error(msg)
@@ -2370,28 +2360,180 @@ function ShapeEditor({ block, onUpdate }: BlockEditorProps) {
   )
 }
 
+interface ListItemNode {
+  id: string
+  text: string
+  children: ListItemNode[]
+}
+
+interface ListEditorRow {
+  node: ListItemNode
+  path: number[]
+  depth: number
+  number: number
+}
+
+const LIST_ITEM_MARKER_RE = /^([-+*])\s+/
+
+function parseListItemNode(markdown: string): ListItemNode {
+  const root: ListItemNode = { id: crypto.randomUUID(), text: "", children: [] }
+  const lines = markdown.split("\n")
+  let i = 0
+  while (i < lines.length && !lines[i].trim()) i++
+  if (i === lines.length) return root
+  root.text = lines[i].trim().replace(LIST_ITEM_MARKER_RE, "")
+  i++
+  const stack: Array<{ node: ListItemNode; indent: number }> = [{ node: root, indent: -1 }]
+  for (; i < lines.length; i++) {
+    const raw = lines[i]
+    const trimmed = raw.trim()
+    if (!trimmed) continue
+    const indent = raw.length - raw.trimStart().length
+    const marker = LIST_ITEM_MARKER_RE.exec(trimmed)
+    if (!marker) {
+      stack[stack.length - 1].node.text += ` ${trimmed}`
+      continue
+    }
+    const node: ListItemNode = { id: crypto.randomUUID(), text: trimmed.slice(marker[0].length), children: [] }
+    while (stack.length > 1 && stack[stack.length - 1].indent >= indent) stack.pop()
+    stack[stack.length - 1].node.children.push(node)
+    stack.push({ node, indent })
+  }
+  return root
+}
+
+function parseListItems(items?: string[]): ListItemNode[] {
+  return (items && items.length > 0 ? items : [""]).map(parseListItemNode)
+}
+
+function serializeListItemNode(node: ListItemNode, depth: number, ordered: boolean): string[] {
+  const marker = ordered ? "+ " : "- "
+  const indent = "  ".repeat(depth)
+  const text = node.text.trim()
+  if (depth === 0 && node.children.length === 0) {
+    return text ? [text] : []
+  }
+  if (depth === 0 && !text) {
+    return node.children.flatMap((child) => serializeListItemNode(child, 0, ordered))
+  }
+  const lines: string[] = []
+  if (text) lines.push(`${indent}${marker}${text}`)
+  lines.push(...node.children.flatMap((child) => serializeListItemNode(child, depth + 1, ordered)))
+  return lines
+}
+
+function serializeListItems(tree: ListItemNode[], ordered: boolean): string[] {
+  return tree.map((node) => serializeListItemNode(node, 0, ordered).join("\n"))
+}
+
+function flattenTree(tree: ListItemNode[], depth = 0, prefix: number[] = []): ListEditorRow[] {
+  const rows: ListEditorRow[] = []
+  tree.forEach((node, i) => {
+    const path = [...prefix, i]
+    rows.push({ node, path, depth, number: i + 1 })
+    rows.push(...flattenTree(node.children, depth + 1, path))
+  })
+  return rows
+}
+
+function setItemTextAt(tree: ListItemNode[], path: number[], text: string): ListItemNode[] {
+  return tree.map((node, i) => {
+    if (i !== path[0]) return node
+    if (path.length === 1) return { ...node, text }
+    return { ...node, children: setItemTextAt(node.children, path.slice(1), text) }
+  })
+}
+
+function removeItemAt(tree: ListItemNode[], path: number[]): ListItemNode[] {
+  return tree.flatMap((node, i) => {
+    if (i !== path[0]) return [node]
+    if (path.length === 1) return node.children
+    return [{ ...node, children: removeItemAt(node.children, path.slice(1)) }]
+  })
+}
+
+function indentItemAt(tree: ListItemNode[], path: number[]): ListItemNode[] {
+  if (path.length === 0 || path[path.length - 1] === 0) return tree
+  const move = (nodes: ListItemNode[], p: number[]): ListItemNode[] => {
+    const i = p[0]
+    if (p.length > 1) {
+      return nodes.map((n, idx) => (idx === i ? { ...n, children: move(n.children, p.slice(1)) } : n))
+    }
+    const target = nodes[i]
+    return nodes.flatMap((n, idx) => {
+      if (idx === i - 1) return [{ ...n, children: [...n.children, target] }]
+      if (idx === i) return []
+      return [n]
+    })
+  }
+  return move(tree, path)
+}
+
+function outdentItemAt(tree: ListItemNode[], path: number[]): ListItemNode[] {
+  if (path.length < 2) return tree
+  const moveUp = (nodes: ListItemNode[], p: number[]): ListItemNode[] => {
+    const i = p[0]
+    if (p.length > 2) {
+      return nodes.map((n, idx) => (idx === i ? { ...n, children: moveUp(n.children, p.slice(1)) } : n))
+    }
+    const parent = nodes[i]
+    if (!parent) return nodes
+    const target = parent.children[p[1]]
+    if (!target) return nodes
+    return nodes.flatMap((n, idx) => {
+      if (idx === i) return [{ ...parent, children: parent.children.filter((_, cIdx) => cIdx !== p[1]) }, target]
+      return [n]
+    })
+  }
+  return moveUp(tree, path)
+}
+
 function ListEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as ListBlockData
-  const [items, setItems] = useState(d.items || [""])
-  useEffect(() => { setItems(d.items || [""]) }, [d.items])
+  const [tree, setTree] = useState<ListItemNode[]>(() => parseListItems(d.items))
+  const lastEmitted = useRef<string[] | null>(null)
 
-  const updateItem = (i: number, val: string) => {
-    const next = items.map((x, j) => j === i ? val : x)
-    setItems(next)
-    onUpdate(block.id, { items: next })
+  useEffect(() => {
+    const items = d.items || [""]
+    const prev = lastEmitted.current
+    if (prev && prev.length === items.length && prev.every((v, i) => v === items[i])) return
+    setTree(parseListItems(items))
+  }, [d.items])
+
+  const commit = (next: ListItemNode[]) => {
+    const items = serializeListItems(next, d.ordered)
+    lastEmitted.current = items
+    setTree(next)
+    onUpdate(block.id, { items })
   }
+
+  const updateItemText = (path: number[], text: string) => commit(setItemTextAt(tree, path, text))
 
   const addItem = () => {
-    const next = [...items, ""]
-    setItems(next)
-    onUpdate(block.id, { items: next })
+    const node: ListItemNode = { id: crypto.randomUUID(), text: "", children: [] }
+    commit([...tree, node])
   }
 
-  const removeItem = (i: number) => {
-    const next = items.filter((_, j) => j !== i)
-    setItems(next)
-    onUpdate(block.id, { items: next })
+  const removeItem = (path: number[]) => commit(removeItemAt(tree, path))
+
+  const indentItem = (path: number[]) => {
+    const next = indentItemAt(tree, path)
+    if (next !== tree) commit(next)
   }
+
+  const outdentItem = (path: number[]) => {
+    const next = outdentItemAt(tree, path)
+    if (next !== tree) commit(next)
+  }
+
+  const toggleOrdered = (ordered: boolean) => {
+    if (ordered === d.ordered) return
+    const items = serializeListItems(tree, ordered)
+    lastEmitted.current = items
+    onUpdate(block.id, { ordered, items })
+  }
+
+  const rows = flattenTree(tree)
 
   return (
     <FieldGroup>
@@ -2401,7 +2543,7 @@ function ListEditor({ block, onUpdate }: BlockEditorProps) {
           <div className="flex gap-1">
             <button
               type="button"
-              onClick={() => onUpdate(block.id, { ordered: false })}
+              onClick={() => toggleOrdered(false)}
               className={cn(
                 "flex h-7 items-center justify-center rounded-md px-3 text-xs font-semibold transition-colors",
                 !d.ordered ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
@@ -2411,7 +2553,7 @@ function ListEditor({ block, onUpdate }: BlockEditorProps) {
             </button>
             <button
               type="button"
-              onClick={() => onUpdate(block.id, { ordered: true })}
+              onClick={() => toggleOrdered(true)}
               className={cn(
                 "flex h-7 items-center justify-center rounded-md px-3 text-xs font-semibold transition-colors",
                 d.ordered ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
@@ -2433,13 +2575,30 @@ function ListEditor({ block, onUpdate }: BlockEditorProps) {
       <Field>
         <FieldLabel>Items</FieldLabel>
         <FieldContent>
-          {items.map((item, i) => (
-            <div key={i} className="flex gap-2 items-center mb-1">
-              <span className="text-xs text-muted-foreground w-4 shrink-0">{d.ordered ? `${i + 1}.` : "•"}</span>
-              <InputBorderless value={item} onChange={(e) => updateItem(i, e.target.value)} placeholder={`Item ${i + 1}`} className="flex-1" />
-              <Button variant="ghost" size="icon-xs" onClick={() => removeItem(i)} disabled={items.length <= 1}><XIcon weight="regular" /></Button>
-            </div>
-          ))}
+          {rows.map((row) => {
+            const isFirstInLevel = row.path[row.path.length - 1] === 0
+            return (
+              <div key={row.node.id} className="flex gap-2 items-center mb-1" style={{ paddingLeft: row.depth * 20 }}>
+                <span className="text-xs text-muted-foreground w-4 shrink-0">{d.ordered ? `${row.number}.` : "•"}</span>
+                <InputBorderless
+                  value={row.node.text}
+                  onChange={(e) => updateItemText(row.path, e.target.value)}
+                  placeholder={`Item ${row.number}`}
+                  className="flex-1"
+                  onKeyDown={(e) => {
+                    if (e.key === "Tab") {
+                      e.preventDefault()
+                      if (e.shiftKey) outdentItem(row.path)
+                      else indentItem(row.path)
+                    }
+                  }}
+                />
+                <Button variant="ghost" size="icon-xs" title="Indent" onClick={() => indentItem(row.path)} disabled={isFirstInLevel}><TextIndentIcon weight="regular" /></Button>
+                <Button variant="ghost" size="icon-xs" title="Outdent" onClick={() => outdentItem(row.path)} disabled={row.path.length < 2}><TextOutdentIcon weight="regular" /></Button>
+                <Button variant="ghost" size="icon-xs" title="Remove item" onClick={() => removeItem(row.path)} disabled={rows.length <= 1}><XIcon weight="regular" /></Button>
+              </div>
+            )
+          })}
           <Button variant="outline" size="xs" onClick={addItem} className="mt-1"><PlusIcon weight="regular" /> Add item</Button>
         </FieldContent>
       </Field>
