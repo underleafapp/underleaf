@@ -137,6 +137,25 @@ describe("real WASM golden compilation", LONG_TIMEOUT, () => {
     ])
   })
 
+  it("compiles nested lists in section content", async () => {
+    await expectCompiles([
+      { id: "s", type: "section", data: { heading: "Lists", content: "- parent\n  - child one\n  - child two\n- other\n\n1. first\n   1. nested\n\n- **bold** parent\n  - *italic* child\n\n- a\n  - b\n    - c" } },
+    ])
+  })
+
+  it("compiles loose, code and quote blocks inside list items", async () => {
+    await expectCompiles([
+      { id: "s", type: "section", data: { heading: "Lists", content: "- para one\n\n  para two\n- item\n  ```ts\n  const x = 1\n  ```\n- quoted\n  > block quote\n- after" } },
+    ])
+  })
+
+  it("compiles list blocks with nested markdown items", async () => {
+    await expectCompiles([
+      { id: "l", type: "list", data: { ordered: false, items: ["- Nested root\n  - Nested child", "Plain item", "- Empty root\n    - Deep child"] } },
+      { id: "l2", type: "list", data: { ordered: true, items: ["+ First\n  + Nested"], start: 3 } },
+    ])
+  })
+
   it("compiles an empty document", async () => {
     await expectCompiles([])
   })
