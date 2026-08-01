@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { render, screen, fireEvent, act } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Block } from "@/types/block"
 
@@ -219,6 +219,49 @@ describe("BlockEditor", () => {
   it("renders code editor for code block", () => {
     render(<BlockEditor block={makeBlock("code", { data: { language: "python", code: "print(1)" } } as any)} onUpdate={onUpdate} />)
     expect(screen.getByTestId("code-editor")).toBeInTheDocument()
+  })
+
+  it("debounces code block updates and merges rapid typing", async () => {
+    vi.useFakeTimers()
+    const onUpdate = vi.fn()
+    render(<BlockEditor block={makeBlock("code", { data: { language: "python", code: "print(1)" } } as any)} onUpdate={onUpdate} />)
+
+    const textarea = screen.getByTestId("code-editor")
+    fireEvent.change(textarea, { target: { value: "print(2)" } })
+    fireEvent.change(textarea, { target: { value: "print(23)" } })
+    act(() => { vi.advanceTimersByTime(199) })
+    expect(onUpdate).not.toHaveBeenCalled()
+
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(onUpdate).toHaveBeenCalledTimes(1)
+    expect(onUpdate).toHaveBeenCalledWith("test-id", { code: "print(23)" })
+    vi.useRealTimers()
+  })
+
+  it("reflects external code changes (undo/restore) immediately", async () => {
+    const onUpdate = vi.fn()
+    const block = makeBlock("code", { data: { language: "python", code: "print(1)" } } as any)
+    const { rerender } = render(<BlockEditor block={block} onUpdate={onUpdate} />)
+    expect(screen.getByTestId("code-editor")).toHaveValue("print(1)")
+
+    rerender(<BlockEditor block={{ ...block, data: { language: "python", code: "print(999)" } }} onUpdate={onUpdate} />)
+    await act(async () => {})
+    expect(screen.getByTestId("code-editor")).toHaveValue("print(999)")
+  })
+
+  it("drops a pending debounced edit when an external code change arrives", async () => {
+    vi.useFakeTimers()
+    const onUpdate = vi.fn()
+    const block = makeBlock("code", { data: { language: "python", code: "print(1)" } } as any)
+    const { rerender } = render(<BlockEditor block={block} onUpdate={onUpdate} />)
+
+    fireEvent.change(screen.getByTestId("code-editor"), { target: { value: "print(2)" } })
+    rerender(<BlockEditor block={{ ...block, data: { language: "python", code: "print(9)" } }} onUpdate={onUpdate} />)
+    act(() => { vi.advanceTimersByTime(500) })
+
+    expect(onUpdate).not.toHaveBeenCalled()
+    expect(screen.getByTestId("code-editor")).toHaveValue("print(9)")
+    vi.useRealTimers()
   })
 
   it("renders image editor for image block", () => {

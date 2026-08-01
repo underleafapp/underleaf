@@ -44,6 +44,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   const undoStack = useRef<DraftSnapshot[]>([])
   const redoStack = useRef<DraftSnapshot[]>([])
   const undoDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingUndoSnapshotRef = useRef<DraftSnapshot | null>(null)
   const canUndo = useDraftStore((s) => s.canUndo)
   const canRedo = useDraftStore((s) => s.canRedo)
   const lastLoadedIdRef = useRef<string | null>(null)
@@ -161,7 +162,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       })
     }, 1500)
     return () => { if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current) }
-  }, [blocks, title, selectedId, pdfOptions, template, agentSessionId, isLoaded])
+  }, [blocks, title, selectedId, pdfOptions, template, agentSessionId, variables, isLoaded])
 
   useEffect(() => {
     if (saveStatus === "saved") {
@@ -219,6 +220,11 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   }, [isLoaded])
 
   const pushUndo = () => {
+    if (undoDebounceRef.current) {
+      clearTimeout(undoDebounceRef.current)
+      undoDebounceRef.current = null
+    }
+    pendingUndoSnapshotRef.current = null
     const s = useDraftStore.getState()
     undoStack.current.push(s.captureSnapshot())
     if (undoStack.current.length > MAX_UNDO) {
@@ -228,22 +234,59 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     updateUndoButtons()
   }
 
+  const clearPendingUndo = () => {
+    if (undoDebounceRef.current) {
+      clearTimeout(undoDebounceRef.current)
+      undoDebounceRef.current = null
+    }
+    pendingUndoSnapshotRef.current = null
+  }
+
   const pushUndoDebounced = () => {
+    if (!pendingUndoSnapshotRef.current) {
+      const s = useDraftStore.getState()
+      pendingUndoSnapshotRef.current = s.captureSnapshot()
+    }
     if (undoDebounceRef.current) clearTimeout(undoDebounceRef.current)
     undoDebounceRef.current = setTimeout(() => {
-      pushUndo()
+      if (pendingUndoSnapshotRef.current) {
+        undoStack.current.push(pendingUndoSnapshotRef.current)
+        if (undoStack.current.length > MAX_UNDO) {
+          undoStack.current.shift()
+        }
+        pendingUndoSnapshotRef.current = null
+        updateUndoButtons()
+      }
     }, 2000)
+    if (redoStack.current.length > 0) {
+      redoStack.current = []
+      updateUndoButtons()
+    }
   }
 
   useEffect(() => {
     return () => {
-      if (undoDebounceRef.current) clearTimeout(undoDebounceRef.current)
+      clearPendingUndo()
     }
   }, [])
 
   const undo = () => {
+    if (pendingUndoSnapshotRef.current) {
+      undoStack.current.push(pendingUndoSnapshotRef.current)
+      if (undoStack.current.length > MAX_UNDO) {
+        undoStack.current.shift()
+      }
+      pendingUndoSnapshotRef.current = null
+      if (undoDebounceRef.current) {
+        clearTimeout(undoDebounceRef.current)
+        undoDebounceRef.current = null
+      }
+    }
     const snapshot = undoStack.current.pop()
-    if (!snapshot) return
+    if (!snapshot) {
+      updateUndoButtons()
+      return
+    }
     const s = useDraftStore.getState()
     redoStack.current.push(s.captureSnapshot())
     s.replaceDraftState(snapshot)
@@ -283,8 +326,18 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
 
   const switchDraft = async (id: string) => {
     const storage = getStorage()
-    const draft = await storage.load(id)
+    let draft: Awaited<ReturnType<typeof storage.load>>
+    try {
+      draft = await storage.load(id)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to open draft"
+      toast.error(msg)
+      logger.warn(`[useDraft] switchDraft load failed: ${msg}`)
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "switchDraft" })
+      return
+    }
     if (!draft) return
+    clearPendingUndo()
     undoStack.current = []
     redoStack.current = []
     updateUndoButtons()
@@ -311,6 +364,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
         ? templateOrId
         : getTemplate(templateOrId)
     const tid = def.id
+    clearPendingUndo()
     undoStack.current = []
     redoStack.current = []
     updateUndoButtons()
@@ -351,10 +405,19 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
 
   const deleteDraft = async (id: string) => {
     const storage = getStorage()
-    await storage.delete(id)
+    try {
+      await storage.delete(id)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to delete draft"
+      toast.error(msg)
+      logger.warn(`[useDraft] deleteDraft failed: ${msg}`)
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "deleteDraft" })
+      return
+    }
     Analytics.draftDeleted()
 
     if (id === useDraftStore.getState().draftId) {
+      clearPendingUndo()
       undoStack.current = []
       redoStack.current = []
       updateUndoButtons()

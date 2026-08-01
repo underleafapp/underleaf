@@ -145,6 +145,23 @@ function findBlockById(blocks: Block[], id: string): Block | undefined {
   return blocks.find(b => b.id === id)
 }
 
+function diffBlockIds(prev: Block[], next: Block[]): Set<string> {
+  if (prev.length !== next.length) {
+    const ids = new Set<string>()
+    for (const b of prev) ids.add(b.id)
+    for (const b of next) ids.add(b.id)
+    return ids
+  }
+  const ids = new Set<string>()
+  for (let i = 0; i < next.length; i++) {
+    if (prev[i] !== next[i]) {
+      ids.add(prev[i].id)
+      ids.add(next[i].id)
+    }
+  }
+  return ids
+}
+
 function DragOverlayContent({ blockId, blocks, multiDragCount }: { blockId: string; blocks: Block[]; multiDragCount: number }) {
   const showBlockIconColors = useEditorUIStore((s) => s.showBlockIconColors)
   if (blockId.startsWith("dock:")) {
@@ -1160,18 +1177,56 @@ function NewAssignment() {
     return validateBlocks(blocks, pdfOptions.enforceMandatory)
   }
 
-  const validationErrors = useMemo(() => validateBlocksFn().errors, [blocks, pdfOptions.enforceMandatory])
+  const lastValidationRef = useRef<{ errors: Record<string, string>; blocks: Block[]; enforce: boolean } | null>(null)
+
+  const validationErrors = useMemo(() => {
+    const last = lastValidationRef.current
+    if (!last || last.enforce !== pdfOptions.enforceMandatory) {
+      const errors = validateBlocksFn().errors
+      lastValidationRef.current = { errors, blocks, enforce: pdfOptions.enforceMandatory }
+      return errors
+    }
+    const changed = diffBlockIds(last.blocks, blocks)
+    if (changed.size === 0) return { ...last.errors }
+    const errors = { ...last.errors }
+    for (const id of changed) delete errors[id]
+    const partial = validateBlocks(blocks.filter((b) => changed.has(b.id)), pdfOptions.enforceMandatory).errors
+    Object.assign(errors, partial)
+    lastValidationRef.current = { errors, blocks, enforce: pdfOptions.enforceMandatory }
+    return errors
+  }, [blocks, pdfOptions.enforceMandatory])
 
   const culpritIds = useMemo(() => new Set(culprits?.map(c => c.blockId) ?? []), [culprits])
+
+  const lastModifiedRef = useRef<{ blocks: Block[]; modified: Set<string> } | null>(null)
 
   const modifiedBlocks = useMemo(() => {
     const hashes = lastCompiledBlockHashesRef.current
     if (hashes.size === 0) return new Set<string>()
+    const last = lastModifiedRef.current
+    if (last) {
+      const changed = diffBlockIds(last.blocks, blocks)
+      if (changed.size === 0) return new Set(last.modified)
+      const modified = new Set(last.modified)
+      for (const id of changed) {
+        const b = blocks.find((x) => x.id === id)
+        if (!b || !hashes.has(b.id)) {
+          modified.delete(id)
+          continue
+        }
+        const hash = JSON.stringify({ data: { ...b.data, file: undefined, preview: undefined }, disabled: b.disabled })
+        if (hashes.get(b.id) === hash) modified.delete(id)
+        else modified.add(id)
+      }
+      lastModifiedRef.current = { blocks, modified }
+      return modified
+    }
     const modified = new Set<string>()
     for (const b of blocks) {
       const hash = JSON.stringify({ data: { ...b.data, file: undefined, preview: undefined }, disabled: b.disabled })
       if (hashes.get(b.id) !== hash) modified.add(b.id)
     }
+    lastModifiedRef.current = { blocks, modified }
     return modified
   }, [blocks])
 
@@ -3155,9 +3210,8 @@ function NewAssignment() {
             </div>
             <DropdownMenu>
               <DropdownMenuTrigger render={
-                <Button variant="secondary" size="sm" disabled={compile.isPending || hasUploadingImages(uploads)} data-cuelume-press className="rounded-full gap-1.5">
-                  <DownloadSimpleIcon weight="regular" className="size-3.5" />
-                  <span className="text-xs">Download</span>
+                <Button variant="secondary" size="sm" disabled={compile.isPending || hasUploadingImages(uploads)} data-cuelume-press aria-label="Download" className="rounded-full size-8 p-0 shrink-0">
+                  <DownloadSimpleIcon weight="regular" className="size-4" />
                 </Button>
               } />
               <DropdownMenuContent align="end" className="w-52">

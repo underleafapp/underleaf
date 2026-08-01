@@ -4,6 +4,15 @@ import { useDraft } from "./use-draft"
 import { useDraftStore } from "./draft-store"
 import { markTourCompleted, resetTourCompleted } from "./onboarding"
 
+function readBlobText(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsText(blob)
+  })
+}
+
 const mockStorage = {
   save: vi.fn().mockResolvedValue(undefined),
   load: vi.fn().mockResolvedValue(null),
@@ -342,7 +351,7 @@ describe("useDraft", () => {
     expect(result.current.title).toBe("Second")
   })
 
-  it("pushUndoDebounced creates one undo point after delay", async () => {
+  it("pushUndoDebounced captures the pre-edit state and pushes one undo point after delay", async () => {
     const { result } = renderHook(() => useDraft())
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
@@ -355,9 +364,169 @@ describe("useDraft", () => {
 
     expect(result.current.canUndo).toBe(true)
     act(() => { result.current.undo() })
-    expect(result.current.title).toBe("B")
+    // undo restores the state captured BEFORE the typing burst started
+    expect(result.current.title).toBe("A")
     expect(result.current.canUndo).toBe(false)
     vi.useRealTimers()
+  })
+
+  it("pushUndoDebounced flushes the pending snapshot when undo is pressed before the delay", async () => {
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    vi.useFakeTimers()
+    act(() => { result.current.setTitle("A") })
+    act(() => { result.current.pushUndoDebounced() })
+    act(() => { result.current.setTitle("B") })
+    // undo within the 2s window — the pending pre-edit snapshot is flushed
+    act(() => { result.current.undo() })
+    expect(result.current.title).toBe("A")
+    expect(result.current.canRedo).toBe(true)
+    act(() => { result.current.redo() })
+    expect(result.current.title).toBe("B")
+    vi.useRealTimers()
+  })
+
+  it("pushUndoDebounced clears the redo stack immediately", async () => {
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    act(() => { result.current.pushUndo() })
+    act(() => { result.current.setTitle("A") })
+    act(() => { result.current.pushUndo() })
+    act(() => { result.current.setTitle("B") })
+    act(() => { result.current.undo() })
+    expect(result.current.canRedo).toBe(true)
+
+    vi.useFakeTimers()
+    act(() => { result.current.setTitle("C") })
+    act(() => { result.current.pushUndoDebounced() })
+    expect(result.current.canRedo).toBe(false)
+    vi.useRealTimers()
+  })
+
+  it("autosaves 1500ms after the last edit", async () => {
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    vi.useFakeTimers()
+    act(() => { result.current.setTitle("Debounced Save") })
+    act(() => { vi.advanceTimersByTime(1499) })
+    expect(mockStorage.save).not.toHaveBeenCalled()
+    await act(async () => { vi.advanceTimersByTime(1) })
+    expect(mockStorage.save).toHaveBeenCalledTimes(1)
+    expect(result.current.saveStatus).toBe("saved")
+    vi.useRealTimers()
+  })
+
+  it("version snapshots are throttled to one per 30 seconds during autosave", async () => {
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    vi.useFakeTimers()
+    act(() => { result.current.setTitle("A") })
+    await act(async () => { vi.advanceTimersByTime(1500) })
+    expect(mockStorage.save).toHaveBeenCalledTimes(1)
+    expect(mockStorage.saveVersionSnapshot).toHaveBeenCalledTimes(1)
+
+    act(() => { result.current.setTitle("B") })
+    await act(async () => { vi.advanceTimersByTime(1500) })
+    expect(mockStorage.save).toHaveBeenCalledTimes(2)
+    expect(mockStorage.saveVersionSnapshot).toHaveBeenCalledTimes(1)
+
+    act(() => { vi.advanceTimersByTime(30001) })
+    act(() => { result.current.setTitle("C") })
+    await act(async () => { vi.advanceTimersByTime(1500) })
+    expect(mockStorage.save).toHaveBeenCalledTimes(3)
+    expect(mockStorage.saveVersionSnapshot).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
+  })
+
+  it("saveNow persists variable changes", async () => {
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    const variables = [{ key: "name", value: "Alice" }]
+    act(() => { result.current.setVariables(variables) })
+    await act(async () => { await result.current.saveNow() })
+
+    expect(mockStorage.save).toHaveBeenCalledTimes(1)
+    expect(mockStorage.save.mock.calls[0][8]).toEqual(variables)
+    expect(result.current.saveStatus).toBe("saved")
+  })
+
+  it("autosaves variable changes after the debounce", async () => {
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    vi.useFakeTimers()
+    act(() => { result.current.setVariables([{ key: "name", value: "Bob" }]) })
+    await act(async () => { vi.advanceTimersByTime(1500) })
+    expect(mockStorage.save).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
+  it("beacons unsaved changes on visibility change with image files stripped", async () => {
+    const sendBeacon = vi.fn()
+    Object.defineProperty(window.navigator, "sendBeacon", { value: sendBeacon, configurable: true })
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true })
+
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    const imgBlock = { id: "img1", type: "image", name: undefined, data: { file: new File(["x"], "x.png"), preview: "blob:1", caption: "Cap" } } as any
+    const sectionBlock = { id: "s1", type: "section", name: undefined, data: { heading: "H", content: "C" } } as any
+    act(() => { result.current.setBlocks([imgBlock, sectionBlock]) })
+    act(() => { document.dispatchEvent(new Event("visibilitychange")) })
+
+    expect(sendBeacon).toHaveBeenCalledTimes(1)
+    const url = sendBeacon.mock.calls[0][0] as string
+    expect(url).toContain("/api/drafts/")
+    const blob = sendBeacon.mock.calls[0][1] as Blob
+    const payload = JSON.parse(await readBlobText(blob))
+    expect(payload.blocks).toHaveLength(2)
+    expect(payload.blocks[0].data.file).toBeUndefined()
+    expect(payload.blocks[0].data.preview).toBeUndefined()
+    expect(payload.blocks[0].data.caption).toBe("Cap")
+    expect(payload.blocks[1].data.heading).toBe("H")
+
+    delete (document as any).hidden
+    delete (window.navigator as any).sendBeacon
+  })
+
+  it("saves unsaved changes on beforeunload", async () => {
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    act(() => { result.current.setTitle("Leaving") })
+    act(() => { window.dispatchEvent(new Event("beforeunload")) })
+    expect(mockStorage.save).toHaveBeenCalledTimes(1)
+  })
+
+  it("switchDraft handles load failure without an unhandled rejection", async () => {
+    mockStorage.load.mockRejectedValueOnce(new Error("network down"))
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    await act(async () => {
+      await expect(result.current.switchDraft("draft-2")).resolves.toBeUndefined()
+    })
+
+    expect(result.current.draftId).not.toBe("draft-2")
+    expect(result.current.title).toBe("Untitled Document")
+  })
+
+  it("deleteDraft handles storage failure without an unhandled rejection", async () => {
+    mockStorage.delete.mockRejectedValueOnce(new Error("denied"))
+    const { result } = renderHook(() => useDraft())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    const draftIdBefore = result.current.draftId
+    await act(async () => {
+      await expect(result.current.deleteDraft(draftIdBefore)).resolves.toBeUndefined()
+    })
+
+    expect(result.current.draftId).toBe(draftIdBefore)
   })
 
   it("saveNow calls storage.save with current state", async () => {

@@ -109,6 +109,29 @@ describe("RichTextEditor", () => {
     expect(onChange).toHaveBeenCalled()
   })
 
+  it("does not reset editor content when value equals the value it emitted", () => {
+    const onChange = vi.fn()
+    const { rerender } = render(<RichTextEditor value="hello" onChange={onChange} />)
+    const onUpdate = vi.mocked(useEditor).mock.calls[0][0]?.onUpdate
+    if (onUpdate) {
+      onUpdate({ editor: createMockEditor() as any, transaction: {} as any, appendedTransactions: [] })
+    }
+    mockSetContent.mockClear()
+    rerender(<RichTextEditor value="hello" onChange={onChange} />)
+    expect(mockSetContent).not.toHaveBeenCalled()
+  })
+
+  it("syncs external value changes even after the editor emitted its own value", () => {
+    const onChange = vi.fn()
+    const { rerender } = render(<RichTextEditor value="hello" onChange={onChange} />)
+    const onUpdate = vi.mocked(useEditor).mock.calls[0][0]?.onUpdate
+    if (onUpdate) {
+      onUpdate({ editor: createMockEditor() as any, transaction: {} as any, appendedTransactions: [] })
+    }
+    rerender(<RichTextEditor value="external-update" onChange={onChange} />)
+    expect(mockSetContent).toHaveBeenCalled()
+  })
+
   it("renders with custom placeholder", () => {
     render(<RichTextEditor value="" onChange={vi.fn()} placeholder="Custom placeholder" />)
     expect(screen.getByTestId("editor-content")).toBeInTheDocument()
@@ -189,6 +212,42 @@ describe("htmlToMarkdown", () => {
     expect(md).toContain("<u>underlined</u>")
   })
 
+  it("preserves superscript elements", async () => {
+    const { htmlToMarkdown } = await import("./rich-text-editor")
+    const md = htmlToMarkdown("<p>E = mc<sup>2</sup></p>")
+    expect(md).toContain("<sup>2</sup>")
+  })
+
+  it("preserves subscript elements", async () => {
+    const { htmlToMarkdown } = await import("./rich-text-editor")
+    const md = htmlToMarkdown("<p>H<sub>2</sub>O</p>")
+    expect(md).toContain("<sub>2</sub>")
+  })
+
+  it("preserves highlight elements", async () => {
+    const { htmlToMarkdown } = await import("./rich-text-editor")
+    const md = htmlToMarkdown("<p><mark>key point</mark></p>")
+    expect(md).toContain("<mark>key point</mark>")
+  })
+
+  it("preserves color spans", async () => {
+    const { htmlToMarkdown } = await import("./rich-text-editor")
+    const md = htmlToMarkdown('<p><span style="color: #ff0000">red</span></p>')
+    expect(md).toContain('<span style="color: #ff0000">red</span>')
+  })
+
+  it("does not preserve spans with only background-color", async () => {
+    const { htmlToMarkdown } = await import("./rich-text-editor")
+    const md = htmlToMarkdown('<p><span style="background-color: rgb(0, 0, 0)">bg</span></p>')
+    expect(md).not.toContain("<span style=")
+  })
+
+  it("preserves nested color and highlight marks", async () => {
+    const { htmlToMarkdown } = await import("./rich-text-editor")
+    const md = htmlToMarkdown('<p><span style="color: #00ff00"><mark>green highlight</mark></span></p>')
+    expect(md).toContain('<span style="color: #00ff00"><mark>green highlight</mark></span>')
+  })
+
   it("cleans up leading newline in code blocks", async () => {
     const { htmlToMarkdown } = await import("./rich-text-editor")
     const md = htmlToMarkdown("<pre><code>\nconsole.log(1)\n</code></pre>")
@@ -255,5 +314,33 @@ describe("markdown-html roundtrip", () => {
     const html = markdownToHtml(original)
     const md = htmlToMarkdown(html)
     expect(md).toContain("`code`")
+  })
+
+  it("preserves superscript through the roundtrip", async () => {
+    const { markdownToHtml, htmlToMarkdown } = await import("./rich-text-editor")
+    const html = markdownToHtml("E = mc<sup>2</sup>")
+    const md = htmlToMarkdown(html)
+    expect(md).toContain("<sup>2</sup>")
+  })
+
+  it("preserves subscript through the roundtrip", async () => {
+    const { markdownToHtml, htmlToMarkdown } = await import("./rich-text-editor")
+    const html = markdownToHtml("H<sub>2</sub>O")
+    const md = htmlToMarkdown(html)
+    expect(md).toContain("<sub>2</sub>")
+  })
+
+  it("preserves highlight through the roundtrip", async () => {
+    const { markdownToHtml, htmlToMarkdown } = await import("./rich-text-editor")
+    const html = markdownToHtml("<mark>key point</mark>")
+    const md = htmlToMarkdown(html)
+    expect(md).toContain("<mark>key point</mark>")
+  })
+
+  it("preserves color through the roundtrip", async () => {
+    const { markdownToHtml, htmlToMarkdown } = await import("./rich-text-editor")
+    const html = markdownToHtml('<span style="color: #ff0000">red</span>')
+    const md = htmlToMarkdown(html)
+    expect(md).toContain('<span style="color: #ff0000">red</span>')
   })
 })

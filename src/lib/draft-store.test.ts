@@ -58,10 +58,16 @@ describe("draft-store", () => {
   })
 
   it("setBlocks with array replaces blocks", () => {
-    useDraftStore.getState().setBlocks([makeSectionBlock("x")])
-    useDraftStore.getState().setBlocks([makeSectionBlock("y")])
+    useDraftStore.getState().setBlocks([makeSectionBlock("a")])
+    useDraftStore.getState().setBlocks([makeSectionBlock("b")])
     expect(useDraftStore.getState().blocks).toHaveLength(1)
-    expect(useDraftStore.getState().blocks[0].id).toBe("y")
+    expect(useDraftStore.getState().blocks[0].id).toBe("b")
+  })
+
+  it("setVariables bumps globalRevision so autosave picks up variable changes", () => {
+    const before = useDraftStore.getState().globalRevision
+    useDraftStore.getState().setVariables([{ key: "name", value: "Alice" }])
+    expect(useDraftStore.getState().globalRevision).toBe(before + 1)
   })
 
   it("setSelectedId with function updater", () => {

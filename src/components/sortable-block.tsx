@@ -588,7 +588,7 @@ export function getPreview(block: Block): string {
     }
     case "education": {
       const d = block.data as any
-      return d.school ? `${d.degree} @ ${d.school}` : d.school || "New education"
+      return d.degree && d.school ? `${d.degree} @ ${d.school}` : d.degree || d.school || "New education"
     }
     case "project": {
       const d = block.data as any

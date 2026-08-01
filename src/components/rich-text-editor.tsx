@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { useEditor, EditorContent, type Editor } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
 import { DOMParser as ProseMirrorDOMParser } from "prosemirror-model"
@@ -39,6 +39,33 @@ turndownService.addRule("strikethrough", {
 turndownService.addRule("underline", {
   filter: "u",
   replacement: (content) => `<u>${content}</u>`,
+})
+
+turndownService.addRule("superscript", {
+  filter: "sup",
+  replacement: (content) => `<sup>${content}</sup>`,
+})
+
+turndownService.addRule("subscript", {
+  filter: "sub",
+  replacement: (content) => `<sub>${content}</sub>`,
+})
+
+turndownService.addRule("highlight", {
+  filter: "mark",
+  replacement: (content) => `<mark>${content}</mark>`,
+})
+
+turndownService.addRule("colorStyle", {
+  filter: (node) => {
+    if (node.nodeName.toLowerCase() !== "span") return false
+    const style = (node as HTMLElement).getAttribute("style") || ""
+    return /(?:^|;)\s*color\s*:/i.test(style)
+  },
+  replacement: (content, node) => {
+    const style = (node as HTMLElement).getAttribute("style")
+    return `<span style="${style}">${content}</span>`
+  },
 })
 
 export function markdownToHtml(md: string): string {
@@ -118,6 +145,7 @@ function Quote1(props: { className?: string }) {
 }
 
 export function RichTextEditor({ value, onChange, placeholder, minHeight = "200px" }: RichTextEditorProps) {
+  const lastEmittedValueRef = useRef<string | null>(null)
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -144,6 +172,7 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
     onUpdate: ({ editor }) => {
       const html = editor.getHTML()
       const md = htmlToMarkdown(html)
+      lastEmittedValueRef.current = md
       onChange(md)
     },
     editorProps: {
@@ -178,10 +207,12 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
 
   useEffect(() => {
     if (!editor) return
+    if (value === lastEmittedValueRef.current) return
     const currentHtml = editor.getHTML()
     const currentMd = htmlToMarkdown(currentHtml)
     if (value !== currentMd) {
       editor.commands.setContent(markdownToHtml(value))
+      lastEmittedValueRef.current = value
     }
   }, [value, editor])
 
