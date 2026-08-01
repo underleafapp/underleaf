@@ -781,21 +781,21 @@ function Home() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+            <div className="rounded-2xl bg-card/40 backdrop-blur-xs p-5 space-y-2.5">
               <CursorIcon className="size-5 text-primary" weight="regular" />
               <h3 className="text-sm font-semibold text-foreground">Describe in English</h3>
               <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
                 &ldquo;Make this a two-column layout&rdquo; or &ldquo;Add a bibliography from these references&rdquo;. The AI understands.
               </p>
             </div>
-            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+            <div className="rounded-2xl bg-card/40 backdrop-blur-xs p-5 space-y-2.5">
               <EyeIcon className="size-5 text-primary" weight="regular" />
               <h3 className="text-sm font-semibold text-foreground">Review Before Applying</h3>
               <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
                 See what the AI changed and accept or reject individual edits.
               </p>
             </div>
-            <div className="rounded-2xl border bg-card/20 backdrop-blur-xs p-5 space-y-2.5">
+            <div className="rounded-2xl bg-card/40 backdrop-blur-xs p-5 space-y-2.5">
               <QuotesIcon className="size-5 text-primary" weight="regular" />
               <h3 className="text-sm font-semibold text-foreground">Inline AI Writing</h3>
               <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
