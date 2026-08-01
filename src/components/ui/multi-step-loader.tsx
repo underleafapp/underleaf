@@ -23,19 +23,19 @@ const LoaderCore = ({
         return (
           <motion.div
             key={index}
-            className="text-left flex gap-3 mb-3 items-center"
+            className="text-left flex gap-3 md:gap-4 mb-3 md:mb-4 items-center"
             initial={{ opacity: 0, y: -(value * 40) }}
             animate={{ opacity, y: -(value * 40) }}
             transition={{ duration: 0.5 }}
           >
             <div className="shrink-0">
               {index > value && (
-                <CircleIcon className="size-4 text-muted-foreground/30" />
+                <CircleIcon className="size-4 md:size-6 text-muted-foreground/30" />
               )}
               {index <= value && (
                 <CheckCircleIcon
                   className={cn(
-                    "size-4 text-muted-foreground/40",
+                    "size-4 md:size-6 text-muted-foreground/40",
                     value === index && "text-primary"
                   )}
                 />
@@ -43,7 +43,7 @@ const LoaderCore = ({
             </div>
             <span
               className={cn(
-                "text-xs text-muted-foreground/60",
+                "text-xs md:text-lg text-muted-foreground/60",
                 value === index && "text-foreground"
               )}
             >

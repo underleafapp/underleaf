@@ -28,7 +28,7 @@ export function OfflineBanner() {
       )}
     >
       <WifiSlashIcon className="size-3 shrink-0" />
-      <span>You are offline — editing is available, but changes won't sync until reconnected</span>
+      <span>You are offline. Editing is available, but changes won't sync until reconnected.</span>
     </div>
   )
 }

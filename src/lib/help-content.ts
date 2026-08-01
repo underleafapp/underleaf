@@ -45,7 +45,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "What is Underleaf?",
         content: [
-          { type: "p", text: "Underleaf is a document editor that turns assignments and reports into beautiful PDFs. You compose documents as blocks (cover page, sections, code, images, math, charts, and more), arrange them with drag-and-drop, and compile to PDF using the Typst typesetting engine — entirely in your browser." },
+          { type: "p", text: "Underleaf is a document editor that turns assignments and reports into beautiful PDFs. You compose documents as blocks (cover page, sections, code, images, math, charts, and more), arrange them with drag-and-drop, and compile to PDF using the Typst typesetting engine, entirely in your browser." },
           { type: "badges", items: ["No account needed", "100% offline", "No server uploads", "Free"] },
         ],
       },
@@ -82,7 +82,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Selecting & Editing Blocks",
         content: [
-          { type: "p", text: "Click any block in the sidebar to select it — the center panel shows its editor. Each block type has unique fields and controls." },
+          { type: "p", text: "Click any block in the sidebar to select it. The center panel shows its editor. Each block type has unique fields and controls." },
           { type: "p", text: "Double-click a block's name in the sidebar to rename it inline. Press Enter to confirm or Escape to cancel. This helps keep your document organized." },
         ],
       },
@@ -103,7 +103,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             { key: "Cmd+Enter", desc: "Compile PDF (preview in right panel)" },
             { key: "Cmd+Shift+Enter", desc: "Compile and download PDF immediately" },
           ]},
-          { type: "p", text: "The preview panel shows the rendered PDF. Enable \"Show Source Tab\" in Settings to view the generated Typst source code alongside the preview — useful for learning or debugging." },
+          { type: "p", text: "The preview panel shows the rendered PDF. Enable \"Show Source Tab\" in Settings to view the generated Typst source code alongside the preview, which is useful for learning or debugging." },
           { type: "p", text: "Export as Word (.docx) from File → Export → Export as Word. Layout may differ from PDF since Typst handles typesetting differently than Word." },
         ],
       },
@@ -149,8 +149,8 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Privacy & Offline Use",
         content: [
-          { type: "p", text: "Your documents are securely stored in the cloud via Cloudflare's global network. PDF compilation runs entirely in-browser via WebAssembly — your document content stays on your device during editing and is saved to the cloud on each auto-save." },
-          { type: "p", text: "The optional AI Agent (Sparkles icon) sends your current document blocks and chat message to a Cloudflare function, which forwards it to Google Gemini to generate a response. Chat sessions are stored in Cloudflare KV so you can resume conversations. This feature is entirely optional — you can use every other part of Underleaf without ever opening it." },
+          { type: "p", text: "Your documents are securely stored in the cloud via Cloudflare's global network. PDF compilation runs entirely in-browser via WebAssembly. Your document content stays on your device during editing and is saved to the cloud on each auto-save." },
+          { type: "p", text: "The optional AI Agent (Sparkles icon) sends your current document blocks and chat message to a Cloudflare function, which forwards it to Google Gemini to generate a response. Chat sessions are stored in Cloudflare KV so you can resume conversations. This feature is entirely optional. You can use every other part of Underleaf without ever opening it." },
           { type: "badges", items: ["Cloud storage", "No tracking", "Optional AI (opt-in)", "Auto-save"] },
         ],
       },
@@ -165,7 +165,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
           { type: "badges", items: ["Centered", "Minimal", "Academic"] },
           { type: "p", text: "Fields: title, author, subject, date, college, registration number, and custom label/value lines." },
           { type: "ul", items: [
-            "Centered: large centered title with metadata below — default style",
+            "Centered: large centered title with metadata below (default style)",
             "Minimal: left-aligned bold title with gray separator line and compact metadata",
             "Academic: college header with rule, structured fields, and custom lines",
           ]},
@@ -177,7 +177,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         content: [
           { type: "badges", items: ["Plain", "Decorative"] },
           { type: "ul", items: [
-            "Variants: Plain (standard Typst heading), Decorative (vertical accent bar — color via the block's Accent Color, falling back to the document accent color, then indigo)",
+            "Variants: Plain (standard Typst heading), Decorative (vertical accent bar, colored via the block's Accent Color, falling back to the document accent color, then indigo)",
             "Heading level: H1 through H6",
             "Alignment: left, center, or right",
           ]},
@@ -196,14 +196,14 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Image",
         content: [
           { type: "p", text: "Fields: image file (drag or pick), caption, alignment (left/center/right), width (25–100% slider), border radius (0–20pt)." },
-          { type: "p", text: "Accepts JPEG, PNG, GIF, WebP, SVG, HEIC. Max file size: 10 MB. Tip: drag image files directly onto the block list to add them — no Insert menu needed." },
+          { type: "p", text: "Accepts JPEG, PNG, GIF, WebP, SVG, HEIC. Max file size: 10 MB. Tip: drag image files directly onto the block list to add them. No Insert menu needed." },
         ],
       },
       {
         heading: "Math Equation",
         content: [
           { type: "p", text: "Fields: equation (LaTeX/Typst notation), display mode (block or inline), caption. Block mode centers the equation; inline mode flows with text." },
-          { type: "p", text: "A live preview compiles 600ms after you stop typing and renders as a mini PDF — check your notation before compiling the full document." },
+          { type: "p", text: "A live preview compiles 600ms after you stop typing and renders as a mini PDF. Check your notation before compiling the full document." },
         ],
       },
       {
@@ -276,11 +276,11 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
           { type: "badges", items: ["Info", "Warning", "Tip", "Danger", "Note"] },
           { type: "p", text: "A highlighted callout box for important information, warnings, tips, or notes. Content is written in Markdown." },
           { type: "ul", items: [
-            "Info: blue accent (default) — general information",
-            "Warning: amber accent — cautions and warnings",
-            "Tip: green accent — helpful tips and suggestions",
-            "Danger: red accent — critical warnings",
-            "Note: gray accent — neutral notes",
+            "Info: blue accent (default) for general information",
+            "Warning: amber accent for cautions and warnings",
+            "Tip: green accent for helpful tips and suggestions",
+            "Danger: red accent for critical warnings",
+            "Note: gray accent for neutral notes",
           ]},
         ],
       },
@@ -290,7 +290,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
           { type: "badges", items: ["Bordered", "Minimal"] },
           { type: "p", text: "A styled block quotation with optional citation. Fields: quote (Markdown), citation (optional plain text)." },
           { type: "ul", items: [
-            "Bordered: left stroke border with muted background — default style",
+            "Bordered: left stroke border with muted background (default style)",
             "Minimal: soft background without border",
           ]},
           { type: "p", text: "The citation appears as an right-aligned attribution below the quote when provided." },
@@ -363,13 +363,13 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Rename Blocks for Clarity",
         content: [
-          { type: "p", text: "Double-click any block's name in the sidebar to rename it. This is useful when you have multiple sections or code blocks — giving them descriptive names keeps your document organized." },
+          { type: "p", text: "Double-click any block's name in the sidebar to rename it. This is useful when you have multiple sections or code blocks. Giving them descriptive names keeps your document organized." },
         ],
       },
       {
         heading: "Drag Images from Your Computer",
         content: [
-          { type: "p", text: "Drag image files (JPEG, PNG, GIF, WebP, SVG, HEIC) directly from your file explorer onto the block list. Multiple files can be dropped at once — each becomes an Image block. Much faster than using the Insert menu." },
+          { type: "p", text: "Drag image files (JPEG, PNG, GIF, WebP, SVG, HEIC) directly from your file explorer onto the block list. Multiple files can be dropped at once. Each becomes an Image block. Much faster than using the Insert menu." },
         ],
       },
       {
@@ -381,7 +381,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Selection Mode for Bulk Operations",
         content: [
-          { type: "p", text: "Click the ⋯ (ellipsis) next to the document title → \"Select blocks\" to enter selection mode. Checkboxes appear — select multiple blocks to delete them all at once. Essential for reorganizing large documents." },
+          { type: "p", text: "Click the ⋯ (ellipsis) next to the document title → \"Select blocks\" to enter selection mode. Checkboxes appear. Select multiple blocks to delete them all at once. Essential for reorganizing large documents." },
         ],
       },
       {
@@ -405,7 +405,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Custom Label Prefixes",
         content: [
-          { type: "p", text: "In Document settings, set separate prefixes for figures, tables, code, and equations — e.g. \"Fig.\" instead of \"Figure\". Each can be independently enabled or disabled. The prefix applies to all blocks of that type." },
+          { type: "p", text: "In Document settings, set separate prefixes for figures, tables, code, and equations, e.g. \"Fig.\" instead of \"Figure\". Each can be independently enabled or disabled. The prefix applies to all blocks of that type." },
         ],
       },
       {
@@ -434,20 +434,20 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "What is Underleaf?",
         content: [
-          { type: "p", text: "Underleaf (stylized in lowercase) is a document editor for students and professionals that transforms assignments into beautiful PDFs. It runs entirely in the browser — no installation, no account, no server uploads." },
+          { type: "p", text: "Underleaf (stylized in lowercase) is a document editor for students and professionals that transforms assignments into beautiful PDFs. It runs entirely in the browser with no installation, no account, and no server uploads." },
         ],
       },
       {
         heading: "Technology Stack",
         content: [
-          { type: "p", text: "Built with React 19, TypeScript, Vite, and TanStack Router. PDF compilation uses Typst via WebAssembly (@myriaddreamin/typst-ts-web-compiler) — the entire typesetting engine runs in your browser. Rich text editing uses TipTap. Charts are drawn with Chart.js. The desktop app (Tauri) adds native file dialogs." },
+          { type: "p", text: "Built with React 19, TypeScript, Vite, and TanStack Router. PDF compilation uses Typst via WebAssembly (@myriaddreamin/typst-ts-web-compiler). The entire typesetting engine runs in your browser. Rich text editing uses TipTap. Charts are drawn with Chart.js. The desktop app (Tauri) adds native file dialogs." },
         ],
       },
       {
         heading: "Data Privacy",
         content: [
           { type: "p", text: "Your documents, images, and version history are stored securely in the cloud via Cloudflare R2 + D1. PDF compilation runs entirely in-browser via WebAssembly. The app has no tracking, analytics, or telemetry." },
-          { type: "p", text: "The optional AI Agent (Sparkles icon) sends your current document blocks and chat messages to a Cloudflare function, which forwards them to Google Gemini. Chat sessions are stored in Cloudflare KV for continuity. The AI feature is opt-in — no document data is sent anywhere unless you explicitly open and use it." },
+          { type: "p", text: "The optional AI Agent (Sparkles icon) sends your current document blocks and chat messages to a Cloudflare function, which forwards them to Google Gemini. Chat sessions are stored in Cloudflare KV for continuity. The AI feature is opt-in. No document data is sent anywhere unless you explicitly open and use it." },
           { type: "badges", items: ["Cloud storage", "No tracking", "Optional AI (opt-in)", "No account needed"] },
         ],
       },

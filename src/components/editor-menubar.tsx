@@ -661,7 +661,7 @@ export function EditorMenubar({
                   </MenubarItem>
                   {orderedIds.filter(isSeparator).map((sepId) => (
                     <MenubarItem key={sepId} onClick={() => removeSeparator(sepId)}>
-                      — Remove Separator
+                      Remove Separator
                     </MenubarItem>
                   ))}
                 </MenubarSubContent>

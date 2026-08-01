@@ -1646,7 +1646,7 @@ function BlockquoteEditor({ block, onUpdate }: BlockEditorProps) {
       <Field>
         <FieldLabel>Citation (optional)</FieldLabel>
         <FieldContent>
-          <InputBorderless value={d.citation || ""} onChange={(e) => onUpdate(block.id, { citation: e.target.value })} placeholder="— Author, Source" />
+          <InputBorderless value={d.citation || ""} onChange={(e) => onUpdate(block.id, { citation: e.target.value })} placeholder="Author, Source" />
         </FieldContent>
       </Field>
       <Field>
@@ -1707,7 +1707,7 @@ function DefinitionEditor({ block, onUpdate }: BlockEditorProps) {
 }
 
 function PageBreakEditor() {
-  return <p className="text-sm text-muted-foreground py-2">Page break — no configuration needed.</p>
+  return <p className="text-sm text-muted-foreground py-2">Page break. No configuration needed.</p>
 }
 
 function MathEditor({ block, onUpdate }: BlockEditorProps) {
