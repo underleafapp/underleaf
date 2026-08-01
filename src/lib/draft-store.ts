@@ -95,7 +95,7 @@ export const useDraftStore = create<DraftState & DraftActions>((set, get) => ({
     globalRevision: s.globalRevision + 1,
   })),
   setAgentSessionId: (agentSessionId) => set((s) => ({ agentSessionId, globalRevision: s.globalRevision + 1 })),
-  setVariables: (variables) => set({ variables }),
+  setVariables: (variables) => set((s) => ({ variables, globalRevision: s.globalRevision + 1 })),
   setSaveStatus: (saveStatus) => set({ saveStatus }),
   setRecentDrafts: (recentDrafts) => set({ recentDrafts }),
   setVersions: (versions) => set({ versions }),
