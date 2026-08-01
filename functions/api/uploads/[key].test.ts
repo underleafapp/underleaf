@@ -26,8 +26,11 @@ interface TestUploadRow {
   created_at: number
 }
 
-function makeDb(insertChanges = 1) {
+function makeDb(insertChanges = 1, opts: { selectMissClientKeys?: string[] } = {}) {
   const rows = new Map<string, TestUploadRow>()
+  // Client keys the dedupe SELECT initially misses: simulates a concurrent
+  // winner whose row commits after our SELECT but before our INSERT.
+  const missed = new Set(opts.selectMissClientKeys ?? [])
   const prepareMock = vi.fn((sql: string) => {
     if (sql.startsWith("SELECT id, r2_key FROM uploads WHERE user_id = ?")) {
       return {
@@ -40,7 +43,8 @@ function makeDb(insertChanges = 1) {
               r.client_key === args[4] &&
               (r.draft_id ?? null) === (draftId || null),
           )
-          return { first: vi.fn().mockResolvedValue(row ? { id: row.id, r2_key: row.r2_key } : null) }
+          const missThis = row ? missed.delete(row.client_key) : false
+          return { first: vi.fn().mockResolvedValue(!missThis && row ? { id: row.id, r2_key: row.r2_key } : null) }
         }),
       }
     }
@@ -52,15 +56,26 @@ function makeDb(insertChanges = 1) {
         }),
       }
     }
-    if (sql.startsWith("INSERT INTO uploads")) {
+    if (sql.includes("INTO uploads")) {
       return {
         bind: vi.fn((...args: unknown[]) => {
           const [id, userId, draftId, type, clientKey, r2Key, createdAt] = args as [string, string, string | null, string, string, string, number]
           return {
             run: vi.fn().mockImplementation(() => {
-              if (rows.has(id)) return { meta: { changes: 0 } }
+              // Emulate the real UNIQUE partial indexes on
+              // (user_id, type, draft_id, client_key): a conflicting row
+              // (or an insert that is configured to fail) yields changes 0
+              // and stores nothing.
+              const duplicate = rows.has(id) || Array.from(rows.values()).some(
+                (r) =>
+                  r.user_id === userId &&
+                  r.type === type &&
+                  r.client_key === clientKey &&
+                  (r.draft_id ?? null) === (draftId || null),
+              )
+              if (duplicate || insertChanges !== 1) return { meta: { changes: 0 } }
               rows.set(id, { id, user_id: userId, draft_id: draftId, type, client_key: clientKey, r2_key: r2Key, created_at: createdAt })
-              return { meta: { changes: insertChanges } }
+              return { meta: { changes: 1 } }
             }),
           }
         }),
@@ -247,7 +262,7 @@ describe("PUT /api/uploads/:key", () => {
     expect(putCall.mock.calls[0][0]).toBe(putCall.mock.calls[1][0])
   })
 
-  it("rolls back the object when the row insert fails", async () => {
+  it("returns 500 and rolls back when the row insert fails with no competing row", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "u1" } } as any)
     const { db } = makeDb(0)
     const bucket = mockBucket()
@@ -260,6 +275,98 @@ describe("PUT /api/uploads/:key", () => {
     const deleteCall = bucket.delete as ReturnType<typeof vi.fn>
     expect(deleteCall).toHaveBeenCalledTimes(1)
     expect(String(deleteCall.mock.calls[0][0])).toContain("drafts/u1/draft-1/images/")
+  })
+
+  it("resolves a dedupe race by reusing the winner's row and object", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "u1" } } as any)
+    // The winner commits after our SELECT but before our INSERT: the dedupe
+    // SELECT misses it once, then the INSERT conflicts with it.
+    const { db, rows } = makeDb(1, { selectMissClientKeys: [CLIENT_KEY] })
+    const bucket = mockBucket()
+
+    const WINNER_KEY = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    rows.set(WINNER_KEY, {
+      id: WINNER_KEY,
+      user_id: "u1",
+      draft_id: "draft-1",
+      type: "draft-image",
+      client_key: CLIENT_KEY,
+      r2_key: `drafts/u1/draft-1/images/${WINNER_KEY}`,
+      created_at: Date.now(),
+    })
+
+    const ctx = makeContext({
+      env: { DB: db, RELEASES_BUCKET: bucket },
+      request: putRequest({ "x-user-id": "u1", "Content-Type": "image/png", "x-upload-type": "draft-image", "x-draft-id": "draft-1" }),
+    })
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(200)
+    const data = await response.json() as Record<string, unknown>
+    expect(data.key).toBe(WINNER_KEY)
+    expect(data.url).toBe(`/api/uploads/${WINNER_KEY}`)
+
+    // Our just-written object is removed and the winner's object is
+    // overwritten with the latest content; no new row is created.
+    const putCall = bucket.put as ReturnType<typeof vi.fn>
+    const deleteCall = bucket.delete as ReturnType<typeof vi.fn>
+    expect(putCall).toHaveBeenCalledTimes(2)
+    expect(putCall.mock.calls[1][0]).toBe(`drafts/u1/draft-1/images/${WINNER_KEY}`)
+    expect(deleteCall).toHaveBeenCalledTimes(1)
+    expect(deleteCall.mock.calls[0][0]).toBe(putCall.mock.calls[0][0])
+    expect(deleteCall.mock.calls[0][0]).not.toBe(`drafts/u1/draft-1/images/${WINNER_KEY}`)
+    expect(rows.size).toBe(1)
+    expect(rows.get(WINNER_KEY)).toBeDefined()
+  })
+
+  it("sanitizes quotes and tabs in x-filename before storing", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "u1" } } as any)
+    const { db } = makeDb()
+    const bucket = mockBucket()
+    const ctx = makeContext({
+      env: { DB: db, RELEASES_BUCKET: bucket },
+      request: putRequest({
+        "x-user-id": "u1", "Content-Type": "image/png", "x-upload-type": "draft-image", "x-draft-id": "draft-1",
+        "x-filename": 'evil"name\t.png',
+      }),
+    })
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(200)
+    const putCall = bucket.put as ReturnType<typeof vi.fn>
+    expect(putCall.mock.calls[0][2].httpMetadata.contentDisposition).toBe('inline; filename="evilname.png"')
+  })
+
+  it("falls back to a default filename when x-filename is empty or whitespace", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "u1" } } as any)
+    const { db } = makeDb()
+    const bucket = mockBucket()
+    const ctx = makeContext({
+      env: { DB: db, RELEASES_BUCKET: bucket },
+      request: putRequest({
+        "x-user-id": "u1", "Content-Type": "image/png", "x-upload-type": "draft-image", "x-draft-id": "draft-1",
+        "x-filename": "   ",
+      }),
+    })
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(200)
+    const putCall = bucket.put as ReturnType<typeof vi.fn>
+    expect(putCall.mock.calls[0][2].httpMetadata.contentDisposition).toBe('inline; filename="image"')
+  })
+
+  it("truncates overly long filenames", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "u1" } } as any)
+    const { db } = makeDb()
+    const bucket = mockBucket()
+    const ctx = makeContext({
+      env: { DB: db, RELEASES_BUCKET: bucket },
+      request: putRequest({
+        "x-user-id": "u1", "Content-Type": "image/png", "x-upload-type": "draft-image", "x-draft-id": "draft-1",
+        "x-filename": `${"a".repeat(300)}.png`,
+      }),
+    })
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(200)
+    const putCall = bucket.put as ReturnType<typeof vi.fn>
+    expect(putCall.mock.calls[0][2].httpMetadata.contentDisposition).toBe(`inline; filename="${"a".repeat(100)}"`)
   })
 
   it("returns 500 when the bucket put fails", async () => {
@@ -295,6 +402,7 @@ describe("PUT /api/uploads/:key", () => {
     })
     const response = await onRequestPut(ctx)
     expect(response.status).toBe(429)
+    expect(rateLimit.isRateLimited).toHaveBeenCalledWith(expect.any(Object), "unknown", 60, 60, "uploads")
   })
 })
 
@@ -400,6 +508,25 @@ describe("GET /api/uploads/:key", () => {
     })
     const response = await onRequestGet(ctx)
     expect(response.status).toBe(429)
+    expect(rateLimit.isRateLimited).toHaveBeenCalledWith(expect.any(Object), "unknown", 600, 60, "uploads")
+  })
+
+  it("sanitizes the x-filename header when stored metadata contains control characters", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue(null)
+    const { db, rows } = makeDb()
+    seed(rows)
+    const bucket = mockBucket()
+    bucket.get = vi.fn().mockResolvedValue({
+      body: new Blob(["image-data"]),
+      httpMetadata: { contentType: "image/png", contentDisposition: 'inline; filename="photo\r\n.png"' },
+    })
+    const ctx = makeContext({
+      env: { DB: db, RELEASES_BUCKET: bucket },
+      params: { key: SEED_KEY },
+    })
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(200)
+    expect(response.headers.get("x-filename")).toBe("photo.png")
   })
 
   it("returns 500 on R2 get failure", async () => {
