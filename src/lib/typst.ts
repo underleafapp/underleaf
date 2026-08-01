@@ -139,8 +139,9 @@ export async function compileToPdf(
     }
   }
 
+  let timeoutId: ReturnType<typeof setTimeout> | null = null
   const timeoutPromise = new Promise<never>((_, reject) => {
-    setTimeout(() => reject(new CompileError("Compilation timed out after 30 seconds")), COMPILE_TIMEOUT)
+    timeoutId = setTimeout(() => reject(new CompileError("Compilation timed out after 30 seconds")), COMPILE_TIMEOUT)
   })
 
   const abortPromise = new Promise<never>((_, reject) => {
@@ -204,6 +205,8 @@ export async function compileToPdf(
       elapsedMs: Math.round(performance.now() - startTime),
       sourceMap,
     })
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId)
   }
 }
 

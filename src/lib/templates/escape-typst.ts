@@ -19,3 +19,11 @@ export function esc(val: string): string {
 export function typstStr(s: string): string {
   return `[${esc(s)}]`
 }
+
+export function normalizeColor(c?: string | null): string | undefined {
+  if (!c || typeof c !== "string") return undefined
+  const hex = c.trim().replace(/^#/, "")
+  if (/^[0-9a-fA-F]{3}$/.test(hex)) return `#${hex.toLowerCase()}`
+  if (/^[0-9a-fA-F]{6}$/.test(hex)) return `#${hex.toLowerCase()}`
+  return undefined
+}

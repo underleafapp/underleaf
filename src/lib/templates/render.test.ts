@@ -444,4 +444,57 @@ describe("renderTemplate - source map", () => {
     expect(result.sourceMap[1].blockId).toBe("b2")
     expect(result.sourceMap[0].startLine).toBeLessThan(result.sourceMap[0].endLine)
   })
+
+  it("claimed line ranges contain the actual block content", () => {
+    const blocks = [
+      { id: "b0", type: "section", data: { heading: "First", content: "Content A" } },
+      { id: "b1", type: "image", data: { _imageId: "x", _ext: "png", caption: "", width: "100%" } },
+      { id: "b2", type: "code", data: { language: "ts", code: "let y = 1" } },
+    ] as any
+    const { source, sourceMap } = renderTemplate("T", blocks)
+    const lines = source.split("\n")
+    const markers: Record<string, string> = {
+      b0: "= First",
+      b1: 'image("/images/x.png"',
+      b2: "let y = 1",
+    }
+    for (const entry of sourceMap) {
+      const slice = lines.slice(entry.startLine - 1, entry.endLine).join("\n")
+      expect(slice).toContain(markers[entry.blockId])
+    }
+  })
+
+  it("does not overlap with the previous block's content", () => {
+    const blocks = [
+      { id: "b1", type: "section", data: { heading: "First", content: "Content A" } },
+      { id: "b2", type: "code", data: { language: "ts", code: "let x = 1" } },
+    ] as any
+    const { source, sourceMap } = renderTemplate("T", blocks)
+    const lines = source.split("\n")
+    expect(sourceMap[1].startLine).toBeGreaterThan(sourceMap[0].endLine)
+    expect(lines.slice(sourceMap[1].startLine - 1, sourceMap[1].endLine).join("\n")).toContain("let x = 1")
+    expect(lines.slice(sourceMap[0].startLine - 1, sourceMap[0].endLine).join("\n")).toContain("Content A")
+  })
+
+  it("skips empty block outputs in the map", () => {
+    const blocks = [
+      { id: "empty", type: "image", data: { caption: "", width: "100%" } },
+      { id: "real", type: "section", data: { heading: "H", content: "Body" } },
+    ] as any
+    const { sourceMap } = renderTemplate("T", blocks)
+    expect(sourceMap.map((e) => e.blockId)).toEqual(["real"])
+  })
+
+  it("handles duplicate identical block outputs", () => {
+    const blocks = [
+      { id: "a", type: "hr", data: { variant: "line" } },
+      { id: "b", type: "hr", data: { variant: "line" } },
+    ] as any
+    const { source, sourceMap } = renderTemplate("T", blocks)
+    const lines = source.split("\n")
+    expect(sourceMap).toHaveLength(2)
+    for (const entry of sourceMap) {
+      expect(lines[entry.startLine - 1]).toContain("#line(")
+    }
+  })
 })
