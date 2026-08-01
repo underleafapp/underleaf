@@ -234,11 +234,6 @@ describe("analytics", () => {
       expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "ai_fix_requested", ENV)
     })
 
-    it("waitlistClicked captures correct event", () => {
-      Analytics.waitlistClicked("landing")
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "waitlist_clicked", { location: "landing", ...ENV })
-    })
-
     it("upgradeDialogViewed captures correct event", () => {
       Analytics.upgradeDialogViewed("limit")
       expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "upgrade_dialog_viewed", { reason: "limit", ...ENV })

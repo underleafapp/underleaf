@@ -48,7 +48,6 @@ class TestDb {
   idempotency = new Set<string>()
   subscriptions = new Map<string, { userId: string; status: string; plan: string }>()
   currentUserId = "test-user-id"
-  waitlistJoinCount = 0
 
   reset() {
     this.drafts.clear()
@@ -59,7 +58,6 @@ class TestDb {
     this.idempotency.clear()
     this.subscriptions.clear()
     this.currentUserId = "test-user-id"
-    this.waitlistJoinCount = 0
     resetIdCounter()
   }
 
@@ -83,9 +81,9 @@ export const handlers = [
   http.get(`${BASE}/auth/me`, () => {
     const user = testDb.users.get(testDb.currentUserId) ?? testDb.users.get("authenticated-user")
     if (user) {
-      return HttpResponse.json({ user, waitlist: null })
+      return HttpResponse.json({ user })
     }
-    return HttpResponse.json({ user: null, waitlist: null })
+    return HttpResponse.json({ user: null })
   }),
 
   http.post(`${BASE}/auth/signout`, () => {
