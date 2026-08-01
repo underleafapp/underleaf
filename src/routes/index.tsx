@@ -1,6 +1,7 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router"
 import { isTauri } from "@/lib/is-tauri"
-import { getInitialAuthCheck, claimSession } from "@/lib/auth"
+import { getInitialAuthCheck } from "@/lib/auth"
+import { useAuthStore } from "@/lib/auth-store"
 import { useState, useEffect } from "react"
 import {
   ArrowRightIcon,
@@ -87,26 +88,15 @@ export const Route = createFileRoute("/")({
       throw redirect({ to: "/new", search: { draft: undefined } })
     }
 
+    // The OAuth callback sets the __session cookie directly and redirects here
+    // with optional is_new/auth_error params. Flag new users before the redirect
+    // to /home drops the query string.
     const params = new URLSearchParams(window.location.search)
-    const sessionToken = params.get("session")
-
-    if (sessionToken) {
-      await claimSession(sessionToken)
-      const url = new URL(window.location.href)
-      url.searchParams.delete("session")
-      url.searchParams.delete("is_new")
-      window.history.replaceState({}, "", url.toString())
+    if (params.get("is_new") === "true") {
+      useAuthStore.getState().setIsNewUser(true)
     }
 
-    const user = await (sessionToken
-      ? fetch("/api/auth/me", { credentials: "same-origin" })
-          .then(async (r) => {
-            if (!r.ok) return { user: null }
-            return r.json() as Promise<{ user: unknown }>
-          })
-          .then((d) => d.user)
-          .catch(() => null)
-      : getInitialAuthCheck())
+    const user = await getInitialAuthCheck()
 
     if (user) {
       throw redirect({ to: "/home" })

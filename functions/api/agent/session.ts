@@ -1,4 +1,5 @@
 import { type Session, computeBlocksVersion } from "./types"
+import { MAX_MESSAGES, MAX_SESSION_BLOCKS } from "./constants"
 import type { Logger } from "../utils/logger"
 
 export async function loadSession(
@@ -118,8 +119,17 @@ export async function saveSession(
   logger: Logger,
 ): Promise<void> {
   try {
-    const messages = JSON.stringify(session.messages)
-    const blocks = JSON.stringify(session.blocks)
+    // Defense in depth: never persist more messages/blocks than the caps allow,
+    // even if a code path forgot to trim before saving.
+    const messages = session.messages.length > MAX_MESSAGES
+      ? session.messages.slice(-MAX_MESSAGES)
+      : session.messages
+    const blocks = session.blocks.length > MAX_SESSION_BLOCKS
+      ? session.blocks.slice(0, MAX_SESSION_BLOCKS)
+      : session.blocks
+
+    const serializedMessages = JSON.stringify(messages)
+    const serializedBlocks = JSON.stringify(blocks)
     const pdfOptions = JSON.stringify(session.pdfOptions)
     const blockDefaults = session.blockDefaults ? JSON.stringify(session.blockDefaults) : null
     const lessons = session.lessons?.length ? JSON.stringify(session.lessons) : null
@@ -144,7 +154,7 @@ export async function saveSession(
          lessons = excluded.lessons`
     ).bind(
       session.id, userId, draftId, session.title,
-      messages, blocks, pdfOptions, blockDefaults, session.status, now, turnIndex, lessons
+      serializedMessages, serializedBlocks, pdfOptions, blockDefaults, session.status, now, turnIndex, lessons
     ).run()
   } catch (err) {
     logger.error("Failed to save session", { sessionId: session.id, error: err instanceof Error ? err.message : String(err) })
@@ -152,12 +162,11 @@ export async function saveSession(
 }
 
 export async function pruneSessions(db: D1Database, userId: string, userPlan: string): Promise<void> {
-  const maxSessions = userPlan === "premium" ? Infinity : userPlan === "free" ? 30 : 10
-  if (maxSessions === Infinity) return
+  const maxSessions = userPlan === "premium" ? 500 : userPlan === "free" ? 30 : 10
 
   const rows = await db.prepare(
-    "SELECT id FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC"
-  ).bind(userId).all<any>()
+    "SELECT id FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?"
+  ).bind(userId, maxSessions + 1).all<any>()
 
   if (rows.results.length <= maxSessions) return
 

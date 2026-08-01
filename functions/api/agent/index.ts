@@ -6,13 +6,14 @@ import { getSessionUser } from "../utils/auth"
 import { getBudgetRetryAfter, releaseBudget, reserveBudget } from "../utils/budget"
 import { extractCleanTitle, compactPastSetBlocks } from "./messages"
 import { runAgentLoop } from "./run-agent"
+import { readJsonBody, MAX_AGENT_BODY } from "../utils/limits"
 import { loadSession, createSession, saveSession } from "./session"
+import { MAX_MESSAGES } from "./constants"
 
 const corsHeaders = getCorsHeaders()
 
 const MAX_MESSAGE_LENGTH = 100000
 const MAX_BLOCKS = 500
-const MAX_MESSAGES = 150
 const MAX_COMPILATION_FIXES = 3
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
@@ -56,13 +57,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     modelPreference?: string
     reasoningEffort?: string
   }
-  try {
-    body = await request.json()
-  } catch {
-    return new Response(JSON.stringify({ error: "Invalid request body" }), {
-      status: 400, headers: { "Content-Type": "application/json", ...corsHeaders },
-    })
-  }
+  const parsed = await readJsonBody<typeof body>(request, MAX_AGENT_BODY)
+  if (!parsed.ok) return parsed.response
+  body = parsed.body
 
   let budgetReservation: Awaited<ReturnType<typeof reserveBudget>> | undefined
   let budgetOverrideModel: string | undefined
@@ -285,6 +282,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           content: "SYSTEM: " + trimmed + " old user messages were trimmed to stay within message limit.",
         })
       }
+    }
+
+    // Hard safety net: even if compaction/trimming can't bring the array back
+    // under the cap (e.g. a tool-message-heavy tail), never let it grow unbounded.
+    if (session.messages.length > MAX_MESSAGES + 5) {
+      session.messages = session.messages.slice(-MAX_MESSAGES)
     }
 
     // Compilation fix count — resets on manual user changes

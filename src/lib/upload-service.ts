@@ -174,12 +174,6 @@ export async function uploadWithRetry(
   throw lastError
 }
 
-export function getUploadUrl(key: string, type: UploadType, draftId?: string): string {
-  const base = getApiUrl(`/api/uploads/${key}`)
-  const params = new URLSearchParams({ type })
-  if (type === "draft-image" && draftId) {
-    params.set("draftId", draftId)
-    params.set("uid", useAuthStore.getState().effectiveUserId)
-  }
-  return `${base}?${params.toString()}`
+export function getUploadUrl(key: string): string {
+  return getApiUrl(`/api/uploads/${key}`)
 }

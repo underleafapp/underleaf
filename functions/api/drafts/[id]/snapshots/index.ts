@@ -1,6 +1,7 @@
 import { getSessionUser } from "../../../utils/auth"
 import { getCorsHeaders, json } from "../../../utils/cors"
 import { isRateLimited } from "../../../utils/rate-limit"
+import { readJsonBody, serializedSize, MAX_SNAPSHOT_DATA, MAX_SNAPSHOTS_PER_DRAFT } from "../../../utils/limits"
 import type { Logger } from "../../../utils/logger"
 
 interface Env {
@@ -34,8 +35,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
               agent_session_id, agent_turn_index, parent_snapshot_id, label, data
        FROM version_snapshots
        WHERE user_id = ? AND draft_id = ?
-       ORDER BY timestamp DESC`
-    ).bind(userId, draftId).all<any>()
+       ORDER BY timestamp DESC, created_at DESC, id DESC
+       LIMIT ?`
+    ).bind(userId, draftId, MAX_SNAPSHOTS_PER_DRAFT).all<any>()
 
     const snapshots = (rows.results || []).map(r => ({
       id: r.id,
@@ -76,10 +78,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
   try {
-    const body = await request.json() as Record<string, unknown>
+    const parsed = await readJsonBody<Record<string, unknown>>(request, MAX_SNAPSHOT_DATA + 64 * 1024)
+    if (!parsed.ok) return parsed.response
+    const body = parsed.body
 
     if (!body.id || !body.data) {
       return json({ error: "Missing required fields: id, data" }, 400, cors)
+    }
+
+    if (serializedSize(body.data) > MAX_SNAPSHOT_DATA) {
+      return json({ error: "Snapshot data exceeds " + (MAX_SNAPSHOT_DATA / 1024 / 1024) + " MB limit" }, 400, cors)
     }
 
     const now = Math.floor(Date.now() / 1000)
@@ -113,6 +121,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       JSON.stringify(body.data),
       now,
     ).run()
+
+    // Prune old snapshots so a single draft can never accumulate unbounded rows
+    await env.DB.prepare(
+      `DELETE FROM version_snapshots
+       WHERE user_id = ? AND draft_id = ?
+         AND id NOT IN (
+           SELECT id FROM (
+             SELECT id FROM version_snapshots
+             WHERE user_id = ? AND draft_id = ?
+             ORDER BY timestamp DESC, created_at DESC, id DESC
+             LIMIT ?
+           )
+         )`
+    ).bind(userId, draftId, userId, draftId, MAX_SNAPSHOTS_PER_DRAFT).run()
 
     return json({ success: true, id: body.id }, 200, cors)
   } catch (err) {

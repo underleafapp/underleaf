@@ -8,6 +8,8 @@ interface SourceViewProps {
   title: string
 }
 
+const MAX_SOURCE_LINES = 5000
+
 export function SourceView({ source, title }: SourceViewProps) {
   const [copied, setCopied] = useState(false)
 
@@ -38,6 +40,8 @@ export function SourceView({ source, title }: SourceViewProps) {
   }
 
   const lines = source.split("\n")
+  const renderedLines = lines.slice(0, MAX_SOURCE_LINES)
+  const truncated = lines.length > MAX_SOURCE_LINES
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-muted/20 border rounded-lg md:m-4 mx-2 my-3 overflow-hidden">
@@ -67,7 +71,7 @@ export function SourceView({ source, title }: SourceViewProps) {
       <div className="flex-1 overflow-auto p-2 md:p-4 font-mono text-xs text-foreground/85 select-text selection:bg-primary/20 bg-background leading-relaxed">
         <table className="border-collapse w-full">
           <tbody>
-            {lines.map((line, idx) => (
+            {renderedLines.map((line, idx) => (
               <tr key={idx} className="hover:bg-muted/30">
                 <td className="w-8 select-none pr-3 text-right text-muted-foreground/45 border-r border-border/30 text-[10px]">
                   {idx + 1}
@@ -79,6 +83,11 @@ export function SourceView({ source, title }: SourceViewProps) {
             ))}
           </tbody>
         </table>
+        {truncated && (
+          <div className="px-4 py-3 text-xs text-muted-foreground border-t border-border/50">
+            Showing the first {MAX_SOURCE_LINES.toLocaleString()} lines. Use the download button to get the full source.
+          </div>
+        )}
       </div>
     </div>
   )

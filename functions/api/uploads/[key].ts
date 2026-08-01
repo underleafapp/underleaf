@@ -7,14 +7,33 @@ const UPLOAD_TYPES = ["draft-image", "chat-image"] as const
 type UploadType = (typeof UPLOAD_TYPES)[number]
 
 const MAX_FILE_SIZE = 20 * 1024 * 1024
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function isValidUploadType(val: string | null): val is UploadType {
   return UPLOAD_TYPES.includes(val as UploadType)
 }
 
+// Filenames are embedded into R2 contentDisposition metadata and later echoed
+// back as a response header on GET. Strip anything that could corrupt the
+// stored value or make headers.set() throw on the read path (control
+// characters, quotes), and cap the length so the stored metadata stays sane.
+function sanitizeFilename(raw: string | null): string {
+  const cleaned = (raw ?? "")
+    .replace(/[\x00-\x1f\x7f"]/g, "")
+    .trim()
+    .slice(0, 100)
+  return cleaned || "image"
+}
+
 interface Env {
   DB: D1Database
   RELEASES_BUCKET: R2Bucket
+}
+
+interface UploadRow {
+  id: string
+  user_id: string
+  r2_key: string
 }
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
@@ -31,11 +50,14 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const sessionUser = await getSessionUser(request, env).catch(() => null)
-  const userId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
-  if (!userId) return json({ error: "Authentication required" }, 401, cors)
+  const ownerId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
+  if (!ownerId) return json({ error: "Authentication required" }, 401, cors)
 
-  const key = params.key as string
-  if (!key) return json({ error: "Missing upload key" }, 400, cors)
+  const clientKey = params.key as string
+  if (!clientKey) return json({ error: "Missing upload key" }, 400, cors)
+  if (!UUID_RE.test(clientKey)) {
+    return json({ error: "Invalid upload key" }, 400, cors)
+  }
 
   const uploadType = request.headers.get("x-upload-type") ?? ""
   if (!isValidUploadType(uploadType)) {
@@ -60,17 +82,31 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     return json({ error: "File too large (max 20MB)" }, 413, cors)
   }
 
-  const filename = request.headers.get("x-filename") ?? "image"
+  const filename = sanitizeFilename(request.headers.get("x-filename"))
+
+  let draftId = ""
+  if (uploadType === "draft-image") {
+    draftId = request.headers.get("x-draft-id") ?? ""
+    if (!draftId) return json({ error: "Missing x-draft-id header for draft-image upload" }, 400, cors)
+  }
 
   try {
+    // Idempotent: reuse an existing row for the same (owner, type, draft, clientKey)
+    // so client retries overwrite the same object instead of orphaning new ones.
+    const existing = await env.DB.prepare(
+      "SELECT id, r2_key FROM uploads WHERE user_id = ? AND type = ? AND (draft_id = ? OR (draft_id IS NULL AND ? IS NULL)) AND client_key = ?"
+    ).bind(ownerId, uploadType, draftId || null, draftId || null, clientKey).first<UploadRow>()
+
+    let serverKey: string
     let storageKey: string
-    let draftId = ""
-    if (uploadType === "chat-image") {
-      storageKey = `chat-images/${key}`
+    if (existing) {
+      serverKey = existing.id
+      storageKey = existing.r2_key
     } else {
-      draftId = request.headers.get("x-draft-id") ?? ""
-      if (!draftId) return json({ error: "Missing x-draft-id header for draft-image upload" }, 400, cors)
-      storageKey = `drafts/${userId}/${draftId}/images/${key}`
+      serverKey = crypto.randomUUID()
+      storageKey = uploadType === "chat-image"
+        ? `chat-images/${ownerId}/${serverKey}`
+        : `drafts/${ownerId}/${draftId}/images/${serverKey}`
     }
 
     const httpMetadata: R2HTTPMetadata = {
@@ -80,13 +116,42 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
 
     await env.RELEASES_BUCKET.put(storageKey, blob, { httpMetadata })
 
-    const url = uploadType === "chat-image"
-      ? `/api/uploads/${key}?type=chat-image`
-      : `/api/uploads/${key}?type=draft-image&draftId=${draftId}&uid=${userId}`
+    if (!existing) {
+      const insert = await env.DB.prepare(
+        "INSERT OR IGNORE INTO uploads (id, user_id, draft_id, type, client_key, r2_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      ).bind(
+        serverKey,
+        ownerId,
+        uploadType === "draft-image" ? draftId : null,
+        uploadType,
+        clientKey,
+        storageKey,
+        Date.now(),
+      ).run()
 
-    return json({ success: true, url, contentType, key: storageKey }, 200, cors)
+      if (insert.meta.changes !== 1) {
+        // Lost a race with a concurrent upload for the same client key: the
+        // winner's row is canonical (unique indexes on user_id/type/draft_id/
+        // client_key). Remove our just-written object and overwrite the
+        // winner's object so the latest content wins and future retries
+        // converge on the same key.
+        await env.RELEASES_BUCKET.delete(storageKey).catch(() => undefined)
+        const winner = await env.DB.prepare(
+          "SELECT id, r2_key FROM uploads WHERE user_id = ? AND type = ? AND (draft_id = ? OR (draft_id IS NULL AND ? IS NULL)) AND client_key = ?"
+        ).bind(ownerId, uploadType, draftId || null, draftId || null, clientKey).first<UploadRow>()
+        if (!winner) {
+          logger.error("Upload row insert ignored but no matching row found", { serverKey, ownerId, uploadType })
+          return json({ error: "Internal server error" }, 500, cors)
+        }
+        serverKey = winner.id
+        storageKey = winner.r2_key
+        await env.RELEASES_BUCKET.put(storageKey, blob, { httpMetadata })
+      }
+    }
+
+    return json({ success: true, url: `/api/uploads/${serverKey}`, contentType, key: serverKey }, 200, cors)
   } catch (err) {
-    logger.error("Failed to upload file", { error: err instanceof Error ? err.message : String(err), key, uploadType })
+    logger.error("Failed to upload file", { error: err instanceof Error ? err.message : String(err), clientKey, uploadType })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }
@@ -99,47 +164,42 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const key = params.key as string
   if (!key) return json({ error: "Missing upload key" }, 400, cors)
 
-  const url = new URL(request.url)
-  const uploadType = (url.searchParams.get("type") ?? "") as UploadType
-  if (!isValidUploadType(uploadType)) {
-    return json({ error: `Missing or invalid 'type' query param. Must be one of: ${UPLOAD_TYPES.join(", ")}` }, 400, cors)
-  }
-
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const { limited } = await isRateLimited(env.DB, ip, 120, 60, "uploads")
+  const { limited } = await isRateLimited(env.DB, ip, 600, 60, "uploads")
   if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   try {
-    let storageKey: string
-    if (uploadType === "chat-image") {
-      storageKey = `chat-images/${key}`
-    } else {
-      const uid = url.searchParams.get("uid") ?? request.headers.get("x-user-id")
-      const draftId = url.searchParams.get("draftId") ?? request.headers.get("x-draft-id")
-      if (!uid) return json({ error: "Missing 'uid' query param for draft image access" }, 400, cors)
-      if (!draftId) return json({ error: "Missing 'draftId' query param for draft image access" }, 400, cors)
-      storageKey = `drafts/${uid}/${draftId}/images/${key}`
+    const row = await env.DB.prepare(
+      "SELECT id, user_id, r2_key FROM uploads WHERE id = ?"
+    ).bind(key).first<UploadRow>()
+    if (!row) return json({ error: "File not found" }, 404, cors)
+
+    // Authenticated callers may only read their own uploads. Anonymous access
+    // relies on the unguessable server-generated key (capability URL).
+    const sessionUser = await getSessionUser(request, env).catch(() => null)
+    if (sessionUser && sessionUser.user.id !== row.user_id) {
+      return json({ error: "Forbidden" }, 403, cors)
     }
 
-    const obj = await env.RELEASES_BUCKET.get(storageKey)
+    const obj = await env.RELEASES_BUCKET.get(row.r2_key)
     if (!obj) return json({ error: "File not found" }, 404, cors)
 
     const headers = new Headers({
       "Content-Type": obj.httpMetadata?.contentType ?? "application/octet-stream",
-      "Cache-Control": "public, max-age=31536000, immutable",
+      "Cache-Control": "private, max-age=31536000, immutable",
       ...cors,
     })
 
     const disposition = obj.httpMetadata?.contentDisposition
-    const filename = disposition
-      ? disposition.split("filename=")[1]?.replace(/"/g, "") ?? "file"
-      : "file"
+    const filename = sanitizeFilename(
+      disposition ? (disposition.split("filename=")[1]?.replace(/"/g, "") ?? null) : null,
+    )
 
     headers.set("x-filename", filename)
 
     return new Response(obj.body, { headers })
   } catch (err) {
-    logger.error("Failed to get upload", { error: err instanceof Error ? err.message : String(err), key, uploadType })
+    logger.error("Failed to get upload", { error: err instanceof Error ? err.message : String(err), key })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }

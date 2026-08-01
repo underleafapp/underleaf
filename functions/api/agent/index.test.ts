@@ -521,6 +521,21 @@ describe("onRequestPost", () => {
     expect(sess.messages.length).toBeLessThanOrEqual(152)
   })
 
+  it("hard-truncates messages when compaction and trimming cannot reduce them", async () => {
+    // A tool-message-heavy tail defeats both compaction and the user-message
+    // trim, so the hard safety net must bring it back under the cap.
+    const sess = makeSession({
+      messages: Array.from({ length: 200 }, (_, i) => ({
+        role: "assistant" as const,
+        content: `tool result ${i}`,
+      })),
+    })
+    vi.mocked(session.loadSession).mockResolvedValue(sess)
+    vi.mocked(messages.compactPastSetBlocks).mockImplementation((msgs) => msgs)
+    await onRequestPost(makeContext())
+    expect(sess.messages.length).toBeLessThanOrEqual(155)
+  })
+
   it("returns SSE response on success", async () => {
     const ctx = makeContext()
     const response = await onRequestPost(ctx)

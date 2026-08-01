@@ -1,4 +1,5 @@
 import { create } from "zustand"
+import { toast } from "sonner"
 import { getUserId } from "@/lib/utils"
 import { applyUserOnboardingState } from "@/lib/onboarding"
 import { logger } from "@/lib/client-logger"
@@ -33,6 +34,12 @@ export interface AuthState {
   initAuth: () => Promise<void>
 }
 
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  access_denied: "Sign-in was cancelled. Please try again.",
+  invalid_state: "Sign-in session expired. Please try again.",
+  provider: "Sign-in failed. Please try again.",
+}
+
 async function fetchFullUser(): Promise<MeResponse> {
   try {
     const res = await fetch("/api/auth/me", { credentials: "same-origin" })
@@ -40,20 +47,6 @@ async function fetchFullUser(): Promise<MeResponse> {
     return await res.json() as MeResponse
   } catch {
     return { user: null }
-  }
-}
-
-async function claimSession(sessionId: string): Promise<void> {
-  try {
-    await fetch("/api/auth/claim-session", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId }),
-      credentials: "same-origin",
-    })
-  } catch (err) {
-    logger.warn(`[auth] claimSession failed: ${err instanceof Error ? err.message : String(err)}`)
-    captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "claimSession" })
   }
 }
 
@@ -103,16 +96,20 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   initAuth: async () => {
     const params = new URLSearchParams(window.location.search)
-    const sessionToken = params.get("session")
-    if (sessionToken) {
-      const isNewParam = params.get("is_new") === "true"
-      if (isNewParam) {
-        set({ isNewUser: true })
-      }
-      await claimSession(sessionToken)
+
+    if (params.get("is_new") === "true") {
+      set({ isNewUser: true })
+    }
+
+    const authError = params.get("auth_error")
+    if (authError) {
+      toast.error(AUTH_ERROR_MESSAGES[authError] ?? AUTH_ERROR_MESSAGES.provider)
+    }
+
+    if (params.has("is_new") || params.has("auth_error")) {
       const url = new URL(window.location.href)
-      url.searchParams.delete("session")
       url.searchParams.delete("is_new")
+      url.searchParams.delete("auth_error")
       window.history.replaceState({}, "", url.toString())
     }
 

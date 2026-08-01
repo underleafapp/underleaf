@@ -2,6 +2,7 @@ import { GoogleGenAI } from "@google/genai"
 import { getSessionUser } from "./utils/auth"
 import { isRateLimited } from "./utils/rate-limit"
 import { getCorsHeaders } from "./utils/cors"
+import { readJsonBody, truncate, serializedSize, MAX_AI_BLOCKS, MAX_AI_BLOCK_DATA, MAX_ERROR_TEXT } from "./utils/limits"
 import type { Logger } from "./utils/logger"
 
 interface Env {
@@ -97,11 +98,13 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    const { error, culpritBlocks, blocks } = await context.request.json() as {
+    const bodyResult = await readJsonBody<{
       error?: string
       culpritBlocks?: CulpritBlock[]
       blocks?: SanitizedBlock[]
-    }
+    }>(context.request, 2 * 1024 * 1024)
+    if (!bodyResult.ok) return bodyResult.response
+    const { error, culpritBlocks, blocks } = bodyResult.body
 
     if (!error) {
       return new Response(JSON.stringify({ error: "Error message is required" }), {
@@ -119,16 +122,23 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       })
     }
 
-    const blockDetails = (blocks || []).map(b =>
-      `${b.id} [${b.type}${b.name ? `: ${b.name}` : ""}]: ${JSON.stringify(b.data)}`
-    ).join("\n")
+    const sanitizedError = truncate(error, MAX_ERROR_TEXT)
 
-    const culpritDetails = (culpritBlocks || []).map(c =>
-      `${c.blockId} [${c.blockType}${c.blockName ? `: ${c.blockName}` : ""}]: ${c.error}`
-    ).join("\n")
+    const blockDetails = (blocks || [])
+      .slice(0, MAX_AI_BLOCKS)
+      .filter((b) => b && typeof b === "object" && serializedSize(b) <= MAX_AI_BLOCK_DATA)
+      .map(b =>
+        `${b.id} [${b.type}${b.name ? `: ${b.name}` : ""}]: ${JSON.stringify(b.data)}`
+      ).join("\n")
+
+    const culpritDetails = (culpritBlocks || [])
+      .slice(0, MAX_AI_BLOCKS)
+      .map(c =>
+        `${c.blockId} [${c.blockType}${c.blockName ? `: ${c.blockName}` : ""}]: ${truncate(c.error, MAX_ERROR_TEXT)}`
+      ).join("\n")
 
     const prompt = `COMPILATION ERROR:
-${error}
+${sanitizedError}
 
 CULPRIT BLOCKS (blocks that likely caused the error):
 ${culpritDetails || "No specific culprit blocks identified"}

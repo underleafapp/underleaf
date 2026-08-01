@@ -309,11 +309,10 @@ describe("draft-storage", () => {
       expect(req.method).toBe("POST")
     })
 
-    it("throws StorageError on failure", async () => {
+    it("is non-fatal when the server rejects the snapshot", async () => {
       mockFetchOnce(500, { error: "Server error" })
-      await expect(
-        saveVersionSnapshot("d-1", "S", [makeBlock("b1")], null, opts),
-      ).rejects.toThrow(StorageError)
+      const result = await saveVersionSnapshot("d-1", "S", [makeBlock("b1")], null, opts)
+      expect(result).toBe("")
     })
   })
 
@@ -701,11 +700,10 @@ describe("draft-storage", () => {
       expect(second).toBe("")
     })
 
-    it("re-throws StorageError from server response", async () => {
+    it("is non-fatal when the server rejects the snapshot", async () => {
       mockFetchOnce(500, { error: "Server snapshot error" })
-      await expect(
-        saveVersionSnapshot("d-serr", "T", [makeBlock("b1")], null, opts),
-      ).rejects.toThrow(StorageError)
+      const result = await saveVersionSnapshot("d-serr", "T", [makeBlock("b1")], null, opts)
+      expect(result).toBe("")
     })
   })
 

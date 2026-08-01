@@ -215,4 +215,19 @@ describe("onRequestPatch", () => {
     const response = await onRequestPatch(ctx)
     expect(response.status).toBe(500)
   })
+
+  it("returns 400 when patches exceed the item limit", async () => {
+    const patches = Array.from({ length: 501 }, (_, i) => ({ blockId: `b${i}`, data: {} }))
+    const response = await onRequestPatch(makeContext({ request: makePatchRequest(patches) }))
+    expect(response.status).toBe(400)
+    const body = await response.json()
+    expect(body.error).toContain("500")
+  })
+
+  it("returns 400 when an individual patch is too large", async () => {
+    const response = await onRequestPatch(makeContext({
+      request: makePatchRequest([{ blockId: "huge", data: { content: "x".repeat(140_000) } }]),
+    }))
+    expect(response.status).toBe(400)
+  })
 })

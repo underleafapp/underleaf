@@ -3,6 +3,7 @@ import { pdfjs, Document, Page } from "react-pdf"
 import { WarningCircleIcon, ArrowCounterClockwiseIcon } from "@phosphor-icons/react"
 import { motion } from "motion/react"
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import { logger } from "@/lib/client-logger"
 
 pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs"
@@ -15,6 +16,67 @@ interface PdfViewerProps {
   onLoadError?: () => void
 }
 
+// Render every page below this count. Above it we window to keep the DOM and
+// canvas memory bounded no matter how large the compiled PDF is.
+const SMALL_DOC_PAGES = 8
+const WINDOW_BUFFER = 2
+const PAGE_GAP = 16
+const PAGE_PADDING = 16
+const PAGE_ASPECT_RATIO = 1.4142
+
+interface WindowLayout {
+  start: number
+  end: number
+  topOffset: number
+  bottomOffset: number
+}
+
+function computeLayout(scrollTop: number, viewportHeight: number, numPages: number, pageWidth: number, pageHeights: number[]): WindowLayout {
+  const heightAt = (i: number) => {
+    const measured = pageHeights[i]
+    return measured && measured > 0 ? measured : pageWidth * PAGE_ASPECT_RATIO
+  }
+
+  // top[i] = top edge of page i within the content column (excluding the
+  // container's top padding); total = height of the full column, including the
+  // margin below every page except the last.
+  const top: number[] = new Array(numPages)
+  const heights: number[] = new Array(numPages)
+  let cursor = 0
+  for (let i = 0; i < numPages; i++) {
+    heights[i] = heightAt(i)
+    top[i] = cursor
+    cursor += heights[i] + (i < numPages - 1 ? PAGE_GAP : 0)
+  }
+  const total = cursor
+
+  let start = 0
+  for (let i = 0; i < numPages; i++) {
+    if (top[i] + heights[i] > scrollTop - PAGE_PADDING - PAGE_GAP) {
+      start = i
+      break
+    }
+    start = i + 1
+  }
+
+  const viewportBottom = scrollTop + viewportHeight
+  let end = start
+  for (let i = start; i < numPages; i++) {
+    if (top[i] > viewportBottom + PAGE_GAP) break
+    end = i
+  }
+
+  start = Math.max(0, start - WINDOW_BUFFER)
+  end = Math.min(numPages - 1, end + WINDOW_BUFFER)
+  if (end < start) end = start
+  if (scrollTop <= PAGE_PADDING) start = 0
+
+  const topOffset = start === 0 ? 0 : top[start]
+  const windowEnd = top[end] + heights[end]
+  const bottomOffset = Math.max(0, total - windowEnd)
+  return { start, end, topOffset, bottomOffset }
+}
+
 export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResize = false, onLoadError }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>()
   const [containerWidth, setContainerWidth] = useState<number>()
@@ -23,6 +85,8 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
   const [isBlurred, setIsBlurred] = useState(true)
   const [docLoaded, setDocLoaded] = useState(false)
   const [committedScale, setCommittedScale] = useState(scale)
+  const [windowRange, setWindowRange] = useState<{ start: number; end: number } | null>(null)
+  const [spacerHeights, setSpacerHeights] = useState<{ top: number; bottom: number }>({ top: 0, bottom: 0 })
   const containerRef = useRef<HTMLDivElement>(null)
   const scrollPositionRef = useRef(0)
   const pinchRef = useRef<{ initialDist: number; initialScale: number } | null>(null)
@@ -30,6 +94,13 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
   const committedRef = useRef(scale)
   const pinchEnabledRef = useRef(enablePinchToResize)
   const docLoadedRef = useRef(false)
+  const numPagesRef = useRef<number | undefined>(undefined)
+  const pageWidthRef = useRef<number | undefined>(undefined)
+  const pageHeightsRef = useRef<number[]>([])
+  const pageRefs = useRef<(HTMLDivElement | null)[]>([])
+  const layoutRafRef = useRef<number | null>(null)
+
+  const pageWidth = containerWidth ? (containerWidth - 32) * committedScale : undefined
 
   useEffect(() => {
     scaleRef.current = scale
@@ -42,6 +113,22 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
     return () => clearTimeout(timer)
   }, [scale])
 
+  useEffect(() => {
+    numPagesRef.current = numPages
+  }, [numPages])
+
+  useEffect(() => {
+    pageWidthRef.current = pageWidth
+  }, [pageWidth])
+
+  // When the rendered page dimensions change (zoom commit or container resize),
+  // measured heights are stale — reset so we re-measure on the next render.
+  useEffect(() => {
+    pageHeightsRef.current = []
+    pageRefs.current = []
+    scheduleLayout()
+  }, [committedScale, containerWidth])
+
   function setRatio(ratio: number) {
     containerRef.current?.style.setProperty("--pdf-ratio", String(ratio))
   }
@@ -50,11 +137,31 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
     setRatio(scale / committedScale)
   }, [scale, committedScale])
 
+  const scheduleLayout = useCallback(() => {
+    if (layoutRafRef.current !== null) return
+    layoutRafRef.current = requestAnimationFrame(() => {
+      layoutRafRef.current = null
+      const el = containerRef.current
+      const num = numPagesRef.current
+      const pw = pageWidthRef.current
+      if (!el || !num || !pw) return
+      if (num <= SMALL_DOC_PAGES) return
+      const layout = computeLayout(el.scrollTop, el.clientHeight, num, pw, pageHeightsRef.current)
+      setWindowRange((prev) =>
+        prev && prev.start === layout.start && prev.end === layout.end ? prev : { start: layout.start, end: layout.end },
+      )
+      setSpacerHeights((prev) =>
+        prev.top === layout.topOffset && prev.bottom === layout.bottomOffset ? prev : { top: layout.topOffset, bottom: layout.bottomOffset },
+      )
+    })
+  }, [])
+
   const handleScroll = useCallback(() => {
     if (containerRef.current) {
       scrollPositionRef.current = containerRef.current.scrollTop
     }
-  }, [])
+    scheduleLayout()
+  }, [scheduleLayout])
 
   useEffect(() => {
     const el = containerRef.current
@@ -67,6 +174,8 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
     setDocLoaded(false)
     return () => {
       if (el) el.removeEventListener("scroll", handleScroll)
+      if (layoutRafRef.current !== null) cancelAnimationFrame(layoutRafRef.current)
+      layoutRafRef.current = null
     }
   }, [pdfUrl, handleScroll])
 
@@ -99,16 +208,34 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
     return () => el.removeEventListener("wheel", onWheel)
   }, [onScaleChange])
 
-  function onDocumentLoadSuccess({ numPages }: { numPages: number }) {
-    setNumPages(numPages)
+  const measurePage = useCallback((index: number) => {
+    const el = pageRefs.current[index]
+    if (!el) return
+    const height = el.offsetHeight
+    if (height > 0 && pageHeightsRef.current[index] !== height) {
+      pageHeightsRef.current[index] = height
+      scheduleLayout()
+    }
+  }, [scheduleLayout])
+
+  function onDocumentLoadSuccess({ numPages: count }: { numPages: number }) {
+    setNumPages(count)
     setDocLoaded(true)
     setLoadFailed(false)
+    pageHeightsRef.current = []
+    pageRefs.current = []
+    if (count > SMALL_DOC_PAGES) {
+      setWindowRange({ start: 0, end: Math.min(count - 1, WINDOW_BUFFER) })
+    } else {
+      setWindowRange(null)
+    }
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         setIsBlurred(false)
         if (containerRef.current && scrollPositionRef.current > 0) {
           containerRef.current.scrollTop = scrollPositionRef.current
         }
+        scheduleLayout()
       })
     })
   }
@@ -191,6 +318,8 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
     )
   }
 
+  const windowed = numPages && numPages > SMALL_DOC_PAGES && windowRange !== null
+
   return (
     <div
       className="w-full h-full overflow-y-scroll bg-transparent scroll-fade scroll-fade-4"
@@ -211,24 +340,58 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
           onLoadError={onDocumentLoadError}
           loading={null}
           externalLinkTarget="_blank"
+          className={cn("flex flex-col items-center py-4", !windowed && "gap-4")}
           error={
             <div className="flex-1 flex flex-col items-center justify-center p-8 gap-3 text-destructive text-center h-full min-h-[50vh]">
               <WarningCircleIcon className="size-8" />
               <p className="text-sm font-medium">Failed to load preview</p>
             </div>
           }
-          className="flex flex-col items-center gap-4 py-4"
         >
-          {docLoaded && Array.from(new Array(numPages || 0), (_, index) => (
-            <div key={`page_${index + 1}`} className="shadow-md bg-white rounded-2xl overflow-hidden">
-              <Page
-                pageNumber={index + 1}
-                width={containerWidth ? (containerWidth - 32) * committedScale : undefined}
-                renderTextLayer={false}
-                renderAnnotationLayer={false}
-              />
-            </div>
-          ))}
+          {docLoaded && numPages ? (
+            windowed ? (
+              <>
+                {spacerHeights.top > 0 && (
+                  <div style={{ height: spacerHeights.top }} aria-hidden="true" className="w-full shrink-0" />
+                )}
+                {Array.from(new Array(windowRange.end - windowRange.start + 1), (_, offset) => {
+                  const index = windowRange.start + offset
+                  const isLastRendered = index === windowRange.end
+                  return (
+                    <div
+                      key={`page_${index + 1}`}
+                      ref={(el) => {
+                        pageRefs.current[index] = el
+                      }}
+                      className={cn("shadow-md bg-white rounded-2xl overflow-hidden w-full shrink-0", !isLastRendered && "mb-4")}
+                    >
+                      <Page
+                        pageNumber={index + 1}
+                        width={pageWidth}
+                        renderTextLayer={false}
+                        renderAnnotationLayer={false}
+                        onRenderSuccess={() => measurePage(index)}
+                      />
+                    </div>
+                  )
+                })}
+                {spacerHeights.bottom > 0 && (
+                  <div style={{ height: spacerHeights.bottom }} aria-hidden="true" className="w-full shrink-0" />
+                )}
+              </>
+            ) : (
+              Array.from(new Array(numPages || 0), (_, index) => (
+                <div key={`page_${index + 1}`} className="shadow-md bg-white rounded-2xl overflow-hidden">
+                  <Page
+                    pageNumber={index + 1}
+                    width={containerWidth ? (containerWidth - 32) * committedScale : undefined}
+                    renderTextLayer={false}
+                    renderAnnotationLayer={false}
+                  />
+                </div>
+              ))
+            )
+          ) : null}
         </Document>
       </motion.div>
     </div>

@@ -152,7 +152,6 @@ function PrivacyPage() {
                 </p>
                 <ul>
                   <li><strong>__session</strong>: Authentication cookie (essential, 30 days, HttpOnly, SameSite=Lax)</li>
-                  <li><strong>auth_state</strong>: OAuth security cookie (essential, 10 minutes, HttpOnly, SameSite=Lax)</li>
                 </ul>
                 <p>
                   No third-party cookies, advertising cookies, or social media pixels are used. Local storage is used solely for user preferences (theme, panel layout, privacy settings) and an anonymous user ID for AI agent sessions. You can clear all local data at any time through your browser settings.

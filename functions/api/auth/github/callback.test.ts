@@ -1,10 +1,9 @@
 // @vitest-environment node
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { onRequestGet } from "./callback"
 
 vi.mock("../../utils/auth", () => ({
   createSession: vi.fn(),
-  parseCookies: vi.fn(),
 }))
 
 vi.mock("../../utils/rate-limit", () => ({
@@ -19,9 +18,15 @@ import * as auth from "../../utils/auth"
 import * as rateLimit from "../../utils/rate-limit"
 import * as email from "../../utils/email"
 
+function mockKv() {
+  return { get: vi.fn(), delete: vi.fn() } as unknown as KVNamespace
+}
+
 function mockLogger() {
   return { info: vi.fn(), error: vi.fn(), warn: vi.fn() }
 }
+
+const kv = mockKv()
 
 function makeContext(overrides: Record<string, unknown> = {}) {
   const logger = mockLogger()
@@ -29,7 +34,7 @@ function makeContext(overrides: Record<string, unknown> = {}) {
     request: new Request("https://example.com/api/auth/github/callback?code=abc123&state=xyz789"),
     env: {
       DB: { prepare: vi.fn() } as unknown as D1Database,
-      AGENT_SESSIONS: {} as KVNamespace,
+      AGENT_SESSIONS: kv,
       GITHUB_CLIENT_ID: "github-client-id",
       GITHUB_CLIENT_SECRET: "github-client-secret",
       GITHUB_REDIRECT_URI: "https://example.com/api/auth/github/callback",
@@ -73,11 +78,14 @@ describe("GitHub OAuth Callback", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
-    vi.mocked(auth.parseCookies).mockReturnValue({ auth_state: "xyz789" })
     vi.mocked(auth.createSession).mockResolvedValue({
       sessionId: "sess_123",
-      cookie: "__session=sess_123; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000",
+      cookie: "__session=sess_123; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000",
     })
+
+    kv.get.mockResolvedValue("github")
+    kv.delete.mockResolvedValue(undefined)
+
     vi.stubGlobal("fetch", vi.fn())
   })
 
@@ -91,54 +99,86 @@ describe("GitHub OAuth Callback", () => {
     expect(response.status).toBe(429)
   })
 
-  it("returns 401 when OAuth error present", async () => {
+  it("redirects with auth_error when GitHub returns an OAuth error", async () => {
     const ctx = makeContext({
       request: new Request("https://example.com/api/auth/github/callback?error=access_denied"),
     })
     const response = await onRequestGet(ctx)
-    expect(response.status).toBe(401)
+    expect(response.status).toBe(302)
+    const location = response.headers.get("Location")
+    expect(location).toContain("auth_error=access_denied")
+    expect(location).not.toContain("session=")
   })
 
-  it("returns 400 when code is missing", async () => {
+  it("redirects with auth_error when code is missing", async () => {
     const ctx = makeContext({
       request: new Request("https://example.com/api/auth/github/callback?state=xyz789"),
     })
     const response = await onRequestGet(ctx)
-    expect(response.status).toBe(400)
+    expect(response.status).toBe(302)
+    const location = response.headers.get("Location")
+    expect(location).toContain("auth_error=invalid_state")
   })
 
-  it("returns 400 when state is missing", async () => {
+  it("redirects with auth_error when state is missing", async () => {
     const ctx = makeContext({
       request: new Request("https://example.com/api/auth/github/callback?code=abc123"),
     })
     const response = await onRequestGet(ctx)
-    expect(response.status).toBe(400)
+    expect(response.status).toBe(302)
+    const location = response.headers.get("Location")
+    expect(location).toContain("auth_error=invalid_state")
   })
 
-  it("returns 400 when state parameter doesn't match cookie", async () => {
-    vi.mocked(auth.parseCookies).mockReturnValue({ auth_state: "different-state" })
+  it("redirects with auth_error when state is not in KV", async () => {
+    kv.get.mockResolvedValue(null)
     const response = await onRequestGet(makeContext())
-    expect(response.status).toBe(400)
+    expect(response.status).toBe(302)
+    const location = response.headers.get("Location")
+    expect(location).toContain("auth_error=invalid_state")
+    expect(response.headers.get("Set-Cookie")).toBeNull()
   })
 
-  it("returns 401 when token exchange fails", async () => {
+  it("returns 500 when KV lookup fails", async () => {
+    kv.get.mockRejectedValue(new Error("KV unavailable"))
+    const response = await onRequestGet(makeContext())
+    expect(response.status).toBe(500)
+  })
+
+  it("consumes the state exactly once on success", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ access_token: "tok_123" }) } as any)
+      .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ id: 12345, login: "user", name: "User", email: "new@example.com", avatar_url: "" }) } as any)
+
+    const mockDb = makeMockDb(null)
+    const ctx = makeContext({ env: { ...makeContext().env, DB: mockDb } })
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(302)
+    expect(kv.delete).toHaveBeenCalledWith("auth_state:xyz789")
+  })
+
+  it("redirects with auth_error when token exchange fails", async () => {
     vi.mocked(fetch).mockResolvedValueOnce({
       ok: false, status: 400,
       text: vi.fn().mockResolvedValue("Invalid grant"),
     } as any)
     const response = await onRequestGet(makeContext())
-    expect(response.status).toBe(401)
+    expect(response.status).toBe(302)
+    const location = response.headers.get("Location")
+    expect(location).toContain("auth_error=provider")
   })
 
-  it("returns 401 when user fetch fails", async () => {
+  it("redirects with auth_error when user fetch fails", async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ access_token: "tok_123" }) } as any)
       .mockResolvedValueOnce({ ok: false, status: 401 } as any)
     const response = await onRequestGet(makeContext())
-    expect(response.status).toBe(401)
+    expect(response.status).toBe(302)
+    const location = response.headers.get("Location")
+    expect(location).toContain("auth_error=provider")
   })
 
-  it("creates new user and grants access on first login", async () => {
+  it("sets the session cookie directly and omits the session from the URL on first login", async () => {
     const mockDb = makeMockDb(null)
     vi.mocked(fetch)
       .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ access_token: "tok_123" }) } as any)
@@ -148,14 +188,17 @@ describe("GitHub OAuth Callback", () => {
     const response = await onRequestGet(ctx)
     expect(response.status).toBe(302)
     const location = response.headers.get("Location")
-    expect(location).toContain("session=sess_123")
     expect(location).toContain("is_new=true")
+    expect(location).not.toContain("session=")
+
+    const setCookie = response.headers.get("Set-Cookie")
+    expect(setCookie).toContain("__session=sess_123")
+    expect(setCookie).toContain("HttpOnly")
+    expect(setCookie).toContain("Max-Age=")
 
     expect(findDbCall(mockDb, "INSERT INTO users")).toBeDefined()
     expect(findDbCall(mockDb, "UPDATE users SET whitelisted = 1")).toBeDefined()
     expect(findDbCall(mockDb, "INSERT INTO waitlist")).toBeUndefined()
-    const setCookie = response.headers.get("Set-Cookie")
-    expect(setCookie).not.toContain("auth_ref")
   })
 
   it("fetches email from GitHub emails endpoint when not in profile", async () => {
@@ -170,17 +213,19 @@ describe("GitHub OAuth Callback", () => {
     expect(response.status).toBe(302)
   })
 
-  it("returns 400 when no verified email found", async () => {
+  it("redirects with auth_error when no verified email found", async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ access_token: "tok_123" }) } as any)
       .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ id: 12345, login: "user", name: "User", email: null, avatar_url: "" }) } as any)
       .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue([{ email: "unverified@example.com", primary: false, verified: false }]) } as any)
 
     const response = await onRequestGet(makeContext())
-    expect(response.status).toBe(400)
+    expect(response.status).toBe(302)
+    const location = response.headers.get("Location")
+    expect(location).toContain("auth_error=provider")
   })
 
-  it("updates existing user on subsequent login", async () => {
+  it("omits is_new for returning users and sets the cookie", async () => {
     const mockDb = makeMockDb({ id: "existing_u1", deleted_at: null })
     vi.mocked(fetch)
       .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ access_token: "tok_123" }) } as any)
@@ -191,6 +236,9 @@ describe("GitHub OAuth Callback", () => {
     expect(response.status).toBe(302)
     const location = response.headers.get("Location")
     expect(location).not.toContain("is_new=true")
+    expect(location).not.toContain("session=")
+    const setCookie = response.headers.get("Set-Cookie")
+    expect(setCookie).toContain("__session=sess_123")
     expect(findDbCall(mockDb, "UPDATE users SET whitelisted = 1")).toBeDefined()
   })
 
@@ -206,20 +254,6 @@ describe("GitHub OAuth Callback", () => {
     const prepare = mockDb.prepare as any
     const updateSql = prepare._calls.find((c: string) => c.includes("UPDATE users SET") && c.includes("deleted_at = NULL"))
     expect(updateSql).toBeDefined()
-  })
-
-  it("redirects with auth_state cookie cleared", async () => {
-    const mockDb = makeMockDb({ id: "u1", deleted_at: null })
-    vi.mocked(fetch)
-      .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ access_token: "tok_123" }) } as any)
-      .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ id: 12345, login: "user", name: "User", email: "user@example.com", avatar_url: "" }) } as any)
-
-    const ctx = makeContext({ env: { ...makeContext().env, DB: mockDb } })
-    const response = await onRequestGet(ctx)
-    const setCookie = response.headers.get("Set-Cookie")
-    expect(setCookie).toContain("auth_state=;")
-    expect(setCookie).toContain("Max-Age=0")
-    expect(setCookie).not.toContain("auth_ref")
   })
 
   it("sends welcome email for new users when RESEND_API_KEY configured", async () => {

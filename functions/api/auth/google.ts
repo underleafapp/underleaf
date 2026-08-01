@@ -17,6 +17,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   const state = crypto.randomUUID()
+  try {
+    await env.AGENT_SESSIONS.put(`auth_state:${state}`, "google", { expirationTtl: 600 })
+  } catch (err) {
+    console.error("[auth/google] failed to store OAuth state:", err)
+    return new Response("Internal server error", { status: 500 })
+  }
+
   const params = new URLSearchParams({
     client_id: env.GOOGLE_CLIENT_ID,
     redirect_uri: env.GOOGLE_REDIRECT_URI,
@@ -29,13 +36,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   const url = `https://accounts.google.com/o/oauth2/v2/auth?${params}`
 
-  const cookies = [`auth_state=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`]
-
   return new Response(null, {
     status: 302,
-    headers: {
-      Location: url,
-      "Set-Cookie": cookies.join(", "),
-    },
+    headers: { Location: url },
   })
 }

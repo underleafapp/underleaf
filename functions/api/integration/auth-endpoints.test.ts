@@ -35,17 +35,6 @@ describe("Auth Endpoints", () => {
     expect(testDb.currentUserId).toContain("anonymous")
   })
 
-  it("POST /api/auth/claim-session sets authenticated user", async () => {
-    const res = await fetch("/api/auth/claim-session", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId: "session-123" }),
-      credentials: "same-origin",
-    })
-    expect(res.ok).toBe(true)
-    expect(testDb.currentUserId).toBe("authenticated-user")
-  })
-
   it("GET /api/auth/me returns premium plan for premium users", async () => {
     testDb.users.set("prem-user", { id: "prem-user", email: "prem@test.com", name: "Premium", plan: "premium" })
     testDb.currentUserId = "prem-user"

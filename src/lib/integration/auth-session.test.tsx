@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterEach, afterAll, beforeEach } from "vitest"
 import { setupServer } from "msw/node"
 import { handlers, testDb } from "@/test/msw-handlers"
-import { claimSession, getInitialAuthCheck, resetInitialAuthCheck } from "@/lib/auth"
+import { getInitialAuthCheck, resetInitialAuthCheck } from "@/lib/auth"
 
 const server = setupServer(...handlers)
 
@@ -13,12 +13,6 @@ describe("Flow 4: Auth + Session Migration", () => {
   beforeEach(() => {
     localStorage.clear()
     resetInitialAuthCheck()
-  })
-
-  it("claimSession sets current user", async () => {
-    await claimSession("test-session-token")
-    expect(testDb.currentUserId).toBe("authenticated-user")
-    expect(testDb.users.has("authenticated-user")).toBe(true)
   })
 
   it("getInitialAuthCheck returns user when authenticated", async () => {

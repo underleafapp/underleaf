@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { onRequestGet, onRequestDelete, onRequestOptions } from "./[id]"
+import { onRequestGet, onRequestDelete, onRequestPatch, onRequestOptions } from "./[id]"
 
 vi.mock("../utils/auth", () => ({
   getSessionUser: vi.fn(),
@@ -188,5 +188,52 @@ describe("onRequestDelete", () => {
     const ctx = makeContext({ env: { DB: db } })
     const response = await onRequestDelete(ctx)
     expect(response.status).toBe(500)
+  })
+})
+
+describe("onRequestPatch", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
+    vi.mocked(auth.getSessionUser).mockResolvedValue({
+      user: { id: "u1", email: "t@t.com", name: "T", plan: "free", avatar_url: null, dodo_customer_id: null, created_at: Date.now(), updated_at: Date.now() },
+      session: { id: "sess_1" },
+    } as any)
+  })
+
+  function makePatchRequest(body: Record<string, unknown>) {
+    return new Request("https://example.com/api/sessions/s1", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+  }
+
+  it("returns 400 when blocks exceed the item limit", async () => {
+    const ctx = makeContext({
+      request: makePatchRequest({ blocks: Array.from({ length: 501 }, (_, i) => ({ id: `b${i}` })) }),
+    })
+    const response = await onRequestPatch(ctx)
+    expect(response.status).toBe(400)
+    const body = await response.json()
+    expect(body.error).toContain("500")
+  })
+
+  it("updates the session", async () => {
+    const { db, firstMock, runMock } = chainableDb()
+    firstMock.mockResolvedValue({
+      id: "s1", user_id: "u1", title: "S", draft_id: null,
+      messages: "[]", blocks: "[]", pdf_options: "{}",
+      status: "active", updated_at: 1000,
+    })
+    const ctx = makeContext({
+      env: { DB: db },
+      request: makePatchRequest({ title: "New Title", blocks: [{ id: "b1" }] }),
+    })
+    const response = await onRequestPatch(ctx)
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.title).toBe("New Title")
+    expect(runMock).toHaveBeenCalled()
   })
 })

@@ -1,4 +1,4 @@
-import { createSession, parseCookies } from "../../utils/auth"
+import { createSession } from "../../utils/auth"
 import { isRateLimited } from "../../utils/rate-limit"
 import { sendWelcomeEmail } from "../../utils/email"
 import type { Logger } from "../../utils/logger"
@@ -27,6 +27,18 @@ interface GitHubEmail {
   verified: boolean
 }
 
+const AUTH_STATE_PREFIX = "auth_state:"
+
+function frontendUrl(env: Env, requestUrl: URL): string {
+  return env.FRONTEND_URL || `${requestUrl.protocol}//${requestUrl.host}`
+}
+
+function errorRedirect(env: Env, requestUrl: URL, code: string): Response {
+  const redirectUrl = new URL(frontendUrl(env, requestUrl))
+  redirectUrl.searchParams.set("auth_error", code)
+  return new Response(null, { status: 302, headers: { Location: redirectUrl.toString() } })
+}
+
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const logger = context.data.logger as Logger
   try {
@@ -44,18 +56,31 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const error = url.searchParams.get("error")
 
     if (error) {
-      logger.error("GitHub OAuth error", { error })
-      return new Response("Authentication denied", { status: 401 })
+      logger.info("GitHub OAuth error", { error })
+      return errorRedirect(env, url, "access_denied")
     }
 
     if (!code || !state) {
-      return new Response("Missing code or state", { status: 400 })
+      return errorRedirect(env, url, "invalid_state")
     }
 
-    const cookies = parseCookies(request.headers.get("Cookie"))
-    const storedState = cookies["auth_state"]
-    if (!storedState || storedState !== state) {
-      return new Response("Invalid state parameter", { status: 400 })
+    let storedState: string | null
+    try {
+      storedState = await env.AGENT_SESSIONS.get(`${AUTH_STATE_PREFIX}${state}`)
+    } catch (err) {
+      logger.error("OAuth state lookup failed", { error: err instanceof Error ? err.message : String(err) })
+      return new Response("Internal server error", { status: 500 })
+    }
+    if (!storedState) {
+      return errorRedirect(env, url, "invalid_state")
+    }
+
+    // Single-use: consume the state immediately so the callback cannot be replayed.
+    try {
+      await env.AGENT_SESSIONS.delete(`${AUTH_STATE_PREFIX}${state}`)
+    } catch (err) {
+      logger.error("OAuth state delete failed", { error: err instanceof Error ? err.message : String(err) })
+      // The KV TTL will expire the key; continue with the flow.
     }
 
     // Exchange authorization code for access token
@@ -76,7 +101,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     if (!tokenResponse.ok) {
       const err = await tokenResponse.text()
       logger.error("GitHub token exchange failed", { error: err })
-      return new Response("Authentication failed", { status: 401 })
+      return errorRedirect(env, url, "provider")
     }
 
     const tokens = await tokenResponse.json() as { access_token: string }
@@ -86,7 +111,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       headers: { Authorization: `Bearer ${tokens.access_token}` },
     })
     if (!userResponse.ok) {
-      return new Response("Failed to fetch user info", { status: 401 })
+      logger.error("Failed to fetch user info", { status: userResponse.status })
+      return errorRedirect(env, url, "provider")
     }
 
     const githubUser = await userResponse.json() as GitHubUser
@@ -107,7 +133,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     if (!email) {
-      return new Response("No verified email found on GitHub account", { status: 400 })
+      return errorRedirect(env, url, "provider")
     }
 
     const now = Date.now()
@@ -148,8 +174,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       ).bind(dbUserId, email, githubUser.name, githubUser.avatar_url, githubSub, now, now).run()
     }
 
-    // Create session early so we always have sessionId
-    const { sessionId } = await createSession(env.DB, dbUserId)
+    // Create the session; the returned cookie is set on this origin so the
+    // session ID never has to appear in the redirect URL.
+    const { cookie } = await createSession(env.DB, dbUserId)
 
     // Open access: whitelist unconditionally (idempotent for new/returning users)
     await env.DB.prepare(
@@ -157,34 +184,27 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     ).bind(dbUserId).run()
 
     if (isNew && env.RESEND_API_KEY) {
-      const frontendUrl = env.FRONTEND_URL || `${url.protocol}//${url.host}`
+      const frontendUrlValue = frontendUrl(env, url)
       sendWelcomeEmail(
         env.RESEND_API_KEY,
         email.toLowerCase().trim(),
         githubUser.name,
-        frontendUrl,
+        frontendUrlValue,
       ).catch((err: unknown) => {
         console.error("[github/callback] welcome email failed:", err)
       })
     }
 
-    // Redirect to frontend with session ID as query param
-    const redirectTo = env.FRONTEND_URL || `${url.protocol}//${url.host}`
-    const redirectUrl = new URL(redirectTo)
-    redirectUrl.searchParams.set("session", sessionId)
+    const redirectUrl = new URL(frontendUrl(env, url))
     if (isNew) {
       redirectUrl.searchParams.set("is_new", "true")
     }
 
-    const headersToSet = [
-      "auth_state=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
-    ]
+    const sessionCookie = url.protocol === "https:" ? `${cookie}; Secure` : cookie
 
     const responseHeaders = new Headers()
     responseHeaders.set("Location", redirectUrl.toString())
-    for (const c of headersToSet) {
-      responseHeaders.append("Set-Cookie", c)
-    }
+    responseHeaders.append("Set-Cookie", sessionCookie)
 
     return new Response(null, { status: 302, headers: responseHeaders })
   } catch (err) {

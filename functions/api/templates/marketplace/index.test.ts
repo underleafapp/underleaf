@@ -133,6 +133,25 @@ describe("marketplace/index onRequestGet", () => {
     expect(response.status).toBe(400)
   })
 
+  it("falls back to the default limit for garbage limit params", async () => {
+    const { db, allMock, bindMock } = chainableDb()
+    allMock.mockResolvedValue({ results: [] })
+
+    const ctx = {
+      request: new Request("https://example.com/api/templates/marketplace?limit=abc"),
+      env: { DB: db, AGENT_SESSIONS: {} as KVNamespace },
+      data: { logger: mockLogger() },
+      params: {},
+      waitUntil: vi.fn(),
+    } as any
+
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(200)
+    expect(bindMock).toHaveBeenCalled()
+    // Default limit (20) is bound as limit + 1
+    expect(bindMock.mock.calls[0]).toContain(21)
+  })
+
   it("applies different sort orders", async () => {
     const { db, allMock, prepareMock } = chainableDb()
     allMock.mockResolvedValue({ results: [] })
@@ -255,5 +274,31 @@ describe("marketplace/index onRequestPost", () => {
 
     const response = await onRequestPost(ctx)
     expect(response.status).toBe(201)
+  })
+
+  it("rejects a publish whose initial blocks exceed the size limit", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValueOnce({
+      user: { id: "u1", email: "a@b.com", name: "Premium User", plan: "premium" },
+    } as any)
+    const ctx = {
+      request: new Request("https://example.com/api/templates/marketplace", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: "huge",
+          name: "Huge",
+          initialBlocks: [{ data: "x".repeat(2.5 * 1024 * 1024) }],
+        }),
+      }),
+      env: { DB: { prepare: vi.fn() } as unknown as D1Database, AGENT_SESSIONS: {} as KVNamespace },
+      data: { logger: mockLogger() },
+      params: {},
+      waitUntil: vi.fn(),
+    } as any
+
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(400)
+    const body = await response.json()
+    expect(body.error).toContain("limit")
   })
 })

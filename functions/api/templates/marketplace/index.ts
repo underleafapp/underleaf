@@ -1,6 +1,7 @@
 import { getSessionUser } from "../../utils/auth"
 import { getCorsHeaders, json } from "../../utils/cors"
 import { isRateLimited } from "../../utils/rate-limit"
+import { sanitizeInt, truncate, serializedSize, MAX_MARKETPLACE_INITIAL_BLOCKS, MAX_MARKETPLACE_PREAMBLE, MAX_MARKETPLACE_TAGS, MAX_MARKETPLACE_TAG_LENGTH, MAX_MARKETPLACE_NAME, MAX_MARKETPLACE_DESCRIPTION } from "../../utils/limits"
 import type { Logger } from "../../utils/logger"
 
 interface Env {
@@ -22,7 +23,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const sort = url.searchParams.get("sort") || "upvotes"
   const search = url.searchParams.get("search") || ""
   const cursor = url.searchParams.get("cursor") || ""
-  const limit = Math.min(parseInt(url.searchParams.get("limit") || "20", 10), 50)
+  const limit = Math.min(sanitizeInt(url.searchParams.get("limit"), 20, 50), 50)
 
   logger.info("marketplace list request", { category, sort, search: search ? search.slice(0, 50) : "", hasCursor: !!cursor, limit })
 
@@ -122,18 +123,31 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       return json({ error: "Missing required fields: id, name" }, 400, cors)
     }
 
+    const initialBlocks = Array.isArray(body.initialBlocks) ? JSON.stringify(body.initialBlocks) : "[]"
+    if (initialBlocks.length > MAX_MARKETPLACE_INITIAL_BLOCKS) {
+      return json({ error: `Template blocks exceed ${(MAX_MARKETPLACE_INITIAL_BLOCKS / 1024 / 1024).toFixed(1)} MB limit` }, 400, cors)
+    }
+
+    const tags = Array.isArray(body.tags)
+      ? (body.tags as unknown[])
+          .filter((t): t is string => typeof t === "string")
+          .map((t) => t.trim().slice(0, MAX_MARKETPLACE_TAG_LENGTH))
+          .filter(Boolean)
+          .slice(0, MAX_MARKETPLACE_TAGS)
+      : []
+
     const now = Math.floor(Date.now() / 1000)
     const template = {
       id: body.id,
-      name: body.name,
-      description: (body.description as string) ?? "",
-      category: (body.category as string) ?? "custom",
-      icon: (body.icon as string) ?? null,
-      initial_blocks: JSON.stringify((body.initialBlocks as string) ?? "[]"),
-      pdf_defaults: body.pdfDefaults ? JSON.stringify(body.pdfDefaults) : null,
-      style_defaults: body.styleDefaults ? JSON.stringify(body.styleDefaults) : null,
-      preamble: (body.preamble as string) ?? null,
-      tags: JSON.stringify((body.tags as string[]) ?? []),
+      name: truncate(body.name, MAX_MARKETPLACE_NAME),
+      description: truncate(body.description, MAX_MARKETPLACE_DESCRIPTION),
+      category: truncate(body.category, 50),
+      icon: truncate(body.icon, 200) || null,
+      initial_blocks: initialBlocks,
+      pdf_defaults: body.pdfDefaults && serializedSize(body.pdfDefaults) <= 64 * 1024 ? JSON.stringify(body.pdfDefaults) : null,
+      style_defaults: body.styleDefaults && serializedSize(body.styleDefaults) <= 64 * 1024 ? JSON.stringify(body.styleDefaults) : null,
+      preamble: body.preamble ? truncate(body.preamble, MAX_MARKETPLACE_PREAMBLE) : null,
+      tags: JSON.stringify(tags),
       featured: 0,
       usage_count: 0,
       upvotes: 0,

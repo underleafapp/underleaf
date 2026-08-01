@@ -10,11 +10,12 @@ import * as permissions from "./permissions"
 
 function chainableDb() {
   const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
-  const bindMock = vi.fn().mockReturnValue({ run: runMock })
+  const allMock = vi.fn().mockResolvedValue({ results: [] })
+  const bindMock = vi.fn().mockReturnValue({ run: runMock, all: allMock })
   const prepareMock = vi.fn().mockReturnValue({ bind: bindMock })
   return {
     db: { prepare: prepareMock } as unknown as D1Database,
-    runMock, prepareMock,
+    runMock, allMock, prepareMock,
   }
 }
 

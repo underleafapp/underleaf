@@ -91,15 +91,6 @@ export const handlers = [
     return HttpResponse.json({ success: true })
   }),
 
-  http.post(`${BASE}/auth/claim-session`, async ({ request }) => {
-    const body = (await request.json()) as { sessionId: string }
-    testDb.currentUserId = "authenticated-user"
-    if (!testDb.users.has("authenticated-user")) {
-      testDb.users.set("authenticated-user", { id: "authenticated-user", email: "test@test.com", name: "Test", plan: "free" })
-    }
-    return HttpResponse.json({ success: true, sessionId: body.sessionId })
-  }),
-
   // ── Drafts ───────────────────────────────────
   http.get(`${BASE}/drafts`, () => {
     const drafts: DraftMeta[] = Array.from(testDb.drafts.values())
@@ -165,16 +156,11 @@ export const handlers = [
   }),
 
   // ── Unified Uploads ──────────────────────────
-  http.put(`${BASE}/uploads/:key`, async ({ params, request }) => {
+  http.put(`${BASE}/uploads/:key`, async ({ request }) => {
     const blob = await request.blob()
-    const key = params.key as string
-    testDb.images.set(key, blob)
-    const uploadType = request.headers.get("x-upload-type") ?? "draft-image"
-    const draftId = request.headers.get("x-draft-id") ?? ""
-    const url = uploadType === "chat-image"
-      ? `/api/uploads/${key}?type=chat-image`
-      : `/api/uploads/${key}?type=draft-image&draftId=${draftId}`
-    return HttpResponse.json({ success: true, url, contentType: blob.type, key })
+    const serverKey = `upload-${nextId()}`
+    testDb.images.set(serverKey, blob)
+    return HttpResponse.json({ success: true, url: `/api/uploads/${serverKey}`, contentType: blob.type, key: serverKey })
   }),
 
   http.get(`${BASE}/uploads/:key`, ({ params }) => {
