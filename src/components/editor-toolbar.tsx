@@ -26,7 +26,7 @@ import {
   CheckSquareIcon,
   BookIcon,
   SignInIcon,
-  CommandIcon,
+  MagnifyingGlassIcon,
   HouseIcon,
   ListIcon,
   ImageIcon,
@@ -295,7 +295,7 @@ export function EditorToolbar({
                   className="gap-1 text-xs text-muted-foreground"
                   aria-label="Commands"
                 >
-                  <CommandIcon className="size-3.5" />
+                  <MagnifyingGlassIcon className="size-3.5" />
                   <kbd className="inline-flex items-center gap-0.5 rounded-md border border-border bg-muted px-1.5 py-0.5 text-[10px] font-mono font-medium text-muted-foreground">
                     {modDisplay("Cmd+Shift+K")}
                   </kbd>

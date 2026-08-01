@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen, fireEvent, act } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Block } from "@/types/block"
+import { useUploadStore } from "@/lib/upload-store"
 
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: { id: "user1" }, effectiveUserId: "user1" }),
@@ -77,9 +78,13 @@ vi.mock("remark-gfm", () => ({
   default: () => {},
 }))
 
+const { mockMutateAsync } = vi.hoisted(() => ({
+  mockMutateAsync: vi.fn(),
+}))
+
 vi.mock("@/hooks/use-draft-image-upload", () => ({
   useDraftImageUpload: () => ({
-    mutateAsync: vi.fn(),
+    mutateAsync: mockMutateAsync,
     isPending: false,
   }),
   useBatchImageUpload: () => ({
@@ -316,6 +321,50 @@ describe("BlockEditor", () => {
       renderImage({ file: null, preview: "", imageUrl: "/api/uploads/abc?type=draft-image", contentType: "image/jpeg", caption: "", width: "100%", crop: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 } })
       await user.click(screen.getByLabelText("Remove image"))
       expect(onUpdate).toHaveBeenCalledWith("test-id", { file: null, preview: "", imageUrl: undefined, crop: undefined })
+    })
+  })
+
+  describe("failed upload retry", () => {
+    beforeEach(() => {
+      useUploadStore.setState({ uploads: {} })
+      mockMutateAsync.mockReset()
+    })
+
+    it("shows retry button when upload failed and local file exists", async () => {
+      const user = userEvent.setup()
+      const file = new File(["data"], "photo.jpeg", { type: "image/jpeg" })
+      useUploadStore.setState({
+        uploads: {
+          "test-id": { blockId: "test-id", type: "draft-image", progress: 0, status: "error", error: "boom" },
+        },
+      })
+      render(<BlockEditor block={makeBlock("image", { data: { file, preview: "blob:mock", caption: "", width: "100%" } } as any)} onUpdate={onUpdate} />)
+      expect(screen.getByText("Upload failed")).toBeInTheDocument()
+      expect(screen.getByText("boom")).toBeInTheDocument()
+      await user.click(screen.getByRole("button", { name: "Retry" }))
+      expect(mockMutateAsync).toHaveBeenCalledWith({ blockId: "test-id", file, draftId: "" })
+    })
+
+    it("hides retry button when upload failed without a local file", () => {
+      useUploadStore.setState({
+        uploads: {
+          "test-id": { blockId: "test-id", type: "draft-image", progress: 0, status: "error", error: "boom" },
+        },
+      })
+      render(<BlockEditor block={makeBlock("image", { data: { file: null, preview: "", imageUrl: "/api/uploads/abc?type=draft-image", contentType: "image/jpeg", caption: "", width: "100%" } } as any)} onUpdate={onUpdate} />)
+      expect(screen.getByText("Upload failed")).toBeInTheDocument()
+      expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument()
+    })
+
+    it("shows progress overlay while uploading, not error state", () => {
+      useUploadStore.setState({
+        uploads: {
+          "test-id": { blockId: "test-id", type: "draft-image", progress: 42, status: "uploading" },
+        },
+      })
+      render(<BlockEditor block={makeBlock("image", { data: { file: new File(["data"], "photo.jpeg", { type: "image/jpeg" }), preview: "blob:mock", caption: "", width: "100%" } } as any)} onUpdate={onUpdate} />)
+      expect(screen.getByText(/Uploading 42%/)).toBeInTheDocument()
+      expect(screen.queryByText("Upload failed")).not.toBeInTheDocument()
     })
   })
 

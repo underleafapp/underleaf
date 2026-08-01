@@ -1001,6 +1001,77 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
     processFile(f)
   }
 
+  const retryUpload = async () => {
+    if (!d.file || uploadMutation.isPending) return
+    try {
+      const s = useDraftStore.getState()
+      await uploadMutation.mutateAsync({ blockId: block.id, file: d.file, draftId: s.draftId })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to upload image"
+      toast.error(msg)
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "imageUpload" })
+    }
+  }
+
+  const renderUploadOverlay = () => {
+    if (!upload) return null
+    if (upload.status === "error") {
+      return (
+        <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/70 z-10">
+          <div className="flex flex-col items-center gap-2 px-4 text-center">
+            <WarningCircleIcon className="size-5 text-destructive" />
+            <span className="text-xs font-medium text-foreground/70">Upload failed</span>
+            {upload.error && (
+              <span className="text-[11px] text-muted-foreground line-clamp-2 max-w-[240px]">{upload.error}</span>
+            )}
+            {d.file && (
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={retryUpload}
+                disabled={uploadMutation.isPending}
+                className="gap-1"
+              >
+                {uploadMutation.isPending ? (
+                  <SpinnerGapIcon className="size-3.5 animate-spin" />
+                ) : (
+                  <ArrowClockwiseIcon className="size-3.5" />
+                )}
+                Retry
+              </Button>
+            )}
+          </div>
+        </div>
+      )
+    }
+    if (upload.status === "compressing" || upload.status === "uploading" || upload.status === "pending") {
+      return (
+        <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/70 z-10">
+          <div className="flex flex-col items-center gap-2">
+            {upload.status === "compressing" ? (
+              <>
+                <SpinnerGapIcon className="size-5 animate-spin text-foreground/70" />
+                <span className="text-xs font-medium text-foreground/70">Compressing...</span>
+              </>
+            ) : (
+              <>
+                <SpinnerGapIcon className="size-5 animate-spin text-foreground/70" />
+                <span className="text-xs font-medium text-foreground/70">Uploading {upload.progress}%</span>
+                <div className="w-28 h-1 rounded-full bg-foreground/10 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-foreground/60 transition-all duration-300 ease-out"
+                    style={{ width: `${upload.progress}%` }}
+                  />
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )
+    }
+    return null
+  }
+
   return (
     <FieldGroup>
       <Field>
@@ -1035,29 +1106,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
                         }}
                       />
                     </ReactCrop>
-                    {upload && (upload.status === "compressing" || upload.status === "uploading" || upload.status === "pending") && (
-                      <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/70 z-10">
-                        <div className="flex flex-col items-center gap-2">
-                          {upload.status === "compressing" ? (
-                            <>
-                              <SpinnerGapIcon className="size-5 animate-spin text-foreground/70" />
-                              <span className="text-xs font-medium text-foreground/70">Compressing...</span>
-                            </>
-                          ) : (
-                            <>
-                              <SpinnerGapIcon className="size-5 animate-spin text-foreground/70" />
-                              <span className="text-xs font-medium text-foreground/70">Uploading {upload.progress}%</span>
-                              <div className="w-28 h-1 rounded-full bg-foreground/10 overflow-hidden">
-                                <div
-                                  className="h-full rounded-full bg-foreground/60 transition-all duration-300 ease-out"
-                                  style={{ width: `${upload.progress}%` }}
-                                />
-                              </div>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    )}
+                    {renderUploadOverlay()}
                   </div>
                 ) : (
                   <div className="relative rounded-lg overflow-hidden max-h-48">
@@ -1081,29 +1130,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
                       />
                     </div>
                     <div className="hidden img-fallback flex items-center justify-center h-32 rounded-lg border border-dashed text-sm text-muted-foreground">Image failed to load</div>
-                    {upload && (upload.status === "compressing" || upload.status === "uploading" || upload.status === "pending") && (
-                      <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/70 z-10">
-                        <div className="flex flex-col items-center gap-2">
-                          {upload.status === "compressing" ? (
-                            <>
-                              <SpinnerGapIcon className="size-5 animate-spin text-foreground/70" />
-                              <span className="text-xs font-medium text-foreground/70">Compressing...</span>
-                            </>
-                          ) : (
-                            <>
-                              <SpinnerGapIcon className="size-5 animate-spin text-foreground/70" />
-                              <span className="text-xs font-medium text-foreground/70">Uploading {upload.progress}%</span>
-                              <div className="w-28 h-1 rounded-full bg-foreground/10 overflow-hidden">
-                                <div
-                                  className="h-full rounded-full bg-foreground/60 transition-all duration-300 ease-out"
-                                  style={{ width: `${upload.progress}%` }}
-                                />
-                              </div>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    )}
+                    {renderUploadOverlay()}
                     {isDragOver && (
                       <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/60 z-10">
                         <span className="text-sm font-medium">Drop to replace</span>
