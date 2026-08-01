@@ -177,4 +177,25 @@ describe("onRequestPost", () => {
     const response = await onRequestPost(ctx)
     expect(response.status).toBe(500)
   })
+
+  it("rejects new templates when the per-user count cap is reached", async () => {
+    const existing = Array.from({ length: 100 }, (_, i) => ({ id: `t${i}`, name: `T${i}` }))
+    const ctx = makeContext({ request: makePostRequest({ id: "t-overflow", name: "Overflow" }) })
+    ctx.env.AGENT_SESSIONS.get.mockResolvedValue(existing)
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(400)
+    const body = await response.json()
+    expect(body.error).toContain("100")
+    expect(ctx.env.AGENT_SESSIONS.put).not.toHaveBeenCalled()
+  })
+
+  it("rejects a template that exceeds the size limit", async () => {
+    // ~1.05 MB: under the request-body cap (~1.06 MB) but over the 1 MB template cap
+    const ctx = makeContext({
+      request: makePostRequest({ id: "t-huge", name: "Huge", blocks: [{ data: "x".repeat(1_050_000) }] }),
+    })
+    ctx.env.AGENT_SESSIONS.get.mockResolvedValue(null)
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(400)
+  })
 })

@@ -27,6 +27,16 @@ export async function deleteDraftResource(
     cursor = listed.cursor
   } while (cursor)
 
+  // Also clean up any upload rows registered for this draft (covers both
+  // draft-created and chat-created images associated with it).
+  const uploadRows = await db.prepare(
+    "SELECT r2_key FROM uploads WHERE draft_id = ?"
+  ).bind(draftId).all<{ r2_key: string }>()
+  if (uploadRows.results && uploadRows.results.length > 0) {
+    await bucket.delete(uploadRows.results.map(r => r.r2_key))
+  }
+  await db.prepare("DELETE FROM uploads WHERE draft_id = ?").bind(draftId).run()
+
   await bucket.delete(r2Key(ownerId, draftId))
 
   await db.prepare("DELETE FROM drafts WHERE id = ? AND user_id = ?").bind(draftId, ownerId).run()

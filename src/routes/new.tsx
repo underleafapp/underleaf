@@ -333,16 +333,19 @@ function NewAssignment() {
   }
 
   function getBlockLimit(): number {
-    if (userPlan === "premium") return Infinity
+    if (userPlan === "premium") return 500
     return 50
   }
 
   function canAddBlocks(current: Block[], adding: number): boolean {
     const limit = getBlockLimit()
-    if (limit === Infinity) return true
     const total = countBlocks(current) + adding
     if (total > limit) {
-      setShowUpgradeDialog("blocks")
+      if (userPlan === "premium") {
+        toast.error(`Block limit reached (${limit}). Delete some blocks to continue.`)
+      } else {
+        setShowUpgradeDialog("blocks")
+      }
       return false
     }
     return true
@@ -745,6 +748,7 @@ function NewAssignment() {
         }),
       )
       toast.dismiss(toastId)
+      useUploadStore.getState().clearCompleted()
       const succeeded = results.filter(r => r.status === "fulfilled").length
       const failed = results.filter(r => r.status === "rejected").length
       if (failed === 0 && succeeded > 0) {
@@ -1494,7 +1498,7 @@ function NewAssignment() {
     ),
   )
 
-  const tourCanAddBlocks = getBlockLimit() === Infinity || blocks.length < getBlockLimit()
+  const tourCanAddBlocks = blocks.length < getBlockLimit()
 
   // The agent step points at the chat input, which only exists on the agent
   // tab — switch over when the step becomes active so the anchor is visible.

@@ -124,3 +124,27 @@ CREATE INDEX IF NOT EXISTS idx_version_snapshots_draft ON version_snapshots(user
 CREATE INDEX IF NOT EXISTS idx_version_snapshots_agent ON version_snapshots(agent_session_id) WHERE agent_session_id IS NOT NULL;
 
 ALTER TABLE chat_sessions ADD COLUMN turn_index INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS uploads (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  draft_id TEXT,
+  type TEXT NOT NULL,
+  client_key TEXT NOT NULL,
+  r2_key TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_uploads_user_draft ON uploads (user_id, draft_id);
+
+-- Make upload dedupe by (user_id, type, draft_id, client_key) atomic so two
+-- concurrent PUTs with the same client key cannot create duplicate rows.
+-- SQLite unique indexes treat NULLs as distinct values, so chat images
+-- (draft_id IS NULL) need their own partial index.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_uploads_dedupe_draft
+  ON uploads (user_id, type, draft_id, client_key)
+  WHERE draft_id IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_uploads_dedupe_chat
+  ON uploads (user_id, type, client_key)
+  WHERE draft_id IS NULL;

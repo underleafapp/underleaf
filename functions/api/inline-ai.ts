@@ -3,6 +3,7 @@ import { GoogleGenAI } from "@google/genai"
 import { getSessionUser } from "./utils/auth"
 import { isRateLimited } from "./utils/rate-limit"
 import { getCorsHeaders } from "./utils/cors"
+import { readJsonBody, MAX_AI_TEXT } from "./utils/limits"
 import type { Logger } from "./utils/logger"
 
 interface Env {
@@ -96,11 +97,20 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    const { text, action, prompt: customPrompt, context: ctx } = await context.request.json() as {
+    const parsed = await readJsonBody<{
       text?: string
       action?: string
       prompt?: string
       context?: string
+    }>(context.request, 128 * 1024)
+    if (!parsed.ok) return parsed.response
+    const { text, action, prompt: customPrompt, context: ctx } = parsed.body
+
+    if ((text?.length ?? 0) > MAX_AI_TEXT || (customPrompt?.length ?? 0) > MAX_AI_TEXT) {
+      return new Response(JSON.stringify({ error: `Text exceeds ${MAX_AI_TEXT.toLocaleString()} character limit` }), {
+        status: 400,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
     }
 
     if (!action || !(action in SYSTEM_PROMPTS)) {

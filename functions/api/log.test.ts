@@ -67,7 +67,7 @@ describe("log onRequest", () => {
     expect(logger.info).toHaveBeenCalledWith("ok", expect.anything())
   })
 
-  it("returns 400 on invalid JSON body", async () => {
+  it("returns 400 on invalid JSON body without error-logging the request", async () => {
     const logger = makeLogger()
     const ctx = makeContext(logger)
     ctx.request = new Request("https://example.com/api/log", {
@@ -76,6 +76,30 @@ describe("log onRequest", () => {
     })
     const res = await onRequest(ctx)
     expect(res.status).toBe(400)
-    expect(logger.error).toHaveBeenCalled()
+    expect(logger.error).not.toHaveBeenCalled()
+  })
+
+  it("returns 400 when the events array exceeds the item limit", async () => {
+    const logger = makeLogger()
+    const ctx = makeContext(logger)
+    ctx.request = post({
+      events: Array.from({ length: 21 }, (_, i) => ({ level: "info", message: `m${i}` })),
+    })
+    const res = await onRequest(ctx)
+    expect(res.status).toBe(400)
+    const body = await res.json()
+    expect(body.error).toContain("limit")
+  })
+
+  it("truncates long event messages", async () => {
+    const logger = makeLogger()
+    const ctx = makeContext(logger)
+    ctx.request = post({
+      events: [{ level: "info", message: "x".repeat(20_000) }],
+    })
+    const res = await onRequest(ctx)
+    expect(res.status).toBe(200)
+    const arg = logger.info.mock.calls[0][0]
+    expect(arg.length).toBeLessThanOrEqual(8000)
   })
 })

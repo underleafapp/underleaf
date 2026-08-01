@@ -2,6 +2,7 @@ import { getSessionUser } from "../../utils/auth"
 import { getCorsHeaders, json } from "../../utils/cors"
 import { ensureDraftIndexed } from "../../utils/permissions"
 import { isRateLimited } from "../../utils/rate-limit"
+import { readJsonBody, serializedSize, MAX_DRAFT_BODY, MAX_PATCHES, MAX_PATCH_DATA } from "../../utils/limits"
 import type { Logger } from "../../utils/logger"
 
 interface Env {
@@ -40,15 +41,32 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
   const effectiveOwnerId = ownerId ?? userId
 
   try {
-    const body = await request.json() as {
+    const parsed = await readJsonBody<{
       patches?: Array<{ blockId: string; data: Record<string, unknown> }>
       clientVersion?: number
       selectedId?: string | null
-    }
+    }>(request, MAX_DRAFT_BODY)
+    if (!parsed.ok) return parsed.response
+    const body = parsed.body
 
     const patches = body.patches ?? []
     if (patches.length === 0) {
       return json({ error: "No patches provided" }, 400, cors)
+    }
+
+    if (patches.length > MAX_PATCHES) {
+      return json({ error: `Patches array exceeds ${MAX_PATCHES} item limit` }, 400, cors)
+    }
+
+    const validPatches = patches.filter(
+      (p): p is { blockId: string; data: Record<string, unknown> } =>
+        typeof p === "object" && p !== null && typeof p.blockId === "string" && p.blockId.length > 0,
+    )
+
+    for (const patch of validPatches) {
+      if (serializedSize(patch.data) > MAX_PATCH_DATA) {
+        return json({ error: `Patch for block ${patch.blockId} exceeds ${(MAX_PATCH_DATA / 1024).toFixed(0)} KB limit` }, 400, cors)
+      }
     }
 
     const clientVersion = typeof body.clientVersion === "number" ? body.clientVersion : null
@@ -73,7 +91,7 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
     const currentData = await obj.json() as Record<string, unknown>
     const currentBlocks = Array.isArray(currentData.blocks) ? currentData.blocks as Array<Record<string, unknown>> : []
 
-    const patchMap = new Map(patches.map(p => [p.blockId, p.data]))
+    const patchMap = new Map(validPatches.map(p => [p.blockId, p.data]))
     const mergedBlocks = currentBlocks.map(b => {
       const id = b.id as string
       if (patchMap.has(id)) {

@@ -363,12 +363,14 @@ export async function saveVersionSnapshot(
     })
 
     if (!res.ok && res.status !== 429) {
-      const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>
-      throw new StorageError((errorBody.error as string) || `Failed to save snapshot (${res.status})`, res)
+      // Snapshots are best-effort recovery points — a rejection (e.g. the
+      // document exceeds the server's snapshot size cap) must never surface as
+      // a failed autosave. Log it and continue without a snapshot.
+      reportOrSuppress(res, "saveVersionSnapshot")
+      return ""
     }
     return snapshotId
   } catch (err) {
-    if (err instanceof StorageError) throw err
     reportOrSuppress(err, "saveVersionSnapshot")
     return ""
   }

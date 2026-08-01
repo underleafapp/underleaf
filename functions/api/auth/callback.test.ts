@@ -1,10 +1,9 @@
 // @vitest-environment node
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { onRequestGet } from "./callback"
 
 vi.mock("../utils/auth", () => ({
   createSession: vi.fn(),
-  parseCookies: vi.fn(),
 }))
 
 vi.mock("../utils/rate-limit", () => ({
@@ -19,9 +18,15 @@ import * as auth from "../utils/auth"
 import * as rateLimit from "../utils/rate-limit"
 import * as email from "../utils/email"
 
+function mockKv() {
+  return { get: vi.fn(), delete: vi.fn() } as unknown as KVNamespace
+}
+
 function mockLogger() {
   return { info: vi.fn(), error: vi.fn(), warn: vi.fn() }
 }
+
+const kv = mockKv()
 
 function makeContext(overrides: Record<string, unknown> = {}) {
   const logger = mockLogger()
@@ -29,10 +34,11 @@ function makeContext(overrides: Record<string, unknown> = {}) {
     request: new Request("https://example.com/api/auth/callback?code=abc123&state=xyz789"),
     env: {
       DB: { prepare: vi.fn() } as unknown as D1Database,
-      AGENT_SESSIONS: {} as KVNamespace,
+      AGENT_SESSIONS: kv,
       GOOGLE_CLIENT_ID: "google-client-id",
       GOOGLE_CLIENT_SECRET: "google-client-secret",
       GOOGLE_REDIRECT_URI: "https://example.com/api/auth/callback",
+      FRONTEND_URL: "https://underleaf.xyz",
     },
     data: { logger },
     params: {},
@@ -45,11 +51,13 @@ describe("onRequestGet", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
-    vi.mocked(auth.parseCookies).mockReturnValue({ auth_state: "xyz789" })
     vi.mocked(auth.createSession).mockResolvedValue({
       sessionId: "sess_123",
-      cookie: "__session=sess_123; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000",
+      cookie: "__session=sess_123; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000",
     })
+
+    kv.get.mockResolvedValue("google")
+    kv.delete.mockResolvedValue(undefined)
 
     // Mock global fetch for token exchange and user info
     vi.stubGlobal("fetch", vi.fn())
@@ -66,30 +74,78 @@ describe("onRequestGet", () => {
     expect(response.status).toBe(429)
   })
 
-  it("returns 400 when code is missing", async () => {
+  it("redirects to frontend with auth_error when Google returns an error", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/auth/callback?error=access_denied"),
+    })
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(302)
+    const location = response.headers.get("Location")
+    expect(location).toContain("auth_error=access_denied")
+    expect(location).not.toContain("session=")
+  })
+
+  it("redirects with auth_error when code is missing", async () => {
     const ctx = makeContext({
       request: new Request("https://example.com/api/auth/callback?state=xyz789"),
     })
     const response = await onRequestGet(ctx)
-    expect(response.status).toBe(400)
+    expect(response.status).toBe(302)
+    const location = response.headers.get("Location")
+    expect(location).toContain("auth_error=invalid_state")
+    expect(response.headers.get("Set-Cookie")).toBeNull()
   })
 
-  it("returns 400 when state is missing", async () => {
+  it("redirects with auth_error when state is missing", async () => {
     const ctx = makeContext({
       request: new Request("https://example.com/api/auth/callback?code=abc123"),
     })
     const response = await onRequestGet(ctx)
-    expect(response.status).toBe(400)
+    expect(response.status).toBe(302)
+    const location = response.headers.get("Location")
+    expect(location).toContain("auth_error=invalid_state")
   })
 
-  it("returns 400 when state parameter doesn't match cookie", async () => {
-    vi.mocked(auth.parseCookies).mockReturnValue({ auth_state: "different-state" })
+  it("redirects with auth_error when state is not in KV", async () => {
+    kv.get.mockResolvedValue(null)
     const ctx = makeContext()
     const response = await onRequestGet(ctx)
-    expect(response.status).toBe(400)
+    expect(response.status).toBe(302)
+    const location = response.headers.get("Location")
+    expect(location).toContain("auth_error=invalid_state")
+    expect(response.headers.get("Set-Cookie")).toBeNull()
   })
 
-  it("returns 401 when token exchange fails", async () => {
+  it("returns 500 when KV lookup fails", async () => {
+    kv.get.mockRejectedValue(new Error("KV unavailable"))
+    const response = await onRequestGet(makeContext())
+    expect(response.status).toBe(500)
+  })
+
+  it("consumes the state exactly once on success", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({ access_token: "tok_123" }),
+      } as any)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          id: "google_456",
+          email: "newuser@example.com",
+          name: "New User",
+          picture: "https://example.com/avatar.png",
+        }),
+      } as any)
+
+    const mockDb = makeMockDb(null)
+    const ctx = makeContext({ env: { ...makeContext().env, DB: mockDb } })
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(302)
+    expect(kv.delete).toHaveBeenCalledWith("auth_state:xyz789")
+  })
+
+  it("redirects with auth_error when token exchange fails", async () => {
     vi.mocked(fetch).mockResolvedValueOnce({
       ok: false,
       status: 400,
@@ -97,10 +153,12 @@ describe("onRequestGet", () => {
     } as any)
     const ctx = makeContext()
     const response = await onRequestGet(ctx)
-    expect(response.status).toBe(401)
+    expect(response.status).toBe(302)
+    const location = response.headers.get("Location")
+    expect(location).toContain("auth_error=provider")
   })
 
-  it("returns 401 when user info fetch fails", async () => {
+  it("redirects with auth_error when user info fetch fails", async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce({
         ok: true,
@@ -112,13 +170,14 @@ describe("onRequestGet", () => {
       } as any)
     const ctx = makeContext()
     const response = await onRequestGet(ctx)
-    expect(response.status).toBe(401)
+    expect(response.status).toBe(302)
+    const location = response.headers.get("Location")
+    expect(location).toContain("auth_error=provider")
   })
 
-  it("creates new user and grants access on first login", async () => {
-    const existingUser = null
-    const mockDb = makeMockDb(existingUser)
-    
+  it("sets the session cookie directly and omits the session from the URL on first login", async () => {
+    const mockDb = makeMockDb(null)
+
     vi.mocked(fetch)
       .mockResolvedValueOnce({
         ok: true,
@@ -138,21 +197,20 @@ describe("onRequestGet", () => {
     const response = await onRequestGet(ctx)
     expect(response.status).toBe(302)
     const location = response.headers.get("Location")
-    expect(location).toContain("session=sess_123")
     expect(location).toContain("is_new=true")
+    expect(location).not.toContain("session=")
+
+    const setCookie = response.headers.get("Set-Cookie")
+    expect(setCookie).toContain("__session=sess_123")
+    expect(setCookie).toContain("HttpOnly")
+    expect(setCookie).toContain("Max-Age=")
 
     expect(findDbCall(mockDb, "INSERT INTO users")).toBeDefined()
     expect(findDbCall(mockDb, "UPDATE users SET whitelisted = 1")).toBeDefined()
     expect(findDbCall(mockDb, "INSERT INTO waitlist")).toBeUndefined()
-    const setCookie = response.headers.get("Set-Cookie")
-    expect(setCookie).not.toContain("auth_ref")
   })
 
-  it("updates existing user on subsequent login", async () => {
-    const mockDb = makeMockDb(
-      { id: "existing_u1", deleted_at: null },
-    )
-
+  it("adds Secure attribute to the session cookie on https requests", async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce({
         ok: true,
@@ -161,18 +219,48 @@ describe("onRequestGet", () => {
       .mockResolvedValueOnce({
         ok: true,
         json: vi.fn().mockResolvedValue({
-          id: "google_456",
+          id: "google_secure",
+          email: "secure@example.com",
+          name: "Secure",
+          picture: "",
+        }),
+      } as any)
+
+    const mockDb = makeMockDb({ id: "u1", deleted_at: null })
+    const ctx = makeContext({ env: { ...makeContext().env, DB: mockDb } })
+    const response = await onRequestGet(ctx)
+    const setCookie = response.headers.get("Set-Cookie")
+    expect(setCookie).toContain("Secure")
+  })
+
+  it("omits is_new and Secure on http for returning users", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({ access_token: "tok_123" }),
+      } as any)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          id: "google_existing",
           email: "existing@example.com",
           name: "Existing User",
           picture: "https://example.com/avatar.png",
         }),
       } as any)
 
-    const ctx = makeContext({ env: { ...makeContext().env, DB: mockDb } })
+    const mockDb = makeMockDb({ id: "existing_u1", deleted_at: null })
+    const ctx = makeContext({
+      env: { ...makeContext().env, DB: mockDb },
+      request: new Request("http://localhost:8788/api/auth/callback?code=abc123&state=xyz789"),
+    })
     const response = await onRequestGet(ctx)
     expect(response.status).toBe(302)
     const location = response.headers.get("Location")
     expect(location).not.toContain("is_new=true")
+    expect(location).not.toContain("session=")
+    const setCookie = response.headers.get("Set-Cookie")
+    expect(setCookie).not.toContain("Secure")
     expect(findDbCall(mockDb, "UPDATE users SET whitelisted = 1")).toBeDefined()
   })
 
@@ -198,62 +286,9 @@ describe("onRequestGet", () => {
 
     const ctx = makeContext({ env: { ...makeContext().env, DB: mockDb } })
     await onRequestGet(ctx)
-    // Should update setting deleted_at to NULL
     const updateCall = findDbCall(mockDb, "UPDATE users SET")
     expect(updateCall).toBeDefined()
     expect(updateCall).toContain("deleted_at = NULL")
-  })
-
-  it("redirects with session cookie cleared", async () => {
-    vi.mocked(fetch)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({ access_token: "tok_123" }),
-      } as any)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({
-          id: "google_456", email: "a@b.com", name: "A", picture: "",
-        }),
-      } as any)
-
-    const mockDb = makeMockDb(
-      { id: "u1", deleted_at: null },
-    )
-    const ctx = makeContext({ env: { ...makeContext().env, DB: mockDb } })
-    const response = await onRequestGet(ctx)
-    const setCookie = response.headers.get("Set-Cookie")
-    expect(setCookie).toContain("auth_state=;")
-    expect(setCookie).toContain("Max-Age=0")
-    expect(setCookie).not.toContain("auth_ref")
-  })
-
-  it("grants access to all users on every sign-in", async () => {
-    const mockDb = makeMockDb(
-      { id: "u1", deleted_at: null },
-    )
-
-    vi.mocked(fetch)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({ access_token: "tok_123" }),
-      } as any)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({
-          id: "google_999",
-          email: "whitelisted@example.com",
-          name: "Whitelisted",
-          picture: "",
-        }),
-      } as any)
-
-    const ctx = makeContext({ env: { ...makeContext().env, DB: mockDb } })
-    const response = await onRequestGet(ctx)
-    expect(response.status).toBe(302)
-
-    expect(findDbCall(mockDb, "UPDATE users SET whitelisted = 1")).toBeDefined()
-    expect(findDbCall(mockDb, "INSERT INTO waitlist")).toBeUndefined()
   })
 
   it("sends welcome email for new users when RESEND_API_KEY configured", async () => {
@@ -289,7 +324,7 @@ describe("onRequestGet", () => {
       "re_test_key",
       "emailtest@example.com",
       "Email Test",
-      expect.stringContaining("example.com"),
+      expect.stringContaining("underleaf.xyz"),
     )
   })
 

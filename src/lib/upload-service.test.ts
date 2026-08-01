@@ -194,18 +194,11 @@ describe("uploadBlob", () => {
 })
 
 describe("getUploadUrl", () => {
-  it("generates URL with type param", async () => {
+  it("generates a key-based URL with no query params", async () => {
     const { getUploadUrl } = await import("./upload-service")
-    const url = getUploadUrl("key11", "chat-image")
+    const url = getUploadUrl("key11")
     expect(url).toContain("/api/uploads/key11")
-    expect(url).toContain("type=chat-image")
-  })
-
-  it("includes draftId and uid for draft-image type", async () => {
-    const { getUploadUrl } = await import("./upload-service")
-    const url = getUploadUrl("key12", "draft-image", "draft-99")
-    expect(url).toContain("draftId=draft-99")
-    expect(url).toContain("uid=test-user-id")
+    expect(url).not.toContain("?")
   })
 })
 

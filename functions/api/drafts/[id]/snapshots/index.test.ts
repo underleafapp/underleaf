@@ -121,6 +121,16 @@ describe("onRequestGet", () => {
     const response = await onRequestGet(ctx)
     expect(response.status).toBe(500)
   })
+
+  it("limits the snapshot list query to the max per draft", async () => {
+    const { db, bindMock, allMock } = chainableDb()
+    allMock.mockResolvedValue({ results: [] })
+    const ctx = makeContext({ env: { DB: db } })
+    await onRequestGet(ctx)
+    expect(bindMock).toHaveBeenCalled()
+    const args = bindMock.mock.calls[0]
+    expect(args).toContain(100)
+  })
 })
 
 describe("onRequestPost", () => {
@@ -185,6 +195,27 @@ describe("onRequestPost", () => {
     })
     const response = await onRequestPost(ctx)
     expect(response.status).toBe(500)
+  })
+
+  it("returns 400 when snapshot data exceeds the size limit", async () => {
+    const ctx = makeContext({
+      request: makePostRequest({ id: "s1", data: { blocks: [{ data: "x".repeat(2 * 1024 * 1024) }] } }),
+    })
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(400)
+    const body = await response.json()
+    expect(body.error).toContain("limit")
+  })
+
+  it("prunes old snapshots after inserting a new one", async () => {
+    const { db, runMock } = chainableDb()
+    const ctx = makeContext({
+      env: { DB: db },
+      request: makePostRequest({ id: "snap1", data: { blocks: [] } }),
+    })
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(200)
+    expect(runMock).toHaveBeenCalledTimes(2)
   })
 })
 

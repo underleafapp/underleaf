@@ -1,7 +1,20 @@
+import { isRateLimited } from "./utils/rate-limit"
+import { json } from "./utils/cors"
+import { truncate, readJsonBody, MAX_LOG_BODY } from "./utils/limits"
 import type { Logger } from "./utils/logger"
 
-export const onRequest: PagesFunction<Record<string, unknown>> = async (context) => {
+interface Env {
+  DB: D1Database
+}
+
+export const onRequest: PagesFunction<Env> = async (context) => {
   const logger = context.data.logger as Logger
+
+  const ip = context.request.headers.get("CF-Connecting-IP") ?? "unknown"
+  const { limited, retryAfter } = await isRateLimited(context.env.DB, ip, 60, 60, "log")
+  if (limited) {
+    return json({ error: "Rate limit exceeded", retryAfter }, 429)
+  }
 
   if (context.request.method === "OPTIONS") {
     return new Response(null, {
@@ -18,7 +31,7 @@ export const onRequest: PagesFunction<Record<string, unknown>> = async (context)
   }
 
   try {
-    const body = await context.request.json() as {
+    const parsed = await readJsonBody<{
       name: string
       value: number
       rating?: string
@@ -26,7 +39,9 @@ export const onRequest: PagesFunction<Record<string, unknown>> = async (context)
       id?: string
       url?: string
       userAgent?: string
-    }
+    }>(context.request, MAX_LOG_BODY)
+    if (!parsed.ok) return parsed.response
+    const body = parsed.body
 
     if (!body.name || body.value === undefined) {
       return new Response(JSON.stringify({ error: "name and value are required" }), {
@@ -36,13 +51,13 @@ export const onRequest: PagesFunction<Record<string, unknown>> = async (context)
     }
 
     logger.info("web-vital", {
-      vitalName: body.name,
+      vitalName: truncate(body.name, 200),
       vitalValue: body.value,
-      vitalRating: body.rating,
+      vitalRating: truncate(body.rating, 20),
       vitalDelta: body.delta,
-      vitalId: body.id,
-      url: body.url,
-      userAgent: body.userAgent,
+      vitalId: truncate(body.id, 200),
+      url: truncate(body.url, 500),
+      userAgent: truncate(body.userAgent, 500),
     })
 
     return new Response(JSON.stringify({ ok: true }), {

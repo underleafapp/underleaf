@@ -19,6 +19,8 @@ interface HelpChatProps {
   topic: string
 }
 
+const MAX_HELP_MESSAGES = 100
+
 export function HelpChat({ topic }: HelpChatProps) {
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -44,7 +46,7 @@ export function HelpChat({ topic }: HelpChatProps) {
     const userMessage: Message = { id: crypto.randomUUID(), role: "user", content: text }
     const assistantMessage: Message = { id: crypto.randomUUID(), role: "assistant", content: "" }
 
-    setMessages((prev) => [...prev, userMessage, assistantMessage])
+    setMessages((prev) => [...prev, userMessage, assistantMessage].slice(-MAX_HELP_MESSAGES))
     setIsLoading(true)
 
     abortRef.current = new AbortController()

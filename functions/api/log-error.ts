@@ -1,7 +1,20 @@
+import { isRateLimited } from "./utils/rate-limit"
+import { json } from "./utils/cors"
+import { truncate, readJsonBody, MAX_LOG_BODY, MAX_LOG_MESSAGE } from "./utils/limits"
 import type { Logger } from "./utils/logger"
 
-export const onRequest: PagesFunction<Record<string, unknown>> = async (context) => {
+interface Env {
+  DB: D1Database
+}
+
+export const onRequest: PagesFunction<Env> = async (context) => {
   const logger = context.data.logger as Logger
+
+  const ip = context.request.headers.get("CF-Connecting-IP") ?? "unknown"
+  const { limited, retryAfter } = await isRateLimited(context.env.DB, ip, 60, 60, "log")
+  if (limited) {
+    return json({ error: "Rate limit exceeded", retryAfter }, 429)
+  }
 
   if (context.request.method === "OPTIONS") {
     return new Response(null, {
@@ -18,7 +31,7 @@ export const onRequest: PagesFunction<Record<string, unknown>> = async (context)
   }
 
   try {
-    const body = await context.request.json() as {
+    const parsed = await readJsonBody<{
       message: string
       stack?: string
       componentStack?: string
@@ -26,7 +39,9 @@ export const onRequest: PagesFunction<Record<string, unknown>> = async (context)
       userAgent?: string
       timestamp?: number
       traceId?: string
-    }
+    }>(context.request, MAX_LOG_BODY)
+    if (!parsed.ok) return parsed.response
+    const body = parsed.body
 
     if (!body.message) {
       return new Response(JSON.stringify({ error: "message is required" }), {
@@ -35,13 +50,13 @@ export const onRequest: PagesFunction<Record<string, unknown>> = async (context)
       })
     }
 
-    logger.error(body.message, {
-      stack: body.stack,
-      componentStack: body.componentStack,
-      url: body.url,
-      userAgent: body.userAgent,
+    logger.error(truncate(body.message, MAX_LOG_MESSAGE), {
+      stack: truncate(body.stack, MAX_LOG_MESSAGE),
+      componentStack: truncate(body.componentStack, MAX_LOG_MESSAGE),
+      url: truncate(body.url, 1000),
+      userAgent: truncate(body.userAgent, 1000),
       clientTimestamp: body.timestamp,
-      clientTraceId: body.traceId,
+      clientTraceId: truncate(body.traceId, 200),
     })
 
     return new Response(JSON.stringify({ ok: true }), {

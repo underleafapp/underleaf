@@ -1,6 +1,7 @@
 import { isRateLimited } from "../utils/rate-limit"
 import { getSessionUser } from "../utils/auth"
 import { getCorsHeaders } from "../utils/cors"
+import { readJsonBody, MAX_DRAFT_BODY, MAX_SESSION_BLOCKS } from "../utils/limits"
 import type { Logger } from "../utils/logger"
 
 interface Env {
@@ -177,11 +178,12 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    let body: { title?: string; blocks?: unknown[]; pdfOptions?: Record<string, unknown>; status?: string }
-    try {
-      body = await request.json()
-    } catch {
-      return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
+    const parsed = await readJsonBody<{ title?: string; blocks?: unknown[]; pdfOptions?: Record<string, unknown>; status?: string }>(request, MAX_DRAFT_BODY)
+    if (!parsed.ok) return parsed.response
+    const body = parsed.body
+
+    if (Array.isArray(body.blocks) && body.blocks.length > MAX_SESSION_BLOCKS) {
+      return new Response(JSON.stringify({ error: `Blocks array exceeds ${MAX_SESSION_BLOCKS} item limit` }), {
         status: 400,
         headers: { "Content-Type": "application/json", ...cors },
       })
