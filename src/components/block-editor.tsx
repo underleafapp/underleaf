@@ -392,15 +392,47 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
   )
 }
 
+const CODE_UPDATE_DEBOUNCE_MS = 200
+
 function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: BlockEditorProps) {
   const d = block.data as CodeBlockData
   const [cliArgs, setCliArgs] = useState("")
   const [running, setRunning] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [localCode, setLocalCode] = useState(d.code)
+  const emittedCodeRef = useRef(d.code)
+  const codeUpdateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    if (d.code !== emittedCodeRef.current) {
+      emittedCodeRef.current = d.code
+      setLocalCode(d.code)
+      if (codeUpdateTimerRef.current) {
+        clearTimeout(codeUpdateTimerRef.current)
+        codeUpdateTimerRef.current = null
+      }
+    }
+  }, [d.code])
+
+  useEffect(() => {
+    return () => {
+      if (codeUpdateTimerRef.current) clearTimeout(codeUpdateTimerRef.current)
+    }
+  }, [])
+
+  const handleCodeChange = (code: string) => {
+    setLocalCode(code)
+    emittedCodeRef.current = code
+    if (codeUpdateTimerRef.current) clearTimeout(codeUpdateTimerRef.current)
+    codeUpdateTimerRef.current = setTimeout(() => {
+      codeUpdateTimerRef.current = null
+      onUpdate(block.id, { code })
+    }, CODE_UPDATE_DEBOUNCE_MS)
+  }
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(d.code)
+      await navigator.clipboard.writeText(localCode)
     } catch {
       return
     }
@@ -415,13 +447,13 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
 
   const runner = getRunner(d.language || "python")
   const isTauriEnv = checkIsTauri()
-  const canRun = isTauriEnv && runner !== null && d.code.trim().length > 0
+  const canRun = isTauriEnv && runner !== null && localCode.trim().length > 0
 
   const handleRun = async () => {
-    if (!onRunCodeBlock || !d.code.trim()) return
+    if (!onRunCodeBlock || !localCode.trim()) return
     setRunning(true)
     try {
-      await onRunCodeBlock(block.id, d.code, d.language || "python", cliArgs)
+      await onRunCodeBlock(block.id, localCode, d.language || "python", cliArgs)
     } catch {}
     setRunning(false)
   }
@@ -512,8 +544,8 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
               {copied ? <CheckIcon className="size-3.5 text-green-500" /> : <CopyIcon className="size-3.5 text-muted-foreground" />}
             </button>
             <Editor
-              value={d.code}
-              onValueChange={(code) => onUpdate(block.id, { code })}
+              value={localCode}
+              onValueChange={handleCodeChange}
               highlight={highlight}
               padding={12}
               className="font-mono text-sm md:text-[13px] md:leading-relaxed"

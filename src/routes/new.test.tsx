@@ -1,6 +1,27 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, waitFor, fireEvent, act } from "@testing-library/react"
 
+const { mockUseDraftFns, dndHandlers } = vi.hoisted(() => ({
+  mockUseDraftFns: {
+    setTemplate: vi.fn(),
+    setTitle: vi.fn(),
+    setPdfOptions: vi.fn(),
+    setVariables: vi.fn(),
+    setAgentSessionId: vi.fn(),
+    switchDraft: vi.fn(),
+    createNewDraft: vi.fn(),
+    deleteDraft: vi.fn(),
+    undo: vi.fn(),
+    redo: vi.fn(),
+    pushUndo: vi.fn(),
+    pushUndoDebounced: vi.fn(),
+    saveNow: vi.fn(),
+    loadVersions: vi.fn(),
+    restoreVersion: vi.fn(),
+  },
+  dndHandlers: {} as Record<string, (event: any) => void>,
+}))
+
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: any) => ({
     options: { ...options },
@@ -12,6 +33,20 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, ...props }: any) => <a {...props}>{children}</a>,
   lazyRouteComponent: (fn: any) => fn,
 }))
+
+vi.mock("@dnd-kit/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@dnd-kit/core")>()
+  return {
+    ...actual,
+    DndContext: ({ children, onDragStart, onDragEnd, onDragCancel }: any) => {
+      dndHandlers.onDragStart = onDragStart
+      dndHandlers.onDragEnd = onDragEnd
+      dndHandlers.onDragCancel = onDragCancel
+      return <div data-testid="dnd-context">{children}</div>
+    },
+    DragOverlay: () => null,
+  }
+})
 
 vi.mock("@/lib/use-draft", async () => {
   const { useState } = await vi.importActual<typeof import("react")>("react")
@@ -28,34 +63,34 @@ vi.mock("@/lib/use-draft", async () => {
         isLoaded: true,
         draftId: "test-draft-id",
         template: "blank",
-        setTemplate: vi.fn(),
+        setTemplate: mockUseDraftFns.setTemplate,
         blocks,
         setBlocks,
         selectedId,
         setSelectedId,
         title: "Test Document",
-        setTitle: vi.fn(),
+        setTitle: mockUseDraftFns.setTitle,
         pdfOptions: { pageNumbers: true, margin: "normal", paperSize: "a4" } as any,
-        setPdfOptions: vi.fn(),
+        setPdfOptions: mockUseDraftFns.setPdfOptions,
         variables: [],
-        setVariables: vi.fn(),
+        setVariables: mockUseDraftFns.setVariables,
         agentSessionId: null,
-        setAgentSessionId: vi.fn(),
+        setAgentSessionId: mockUseDraftFns.setAgentSessionId,
         recentDrafts: [],
-        switchDraft: vi.fn(),
-        createNewDraft: vi.fn(),
-        deleteDraft: vi.fn(),
-        undo: vi.fn(),
-        redo: vi.fn(),
+        switchDraft: mockUseDraftFns.switchDraft,
+        createNewDraft: mockUseDraftFns.createNewDraft,
+        deleteDraft: mockUseDraftFns.deleteDraft,
+        undo: mockUseDraftFns.undo,
+        redo: mockUseDraftFns.redo,
         canUndo: false,
         canRedo: false,
-        pushUndo: vi.fn(),
-        pushUndoDebounced: vi.fn(),
+        pushUndo: mockUseDraftFns.pushUndo,
+        pushUndoDebounced: mockUseDraftFns.pushUndoDebounced,
         saveStatus: "idle",
-        saveNow: vi.fn(),
+        saveNow: mockUseDraftFns.saveNow,
         versions: [],
-        loadVersions: vi.fn(),
-        restoreVersion: vi.fn(),
+        loadVersions: mockUseDraftFns.loadVersions,
+        restoreVersion: mockUseDraftFns.restoreVersion,
       }
     },
   }
@@ -889,6 +924,95 @@ describe("/new route", () => {
 
       await waitFor(() => {
         expect(container.querySelectorAll("[data-testid='sortable-block']").length).toBe(5)
+      })
+    })
+
+    it("duplicate selected inserts each copy after its original preserving selection order", async () => {
+      const { container } = await renderNewRoute()
+      await waitFor(() => {
+        expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+      })
+
+      fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
+      fireEvent.click(container.querySelector("[data-block-id='b3'] [data-testid='sortable-block']")!, { ctrlKey: true })
+      fireEvent.click(screen.getByTestId("duplicate-selected"))
+
+      await waitFor(() => {
+        expect(container.querySelectorAll("[data-testid='sortable-block']").length).toBe(5)
+      })
+      const names = Array.from(container.querySelectorAll("[data-block-id] [data-testid='sortable-block']")).map((el) => el.textContent)
+      expect(names).toEqual(["First Block", "First Block (copy)", "Second Block", "Third Block", "Third Block (copy)"])
+      expect(mockUseDraftFns.pushUndo).toHaveBeenCalledTimes(1)
+    })
+
+    describe("drag and drop reordering", () => {
+      async function renderedBlockNames(container: HTMLElement): Promise<string[]> {
+        await waitFor(() => {
+          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        })
+        return Array.from(container.querySelectorAll("[data-block-id] [data-testid='sortable-block']")).map((el) => el.textContent ?? "")
+      }
+
+      it("reorders a single block on drop and pushes one undo snapshot", async () => {
+        const { container } = await renderNewRoute()
+        await waitFor(() => {
+          expect(screen.getByTestId("dnd-context")).toBeInTheDocument()
+        })
+        expect(await renderedBlockNames(container)).toEqual(["First Block", "Second Block", "Third Block"])
+
+        act(() => {
+          dndHandlers.onDragEnd!({ active: { id: "b1" }, over: { id: "b3" } })
+        })
+
+        expect(await renderedBlockNames(container)).toEqual(["Second Block", "Third Block", "First Block"])
+        expect(mockUseDraftFns.pushUndo).toHaveBeenCalledTimes(1)
+      })
+
+      it("does not reorder or push undo when dropping a block on itself", async () => {
+        const { container } = await renderNewRoute()
+        await waitFor(() => {
+          expect(screen.getByTestId("dnd-context")).toBeInTheDocument()
+        })
+
+        act(() => {
+          dndHandlers.onDragEnd!({ active: { id: "b1" }, over: { id: "b1" } })
+        })
+
+        expect(await renderedBlockNames(container)).toEqual(["First Block", "Second Block", "Third Block"])
+        expect(mockUseDraftFns.pushUndo).not.toHaveBeenCalled()
+      })
+
+      it("does nothing when dropped outside the list", async () => {
+        const { container } = await renderNewRoute()
+        await waitFor(() => {
+          expect(screen.getByTestId("dnd-context")).toBeInTheDocument()
+        })
+
+        act(() => {
+          dndHandlers.onDragEnd!({ active: { id: "b1" }, over: null })
+        })
+
+        expect(await renderedBlockNames(container)).toEqual(["First Block", "Second Block", "Third Block"])
+        expect(mockUseDraftFns.pushUndo).not.toHaveBeenCalled()
+      })
+
+      it("moves a multi-selection as a group on drag end", async () => {
+        const { container } = await renderNewRoute()
+        await waitFor(() => {
+          expect(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")).toBeInTheDocument()
+        })
+
+        fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
+        fireEvent.click(container.querySelector("[data-block-id='b3'] [data-testid='sortable-block']")!, { ctrlKey: true })
+        act(() => {
+          dndHandlers.onDragStart!({ active: { id: "b1" } })
+        })
+        act(() => {
+          dndHandlers.onDragEnd!({ active: { id: "b1" }, over: { id: "b2" } })
+        })
+
+        expect(await renderedBlockNames(container)).toEqual(["First Block", "Third Block", "Second Block"])
+        expect(mockUseDraftFns.pushUndo).toHaveBeenCalledTimes(1)
       })
     })
 

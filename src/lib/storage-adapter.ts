@@ -374,9 +374,14 @@ const desktopStorage = {
     if (roots.length === 0) return []
     const primaryRoot = roots.reduce((a, b) => a.timestamp < b.timestamp ? a : b)
     const chain: VersionSnapshot[] = [primaryRoot]
+    const visited = new Set<string>([primaryRoot.id])
     let current = primaryRoot
     while (byParent.has(current.id)) {
       current = byParent.get(current.id)!
+      if (visited.has(current.id)) {
+        break
+      }
+      visited.add(current.id)
       chain.push(current)
     }
     return chain
