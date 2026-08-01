@@ -6,7 +6,6 @@ function resetStore() {
     user: null,
     loading: false,
     isNewUser: false,
-    waitlist: null,
     effectiveUserId: "test-anonymous-id",
   })
 }
@@ -22,7 +21,6 @@ describe("auth-store", () => {
     expect(s.user).toBeNull()
     expect(s.loading).toBe(false)
     expect(s.isNewUser).toBe(false)
-    expect(s.waitlist).toBeNull()
     expect(s.effectiveUserId).toBe("test-anonymous-id")
   })
 
@@ -55,11 +53,5 @@ describe("auth-store", () => {
     expect(useAuthStore.getState().isNewUser).toBe(true)
     useAuthStore.getState().clearIsNewUser()
     expect(useAuthStore.getState().isNewUser).toBe(false)
-  })
-
-  it("setWaitlist updates waitlist", () => {
-    const w = { access_granted: false, position: 42, status: "pending" }
-    useAuthStore.getState().setWaitlist(w)
-    expect(useAuthStore.getState().waitlist).toEqual(w)
   })
 })

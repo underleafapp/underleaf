@@ -62,7 +62,7 @@ function buildWelcomeEmail(name: string | null, frontendUrl: string): string {
                 ${greeting}
               </p>
               <p style="color:#a1a1aa;font-size:14px;line-height:1.7;margin:0 0 32px;">
-                Your waitlist days are over — start creating beautiful PDFs with our AI-powered editor.
+                You're all set — start creating beautiful PDFs with our AI-powered editor.
               </p>
               <table cellpadding="0" cellspacing="0" style="margin:0 auto;">
                 <tr>
