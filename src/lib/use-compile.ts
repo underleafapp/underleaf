@@ -31,7 +31,9 @@ export function useCompile() {
           throw err
         }
         const message = err instanceof Error ? err.message : "Unknown compilation error"
-        throw new CompileError(message)
+        throw new CompileError(message, {
+          details: err instanceof Error ? err.stack : String(err),
+        })
       }
     },
   })

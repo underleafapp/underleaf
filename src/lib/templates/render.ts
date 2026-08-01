@@ -1,7 +1,7 @@
 import { renderMarkdown, convertLatexToTypstMath } from "./markdown"
 import { renderCover } from "./cover-styles"
 import { renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote, renderDefinition, renderContact, renderExperience, renderEducation, renderProject, renderShape, renderList, renderFootnote, renderRef, renderBibliography } from "./block-variants"
-import { escapeTypst, typstStr } from "./escape-typst"
+import { escapeTypst, typstStr, normalizeColor } from "./escape-typst"
 import type { TypstRendererMap } from "./renderer"
 import type { StyleDefaults, VariableDefinition } from "@/types/block"
 import { buildVariableContext, resolveBlockData, resolveVariables } from "./variables"
@@ -158,8 +158,9 @@ function renderImage(data: any, opts?: PdfOptions): string {
     }
   }
 
-  const hasBorder = borderColor && borderWidth && borderWidth > 0
-  const borderAttr = hasBorder ? `stroke: ${borderWidth}pt + rgb("${borderColor}"),` : ""
+  const border = normalizeColor(borderColor)
+  const hasBorder = border && borderWidth && borderWidth > 0
+  const borderAttr = hasBorder ? `stroke: ${borderWidth}pt + rgb("${border}"),` : ""
   let img: string
   if (borderRadius && borderRadius > 0) {
     img = `block(radius: ${borderRadius}pt, clip: true, ${borderAttr} image("${path}", width: ${imgWidth}))`
@@ -224,9 +225,10 @@ const chartDefaultColors = [
   `rgb("#14B8A6")`,
 ]
 
-function chartColor(c: string): string {
-  if (c.startsWith("#")) return `rgb("${c}")`
-  return c
+function chartColor(c: string): string | undefined {
+  if (!c.startsWith("#")) return c
+  const n = normalizeColor(c)
+  return n ? `rgb("${n}")` : undefined
 }
 
 function safeV(v: any): number {
@@ -238,7 +240,7 @@ function renderBarChart(data: any): string {
   const { labels, datasets, colors, title, barBorderRadius, showValues } = data
   const n = labels.length
   const ns = datasets.length
-  const pal = colors?.length ? colors.map(chartColor) : chartDefaultColors
+  const pal = colors?.length ? colors.filter(Boolean).map(chartColor).filter((c: string | undefined): c is string => !!c) : chartDefaultColors
   const allVals = datasets.flatMap((d: any) => d.data.map(safeV))
   const maxVal = Math.max(...allVals, 1)
   const plotW = 9
@@ -425,10 +427,12 @@ function renderPageSetup(title: string, opts: PdfOptions): string {
 
   settings.push(`#set heading(numbering: ${numberingStyle(headingNumbering)})`)
 
-  if (accentColor && accentColor.trim() !== "" && accentColor !== "#000000") {
-    settings.push(`#show heading: set text(fill: rgb("${accentColor}"))`)
-    settings.push(`#show link: set text(fill: rgb("${accentColor}"))`)
-    settings.push(`#set table(stroke: 0.5pt + rgb("${accentColor}"))`)
+  const accent = normalizeColor(accentColor)
+
+  if (accent && accent !== "#000000") {
+    settings.push(`#show heading: set text(fill: rgb("${accent}"))`)
+    settings.push(`#show link: set text(fill: rgb("${accent}"))`)
+    settings.push(`#set table(stroke: 0.5pt + rgb("${accent}"))`)
   } else {
     settings.push(`#show link: set text(fill: rgb("#1d4ed8"))`)
   }
@@ -476,24 +480,19 @@ export function renderTemplate(
 
   const source = parts.join("\n\n")
 
-  const countLines = (s: string) => s === "" ? 0 : s.split("\n").length
-
   const sourceMap: SourceMapEntry[] = []
-  let consumed = 0
-
-  for (let i = 0; i < 4; i++) consumed += countLines(parts[i])
-  consumed += 4
+  const headerLen = parts.slice(0, 4).join("\n\n").length
+  let cursor = headerLen
 
   for (const { blockId, output } of blockOutputs) {
-    const lineCount = countLines(output)
-    if (lineCount > 0) {
-      const startLine = 1 + consumed
-      sourceMap.push({ blockId, startLine, endLine: startLine + lineCount - 1 })
-    }
-    consumed += lineCount + 1
+    if (!output) continue
+    const idx = source.indexOf(output, cursor)
+    if (idx === -1) continue
+    const startLine = source.slice(0, idx).split("\n").length
+    const endLine = startLine + output.split("\n").length - 1
+    sourceMap.push({ blockId, startLine, endLine })
+    cursor = idx + output.length
   }
-
-  if (blockOutputs.length > 0) consumed -= 1
 
   return { source, sourceMap }
 }

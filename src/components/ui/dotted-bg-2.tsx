@@ -373,6 +373,14 @@ export default function DottedBg2({
     const doResize = () => {
       const width = container.clientWidth || window.innerWidth;
       const height = container.clientHeight || window.innerHeight;
+      if (
+        gl.canvas.width > 0 &&
+        gl.canvas.height > 0 &&
+        Math.abs(width - gl.canvas.width) < 2 &&
+        Math.abs(height - gl.canvas.height) < 2
+      ) {
+        return;
+      }
       renderer.setSize(width, height);
       camera.perspective({ aspect: gl.canvas.width / gl.canvas.height });
       if (renderTargetRef.current && renderTargetRef.current.setSize) {
@@ -627,7 +635,17 @@ export default function DottedBg2({
           pointerEvents: "none",
         }}
       />
-      <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
+      <div
+        ref={containerRef}
+        style={{
+          position: "absolute",
+          inset: 0,
+          transform: "translateZ(0)",
+          backfaceVisibility: "hidden",
+          WebkitBackfaceVisibility: "hidden",
+          willChange: "transform",
+        }}
+      />
     </div>
   );
 }

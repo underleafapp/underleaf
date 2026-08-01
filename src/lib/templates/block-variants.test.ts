@@ -91,6 +91,31 @@ describe("renderCode", () => {
     const result = renderCode({ language: "js", code: "a" })
     expect(result).toBe("```js\na\n```")
   })
+
+  it("uses 4-tick delimiters when code contains a 3-tick run", () => {
+    const result = renderCode({ language: "md", code: "```\ninner\n```" })
+    expect(result).toBe("````md\n```\ninner\n```\n````")
+  })
+
+  it("uses 5-tick delimiters when code contains a 4-tick run", () => {
+    const result = renderCode({ language: "md", code: "````\ninner\n````" })
+    expect(result).toBe("`````md\n````\ninner\n````\n`````")
+  })
+
+  it("keeps 3-tick delimiters for single backticks", () => {
+    const result = renderCode({ language: "md", code: "`single`" })
+    expect(result).toBe("```md\n`single`\n```")
+  })
+
+  it("uses 3-tick delimiters for code without backticks", () => {
+    const result = renderCode({ language: "js", code: "a\nb" })
+    expect(result).toBe("```js\na\nb\n```")
+  })
+
+  it("applies backtick-safe delimiters with line numbers", () => {
+    const result = renderCode({ language: "md", code: "```\nx\n```" }, undefined, { lineNumbers: true })
+    expect(result).toBe("````md\n1 │ ```\n2 │ x\n3 │ ```\n````")
+  })
 })
 
 describe("renderTable", () => {
@@ -388,17 +413,29 @@ describe("renderRef", () => {
 })
 
 describe("renderBibliography", () => {
-  it("renders entries with all fields", () => {
+  it("renders entries as a BibTeX source", () => {
     const result = renderBibliography({ entries: [{ key: "k1", title: "Paper", author: "Author", year: "2024", publisher: "Pub", journal: "J", volume: "1", issue: "2", pages: "3-4", url: "https://ex.com", doi: "10.123" }] })
-    expect(result).toContain("Paper")
-    expect(result).toContain("Author")
-    expect(result).toContain("2024")
-    expect(result).toContain("Pub")
-    expect(result).toContain("J")
+    expect(result).toContain("@article{k1,")
+    expect(result).toContain("title = {Paper}")
+    expect(result).toContain("author = {Author}")
+    expect(result).toContain("year = {2024}")
+    expect(result).toContain("publisher = {Pub}")
+    expect(result).toContain("journal = {J}")
+    expect(result).toContain("number = {2}")
+    expect(result).toContain('full: true')
+    expect(result).toContain('bytes("')
+    expect(result).toContain("\\n")
+  })
+
+  it("sanitizes the bib key and escapes braces", () => {
+    const result = renderBibliography({ entries: [{ key: "my key }!", title: "{Brace} Paper", author: "", year: "" }] })
+    expect(result).toContain("@article{my-key---,")
+    expect(result).toContain("title = {\\{Brace\\} Paper}")
   })
 
   it("renders with title heading", () => {
     const result = renderBibliography({ title: "References", entries: [{ key: "k1", title: "Paper", author: "A", year: "2024" }] })
+    expect(result).toContain("= References")
     expect(result).toContain("References")
   })
 

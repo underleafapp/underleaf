@@ -135,6 +135,25 @@ function renderBlock(token: Token): string {
     }
     case "hr":
       return "#v(0.5em)\n#line(length: 100%, stroke: 0.5pt)\n#v(0.5em)\n\n"
+    case "table": {
+      const table = token as Tokens.Table
+      const cell = (c: Tokens.TableCell) => renderInline(c.tokens).trim()
+      const headerCells = table.header.map(cell)
+      if (headerCells.length === 0) return ""
+      const colSpec = Array.from({ length: headerCells.length }, () => "auto").join(", ")
+      const aligns = table.align.map((a) => a ?? "auto").join(", ")
+      const lines: string[] = []
+      lines.push(`#table(`)
+      lines.push(`  columns: (${colSpec}),`)
+      lines.push(`  align: (${aligns}),`)
+      lines.push(`  table.header(${headerCells.map((c) => `[*${c}*]`).join(", ")}),`)
+      for (const row of table.rows) {
+        const cells = row.map(cell)
+        lines.push(`  ${cells.map((c) => `[${c}]`).join(", ")},`)
+      }
+      lines.push(`)`)
+      return `${lines.join("\n")}\n\n`
+    }
     case "space":
       return ""
     default:

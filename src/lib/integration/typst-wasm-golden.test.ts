@@ -1,0 +1,238 @@
+import { describe, it, expect, afterAll } from "vitest"
+import { renderTemplate, type PdfOptions } from "@/lib/templates/render"
+import { diagnoseCompilationErrors } from "@/lib/compile-diagnostics"
+import { compileWithRealTypst, stopWasmServer, TINY_PNG, pdfHasMagic } from "@/test/typst-wasm-server"
+import type { Block } from "@/types/block"
+
+afterAll(() => {
+  stopWasmServer()
+})
+
+const LONG_TIMEOUT = { timeout: 120_000 }
+
+function render(blocks: unknown[], opts?: Partial<PdfOptions>, title = "Golden Doc") {
+  return renderTemplate(title, blocks as Block[], opts)
+}
+
+async function expectCompiles(blocks: unknown[], opts?: Partial<PdfOptions>, images?: Array<{ path: string; data: Uint8Array }>) {
+  const { source, sourceMap } = render(blocks, opts)
+  const outcome = await compileWithRealTypst(source, images)
+  expect(outcome.hasError, JSON.stringify(outcome.diagnostics)).toBe(false)
+  expect(pdfHasMagic(outcome.pdf)).toBe(true)
+  return { source, sourceMap, outcome }
+}
+
+describe("real WASM golden compilation", LONG_TIMEOUT, () => {
+  it("compiles a kitchen-sink document", async () => {
+    const blocks = [
+      { id: "b-cover", type: "cover", data: { title: "My Paper", author: "Alice", subject: "Physics", date: "2026", college: "MIT", registrationNumber: "42", lines: [{ label: "Course", value: "CS101" }], variant: "centered" } },
+      { id: "b-sec", type: "section", data: { heading: "Intro", content: "Hello **world** with *emphasis*, a [link](https://example.com), inline math $x^2 + 1$, and a list:\n\n- item one\n- item two\n\n1. ordered one\n2. ordered two" } },
+      { id: "b-table", type: "table", data: { headers: ["A", "B"], rows: [["1", "2"], ["3", "4"]], caption: "Results" } },
+      { id: "b-math", type: "math", data: { equation: "\\int_0^1 x \\, dx = \\frac{1}{2}", isBlock: true, caption: "Integral" } },
+      { id: "b-chart", type: "barchart", data: { title: "Chart", labels: ["A", "B", "C"], datasets: [{ label: "S1", data: [1, 2, 3] }, { label: "S2", data: [4, 5, 6] }], showValues: true } },
+      { id: "b-code", type: "code", data: { language: "ts", code: "let x: number = 1;\nconsole.log(x);" } },
+      { id: "b-callout", type: "callout", data: { variant: "warning", content: "Watch out" } },
+      { id: "b-list", type: "list", data: { ordered: false, items: ["one", "two"] } },
+      { id: "b-foot", type: "footnote", data: { content: "A footnote" } },
+      { id: "b-toc", type: "toc", data: { title: "Contents" } },
+      { id: "b-appendix", type: "appendix", data: { title: "Extra", content: "More info" } },
+    ]
+    const { outcome } = await expectCompiles(blocks, { accentColor: "#ff0000" })
+    expect(outcome.pdf!.byteLength).toBeGreaterThan(5000)
+  })
+
+  it("compiles cover variants", async () => {
+    for (const variant of ["academic", "minimal"] as const) {
+      await expectCompiles([
+        { id: "c", type: "cover", data: { title: "Thesis", author: "Bob", subject: "CS", date: "2026", college: "Harvard", variant } },
+      ])
+    }
+  })
+
+  it("compiles code variants and code containing backtick runs", async () => {
+    for (const [code, language, variant] of [
+      ["echo hi", "bash", "terminal"],
+      ["x = 1", "py", "minimal"],
+    ] as const) {
+      await expectCompiles([{ id: "c", type: "code", data: { language, code, variant, caption: "" } }])
+    }
+    await expectCompiles([{ id: "c", type: "code", data: { language: "md", code: "```\ninner ticks\n```\nmore" } }])
+    await expectCompiles([{ id: "c", type: "code", data: { language: "md", code: "````\nfour ticks\n````" } }])
+    await expectCompiles([{ id: "c", type: "code", data: { language: "md", code: "`single` and ``double``" } }])
+  })
+
+  it("compiles hr variants together", async () => {
+    const blocks = ["line", "dashed", "dotted", "thick", "spacer"].map((variant, i) => ({
+      id: `hr${i}`, type: "hr", data: { variant },
+    }))
+    await expectCompiles(blocks)
+  })
+
+  it("compiles problem variants", async () => {
+    for (const variant of ["standard", "compact", "boxed"] as const) {
+      await expectCompiles([{ id: "p", type: "problem", data: { number: 1, question: "Q?", solution: "A.", variant } }])
+    }
+  })
+
+  it("compiles callout variants", async () => {
+    for (const variant of ["info", "warning", "danger"] as const) {
+      await expectCompiles([{ id: "c", type: "callout", data: { variant, content: "**Note**: important" } }])
+    }
+  })
+
+  it("compiles table variants", async () => {
+    await expectCompiles([{ id: "t", type: "table", data: { headers: ["A", "B"], rows: [["1", "2"]], variant: "minimal", caption: "Minimal" } }])
+    await expectCompiles([{ id: "t", type: "table", data: { headers: ["A"], rows: [["1"]], showHeader: false, caption: "" } }])
+  })
+
+  it("compiles decorative section with accent, drop cap, columns and background", async () => {
+    await expectCompiles([
+      { id: "s", type: "section", data: { heading: "Decorated", content: "Content here", variant: "decorative", level: 2, dropCap: true, columns: 2, backgroundColor: "#f3f4f6", accentColor: "#123456" } },
+    ])
+  })
+
+  it("compiles images with border, radius, caption and natural sizing", async () => {
+    const image = { path: "/images/img1.png", data: TINY_PNG }
+    await expectCompiles(
+      [{ id: "i", type: "image", data: { _imageId: "img1", _ext: "png", caption: "Figure caption", width: "100%", borderRadius: 5, borderColor: "#ff0000", borderWidth: 2, naturalWidth: 100, naturalHeight: 300 } }],
+      undefined,
+      [image],
+    )
+    await expectCompiles(
+      [{ id: "i", type: "image", data: { _imageId: "img1", _ext: "png", caption: "", width: "100%", naturalWidth: 300, naturalHeight: 100 } }],
+      undefined,
+      [image],
+    )
+  })
+
+  it("compiles content with special characters", async () => {
+    await expectCompiles([
+      { id: "s", type: "section", data: { heading: "H#ed with [brackets] and $dollar$", content: "Text with #, $, [, ], @, <, >, *, _, \\ and _em_ and **bold**" } },
+      { id: "t", type: "table", data: { headers: ["A#1", "B$"], rows: [["x_y", "[z]"], ["a\\b", "c<d>"]], caption: "T@ble [caption]" } },
+    ])
+  })
+
+  it("compiles markdown tables inside section content", async () => {
+    await expectCompiles([
+      { id: "s", type: "section", data: { heading: "Data", content: "| A | B |\n|---|---|\n| 1 | 2 |\n\nAfter table" } },
+    ])
+  })
+
+  it("compiles an empty document", async () => {
+    await expectCompiles([])
+  })
+
+  it("compiles with US letter paper and custom margins", async () => {
+    await expectCompiles(
+      [{ id: "s", type: "section", data: { heading: "H", content: "Body" } }],
+      { paperSize: "us-letter", margin: "compact", customMargins: { top: "1cm", bottom: "1cm", left: "2cm", right: "2cm" } },
+    )
+  })
+
+  it("compiles with heading numbering styles", async () => {
+    await expectCompiles(
+      [{ id: "s", type: "section", data: { heading: "H", content: "Body" } }],
+      { headingNumbering: "I", figureNumbering: "1", tableNumbering: "1.1.1", mathNumbering: "a" },
+    )
+  })
+
+  it("compiles bibliography and ref blocks", async () => {
+    await expectCompiles([
+      { id: "b", type: "bibliography", data: { title: "References", entries: [{ key: "k1", title: "Paper", author: "A", year: "2024", publisher: "P", url: "https://x.com" }] } },
+    ])
+  })
+
+  it("compiles math with figure labels disabled", async () => {
+    await expectCompiles(
+      [{ id: "m", type: "math", data: { equation: "E = mc^2", isBlock: true, caption: "Energy" } }],
+      { mathLabels: false },
+    )
+  })
+
+  it("compiles shape and blockquote blocks", async () => {
+    await expectCompiles([
+      { id: "q", type: "blockquote", data: { quote: "To be or not", citation: "Shakespeare", variant: "bordered", accentColor: "#ff0000" } },
+      { id: "d", type: "definition", data: { term: "Term", definition: "Definition text", variant: "card", cardBackground: "#f3f4f6" } },
+      { id: "sh", type: "shape", data: { shapeType: "circle", width: "100pt", height: "100pt", fill: "#ff0000", stroke: "#000000", strokeWidth: 2 } },
+    ])
+  })
+
+  it("compiles resume blocks", async () => {
+    await expectCompiles([
+      { id: "ct", type: "contact", data: { name: "Alice", title: "Engineer", email: "a@b.c", phone: "123", location: "NYC", links: [{ label: "GitHub", url: "https://github.com" }] } },
+      { id: "ex", type: "experience", data: { company: "Acme", location: "NYC", role: "Eng", startDate: "2020", endDate: "2024", description: "Did things", bullets: ["b1"], technologies: ["ts"] } },
+      { id: "ed", type: "education", data: { school: "MIT", degree: "BS", field: "CS", startDate: "2016", endDate: "2020", gpa: "4.0" } },
+      { id: "pr", type: "project", data: { name: "Proj", role: "Lead", url: "https://proj.com", description: "Desc", bullets: ["x"], technologies: ["rust"] } },
+    ])
+  })
+})
+
+describe("real WASM compiler contract", LONG_TIMEOUT, () => {
+  it("returns error diagnostics in line:col-line:col range format", async () => {
+    const { source } = render([
+      { id: "s", type: "section", data: { heading: "H", content: "Body" } },
+      { id: "i", type: "image", data: { _imageId: "missing", _ext: "png", caption: "", width: "100%" } },
+    ])
+    const outcome = await compileWithRealTypst(source)
+    expect(outcome.hasError).toBe(true)
+    const errs = outcome.diagnostics.filter((d) => d.severity === "error")
+    expect(errs.length).toBeGreaterThan(0)
+    for (const d of errs) {
+      if (d.range) expect(d.range).toMatch(/^\d+:\d+-\d+:\d+$/)
+    }
+  })
+
+  it("normalizes invalid accent colors instead of failing the document", async () => {
+    const { source } = render(
+      [{ id: "s", type: "section", data: { heading: "H", content: "Body" } }],
+      { accentColor: "#zzzzzz" },
+    )
+    expect(source).not.toContain('rgb("#zzzzzz")')
+    const outcome = await compileWithRealTypst(source)
+    expect(outcome.hasError).toBe(false)
+  })
+
+  it("keeps 3-digit hex colors compiling", async () => {
+    const { source } = render(
+      [{ id: "s", type: "section", data: { heading: "H", content: "Body", variant: "decorative", accentColor: "#f00" } }],
+      { accentColor: "#0f0" },
+    )
+    expect(source).toContain('rgb("#f00")')
+    expect(source).toContain('rgb("#0f0")')
+    const outcome = await compileWithRealTypst(source)
+    expect(outcome.hasError).toBe(false)
+  })
+})
+
+describe("real WASM source-map attribution", LONG_TIMEOUT, () => {
+  it("attributes a real compiler error to the correct block", async () => {
+    const blocks = [
+      { id: "sec1", type: "section", data: { heading: "First", content: "Intro text" } },
+      { id: "img1", type: "image", data: { _imageId: "missing", _ext: "png", caption: "", width: "100%" } },
+      { id: "sec2", type: "section", data: { heading: "Last", content: "Outro text" } },
+    ]
+    const { source, sourceMap } = render(blocks)
+    const lines = source.split("\n")
+    const markers: Record<string, string> = {
+      sec1: "= First",
+      img1: 'image("/images/missing.png"',
+      sec2: "= Last",
+    }
+
+    for (let i = 0; i < sourceMap.length; i++) {
+      const entry = sourceMap[i]
+      const slice = lines.slice(entry.startLine - 1, entry.endLine).join("\n")
+      expect(slice).toContain(markers[entry.blockId])
+      if (i > 0) expect(entry.startLine).toBeGreaterThan(sourceMap[i - 1].endLine)
+    }
+
+    const outcome = await compileWithRealTypst(source)
+    expect(outcome.hasError).toBe(true)
+
+    const result = await diagnoseCompilationErrors(blocks as Block[], "T", undefined, sourceMap, outcome.diagnostics as any)
+    expect(result.culprits).toHaveLength(1)
+    expect(result.culprits[0].blockId).toBe("img1")
+    expect(result.nonBlockError).toBeUndefined()
+    expect(result.culprits[0].error).toContain("failed to load")
+  })
+})

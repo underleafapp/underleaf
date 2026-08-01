@@ -38,7 +38,9 @@ function parseDiagnosticLine(range: string | undefined): number | null {
     if (m) line = parseInt(m[1], 10)
   }
 
-  return line && Number.isFinite(line) ? line : null
+  if (line === null || !Number.isFinite(line)) return null
+  // The WASM compiler reports 0-based line numbers; the source map is 1-based.
+  return line + 1
 }
 
 function findCulpritBlocks(

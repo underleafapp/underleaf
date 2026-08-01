@@ -15,7 +15,7 @@ describe("parseDiagnosticLine via sourceMap matching", () => {
     const result = await diagnose(
       blocks, "test", {},
       [{ blockId: "b1", startLine: 3, endLine: 10 }],
-      [{ severity: "error", message: "err", range: "3:5-3:10" }],
+      [{ severity: "error", message: "err", range: "2:5-2:10" }],
     )
     expect(result.culprits).toHaveLength(1)
     expect(result.culprits[0].blockId).toBe("b1")
@@ -26,7 +26,7 @@ describe("parseDiagnosticLine via sourceMap matching", () => {
     const result = await diagnose(
       blocks, "test", {},
       [{ blockId: "b1", startLine: 7, endLine: 15 }],
-      [{ severity: "error", message: "err", range: "7:3" }],
+      [{ severity: "error", message: "err", range: "6:3" }],
     )
     expect(result.culprits).toHaveLength(1)
   })
@@ -36,7 +36,7 @@ describe("parseDiagnosticLine via sourceMap matching", () => {
     const result = await diagnose(
       blocks, "test", {},
       [{ blockId: "b1", startLine: 12, endLine: 20 }],
-      [{ severity: "error", message: "err", range: "12" }],
+      [{ severity: "error", message: "err", range: "11" }],
     )
     expect(result.culprits).toHaveLength(1)
   })
@@ -81,8 +81,8 @@ describe("findCulpritBlocks with sourceMap", () => {
       { blockId: "b2", startLine: 11, endLine: 20 },
     ]
     const diagnostics: TypstDiagnostic[] = [
-      { severity: "error", message: "Missing semicolon", range: "5:1-5:10" },
-      { severity: "error", message: "Undefined variable", range: "15:3" },
+      { severity: "error", message: "Missing semicolon", range: "4:1-4:10" },
+      { severity: "error", message: "Undefined variable", range: "14:3" },
     ]
 
     const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
@@ -99,8 +99,8 @@ describe("findCulpritBlocks with sourceMap", () => {
     const blocks = [makeBlock("b1", "section")]
     const sourceMap: SourceMapEntry[] = [{ blockId: "b1", startLine: 1, endLine: 20 }]
     const diagnostics: TypstDiagnostic[] = [
-      { severity: "error", message: "Error 1", range: "3:1" },
-      { severity: "error", message: "Error 2", range: "10:1" },
+      { severity: "error", message: "Error 1", range: "2:1" },
+      { severity: "error", message: "Error 2", range: "9:1" },
     ]
 
     const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
@@ -115,8 +115,8 @@ describe("findCulpritBlocks with sourceMap", () => {
     const blocks = [makeBlock("b1", "section")]
     const sourceMap: SourceMapEntry[] = [{ blockId: "b1", startLine: 5, endLine: 10 }]
     const diagnostics: TypstDiagnostic[] = [
-      { severity: "error", message: "Missed", range: "1:1" },
-      { severity: "error", message: "Hit", range: "7:1" },
+      { severity: "error", message: "Missed", range: "0:1" },
+      { severity: "error", message: "Hit", range: "6:1" },
     ]
 
     const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
@@ -131,7 +131,7 @@ describe("findCulpritBlocks with sourceMap", () => {
     const result = await diagnose(
       [makeBlock("b1")], "test", {},
       [{ blockId: "b1", startLine: 1, endLine: 10 }],
-      [{ severity: "warning", message: "Unused variable", range: "3:1" }],
+      [{ severity: "warning", message: "Unused variable", range: "2:1" }],
     )
 
     expect(result.allClean).toBe(true)
@@ -142,7 +142,7 @@ describe("findCulpritBlocks with sourceMap", () => {
     const blocks = [makeBlock("b1", "cover", "Title Page")]
     const sourceMap: SourceMapEntry[] = [{ blockId: "b1", startLine: 1, endLine: 10 }]
     const diagnostics: TypstDiagnostic[] = [
-      { severity: "error", message: "err", range: "3:1" },
+      { severity: "error", message: "err", range: "2:1" },
     ]
 
     const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
@@ -157,7 +157,7 @@ describe("findCulpritBlocks with sourceMap", () => {
       { blockId: "missing-block", startLine: 1, endLine: 10 },
     ]
     const diagnostics: TypstDiagnostic[] = [
-      { severity: "error", message: "err", range: "5:1" },
+      { severity: "error", message: "err", range: "4:1" },
     ]
 
     const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")

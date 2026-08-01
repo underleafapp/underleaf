@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { escapeTypst, esc, typstStr } from "./escape-typst"
+import { escapeTypst, esc, typstStr, normalizeColor } from "./escape-typst"
 
 describe("escapeTypst", () => {
   it("escapes backslash", () => {
@@ -64,5 +64,43 @@ describe("typstStr", () => {
 
   it("escapes content inside brackets", () => {
     expect(typstStr("#foo")).toBe("[\\#foo]")
+  })
+})
+
+describe("normalizeColor", () => {
+  it("passes through 6-digit hex", () => {
+    expect(normalizeColor("#ff0000")).toBe("#ff0000")
+  })
+
+  it("lowercases 6-digit hex", () => {
+    expect(normalizeColor("#FF0000")).toBe("#ff0000")
+  })
+
+  it("preserves 3-digit hex", () => {
+    expect(normalizeColor("#f00")).toBe("#f00")
+  })
+
+  it("lowercases 3-digit hex", () => {
+    expect(normalizeColor("#F00")).toBe("#f00")
+  })
+
+  it("accepts hex without the hash", () => {
+    expect(normalizeColor("00ff00")).toBe("#00ff00")
+  })
+
+  it("trims whitespace", () => {
+    expect(normalizeColor("  #0f0  ")).toBe("#0f0")
+  })
+
+  it("rejects invalid hex", () => {
+    expect(normalizeColor("#zzzzzz")).toBeUndefined()
+    expect(normalizeColor("#12345")).toBeUndefined()
+    expect(normalizeColor("red")).toBeUndefined()
+  })
+
+  it("handles empty and nullish input", () => {
+    expect(normalizeColor("")).toBeUndefined()
+    expect(normalizeColor(null)).toBeUndefined()
+    expect(normalizeColor(undefined)).toBeUndefined()
   })
 })

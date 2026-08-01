@@ -1,4 +1,4 @@
-import { escapeTypst } from "./escape-typst"
+import { escapeTypst, normalizeColor } from "./escape-typst"
 import type { SectionVariant, CodeVariant, TableVariant, HrVariant, ProblemVariant, CalloutVariant, BlockquoteVariant, DefinitionVariant } from "@/types/block"
 import { renderMarkdown } from "./markdown"
 import type { PdfOptions } from "./render"
@@ -33,10 +33,11 @@ export function renderSection(
   const level = data.level || 1
   const headingPrefix = "=".repeat(level)
   const rawHeading = (heading || "").trim()
+  const bg = normalizeColor(backgroundColor)
 
   if (!rawHeading) {
-    if (backgroundColor) {
-      return `#block(fill: rgb("${backgroundColor}"), inset: 8pt, radius: 4pt)[\n  ${body.replace(/\n/g, "\n  ")}\n]`
+    if (bg) {
+      return `#block(fill: rgb("${bg}"), inset: 8pt, radius: 4pt)[\n  ${body.replace(/\n/g, "\n  ")}\n]`
     }
     return body
   }
@@ -49,7 +50,7 @@ export function renderSection(
   let headingOut: string
   switch (variant) {
     case "decorative": {
-      const barColor = accentColor?.trim() || opts?.accentColor?.trim() || "#4f46e5"
+      const barColor = normalizeColor(accentColor?.trim() || opts?.accentColor?.trim()) || "#4f46e5"
       headingOut = `#block({\n  align(left)[\n    #box(rect(width: 3pt, height: 1em, fill: rgb("${barColor}")))\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${escapeTypst(cleanHeading)}]\n  ]\n})`
       break
     }
@@ -58,10 +59,16 @@ export function renderSection(
   }
 
   const sectionBody = `${headingOut}\n\n${body}`
-  if (backgroundColor) {
-    return `#block(fill: rgb("${backgroundColor}"), inset: 8pt, radius: 4pt)[\n  ${sectionBody.replace(/\n/g, "\n  ")}\n]`
+  if (bg) {
+    return `#block(fill: rgb("${bg}"), inset: 8pt, radius: 4pt)[\n  ${sectionBody.replace(/\n/g, "\n  ")}\n]`
   }
   return sectionBody
+}
+
+function rawDelimiter(code: string): string {
+  const runs = code.match(/`+/g)
+  const maxRun = runs ? Math.max(...runs.map((r) => r.length)) : 0
+  return "`".repeat(Math.max(3, maxRun + 1))
 }
 
 export function renderCode(
@@ -72,9 +79,11 @@ export function renderCode(
   const { language, code, backgroundColor } = data
   const lang = opts?.syntaxHighlighting !== false ? (language || "text") : ""
   const numberedCode = opts?.lineNumbers ? addLineNumbers(code) : code
-  const codeBlock = lang ? `\`\`\`${lang}\n${numberedCode}\n\`\`\`` : `\`\`\`\n${numberedCode}\n\`\`\``
-  if (backgroundColor) {
-    return `#block(fill: rgb("${backgroundColor}"), inset: 8pt, radius: 4pt)[\n  ${codeBlock.replace(/\n/g, "\n  ")}\n]`
+  const ticks = rawDelimiter(numberedCode)
+  const codeBlock = lang ? `${ticks}${lang}\n${numberedCode}\n${ticks}` : `${ticks}\n${numberedCode}\n${ticks}`
+  const bg = normalizeColor(backgroundColor)
+  if (bg) {
+    return `#block(fill: rgb("${bg}"), inset: 8pt, radius: 4pt)[\n  ${codeBlock.replace(/\n/g, "\n  ")}\n]`
   }
   return codeBlock
 }
@@ -195,7 +204,7 @@ export function renderDefinition(
   const def = renderMarkdown(data.definition || "")
   switch (data.variant) {
     case "card": {
-      const fill = data.cardBackground ? `fill: rgb("${data.cardBackground}"),` : ""
+      const fill = normalizeColor(data.cardBackground) ? `fill: rgb("${normalizeColor(data.cardBackground)}"),` : ""
       return `#block(${fill} stroke: 0.5pt + luma(200), inset: 10pt, radius: 4pt, width: 100%)[\n  *${term}*\n\n  ${def}\n]`
     }
     default:
@@ -207,7 +216,7 @@ export function renderBlockquote(
   data: { quote: string; citation?: string; variant?: BlockquoteVariant; accentColor?: string },
 ): string {
   const quoteContent = renderMarkdown(data.quote || "")
-  const borderColor = data.accentColor ? `rgb("${data.accentColor}")` : "luma(180)"
+  const borderColor = normalizeColor(data.accentColor) ? `rgb("${normalizeColor(data.accentColor)}")` : "luma(180)"
   let result = `#block(fill: luma(245), inset: 10pt, radius: 4pt, width: 100%)[\n`
   if (data.variant === "bordered") {
     result += `  #block(stroke: 0.3pt + ${borderColor}, inset: 6pt, radius: 2pt)[\n`
@@ -339,21 +348,19 @@ export function renderProject(
   return lines.join("\n")
 }
 
-function esc(s: string): string {
-  return escapeTypst(s).replace(/"/g, '\\"')
-}
-
 export function renderShape(data: { shapeType?: string; width?: string; height?: string; fill?: string; stroke?: string; strokeWidth?: number }): string {
   const { shapeType, width, height, fill, stroke, strokeWidth } = data
   const w = width || "100%"
   const h = height || "50pt"
-  const fillAttr = fill ? `fill: rgb("${fill}"),` : "fill: none,"
-  const strokeAttr = stroke ? `stroke: ${strokeWidth || 1}pt + rgb("${stroke}"),` : ""
+  const fillColor = normalizeColor(fill)
+  const strokeColor = normalizeColor(stroke)
+  const fillAttr = fillColor ? `fill: rgb("${fillColor}"),` : "fill: none,"
+  const strokeAttr = strokeColor ? `stroke: ${strokeWidth || 1}pt + rgb("${strokeColor}"),` : ""
   switch (shapeType) {
     case "circle":
       return `#place(center + top, dy: 0pt)[#circle(${fillAttr} ${strokeAttr} width: ${w}, height: ${h})]`
     case "line":
-      return `#line(end: (${w}, 0pt), stroke: ${strokeWidth || 1}pt + rgb("${stroke || "#000000"}"))`
+      return `#line(end: (${w}, 0pt), stroke: ${strokeWidth || 1}pt + rgb("${strokeColor || "#000000"}"))`
     default:
       return `#place(center + top, dy: 0pt)[#rect(${fillAttr} ${strokeAttr} width: ${w}, height: ${h})]`
   }
@@ -385,6 +392,10 @@ export function renderRef(data: { target?: string }): string {
   return `#ref(<${target}>)`
 }
 
+function bibValue(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/\{/g, "\\{").replace(/\}/g, "\\}").replace(/"/g, '\\"')
+}
+
 export function renderBibliography(data: { title?: string; entries?: Array<{ key: string; title: string; author: string; year: string; publisher?: string; journal?: string; volume?: string; issue?: string; pages?: string; url?: string; doi?: string }> }): string {
   const { title, entries } = data
   if (!entries?.length) return ""
@@ -393,17 +404,20 @@ export function renderBibliography(data: { title?: string; entries?: Array<{ key
   for (const e of entries) {
     if (!e.key) continue
     const fields: string[] = []
-    if (e.title) fields.push(`  title: "${esc(e.title)}"`)
-    if (e.author) fields.push(`  author: "${esc(e.author)}"`)
-    if (e.year) fields.push(`  date: "${esc(e.year)}"`)
-    if (e.publisher) fields.push(`  publisher: "${esc(e.publisher)}"`)
-    if (e.journal) fields.push(`  journal: "${esc(e.journal)}"`)
-    if (e.volume) fields.push(`  volume: "${esc(e.volume)}"`)
-    if (e.issue) fields.push(`  issue: "${esc(e.issue)}"`)
-    if (e.pages) fields.push(`  pages: "${esc(e.pages)}"`)
-    if (e.url) fields.push(`  url: "${esc(e.url)}"`)
-    if (e.doi) fields.push(`  doi: "${esc(e.doi)}"`)
-    parts.push(`#bibliography(\n${fields.join(",\n")}\n)`)
+    if (e.title) fields.push(`title = {${bibValue(e.title)}}`)
+    if (e.author) fields.push(`author = {${bibValue(e.author)}}`)
+    if (e.year) fields.push(`year = {${bibValue(e.year)}}`)
+    if (e.journal) fields.push(`journal = {${bibValue(e.journal)}}`)
+    if (e.publisher) fields.push(`publisher = {${bibValue(e.publisher)}}`)
+    if (e.volume) fields.push(`volume = {${bibValue(e.volume)}}`)
+    if (e.issue) fields.push(`number = {${bibValue(e.issue)}}`)
+    if (e.pages) fields.push(`pages = {${bibValue(e.pages)}}`)
+    if (e.url) fields.push(`url = {${bibValue(e.url)}}`)
+    if (e.doi) fields.push(`doi = {${bibValue(e.doi)}}`)
+    if (fields.length === 0) continue
+    const bibKey = e.key.replace(/[^A-Za-z0-9_:./+-]/g, "-")
+    const bib = [`@article{${bibKey},`, ...fields.map(f => `  ${f},`), "}"].join("\\n") + "\\n"
+    parts.push(`#bibliography(bytes("${bib}"), full: true)`)
   }
   return parts.join("\n\n")
 }

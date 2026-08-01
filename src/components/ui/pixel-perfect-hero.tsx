@@ -32,7 +32,7 @@ export function PixelHero({
   }, []);
 
   return (
-    <div className="relative w-full min-h-[90dvh] md:min-h-screen bg-background flex flex-col items-center justify-center gap-4 md:gap-6 pt-4 md:pt-8 pb-32 md:pb-44 px-2 sm:px-6 overflow-hidden select-none isolate rounded-3xl md:rounded-[2.5rem] [mask-image:radial-gradient(ellipse_85%_80%_at_50%_50%,black_15%,transparent_100%)]">
+    <div className="relative w-full min-h-[90svh] md:min-h-svh bg-background flex flex-col items-center justify-center gap-4 md:gap-6 pt-4 md:pt-8 pb-32 md:pb-44 px-2 sm:px-6 overflow-hidden select-none isolate rounded-3xl md:rounded-[2.5rem] md:[mask-image:radial-gradient(ellipse_85%_80%_at_50%_50%,black_15%,transparent_100%)]">
       {/* Dither background */}
       <div className="absolute inset-0 -z-10 pointer-events-none">
         <DottedBg2

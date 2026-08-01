@@ -86,6 +86,33 @@ describe("renderMarkdown", () => {
     expect(result).toContain("foo()")
     expect(result).toContain("bar")
   })
+
+  it("renders markdown tables", () => {
+    const result = renderMarkdown("| A | B |\n|---|---|\n| 1 | 2 |")
+    expect(result).toContain("#table(")
+    expect(result).toContain("columns: (auto, auto)")
+    expect(result).toContain("table.header([*A*], [*B*])")
+    expect(result).toContain("[1], [2]")
+  })
+
+  it("renders table alignment values", () => {
+    const result = renderMarkdown("| A | B |\n|:--|--:|\n| 1 | 2 |")
+    expect(result).toContain("align: (left, right)")
+  })
+
+  it("renders formatting inside table cells", () => {
+    const result = renderMarkdown("| **bold** | `code` |\n|---|---|\n| *em* | [link](https://x.com) |")
+    expect(result).toContain("[*#strong[bold]*]")
+    expect(result).toContain("#link(")
+  })
+
+  it("escapes special characters in table cells", () => {
+    const result = renderMarkdown("| a_b | c#d |\n|---|---|\n| e[f | g]h |")
+    expect(result).toContain("a\\_b")
+    expect(result).toContain("c\\#d")
+    expect(result).toContain("e\\[f")
+    expect(result).toContain("g\\]h")
+  })
 })
 
 describe("convertLatexToTypstMath - basic", () => {
