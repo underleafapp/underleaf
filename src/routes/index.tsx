@@ -279,7 +279,7 @@ const BLOCK_TYPES_SHOWCASE = [
 
 function SvgDoc() {
   return (
-    <svg viewBox="0 0 96 96" fill="none" className="w-48 h-48 sm:w-32 sm:h-32 text-foreground/80">
+    <svg viewBox="0 0 96 96" fill="none" className="w-44 h-44 sm:w-52 sm:h-52 md:w-64 md:h-64 text-foreground/80">
       <rect x="8" y="6" width="72" height="68" rx="6" stroke="currentColor" strokeWidth="1.5" className="text-border" fill="url(#d1)" />
       <rect x="4" y="2" width="72" height="68" rx="6" stroke="currentColor" strokeWidth="1.5" className="text-border" fill="url(#d2)" />
       <rect y="0" width="72" height="68" rx="6" stroke="currentColor" strokeWidth="1.5" className="text-border fill-foreground/8" />
@@ -300,7 +300,7 @@ function SvgDoc() {
 
 function SvgArrange() {
   return (
-    <svg viewBox="0 0 96 96" fill="none" className="w-48 h-48 sm:w-32 sm:h-32 text-foreground/80">
+    <svg viewBox="0 0 96 96" fill="none" className="w-44 h-44 sm:w-52 sm:h-52 md:w-64 md:h-64 text-foreground/80">
       <rect x="8" y="6" width="44" height="6" rx="3" className="fill-foreground/55" />
       <rect x="8" y="18" width="30" height="4" rx="2" className="fill-foreground/35" />
       <rect x="8" y="28" width="44" height="20" rx="4" className="fill-foreground/15 stroke-foreground/20" stroke="currentColor" strokeWidth="0.5" />
@@ -323,7 +323,7 @@ function AppleLogo({ className }: { className?: string }) {
 
 function SvgPdf() {
   return (
-    <svg viewBox="0 0 96 96" fill="none" className="w-48 h-48 sm:w-32 sm:h-32 text-foreground/80">
+    <svg viewBox="0 0 96 96" fill="none" className="w-44 h-44 sm:w-52 sm:h-52 md:w-64 md:h-64 text-foreground/80">
       <rect x="8" y="4" width="64" height="54" rx="6" stroke="currentColor" strokeWidth="1.5" className="text-border" fill="url(#pdf)" />
       <rect x="18" y="16" width="20" height="4" rx="2" className="fill-foreground/55" />
       <rect x="18" y="25" width="40" height="3" rx="1.5" className="fill-foreground/30" />
@@ -354,7 +354,6 @@ function ScreenshotTilt() {
 
 function StartCta() {
   const { user } = useAuth()
-  const [showSignIn, setShowSignIn] = useState(false)
 
   return (
     <div className="flex flex-col items-center gap-3 pt-2">
@@ -365,15 +364,6 @@ function StartCta() {
             <ArrowRightIcon data-icon="inline-end" />
           </Button>
         </Link>
-        {!user && (
-          <button type="button"
-            onClick={() => setShowSignIn(true)}
-            className="text-sm text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer"
-          >
-            Sign in to save & sync
-          </button>
-        )}
-        <SignInDialog open={showSignIn} onOpenChange={setShowSignIn} title="Sign in to Underleaf" />
       </div>
     </div>
   )
@@ -428,13 +418,6 @@ function Home() {
           >
             Pricing
           </Link>
-          <span className="hidden sm:inline text-foreground/20">|</span>
-          <Link
-            to="/blog"
-            className="inline-flex items-center text-sm text-foreground/50 hover:text-foreground transition-colors"
-          >
-            Blog
-          </Link>
           <span className="text-foreground/20">|</span>
           <button type="button"
             onClick={() => setSignInOpen(true)}
@@ -485,7 +468,7 @@ function Home() {
 
 
         {/* How It Works Section */}
-        <div className="w-full max-w-lg mx-auto mt-16 md:mt-48">
+        <div className="w-full max-w-2xl mx-auto mt-16 md:mt-48">
           <div className="relative mb-10">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
@@ -495,31 +478,31 @@ function Home() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-10 w-full">
-            <div className="flex flex-col items-center gap-4 text-center">
+          <div className="flex flex-col gap-10 md:gap-16 w-full max-w-2xl mx-auto">
+            <div className="flex flex-col items-center gap-5 text-center">
               <div className="flex items-center justify-center text-foreground/60">
                 <SvgDoc />
               </div>
-              <span className="font-pixel text-xs text-foreground/60 tracking-wider uppercase">01 / Start from a template</span>
-              <p className="text-[11px] text-muted-foreground leading-relaxed max-w-[200px]">
+              <span className="font-pixel text-sm md:text-base text-foreground/60 tracking-wider uppercase">01 / Start from a template</span>
+              <p className="text-sm md:text-base text-muted-foreground leading-relaxed max-w-[420px]">
                 Pick a pre-built template such as Lab Report, Research Paper, or Resume, or start from scratch.
               </p>
             </div>
-            <div className="flex flex-col items-center gap-4 text-center">
+            <div className="flex flex-col items-center gap-5 text-center">
               <div className="flex items-center justify-center text-foreground/60">
                 <SvgArrange />
               </div>
-              <span className="font-pixel text-xs text-foreground/60 tracking-wider uppercase">02 / Add &amp; arrange blocks</span>
-              <p className="text-[11px] text-muted-foreground leading-relaxed max-w-[200px]">
+              <span className="font-pixel text-sm md:text-base text-foreground/60 tracking-wider uppercase">02 / Add &amp; arrange blocks</span>
+              <p className="text-sm md:text-base text-muted-foreground leading-relaxed max-w-[420px]">
                 Drag in cover pages, sections, code, math, or charts. Reorder freely on a visual canvas.
               </p>
             </div>
-            <div className="flex flex-col items-center gap-4 text-center">
+            <div className="flex flex-col items-center gap-5 text-center">
               <div className="flex items-center justify-center text-foreground/60">
                 <SvgPdf />
               </div>
-              <span className="font-pixel text-xs text-foreground/60 tracking-wider uppercase">03 / Export</span>
-              <p className="text-[11px] text-muted-foreground leading-relaxed max-w-[200px]">
+              <span className="font-pixel text-sm md:text-base text-foreground/60 tracking-wider uppercase">03 / Export</span>
+              <p className="text-sm md:text-base text-muted-foreground leading-relaxed max-w-[420px]">
                 Compile to PDF or DOCX and adjust paper size and margins before you export.
               </p>
             </div>
@@ -680,13 +663,13 @@ function Home() {
             </div>
           </div>
 
-          <div ref={agentRef} className="flex flex-col items-center text-center max-w-xl mx-auto mb-10">
-            <p className="text-sm text-foreground/60 leading-relaxed">
-              Describe changes in English and the AI builds, rewrites,
+          <div ref={agentRef} className="flex flex-col items-center text-center max-w-2xl mx-auto mb-10">
+            <p className="text-sm md:text-base text-foreground/60 leading-relaxed">
+              Describe changes in English and the AI
               <br />
-              and fixes your document so you don&apos;t have to.
+              builds, rewrites, and fixes it for you.
             </p>
-            <div className="relative h-36 w-full pt-8 overflow-hidden">
+            <div className="relative h-36 md:h-64 w-full pt-8 overflow-hidden">
               <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-background to-transparent z-10 pointer-events-none" />
               <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-b from-transparent to-background z-10 pointer-events-none" />
               <motion.div
@@ -709,26 +692,26 @@ function Home() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div className="rounded-2xl bg-card/40 backdrop-blur-xs p-5 space-y-2.5">
-              <CursorIcon className="size-5 text-primary" weight="regular" />
-              <h3 className="text-sm font-semibold text-foreground">Describe in English</h3>
-              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
-                &ldquo;Make this a two-column layout&rdquo; or &ldquo;Add a bibliography from these references&rdquo;. The AI understands.
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
+            <div className="rounded-2xl bg-card/40 backdrop-blur-xs p-6 md:p-8 space-y-3">
+              <CursorIcon className="size-6 md:size-7 text-primary" weight="regular" />
+              <h3 className="text-base md:text-lg font-semibold text-foreground">Describe in English</h3>
+              <p className="text-sm md:text-base text-muted-foreground leading-relaxed">
+                &ldquo;Make this a two-column layout&rdquo; or &ldquo;Add a bibliography&rdquo;. The AI understands.
               </p>
             </div>
-            <div className="rounded-2xl bg-card/40 backdrop-blur-xs p-5 space-y-2.5">
-              <EyeIcon className="size-5 text-primary" weight="regular" />
-              <h3 className="text-sm font-semibold text-foreground">Review Before Applying</h3>
-              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
-                See what the AI changed and accept or reject individual edits.
+            <div className="rounded-2xl bg-card/40 backdrop-blur-xs p-6 md:p-8 space-y-3">
+              <EyeIcon className="size-6 md:size-7 text-primary" weight="regular" />
+              <h3 className="text-base md:text-lg font-semibold text-foreground">Review Before Applying</h3>
+              <p className="text-sm md:text-base text-muted-foreground leading-relaxed">
+                Review changes and accept or reject each edit.
               </p>
             </div>
-            <div className="rounded-2xl bg-card/40 backdrop-blur-xs p-5 space-y-2.5">
-              <QuotesIcon className="size-5 text-primary" weight="regular" />
-              <h3 className="text-sm font-semibold text-foreground">Inline AI Writing</h3>
-              <p className="text-[0.65rem] text-muted-foreground leading-relaxed">
-                Highlight text to rewrite, fix grammar, summarize, or make it formal, without opening chat.
+            <div className="rounded-2xl bg-card/40 backdrop-blur-xs p-6 md:p-8 space-y-3">
+              <QuotesIcon className="size-6 md:size-7 text-primary" weight="regular" />
+              <h3 className="text-base md:text-lg font-semibold text-foreground">Inline AI Writing</h3>
+              <p className="text-sm md:text-base text-muted-foreground leading-relaxed">
+                Highlight text to rewrite, summarize, or fix grammar without opening chat.
               </p>
             </div>
           </div>
@@ -762,7 +745,7 @@ function Home() {
                     Underleaf for macOS
                   </h3>
                   <p className="text-sm md:text-base font-light text-foreground/50 max-w-lg mx-auto leading-relaxed">
-                    A native macOS app built for Apple Silicon that runs code inline (Python, JavaScript, C, C++, Rust, Go), with full keyboard control, automatic updates, and native menu bar integration.
+                    A native macOS app built for Apple Silicon with automatic updates.
                   </p>
                 </div>
               }
@@ -822,7 +805,7 @@ function Home() {
         </div>
 
         {/* FAQ Accordion */}
-        <div className="w-full max-w-lg mx-auto mt-24 md:mt-48">
+        <div className="w-full max-w-lg mx-auto mt-24 md:mt-48 mb-24 md:mb-48">
           <div className="relative mb-10">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t" />
@@ -899,9 +882,8 @@ function Home() {
 
         {/* Call to Action Section */}
         <CTASection
-          badge={{ text: "Start Writing" }}
-          title="Ready to compile your next document?"
-          description="No LaTeX setup. No formatting hell. Just drag blocks, write content, and get a gorgeous PDF in seconds."
+          title="Start writing your next document"
+          description="Compose with blocks and compile a polished PDF right in your browser."
         >
           <StartCta />
         </CTASection>
@@ -929,7 +911,6 @@ function Home() {
             <h4 className="text-xs font-semibold text-foreground/80 font-pixel uppercase tracking-wider">Resources</h4>
             <ul className="space-y-2">
               <li><Link to="/help" className="text-xs text-foreground/50 hover:text-foreground transition-colors">Help Center</Link></li>
-              <li><Link to="/blog" className="text-xs text-foreground/50 hover:text-foreground transition-colors">Blog</Link></li>
             </ul>
           </div>
           <div className="space-y-3">
@@ -980,7 +961,7 @@ function Home() {
               Underleaf for macOS
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              A native macOS app built for Apple Silicon with inline code, full keyboard control, and auto-updating.
+              A native macOS app built for Apple Silicon with auto-updating.
             </DialogDescription>
           </DialogHeader>
 

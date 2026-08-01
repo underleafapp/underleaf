@@ -62,13 +62,6 @@ function PricingPage() {
           >
             Home
           </Link>
-          <span className="text-foreground/20">|</span>
-          <Link
-            to="/blog"
-            className="inline-flex items-center text-sm text-foreground/50 hover:text-foreground transition-colors"
-          >
-            Blog
-          </Link>
         </div>
       </nav>
 

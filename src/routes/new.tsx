@@ -2558,7 +2558,7 @@ function NewAssignment() {
                   <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-3 px-4">
                     <BookIcon className="size-10 opacity-40" />
                     <p className="text-sm">No blocks yet</p>
-                    <p className="text-xs max-w-48">Add a cover page, section, or any block to get started — or start from a template</p>
+                    <p className="text-xs max-w-48">Add a cover page, section, or any block to get started, or start from a template</p>
                     <div className="grid grid-cols-3 gap-2 mt-1">
                       {(["cover", "section", "code", "image", "toc", "table"] as const).map((type) => {
                         const Icon = icons[type]
@@ -3502,7 +3502,7 @@ function NewAssignment() {
             </Button>
           </div>
           <p className="text-xs text-muted-foreground text-center">
-            Your documents are saved locally — sign in to keep them.
+            Your documents are saved locally. Sign in to keep them.
           </p>
         </DialogContent>
       </Dialog>

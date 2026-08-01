@@ -54,7 +54,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: "welcome",
     title: "Welcome to Underleaf",
-    body: "Your document is built from blocks — text, images, charts, code, and more. This 60-second tour shows you the basics.",
+    body: "Your document is built from blocks: text, images, charts, code, and more. This 60-second tour shows you the basics.",
   },
   {
     id: "toolbar",
@@ -79,7 +79,7 @@ export const TOUR_STEPS: TourStep[] = [
     selector: '[data-tour="blocks-list"]',
     placement: "right",
     title: "Edit & rearrange",
-    body: "Your document's blocks live in this sidebar — click one to edit it in the editor, drag to reorder, and manage everything from here.",
+    body: "Your document's blocks live in this sidebar. Click one to edit it in the editor, drag to reorder, and manage everything from here.",
   },
   {
     id: "compile",
@@ -89,14 +89,14 @@ export const TOUR_STEPS: TourStep[] = [
     advanceOn: TOUR_COMPILE_EVENT,
     hint: "Click Compile to continue",
     title: "Compile to PDF",
-    body: "Compiling turns your blocks into a polished PDF. Try it now — the preview updates instantly.",
+    body: "Compiling turns your blocks into a polished PDF. Try it now and watch the preview update instantly.",
   },
   {
     id: "pdf",
     selector: '[data-tour="pdf-panel"]',
     placement: "left",
     title: "Live PDF preview",
-    body: "Your document compiles to a polished PDF as you edit — download it whenever you're ready.",
+    body: "Your document compiles to a polished PDF as you edit. Download it whenever you're ready.",
   },
   {
     id: "agent",
@@ -107,7 +107,7 @@ export const TOUR_STEPS: TourStep[] = [
     hint: "Send a message to continue",
     needsChat: true,
     title: "Your AI co-writer",
-    body: "The AI Agent can draft, edit, and restructure your document. Send it a message — even \"add an executive summary\" works.",
+    body: "The AI Agent can draft, edit, and restructure your document. Send it a message; even \"add an executive summary\" works.",
   },
   {
     id: "shortcuts",
@@ -115,7 +115,7 @@ export const TOUR_STEPS: TourStep[] = [
     doMode: true,
     advanceOnShortcut: { key: "k", mod: true, shift: true },
     hint: `Press ${modDisplay("Cmd+Shift+K")} to continue`,
-    body: `Press ${modDisplay("Cmd+Shift+K")} to open the command palette — jump between documents, commands, and settings from anywhere. Try it now.`,
+    body: `Press ${modDisplay("Cmd+Shift+K")} to open the command palette. Jump between documents, commands, and settings from anywhere. Try it now.`,
   },
   {
     id: "done",

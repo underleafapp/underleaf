@@ -73,10 +73,10 @@ Each block is self-contained: it knows how to render itself to Typst source, val
         type: "md",
         content: `The block types fall into natural categories:
 
-- **Structure** — cover pages, section headings, table of contents, appendix
-- **Content** — rich text, code blocks, images, math equations, blockquotes, callouts
-- **Academic** — definitions, problem/solution pairs, data tables
-- **Utility** — horizontal rules, page breaks, charts, definitions
+- **Structure**: cover pages, section headings, table of contents, appendix
+- **Content**: rich text, code blocks, images, math equations, blockquotes, callouts
+- **Academic**: definitions, problem/solution pairs, data tables
+- **Utility**: horizontal rules, page breaks, charts, definitions
 
 This categorization affects how blocks compile and how the editor organizes them in the insert menu.
 
@@ -112,9 +112,9 @@ Typst's error messages are human-readable; they tell you exactly what went wrong
         type: "md",
         content: `The compilation pipeline has three stages:
 
-1. **Render** — Each block renders itself to Typst source. Images are embedded directly into the compiler.
-2. **Compile** — The assembled Typst source is compiled to PDF in your browser.
-3. **Display** — The PDF is rendered on screen and cached for the session.
+1. **Render**: Each block renders itself to Typst source. Images are embedded directly into the compiler.
+2. **Compile**: The assembled Typst source is compiled to PDF in your browser.
+3. **Display**: The PDF is rendered on screen and cached for the session.
 
 All of this happens on your machine, in under a second.`,
       },
@@ -122,7 +122,7 @@ All of this happens on your machine, in under a second.`,
         type: "md",
         content: `## Cloud-First Architecture
 
-Underleaf stores your documents securely in the **cloud** — on Cloudflare's global network (R2 object storage and D1 database). Drafts are automatically saved to the cloud as you edit, so they're always backed up and accessible across devices. PDF compilation still runs in your browser via WebAssembly — your document content only leaves your machine when you save or use the AI agent.`,
+Underleaf stores your documents securely in the **cloud**, on Cloudflare's global network (R2 object storage and D1 database). Drafts are automatically saved to the cloud as you edit, so they're always backed up and accessible across devices. PDF compilation still runs in your browser via WebAssembly. Your document content only leaves your machine when you save or use the AI agent.`,
       },
       {
         type: "md",
@@ -130,7 +130,7 @@ Underleaf stores your documents securely in the **cloud** — on Cloudflare's gl
 
 ### Why Cloud-First?
 
-Documents are automatically backed up to the cloud and available on any device. You can close a tab on your laptop and pick up on your phone — every change is saved. No manual exports or sync buttons needed.`,
+Documents are automatically backed up to the cloud and available on any device. You can close a tab on your laptop and pick up on your phone. Every change is saved. No manual exports or sync buttons needed.`,
       },
       {
         type: "md",
@@ -140,12 +140,12 @@ Underleaf includes an optional AI assistant that can modify documents on your be
 
 Unlike autocomplete plugins or chat-based assistants, Underleaf's agent operates directly on the block model:
 
-- **addBlock** — Creates a new block of any type at a specified position
-- **updateBlock** — Edits the data of an existing block (rewrites sections, formats code, generates tables)
-- **removeBlock** — Deletes one or more blocks
-- **reorderBlocks** — Moves blocks within the sequence
-- **setBlocks** — Replaces the entire document (for major restructures)
-- **setTitle** / **setPdfOption** — Modifies document-level metadata
+- **addBlock**: Creates a new block of any type at a specified position
+- **updateBlock**: Edits the data of an existing block (rewrites sections, formats code, generates tables)
+- **removeBlock**: Deletes one or more blocks
+- **reorderBlocks**: Moves blocks within the sequence
+- **setBlocks**: Replaces the entire document (for major restructures)
+- **setTitle** / **setPdfOption**: Modifies document-level metadata
 
 The agent operates within the block model: every edit touches one block at a time, which keeps validation and undo simple.
 
@@ -175,7 +175,7 @@ The local-first storage model means:
 
 - Documents never leave your device unless you explicitly export
 - No background telemetry, analytics, or usage tracking
-- The AI agent only sees what you send it — no passive data collection
+- The AI agent only sees what you send it. No passive data collection
 - Version history is fully local and under your control
 
 The AI agent is the only feature that communicates with a server, and it's entirely opt-in. When you send a message, only the message and a snapshot of your document's block data are transmitted and nothing more.
@@ -184,10 +184,10 @@ The AI agent is the only feature that communicates with a server, and it's entir
 
 A new user can create a document in seconds: add a title, type some text, press Compile. As they get comfortable, more capabilities become available:
 
-1. **Blocks** — New block types add structure (code blocks, math, charts)
-2. **Templates** — Custom templates via Typst source editing
-3. **AI Agent** — Natural language document manipulation
-4. **Source View** — Raw Typst access for power users
+1. **Blocks**: New block types add structure (code blocks, math, charts)
+2. **Templates**: Custom templates via Typst source editing
+3. **AI Agent**: Natural language document manipulation
+4. **Source View**: Raw Typst access for power users
 
 Each layer is optional.`,
       },
