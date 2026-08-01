@@ -53,11 +53,11 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Quick Start",
         content: [
           { type: "ul", items: [
-            "Press N or click File → New Draft to create a document",
+            "Press ⌥⌘N (macOS) / Ctrl+Alt+N (Windows, Linux) or click File → New Draft to create a document",
             "Give it a title, then add blocks from the Insert menu or the blocks toolbar",
             "Select a block in the left sidebar and edit its content in the center panel",
-            "Click the Compile button (▶) or press ⏎ to preview your PDF",
-            "Press ⇧⏎ to compile and download the PDF file",
+            "Click the Compile button (▶) or press ⌘⏎ (macOS) / Ctrl+⏎ (Windows, Linux) to preview your PDF",
+            "Press ⌘⇧⏎ (macOS) / Ctrl+Shift+⏎ (Windows, Linux) to compile and download the PDF file",
           ]},
         ],
       },
@@ -100,8 +100,8 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Compiling & Exporting",
         content: [
           { type: "kbd-list", items: [
-            { key: "⏎", desc: "Compile PDF (preview in right panel)" },
-            { key: "⇧⏎", desc: "Compile and download PDF immediately" },
+            { key: "Cmd+Enter", desc: "Compile PDF (preview in right panel)" },
+            { key: "Cmd+Shift+Enter", desc: "Compile and download PDF immediately" },
           ]},
           { type: "p", text: "The preview panel shows the rendered PDF. Enable \"Show Source Tab\" in Settings to view the generated Typst source code alongside the preview — useful for learning or debugging." },
           { type: "p", text: "Export as Word (.docx) from File → Export → Export as Word. Layout may differ from PDF since Typst handles typesetting differently than Word." },
@@ -137,7 +137,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Customizing the Toolbar",
         content: [
-          { type: "p", text: "The top toolbar is fully customizable. Hold ⌘ (Cmd) and drag any button to reorder. Use View → Quick Actions to show/hide individual buttons and add visual separators between groups." },
+          { type: "p", text: "The top toolbar is fully customizable. Hold Cmd (macOS) / Ctrl (Windows, Linux) and drag any button to reorder. Use View → Quick Actions to show/hide individual buttons and add visual separators between groups." },
         ],
       },
       {
@@ -305,14 +305,14 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Global",
         content: [
           { type: "kbd-list", items: [
-            { key: "N", desc: "New draft" },
-            { key: "S", desc: "Save now" },
-            { key: "Z", desc: "Undo" },
-            { key: "⇧Z", desc: "Redo (or Y)" },
-            { key: "H", desc: "Open version history" },
-            { key: "⏎", desc: "Compile PDF (show preview)" },
-            { key: "⇧⏎", desc: "Compile & download PDF" },
-            { key: "?", desc: "Open help center" },
+            { key: "Cmd+Alt+N", desc: "New draft" },
+            { key: "Cmd+S", desc: "Save now" },
+            { key: "Cmd+Z", desc: "Undo" },
+            { key: "Cmd+Shift+Z", desc: "Redo (or Y)" },
+            { key: "Cmd+Alt+Y", desc: "Open version history" },
+            { key: "Cmd+Enter", desc: "Compile PDF (show preview)" },
+            { key: "Cmd+Shift+Enter", desc: "Compile & download PDF" },
+            { key: "Cmd+/", desc: "Open help center" },
           ]},
         ],
       },
@@ -320,13 +320,13 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Menubar (Desktop)",
         content: [
           { type: "kbd-list", items: [
-            { key: "⌘N", desc: "New draft" },
-            { key: "⌘S", desc: "Save" },
-            { key: "⌘Z", desc: "Undo" },
-            { key: "⌘⇧Z", desc: "Redo" },
-            { key: "⌘⏎", desc: "Compile PDF" },
-            { key: "⌘⇧⏎", desc: "Download PDF" },
-            { key: "⌘H", desc: "Version history" },
+            { key: "Cmd+Alt+N", desc: "New draft" },
+            { key: "Cmd+S", desc: "Save" },
+            { key: "Cmd+Z", desc: "Undo" },
+            { key: "Cmd+Shift+Z", desc: "Redo" },
+            { key: "Cmd+Enter", desc: "Compile PDF" },
+            { key: "Cmd+Shift+Enter", desc: "Download PDF" },
+            { key: "Cmd+Alt+Y", desc: "Version history" },
           ]},
         ],
       },
@@ -335,12 +335,12 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         content: [
           { type: "p", text: "These shortcuts work when editing Section or Appendix block content." },
           { type: "kbd-list", items: [
-            { key: "⌘B", desc: "Bold" },
-            { key: "⌘I", desc: "Italic" },
-            { key: "⌘U", desc: "Underline" },
-            { key: "⌘K", desc: "Insert link" },
-            { key: "⌘⇧7", desc: "Ordered list" },
-            { key: "⌘⇧8", desc: "Bullet list" },
+            { key: "Cmd+B", desc: "Bold" },
+            { key: "Cmd+I", desc: "Italic" },
+            { key: "Cmd+U", desc: "Underline" },
+            { key: "Cmd+K", desc: "Insert link" },
+            { key: "Cmd+Shift+7", desc: "Ordered list" },
+            { key: "Cmd+Shift+8", desc: "Bullet list" },
           ]},
         ],
       },
@@ -393,7 +393,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Customize the Toolbar",
         content: [
-          { type: "p", text: "Hold ⌘ (Cmd) and drag any toolbar button to reorder it. Open View → Quick Actions to show/hide individual buttons and add visual separators. Your layout is saved automatically." },
+          { type: "p", text: "Hold Cmd (macOS) / Ctrl (Windows, Linux) and drag any toolbar button to reorder it. Open View → Quick Actions to show/hide individual buttons and add visual separators. Your layout is saved automatically." },
         ],
       },
       {

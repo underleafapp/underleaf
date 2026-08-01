@@ -14,18 +14,12 @@ function wrapInColumns(content: string, columns?: number): string {
 }
 
 export function renderSection(
-  data: { heading: string; content: string; alignment?: string; level?: number; columns?: number; dropCap?: boolean; backgroundColor?: string; accentColor?: string },
+  data: { heading: string; content: string; alignment?: string; level?: number; columns?: number; backgroundColor?: string; accentColor?: string },
   variant?: SectionVariant,
   opts?: { accentColor?: string },
 ): string {
-  const { heading, content, alignment, columns, dropCap, backgroundColor, accentColor } = data
+  const { heading, content, alignment, columns, backgroundColor, accentColor } = data
   let body = content
-
-  if (dropCap && body.length > 0) {
-    const firstChar = body.charAt(0)
-    const rest = body.slice(1)
-    body = `#text(size: 1.2em)[${escapeTypst(firstChar)}]${rest}`
-  }
 
   body = alignContent(body, alignment)
   body = wrapInColumns(body, columns)
@@ -369,10 +363,23 @@ export function renderShape(data: { shapeType?: string; width?: string; height?:
 export function renderList(data: { ordered?: boolean; items?: string[]; start?: number }): string {
   const { ordered, items, start } = data
   if (!items?.length) return ""
+  const marker = ordered ? "+ " : "- "
   const lines: string[] = []
   for (const item of items) {
     if (!item.trim()) continue
-    lines.push(ordered ? `+ ${renderMarkdown(item)}` : `- ${renderMarkdown(item)}`)
+    const rendered = renderMarkdown(item).trim()
+    if (!rendered) continue
+    const coerced = rendered
+      .split("\n")
+      .map((line) => line.replace(/^(\s*)[-+*]\s/, `$1${marker}`))
+      .join("\n")
+    if (/^[-+*]\s/.test(coerced)) {
+      lines.push(coerced)
+    } else {
+      const [firstLine, ...restLines] = coerced.split("\n")
+      lines.push(marker + firstLine)
+      for (const line of restLines) lines.push(line.trim() ? `  ${line}` : "")
+    }
   }
   if (ordered && start && start > 1) {
     return `#set enum(start: ${start})\n${lines.join("\n")}`

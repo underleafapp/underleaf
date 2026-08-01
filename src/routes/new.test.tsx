@@ -512,7 +512,7 @@ vi.mock("sonner", () => ({
 }))
 
 vi.mock("heic2any", () => ({
-  default: vi.fn(),
+  default: () => Promise.resolve(new Blob(["converted"], { type: "image/png" })),
 }))
 
 vi.mock("@phosphor-icons/react", () => {

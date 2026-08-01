@@ -13,7 +13,7 @@ import {
   TOUR_CHAT_SENT_EVENT,
   TOUR_COMPILE_EVENT,
 } from "@/lib/onboarding"
-import { modDisplay, isMac } from "@/lib/platform"
+import { modDisplay } from "@/lib/platform"
 
 export type TourPlacement = "top" | "bottom" | "left" | "right"
 
@@ -22,6 +22,8 @@ export interface TourShortcut {
   key: string
   /** Require the platform modifier (Cmd on macOS, Ctrl elsewhere). */
   mod?: boolean
+  /** Require the Shift modifier. */
+  shift?: boolean
 }
 
 export interface TourStep {
@@ -47,9 +49,6 @@ export interface TourStep {
   /** Shortcut cheat-sheet rows rendered at the bottom of the tooltip. */
   shortcuts?: { key: string; desc: string }[]
 }
-
-/** Platform modifier glyph for shortcut hints (⌘ on macOS, Ctrl+ elsewhere). */
-const MOD = isMac() ? "⌘" : "Ctrl+"
 
 export const TOUR_STEPS: TourStep[] = [
   {
@@ -114,20 +113,20 @@ export const TOUR_STEPS: TourStep[] = [
     id: "shortcuts",
     title: "Command palette",
     doMode: true,
-    advanceOnShortcut: { key: "k", mod: true },
-    hint: `Press ${MOD}K to continue`,
-    body: `Press ${MOD}K to open the command palette — jump between documents, commands, and settings from anywhere. Try it now.`,
+    advanceOnShortcut: { key: "k", mod: true, shift: true },
+    hint: `Press ${modDisplay("Cmd+Shift+K")} to continue`,
+    body: `Press ${modDisplay("Cmd+Shift+K")} to open the command palette — jump between documents, commands, and settings from anywhere. Try it now.`,
   },
   {
     id: "done",
     title: "You're all set!",
     body: "Start writing, or pick a template from the Home page to kick things off. Happy writing!",
     shortcuts: [
-      { key: `${MOD}K`, desc: "Command palette" },
-      { key: `${MOD}S`, desc: "Save document" },
-      { key: "⏎", desc: "Compile PDF" },
-      { key: `${MOD}Z`, desc: "Undo" },
-      { key: `${MOD}H`, desc: "Version history" },
+      { key: "Cmd+Shift+K", desc: "Command palette" },
+      { key: "Cmd+S", desc: "Save document" },
+      { key: "Cmd+Enter", desc: "Compile PDF" },
+      { key: "Cmd+Z", desc: "Undo" },
+      { key: "Cmd+Alt+Y", desc: "Version history" },
     ],
   },
 ]
@@ -413,9 +412,10 @@ export function OnboardingTour({ ready, canAddBlocks, canChat, open, onOpenChang
         e.preventDefault()
         back()
       } else if (isDoMode && current?.advanceOnShortcut) {
-        const { key, mod } = current.advanceOnShortcut
+        const { key, mod, shift } = current.advanceOnShortcut
         const modPressed = mod ? e.metaKey || e.ctrlKey : true
-        if (e.key.toLowerCase() === key && modPressed) {
+        const shiftPressed = shift ? e.shiftKey : true
+        if (e.key.toLowerCase() === key && modPressed && shiftPressed) {
           e.preventDefault()
           setStepIndex((i) => Math.min(i + 1, TOUR_STEPS.length - 1))
         }

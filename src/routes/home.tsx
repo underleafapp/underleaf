@@ -61,6 +61,7 @@ import { serverPdfOcr } from "@/lib/ocr"
 import { extractDocx } from "@/lib/docx-extract"
 import { validatePdfFile, validateDocxFile, isImageFile, validateImageFile } from "@/lib/validation"
 import { uploadWithRetry } from "@/lib/upload-service"
+import { ensureDecodableImage } from "@/lib/image-compression"
 import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { Analytics } from "@/lib/analytics"
 import { getApiUrl } from "@/lib/api-url"
@@ -436,7 +437,8 @@ function DocumentsPage() {
       }
 
       if (isImageFile(file)) {
-        const error = validateImageFile(file)
+        const converted = await ensureDecodableImage(file)
+        const error = validateImageFile(converted)
         if (error) {
           toast.error(error)
           return
@@ -445,7 +447,7 @@ function DocumentsPage() {
         const newId = genDraftId()
         const loadingToast = toast.loading("Uploading image...")
         try {
-          const result = await uploadWithRetry(id, file, {
+          const result = await uploadWithRetry(id, converted, {
             type: "draft-image",
             draftId: newId,
             compress: true,

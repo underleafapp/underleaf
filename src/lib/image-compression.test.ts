@@ -1,9 +1,14 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest"
-import { getTargetWidth, qualityFromLevel, compressImage, applyImageCrop, isCropSupported } from "./image-compression"
+import { getTargetWidth, qualityFromLevel, compressImage, applyImageCrop, isCropSupported, ensureDecodableImage, isHeicFile } from "./image-compression"
 
 const mockCompress = vi.hoisted(() => vi.fn())
 vi.mock("browser-image-compression", () => ({
   default: mockCompress,
+}))
+
+const mockHeic2any = vi.hoisted(() => vi.fn())
+vi.mock("heic2any", () => ({
+  default: mockHeic2any,
 }))
 
 const { mockImage, triggerImageLoad } = vi.hoisted(() => {
@@ -62,6 +67,93 @@ beforeEach(() => {
   mockImage.naturalWidth = 1000
   mockImage.naturalHeight = 800
   mockCompress.mockReset()
+  mockHeic2any.mockReset()
+})
+
+describe("isHeicFile", () => {
+  it("detects HEIC/HEIF by mime type", () => {
+    expect(isHeicFile(new File(["x"], "photo", { type: "image/heic" }))).toBe(true)
+    expect(isHeicFile(new File(["x"], "photo", { type: "image/heif" }))).toBe(true)
+  })
+
+  it("detects HEIC/HEIF sequences and uppercase mime types", () => {
+    expect(isHeicFile(new File(["x"], "photo", { type: "image/heic-sequence" }))).toBe(true)
+    expect(isHeicFile(new File(["x"], "photo", { type: "IMAGE/HEIF" }))).toBe(true)
+  })
+
+  it("detects by extension when mime is missing or wrong", () => {
+    expect(isHeicFile(new File(["x"], "photo.heic", { type: "" }))).toBe(true)
+    expect(isHeicFile(new File(["x"], "IMG_0001.HEIC", { type: "application/octet-stream" }))).toBe(true)
+    expect(isHeicFile(new File(["x"], "photo.heif", { type: "image/png" }))).toBe(true)
+  })
+
+  it("rejects other image types", () => {
+    expect(isHeicFile(new File(["x"], "photo.png", { type: "image/png" }))).toBe(false)
+    expect(isHeicFile(new File(["x"], "photo.jpeg", { type: "image/jpeg" }))).toBe(false)
+    expect(isHeicFile(new File(["x"], "photo.svg", { type: "image/svg+xml" }))).toBe(false)
+    expect(isHeicFile(new File(["x"], "photo.webp", { type: "image/webp" }))).toBe(false)
+    expect(isHeicFile(new File(["x"], "photo.heicx", { type: "image/png" }))).toBe(false)
+  })
+})
+
+describe("ensureDecodableImage", () => {
+  it("returns non-HEIC files unchanged", async () => {
+    const png = new File(["png"], "photo.png", { type: "image/png" })
+    expect(await ensureDecodableImage(png)).toBe(png)
+    const jpeg = new File(["jpg"], "photo.jpg", { type: "image/jpeg" })
+    expect(await ensureDecodableImage(jpeg)).toBe(jpeg)
+    const svg = new File(["<svg/>"], "icon.svg", { type: "image/svg+xml" })
+    expect(await ensureDecodableImage(svg)).toBe(svg)
+    expect(mockHeic2any).not.toHaveBeenCalled()
+  })
+
+  it("converts HEIC to PNG preserving the base name", async () => {
+    mockHeic2any.mockResolvedValue(new Blob(["converted"], { type: "image/png" }))
+    const file = new File(["heic"], "IMG_0001.HEIC", { type: "image/heic" })
+    const result = await ensureDecodableImage(file)
+    expect(result).not.toBe(file)
+    expect(result.type).toBe("image/png")
+    expect(result.name).toBe("IMG_0001.png")
+    expect(mockHeic2any).toHaveBeenCalledWith({ blob: file, toType: "image/png" })
+  })
+
+  it("converts HEIF by mime even without a file extension", async () => {
+    mockHeic2any.mockResolvedValue(new Blob(["converted"], { type: "image/png" }))
+    const file = new File(["heif"], "clipboard", { type: "image/heif" })
+    const result = await ensureDecodableImage(file)
+    expect(result.type).toBe("image/png")
+    expect(result.name).toBe("clipboard.png")
+  })
+
+  it("uses a generic name when the original has no name", async () => {
+    mockHeic2any.mockResolvedValue(new Blob(["converted"], { type: "image/png" }))
+    const file = new File(["heic"], "", { type: "image/heic" })
+    const result = await ensureDecodableImage(file)
+    expect(result.type).toBe("image/png")
+    expect(result.name).toBe("image.png")
+  })
+
+  it("handles a Blob array result from heic2any", async () => {
+    mockHeic2any.mockResolvedValue([new Blob(["first"], { type: "image/png" })])
+    const file = new File(["heic"], "photo.heic", { type: "image/heic" })
+    const result = await ensureDecodableImage(file)
+    expect(result.type).toBe("image/png")
+    expect(result.name).toBe("photo.png")
+  })
+
+  it("returns the original file when conversion throws", async () => {
+    mockHeic2any.mockRejectedValue(new Error("decode failed"))
+    const file = new File(["heic"], "photo.heic", { type: "image/heic" })
+    const result = await ensureDecodableImage(file)
+    expect(result).toBe(file)
+  })
+
+  it("returns the original file when conversion yields no blob", async () => {
+    mockHeic2any.mockResolvedValue([])
+    const file = new File(["heic"], "photo.heic", { type: "image/heic" })
+    const result = await ensureDecodableImage(file)
+    expect(result).toBe(file)
+  })
 })
 
 describe("getTargetWidth", () => {

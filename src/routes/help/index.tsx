@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input"
 import { AppSidebar } from "@/components/app-sidebar"
 import { guides } from "@/lib/help-content"
 import { searchHelpContent } from "@/lib/help-search"
+import { modDisplay } from "@/lib/platform"
 import { useState } from "react"
 
 export const Route = createFileRoute("/help/")({
@@ -92,27 +93,27 @@ function HelpPage() {
                     <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-4">Quick tips</h3>
                     <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
                       <div className="flex items-center gap-2">
-                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">N</kbd>
+                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">{modDisplay("Cmd+Alt+N")}</kbd>
                         <span>New document</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">?</kbd>
+                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">{modDisplay("Cmd+/")}</kbd>
                         <span>Help center</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">⏎</kbd>
+                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">{modDisplay("Cmd+Enter")}</kbd>
                         <span>Compile PDF</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">⇧⏎</kbd>
+                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">{modDisplay("Cmd+Shift+Enter")}</kbd>
                         <span>Download PDF</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">H</kbd>
+                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">{modDisplay("Cmd+Alt+Y")}</kbd>
                         <span>Version history</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">Z</kbd>
+                        <kbd className="inline-flex items-center rounded-md border bg-muted px-1.5 py-0.5 text-xs font-mono shrink-0">{modDisplay("Cmd+Z")}</kbd>
                         <span>Undo / Redo</span>
                       </div>
                     </div>

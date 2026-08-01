@@ -250,7 +250,7 @@ export function EditorToolbar({
                 </Button>
               }
             />
-            <TooltipContent side="bottom">Undo ({modDisplay("Z")})</TooltipContent>
+            <TooltipContent side="bottom">Undo ({modDisplay("Cmd+Z")})</TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger
@@ -260,7 +260,7 @@ export function EditorToolbar({
                 </Button>
               }
             />
-            <TooltipContent side="bottom">Redo ({modDisplay("⇧Z")})</TooltipContent>
+            <TooltipContent side="bottom">Redo ({modDisplay("Cmd+Shift+Z")})</TooltipContent>
           </Tooltip>
         </div>
         </div>
@@ -295,7 +295,7 @@ export function EditorToolbar({
                 >
                   <CommandIcon className="size-3.5" />
                   <kbd className="inline-flex items-center gap-0.5 rounded-md border border-border bg-muted px-1.5 py-0.5 text-[10px] font-mono font-medium text-muted-foreground">
-                    {modDisplay("K")}
+                    {modDisplay("Cmd+Shift+K")}
                   </kbd>
                 </Button>
               }
@@ -315,7 +315,7 @@ export function EditorToolbar({
                 </Button>
               }
             />
-            <TooltipContent side="bottom">Version History ({modDisplay("H")})</TooltipContent>
+            <TooltipContent side="bottom">Version History ({modDisplay("Cmd+Alt+Y")})</TooltipContent>
           </Tooltip>
         </div>
 
@@ -345,7 +345,7 @@ export function EditorToolbar({
               }
             />
             <TooltipContent side="bottom">
-              {isUploadingImages ? "Uploading images…" : compilePending ? "Compiling…" : `Compile PDF (${modDisplay("⏎")})`}
+              {isUploadingImages ? "Uploading images…" : compilePending ? "Compiling…" : `Compile PDF (${modDisplay("Cmd+Enter")})`}
             </TooltipContent>
           </Tooltip>
           <DropdownMenu>
@@ -366,7 +366,7 @@ export function EditorToolbar({
               <DropdownMenuItem onClick={onDownload}>
                 <DownloadSimpleIcon className="size-4" />
                 <span>Download PDF</span>
-                <span className="ml-auto text-xs text-muted-foreground">{modDisplay("⇧⏎")}</span>
+                <span className="ml-auto text-xs text-muted-foreground">{modDisplay("Cmd+Shift+Enter")}</span>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={onExportDocx}>
@@ -439,7 +439,7 @@ export function EditorToolbar({
             <DropdownMenuItem onClick={onSave}>
               <CheckIcon className="size-4" />
               <span>Save</span>
-              <span className="ml-auto text-xs text-muted-foreground">{modDisplay("S")}</span>
+              <span className="ml-auto text-xs text-muted-foreground">{modDisplay("Cmd+S")}</span>
             </DropdownMenuItem>
             {onSaveAsTemplate && (
               <DropdownMenuItem onClick={onSaveAsTemplate}>
@@ -451,12 +451,12 @@ export function EditorToolbar({
             <DropdownMenuItem onClick={onUndo} disabled={!canUndo}>
               <ArrowCounterClockwiseIcon className="size-4" />
               <span>Undo</span>
-              <span className="ml-auto text-xs text-muted-foreground">{modDisplay("Z")}</span>
+              <span className="ml-auto text-xs text-muted-foreground">{modDisplay("Cmd+Z")}</span>
             </DropdownMenuItem>
             <DropdownMenuItem onClick={onRedo} disabled={!canRedo}>
               <ArrowClockwiseIcon className="size-4" />
               <span>Redo</span>
-              <span className="ml-auto text-xs text-muted-foreground">{modDisplay("⇧Z")}</span>
+              <span className="ml-auto text-xs text-muted-foreground">{modDisplay("Cmd+Shift+Z")}</span>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuSub>
