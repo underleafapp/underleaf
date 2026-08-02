@@ -125,7 +125,7 @@ describe("Draft API Endpoints", () => {
     const res = await fetch("/api/payments/subscription", { credentials: "same-origin" })
     expect(res.ok).toBe(true)
     const data = await res.json() as any
-    expect(data).toHaveProperty("plan")
+    expect(data).toHaveProperty("subscription")
   })
 
   it("POST /api/exports/docx returns a blob", async () => {

@@ -417,7 +417,7 @@ function Home() {
       <PixelHero
         word1="Turn your work into"
         word2="beautiful PDFs"
-        badge="Early Access"
+        badge="Now Live"
         description={
           <TextFlip
             as={motion.span}
@@ -438,13 +438,13 @@ function Home() {
       <main className="relative z-10 flex flex-col items-center w-full max-w-5xl px-6 pb-20 mx-auto">
         <ScreenshotTilt />
 
-        <div className="w-full max-w-xl mx-auto mt-16 md:mt-32 space-y-4">
-          <p className="text-center text-xs sm:text-sm tracking-widest text-foreground/60 uppercase font-pixel font-medium">
+        <div className="w-full max-w-4xl mx-auto mt-16 md:mt-32 space-y-6">
+          <p className="text-center text-sm sm:text-base md:text-lg tracking-widest text-foreground/60 uppercase font-pixel font-medium">
             used by people who also use
           </p>
-          <LogosCarousel className="w-full h-10 sm:h-12 text-foreground" columnCount={4}>
+          <LogosCarousel className="w-full h-14 sm:h-16 md:h-20 text-foreground" columnCount={4}>
             {SPONSORS.map((sponsor, index) => (
-              <sponsor.logo key={index} className="h-auto w-full scale-90 sm:scale-105" />
+              <sponsor.logo key={index} className="h-auto w-full scale-100 sm:scale-110 md:scale-125" />
             ))}
           </LogosCarousel>
         </div>

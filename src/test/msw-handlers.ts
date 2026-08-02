@@ -46,7 +46,7 @@ class TestDb {
   images = new Map<string, Blob>()
   users = new Map<string, { id: string; email: string; name: string | null; plan: string }>()
   idempotency = new Set<string>()
-  subscriptions = new Map<string, { userId: string; status: string; plan: string }>()
+  subscriptions = new Map<string, { userId: string; status: string; plan: string; id?: string; dodoSubscriptionId?: string; currentPeriodStart?: number; currentPeriodEnd?: number; createdAt?: number }>()
   currentUserId = "test-user-id"
 
   reset() {
@@ -200,37 +200,65 @@ export const handlers = [
 
   // ── Payments ─────────────────────────────────
   http.post(`${BASE}/payments/create-checkout`, async () => {
-    return HttpResponse.json({ url: "https://checkout.stripe.com/test" })
+    return HttpResponse.json({ checkout_url: "https://dodopayments.com/session/cks_test", session_id: "cks_test" })
   }),
 
   http.post(`${BASE}/payments/portal`, async () => {
-    return HttpResponse.json({ url: "https://billing.stripe.com/test" })
+    return HttpResponse.json({ portal_url: "https://dodopayments.com/session/cps_test" })
   }),
 
   http.get(`${BASE}/payments/subscription`, () => {
     const subs = testDb.userSubscriptions(testDb.currentUserId)
     if (subs.length === 0) {
-      return HttpResponse.json({ plan: "free", status: "inactive" })
+      return HttpResponse.json({ subscription: null })
     }
-    return HttpResponse.json({ plan: subs[0].plan, status: subs[0].status })
+    const s = subs[0]
+    return HttpResponse.json({
+      subscription: {
+        id: s.id ?? `sub-${s.userId}`,
+        dodoSubscriptionId: s.dodoSubscriptionId ?? `dodo-${s.userId}`,
+        status: s.status,
+        plan: s.plan,
+        currentPeriodStart: s.currentPeriodStart ?? Date.now(),
+        currentPeriodEnd: s.currentPeriodEnd ?? Date.now() + 2592000,
+        createdAt: s.createdAt ?? Date.now(),
+      },
+    })
   }),
 
   http.post(`${BASE}/payments/webhook`, async ({ request }) => {
-    const payload = (await request.json()) as { type: string; data: { object: { id: string; metadata?: Record<string, string>; customer?: string; status?: string } } }
-    const whId = payload.data.object.id
-    if (testDb.idempotency.has(whId)) {
-      return HttpResponse.json({ received: true })
+    const payload = (await request.json()) as {
+      type: string
+      data: { subscription_id: string; metadata?: Record<string, string>; status?: string }
     }
-    testDb.idempotency.add(whId)
-    const userId = payload.data.object.metadata?.userId || testDb.currentUserId
-    if (payload.type === "subscription.active") {
+    const whId = request.headers.get("webhook-id") || payload.data.subscription_id
+    if (whId) {
+      if (testDb.idempotency.has(whId)) {
+        return HttpResponse.json({ received: true })
+      }
+      testDb.idempotency.add(whId)
+    }
+    const userId = payload.data.metadata?.user_id || testDb.currentUserId
+
+    let status: string | null = null
+    if (payload.type === "subscription.updated" || payload.type === "subscription.plan_changed") {
+      status = payload.data.status ?? null
+    } else if (payload.type === "subscription.active" || payload.type === "subscription.renewed") {
+      status = "active"
+    } else if (payload.type === "subscription.cancelled" || payload.type === "subscription.expired") {
+      status = "cancelled"
+    } else if (payload.type === "subscription.failed") {
+      status = "failed"
+    }
+
+    if (status === "active") {
       testDb.subscriptions.set(userId, { userId, status: "active", plan: "premium" })
       const user = testDb.users.get(userId)
       if (user) user.plan = "premium"
-    } else if (payload.type === "subscription.cancelled") {
+    } else if (status && status !== "pending" && status !== "on_hold") {
       const sub = testDb.subscriptions.get(userId)
       if (sub) {
-        sub.status = "cancelled"
+        sub.status = status
         sub.plan = "free"
       }
       const user = testDb.users.get(userId)

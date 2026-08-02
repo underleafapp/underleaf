@@ -53,7 +53,7 @@ describe("Flow 5: Subscription Webhook", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         type: "subscription.active",
-        data: { object: { id: "wh_001", metadata: { userId: "sub-user" }, customer: "cus_001", status: "active" } },
+        data: { subscription_id: "sub_001", metadata: { user_id: "sub-user" } },
       }),
     })
     expect(res.ok).toBe(true)
@@ -70,7 +70,7 @@ describe("Flow 5: Subscription Webhook", () => {
   it("handles idempotent webhooks", async () => {
     const payload = {
       type: "subscription.active",
-      data: { object: { id: "wh_idempotent", metadata: { userId: "idem-user" }, customer: "cus_002", status: "active" } },
+      data: { subscription_id: "sub_idempotent", metadata: { user_id: "idem-user" } },
     }
     const first = await fetch("/api/payments/webhook", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
     expect(first.ok).toBe(true)
@@ -91,7 +91,7 @@ describe("Flow 5: Subscription Webhook", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         type: "subscription.cancelled",
-        data: { object: { id: "wh_cancel", metadata: { userId: "cancel-user" } } },
+        data: { subscription_id: "sub_cancel", metadata: { user_id: "cancel-user" } },
       }),
     })
     expect(res.ok).toBe(true)

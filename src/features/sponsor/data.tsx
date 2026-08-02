@@ -24,15 +24,6 @@ const LaTeXLogo = ({ className }: { className?: string }) => (
   </div>
 )
 
-const TypstLogo = ({ className }: { className?: string }) => (
-  <div className={cn("flex items-center justify-center gap-2 select-none text-foreground/45 dark:text-foreground/35 hover:text-foreground/80 dark:hover:text-foreground/75 transition-colors duration-300", className)}>
-    <svg viewBox="0 0 24 24" fill="currentColor" className="size-5 sm:size-6">
-      <path d="M12.654 17.846c0 1.114.16 1.861.479 2.242.32.381.901.572 1.743.572.872 0 1.99-.44 3.356-1.319l.871 1.45C16.547 22.931 14.44 24 12.785 24c-1.656 0-2.964-.395-3.922-1.187-.959-.82-1.438-2.256-1.438-4.307V6.989H5.246l-.349-1.626 2.528-.791V2.418L12.654 0v4.835l5.142-.395-.48 2.857-4.662-.176v10.725Z" />
-    </svg>
-    <span className="font-sans font-semibold text-xs tracking-wide">Typst</span>
-  </div>
-)
-
 const NotionLogo = ({ className }: { className?: string }) => (
   <div className={cn("flex items-center justify-center gap-2 select-none text-foreground/45 dark:text-foreground/35 hover:text-foreground/80 dark:hover:text-foreground/75 transition-colors duration-300", className)}>
     <svg viewBox="0 0 24 24" fill="currentColor" className="size-5 sm:size-6">
@@ -87,10 +78,19 @@ const ChatGPTLogo = ({ className }: { className?: string }) => (
   </div>
 )
 
+const WordLogo = ({ className }: { className?: string }) => (
+  <div className={cn("flex items-center justify-center gap-2 select-none text-foreground/45 dark:text-foreground/35 hover:text-foreground/80 dark:hover:text-foreground/75 transition-colors duration-300", className)}>
+    <svg viewBox="0 0 24 24" fill="currentColor" className="size-5 sm:size-6">
+      <path d="M22.5 0h-16A1.5 1.5 0 0 0 5 1.5v3h3.065L5.408 9h2.993l2.469-3.421L13.3 9h3.011l-3.626-4.5L16.32 0h-1.95l-2.426 3.363L9.373 0H8v3H5v15h3v6h14.5a1.5 1.5 0 0 0 1.5-1.5v-21A1.5 1.5 0 0 0 22.5 0zm-2.5 15H13v-1.5h7zm0-3.5H13V10h7zm0-3.5H13V6.5h7zM2 6H1v15.5A1.5 1.5 0 0 0 2.5 23H2z" />
+    </svg>
+    <span className="font-sans font-semibold text-xs tracking-wide">Word</span>
+  </div>
+)
+
 export const SPONSORS: Sponsor[] = [
   { name: "Google", logo: GoogleLogo },
   { name: "LaTeX", logo: LaTeXLogo },
-  { name: "Typst", logo: TypstLogo },
+  { name: "Word", logo: WordLogo },
   { name: "Notion", logo: NotionLogo },
   { name: "Obsidian", logo: ObsidianLogo },
   { name: "GitHub", logo: GitHubLogo },
