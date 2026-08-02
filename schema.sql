@@ -5,10 +5,13 @@ CREATE TABLE IF NOT EXISTS users (
   avatar_url TEXT,
   google_sub TEXT UNIQUE,
   plan TEXT NOT NULL DEFAULT 'free',
-  dodo_customer_id TEXT,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
-  deleted_at INTEGER
+  dodo_customer_id TEXT,
+  deleted_at INTEGER,
+  whitelisted INTEGER,
+  invited_by TEXT,
+  onboarding_completed_at INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -102,6 +105,42 @@ CREATE TABLE IF NOT EXISTS docx_exports (
   PRIMARY KEY (user_id, week)
 );
 
+CREATE TABLE IF NOT EXISTS marketplace_templates (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT 'custom',
+  icon TEXT,
+  initial_blocks TEXT NOT NULL DEFAULT '[]',
+  pdf_defaults TEXT,
+  style_defaults TEXT,
+  preamble TEXT,
+  tags TEXT NOT NULL DEFAULT '[]',
+  featured INTEGER NOT NULL DEFAULT 0,
+  usage_count INTEGER NOT NULL DEFAULT 0,
+  upvotes INTEGER NOT NULL DEFAULT 0,
+  author_id TEXT NOT NULL,
+  author_name TEXT NOT NULL DEFAULT '',
+  author_avatar TEXT,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  updated_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE TABLE IF NOT EXISTS marketplace_template_upvotes (
+  template_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  PRIMARY KEY (template_id, user_id),
+  FOREIGN KEY (template_id) REFERENCES marketplace_templates(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_marketplace_templates_category ON marketplace_templates(category);
+CREATE INDEX IF NOT EXISTS idx_marketplace_templates_featured ON marketplace_templates(featured);
+CREATE INDEX IF NOT EXISTS idx_marketplace_templates_upvotes ON marketplace_templates(upvotes DESC);
+CREATE INDEX IF NOT EXISTS idx_marketplace_templates_created ON marketplace_templates(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_marketplace_templates_author ON marketplace_templates(author_id);
+CREATE INDEX IF NOT EXISTS idx_marketplace_upvotes_user ON marketplace_template_upvotes(user_id);
+
 CREATE TABLE IF NOT EXISTS version_snapshots (
   id TEXT NOT NULL,
   user_id TEXT NOT NULL,
@@ -123,6 +162,7 @@ CREATE INDEX IF NOT EXISTS idx_version_snapshots_draft ON version_snapshots(user
 CREATE INDEX IF NOT EXISTS idx_version_snapshots_agent ON version_snapshots(agent_session_id) WHERE agent_session_id IS NOT NULL;
 
 ALTER TABLE chat_sessions ADD COLUMN turn_index INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE chat_sessions ADD COLUMN lessons TEXT;
 
 CREATE TABLE IF NOT EXISTS uploads (
   id TEXT PRIMARY KEY,
@@ -147,3 +187,46 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_uploads_dedupe_draft
 CREATE UNIQUE INDEX IF NOT EXISTS idx_uploads_dedupe_chat
   ON uploads (user_id, type, client_key)
   WHERE draft_id IS NULL;
+
+-- Legacy tables from the removed collaboration feature (migration 005).
+-- No code references them; kept so fresh databases match production schema.
+CREATE TABLE IF NOT EXISTS draft_comments (
+  id TEXT PRIMARY KEY,
+  draft_id TEXT NOT NULL,
+  block_id TEXT,
+  parent_id TEXT,
+  author_id TEXT NOT NULL,
+  content TEXT NOT NULL,
+  resolved_at INTEGER,
+  resolved_by TEXT,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  FOREIGN KEY (draft_id) REFERENCES drafts(id) ON DELETE CASCADE,
+  FOREIGN KEY (parent_id) REFERENCES draft_comments(id) ON DELETE CASCADE,
+  FOREIGN KEY (author_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS draft_shares (
+  id TEXT PRIMARY KEY,
+  draft_id TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  shared_with_user_id TEXT,
+  permission TEXT NOT NULL DEFAULT 'view' CHECK(permission IN ('view', 'comment', 'edit')),
+  token TEXT UNIQUE,
+  expires_at INTEGER,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  FOREIGN KEY (draft_id) REFERENCES drafts(id) ON DELETE CASCADE,
+  FOREIGN KEY (owner_id) REFERENCES users(id),
+  FOREIGN KEY (shared_with_user_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_comments_draft ON draft_comments(draft_id);
+CREATE INDEX IF NOT EXISTS idx_comments_block ON draft_comments(block_id);
+CREATE INDEX IF NOT EXISTS idx_comments_author ON draft_comments(author_id);
+CREATE INDEX IF NOT EXISTS idx_comments_parent ON draft_comments(parent_id);
+
+CREATE INDEX IF NOT EXISTS idx_shares_draft ON draft_shares(draft_id);
+CREATE INDEX IF NOT EXISTS idx_shares_owner ON draft_shares(owner_id);
+CREATE INDEX IF NOT EXISTS idx_shares_user ON draft_shares(shared_with_user_id);
+CREATE INDEX IF NOT EXISTS idx_shares_token ON draft_shares(token);

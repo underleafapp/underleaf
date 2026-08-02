@@ -2,9 +2,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { onRequest } from "./title"
 
-const { groqCreateMock, geminiGenerateMock } = vi.hoisted(() => ({
+const { groqCreateMock, geminiGenerateMock, openaiCreateMock } = vi.hoisted(() => ({
   groqCreateMock: vi.fn(),
   geminiGenerateMock: vi.fn(),
+  openaiCreateMock: vi.fn(),
 }))
 
 vi.mock("./utils/auth", () => ({
@@ -20,10 +21,10 @@ vi.mock("./utils/cors", () => ({
 }))
 
 vi.mock("openai", () => ({
-  default: vi.fn(() => ({
+  default: vi.fn((opts: { baseURL?: string } = {}) => ({
     chat: {
       completions: {
-        create: groqCreateMock,
+        create: (params: unknown) => (opts.baseURL ? groqCreateMock(params) : openaiCreateMock(params)),
       },
     },
   })),
@@ -79,6 +80,7 @@ describe("auto-title endpoint", () => {
     vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
     groqCreateMock.mockResolvedValue({ choices: [{ message: { content: "Quantum Computing" } }] })
     geminiGenerateMock.mockResolvedValue({ text: "Quantum Computing" })
+    openaiCreateMock.mockResolvedValue({ choices: [{ message: { content: "Quantum Computing" } }] })
   })
 
   describe("transport", () => {
@@ -213,6 +215,64 @@ describe("auto-title endpoint", () => {
       expect(geminiGenerateMock).toHaveBeenCalled()
     })
 
+    it("uses OpenAI gpt-5.4-nano when Groq and Gemini keys are absent", async () => {
+      const ctx = makeContext({
+        env: { GROQ_API_KEY: undefined, DB: { prepare: vi.fn() } as unknown as D1Database, OPENAI_API_KEY: "openai-key" },
+      })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.title).toBe("Quantum Computing")
+      expect(openaiCreateMock).toHaveBeenCalledTimes(1)
+      const params = openaiCreateMock.mock.calls[0][0]
+      expect(params.model).toBe("gpt-5.4-nano")
+    })
+
+    it("supports a comma-separated OPENAI_API_KEYS list as the last fallback", async () => {
+      const ctx = makeContext({
+        env: { GROQ_API_KEY: undefined, DB: { prepare: vi.fn() } as unknown as D1Database, OPENAI_API_KEYS: "oa1,oa2" },
+      })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.title).toBe("Quantum Computing")
+      expect(openaiCreateMock).toHaveBeenCalled()
+    })
+
+    it("tries OpenAI last when Groq and Gemini both fail", async () => {
+      groqCreateMock.mockRejectedValue(new Error("groq down"))
+      geminiGenerateMock.mockRejectedValue(new Error("gemini down"))
+      const ctx = makeContext({
+        env: {
+          DB: { prepare: vi.fn() } as unknown as D1Database,
+          GROQ_API_KEY: "groq-key",
+          GEMINI_API_KEY: "gemini-key",
+          OPENAI_API_KEY: "openai-key",
+        },
+      })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.title).toBe("Quantum Computing")
+      expect(openaiCreateMock).toHaveBeenCalled()
+    })
+
+    it("falls through to OpenAI when Groq returns a generic title", async () => {
+      groqCreateMock.mockResolvedValue({ choices: [{ message: { content: "report" } }] })
+      const ctx = makeContext({
+        env: {
+          DB: { prepare: vi.fn() } as unknown as D1Database,
+          GROQ_API_KEY: "groq-key",
+          OPENAI_API_KEY: "openai-key",
+        },
+      })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.title).toBe("Quantum Computing")
+      expect(openaiCreateMock).toHaveBeenCalled()
+    })
+
     it("returns empty title when the model returns a generic title", async () => {
       groqCreateMock.mockResolvedValue({ choices: [{ message: { content: "report" } }] })
       const response = await onRequest(makeContext())
@@ -221,12 +281,23 @@ describe("auto-title endpoint", () => {
       expect(body.title).toBe("")
     })
 
-    it("returns empty title when the model returns an over-long title", async () => {
+    it("truncates an over-long title to MAX_TITLE_CHARS instead of rejecting it", async () => {
       groqCreateMock.mockResolvedValue({ choices: [{ message: { content: "t".repeat(100) } }] })
       const response = await onRequest(makeContext())
       expect(response.status).toBe(200)
       const body = await response.json()
-      expect(body.title).toBe("")
+      expect(body.title).toBe("t".repeat(80))
+    })
+
+    it("cuts over-long multi-word titles at a word boundary", async () => {
+      const long = Array.from({ length: 20 }, (_, i) => `word${i}`).join(" ")
+      groqCreateMock.mockResolvedValue({ choices: [{ message: { content: long } }] })
+      const response = await onRequest(makeContext())
+      const body = await response.json()
+      expect(body.title.length).toBeLessThanOrEqual(80)
+      expect(body.title).toMatch(/^word\d+( word\d+)*$/)
+      expect(body.title).toContain("word11")
+      expect(body.title).not.toContain("word12")
     })
 
     it("returns empty title when the model returns only whitespace", async () => {
