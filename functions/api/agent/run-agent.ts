@@ -48,9 +48,9 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
     provider = hasServerOpenAIKey ? "openai" : "gemini"
     modelName = hasServerOpenAIKey ? budgetOverrideModel : getDefaultModel("gemini", true, env)
   } else {
-    const selected = selectProvider(modelPreference, hasServerOpenAIKey, hasServerGeminiKey, userPlan)
+    const selected = selectProvider(modelPreference, hasServerOpenAIKey, hasServerGeminiKey)
     provider = selected.provider
-    modelName = selected.modelName || getDefaultModel(provider, userPlan === "free" || userPlan === "anonymous", env)
+    modelName = selected.modelName || getDefaultModel(provider, userPlan === "free", env)
   }
   const keys = getApiKeys(env, provider)
 
