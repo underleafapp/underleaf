@@ -4,7 +4,6 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT,
   avatar_url TEXT,
   google_sub TEXT UNIQUE,
-  github_sub TEXT UNIQUE,
   plan TEXT NOT NULL DEFAULT 'free',
   dodo_customer_id TEXT,
   created_at INTEGER NOT NULL,
