@@ -1483,7 +1483,7 @@ function NewAssignment() {
     "Getting started",
     useMemo(
       () =>
-        userPlan === "anonymous"
+        userPlan === "anonymous" || !isDesktop
           ? []
           : [
               {
@@ -1494,7 +1494,7 @@ function NewAssignment() {
                 onSelect: () => setTourOpen(true),
               },
             ],
-      [userPlan],
+      [userPlan, isDesktop],
     ),
   )
 
@@ -2469,7 +2469,7 @@ function NewAssignment() {
         checkedCount={selectedIds.length}
         onToggleTerminal={() => setShowTerminal((v) => !v)}
         terminalActive={showTerminal}
-        onReplayTour={() => setTourOpen(true)}
+        onReplayTour={isDesktop ? () => setTourOpen(true) : undefined}
         onOpenMobileBlocks={() => { setMobileBlocksOpen(true); setHasUnviewedBlocks(false) }}
         onOpenPreview={() => { Analytics.previewOpened(); setPreviewOpen(true); setHasUnviewedCompile(false) }}
         hasUnviewedBlocks={hasUnviewedBlocks}
@@ -3629,6 +3629,7 @@ function NewAssignment() {
           open={tourOpen}
           onOpenChange={setTourOpen}
           onStepActive={handleTourStepActive}
+          autoStart={isDesktop}
         />
       )}
 

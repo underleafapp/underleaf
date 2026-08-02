@@ -22,6 +22,8 @@ const { mockUseDraftFns, dndHandlers } = vi.hoisted(() => ({
   dndHandlers: {} as Record<string, (event: any) => void>,
 }))
 
+const { mockUseBreakpoint } = vi.hoisted(() => ({ mockUseBreakpoint: vi.fn(() => true) }))
+
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: any) => ({
     options: { ...options },
@@ -133,7 +135,7 @@ vi.mock("@/lib/use-compile", () => ({
 }))
 
 vi.mock("@/lib/use-media-query", () => ({
-  useBreakpoint: () => "desktop",
+  useBreakpoint: () => mockUseBreakpoint(),
 }))
 
 const { mockUseAuth } = vi.hoisted(() => ({ mockUseAuth: vi.fn() }))
@@ -714,6 +716,17 @@ describe("/new route", () => {
       await renderNewRoute()
       const commands = vi.mocked(useRegisterCommands).mock.calls.flatMap(([, cmds]) => cmds as { id: string }[])
       expect(commands.some((c) => c.id === "replay-tour")).toBe(false)
+    })
+
+    it("does not register the replay tour command on mobile/tablet viewports", async () => {
+      mockUseBreakpoint.mockReturnValue(false)
+      try {
+        await renderNewRoute()
+        const commands = vi.mocked(useRegisterCommands).mock.calls.flatMap(([, cmds]) => cmds as { id: string }[])
+        expect(commands.some((c) => c.id === "replay-tour")).toBe(false)
+      } finally {
+        mockUseBreakpoint.mockReturnValue(true)
+      }
     })
 
     it("renders editor layout elements", async () => {
