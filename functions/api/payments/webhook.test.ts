@@ -9,6 +9,7 @@ vi.mock("./webhook-utils", () => ({
   deactivateSubscription: vi.fn(),
   handleSubscriptionFailed: vi.fn(),
   handleSubscriptionOnHold: vi.fn(),
+  handleSubscriptionUpdated: vi.fn(),
 }))
 
 import * as webhookUtils from "./webhook-utils"
@@ -48,6 +49,7 @@ describe("onRequestPost", () => {
     vi.mocked(webhookUtils.deactivateSubscription).mockReset()
     vi.mocked(webhookUtils.handleSubscriptionFailed).mockReset()
     vi.mocked(webhookUtils.handleSubscriptionOnHold).mockReset()
+    vi.mocked(webhookUtils.handleSubscriptionUpdated).mockReset()
   })
 
   it("returns 401 when signature verification fails", async () => {
@@ -222,6 +224,50 @@ describe("onRequestPost", () => {
     expect(webhookUtils.handleSubscriptionOnHold).toHaveBeenCalled()
   })
 
+  it("routes subscription.updated event to handleSubscriptionUpdated", async () => {
+    vi.mocked(webhookUtils.verifyWebhook).mockResolvedValue(true)
+    vi.mocked(webhookUtils.handleSubscriptionUpdated).mockResolvedValue(undefined)
+    const body = JSON.stringify({ type: "subscription.updated", data: { subscription_id: "sub_123", status: "active" } })
+    const request = new Request("https://example.com", {
+      method: "POST",
+      headers: { "webhook-id": "wh_130", "webhook-timestamp": "1700000000", "webhook-signature": "v1,sig1" },
+      body,
+    })
+    const context = makeContext({ request })
+    const env = context.env as any
+    env.DB.prepare = vi.fn().mockReturnValue({
+      bind: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue(null),
+        run: vi.fn().mockResolvedValue({ meta: { changes: 1 } }),
+      }),
+    })
+    const response = await onRequestPost(context)
+    expect(response.status).toBe(200)
+    expect(webhookUtils.handleSubscriptionUpdated).toHaveBeenCalled()
+  })
+
+  it("routes subscription.plan_changed event to handleSubscriptionUpdated", async () => {
+    vi.mocked(webhookUtils.verifyWebhook).mockResolvedValue(true)
+    vi.mocked(webhookUtils.handleSubscriptionUpdated).mockResolvedValue(undefined)
+    const body = JSON.stringify({ type: "subscription.plan_changed", data: { subscription_id: "sub_123", status: "active" } })
+    const request = new Request("https://example.com", {
+      method: "POST",
+      headers: { "webhook-id": "wh_131", "webhook-timestamp": "1700000000", "webhook-signature": "v1,sig1" },
+      body,
+    })
+    const context = makeContext({ request })
+    const env = context.env as any
+    env.DB.prepare = vi.fn().mockReturnValue({
+      bind: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue(null),
+        run: vi.fn().mockResolvedValue({ meta: { changes: 1 } }),
+      }),
+    })
+    const response = await onRequestPost(context)
+    expect(response.status).toBe(200)
+    expect(webhookUtils.handleSubscriptionUpdated).toHaveBeenCalled()
+  })
+
   it("handles unknown event types without error", async () => {
     vi.mocked(webhookUtils.verifyWebhook).mockResolvedValue(true)
     const body = JSON.stringify({ type: "unknown.event", data: { subscription_id: "sub_123" } })
@@ -244,6 +290,7 @@ describe("onRequestPost", () => {
     expect(webhookUtils.deactivateSubscription).not.toHaveBeenCalled()
     expect(webhookUtils.handleSubscriptionFailed).not.toHaveBeenCalled()
     expect(webhookUtils.handleSubscriptionOnHold).not.toHaveBeenCalled()
+    expect(webhookUtils.handleSubscriptionUpdated).not.toHaveBeenCalled()
   })
 
   it("returns 500 when subscription handler throws", async () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest"
-import { verifyWebhook, resolveUserId, activateSubscription, deactivateSubscription, handleSubscriptionFailed, handleSubscriptionOnHold } from "./webhook-utils"
+import { verifyWebhook, resolveUserId, activateSubscription, deactivateSubscription, handleSubscriptionFailed, handleSubscriptionOnHold, handleSubscriptionUpdated } from "./webhook-utils"
 import type { Env, WebhookPayload } from "./webhook-utils"
 
 function mockEnv(overrides?: Partial<Env>): Env {
@@ -42,6 +42,32 @@ function makeEvent(overrides?: Partial<WebhookPayload>): WebhookPayload {
   }
 }
 
+function freshTs(offsetSec = 0): string {
+  return String(Math.floor(Date.now() / 1000) + offsetSec)
+}
+
+function decodeBase64(str: string): ArrayBuffer {
+  const binaryStr = atob(str)
+  const bytes = new Uint8Array(binaryStr.length)
+  for (let i = 0; i < binaryStr.length; i++) {
+    bytes[i] = binaryStr.charCodeAt(i)
+  }
+  return bytes.buffer
+}
+
+async function sign(secret: string, signedContent: string): Promise<string> {
+  const rawKey = secret.startsWith("whsec_") ? secret.slice(6) : secret
+  const key = await crypto.subtle.importKey(
+    "raw",
+    decodeBase64(rawKey),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  )
+  const signatureBytes = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(signedContent))
+  return btoa(String.fromCharCode(...new Uint8Array(signatureBytes)))
+}
+
 describe("verifyWebhook", () => {
   it("returns false when headers are missing", async () => {
     expect(await verifyWebhook('{"test":true}', null, "ts", "sig", "secret")).toBe(false)
@@ -53,15 +79,68 @@ describe("verifyWebhook", () => {
     expect(await verifyWebhook("body", null, null, null, "secret")).toBe(false)
   })
 
+  it("returns true with a valid signature and fresh timestamp", async () => {
+    const body = JSON.stringify({ test: true })
+    const ts = freshTs()
+    const whId = "wh_123"
+    const secret = "whsec_d29uZGVybGFuZA=="
+    const sig = await sign(secret, `${whId}.${ts}.${body}`)
+    const result = await verifyWebhook(body, whId, ts, `v1,${sig}`, secret)
+    expect(result).toBe(true)
+  })
+
+  it("returns false when the timestamp is non-numeric", async () => {
+    const body = JSON.stringify({ test: true })
+    const whId = "wh_123"
+    const secret = "whsec_d29uZGVybGFuZA=="
+    const ts = freshTs()
+    const sig = await sign(secret, `${whId}.${ts}.${body}`)
+    const result = await verifyWebhook(body, whId, "not-a-number", `v1,${sig}`, secret)
+    expect(result).toBe(false)
+  })
+
+  it("returns false when the timestamp is older than 5 minutes", async () => {
+    const body = JSON.stringify({ test: true })
+    const whId = "wh_123"
+    const secret = "whsec_d29uZGVybGFuZA=="
+    const staleTs = freshTs(-400)
+    const sig = await sign(secret, `${whId}.${staleTs}.${body}`)
+    const result = await verifyWebhook(body, whId, staleTs, `v1,${sig}`, secret)
+    expect(result).toBe(false)
+  })
+
+  it("returns false when the timestamp is in the future beyond 5 minutes", async () => {
+    const body = JSON.stringify({ test: true })
+    const whId = "wh_123"
+    const secret = "whsec_d29uZGVybGFuZA=="
+    const futureTs = freshTs(400)
+    const sig = await sign(secret, `${whId}.${futureTs}.${body}`)
+    const result = await verifyWebhook(body, whId, futureTs, `v1,${sig}`, secret)
+    expect(result).toBe(false)
+  })
+
   it("strips whsec_ prefix from secret", async () => {
     const body = JSON.stringify({ test: true })
-    const result = await verifyWebhook(body, "wh_123", "1700000000", "v1,sig1", "whsec_d29uZGVybGFuZA==")
+    const ts = freshTs()
+    const result = await verifyWebhook(body, "wh_123", ts, "v1,sig1", "whsec_d29uZGVybGFuZA==")
     expect(result).toBe(false)
   })
 
   it("handles multiple expected signatures", async () => {
-    const result = await verifyWebhook("body", "wh_1", "1700000000", "v1,wrong_sig v2,another_wrong v1,yet_another_wrong", "d29uZGVybGFuZA==")
+    const body = JSON.stringify({ test: true })
+    const ts = freshTs()
+    const result = await verifyWebhook(body, "wh_1", ts, "v1,wrong_sig v2,another_wrong v1,yet_another_wrong", "d29uZGVybGFuZA==")
     expect(result).toBe(false)
+  })
+
+  it("accepts a matching signature among multiple candidates", async () => {
+    const body = JSON.stringify({ test: true })
+    const ts = freshTs()
+    const whId = "wh_123"
+    const secret = "whsec_d29uZGVybGFuZA=="
+    const sig = await sign(secret, `${whId}.${ts}.${body}`)
+    const result = await verifyWebhook(body, whId, ts, `v1,wrong_sig v1,${sig}`, secret)
+    expect(result).toBe(true)
   })
 })
 
@@ -206,7 +285,7 @@ describe("handleSubscriptionOnHold", () => {
     const event = makeEvent()
 
     await handleSubscriptionOnHold(env, event, logger)
-    expect(logger.info).toHaveBeenCalledWith("Subscription on hold — grace period, Dodo retries", expect.any(Object))
+    expect(logger.info).toHaveBeenCalledWith("Subscription on hold — dunning applies, premium retained", expect.any(Object))
   })
 
   it("logs error when subscription not found", async () => {
@@ -220,5 +299,115 @@ describe("handleSubscriptionOnHold", () => {
 
     await handleSubscriptionOnHold(env, event, logger)
     expect(logger.error).toHaveBeenCalledWith("Cannot resolve subscription for subscription.on_hold", expect.any(Object))
+  })
+})
+
+describe("handleSubscriptionUpdated", () => {
+  const subMock = (firstValue: unknown) => {
+    const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+    const firstMock = vi.fn().mockResolvedValue(firstValue)
+    const bindMock = vi.fn().mockReturnValue({ run: runMock, first: firstMock })
+    return { db: { prepare: vi.fn().mockReturnValue({ bind: bindMock }) } as unknown as D1Database, runMock }
+  }
+
+  const sqls = (db: D1Database): string[] =>
+    (db.prepare as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]))
+
+  it("routes active status to activateSubscription", async () => {
+    const { db } = subMock(null)
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+
+    await handleSubscriptionUpdated(env, makeEvent({
+      data: { ...makeEvent().data, status: "active", metadata: { user_id: "uid_1" } },
+    }), logger)
+
+    const sql = sqls(db)
+    expect(sql.some((s) => s.startsWith("INSERT INTO subscriptions"))).toBe(true)
+    expect(sql.some((s) => s.includes("UPDATE users SET plan = 'premium'"))).toBe(true)
+    expect(logger.info).toHaveBeenCalledWith("Subscription activated", expect.objectContaining({ userId: "uid_1" }))
+  })
+
+  it("routes cancelled status to deactivateSubscription", async () => {
+    const { db } = subMock({ user_id: "uid_1" })
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+
+    await handleSubscriptionUpdated(env, makeEvent({ data: { ...makeEvent().data, status: "cancelled" } }), logger)
+
+    expect(logger.info).toHaveBeenCalledWith("Subscription deactivated", expect.objectContaining({ userId: "uid_1", status: "cancelled" }))
+  })
+
+  it("routes expired status to deactivateSubscription", async () => {
+    const { db } = subMock({ user_id: "uid_1" })
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+
+    await handleSubscriptionUpdated(env, makeEvent({ data: { ...makeEvent().data, status: "expired" } }), logger)
+
+    expect(logger.info).toHaveBeenCalledWith("Subscription deactivated", expect.objectContaining({ userId: "uid_1", status: "expired" }))
+  })
+
+  it("routes failed status to handleSubscriptionFailed", async () => {
+    const { db } = subMock({ user_id: "uid_1" })
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+
+    await handleSubscriptionUpdated(env, makeEvent({ data: { ...makeEvent().data, status: "failed" } }), logger)
+
+    expect(logger.info).toHaveBeenCalledWith("Subscription failed (mandate creation failed)", expect.objectContaining({ userId: "uid_1" }))
+  })
+
+  it("routes on_hold status to handleSubscriptionOnHold", async () => {
+    const { db } = subMock({ user_id: "uid_1" })
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+
+    await handleSubscriptionUpdated(env, makeEvent({ data: { ...makeEvent().data, status: "on_hold" } }), logger)
+
+    expect(logger.info).toHaveBeenCalledWith("Subscription on hold — dunning applies, premium retained", expect.objectContaining({ userId: "uid_1" }))
+  })
+
+  it("marks subscription pending without changing plan when row exists", async () => {
+    const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+    const firstMock = vi.fn().mockResolvedValue({ user_id: "uid_1" })
+    const bindMock = vi.fn().mockReturnValue({ run: runMock, first: firstMock })
+    const db = { prepare: vi.fn().mockReturnValue({ bind: bindMock }) } as unknown as D1Database
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+
+    await handleSubscriptionUpdated(env, makeEvent({ data: { ...makeEvent().data, status: "pending" } }), logger)
+
+    expect(runMock).toHaveBeenCalledTimes(1)
+    expect(logger.info).toHaveBeenCalledWith("Subscription marked pending", expect.objectContaining({ userId: "uid_1" }))
+  })
+
+  it("logs info for pending when no row exists", async () => {
+    const env = mockEnv()
+    const logger = mockLogger()
+
+    await handleSubscriptionUpdated(env, makeEvent({ data: { ...makeEvent().data, status: "pending" } }), logger)
+
+    expect(logger.info).toHaveBeenCalledWith("Subscription pending but no row found", expect.any(Object))
+  })
+
+  it("warns on unknown status", async () => {
+    const env = mockEnv()
+    const logger = mockLogger()
+
+    await handleSubscriptionUpdated(env, makeEvent({ data: { ...makeEvent().data, status: "weird" } }), logger)
+
+    expect(logger.warn).toHaveBeenCalledWith("Unhandled status in subscription.updated", expect.objectContaining({ status: "weird" }))
+  })
+
+  it("warns when status is missing", async () => {
+    const env = mockEnv()
+    const logger = mockLogger()
+    const { status: _status, ...rest } = makeEvent().data
+    void _status
+
+    await handleSubscriptionUpdated(env, makeEvent({ data: rest as WebhookPayload["data"] }), logger)
+
+    expect(logger.warn).toHaveBeenCalledWith("Unhandled status in subscription.updated", expect.objectContaining({ status: "missing" }))
   })
 })
