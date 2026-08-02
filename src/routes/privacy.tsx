@@ -192,7 +192,7 @@ function PrivacyPage() {
                   <strong>Complete control.</strong> Your documents are stored securely in the cloud, and you own them. Delete documents individually from the dashboard, or delete your account to remove everything.
                 </p>
                 <p>
-                  <strong>Accounts are optional.</strong> You can use Underleaf without signing up; an anonymous user ID (a random UUID stored in localStorage) is used for AI sessions and lower usage limits. Signing in with GitHub or Google links your documents to your account and unlocks higher limits.
+                  <strong>Accounts are optional.</strong> You can use Underleaf without signing up; an anonymous user ID (a random UUID stored in localStorage) is used for AI sessions and lower usage limits. Signing in with Google links your documents to your account and unlocks higher limits.
                 </p>
                 <p>
                   <strong>Export anytime.</strong> Export documents as PDF or Word (.docx) files. These are your documents.

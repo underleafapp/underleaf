@@ -1,6 +1,6 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { GoogleLogo, GithubLogo } from "@phosphor-icons/react"
+import { GoogleLogo } from "@phosphor-icons/react"
 
 interface SignInDialogProps {
   open: boolean
@@ -20,12 +20,6 @@ export function SignInDialog({ open, onOpenChange, title = "Sign in" }: SignInDi
             <Button variant="outline" className="w-full h-10 text-sm rounded-xl gap-2">
               <GoogleLogo className="size-4 shrink-0" />
               Sign in with Google
-            </Button>
-          </a>
-          <a href="/api/auth/github" className="w-full">
-            <Button variant="outline" className="w-full h-10 text-sm rounded-xl gap-2">
-              <GithubLogo className="size-4 shrink-0" />
-              Sign in with GitHub
             </Button>
           </a>
         </div>

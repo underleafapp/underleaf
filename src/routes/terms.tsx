@@ -124,7 +124,7 @@ function TermsPage() {
                 </p>
                 <ul>
                   <li><strong>Cloud-first.</strong> Your documents, images, and version history are stored securely in the cloud via Cloudflare's global network. They are automatically saved as you edit.</li>
-                  <li><strong>Accounts are optional.</strong> You can use Underleaf without signing up; a random anonymous ID is generated locally for AI features and usage limits. Signing in with GitHub or Google links your documents to your account.</li>
+                  <li><strong>Accounts are optional.</strong> You can use Underleaf without signing up; a random anonymous ID is generated locally for AI features and usage limits. Signing in with Google links your documents to your account.</li>
                   <li><strong>Optional AI Agent.</strong> An AI assistant can help edit documents when explicitly activated. This is entirely optional. All core features work without it.</li>
                   <li><strong>In-browser compilation.</strong> PDFs are compiled locally via WebAssembly. No document content is sent to a server for compilation.</li>
                 </ul>

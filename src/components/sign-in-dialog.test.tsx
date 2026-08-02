@@ -9,6 +9,11 @@ describe("SignInDialog", () => {
     expect(screen.getAllByText(/sign in/i).length).toBeGreaterThan(0)
   })
 
+  it("does not offer GitHub sign-in", () => {
+    render(<SignInDialog open={true} onOpenChange={vi.fn()} />)
+    expect(screen.queryByText(/github/i)).toBeNull()
+  })
+
   it("does not render when closed", () => {
     render(<SignInDialog open={false} onOpenChange={vi.fn()} />)
     expect(screen.queryByText(/sign in/i)).toBeNull()
