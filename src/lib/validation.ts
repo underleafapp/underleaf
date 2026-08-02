@@ -302,7 +302,7 @@ export const PdfOptionsSchema = z.object({
   pageNumbers: z.boolean().default(true),
   pageNumberStart: z.number().min(1, "Page start must be 1 or greater").default(1),
   pageNumberOffset: z.number().int().min(0, "Page offset must be 0 or greater").default(0),
-  header: z.boolean().default(true),
+  header: z.boolean().default(false),
   footer: z.boolean().default(true),
   syntaxHighlighting: z.boolean().default(true),
   lineNumbers: z.boolean().default(false),

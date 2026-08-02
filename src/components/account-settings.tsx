@@ -26,7 +26,7 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
 
   if (!user) return null
 
-  const handleUpgrade = async (plan: "monthly" | "quarterly") => {
+  const handleUpgrade = async (plan: "monthly") => {
     setLoading(plan)
     try {
       const url = await createCheckoutSession(plan)
