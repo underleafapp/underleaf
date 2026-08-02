@@ -47,7 +47,5 @@ export function useAuth() {
   const effectiveUserId = useAuthStore((s) => s.effectiveUserId)
   const signOut = useAuthStore((s) => s.signOut)
   const refreshUser = useAuthStore((s) => s.refreshUser)
-  const isNewUser = useAuthStore((s) => s.isNewUser)
-  const clearIsNewUser = useAuthStore((s) => s.clearIsNewUser)
-  return { user, loading, effectiveUserId, signOut, refreshUser, isNewUser, clearIsNewUser }
+  return { user, loading, effectiveUserId, signOut, refreshUser }
 }

@@ -25,7 +25,6 @@ vi.mock("@/components/error-boundary", () => ({ ErrorBoundary: ({ children }: an
 vi.mock("@/components/not-found", () => ({ NotFoundPage: () => null }))
 vi.mock("@/components/offline-banner", () => ({ OfflineBanner: () => null }))
 vi.mock("@/components/analytics-provider", () => ({ AnalyticsProvider: ({ children }: any) => children }))
-vi.mock("@/components/privacy-consent-dialog", () => ({ PrivacyConsentDialog: () => null }))
 vi.mock("@/components/ui/sonner", () => ({ Toaster: () => null }))
 vi.mock("@/components/command-menu", () => ({ CommandMenuProvider: ({ children }: any) => children }))
 

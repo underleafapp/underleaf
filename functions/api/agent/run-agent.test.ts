@@ -711,4 +711,36 @@ describe("buildToolResultMessages", () => {
     expect(secondCall.systemPrompt).toContain("LESSONS LEARNED")
     expect(secondCall.systemPrompt).toContain("never guess or invent")
   })
+
+  it("exits immediately when the client disconnects", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.streamOpenAI).mockResolvedValue({
+      textContent: "Hello! How can I help you today?",
+      toolCalls: [],
+      usage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
+      finishReason: "stop",
+    })
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "hi" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    const clientSignal = new AbortController()
+    clientSignal.abort()
+
+    await expect(runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
+      clientSignal: clientSignal.signal,
+    })).rejects.toThrow("AGENT_ABORTED")
+
+    // No document-editing work was performed after the disconnect
+    expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "tool_call" }))
+    expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "state_update" }))
+  })
 })

@@ -391,7 +391,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         budgetReservation,
         budgetOverrideModel,
         skipTotalSettlement,
+        clientSignal: request.signal,
       }).catch(async (err: Error) => {
+        if (err.message === "AGENT_ABORTED") {
+          logger.info("[AGENT ABORTED — client disconnected]")
+          try { if (!writer.locked) await writer.close() } catch {}
+          return
+        }
         logger.error("Agent loop error", { error: err.stack || err.message || String(err) })
         try {
           let errMsg = err.message

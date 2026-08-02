@@ -1,7 +1,6 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router"
 import { isTauri } from "@/lib/is-tauri"
 import { getInitialAuthCheck } from "@/lib/auth"
-import { useAuthStore } from "@/lib/auth-store"
 import { useState, useEffect } from "react"
 import {
   ArrowRightIcon,
@@ -88,13 +87,7 @@ export const Route = createFileRoute("/")({
     }
 
     // The OAuth callback sets the __session cookie directly and redirects here
-    // with optional is_new/auth_error params. Flag new users before the redirect
-    // to /home drops the query string.
-    const params = new URLSearchParams(window.location.search)
-    if (params.get("is_new") === "true") {
-      useAuthStore.getState().setIsNewUser(true)
-    }
-
+    // with optional auth_error params. Auth params are stripped in initAuth.
     const user = await getInitialAuthCheck()
 
     if (user) {
@@ -335,7 +328,7 @@ function ScreenshotTilt() {
   )
 }
 
-function StartCta() {
+function StartCta({ onSignIn }: { onSignIn: () => void }) {
   const { user } = useAuth()
 
   return (
@@ -347,6 +340,10 @@ function StartCta() {
             <ArrowRightIcon data-icon="inline-end" />
           </Button>
         </Link>
+        <Button size="lg" variant="outline" className="h-10 px-5 text-sm rounded-xl bg-card/40 hover:bg-card/60" onClick={onSignIn}>
+          <SignInIcon />
+          Sign in
+        </Button>
       </div>
     </div>
   )
@@ -432,7 +429,7 @@ function Home() {
           </TextFlip>
         }
       >
-        <StartCta />
+        <StartCta onSignIn={() => setSignInOpen(true)} />
       </PixelHero>
 
       <main className="relative z-10 flex flex-col items-center w-full max-w-5xl px-6 pb-20 mx-auto">
@@ -868,7 +865,7 @@ function Home() {
           title="Start writing your next document"
           description="Compose with blocks and compile a polished PDF right in your browser."
         >
-          <StartCta />
+        <StartCta onSignIn={() => setSignInOpen(true)} />
         </CTASection>
 
       </main>

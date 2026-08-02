@@ -66,7 +66,7 @@ describe("AuthProvider", () => {
 
 describe("useAuth", () => {
   beforeEach(() => {
-    useAuthStore.setState({ user: null, loading: false, isNewUser: false, effectiveUserId: "" })
+    useAuthStore.setState({ user: null, loading: false, effectiveUserId: "" })
   })
 
   it("returns default state when used outside AuthProvider", () => {

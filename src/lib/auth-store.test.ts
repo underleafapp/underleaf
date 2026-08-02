@@ -33,7 +33,6 @@ function resetStore() {
   useAuthStore.setState({
     user: null,
     loading: false,
-    isNewUser: false,
     effectiveUserId: mockGetUserId(),
   })
 }
@@ -52,7 +51,6 @@ describe("auth-store", () => {
     const s = useAuthStore.getState()
     expect(s.user).toBeNull()
     expect(s.loading).toBe(false)
-    expect(s.isNewUser).toBe(false)
     expect(s.effectiveUserId).toBe("test-anonymous-id")
   })
 
@@ -77,33 +75,19 @@ describe("auth-store", () => {
     useAuthStore.getState().setLoading(true)
     expect(useAuthStore.getState().loading).toBe(true)
   })
-
-  it("setIsNewUser and clearIsNewUser work", () => {
-    useAuthStore.getState().setIsNewUser(true)
-    expect(useAuthStore.getState().isNewUser).toBe(true)
-    useAuthStore.getState().clearIsNewUser()
-    expect(useAuthStore.getState().isNewUser).toBe(false)
-  })
 })
 
 describe("initAuth", () => {
-  it("sets isNewUser when is_new=true is in the URL and strips auth params", async () => {
+  it("strips is_new and auth_error params from the URL", async () => {
     window.history.replaceState({}, "", "/?is_new=true")
     stubFetchOk({ user: null })
     const replaceSpy = vi.spyOn(window.history, "replaceState")
 
     await useAuthStore.getState().initAuth()
 
-    expect(useAuthStore.getState().isNewUser).toBe(true)
     expect(replaceSpy).toHaveBeenCalled()
     const cleanedUrl = new URL(replaceSpy.mock.calls[0][2] as string)
     expect(cleanedUrl.searchParams.has("is_new")).toBe(false)
-  })
-
-  it("leaves isNewUser false when is_new is absent", async () => {
-    stubFetchOk({ user: null })
-    await useAuthStore.getState().initAuth()
-    expect(useAuthStore.getState().isNewUser).toBe(false)
   })
 
   it("shows a toast for known auth_error codes", async () => {
@@ -195,9 +179,8 @@ describe("initAuth", () => {
 })
 
 describe("signOut", () => {
-  it("clears the user, resets effectiveUserId and isNewUser", async () => {
+  it("clears the user and resets effectiveUserId", async () => {
     useAuthStore.getState().setUser(USER)
-    useAuthStore.getState().setIsNewUser(true)
     stubFetchOk({ ok: true })
 
     await useAuthStore.getState().signOut()
@@ -205,7 +188,6 @@ describe("signOut", () => {
     const s = useAuthStore.getState()
     expect(s.user).toBeNull()
     expect(s.effectiveUserId).toBe("test-anonymous-id")
-    expect(s.isNewUser).toBe(false)
     expect(mockApplyOnboardingState).toHaveBeenCalledWith(null)
   })
 
@@ -227,7 +209,6 @@ describe("signOut", () => {
     await useAuthStore.getState().signOut()
 
     expect(useAuthStore.getState().user).toBeNull()
-    expect(useAuthStore.getState().isNewUser).toBe(false)
   })
 })
 
