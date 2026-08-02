@@ -6,6 +6,7 @@ import { SignInDialog } from "@/components/sign-in-dialog"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { useAuth } from "@/lib/auth"
 import { useTheme } from "@/lib/theme-provider"
+import { useBreakpoint } from "@/lib/use-media-query"
 import { cn } from "@/lib/utils"
 import {
   DropdownMenu,
@@ -38,6 +39,7 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
   const location = useLocation()
   const { user, signOut } = useAuth()
   const { theme, setTheme } = useTheme()
+  const isMobile = useBreakpoint("mobile")
   const [searchQuery, setSearchQuery] = useState("")
   const [draftMetas, setDraftMetas] = useState<DraftMeta[]>([])
   const [signInOpen, setSignInOpen] = useState(false)
@@ -165,7 +167,7 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
               </div>
               <CaretDownIcon className="size-4 text-muted-foreground/40 shrink-0" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" side="right" className="w-48">
+            <DropdownMenuContent align="start" side={isMobile ? "top" : "right"} className="w-48">
               <div className="px-2 py-1.5 text-xs text-muted-foreground font-medium">Theme</div>
               {([
                 { value: "light" as const, label: "Light", icon: SunIcon },
