@@ -6,7 +6,7 @@ const TIER_LIMITS: Record<string, number> = {
 }
 
 const PER_USER_LIMITS: Record<string, number> = {
-  premium: 1_500_000,
+  premium: 5_000_000,
   free: 300_000,
 }
 
@@ -22,6 +22,23 @@ export interface BudgetReservation {
 function getTodayDate(): string {
   const d = new Date()
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`
+}
+
+// ISO-8601 week key (e.g. "2026-W31") — premium per-user budgets roll over weekly
+export function getWeekKey(date = new Date()): string {
+  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
+  const dayNum = (d.getUTCDay() + 6) % 7
+  d.setUTCDate(d.getUTCDate() - dayNum + 3)
+  const firstThursday = new Date(Date.UTC(d.getUTCFullYear(), 0, 4))
+  const firstDayNum = (firstThursday.getUTCDay() + 6) % 7
+  firstThursday.setUTCDate(firstThursday.getUTCDate() - firstDayNum + 3)
+  const week = 1 + Math.round((d.getTime() - firstThursday.getTime()) / (7 * 24 * 3600 * 1000))
+  return `${d.getUTCFullYear()}-W${String(week).padStart(2, "0")}`
+}
+
+// Premium per-user budgets are weekly; the shared total pool and free tier stay daily
+function getUserPeriodKey(userPlan: string): string {
+  return userPlan === "premium" ? getWeekKey() : getTodayDate()
 }
 
 const RESERVE_TIER = `
@@ -46,6 +63,7 @@ export async function reserveBudget(
   estimated?: number,
 ): Promise<BudgetReservation> {
   const date = getTodayDate()
+  const userDate = getUserPeriodKey(userPlan)
   const now = Date.now()
   const amount = estimated ?? ESTIMATED_TOKENS_PER_REQUEST
   const totalLimit = TIER_LIMITS.premium
@@ -67,12 +85,12 @@ export async function reserveBudget(
     freeReserved = freeResult.meta.changes > 0
   }
 
-  // 3. Reserve from per-user daily budget
+  // 3. Reserve from per-user budget (weekly for premium, daily otherwise)
   if (userId) {
     const userTierKey = `user:${userId}`
     const userLimit = PER_USER_LIMITS[userPlan] ?? PER_USER_LIMITS.free
     const userResult = await env.DB.prepare(RESERVE_TIER)
-      .bind(date, userTierKey, amount, now, amount, now, amount, userLimit).run()
+      .bind(userDate, userTierKey, amount, now, amount, now, amount, userLimit).run()
 
     userReserved = userResult.meta.changes > 0
   }
@@ -95,6 +113,7 @@ export async function releaseBudget(
   estimated?: number,
 ): Promise<void> {
   const date = getTodayDate()
+  const userDate = getUserPeriodKey(userPlan)
   const now = Date.now()
   const amount = estimated ?? ESTIMATED_TOKENS_PER_REQUEST
   const releases: Promise<unknown>[] = []
@@ -106,7 +125,7 @@ export async function releaseBudget(
     releases.push(env.DB.prepare(SETTLE).bind(amount, 0, now, date, "free").run())
   }
   if (reservation.userReserved && userId) {
-    releases.push(env.DB.prepare(SETTLE).bind(amount, 0, now, date, `user:${userId}`).run())
+    releases.push(env.DB.prepare(SETTLE).bind(amount, 0, now, userDate, `user:${userId}`).run())
   }
   await Promise.all(releases)
 }
@@ -120,6 +139,7 @@ export async function settleBudget(
   options?: { skipTotal?: boolean },
 ): Promise<void> {
   const date = getTodayDate()
+  const userDate = getUserPeriodKey(userPlan)
   const now = Date.now()
   const est = estimated ?? ESTIMATED_TOKENS_PER_REQUEST
   const act = actual ?? 0
@@ -137,22 +157,29 @@ export async function settleBudget(
   if (userId) {
     const userTierKey = `user:${userId}`
     await env.DB.prepare(SETTLE)
-      .bind(est, act, now, date, userTierKey).run()
+      .bind(est, act, now, userDate, userTierKey).run()
   }
 }
 
-export function getBudgetRetryAfter(): number {
+export function getBudgetRetryAfter(userPlan?: string): number {
   const now = new Date()
+  if (userPlan === "premium") {
+    // Premium budgets reset at the start of the next week (Monday 00:00 UTC)
+    const daysUntilMonday = (8 - now.getUTCDay()) % 7 || 7
+    const nextMonday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + daysUntilMonday)
+    return Math.max(1, Math.ceil((nextMonday - now.getTime()) / 1000))
+  }
   const nextDay = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)
   return Math.max(1, Math.ceil((nextDay - now.getTime()) / 1000))
 }
 
 export async function getBudgetStatus(env: { DB: D1Database }, userId?: string, userPlan: string = "free") {
   const date = getTodayDate()
+  const userDate = getUserPeriodKey(userPlan)
 
   const rows = await env.DB.prepare(
-    "SELECT tier, used_tokens FROM token_budget WHERE date = ?",
-  ).bind(date).all<{ tier: string; used_tokens: number }>()
+    "SELECT tier, used_tokens FROM token_budget WHERE date IN (?, ?)",
+  ).bind(date, userDate).all<{ tier: string; used_tokens: number }>()
 
   const tierMap: Record<string, number> = {}
   for (const row of rows.results) {
@@ -174,5 +201,7 @@ export async function getBudgetStatus(env: { DB: D1Database }, userId?: string, 
     userUsed,
     userLimit,
     userRemaining: Math.max(0, userLimit - userUsed),
+    period: userPlan === "premium" ? "week" : "day",
+    periodKey: userDate,
   }
 }
