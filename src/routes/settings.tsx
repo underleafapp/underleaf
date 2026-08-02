@@ -373,7 +373,7 @@ function AiUsageSection() {
   }
 
   const { history, today } = data
-  const hasData = history.length > 0
+  const hasData = history.some((d) => d.user > 0)
 
   const dayLabel = (date: string) => {
     const weekMatch = date.match(/^(\d{4})-W(\d+)$/)
@@ -383,7 +383,6 @@ function AiUsageSection() {
   }
 
   const chartConfig = {
-    total: { label: "Total", color: "green" as const },
     user: { label: "Your usage", color: "blue" as const },
   }
 
@@ -404,7 +403,6 @@ function AiUsageSection() {
                 labelKey="date"
                 valueFormatter={(v: number) => v.toLocaleString()}
               />
-              <Bar dataKey="total" variant="gradient" />
               <Bar dataKey="user" variant="dotted" />
             </BarChart>
           </div>
@@ -536,8 +534,9 @@ function BillingSection() {
                 <p className="text-2xl font-semibold">₹199<span className="text-xs font-normal text-muted-foreground">/mo</span></p>
                 <ul className="text-xs text-muted-foreground space-y-1">
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Everything in Free</li>
+                  <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Advanced reasoning model</li>
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Higher AI Agent limits</li>
-                  <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Unlimited images</li>
+                  <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Unlimited images & blocks</li>
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Higher DOCX limits</li>
                 </ul>
                 <Button size="sm" className="w-full text-xs gap-1.5" onClick={() => handleUpgrade("monthly")} disabled={loading !== null}>
@@ -547,9 +546,9 @@ function BillingSection() {
               </div>
             </div>
             <p className="text-xs text-center text-muted-foreground/60">
-              <span className="underline underline-offset-2 cursor-pointer hover:text-foreground transition-colors" onClick={() => toast("Ultra is coming soon with 10x higher AI limits and more.")}>
+              <span className="underline underline-offset-2 cursor-pointer hover:text-foreground transition-colors" onClick={() => toast("Ultra is coming soon with maximum AI limits and more.")}>
                 Ultra tier
-              </span> coming soon with 10x higher AI limits.
+              </span> coming soon with maximum AI limits.
             </p>
           </div>
         </CardGroup>

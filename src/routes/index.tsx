@@ -845,16 +845,16 @@ function Home() {
             <AccordionItem value="ai-models">
               <AccordionTrigger>What AI models does the agent use?</AccordionTrigger>
               <AccordionContent>
-                The AI agent runs on advanced AI models with adjustable reasoning effort. Premium users get access to the
-                highest-quality models, higher daily limits, and continued access when the shared promotional pool is exhausted.
+                The AI agent runs on advanced AI models with adjustable reasoning effort. Premium users get access to an
+                advanced reasoning model, higher AI limits, and continued access when the shared promotional pool is exhausted.
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="cost">
               <AccordionTrigger>Is Underleaf free?</AccordionTrigger>
               <AccordionContent>
                 Underleaf has a free plan with up to 50 blocks, 30 images per document, and 10 saved documents.
-                Premium at ₹199/month unlocks 500 blocks per document, unlimited images, higher DOCX export limits, and template marketplace publishing, with a 7-day free trial.
-                Ultra (coming soon) will offer higher AI limits and dedicated support.
+                Premium at ₹199/month unlocks unlimited blocks & images, an advanced reasoning model, higher DOCX export limits, and template marketplace publishing, with a 7-day free trial.
+                Ultra (coming soon) will offer maximum AI limits and dedicated support.
               </AccordionContent>
             </AccordionItem>
           </Accordion>

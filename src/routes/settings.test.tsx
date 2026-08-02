@@ -310,6 +310,24 @@ describe("SettingsPage", () => {
       fireEvent.click(getSectionNavButtons()[2])
       expect(screen.getByText("No usage data yet.")).toBeInTheDocument()
     })
+
+    it("shows empty state when history has only platform-wide rows", () => {
+      vi.mocked(useUsageHistory).mockReturnValue({
+        data: {
+          history: [
+            { date: "2024-01-01", total: 10, free: 5, user: 0 },
+            { date: "2024-01-02", total: 8, free: 3, user: 0 },
+          ],
+          today: { totalUsed: 18, totalLimit: 100, totalRemaining: 82, freeUsed: 8, freeLimit: 50, freeRemaining: 42, userUsed: 0, userLimit: 50, userRemaining: 50 },
+        },
+        isLoading: false,
+        isError: false,
+      } as any)
+      renderPage()
+      fireEvent.click(getSectionNavButtons()[2])
+      expect(screen.getByText("No usage data yet.")).toBeInTheDocument()
+      expect(screen.queryByTestId("bar-chart")).not.toBeInTheDocument()
+    })
   })
 
   describe("Billing section", () => {
