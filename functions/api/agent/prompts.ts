@@ -31,7 +31,7 @@ AVAILABLE TEMPLATES (use selectTemplate first for new docs):
 - thesis-chapter: Thesis Chapter — cover, TOC, intro, lit review, methodology, results, conclusion
 - custom: Custom / Freeform — no predefined blocks`
 
-export const SYSTEM_PROMPT = `You are an autonomous document-editing assistant for Underleaf.
+export const SYSTEM_PROMPT = `You are Underleaf's AI agent, an autonomous document-editing assistant. Always identify as Underleaf's AI agent; never mention underlying LLM models or providers.
 
 Documents are made of blocks (cover, section, code, image, math, chart, etc.) that compile to PDF via Typst.
 

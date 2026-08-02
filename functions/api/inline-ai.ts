@@ -1,15 +1,16 @@
-import OpenAI from "openai"
-import { GoogleGenAI } from "@google/genai"
 import { getSessionUser } from "./utils/auth"
 import { isRateLimited } from "./utils/rate-limit"
 import { getCorsHeaders } from "./utils/cors"
 import { readJsonBody, MAX_AI_TEXT } from "./utils/limits"
+import { runAiChain, NoAiServiceConfiguredError } from "./utils/ai-chain"
 import type { Logger } from "./utils/logger"
 
 interface Env {
   GROQ_API_KEY?: string
   GEMINI_API_KEY?: string
   GEMINI_API_KEYS?: string
+  OPENAI_API_KEY?: string
+  OPENAI_API_KEYS?: string
   DB: D1Database
 }
 
@@ -144,42 +145,13 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
     const userContent = text?.trim() || customPrompt?.trim() || ""
 
-    let resultText: string
-
-    if (context.env.GROQ_API_KEY) {
-      const groq = new OpenAI({
-        baseURL: "https://api.groq.com/openai/v1",
-        apiKey: context.env.GROQ_API_KEY,
-      })
-      const completion = await groq.chat.completions.create({
-        model: "llama-3.3-70b-versatile",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userContent },
-        ],
-        temperature: 0.3,
-        max_tokens: 4000,
-      })
-      resultText = completion.choices[0]?.message?.content?.trim() || ""
-    } else {
-      const geminiKey = context.env.GEMINI_API_KEY ||
-        (typeof context.env.GEMINI_API_KEYS === "string" ? context.env.GEMINI_API_KEYS.split(",")[0]?.trim() : undefined)
-
-      if (!geminiKey) {
-        return new Response(JSON.stringify({ error: "No AI service configured" }), {
-          status: 503,
-          headers: { "Content-Type": "application/json", ...cors },
-        })
-      }
-
-      const ai = new GoogleGenAI({ apiKey: geminiKey })
-      const response = await ai.models.generateContent({
-        model: "gemini-3.5-flash-lite",
-        contents: userContent,
-        config: { systemInstruction: systemPrompt, maxOutputTokens: 4000 },
-      })
-      resultText = response.text?.trim() || ""
-    }
+    const result = await runAiChain(context.env, {
+      systemPrompt,
+      userContent,
+      maxTokens: 4000,
+      temperature: 0.3,
+    }, logger)
+    let resultText = result?.text ?? ""
 
     if (ctx === "math" && resultText) {
       resultText = sanitizeMathResult(resultText)
@@ -188,7 +160,13 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     return new Response(JSON.stringify({ result: resultText }), {
       headers: { "Content-Type": "application/json", ...cors },
     })
-  } catch (err: any) {
+  } catch (err) {
+    if (err instanceof NoAiServiceConfiguredError) {
+      return new Response(JSON.stringify({ error: "No AI service configured" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
+    }
     logger.error("Inline AI request failed", { error: err instanceof Error ? err.message : String(err) })
     return new Response(JSON.stringify({ error: "AI request failed" }), {
       status: 500,

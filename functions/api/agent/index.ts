@@ -3,6 +3,7 @@ import { OPENAI_MODELS_LIST, GEMINI_MODELS_LIST, DEEPSEEK_MODELS_LIST } from "./
 import type { Logger } from "../utils/logger"
 import { getCorsHeaders } from "../utils/cors"
 import { getSessionUser } from "../utils/auth"
+import { isRateLimited } from "../utils/rate-limit"
 import { getBudgetRetryAfter, releaseBudget, reserveBudget } from "../utils/budget"
 import { extractCleanTitle, compactPastSetBlocks } from "./messages"
 import { runAgentLoop } from "./run-agent"
@@ -45,6 +46,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     })
   }
 
+  const { limited, retryAfter } = await isRateLimited(env.DB, userId, 30, 60, "agent")
+  if (limited) {
+    return new Response(JSON.stringify({ error: "Rate limit exceeded", retryAfter }), {
+      status: 429,
+      headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60), ...corsHeaders },
+    })
+  }
+
   let body: {
     sessionId?: string
     draftId?: string
@@ -61,7 +70,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   body = parsed.body
 
   let budgetReservation: Awaited<ReturnType<typeof reserveBudget>> | undefined
-  let budgetOverrideModel: string | undefined
   let skipTotalSettlement = false
 
   const geminiApiKeys = typeof env.GEMINI_API_KEYS === "string"
@@ -348,18 +356,19 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         && budgetReservation.userReserved
 
       if (premiumPaidFallback) {
-        budgetOverrideModel = "gpt-5.6-luna"
+        // Premium usage doesn't draw from the promotional total pool
         skipTotalSettlement = true
       } else {
         await releaseBudget(env, budgetReservation, userPlan, userId)
-        const retryAfter = getBudgetRetryAfter(userPlan)
-        const reason = budgetReservation.failure === "user"
+        const weekly = budgetReservation.failure === "user-weekly"
+        const retryAfter = getBudgetRetryAfter(userPlan, weekly)
+        const reason = budgetReservation.failure === "user" || weekly
           ? userPlan === "free" ? "user_limit_free" : "user_limit_premium"
           : "high_demand"
         const message = reason === "user_limit_free"
-          ? "You've reached your daily AI limit. Upgrade to Premium or try again after the limit resets."
+          ? "You've reached your AI limit. Your daily limit resets at midnight; your weekly limit resets on Monday."
           : reason === "user_limit_premium"
-            ? "You've reached your weekly AI limit. Try again after it resets on Monday."
+            ? "You've reached your AI limit. Daily usage resets at midnight; the weekly limit resets on Monday."
             : "AI is unavailable for today because of high usage. Please try again later."
         return new Response(JSON.stringify({ error: "BUDGET_EXHAUSTED", reason, message, retryAfter }), {
           status: 402,
@@ -411,7 +420,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         modelPreference,
         reasoningEffort,
         budgetReservation,
-        budgetOverrideModel,
         skipTotalSettlement,
         clientSignal: request.signal,
       }).catch(async (err: Error) => {

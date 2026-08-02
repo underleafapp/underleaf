@@ -1,13 +1,16 @@
-import { GoogleGenAI } from "@google/genai"
 import { getSessionUser } from "./utils/auth"
 import { isRateLimited } from "./utils/rate-limit"
 import { getCorsHeaders } from "./utils/cors"
 import { readJsonBody, truncate, serializedSize, MAX_AI_BLOCKS, MAX_AI_BLOCK_DATA, MAX_ERROR_TEXT } from "./utils/limits"
+import { runAiChain, NoAiServiceConfiguredError } from "./utils/ai-chain"
 import type { Logger } from "./utils/logger"
 
 interface Env {
+  GROQ_API_KEY?: string
   GEMINI_API_KEY?: string
   GEMINI_API_KEYS?: string
+  OPENAI_API_KEY?: string
+  OPENAI_API_KEYS?: string
   DB: D1Database
 }
 
@@ -113,15 +116,6 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       })
     }
 
-    const geminiKey = context.env.GEMINI_API_KEY ||
-      (typeof context.env.GEMINI_API_KEYS === "string" ? context.env.GEMINI_API_KEYS.split(",")[0]?.trim() : undefined)
-    if (!geminiKey) {
-      return new Response(JSON.stringify({ error: "AI service is not configured (missing Gemini API key)" }), {
-        status: 503,
-        headers: { "Content-Type": "application/json", ...cors },
-      })
-    }
-
     const sanitizedError = truncate(error, MAX_ERROR_TEXT)
 
     const blockDetails = (blocks || [])
@@ -148,14 +142,14 @@ ${blockDetails}
 
 Analyze the error and suggest fixes. For each block that needs a fix, return updated data that fixes the issue.`
 
-    const ai = new GoogleGenAI({ apiKey: geminiKey })
-    const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash-lite",
-      contents: prompt,
-      config: { systemInstruction: SYSTEM_PROMPT, maxOutputTokens: 8000 },
-    })
+    const result = await runAiChain(context.env, {
+      systemPrompt: SYSTEM_PROMPT,
+      userContent: prompt,
+      maxTokens: 8000,
+      temperature: 0.3,
+    }, logger)
 
-    const rawText = response.text?.trim() || ""
+    const rawText = result?.text ?? ""
     const cleanedText = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim()
     const jsonMatch = cleanedText.match(/\{[\s\S]*\}/)
 
@@ -183,13 +177,19 @@ Analyze the error and suggest fixes. For each block that needs a fix, return upd
         blockId: f.blockId || f.block_id || f.id,
         updatedData: f.updatedData || f.updated_data || f.data || {},
         explanation: f.explanation || f.message || "Fix suggested by AI",
-      })).filter((f: any) => f.blockId && f.updatedData)
+      })).filter((f: any) => f.blockId && f.updatedData && Object.keys(f.updatedData).length > 0)
     }
 
     return new Response(JSON.stringify(parsed), {
       headers: { "Content-Type": "application/json", ...cors },
     })
-  } catch (err: any) {
+  } catch (err) {
+    if (err instanceof NoAiServiceConfiguredError) {
+      return new Response(JSON.stringify({ error: "AI service is not configured (missing AI keys)" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
+    }
     const errorMsg = err instanceof Error ? err.message : String(err)
     logger.error("Fix with AI request failed", { error: errorMsg })
     return new Response(JSON.stringify({ error: `AI fix request failed: ${errorMsg}` }), {

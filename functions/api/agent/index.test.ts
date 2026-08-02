@@ -7,6 +7,10 @@ vi.mock("../utils/auth", () => ({
   getSessionUser: vi.fn(),
 }))
 
+vi.mock("../utils/rate-limit", () => ({
+  isRateLimited: vi.fn(),
+}))
+
 vi.mock("../utils/budget", () => ({
   reserveBudget: vi.fn(),
   releaseBudget: vi.fn(),
@@ -30,6 +34,7 @@ vi.mock("./session", () => ({
 
 import * as auth from "../utils/auth"
 import * as budget from "../utils/budget"
+import * as rateLimit from "../utils/rate-limit"
 import * as messages from "./messages"
 import * as runAgent from "./run-agent"
 import * as session from "./session"
@@ -96,8 +101,9 @@ describe("onRequestPost", () => {
     vi.mocked(session.loadSession).mockResolvedValue(makeSession())
     vi.mocked(session.createSession).mockReturnValue(makeSession())
     vi.mocked(session.saveSession).mockResolvedValue(undefined)
-    vi.mocked(budget.reserveBudget).mockResolvedValue({ totalReserved: true, freeReserved: false, userReserved: true })
+    vi.mocked(budget.reserveBudget).mockResolvedValue({ totalReserved: true, freeReserved: false, userReserved: true, premiumDailyReserved: true, freeWeeklyReserved: false })
     vi.mocked(runAgent.runAgentLoop).mockResolvedValue(undefined)
+    vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
   })
 
   afterEach(() => {
@@ -117,6 +123,16 @@ describe("onRequestPost", () => {
     expect(response.status).toBe(400)
     const body = await response.json()
     expect(body.error).toContain("x-user-id")
+  })
+
+  it("returns 429 with Retry-After when rate limited by user id", async () => {
+    vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: true, retryAfter: 12 })
+    const response = await onRequestPost(makeContext())
+    expect(response.status).toBe(429)
+    expect(response.headers.get("Retry-After")).toBe("12")
+    expect(rateLimit.isRateLimited).toHaveBeenCalledWith(expect.any(Object), "u1", 30, 60, "agent")
+    expect(budget.reserveBudget).not.toHaveBeenCalled()
+    expect(runAgent.runAgentLoop).not.toHaveBeenCalled()
   })
 
   it("returns 400 when message is empty", async () => {
@@ -282,6 +298,8 @@ describe("onRequestPost", () => {
       totalReserved: false,
       freeReserved: false,
       userReserved: true,
+      premiumDailyReserved: true,
+      freeWeeklyReserved: false,
       failure: "total",
     })
     const response = await onRequestPost(makeContext())
@@ -300,6 +318,8 @@ describe("onRequestPost", () => {
       totalReserved: true,
       freeReserved: true,
       userReserved: false,
+      premiumDailyReserved: false,
+      freeWeeklyReserved: false,
       failure: "user",
     })
     const response = await onRequestPost(makeContext())
@@ -307,17 +327,42 @@ describe("onRequestPost", () => {
     expect(await response.json()).toMatchObject({ reason: "user_limit_free" })
   })
 
-  it("uses Luna for premium users after the promotional total is exhausted", async () => {
+  it("blocks free users at their weekly limit with a weekly retry window", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({
+      user: { id: "u1", email: "t@t.com", name: "T", plan: "free" },
+      session: { id: "sess_1" },
+    } as any)
+    vi.mocked(budget.reserveBudget).mockResolvedValue({
+      totalReserved: true,
+      freeReserved: true,
+      userReserved: true,
+      premiumDailyReserved: false,
+      freeWeeklyReserved: false,
+      failure: "user-weekly",
+    })
+    const response = await onRequestPost(makeContext())
+    expect(response.status).toBe(402)
+    expect(await response.json()).toMatchObject({ reason: "user_limit_free" })
+    expect(budget.getBudgetRetryAfter).toHaveBeenCalledWith("free", true)
+    expect(budget.releaseBudget).toHaveBeenCalled()
+    expect(runAgent.runAgentLoop).not.toHaveBeenCalled()
+  })
+
+  it("lets premium users continue on their default model when the promotional total is exhausted", async () => {
     vi.mocked(budget.reserveBudget).mockResolvedValue({
       totalReserved: false,
       freeReserved: false,
       userReserved: true,
+      premiumDailyReserved: true,
+      freeWeeklyReserved: false,
       failure: "total",
     })
     await onRequestPost(makeContext())
     expect(runAgent.runAgentLoop).toHaveBeenCalledWith(expect.objectContaining({
-      budgetOverrideModel: "gpt-5.6-luna",
       skipTotalSettlement: true,
+    }))
+    expect(runAgent.runAgentLoop).toHaveBeenCalledWith(expect.not.objectContaining({
+      budgetOverrideModel: expect.anything(),
     }))
   })
 
@@ -326,6 +371,8 @@ describe("onRequestPost", () => {
       totalReserved: true,
       freeReserved: false,
       userReserved: false,
+      premiumDailyReserved: false,
+      freeWeeklyReserved: false,
       failure: "user",
     })
     const response = await onRequestPost(makeContext())

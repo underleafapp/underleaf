@@ -96,6 +96,22 @@ describe("usage/history onRequestGet", () => {
     expect(body.today).toBeDefined()
   })
 
+  it("skips weekly premium budget rows in the daily history", async () => {
+    const { db, allMock } = chainableDb()
+    allMock.mockResolvedValue({
+      results: [
+        { date: "2024-01-01", tier: "user:u1", used_tokens: 40 },
+        { date: "2024-W01", tier: "user:u1", used_tokens: 800 },
+      ],
+    })
+    const ctx = makeContext({ env: { DB: db } })
+    const res = await onRequestGet(ctx)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.history).toHaveLength(1)
+    expect(body.history[0]).toMatchObject({ date: "2024-01-01", user: 40 })
+  })
+
   it("returns 500 on database error", async () => {
     const { db, allMock } = chainableDb()
     allMock.mockRejectedValue(new Error("DB down"))
