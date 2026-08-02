@@ -52,7 +52,7 @@ export function PixelHero({
       {/* Heading */}
       <div className="flex flex-col items-center justify-center text-center pointer-events-none w-full gap-3">
         {badge && (
-          <span className="text-xs sm:text-sm font-medium px-3 py-1 rounded-full bg-orange-500/20 text-orange-600 dark:text-orange-400 dark:bg-orange-500/30 border border-orange-500/35 inline-flex items-center shrink-0 gap-1.5">
+          <span className="text-xs sm:text-sm font-medium px-3 py-1 rounded-full bg-blue-500/40 text-blue-600 dark:text-blue-400 dark:bg-blue-500/50 border border-blue-500/50 inline-flex items-center shrink-0 gap-1.5">
             <CursorIcon weight="regular" className="size-4" />
             {badge}
           </span>
