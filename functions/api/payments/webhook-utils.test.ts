@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest"
-import { verifyWebhook, resolveUserId, activateSubscription, deactivateSubscription, handleSubscriptionFailed, handleSubscriptionOnHold } from "./webhook-utils"
+import { verifyWebhook, resolveUserId, activateSubscription, deactivateSubscription, handleSubscriptionFailed, handleSubscriptionOnHold, handleSubscriptionUpdated } from "./webhook-utils"
 import type { Env, WebhookPayload } from "./webhook-utils"
 
 function mockEnv(overrides?: Partial<Env>): Env {
@@ -42,6 +42,32 @@ function makeEvent(overrides?: Partial<WebhookPayload>): WebhookPayload {
   }
 }
 
+function freshTs(offsetSec = 0): string {
+  return String(Math.floor(Date.now() / 1000) + offsetSec)
+}
+
+function decodeBase64(str: string): ArrayBuffer {
+  const binaryStr = atob(str)
+  const bytes = new Uint8Array(binaryStr.length)
+  for (let i = 0; i < binaryStr.length; i++) {
+    bytes[i] = binaryStr.charCodeAt(i)
+  }
+  return bytes.buffer
+}
+
+async function sign(secret: string, signedContent: string): Promise<string> {
+  const rawKey = secret.startsWith("whsec_") ? secret.slice(6) : secret
+  const key = await crypto.subtle.importKey(
+    "raw",
+    decodeBase64(rawKey),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  )
+  const signatureBytes = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(signedContent))
+  return btoa(String.fromCharCode(...new Uint8Array(signatureBytes)))
+}
+
 describe("verifyWebhook", () => {
   it("returns false when headers are missing", async () => {
     expect(await verifyWebhook('{"test":true}', null, "ts", "sig", "secret")).toBe(false)
@@ -53,15 +79,68 @@ describe("verifyWebhook", () => {
     expect(await verifyWebhook("body", null, null, null, "secret")).toBe(false)
   })
 
+  it("returns true with a valid signature and fresh timestamp", async () => {
+    const body = JSON.stringify({ test: true })
+    const ts = freshTs()
+    const whId = "wh_123"
+    const secret = "whsec_d29uZGVybGFuZA=="
+    const sig = await sign(secret, `${whId}.${ts}.${body}`)
+    const result = await verifyWebhook(body, whId, ts, `v1,${sig}`, secret)
+    expect(result).toBe(true)
+  })
+
+  it("returns false when the timestamp is non-numeric", async () => {
+    const body = JSON.stringify({ test: true })
+    const whId = "wh_123"
+    const secret = "whsec_d29uZGVybGFuZA=="
+    const ts = freshTs()
+    const sig = await sign(secret, `${whId}.${ts}.${body}`)
+    const result = await verifyWebhook(body, whId, "not-a-number", `v1,${sig}`, secret)
+    expect(result).toBe(false)
+  })
+
+  it("returns false when the timestamp is older than 5 minutes", async () => {
+    const body = JSON.stringify({ test: true })
+    const whId = "wh_123"
+    const secret = "whsec_d29uZGVybGFuZA=="
+    const staleTs = freshTs(-400)
+    const sig = await sign(secret, `${whId}.${staleTs}.${body}`)
+    const result = await verifyWebhook(body, whId, staleTs, `v1,${sig}`, secret)
+    expect(result).toBe(false)
+  })
+
+  it("returns false when the timestamp is in the future beyond 5 minutes", async () => {
+    const body = JSON.stringify({ test: true })
+    const whId = "wh_123"
+    const secret = "whsec_d29uZGVybGFuZA=="
+    const futureTs = freshTs(400)
+    const sig = await sign(secret, `${whId}.${futureTs}.${body}`)
+    const result = await verifyWebhook(body, whId, futureTs, `v1,${sig}`, secret)
+    expect(result).toBe(false)
+  })
+
   it("strips whsec_ prefix from secret", async () => {
     const body = JSON.stringify({ test: true })
-    const result = await verifyWebhook(body, "wh_123", "1700000000", "v1,sig1", "whsec_d29uZGVybGFuZA==")
+    const ts = freshTs()
+    const result = await verifyWebhook(body, "wh_123", ts, "v1,sig1", "whsec_d29uZGVybGFuZA==")
     expect(result).toBe(false)
   })
 
   it("handles multiple expected signatures", async () => {
-    const result = await verifyWebhook("body", "wh_1", "1700000000", "v1,wrong_sig v2,another_wrong v1,yet_another_wrong", "d29uZGVybGFuZA==")
+    const body = JSON.stringify({ test: true })
+    const ts = freshTs()
+    const result = await verifyWebhook(body, "wh_1", ts, "v1,wrong_sig v2,another_wrong v1,yet_another_wrong", "d29uZGVybGFuZA==")
     expect(result).toBe(false)
+  })
+
+  it("accepts a matching signature among multiple candidates", async () => {
+    const body = JSON.stringify({ test: true })
+    const ts = freshTs()
+    const whId = "wh_123"
+    const secret = "whsec_d29uZGVybGFuZA=="
+    const sig = await sign(secret, `${whId}.${ts}.${body}`)
+    const result = await verifyWebhook(body, whId, ts, `v1,wrong_sig v1,${sig}`, secret)
+    expect(result).toBe(true)
   })
 })
 
@@ -206,7 +285,7 @@ describe("handleSubscriptionOnHold", () => {
     const event = makeEvent()
 
     await handleSubscriptionOnHold(env, event, logger)
-    expect(logger.info).toHaveBeenCalledWith("Subscription on hold — grace period, Dodo retries", expect.any(Object))
+    expect(logger.info).toHaveBeenCalledWith("Subscription on hold — dunning applies, premium retained", expect.any(Object))
   })
 
   it("logs error when subscription not found", async () => {
