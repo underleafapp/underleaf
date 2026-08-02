@@ -373,7 +373,7 @@ function AiUsageSection() {
   }
 
   const { history, today } = data
-  const hasData = history.length > 0
+  const hasData = history.some((d) => d.user > 0)
 
   const dayLabel = (date: string) => {
     const weekMatch = date.match(/^(\d{4})-W(\d+)$/)
@@ -383,7 +383,6 @@ function AiUsageSection() {
   }
 
   const chartConfig = {
-    total: { label: "Total", color: "green" as const },
     user: { label: "Your usage", color: "blue" as const },
   }
 
@@ -404,7 +403,6 @@ function AiUsageSection() {
                 labelKey="date"
                 valueFormatter={(v: number) => v.toLocaleString()}
               />
-              <Bar dataKey="total" variant="gradient" />
               <Bar dataKey="user" variant="dotted" />
             </BarChart>
           </div>
