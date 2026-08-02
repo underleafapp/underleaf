@@ -161,6 +161,7 @@ describe("EditorToolbar", () => {
     openMoreMenu()
     fireEvent.click(screen.getByText("New Document"))
     expect(callbacks.onNewDraft).toHaveBeenCalledTimes(1)
+    expect(callbacks.onNewDraft).toHaveBeenCalledWith()
   })
 
   it("offers 'New from Template' only when the handler is provided", () => {

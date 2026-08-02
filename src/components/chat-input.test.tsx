@@ -153,9 +153,10 @@ describe("ChatInput", () => {
     expect(screen.queryByText("Auto")).not.toBeInTheDocument()
   })
 
-  it("keeps the model dropdown for free users", () => {
+  it("shows a static model label with no picker for free users", () => {
     render(<ChatInput onSend={() => {}} userPlan="free" modelName="GPT-5.4 Mini" />)
-    expect(screen.getAllByText("Auto").length).toBeGreaterThan(0)
+    expect(screen.getByText("GPT-5.4 Mini")).toBeInTheDocument()
+    expect(screen.queryByText("Auto")).not.toBeInTheDocument()
     expect(screen.queryByText(/DeepSeek/)).not.toBeInTheDocument()
   })
 

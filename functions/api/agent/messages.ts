@@ -1,6 +1,21 @@
+// Attachment marker line appended by the chat input: "--- Image: <url> ---".
+// The URL (uploaded /api/uploads/..., blob:, or data:) is only meaningful to
+// the browser for rendering — the model already receives the OCR text from
+// the "--- From: <name> ---" block above it. DeepSeek V4 is text-only and the
+// other providers can stall fetching the URL, so strip the line before the
+// prompt is built. Session history keeps it so thumbnails still render.
+const IMAGE_REFERENCE_LINE_RE = /^---\s*image:[^\n]*\n?/gim
+
 export function stripImagesFromText(text: string): string {
-  if (!text.includes("data:image/")) return text
-  return text.replace(/data:image\/[a-zA-Z0-9+\/]+;base64,[a-zA-Z0-9+\/=]+/g, "[image base64 hidden]")
+  if (!text) return text
+  let result = text
+  if (result.includes("data:image/")) {
+    result = result.replace(/data:image\/[a-zA-Z0-9+\/]+;base64,[a-zA-Z0-9+\/=]+/g, "[image base64 hidden]")
+  }
+  if (result.includes("---")) {
+    result = result.replace(IMAGE_REFERENCE_LINE_RE, "")
+  }
+  return result
 }
 
 export function sanitizeMessages(messages: any[]): any[] {
@@ -171,6 +186,7 @@ export function extractCleanTitle(userMessage?: string): string {
 
   let text = userMessage.trim()
   text = text.replace(/--- From:[^-\n]+---/gi, "").trim()
+  text = text.replace(IMAGE_REFERENCE_LINE_RE, "").trim()
   text = text.replace(/```[\s\S]*?```/g, "").trim()
   text = text.replace(/^(do all of these|please|create a|write a|make a|generate a|build a|help with|can you|i want to|add a|add)\s+/i, "").trim()
 

@@ -1,18 +1,14 @@
 import { useState, useRef, useEffect } from "react"
 import { useMediaQuery } from "@/lib/use-media-query"
 import { ArrowUpIcon, SpinnerGapIcon, MicrophoneIcon, PaperclipIcon, SquareIcon, XIcon, FileTextIcon, ImageIcon, FileIcon, CaretDownIcon } from "@phosphor-icons/react"
-import type { ModelPreference, ModelId, ReasoningEffort } from "@/types/models"
-import { MODEL_REGISTRY, getAvailableModels } from "@/types/models"
+import type { ReasoningEffort } from "@/types/models"
+import { MODEL_REGISTRY } from "@/types/models"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
-  DropdownMenuSubContent,
-  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -63,8 +59,6 @@ interface ChatInputProps {
   blockSend?: boolean
   placeholder?: string
   modelName?: string
-  modelPreference?: ModelPreference
-  onModelChange?: (preference: ModelPreference) => void
   reasoningEffort?: ReasoningEffort
   onReasoningEffortChange?: (effort: ReasoningEffort) => void
   userPlan?: string
@@ -79,8 +73,6 @@ export function ChatInput({
   blockSend = false,
   placeholder = "Type a message...",
   modelName,
-  modelPreference = "auto",
-  onModelChange,
   reasoningEffort = "medium",
   onReasoningEffortChange,
   userPlan,
@@ -570,7 +562,8 @@ export function ChatInput({
           <div className="flex items-center">
             {modelName && (() => {
               // Premium users run a fixed advanced model with an adjustable
-              // reasoning effort instead of a model picker.
+              // reasoning effort instead of a model picker. Everyone else gets
+              // a fixed model label with no picker.
               if (userPlan === "premium") {
                 const premiumModel = MODEL_REGISTRY["deepseek-v4-flash"]
                 const effortOptions = premiumModel.reasoningEffortOptions ?? []
@@ -602,153 +595,10 @@ export function ChatInput({
                 )
               }
 
-              const encodeValue = (m: string, e: string) => m === "auto" ? "auto" : `${m}|${e}`
-              const decodeValue = (v: string) => {
-                const parts = v.split("|")
-                return { model: parts[0] as ModelPreference, effort: parts[1] as ReasoningEffort | undefined }
-              }
-              const compositeValue = encodeValue(
-                modelPreference ?? "auto",
-                reasoningEffort,
-              )
-              const selectedInfo = modelPreference !== "auto" ? MODEL_REGISTRY[modelPreference as ModelId] : null
-              const label = modelPreference === "auto"
-                ? "Auto"
-                : selectedInfo?.supportsReasoning
-                  ? `${selectedInfo.name} · ${reasoningEffort.charAt(0).toUpperCase() + reasoningEffort.slice(1)}`
-                  : selectedInfo?.name ?? modelPreference
-
               return (
-                <DropdownMenu>
-                  <DropdownMenuTrigger className="h-7 border-none bg-transparent px-2 text-xs font-normal text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shadow-none gap-1 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/50 flex items-center rounded-md">
-                    <span>{label}</span>
-                    <CaretDownIcon className="size-3 text-muted-foreground shrink-0" />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent side="top" sideOffset={4} align="start" className="w-60 max-w-xs">
-                    <DropdownMenuRadioGroup value={compositeValue} onValueChange={(v) => {
-                      if (!v) return
-                      const { model, effort } = decodeValue(v)
-                      onModelChange?.(model)
-                      if (effort) onReasoningEffortChange?.(effort)
-                    }}>
-                      <DropdownMenuRadioItem value="auto">
-                        <div className="flex flex-col gap-0.5 py-0.5">
-                          <span className="font-medium text-xs">Auto</span>
-                          <span className="text-[11px] text-muted-foreground font-normal leading-snug whitespace-normal">Automatically selects the optimal model for your plan</span>
-                        </div>
-                      </DropdownMenuRadioItem>
-                    </DropdownMenuRadioGroup>
-                    {(() => {
-                       const available = getAvailableModels(userPlan ?? "anonymous")
-                      const openAiModels = available.filter((m) => m.provider === "openai")
-                      const googleModels = available.filter((m) => m.provider === "google")
-
-                      return (
-                        <>
-                          {openAiModels.length > 0 && (
-                            <>
-                              <DropdownMenuSeparator />
-                              {openAiModels.map((m) => {
-                                return m.supportsReasoning ? (
-                                  <DropdownMenuSub key={m.id}>
-                                    <DropdownMenuSubTrigger>
-                                      <div className="flex flex-col gap-0.5 py-0.5">
-                                        <span className="font-medium text-xs">{m.name}</span>
-                                        {m.description && (
-                                          <span className="text-[11px] text-muted-foreground font-normal leading-snug whitespace-normal">{m.description}</span>
-                                        )}
-                                      </div>
-                                    </DropdownMenuSubTrigger>
-                                    <DropdownMenuSubContent>
-                                      <DropdownMenuRadioGroup value={compositeValue} onValueChange={(v) => {
-                                        if (!v) return
-                                        const { model, effort } = decodeValue(v)
-                                        onModelChange?.(model)
-                                        if (effort) onReasoningEffortChange?.(effort)
-                                      }}>
-                                        {(m.reasoningEffortOptions ?? []).map((e) => (
-                                          <DropdownMenuRadioItem key={e} value={`${m.id}|${e}`}>
-                                            {e.charAt(0).toUpperCase() + e.slice(1)}
-                                          </DropdownMenuRadioItem>
-                                        ))}
-                                      </DropdownMenuRadioGroup>
-                                    </DropdownMenuSubContent>
-                                  </DropdownMenuSub>
-                                ) : (
-                                  <DropdownMenuRadioGroup key={m.id} value={compositeValue} onValueChange={(v) => {
-                                    if (!v) return
-                                    const { model, effort } = decodeValue(v)
-                                    onModelChange?.(model)
-                                    if (effort) onReasoningEffortChange?.(effort)
-                                  }}>
-                                    <DropdownMenuRadioItem key={m.id} value={m.id}>
-                                      <div className="flex flex-col gap-0.5 py-0.5">
-                                        <span className="font-medium text-xs">{m.name}</span>
-                                        {m.description && (
-                                          <span className="text-[11px] text-muted-foreground font-normal leading-snug whitespace-normal">{m.description}</span>
-                                        )}
-                                      </div>
-                                    </DropdownMenuRadioItem>
-                                  </DropdownMenuRadioGroup>
-                                )
-                              })}
-                            </>
-                          )}
-                          {googleModels.length > 0 && (
-                            <>
-                              <DropdownMenuSeparator />
-                              {googleModels.map((m) => {
-                                return m.supportsReasoning ? (
-                                  <DropdownMenuSub key={m.id}>
-                                    <DropdownMenuSubTrigger>
-                                      <div className="flex flex-col gap-0.5 py-0.5">
-                                        <span className="font-medium text-xs">{m.name}</span>
-                                        {m.description && (
-                                          <span className="text-[11px] text-muted-foreground font-normal leading-snug whitespace-normal">{m.description}</span>
-                                        )}
-                                      </div>
-                                    </DropdownMenuSubTrigger>
-                                    <DropdownMenuSubContent>
-                                      <DropdownMenuRadioGroup value={compositeValue} onValueChange={(v) => {
-                                        if (!v) return
-                                        const { model, effort } = decodeValue(v)
-                                        onModelChange?.(model)
-                                        if (effort) onReasoningEffortChange?.(effort)
-                                      }}>
-                                        {(m.reasoningEffortOptions ?? []).map((e) => (
-                                          <DropdownMenuRadioItem key={e} value={`${m.id}|${e}`}>
-                                            {e.charAt(0).toUpperCase() + e.slice(1)}
-                                          </DropdownMenuRadioItem>
-                                        ))}
-                                      </DropdownMenuRadioGroup>
-                                    </DropdownMenuSubContent>
-                                  </DropdownMenuSub>
-                                ) : (
-                                  <DropdownMenuRadioGroup key={m.id} value={compositeValue} onValueChange={(v) => {
-                                    if (!v) return
-                                    const { model, effort } = decodeValue(v)
-                                    onModelChange?.(model)
-                                    if (effort) onReasoningEffortChange?.(effort)
-                                  }}>
-                                    <DropdownMenuRadioItem key={m.id} value={m.id}>
-                                      <div className="flex flex-col gap-0.5 py-0.5">
-                                        <span className="font-medium text-xs">{m.name}</span>
-                                        {m.description && (
-                                          <span className="text-[11px] text-muted-foreground font-normal leading-snug whitespace-normal">{m.description}</span>
-                                        )}
-                                      </div>
-                                    </DropdownMenuRadioItem>
-                                  </DropdownMenuRadioGroup>
-                                )
-                              })}
-                            </>
-                          )}
-                        </>
-                      )
-                    })()}
-
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <span className="h-7 flex items-center px-2 text-xs font-normal text-muted-foreground">
+                  {modelName}
+                </span>
               )
             })()}
           </div>

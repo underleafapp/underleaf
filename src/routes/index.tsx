@@ -318,7 +318,7 @@ function SvgPdf() {
 
 function ScreenshotTilt() {
   return (
-    <div className="relative w-full max-w-6xl mx-auto -mt-44 md:-mt-52 z-10 px-6 pb-24 md:pb-48">
+    <div className="relative w-full max-w-6xl -mt-48 md:-mt-52 z-10 max-sm:-mx-3 max-sm:px-2 sm:mx-auto sm:px-6 pb-24 md:pb-48">
       <img
         src="/screenshot.jpeg"
         alt="Underleaf Editor Preview"

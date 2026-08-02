@@ -48,6 +48,35 @@ describe("stripImagesFromText", () => {
     const text = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4="
     expect(stripImagesFromText(text)).toBe("[image base64 hidden]")
   })
+
+  it("strips an uploaded image URL marker line, keeping filename and OCR text", () => {
+    const text = "--- From: photo.jpg ---\nSome OCR text\n--- Image: https://underleaf.xyz/api/uploads/2e049c40-e865-4856-8c07-b5e3c34ce495 ---"
+    expect(stripImagesFromText(text)).toBe("--- From: photo.jpg ---\nSome OCR text\n")
+  })
+
+  it("strips blob URL image markers", () => {
+    const text = "--- From: paste.png ---\n--- Image: blob:https://underleaf.xyz/abc-123 ---"
+    expect(stripImagesFromText(text)).toBe("--- From: paste.png ---\n")
+  })
+
+  it("strips multiple image markers (one per attachment)", () => {
+    const text = "--- From: a.png ---\nocr a\n--- Image: url-a ---\n\n--- From: b.png ---\nocr b\n--- Image: url-b ---"
+    expect(stripImagesFromText(text)).toBe("--- From: a.png ---\nocr a\n\n--- From: b.png ---\nocr b\n")
+  })
+
+  it("strips image markers case-insensitively", () => {
+    expect(stripImagesFromText("--- image: http://x/y.png ---")).toBe("")
+  })
+
+  it("keeps text when only a From marker is present", () => {
+    const text = "--- From: report.pdf ---\nExtracted text here"
+    expect(stripImagesFromText(text)).toBe(text)
+  })
+
+  it("strips image markers alongside base64 images", () => {
+    const text = "--- From: x.png ---\ndata:image/png;base64,abc\n--- Image: http://x/y.png ---"
+    expect(stripImagesFromText(text)).toBe("--- From: x.png ---\n[image base64 hidden]\n")
+  })
 })
 
 // ─── sanitizeMessages ────────────────────────────────────────────────────
@@ -66,6 +95,12 @@ describe("sanitizeMessages", () => {
     const msgs = [{ role: "user", content: "data:image/png;base64,abc" }]
     const result = sanitizeMessages(msgs)
     expect(result[0].content).toBe("[image base64 hidden]")
+  })
+
+  it("strips image marker lines from string content at the model boundary", () => {
+    const msgs = [{ role: "user", content: "--- From: photo.jpg ---\nOCR text\n--- Image: https://underleaf.xyz/api/uploads/abc ---" }]
+    const result = sanitizeMessages(msgs)
+    expect(result[0].content).toBe("--- From: photo.jpg ---\nOCR text\n")
   })
 
   it("handles user messages with content array (text parts)", () => {
@@ -383,6 +418,12 @@ describe("extractCleanTitle", () => {
     const text = "--- From: doc.pdf ---\nPlease review this\n--- Image: photo.png ---"
     const title = extractCleanTitle(text)
     expect(title).not.toContain("--- From:")
+  })
+
+  it("never uses an image URL marker as the title", () => {
+    const title = extractCleanTitle("--- From: photo.jpg ---\nLab diagram\n--- Image: https://underleaf.xyz/api/uploads/abc ---")
+    expect(title).toBe("Lab diagram")
+    expect(title).not.toContain("api/uploads")
   })
 
   it("uses first line when <= 60 chars (after prefix strip)", () => {

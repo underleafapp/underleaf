@@ -152,6 +152,15 @@ export function getTemplate(id: string): TemplateDefinition {
   return BUILT_IN_TEMPLATES[0]
 }
 
+export function isTemplateDefinition(value: unknown): value is TemplateDefinition {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as TemplateDefinition).id === "string" &&
+    Array.isArray((value as TemplateDefinition).initialBlocks)
+  )
+}
+
 /**
  * Resolves the template for a brand-new document. First-time users (tour not
  * yet completed) get the "Getting Started" sample document instead of a blank
@@ -185,6 +194,7 @@ export function getAllTemplates(customTemplates?: TemplateDefinition[]): Templat
 
 export function createDefaultBlocks(templateOrId: TemplateDefinition | string): Block[] {
   const def = typeof templateOrId === "string" ? getTemplate(templateOrId) : templateOrId
+  if (!isTemplateDefinition(def)) return []
   return def.initialBlocks.map(ib => ({
     id: crypto.randomUUID(),
     type: ib.type,
