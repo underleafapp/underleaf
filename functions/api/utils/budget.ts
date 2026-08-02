@@ -10,12 +10,20 @@ const PER_USER_LIMITS: Record<string, number> = {
   free: 300_000,
 }
 
-export type BudgetFailure = "total" | "free" | "user"
+// Premium also has a hard daily cap on top of the weekly budget
+const PREMIUM_DAILY_LIMIT = 900_000
+
+// Free users also have a weekly per-user cap on top of their daily budget
+const FREE_WEEKLY_LIMIT = 2_500_000
+
+export type BudgetFailure = "total" | "free" | "user" | "user-weekly"
 
 export interface BudgetReservation {
   totalReserved: boolean
   freeReserved: boolean
   userReserved: boolean
+  premiumDailyReserved: boolean
+  freeWeeklyReserved: boolean
   failure?: BudgetFailure
 }
 
@@ -75,6 +83,8 @@ export async function reserveBudget(
   const totalReserved = totalResult.meta.changes > 0
   let freeReserved = false
   let userReserved = false
+  let premiumDailyReserved = false
+  let freeWeeklyReserved = false
 
   // 2. Reserve from shared free daily budget (if free plan)
   if (userPlan === "free") {
@@ -85,7 +95,7 @@ export async function reserveBudget(
     freeReserved = freeResult.meta.changes > 0
   }
 
-  // 3. Reserve from per-user budget (weekly for premium, daily otherwise)
+  // 3. Reserve from per-user budgets (weekly for premium, daily otherwise)
   if (userId) {
     const userTierKey = `user:${userId}`
     const userLimit = PER_USER_LIMITS[userPlan] ?? PER_USER_LIMITS.free
@@ -93,15 +103,34 @@ export async function reserveBudget(
       .bind(userDate, userTierKey, amount, now, amount, now, amount, userLimit).run()
 
     userReserved = userResult.meta.changes > 0
+
+    // 3b. Premium users also have a daily cap on top of the weekly budget
+    if (userPlan === "premium") {
+      const dailyResult = await env.DB.prepare(RESERVE_TIER)
+        .bind(date, userTierKey, amount, now, amount, now, amount, PREMIUM_DAILY_LIMIT).run()
+
+      premiumDailyReserved = dailyResult.meta.changes > 0
+    }
+
+    // 3c. Free users also have a weekly cap on top of the daily budget
+    if (userPlan === "free") {
+      const weeklyResult = await env.DB.prepare(RESERVE_TIER)
+        .bind(getWeekKey(), userTierKey, amount, now, amount, now, amount, FREE_WEEKLY_LIMIT).run()
+
+      freeWeeklyReserved = weeklyResult.meta.changes > 0
+    }
   }
 
   return {
     totalReserved,
     freeReserved,
     userReserved,
-    failure: userId && !userReserved ? "user"
-      : userPlan === "free" && !freeReserved ? "free"
-        : !totalReserved ? "total" : undefined,
+    premiumDailyReserved,
+    freeWeeklyReserved,
+    failure: userId && userPlan === "free" && !freeWeeklyReserved ? "user-weekly"
+      : userId && (!userReserved || (userPlan === "premium" && !premiumDailyReserved)) ? "user"
+        : userPlan === "free" && !freeReserved ? "free"
+          : !totalReserved ? "total" : undefined,
   }
 }
 
@@ -126,6 +155,12 @@ export async function releaseBudget(
   }
   if (reservation.userReserved && userId) {
     releases.push(env.DB.prepare(SETTLE).bind(amount, 0, now, userDate, `user:${userId}`).run())
+  }
+  if (reservation.premiumDailyReserved && userId) {
+    releases.push(env.DB.prepare(SETTLE).bind(amount, 0, now, date, `user:${userId}`).run())
+  }
+  if (reservation.freeWeeklyReserved && userId && userPlan === "free") {
+    releases.push(env.DB.prepare(SETTLE).bind(amount, 0, now, getWeekKey(), `user:${userId}`).run())
   }
   await Promise.all(releases)
 }
@@ -158,12 +193,22 @@ export async function settleBudget(
     const userTierKey = `user:${userId}`
     await env.DB.prepare(SETTLE)
       .bind(est, act, now, userDate, userTierKey).run()
+    // Premium settles both the weekly and the daily per-user row
+    if (userPlan === "premium") {
+      await env.DB.prepare(SETTLE)
+        .bind(est, act, now, date, userTierKey).run()
+    }
+    // Free settles both the daily and the weekly per-user row
+    if (userPlan === "free") {
+      await env.DB.prepare(SETTLE)
+        .bind(est, act, now, getWeekKey(), userTierKey).run()
+    }
   }
 }
 
-export function getBudgetRetryAfter(userPlan?: string): number {
+export function getBudgetRetryAfter(userPlan?: string, weekly?: boolean): number {
   const now = new Date()
-  if (userPlan === "premium") {
+  if (weekly || userPlan === "premium") {
     // Premium budgets reset at the start of the next week (Monday 00:00 UTC)
     const daysUntilMonday = (8 - now.getUTCDay()) % 7 || 7
     const nextMonday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + daysUntilMonday)
@@ -176,31 +221,52 @@ export function getBudgetRetryAfter(userPlan?: string): number {
 export async function getBudgetStatus(env: { DB: D1Database }, userId?: string, userPlan: string = "free") {
   const date = getTodayDate()
   const userDate = getUserPeriodKey(userPlan)
+  const weekKey = getWeekKey()
+  const dates = [date]
+  if (userDate !== date && !dates.includes(userDate)) dates.push(userDate)
+  if (weekKey !== date && !dates.includes(weekKey)) dates.push(weekKey)
+  const placeholders = dates.map(() => "?").join(", ")
 
   const rows = await env.DB.prepare(
-    "SELECT tier, used_tokens FROM token_budget WHERE date IN (?, ?)",
-  ).bind(date, userDate).all<{ tier: string; used_tokens: number }>()
+    `SELECT date, tier, used_tokens FROM token_budget WHERE date IN (${placeholders})`,
+  ).bind(...dates).all<{ date: string; tier: string; used_tokens: number }>()
 
-  const tierMap: Record<string, number> = {}
+  const dayMap: Record<string, number> = {}
+  const userPeriodMap: Record<string, number> = {}
+  const weekMap: Record<string, number> = {}
   for (const row of rows.results) {
-    tierMap[row.tier] = row.used_tokens
+    if (row.date === date) dayMap[row.tier] = row.used_tokens
+    if (row.date === userDate) userPeriodMap[row.tier] = row.used_tokens
+    if (row.date === weekKey) weekMap[row.tier] = row.used_tokens
   }
 
-  const totalUsed = tierMap["total"] ?? 0
+  const totalUsed = dayMap["total"] ?? 0
   const totalLimit = TIER_LIMITS.premium
-  const userUsed = userId ? (tierMap[`user:${userId}`] ?? 0) : 0
+  const userUsed = userId ? (userPeriodMap[`user:${userId}`] ?? 0) : 0
   const userLimit = PER_USER_LIMITS[userPlan] ?? PER_USER_LIMITS.free
+  const premiumDailyUsed = userPlan === "premium" ? (dayMap[`user:${userId}`] ?? 0) : undefined
+  const freeWeeklyUsed = userPlan === "free" && userId ? (weekMap[`user:${userId}`] ?? 0) : undefined
 
   return {
     totalUsed,
     totalLimit,
     totalRemaining: Math.max(0, totalLimit - totalUsed),
-    freeUsed: tierMap["free"] ?? 0,
-    freeRemaining: Math.max(0, TIER_LIMITS.free - (tierMap["free"] ?? 0)),
+    freeUsed: dayMap["free"] ?? 0,
+    freeRemaining: Math.max(0, TIER_LIMITS.free - (dayMap["free"] ?? 0)),
     freeLimit: TIER_LIMITS.free,
     userUsed,
     userLimit,
     userRemaining: Math.max(0, userLimit - userUsed),
+    ...(freeWeeklyUsed !== undefined ? {
+      userWeeklyUsed: freeWeeklyUsed,
+      userWeeklyLimit: FREE_WEEKLY_LIMIT,
+      userWeeklyRemaining: Math.max(0, FREE_WEEKLY_LIMIT - freeWeeklyUsed),
+    } : {}),
+    ...(premiumDailyUsed !== undefined ? {
+      userDailyUsed: premiumDailyUsed,
+      userDailyLimit: PREMIUM_DAILY_LIMIT,
+      userDailyRemaining: Math.max(0, PREMIUM_DAILY_LIMIT - premiumDailyUsed),
+    } : {}),
     period: userPlan === "premium" ? "week" : "day",
     periodKey: userDate,
   }

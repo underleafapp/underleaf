@@ -795,6 +795,13 @@ export function AgentChat({
         })
 
         if (!response.ok) {
+          if (response.status === 429) {
+            setStatus("idle")
+            const errBody = await response.json().catch(() => ({})) as Record<string, unknown>
+            const retryAfter = typeof errBody.retryAfter === "number" ? errBody.retryAfter : 30
+            setRateLimitDialog({ open: true, type: "model", retryAfter })
+            return
+          }
           if (response.status === 402 || response.status === 403) {
             setStatus("idle")
             const errBody = await response.json().catch(() => ({})) as Record<string, unknown>
