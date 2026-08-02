@@ -673,7 +673,13 @@ function NewAssignment() {
     const errors: string[] = []
 
     for (const originalFile of files) {
-      const file = await ensureDecodableImage(originalFile)
+      let file: File
+      try {
+        file = await ensureDecodableImage(originalFile)
+      } catch (err) {
+        errors.push(err instanceof Error && err.message ? err.message : `${originalFile.name}: could not be opened`)
+        continue
+      }
       const error = validateImageFile(file)
       if (error) {
         errors.push(`${file.name}: ${error}`)

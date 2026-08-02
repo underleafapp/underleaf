@@ -547,10 +547,6 @@ vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
 }))
 
-vi.mock("heic2any", () => ({
-  default: () => Promise.resolve(new Blob(["converted"], { type: "image/png" })),
-}))
-
 vi.mock("@phosphor-icons/react", () => {
   const createIcon = (name: string) => () => <svg data-testid={`icon-${name}`} />
   return {
