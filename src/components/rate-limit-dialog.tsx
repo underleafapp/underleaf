@@ -45,7 +45,7 @@ function getMessages(plan: string, type: string, reason?: string) {
         description: "This AI feature requires a Premium plan. Upgrade to access advanced AI models.",
         retryLabel: "Close",
         showCtas: true,
-        ctaLabel: "Upgrade to Premium",
+        ctaLabel: "Start Free Trial",
       }
     }
     if (reason === "user_limit_free") {
@@ -54,7 +54,7 @@ function getMessages(plan: string, type: string, reason?: string) {
         description: "You've reached today's AI limit. Upgrade to Premium for more usage, or try again after the limit resets.",
         retryLabel: "Try again",
         showCtas: true,
-        ctaLabel: "Upgrade to Premium",
+        ctaLabel: "Start Free Trial",
       }
     }
     if (reason === "user_limit_premium") {
@@ -94,7 +94,7 @@ function getMessages(plan: string, type: string, reason?: string) {
       description: "You've hit the request limit. Start a free trial for higher limits, or try again after the limit resets.",
       retryLabel: "Retry",
       showCtas: true,
-      ctaLabel: "Start free trial",
+      ctaLabel: "Start Free Trial",
     }
   }
   return {

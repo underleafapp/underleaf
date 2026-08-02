@@ -48,6 +48,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { PixelHero } from "@/components/ui/pixel-perfect-hero"
+import { PricingSection } from "@/components/pricing-section"
 import { MacbookScroll } from "@/components/ui/macbook-scroll"
 import { MultiStepLoader } from "@/components/ui/multi-step-loader"
 import {
@@ -392,12 +393,12 @@ function Home() {
             Download
           </button>
           <span className="hidden sm:inline text-foreground/20">|</span>
-          <Link
-            to="/pricing"
-            className="hidden sm:inline-flex items-center text-sm text-foreground/50 hover:text-foreground transition-colors"
+          <a
+            href="#pricing"
+            className="hidden sm:inline-flex items-center text-sm text-foreground/50 hover:text-foreground transition-colors cursor-pointer"
           >
             Pricing
-          </Link>
+          </a>
           <span className="text-foreground/20">|</span>
           <button type="button"
             onClick={() => setSignInOpen(true)}
@@ -783,6 +784,9 @@ function Home() {
             </Marquee>
           </div>
         </div>
+
+        {/* Pricing Section */}
+        <PricingSection />
 
         {/* FAQ Accordion */}
         <div className="w-full max-w-lg mx-auto mt-24 md:mt-48 mb-24 md:mb-48">
