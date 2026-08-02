@@ -20,6 +20,7 @@ interface RunAgentParams {
   budgetReservation?: BudgetReservation
   skipTotalSettlement?: boolean
   clientSignal?: AbortSignal
+  overallTimeoutMs?: number
 }
 
 const MAX_STEPS_SIMPLE = 6
@@ -32,6 +33,7 @@ const MAX_LESSONS = 12
 
 export async function runAgentLoop(params: RunAgentParams): Promise<void> {
   const { env, session, userId, send, writer, userPlan, logger, modelPreference, reasoningEffort, budgetReservation, skipTotalSettlement, clientSignal } = params
+  const overallTimeoutMs = params.overallTimeoutMs ?? OVERALL_TIMEOUT_MS
 
   const initialBlocks = JSON.stringify(session.blocks)
   const initialTitle = session.title
@@ -51,7 +53,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
     userPlan,
   })
   provider = selected.provider
-  modelName = selected.modelName || getDefaultModel(provider, userPlan === "free", env)
+  modelName = selected.modelName || getDefaultModel(provider, false, env)
   const keys = getApiKeys(env, provider)
 
   if (keys.length === 0) {
@@ -65,11 +67,13 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
   let errorStepCount = 0
   let consecutiveErrorCount = 0
   let verificationAttempts = 0
+  let retriedWithoutToolChoice = false
+  let timedOut = false
 
   const getCurrentKey = () => keys[Math.min(apiKeyIndex, keys.length - 1)]
 
   const overallAbortController = new AbortController()
-  const overallTimeoutId = setTimeout(() => overallAbortController.abort(), OVERALL_TIMEOUT_MS)
+  const overallTimeoutId = setTimeout(() => overallAbortController.abort(), overallTimeoutMs)
 
   if (clientSignal) {
     if (clientSignal.aborted) {
@@ -145,7 +149,13 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
 
     while (effectiveStepCount() < maxSteps && session.status !== "waiting" && session.status !== "complete") {
       if (overallAbortController.signal.aborted) {
-        throw new Error("AGENT_ABORTED")
+        // Client disconnect must still surface as an abort; a provider/overall
+        // timeout instead ends the turn gracefully so the tail logic can
+        // persist progress and tell the user what happened.
+        if (clientSignal?.aborted) throw new Error("AGENT_ABORTED")
+        timedOut = true
+        logger.warn("Overall timeout reached, breaking loop")
+        break
       }
       stepCount++
       let stepHadError = false
@@ -234,7 +244,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
               logger,
               onChunk,
               reasoningEffort,
-              forceToolChoice: isDocumentTask,
+              forceToolChoice: isDocumentTask && !retriedWithoutToolChoice,
             })
           : await streamGemini({
               provider: "gemini",
@@ -258,17 +268,42 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       } catch (err: any) {
         logger.error("Stream error", { error: err.message, step: stepCount })
 
-        const isRateLimited = err.status === 429 || err.message?.includes("429") || err.message?.includes("rate limit") || err.message?.includes("overloaded")
-        const isUnavailable = err.status === 503 || err.message?.includes("503") || err.message?.includes("unavailable")
+        const errStatus = err?.status as number | undefined
+        const errMessage = err?.message ?? ""
+        // Cloudflare edge errors (520-527, e.g. "error code: 524" origin
+        // timeouts) mean the provider's backend failed mid-request. They are
+        // transient — rotate keys and fall back instead of killing the turn.
+        const isCloudflareEdgeError = (errStatus !== undefined && errStatus >= 520 && errStatus <= 527)
+          || /"code":52[0-7]/.test(errMessage)
+          || /error code: 52[0-7]/.test(errMessage)
+        const isRateLimited = errStatus === 429 || errMessage.includes("429") || errMessage.includes("rate limit") || errMessage.includes("overloaded")
+        // Per-call silence deadlines (model.ts) surface as MODEL_TIMEOUT /
+        // abort-like errors while the overall turn is still healthy.
+        const isTurnAborted = err?.name === "AbortError" && overallAbortController.signal.aborted
+        const isPerCallTimeout = !isTurnAborted && (
+          err?.name === "MODEL_TIMEOUT" || err?.name === "TimeoutError" || err?.name === "APIConnectionTimeoutError" ||
+          errMessage === "MODEL_TIMEOUT" || errMessage.includes("timed out") || errMessage.includes("timeout")
+        )
+        const isUnavailable = errStatus === 503 || errMessage.includes("503") || errMessage.includes("unavailable") || isCloudflareEdgeError || isPerCallTimeout
         // DeepSeek 400s when the reasoning_content round-trip is incomplete
         // (e.g. sessions started before DeepSeek support). Rotating keys won't
         // fix that — fall back to Gemini instead of bricking the session.
-        const isDeepSeekFormatError = provider === "deepseek" && (err.status === 400 || err.message?.includes("400"))
+        const isDeepSeekFormatError = provider === "deepseek" && (errStatus === 400 || errMessage.includes("400"))
 
         if (isRateLimited || isUnavailable || isDeepSeekFormatError) {
           if ((isRateLimited || isUnavailable) && apiKeyIndex < keys.length) {
             apiKeyIndex++
             logger.info("Provider unavailable, rotating to next key", { keyIndex: apiKeyIndex, provider })
+            stepCount-- // retry this step
+            continue
+          }
+          // DeepSeek rejects tool_choice:"required" (400 "Thinking mode does
+          // not support this tool_choice"). Retry the step once with auto tool
+          // choice instead of detouring to Gemini — the system prompt already
+          // demands tool use, and DeepSeek's docs show thinking + tools on auto.
+          if (isDeepSeekFormatError && /tool.?choice/i.test(errMessage) && !retriedWithoutToolChoice) {
+            retriedWithoutToolChoice = true
+            logger.info("DeepSeek rejected tool_choice: required — retrying step with auto tool choice", { step: stepCount })
             stepCount-- // retry this step
             continue
           }
@@ -305,6 +340,8 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       }
 
       if (overallAbortController.signal.aborted) {
+        if (clientSignal?.aborted) throw new Error("AGENT_ABORTED")
+        timedOut = true
         logger.warn("Overall timeout reached, breaking loop")
         break
       }
@@ -551,7 +588,21 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
     }
 
     // If the loop ended without complete/askUser and some changes were made, set waiting
-    if (session.status !== "waiting" && session.status !== "complete") {
+    if (timedOut) {
+      // Overall timeout: the turn died without feedback (e.g. a provider that
+      // never responded). Persist progress and tell the user how to continue
+      // instead of closing the stream silently.
+      session.status = "waiting"
+      session.messages.push({
+        role: "user",
+        content: "SYSTEM: You were interrupted by a processing limit while working on this document. Progress has been saved. Continue working where you left off."
+      })
+      await send({
+        type: "question",
+        question: "I hit a processing limit while working on your document. Progress is saved — just tell me to continue.",
+        sessionId: session.id,
+      }).catch(() => { logger.warn("[agent] failed to send processing limit question") })
+    } else if (session.status !== "waiting" && session.status !== "complete") {
       const hasChanges = JSON.stringify(session.blocks) !== initialBlocks ||
         session.title !== initialTitle ||
         JSON.stringify(session.pdfOptions) !== initialPdfOptions
@@ -596,6 +647,19 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
 
   } catch (err: any) {
     logger.error("Agent loop error", { error: err.stack || err.message || String(err) })
+    // Persist whatever progress survived the failure so a provider error can't
+    // wipe the session (blocks, messages, lessons). Skipped on client
+    // disconnect — there is nothing to resume.
+    if (err?.message !== "AGENT_ABORTED") {
+      try {
+        if (session.status === "active") session.status = "waiting"
+        pruneDanglingToolCalls(session.messages)
+        session.updatedAt = Date.now()
+        await saveSession(env.DB, userId, session, logger)
+      } catch (saveErr) {
+        logger.warn("[agent] failed to save session after error", { error: String(saveErr) })
+      }
+    }
     if (budgetReservation) {
       const { settleBudget } = await import("../utils/budget")
       // Settle with whatever tokens were actually consumed before the error,
@@ -766,6 +830,18 @@ function buildAssistantMessage(toolCalls: Array<{ id: string; name: string; args
   }
 
   return { role: "assistant", content: parts }
+}
+
+// A failed turn can leave a trailing assistant message whose tool calls never
+// received results (e.g. a provider error after partial output). OpenAI-style
+// APIs reject such histories, so drop them before persisting the session.
+function pruneDanglingToolCalls(messages: Session["messages"]): void {
+  let last = messages[messages.length - 1]
+  while (last && last.role === "assistant" && Array.isArray(last.content) &&
+         last.content.some((p: any) => p?.type === "tool-call")) {
+    messages.pop()
+    last = messages[messages.length - 1]
+  }
 }
 
 export function buildToolResultMessages(

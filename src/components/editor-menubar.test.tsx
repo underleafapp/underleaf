@@ -104,6 +104,7 @@ describe("EditorMenubar", () => {
     openMenu("File")
     fireEvent.click(screen.getByText("New Document"))
     expect(cb.onNewDraft).toHaveBeenCalledTimes(1)
+    expect(cb.onNewDraft).toHaveBeenCalledWith()
   })
 
   it("creates a document from a template when the handler exists", () => {

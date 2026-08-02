@@ -436,7 +436,7 @@ export function EditorMenubar({
       <MenubarMenu>
         <MenubarTrigger data-cuelume-hover="tick">File</MenubarTrigger>
         <MenubarContent>
-          <MenubarItem onClick={onNewDraft}>
+          <MenubarItem onClick={() => onNewDraft()}>
             <PlusIcon className="size-4" />
             New Document
             <MenubarShortcut>{modDisplay("Cmd+Alt+N")}</MenubarShortcut>
