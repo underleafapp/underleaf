@@ -163,7 +163,7 @@ describe("PUT /api/uploads/:key", () => {
     expect(response.status).toBe(400)
   })
 
-  it("rejects HEIC content type with 415", async () => {
+  it("rejects raw HEIC content type with 415 (backstop)", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "u1" } } as any)
     const ctx = makeContext({
       request: putRequest({ "x-user-id": "u1", "Content-Type": "image/heic", "x-upload-type": "draft-image", "x-draft-id": "draft-1" }),
@@ -172,7 +172,7 @@ describe("PUT /api/uploads/:key", () => {
     expect(response.status).toBe(415)
   })
 
-  it("rejects HEIF content type with 415", async () => {
+  it("rejects HEIF content type with 415 (backstop)", async () => {
     vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "u1" } } as any)
     const ctx = makeContext({
       request: putRequest({ "x-user-id": "u1", "Content-Type": "image/heif-sequence", "x-upload-type": "chat-image" }),

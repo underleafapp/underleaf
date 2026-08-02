@@ -6,7 +6,7 @@ import { getMaxDrafts, deleteCachedChatSession } from "@/lib/draft-storage"
 import { useDraftStore } from "@/lib/draft-store"
 import { uploadWithRetry } from "@/lib/upload-service"
 import { createImagePreview } from "@/lib/image-preview"
-import { ensureDecodableImage } from "@/lib/image-compression"
+import { assertImageDecodable } from "@/lib/image-compression"
 import { useUploadStore, hasUploadingImages } from "@/lib/upload-store"
 import {
   DndContext,
@@ -673,16 +673,16 @@ function NewAssignment() {
     const errors: string[] = []
 
     for (const originalFile of files) {
-      let file: File
-      try {
-        file = await ensureDecodableImage(originalFile)
-      } catch (err) {
-        errors.push(err instanceof Error && err.message ? err.message : `${originalFile.name}: could not be opened`)
-        continue
-      }
+      const file = originalFile
       const error = validateImageFile(file)
       if (error) {
         errors.push(`${file.name}: ${error}`)
+        continue
+      }
+      try {
+        await assertImageDecodable(file)
+      } catch (err) {
+        errors.push(err instanceof Error && err.message ? err.message : `${file.name}: could not be opened`)
         continue
       }
       const id = crypto.randomUUID()

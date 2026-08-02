@@ -5,13 +5,7 @@ vi.mock("@/lib/image-compression", async () => {
   const actual = await vi.importActual<typeof import("@/lib/image-compression")>("@/lib/image-compression")
   return {
     ...actual,
-    ensureDecodableImage: vi.fn(async (file: File) => {
-      if (/^image\/heic/i.test(file.type) || /^image\/heif/i.test(file.type)) {
-        const base = file.name.replace(/\.(heic|heif)$/i, "")
-        return new File(["converted"], `${base || "image"}.jpg`, { type: "image/jpeg" })
-      }
-      return file
-    }),
+    compressImage: vi.fn(async (file: File) => file),
   }
 })
 
@@ -104,20 +98,31 @@ describe("uploadWithRetry", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1)
   })
 
-  it("does not retry when image conversion is unsupported", async () => {
-    const { ensureDecodableImage } = await import("@/lib/image-compression")
-    vi.mocked(ensureDecodableImage).mockRejectedValueOnce(new Error("no decoder"))
+  it("retries 429 responses up to maxRetries", async () => {
+    vi.useFakeTimers()
     const mockFetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        json: () => Promise.resolve({ error: "Rate limit", retryAfter: 1 }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ url: "/api/uploads/key429", contentType: "image/png", key: "key429" }),
+      })
     vi.stubGlobal("fetch", mockFetch)
 
-    const { uploadWithRetry, UnsupportedImageError } = await import("./upload-service")
-    const file = new File(["heic-bytes"], "photo.heic", { type: "image/heic" })
+    const { uploadWithRetry } = await import("./upload-service")
+    const file = new File(["data"], "test.png", { type: "image/png" })
+    const promise = uploadWithRetry("key429", file, { type: "draft-image" }, 2)
 
-    await expect(
-      uploadWithRetry("key415", file, { type: "chat-image" }, 2),
-    ).rejects.toThrow(UnsupportedImageError)
+    await vi.advanceTimersByTimeAsync(1000)
 
-    expect(mockFetch).toHaveBeenCalledTimes(0)
+    const result = await promise
+    expect(result.url).toBe("/api/uploads/key429")
+    expect(mockFetch).toHaveBeenCalledTimes(2)
+
+    vi.useRealTimers()
   })
 
   it("retries with exponential backoff (1s, 2s)", async () => {
@@ -202,35 +207,117 @@ describe("uploadBlob", () => {
     expect(err.message).toContain("Network error")
   })
 
-  it("converts HEIC files to JPEG before uploading", async () => {
+  it("times out when the fetch never completes", async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})))
+
+    const { uploadBlob, UploadError } = await import("./upload-service")
+    const file = new File(["data"], "test.png", { type: "image/png" })
+    const promise = uploadBlob("key15", file, { type: "draft-image", timeoutMs: 5000 })
+
+    const assertion = promise.catch((e: unknown) => e)
+    await vi.advanceTimersByTimeAsync(5000)
+
+    const err: unknown = await assertion
+    expect(err).toBeInstanceOf(UploadError)
+    expect((err as Error).message).toContain("timed out")
+
+    vi.useRealTimers()
+  })
+
+  it("times out are retried by uploadWithRetry", async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal("fetch", vi.fn()
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ url: "/api/uploads/key16", contentType: "image/png", key: "key16" }),
+      }))
+
+    const { uploadWithRetry } = await import("./upload-service")
+    const file = new File(["data"], "test.png", { type: "image/png" })
+    const promise = uploadWithRetry("key16", file, { type: "draft-image", timeoutMs: 5000 }, 1)
+
+    await vi.advanceTimersByTimeAsync(5000)
+    await vi.advanceTimersByTimeAsync(1000)
+
+    const result = await promise
+    expect(result.url).toBe("/api/uploads/key16")
+
+    vi.useRealTimers()
+  })
+
+  it("reports upload progress through onProgress via XHR", async () => {
+    class FakeXHR {
+      timeout = 0
+      withCredentials = false
+      status = 200
+      responseText = JSON.stringify({ url: "/api/uploads/key17", contentType: "image/png", key: "key17" })
+      upload: { onprogress: ((e: { lengthComputable: boolean; loaded: number; total: number }) => void) | null } = { onprogress: null }
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      onabort: (() => void) | null = null
+      ontimeout: (() => void) | null = null
+      open() {}
+      setRequestHeader() {}
+      send() {
+        this.upload.onprogress?.({ lengthComputable: true, loaded: 50, total: 100 })
+        this.upload.onprogress?.({ lengthComputable: true, loaded: 100, total: 100 })
+        this.onload?.()
+      }
+      getResponseHeader() { return "application/json" }
+      abort() {}
+    }
+    vi.stubGlobal("XMLHttpRequest", FakeXHR)
+
+    const { uploadBlob } = await import("./upload-service")
+    const file = new File(["data"], "test.png", { type: "image/png" })
+    const onProgress = vi.fn()
+    const result = await uploadBlob("key17", file, { type: "chat-image", onProgress })
+
+    expect(result.url).toBe("/api/uploads/key17")
+    expect(onProgress).toHaveBeenNthCalledWith(1, 50)
+    expect(onProgress).toHaveBeenNthCalledWith(2, 100)
+  })
+
+  it("transcodes decodable HEIC to JPEG before uploading", async () => {
+    const { compressImage } = await import("@/lib/image-compression")
+    vi.mocked(compressImage).mockResolvedValueOnce(
+      new File(["jpg-data"], "photo.jpg", { type: "image/jpeg" }),
+    )
     const mockFetch = vi.fn().mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve({ url: "/api/uploads/key13", contentType: "image/jpeg", key: "key13" }),
+      json: () => Promise.resolve({ url: "/api/uploads/key18", contentType: "image/jpeg", key: "key18" }),
     })
     vi.stubGlobal("fetch", mockFetch)
 
     const { uploadBlob } = await import("./upload-service")
     const file = new File(["heic-bytes"], "photo.heic", { type: "image/heic" })
-    const result = await uploadBlob("key13", file, { type: "chat-image" })
+    const result = await uploadBlob("key18", file, { type: "chat-image", compress: true })
 
     expect(result.contentType).toBe("image/jpeg")
+    expect(compressImage).toHaveBeenCalledWith(
+      expect.any(File),
+      expect.objectContaining({ format: "image/jpeg", strict: true, keepWhenLarger: true }),
+    )
     const [, req] = mockFetch.mock.calls[0]
     expect(req.headers["Content-Type"]).toBe("image/jpeg")
     expect(req.headers["x-filename"]).toBe("photo.jpg")
   })
 
-  it("throws UnsupportedImageError when HEIC conversion fails", async () => {
-    const { ensureDecodableImage } = await import("@/lib/image-compression")
-    vi.mocked(ensureDecodableImage).mockRejectedValueOnce(new Error("no decoder"))
+  it("rejects HEIC that the browser cannot decode without retrying", async () => {
+    const { compressImage } = await import("@/lib/image-compression")
+    vi.mocked(compressImage).mockRejectedValue(new Error("no decoder"))
     const mockFetch = vi.fn()
     vi.stubGlobal("fetch", mockFetch)
 
-    const { uploadBlob, UnsupportedImageError } = await import("./upload-service")
+    const { uploadWithRetry, UploadError } = await import("./upload-service")
     const file = new File(["heic-bytes"], "photo.heic", { type: "image/heic" })
 
-    const err = await uploadBlob("key14", file, { type: "chat-image" }).catch(e => e)
-    expect(err).toBeInstanceOf(UnsupportedImageError)
-    expect(err.message).toContain("no decoder")
+    const err = await uploadWithRetry("key19", file, { type: "chat-image", compress: true }, 2).catch(e => e)
+    expect(err).toBeInstanceOf(UploadError)
+    expect((err as { status?: number }).status).toBe(415)
+    expect((err as Error).message).toContain("can't be opened in your browser")
     expect(mockFetch).not.toHaveBeenCalled()
   })
 
