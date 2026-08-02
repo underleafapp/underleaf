@@ -1,5 +1,6 @@
 import { type Session, computeBlocksVersion } from "./types"
 import { MAX_MESSAGES, MAX_SESSION_BLOCKS } from "./constants"
+import { repairToolCallOrdering } from "./messages"
 import type { Logger } from "../utils/logger"
 
 export async function loadSession(
@@ -120,9 +121,10 @@ export async function saveSession(
 ): Promise<void> {
   try {
     // Defense in depth: never persist more messages/blocks than the caps allow,
-    // even if a code path forgot to trim before saving.
+    // even if a code path forgot to trim before saving. The front slice can cut
+    // into the middle of a tool-call group, so repair the ordering afterwards.
     const messages = session.messages.length > MAX_MESSAGES
-      ? session.messages.slice(-MAX_MESSAGES)
+      ? repairToolCallOrdering(session.messages.slice(-MAX_MESSAGES))
       : session.messages
     const blocks = session.blocks.length > MAX_SESSION_BLOCKS
       ? session.blocks.slice(0, MAX_SESSION_BLOCKS)

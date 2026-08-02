@@ -20,6 +20,7 @@ vi.mock("../utils/budget", () => ({
 vi.mock("./messages", () => ({
   extractCleanTitle: vi.fn(() => "Test Title"),
   compactPastSetBlocks: vi.fn((messages) => messages),
+  repairToolCallOrdering: vi.fn((messages) => messages),
 }))
 
 vi.mock("./run-agent", () => ({
@@ -40,7 +41,7 @@ import * as runAgent from "./run-agent"
 import * as session from "./session"
 
 function mockLogger() {
-  return { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
+  return { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn(), setUserId: vi.fn() }
 }
 
 function makeContext(overrides: Record<string, unknown> = {}) {
@@ -608,6 +609,102 @@ describe("onRequestPost", () => {
     // After compaction + user msg + system msg, should be <= MAX_MESSAGES
     expect(sess.messages.length).toBeLessThanOrEqual(152)
     expect(messages.compactPastSetBlocks).toHaveBeenCalled()
+  })
+
+  it("marks the terminal askUser answered in place", async () => {
+    const sess = makeSession({
+      messages: [
+        { role: "user", content: "build a doc" },
+        {
+          role: "assistant",
+          content: [{ type: "tool-call", toolCallId: "tc-q", toolName: "askUser", input: { questionId: "q1", question: "Add a cover?" } }],
+        },
+        {
+          role: "tool",
+          content: [{ type: "tool-result", toolCallId: "tc-q", toolName: "askUser", output: { type: "json", value: { status: "waiting" } } }],
+        },
+      ],
+    })
+    vi.mocked(session.loadSession).mockResolvedValue(sess)
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "yes please", sessionId: "sess_1" }),
+      }),
+    })
+    await onRequestPost(ctx)
+    // The existing tool result is updated in place — nothing is appended at the
+    // end of the history, so the askUser's tool result stays directly after
+    // its assistant (the ordering providers require).
+    expect(sess.messages.length).toBe(4) // 3 existing + 1 user message
+    const toolMsg = sess.messages[2]
+    expect(toolMsg.role).toBe("tool")
+    const part = (toolMsg.content as any[])[0]
+    expect(part.output.value.status).toBe("answered")
+    expect(part.output.value.answer).toBe("yes please")
+    expect(part.output.value.questionId).toBe("q1")
+    expect(sess.messages[3]).toEqual({ role: "user", content: "yes please" })
+  })
+
+  it("does not corrupt history when the askUser is stale (not the last tool-call group)", async () => {
+    const sess = makeSession({
+      messages: [
+        { role: "user", content: "build a doc" },
+        {
+          role: "assistant",
+          content: [{ type: "tool-call", toolCallId: "tc-q", toolName: "askUser", input: { question: "Add a cover?" } }],
+        },
+        {
+          role: "tool",
+          content: [{ type: "tool-result", toolCallId: "tc-q", toolName: "askUser", output: { type: "json", value: { status: "completed" } } }],
+        },
+        { role: "user", content: "yes" },
+        {
+          role: "assistant",
+          content: [{ type: "tool-call", toolCallId: "tc-a", toolName: "addBlock", input: { type: "section" } }],
+        },
+        {
+          role: "tool",
+          content: [{ type: "tool-result", toolCallId: "tc-a", toolName: "addBlock", output: { type: "json", value: { status: "completed" } } }],
+        },
+      ],
+    })
+    vi.mocked(session.loadSession).mockResolvedValue(sess)
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "make it prettier", sessionId: "sess_1" }),
+      }),
+    })
+    await onRequestPost(ctx)
+    // Only the user message is appended — the stale askUser's tool result must
+    // stay exactly where it is, directly after its assistant.
+    expect(sess.messages.length).toBe(7) // 6 existing + 1 user message
+    const askUserIndex = sess.messages.findIndex((m: any) =>
+      m?.role === "assistant" && Array.isArray(m.content) &&
+      (m.content as any[]).some(p => p?.type === "tool-call" && p.toolName === "askUser")
+    )
+    expect(askUserIndex).toBeGreaterThanOrEqual(0)
+    expect(sess.messages[askUserIndex + 1].role).toBe("tool")
+    expect(sess.messages[askUserIndex + 1]).not.toHaveProperty("output")
+    expect(sess.messages[sess.messages.length - 1]).toEqual({ role: "user", content: "make it prettier" })
+  })
+
+  it("repairs tool-call ordering in the loaded session", async () => {
+    const sess = makeSession({
+      messages: [
+        { role: "user", content: "hello" },
+        {
+          role: "assistant",
+          content: [{ type: "tool-call", toolCallId: "tc-x", toolName: "addBlock", input: { type: "section" } }],
+        },
+      ],
+    })
+    vi.mocked(session.loadSession).mockResolvedValue(sess)
+    await onRequestPost(makeContext())
+    expect(messages.repairToolCallOrdering).toHaveBeenCalledWith(sess.messages)
   })
 
   it("trims oldest user messages when still over limit after compaction", async () => {
