@@ -1,7 +1,7 @@
 import type { Session, Env, Provider, StreamChunk } from "./types"
 import type { BudgetReservation } from "../utils/budget"
 import type { Logger } from "../utils/logger"
-import { sanitizeMessages, compactPastSetBlocks, extractCleanTitle, generateAccomplishmentSummary, classifyTask } from "./messages"
+import { sanitizeMessages, compactPastSetBlocks, extractCleanTitle, generateAccomplishmentSummary, classifyTask, repairToolCallOrdering } from "./messages"
 import { streamOpenAI, streamGemini, selectProvider, getApiKeys, getDefaultModel, generatePlanningText, verifyDocumentState, type VerificationResult } from "./model"
 import { TOOL_DEFINITIONS, executeTool, type ToolResult } from "./tools"
 import { saveSession, pruneSessions } from "./session"
@@ -68,6 +68,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
   let consecutiveErrorCount = 0
   let verificationAttempts = 0
   let retriedWithoutToolChoice = false
+  let retriedAfterRepair = false
   let timedOut = false
 
   const getCurrentKey = () => keys[Math.min(apiKeyIndex, keys.length - 1)]
@@ -217,6 +218,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       logger.info("[STEP " + stepCount + "]", {
         provider,
         model: modelName,
+        userPlan,
         blockCount: (session.blocks ?? []).length,
         messageCount: preparedMessages.length,
         userRequest: userRequest.slice(0, 200),
@@ -266,7 +268,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         stepTextContent = result.textContent
         stepReasoningText = result.reasoningText || ""
       } catch (err: any) {
-        logger.error("Stream error", { error: err.message, step: stepCount })
+        logger.error("Stream error", { error: err.message, step: stepCount, userPlan, provider, model: modelName, sessionId: session.id })
 
         const errStatus = err?.status as number | undefined
         const errMessage = err?.message ?? ""
@@ -289,6 +291,29 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         // (e.g. sessions started before DeepSeek support). Rotating keys won't
         // fix that — fall back to Gemini instead of bricking the session.
         const isDeepSeekFormatError = provider === "deepseek" && (errStatus === 400 || errMessage.includes("400"))
+        // The provider rejected the message history's tool-call ordering (an
+        // assistant tool_calls message not immediately followed by its tool
+        // results, or an orphan tool message). The history is corrupted —
+        // repair it in place and retry the step once; key rotation / provider
+        // fallback can't help because they resend the same broken history.
+        const isToolOrderingError = errStatus === 400 && (
+          /assistant message with ['"]tool_calls['"] must be followed by tool messages/i.test(errMessage) ||
+          /messages with role ['"]tool['"] must be a response to a preceeding message/i.test(errMessage) ||
+          /tool_calls? must be.*followed by tool messages?/i.test(errMessage) ||
+          /function call must immediately precede function response/i.test(errMessage)
+        )
+
+        if (isToolOrderingError && !retriedAfterRepair) {
+          retriedAfterRepair = true
+          const repaired = repairToolCallOrdering(currentMessages)
+          // Keep the two arrays separate (they are pushed to in tandem) while
+          // sharing the same message objects.
+          currentMessages = repaired
+          session.messages = [...repaired]
+          logger.warn("Provider rejected tool-call ordering — repaired message history and retrying step", { step: stepCount, userPlan, provider, model: modelName, error: errMessage })
+          stepCount-- // retry this step
+          continue
+        }
 
         if (isRateLimited || isUnavailable || isDeepSeekFormatError) {
           if ((isRateLimited || isUnavailable) && apiKeyIndex < keys.length) {
@@ -641,19 +666,22 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       steps: stepCount,
       model: modelName,
       provider,
+      userPlan,
       status: session.status,
       blockCount: (session.blocks ?? []).length,
     })
 
   } catch (err: any) {
-    logger.error("Agent loop error", { error: err.stack || err.message || String(err) })
+    logger.error("Agent loop error", { error: err.stack || err.message || String(err), userPlan, provider, model: modelName, sessionId: session.id })
     // Persist whatever progress survived the failure so a provider error can't
     // wipe the session (blocks, messages, lessons). Skipped on client
     // disconnect — there is nothing to resume.
     if (err?.message !== "AGENT_ABORTED") {
       try {
         if (session.status === "active") session.status = "waiting"
-        pruneDanglingToolCalls(session.messages)
+        // Repair tool-call ordering before persisting so a corrupted history
+        // can't keep the session bricked (see isToolOrderingError).
+        session.messages = repairToolCallOrdering(session.messages)
         session.updatedAt = Date.now()
         await saveSession(env.DB, userId, session, logger)
       } catch (saveErr) {
@@ -830,18 +858,6 @@ function buildAssistantMessage(toolCalls: Array<{ id: string; name: string; args
   }
 
   return { role: "assistant", content: parts }
-}
-
-// A failed turn can leave a trailing assistant message whose tool calls never
-// received results (e.g. a provider error after partial output). OpenAI-style
-// APIs reject such histories, so drop them before persisting the session.
-function pruneDanglingToolCalls(messages: Session["messages"]): void {
-  let last = messages[messages.length - 1]
-  while (last && last.role === "assistant" && Array.isArray(last.content) &&
-         last.content.some((p: any) => p?.type === "tool-call")) {
-    messages.pop()
-    last = messages[messages.length - 1]
-  }
 }
 
 export function buildToolResultMessages(

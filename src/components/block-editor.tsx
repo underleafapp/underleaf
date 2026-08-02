@@ -43,7 +43,7 @@ import { toast } from "sonner"
 import { validateImageFile, validateChartData } from "@/lib/validation"
 import { enrichImageBlock } from "@/lib/ocr"
 import { createImagePreview } from "@/lib/image-preview"
-import { isCropSupported, ensureDecodableImage } from "@/lib/image-compression"
+import { isCropSupported, assertImageDecodable } from "@/lib/image-compression"
 import ReactCrop, { type Crop } from "react-image-crop"
 import "react-image-crop/dist/ReactCrop.css"
 
@@ -910,15 +910,15 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
   const uploadMutation = useDraftImageUpload()
 
   const processFile = async (f: File) => {
-    let file: File
     try {
-      file = await ensureDecodableImage(f)
+      await assertImageDecodable(f)
     } catch (err) {
       const msg = err instanceof Error ? err.message : "This image couldn't be opened in your browser."
       toast.error(msg)
       setFileError(msg)
       return
     }
+    const file = f
     if (d.preview) URL.revokeObjectURL(d.preview)
     const { preview, naturalWidth, naturalHeight } = await createImagePreview(file)
     onUpdate(block.id, { file, preview, naturalWidth, naturalHeight })

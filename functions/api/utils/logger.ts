@@ -101,6 +101,10 @@ export class Logger {
     return this
   }
 
+  setUserId(userId: string) {
+    this.userId = userId
+  }
+
   debug(message: string, attrs?: Record<string, unknown>) {
     this.log("debug", message, attrs)
   }

@@ -11,6 +11,7 @@ interface Env {
 
 const DODO_LIVE_API = "https://live.dodopayments.com"
 const DODO_TEST_API = "https://test.dodopayments.com"
+const INR_MANDATE_FLOOR_PAISE = 99_900
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const logger = context.data.logger as Logger
@@ -53,6 +54,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       product_cart: [{ product_id: productId, quantity: 1 }],
       customer,
       billing_currency: "INR",
+      mandate_min_amount_inr_paise: INR_MANDATE_FLOOR_PAISE,
       minimal_address: true,
       return_url: `${frontendUrl}/settings?checkout=success`,
       cancel_url: `${frontendUrl}/settings?checkout=cancelled`,

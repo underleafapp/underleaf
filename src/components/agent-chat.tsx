@@ -46,6 +46,13 @@ import type { ModelId, ReasoningEffort } from "@/types/models"
 import { MODEL_REGISTRY } from "@/types/models"
 import { getApiUrl } from "@/lib/api-url"
 import { uploadWithRetry } from "@/lib/upload-service"
+import {
+  AGENT_MAX_RETRIES,
+  DEFAULT_RETRY_DELAY_S,
+  capRetryDelay,
+  isTransientSseError,
+  parseRetryAfter,
+} from "@/lib/agent-retry"
 import { play } from "cuelume"
 import { RateLimitDialog } from "@/components/rate-limit-dialog"
 import { SignInDialog } from "@/components/sign-in-dialog"
@@ -62,6 +69,24 @@ const MAX_CLIENT_COMPILE_FIXES = 3
 // dead (server caps every call well below this): abort and tell the user
 // instead of leaving them on a permanent "Thinking..." spinner.
 const TURN_SILENCE_TIMEOUT_MS = 150_000
+
+function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new DOMException("Aborted", "AbortError"))
+      return
+    }
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(new DOMException("Aborted", "AbortError"))
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort)
+      resolve()
+    }, ms)
+    signal.addEventListener("abort", onAbort, { once: true })
+  })
+}
 
 interface AttachmentData {
   filename: string
@@ -338,6 +363,7 @@ export function AgentChat({
   const setIsOpen = onOpenChange ?? setIsOpenInternal
   const [entries, setEntries] = useState<ChatEntry[]>([])
   const [status, setStatus] = useState<"idle" | "thinking" | "waiting" | "compiling">("idle")
+  const [retryIn, setRetryIn] = useState<number | null>(null)
 
   useEffect(() => {
     onStatusChange?.(status === "compiling" ? "thinking" : status)
@@ -794,7 +820,38 @@ export function AgentChat({
       }
       armTurnWatchdog()
 
-      try {
+      // Transient failures (network blips, HTTP 429/5xx, and provider
+      // unavailability that surfaces before any SSE event) are retried a
+      // bounded number of times with a capped backoff. Once any SSE event
+      // has been processed, the agent may have already applied changes to
+      // the document, so retrying is no longer safe.
+      const waitForRetry = async (delayS: number): Promise<boolean> => {
+        const totalMs = delayS * 1000
+        const start = Date.now()
+        setRetryIn(delayS)
+        try {
+          while (Date.now() - start < totalMs) {
+            const remaining = Math.max(1, Math.ceil((totalMs - (Date.now() - start)) / 1000))
+            setRetryIn(remaining)
+            await sleepAbortable(1000, controller.signal)
+          }
+        } catch {
+          // Aborted mid-backoff — never retry.
+          return false
+        } finally {
+          setRetryIn(null)
+        }
+        return gen === generationRef.current && !wasAbortedRef.current && !controller.signal.aborted
+      }
+
+      for (let attempt = 0; attempt <= AGENT_MAX_RETRIES; attempt++) {
+        // Set to true right before a retry `continue` so the finally block
+        // skips its turn-completion bookkeeping during the backoff.
+        let willRetry = false
+        let eventsInAttempt = 0
+        let retryDelayS = DEFAULT_RETRY_DELAY_S
+
+        try {
         const messageToSend = !isSystemSilent && pendingSystemMessageRef.current
           ? `${pendingSystemMessageRef.current}\n\nUser request: ${text}`
           : text
@@ -825,6 +882,16 @@ export function AgentChat({
         })
 
         if (!response.ok) {
+          const isTransientStatus = response.status === 429 || response.status >= 500
+          if (isTransientStatus && attempt < AGENT_MAX_RETRIES && gen === generationRef.current && !wasAbortedRef.current) {
+            const retryAfter = parseRetryAfter(response.headers) ?? (response.status === 429 ? 30 : DEFAULT_RETRY_DELAY_S)
+            retryDelayS = capRetryDelay(retryAfter)
+            willRetry = true
+            if (await waitForRetry(retryDelayS)) {
+              continue
+            }
+            willRetry = false
+          }
           if (response.status === 429) {
             setStatus("idle")
             const errBody = await response.json().catch(() => ({})) as Record<string, unknown>
@@ -863,7 +930,7 @@ export function AgentChat({
         const decoder = new TextDecoder()
         let buffer = ""
 
-        while (true) {
+        streamLoop: while (true) {
           const { done, value } = await reader.read()
           if (done) break
 
@@ -881,6 +948,8 @@ export function AgentChat({
               captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "agentSseParse" })
               continue
             }
+
+            eventsInAttempt += 1
 
             if (data.sessionId) {
               setSessionId(data.sessionId as string)
@@ -1114,16 +1183,29 @@ export function AgentChat({
                 break
               }
               case "error": {
-                turnResolvedRef.current = true
                 const errMsg = data.message as string
                 const isBothRateLimited = errMsg === "BOTH_MODELS_RATE_LIMITED"
                 const isUnavailable = errMsg === "MODEL_UNAVAILABLE"
+                const isTimeout = errMsg === "MODEL_TIMEOUT"
                 const isRateLimited = errMsg === "MODEL_RATE_LIMITED" ||
                                       errMsg === "RATE_LIMIT_EXCEEDED" ||
                                       errMsg.toLowerCase().includes("rate limit") ||
                                       errMsg.toLowerCase().includes("rate_limit") ||
                                       errMsg.toLowerCase().includes("ratelimit") ||
                                       errMsg.includes("429")
+
+                // A transient provider error as the very first SSE event
+                // means nothing has been applied to the document yet — safe
+                // to retry. Any other event ordering may have mutated state,
+                // so those keep the manual retry path below.
+                if (isTransientSseError(errMsg) && eventsInAttempt === 1 && attempt < AGENT_MAX_RETRIES && gen === generationRef.current && !wasAbortedRef.current) {
+                  const retryAfter = typeof data.retryAfter === "number" ? data.retryAfter : (isTimeout ? 30 : 15)
+                  retryDelayS = capRetryDelay(retryAfter)
+                  willRetry = true
+                  break streamLoop
+                }
+
+                turnResolvedRef.current = true
 
                 if (isBothRateLimited || isRateLimited) {
                   applyPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
@@ -1189,7 +1271,25 @@ export function AgentChat({
             }
           }
         }
+
+        if (willRetry) {
+          if (await waitForRetry(retryDelayS)) {
+            turnResolvedRef.current = false
+            continue
+          }
+          // Aborted or stale generation during backoff — fall through so the
+          // normal turn-completion bookkeeping runs (turnResolvedRef is set).
+          willRetry = false
+        }
         } catch (err: unknown) {
+        if (err instanceof TypeError && eventsInAttempt === 0 && attempt < AGENT_MAX_RETRIES && gen === generationRef.current && !wasAbortedRef.current) {
+          // Network failure before any SSE event — retry the whole request.
+          willRetry = true
+          if (await waitForRetry(DEFAULT_RETRY_DELAY_S)) {
+            continue
+          }
+          willRetry = false
+        }
         if (
           err instanceof Error &&
           err.name !== "AbortError" &&
@@ -1248,7 +1348,7 @@ export function AgentChat({
           clearTimeout(turnWatchdogRef.current)
           turnWatchdogRef.current = null
         }
-        if (gen === generationRef.current && !wasAbortedRef.current) {
+        if (gen === generationRef.current && !wasAbortedRef.current && !willRetry) {
           if (pendingCompileRef.current) {
             setStatus("compiling")
           } else {
@@ -1264,6 +1364,12 @@ export function AgentChat({
           })
           loadHistory()
         }
+      }
+
+      // Reaching here means the attempt finished without initiating a retry
+      // (a `continue` inside the try/catch skips this point), so the turn is
+      // over — stop the attempt loop.
+      if (!willRetry) break
       }
 
       // Handle pending compilation request autonomously
@@ -1778,6 +1884,12 @@ export function AgentChat({
       </div>
 
       <div className="flex flex-col shrink-0" data-tour="agent-input">
+        {retryIn != null && (
+          <p className="mx-4 mb-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <SpinnerGapIcon className="size-3 animate-spin" />
+            Retrying in {retryIn}s…
+          </p>
+        )}
         <ChatInput
           onSend={(text, inputAttachments) => {
             const atts = inputAttachments?.map((a) => ({
@@ -1797,8 +1909,8 @@ export function AgentChat({
           onAuthRequired={() => {
             setSignInOpen(true)
           }}
-          onUploadImage={async (file, attachmentId) => {
-            const result = await uploadWithRetry(attachmentId, file, { type: "chat-image" })
+          onUploadImage={async (file, attachmentId, onProgress) => {
+            const result = await uploadWithRetry(attachmentId, file, { type: "chat-image", compress: true, onProgress })
             return result.url
           }}
         />

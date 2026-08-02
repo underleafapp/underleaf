@@ -27,7 +27,7 @@ import { useSpeechRecognition } from "@/lib/use-speech-recognition"
 import { cn } from "@/lib/utils"
 import { extractFileText, serverOcrImage } from "@/lib/ocr"
 import { isImageFile } from "@/lib/validation"
-import { ensureDecodableImage } from "@/lib/image-compression"
+import { assertImageDecodable } from "@/lib/image-compression"
 
 const MAX_CHARS = 100000
 
@@ -38,6 +38,7 @@ interface Attachment {
   text: string
   error?: string
   note?: string
+  uploadProgress?: number
 }
 
 const FILE_ACCEPT = ".pdf,.docx,image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,image/bmp,image/tiff"
@@ -63,7 +64,7 @@ interface ChatInputProps {
   onReasoningEffortChange?: (effort: ReasoningEffort) => void
   userPlan?: string
   onAuthRequired?: () => void
-  onUploadImage?: (file: File, attachmentId: string) => Promise<string>
+  onUploadImage?: (file: File, attachmentId: string, onProgress?: (pct: number) => void) => Promise<string>
 }
 
 export function ChatInput({
@@ -182,10 +183,13 @@ export function ChatInput({
         return
       }
 
-      const convertedFiles: File[] = []
+      // Native HEIC support only: files the browser can't decode (e.g. HEIC
+      // in non-Safari browsers) are rejected here with a clear message.
+      const decodableFiles: File[] = []
       for (const file of files) {
         try {
-          convertedFiles.push(await ensureDecodableImage(file))
+          await assertImageDecodable(file)
+          decodableFiles.push(file)
         } catch (err) {
           const msg = err instanceof Error && err.message
             ? err.message
@@ -193,30 +197,16 @@ export function ChatInput({
           setInput((prev) => prev + `\n\n[${msg}]`)
         }
       }
+      if (decodableFiles.length === 0) return
 
-      if (attachmentsCountRef.current + convertedFiles.length > MAX_ATTACHMENTS) {
-        setInput(
-          (prev) =>
-            prev + `\n\n[Too many files: max ${MAX_ATTACHMENTS}, have ${attachmentsCountRef.current}]`,
-        )
-        return
-      }
-
-      const oversizedConverted = convertedFiles.filter((f) => f.size > MAX_FILE_SIZE)
-      if (oversizedConverted.length > 0) {
-        const names = oversizedConverted.map((f) => f.name).join(", ")
-        setInput((prev) => prev + `\n\n[File(s) too large (max 20MB): ${names}]`)
-        return
-      }
-
-      const newAttachments: Attachment[] = convertedFiles.map((file) => ({
+      const newAttachments: Attachment[] = decodableFiles.map((file) => ({
         id: crypto.randomUUID(),
         file,
         status: "pending" as const,
         text: "",
       }))
 
-      attachmentsCountRef.current += convertedFiles.length
+      attachmentsCountRef.current += decodableFiles.length
       setAttachments((prev) => [...prev, ...newAttachments])
 
       for (const att of newAttachments) {
@@ -364,10 +354,22 @@ export function ChatInput({
       if (imageAttachments.length > 0 && onUploadImageRef.current) {
         let results: { id: string; url: string | null }[] = []
         setIsUploading(true)
+        const uploadingIds = new Set(imageAttachments.map((a) => a.id))
+        setAttachments((prev) =>
+          prev.map((a) =>
+            uploadingIds.has(a.id)
+              ? { ...a, status: "processing" as const, uploadProgress: 0 }
+              : a,
+          ),
+        )
         try {
           const uploads = imageAttachments.map(async (a) => {
             try {
-              const url = await onUploadImageRef.current!(a.file, a.id)
+              const url = await onUploadImageRef.current!(a.file, a.id, (pct) => {
+                setAttachments((prev) =>
+                  prev.map((x) => (x.id === a.id ? { ...x, uploadProgress: pct } : x)),
+                )
+              })
               return { id: a.id, url }
             } catch {
               return { id: a.id, url: null }
@@ -508,14 +510,17 @@ export function ChatInput({
                 <AttachmentDescription>
                   {att.status === "error"
                     ? att.error
-                    : att.note
-                      ? `${fileTypeLabel(att.file.name)} · ${formatFileSize(att.file.size)} · ${att.note}`
-                      : `${fileTypeLabel(att.file.name)} · ${formatFileSize(att.file.size)}`}
+                    : att.uploadProgress != null
+                      ? `Uploading ${att.uploadProgress}%`
+                      : att.note
+                        ? `${fileTypeLabel(att.file.name)} · ${formatFileSize(att.file.size)} · ${att.note}`
+                        : `${fileTypeLabel(att.file.name)} · ${formatFileSize(att.file.size)}`}
                 </AttachmentDescription>
               </AttachmentContent>
               <AttachmentActions>
                 <AttachmentAction
                   aria-label={`Remove ${att.file.name}`}
+                  disabled={isUploading}
                   onClick={() => removeAttachment(att.id)}
                 >
                   <XIcon weight="regular" className="size-3" />
@@ -682,7 +687,7 @@ export function ChatInput({
                 className="h-7 w-7 p-0 shrink-0"
                 aria-label="Send message"
               >
-                {disabled ? (
+                {disabled || isUploading ? (
                   <SpinnerGapIcon className="size-3 animate-spin" />
                 ) : (
                   <ArrowUpIcon className="size-3.5" />

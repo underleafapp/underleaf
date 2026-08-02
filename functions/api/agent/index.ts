@@ -5,7 +5,7 @@ import { getCorsHeaders } from "../utils/cors"
 import { getSessionUser } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
 import { getBudgetRetryAfter, releaseBudget, reserveBudget } from "../utils/budget"
-import { extractCleanTitle, compactPastSetBlocks } from "./messages"
+import { extractCleanTitle, compactPastSetBlocks, repairToolCallOrdering } from "./messages"
 import { runAgentLoop } from "./run-agent"
 import { readJsonBody, MAX_AGENT_BODY } from "../utils/limits"
 import { loadSession, createSession, saveSession } from "./session"
@@ -45,6 +45,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       headers: { "Content-Type": "application/json", ...corsHeaders },
     })
   }
+  logger.setUserId(userId)
 
   const { limited, retryAfter } = await isRateLimited(env.DB, userId, 30, 60, "agent")
   if (limited) {
@@ -201,83 +202,99 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       session = createSession(body, extractCleanTitle)
     }
 
+    // Heal any tool-call ordering corruption that crept into the persisted
+    // history — providers reject such histories outright and the corruption
+    // would otherwise brick the session permanently. Runs before the askUser
+    // injection below so its terminal-question walk sees clean history.
+    session.messages = repairToolCallOrdering(session.messages)
+
     // Process user message
     let userMsgContent = body.message
     if (typeof userMsgContent === "string" && userMsgContent.includes("data:image/")) {
       userMsgContent = userMsgContent.replace(/data:image\/[a-zA-Z0-9+\/]+;base64,[a-zA-Z0-9+\/=]+/g, "[image base64 hidden]")
     }
 
-    // Inject askUser answers — match by questionId for precision
+    // Inject askUser answers — the question being answered must be the ACTIVE
+    // one: the last non-tool, non-SYSTEM message in history has to be the
+    // assistant message that asked it. Anything after the question (later
+    // turns, follow-up messages) means it is stale — answering it would tear
+    // its tool-result away from its assistant and permanently brick the
+    // session (providers reject the resulting ordering). The answer is written
+    // IN PLACE so the tool-result stays directly after its assistant.
     if (body.sessionId) {
-      // Find the last unanswered askUser by scanning for the newest assistant message
-      // with an askUser tool-call that has no matching answered tool-result
-      let targetQuestionId: string | undefined
-      let targetToolCallId: string | undefined
-      let targetArgs: Record<string, unknown> | undefined
-
+      let askUserIndex = -1
       for (let i = session.messages.length - 1; i >= 0; i--) {
         const msg = session.messages[i]
-        if (msg?.role === "assistant" && Array.isArray(msg.content)) {
-          for (const part of msg.content) {
-            if (part && typeof part === "object" && part.type === "tool-call" && part.toolName === "askUser") {
-              const args = (part.input ?? part.args ?? {}) as Record<string, unknown>
-              const qId = args.questionId as string | undefined
-              const tcId = part.toolCallId as string | undefined
-
-              if (!tcId) continue
-
-              // Check if already answered
-              const alreadyAnswered = session.messages.some((m: any) =>
-                m?.role === "tool" && Array.isArray(m.content) &&
-                m.content.some((p: any) =>
-                  p?.type === "tool-result" &&
-                  (qId ? p.output?.value?.questionId === qId : p.toolCallId === tcId) &&
-                  p.output?.value?.status === "answered"
-                )
-              )
-              if (!alreadyAnswered) {
-                targetQuestionId = qId
-                targetToolCallId = tcId
-                targetArgs = args
-                break
-              }
-            }
-          }
-          if (targetToolCallId) break
-        }
+        // Trailing tool results and SYSTEM notes are transparent to the walk.
+        if (msg?.role === "tool" && Array.isArray(msg.content)) continue
+        if (msg?.role === "user" && typeof msg.content === "string" && msg.content.startsWith("SYSTEM")) continue
+        if (msg?.role === "assistant" && Array.isArray(msg.content)) askUserIndex = i
+        break
       }
 
-      if (targetArgs && targetToolCallId) {
-        // Filter out any previous unmatched tool results for this question
-        session.messages = session.messages.map((m: any) => {
-          if (m.role !== "tool" || !Array.isArray(m.content)) return m
-          const filtered = m.content.filter((p: any) => {
-            if (p?.type !== "tool-result" || p.toolName !== "askUser") return true
-            if (targetQuestionId && p.output?.value?.questionId === targetQuestionId) return false
-            if (p.toolCallId === targetToolCallId) return false
-            return true
-          })
-          if (filtered.length === 0) return null
-          return filtered.length === m.content.length ? m : { ...m, content: filtered }
-        }).filter(Boolean)
+      if (askUserIndex >= 0) {
+        const askUserMsg = session.messages[askUserIndex]
+        const askUserParts = Array.isArray(askUserMsg.content) ? askUserMsg.content : []
 
-        session.messages.push({
-          role: "tool",
-          content: [{
+        const isAskUserResult = (p: any, tcId: string, qId?: string): boolean =>
+          p && typeof p === "object" && p.type === "tool-result" &&
+          ((p.toolCallId || p.id) === tcId || (qId && p.output?.value?.questionId === qId))
+
+        // Find the first askUser tool-call in that message that is not already
+        // answered (answered = a later tool-result with a matching id/question
+        // whose status is "answered").
+        let target: { tcId: string; qId?: string; args: Record<string, unknown> } | undefined
+        for (const part of askUserParts) {
+          if (!part || typeof part !== "object" || part.type !== "tool-call" || part.toolName !== "askUser") continue
+          const args = (part.input ?? part.args ?? {}) as Record<string, unknown>
+          const tcId = part.toolCallId as string | undefined
+          if (!tcId) continue
+          const qId = args.questionId as string | undefined
+          const answered = session.messages.some((m, j) => {
+            if (j <= askUserIndex || m?.role !== "tool" || !Array.isArray(m.content)) return false
+            return m.content.some((p: any) => isAskUserResult(p, tcId, qId) && p.output?.value?.status === "answered")
+          })
+          if (!answered) {
+            target = { tcId, qId, args }
+            break
+          }
+        }
+
+        if (target) {
+          const { tcId, qId, args } = target
+          const answerPart = {
             type: "tool-result",
-            toolCallId: targetToolCallId,
+            toolCallId: tcId,
             toolName: "askUser",
             output: {
               type: "json",
               value: {
                 status: "answered",
-                question: (targetArgs.question as string) || "",
+                question: (args.question as string) || "",
                 answer: userMsgContent,
-                ...(targetQuestionId ? { questionId: targetQuestionId } : {}),
+                ...(qId ? { questionId: qId } : {}),
               },
             },
-          }],
-        })
+          }
+          // Update the existing tool result in place (same position, right
+          // after its assistant). If it is missing (defensive), insert the
+          // answered result immediately after the assistant — never at the
+          // end of the history.
+          let patched = false
+          for (let j = askUserIndex + 1; j < session.messages.length; j++) {
+            const m = session.messages[j]
+            if (m?.role !== "tool" || !Array.isArray(m.content)) continue
+            const updated = m.content.map((p: any) => isAskUserResult(p, tcId, qId) ? answerPart : p)
+            if (updated.some((p: any, k: number) => p !== m.content[k])) {
+              session.messages[j] = { ...m, content: updated }
+              patched = true
+              break
+            }
+          }
+          if (!patched) {
+            session.messages.splice(askUserIndex + 1, 0, { role: "tool", content: [answerPart] })
+          }
+        }
       }
     }
 
@@ -319,6 +336,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (session.messages.length > MAX_MESSAGES + 5) {
       session.messages = session.messages.slice(-MAX_MESSAGES)
     }
+    // The slice above can cut into the middle of a tool-call group, leaving a
+    // leading tool message (or an assistant stripped of its results) that
+    // providers reject — repair the ordering. Idempotent, so running it
+    // unconditionally is safe.
+    session.messages = repairToolCallOrdering(session.messages)
 
     // Compilation fix count — resets on manual user changes
     if (typeof body.message === "string" && body.message.startsWith("SYSTEM: COMPILATION DIAGNOSIS")) {
@@ -428,7 +450,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           try { if (!writer.locked) await writer.close() } catch {}
           return
         }
-        logger.error("Agent loop error", { error: err.stack || err.message || String(err) })
+        logger.error("Agent loop error", { error: err.stack || err.message || String(err), userPlan, sessionId: session.id })
         try {
           let errMsg = err.message
           let retryAfter: number | null = null
@@ -471,7 +493,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     })
 
   } catch (err: unknown) {
-    logger.error("Agent API error", { error: err instanceof Error ? err.message : String(err) })
+    logger.error("Agent API error", { error: err instanceof Error ? err.message : String(err), userPlan })
     if (budgetReservation) {
       await releaseBudget(env, budgetReservation, userPlan, userId).catch(() => {
         logger.warn("[agent] failed to release budget after request setup error")
