@@ -192,7 +192,14 @@ export function ChatInput({
 
       const convertedFiles: File[] = []
       for (const file of files) {
-        convertedFiles.push(await ensureDecodableImage(file))
+        try {
+          convertedFiles.push(await ensureDecodableImage(file))
+        } catch (err) {
+          const msg = err instanceof Error && err.message
+            ? err.message
+            : "This file couldn't be opened in your browser."
+          setInput((prev) => prev + `\n\n[${msg}]`)
+        }
       }
 
       if (attachmentsCountRef.current + convertedFiles.length > MAX_ATTACHMENTS) {

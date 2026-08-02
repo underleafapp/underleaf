@@ -4,15 +4,6 @@ import { useDraft } from "./use-draft"
 import { useDraftStore } from "./draft-store"
 import { markTourCompleted, resetTourCompleted } from "./onboarding"
 
-function readBlobText(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result as string)
-    reader.onerror = () => reject(reader.error)
-    reader.readAsText(blob)
-  })
-}
-
 const mockStorage = {
   save: vi.fn().mockResolvedValue(undefined),
   load: vi.fn().mockResolvedValue(null),
@@ -30,6 +21,7 @@ vi.mock("./storage-adapter", () => ({
 vi.mock("./draft-storage", () => ({
   getMaxDrafts: () => 5,
   restoreBlocksFromSnapshot: (snapshot: any) => Promise.resolve(snapshot.data?.blocks || []),
+  apiHeaders: () => ({ "Content-Type": "application/json", "x-user-id": "test-user" }),
 }))
 
 beforeEach(() => {
@@ -466,9 +458,9 @@ describe("useDraft", () => {
     vi.useRealTimers()
   })
 
-  it("beacons unsaved changes on visibility change with image files stripped", async () => {
-    const sendBeacon = vi.fn()
-    Object.defineProperty(window.navigator, "sendBeacon", { value: sendBeacon, configurable: true })
+  it("saves unsaved changes on visibility change via PUT with image files stripped", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: true }), { status: 200 }))
+    vi.stubGlobal("fetch", fetchMock)
     Object.defineProperty(document, "hidden", { configurable: true, get: () => true })
 
     const { result } = renderHook(() => useDraft())
@@ -479,11 +471,11 @@ describe("useDraft", () => {
     act(() => { result.current.setBlocks([imgBlock, sectionBlock]) })
     act(() => { document.dispatchEvent(new Event("visibilitychange")) })
 
-    expect(sendBeacon).toHaveBeenCalledTimes(1)
-    const url = sendBeacon.mock.calls[0][0] as string
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url).toContain("/api/drafts/")
-    const blob = sendBeacon.mock.calls[0][1] as Blob
-    const payload = JSON.parse(await readBlobText(blob))
+    expect(init.method).toBe("PUT")
+    const payload = JSON.parse(init.body as string)
     expect(payload.blocks).toHaveLength(2)
     expect(payload.blocks[0].data.file).toBeUndefined()
     expect(payload.blocks[0].data.preview).toBeUndefined()
@@ -491,7 +483,7 @@ describe("useDraft", () => {
     expect(payload.blocks[1].data.heading).toBe("H")
 
     delete (document as any).hidden
-    delete (window.navigator as any).sendBeacon
+    vi.unstubAllGlobals()
   })
 
   it("saves unsaved changes on beforeunload", async () => {

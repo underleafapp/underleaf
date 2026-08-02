@@ -73,7 +73,7 @@ interface StoredBlock {
   disabled?: boolean
 }
 
-function apiHeaders(): Record<string, string> {
+export function apiHeaders(): Record<string, string> {
   return {
     "Content-Type": "application/json",
     "x-user-id": useAuthStore.getState().effectiveUserId,

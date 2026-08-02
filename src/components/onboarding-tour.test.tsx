@@ -58,15 +58,16 @@ interface HarnessProps {
   canChat?: boolean
   includeDock?: boolean
   initialOpen?: boolean
+  autoStart?: boolean
   onStepActive?: (stepId: string) => void
 }
 
-function Harness({ ready = true, canAddBlocks = true, canChat = true, includeDock = true, initialOpen = true, onStepActive }: HarnessProps) {
+function Harness({ ready = true, canAddBlocks = true, canChat = true, includeDock = true, initialOpen = true, autoStart = true, onStepActive }: HarnessProps) {
   const [open, setOpen] = useState(initialOpen)
   return (
     <div>
       <Anchors includeDock={includeDock} />
-      <OnboardingTour ready={ready} canAddBlocks={canAddBlocks} canChat={canChat} open={open} onOpenChange={setOpen} onStepActive={onStepActive} />
+      <OnboardingTour ready={ready} canAddBlocks={canAddBlocks} canChat={canChat} open={open} onOpenChange={setOpen} onStepActive={onStepActive} autoStart={autoStart} />
     </div>
   )
 }
@@ -463,6 +464,18 @@ describe("OnboardingTour", () => {
       vi.advanceTimersByTime(1000)
     })
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(Analytics.tourStarted).not.toHaveBeenCalled()
+  })
+
+  it("does not auto-start on mobile/tablet viewports and does not mark the tour as seen", () => {
+    vi.useFakeTimers()
+    render(<Harness initialOpen={false} autoStart={false} />)
+
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(isTourCompleted()).toBe(false)
     expect(Analytics.tourStarted).not.toHaveBeenCalled()
   })
 })

@@ -50,7 +50,7 @@ function makeContext(overrides: Record<string, unknown> = {}) {
   const defaultEnv: Record<string, unknown> = {
     DB: db,
     AGENT_SESSIONS: {} as KVNamespace,
-    RELEASES_BUCKET: { get: vi.fn(), put: vi.fn(), delete: vi.fn(), list: vi.fn() } as unknown as R2Bucket,
+    DATA_BUCKET: { get: vi.fn(), put: vi.fn(), delete: vi.fn(), list: vi.fn() } as unknown as R2Bucket,
   }
   const mergedEnv = overrides.env
     ? { ...defaultEnv, ...(overrides.env as Record<string, unknown>) }
