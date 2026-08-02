@@ -22,13 +22,10 @@ interface MeResponse {
 export interface AuthState {
   user: User | null
   loading: boolean
-  isNewUser: boolean
   effectiveUserId: string
 
   setUser: (user: User | null) => void
   setLoading: (loading: boolean) => void
-  setIsNewUser: (v: boolean) => void
-  clearIsNewUser: () => void
   signOut: () => Promise<void>
   refreshUser: () => Promise<User | null>
   initAuth: () => Promise<void>
@@ -67,13 +64,10 @@ async function migrateSessions(anonymousId: string): Promise<void> {
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   loading: true,
-  isNewUser: false,
   effectiveUserId: getUserId(),
 
   setUser: (user) => set({ user, effectiveUserId: user ? user.id : getUserId() }),
   setLoading: (loading) => set({ loading }),
-  setIsNewUser: (isNewUser) => set({ isNewUser }),
-  clearIsNewUser: () => set({ isNewUser: false }),
 
   signOut: async () => {
     try {
@@ -83,7 +77,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "signOut" })
     }
     applyUserOnboardingState(null)
-    set({ user: null, effectiveUserId: getUserId(), isNewUser: false })
+    set({ user: null, effectiveUserId: getUserId() })
   },
 
   refreshUser: async () => {
@@ -96,10 +90,6 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   initAuth: async () => {
     const params = new URLSearchParams(window.location.search)
-
-    if (params.get("is_new") === "true") {
-      set({ isNewUser: true })
-    }
 
     const authError = params.get("auth_error")
     if (authError) {

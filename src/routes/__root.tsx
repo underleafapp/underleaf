@@ -6,7 +6,6 @@ import { NotFoundPage } from "@/components/not-found"
 import { OfflineBanner } from "@/components/offline-banner"
 import { AuthProvider, useAuth } from "@/lib/auth"
 import { AnalyticsProvider } from "@/components/analytics-provider"
-import { PrivacyConsentDialog } from "@/components/privacy-consent-dialog"
 import { CommandMenuProvider } from "@/components/command-menu"
 import { isTauri } from "@/lib/is-tauri"
 import { bind } from "cuelume"
@@ -81,7 +80,6 @@ function RootLayout() {
               <Outlet />
             </CommandMenuProvider>
             <CheckoutHandler />
-            <PrivacyConsentDialog />
           </div>
         </AnalyticsProvider>
         <Toaster />
