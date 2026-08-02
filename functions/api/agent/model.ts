@@ -1,11 +1,12 @@
 import OpenAI from "openai"
 import { GoogleGenAI } from "@google/genai"
 import type { Provider, Env, StreamChunk } from "./types"
-import { DEFAULT_MODELS, OPENAI_MODELS_LIST, GEMINI_MODELS_LIST } from "./types"
+import { DEFAULT_MODELS, OPENAI_MODELS_LIST, GEMINI_MODELS_LIST, DEEPSEEK_MODELS_LIST, DEEPSEEK_BASE_URL } from "./types"
 import type { Logger } from "../utils/logger"
 
 interface StreamResponseResult {
   textContent: string
+  reasoningText: string
   toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>
   usage: { promptTokens: number; completionTokens: number; totalTokens: number }
   finishReason: string
@@ -33,27 +34,58 @@ const REASONING_MODELS_GEMINI = new Set([
   "gemini-3.6-flash",
 ])
 
+const REASONING_MODELS_DEEPSEEK = new Set([
+  "deepseek-v4-flash",
+])
+
 function supportsReasoning(modelName: string, provider: Provider): boolean {
   if (provider === "openai") return REASONING_MODELS_OPENAI.has(modelName)
+  if (provider === "deepseek") return REASONING_MODELS_DEEPSEEK.has(modelName)
   return REASONING_MODELS_GEMINI.has(modelName)
 }
 
-function mapReasoningEffort(effort: string | undefined): { openaiEffort?: string | null; geminiThinking: boolean } {
-  if (!effort || effort === "none") return { openaiEffort: null, geminiThinking: false }
-  if (effort === "low") return { openaiEffort: "low", geminiThinking: true }
-  if (effort === "medium") return { openaiEffort: "medium", geminiThinking: true }
-  if (effort === "high" || effort === "xhigh" || effort === "max") return { openaiEffort: "high", geminiThinking: true }
-  return { openaiEffort: "medium", geminiThinking: true }
+interface DeepSeekEffortConfig {
+  thinking: "enabled" | "disabled"
+  effort?: "low" | "high" | "max"
+}
+
+function mapReasoningEffort(effort: string | undefined): {
+  openaiEffort?: string | null
+  geminiThinking: boolean
+  deepseek?: DeepSeekEffortConfig
+} {
+  if (!effort || effort === "none") {
+    return { openaiEffort: null, geminiThinking: false, deepseek: { thinking: "disabled" } }
+  }
+  if (effort === "low") {
+    return { openaiEffort: "low", geminiThinking: true, deepseek: { thinking: "enabled", effort: "low" } }
+  }
+  if (effort === "medium") {
+    return { openaiEffort: "medium", geminiThinking: true, deepseek: { thinking: "enabled", effort: "high" } }
+  }
+  if (effort === "high" || effort === "xhigh") {
+    return { openaiEffort: "high", geminiThinking: true, deepseek: { thinking: "enabled", effort: "high" } }
+  }
+  if (effort === "max") {
+    return { openaiEffort: "high", geminiThinking: true, deepseek: { thinking: "enabled", effort: "max" } }
+  }
+  // Unknown/unspecified effort — default to DeepSeek's default (high) kept
+  // lower for cost: thinking enabled at low effort.
+  return { openaiEffort: "medium", geminiThinking: true, deepseek: { thinking: "enabled", effort: "low" } }
 }
 
 export function selectProvider(
   modelPreference: string,
-  hasServerOpenAIKey: boolean,
-  hasServerGeminiKey: boolean,
+  options: { hasOpenAI: boolean; hasGemini: boolean; hasDeepSeek: boolean; userPlan?: string },
 ): { provider: Provider; modelName?: string } {
+  const { hasOpenAI, hasGemini, hasDeepSeek, userPlan } = options
+
   if (modelPreference === "auto") {
-    if (hasServerOpenAIKey) return { provider: "openai" }
-    if (hasServerGeminiKey) return { provider: "gemini" }
+    // Premium users default to DeepSeek V4 Flash when a key is configured.
+    if (userPlan === "premium" && hasDeepSeek) return { provider: "deepseek" }
+    if (hasOpenAI) return { provider: "openai" }
+    if (hasGemini) return { provider: "gemini" }
+    if (hasDeepSeek) return { provider: "deepseek" }
     return { provider: "openai" }
   }
 
@@ -62,6 +94,9 @@ export function selectProvider(
   }
   if (GEMINI_MODELS_LIST.includes(modelPreference)) {
     return { provider: "gemini", modelName: modelPreference }
+  }
+  if (DEEPSEEK_MODELS_LIST.includes(modelPreference)) {
+    return { provider: "deepseek", modelName: modelPreference }
   }
 
   return { provider: "openai" }
@@ -72,6 +107,13 @@ export function getApiKeys(env: Env, provider: Provider): string[] {
     const keys = typeof env.OPENAI_API_KEYS === "string"
       ? env.OPENAI_API_KEYS.split(",").map(k => k.trim()).filter(Boolean)
       : env.OPENAI_API_KEY ? [env.OPENAI_API_KEY] : []
+    return keys
+  }
+
+  if (provider === "deepseek") {
+    const keys = typeof env.DEEPSEEK_API_KEYS === "string"
+      ? env.DEEPSEEK_API_KEYS.split(",").map(k => k.trim()).filter(Boolean)
+      : env.DEEPSEEK_API_KEY ? [env.DEEPSEEK_API_KEY] : []
     return keys
   }
 
@@ -86,10 +128,13 @@ export function getDefaultModel(provider: Provider, cheap: boolean, env?: Env): 
     if (cheap) return env?.OPENAI_MODEL_CHEAP || DEFAULT_MODELS.openaiCheap
     return env?.OPENAI_MODEL_DEFAULT || DEFAULT_MODELS.openaiDefault
   }
+  if (provider === "deepseek") {
+    return env?.DEEPSEEK_MODEL_DEFAULT || DEFAULT_MODELS.deepseekDefault
+  }
   return env?.GEMINI_MODEL_DEFAULT || DEFAULT_MODELS.geminiDefault
 }
 
-export function convertToOpenAIMessages(systemPrompt: string, messages: any[]): any[] {
+export function convertToOpenAIMessages(systemPrompt: string, messages: any[], preserveReasoning = false): any[] {
   const result: any[] = [{ role: "system", content: systemPrompt }]
   for (const msg of messages) {
     if (!msg || typeof msg !== "object") continue
@@ -102,10 +147,12 @@ export function convertToOpenAIMessages(systemPrompt: string, messages: any[]): 
         result.push({ role: "assistant", content: msg.content })
       } else if (Array.isArray(msg.content)) {
         const textParts: string[] = []
+        const reasoningParts: string[] = []
         const toolCalls: any[] = []
         for (const part of msg.content) {
           if (!part || typeof part !== "object") continue
           if (part.type === "text") textParts.push(part.text)
+          if (part.type === "reasoning" && typeof part.text === "string") reasoningParts.push(part.text)
           if (part.type === "tool-call") {
             toolCalls.push({
               id: part.toolCallId || part.id || `call_${crypto.randomUUID().slice(0, 8)}`,
@@ -122,6 +169,14 @@ export function convertToOpenAIMessages(systemPrompt: string, messages: any[]): 
         if (toolCalls.length > 0) {
           entry.content = entry.content || null
           entry.tool_calls = toolCalls
+        }
+        // DeepSeek requires the chain-of-thought to be passed back verbatim in
+        // every subsequent request (400 otherwise). Other providers ignore it.
+        if (preserveReasoning && reasoningParts.length > 0) {
+          entry.reasoning_content = reasoningParts.join("")
+        }
+        if (entry.content === undefined && toolCalls.length === 0) {
+          entry.content = ""
         }
         result.push(entry)
       }
@@ -238,15 +293,16 @@ export function convertToGeminiTools(toolDefs: any[]): any[] {
 export async function streamOpenAI(
   params: StreamResponseParams,
 ): Promise<StreamResponseResult> {
-  const { modelName, systemPrompt, messages, tools, apiKey, signal, logger, onChunk, reasoningEffort } = params
+  const { provider = "openai", modelName, systemPrompt, messages, tools, apiKey, signal, logger, onChunk, reasoningEffort } = params
 
-  const openai = new OpenAI({ apiKey })
+  const isDeepSeek = provider === "deepseek"
+  const openai = new OpenAI({ apiKey, ...(isDeepSeek ? { baseURL: DEEPSEEK_BASE_URL } : {}) })
 
-  const openaiMessages = convertToOpenAIMessages(systemPrompt, messages)
+  const openaiMessages = convertToOpenAIMessages(systemPrompt, messages, isDeepSeek)
   const openaiTools = tools.length > 0 ? convertToOpenAITools(tools) : undefined
 
-  const { openaiEffort } = mapReasoningEffort(reasoningEffort)
-  const reasoningSupported = supportsReasoning(modelName, "openai")
+  const { openaiEffort, deepseek } = mapReasoningEffort(reasoningEffort)
+  const reasoningSupported = supportsReasoning(modelName, provider)
 
   const createParams: any = {
     model: modelName,
@@ -255,8 +311,14 @@ export async function streamOpenAI(
     stream: true,
     stream_options: { include_usage: true },
   }
-  if (reasoningSupported && openaiEffort) {
+  if (reasoningSupported && !isDeepSeek && openaiEffort) {
     createParams.reasoning_effort = openaiEffort
+  }
+  if (isDeepSeek && deepseek) {
+    createParams.extra_body = { thinking: { type: deepseek.thinking } }
+    if (deepseek.thinking === "enabled" && deepseek.effort) {
+      createParams.reasoning_effort = deepseek.effort
+    }
   }
   if (!reasoningSupported) {
     createParams.temperature = 0
@@ -277,6 +339,7 @@ export async function streamOpenAI(
   let finishReason = "stop"
   let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
   const textParts: string[] = []
+  const reasoningTextParts: string[] = []
 
   try {
     for await (const chunk of stream) {
@@ -308,6 +371,7 @@ export async function streamOpenAI(
 
       const reasoningContent = (delta as Record<string, unknown>).reasoning_content as string | undefined
       if (reasoningContent) {
+        reasoningTextParts.push(reasoningContent)
         await onChunk({ type: "reasoning", content: reasoningContent })
       }
 
@@ -348,7 +412,7 @@ export async function streamOpenAI(
     }
   }
 
-  return { textContent: textParts.join(""), toolCalls, usage, finishReason }
+  return { textContent: textParts.join(""), reasoningText: reasoningTextParts.join(""), toolCalls, usage, finishReason }
 }
 
 export async function streamGemini(
@@ -379,6 +443,7 @@ export async function streamGemini(
   let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
   const toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
   const textParts: string[] = []
+  const reasoningTextParts: string[] = []
 
   try {
     for await (const chunk of response) {
@@ -393,6 +458,7 @@ export async function streamGemini(
       if (parts) {
         for (const part of parts) {
           if (part.thought && part.text) {
+            reasoningTextParts.push(part.text)
             await onChunk({ type: "reasoning", content: part.text })
           }
         }
@@ -424,7 +490,7 @@ export async function streamGemini(
     }
   }
 
-  return { textContent: textParts.join(""), toolCalls, usage, finishReason }
+  return { textContent: textParts.join(""), reasoningText: reasoningTextParts.join(""), toolCalls, usage, finishReason }
 }
 
 export async function generatePlanningText(
@@ -435,8 +501,9 @@ export async function generatePlanningText(
   apiKey: string,
   signal?: AbortSignal,
 ): Promise<string> {
-  if (provider === "openai") {
-    const openai = new OpenAI({ apiKey })
+  if (provider === "openai" || provider === "deepseek") {
+    const isDeepSeek = provider === "deepseek"
+    const openai = new OpenAI({ apiKey, ...(isDeepSeek ? { baseURL: DEEPSEEK_BASE_URL } : {}) })
     const completion = await openai.chat.completions.create({
       model: modelName,
       messages: [
@@ -447,7 +514,11 @@ export async function generatePlanningText(
         })),
       ],
       temperature: 0.1,
-      max_completion_tokens: 1500,
+      // DeepSeek uses max_tokens and skips the CoT for this background call —
+      // it only needs the executable plan, faster and cheaper.
+      ...(isDeepSeek
+        ? { max_tokens: 1500, extra_body: { thinking: { type: "disabled" } } }
+        : { max_completion_tokens: 1500 }),
     }, { signal })
     return completion.choices[0]?.message?.content || ""
   }
@@ -517,13 +588,16 @@ export async function verifyDocumentState(
 
   let text = ""
   try {
-    if (provider === "openai") {
-      const openai = new OpenAI({ apiKey })
+    if (provider === "openai" || provider === "deepseek") {
+      const isDeepSeek = provider === "deepseek"
+      const openai = new OpenAI({ apiKey, ...(isDeepSeek ? { baseURL: DEEPSEEK_BASE_URL } : {}) })
       const completion = await openai.chat.completions.create({
         model: modelName,
         messages: [{ role: "system", content: prompt }],
         temperature: 0,
-        max_completion_tokens: 500,
+        ...(isDeepSeek
+          ? { max_tokens: 500, extra_body: { thinking: { type: "disabled" } } }
+          : { max_completion_tokens: 500 }),
       }, { signal })
       text = completion.choices[0]?.message?.content || ""
     } else {

@@ -1,5 +1,5 @@
 import type { Env, Session } from "./types"
-import { OPENAI_MODELS_LIST, GEMINI_MODELS_LIST } from "./types"
+import { OPENAI_MODELS_LIST, GEMINI_MODELS_LIST, DEEPSEEK_MODELS_LIST } from "./types"
 import type { Logger } from "../utils/logger"
 import { getCorsHeaders } from "../utils/cors"
 import { getSessionUser } from "../utils/auth"
@@ -70,12 +70,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const openAiApiKeys = typeof env.OPENAI_API_KEYS === "string"
     ? env.OPENAI_API_KEYS.split(",").map(k => k.trim()).filter(Boolean)
     : env.OPENAI_API_KEY ? [env.OPENAI_API_KEY] : []
+  const deepSeekApiKeys = typeof env.DEEPSEEK_API_KEYS === "string"
+    ? env.DEEPSEEK_API_KEYS.split(",").map(k => k.trim()).filter(Boolean)
+    : env.DEEPSEEK_API_KEY ? [env.DEEPSEEK_API_KEY] : []
 
   const modelPreference = body.modelPreference ?? "auto"
   const reasoningEffort = body.reasoningEffort
 
   if (modelPreference === "auto") {
-    if (openAiApiKeys.length === 0 && geminiApiKeys.length === 0) {
+    // DeepSeek is premium-only, so a free-plan user needs a usable OpenAI or
+    // Gemini key. Premium users may run on any configured provider.
+    const hasUsableKey = userPlan === "premium"
+      ? openAiApiKeys.length > 0 || geminiApiKeys.length > 0 || deepSeekApiKeys.length > 0
+      : openAiApiKeys.length > 0 || geminiApiKeys.length > 0
+    if (!hasUsableKey) {
       return new Response(JSON.stringify({ error: "MODEL_UNAVAILABLE" }), {
         status: 503,
         headers: { "Content-Type": "application/json", ...corsHeaders },
@@ -84,6 +92,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   } else {
     const isOpenAIModel = OPENAI_MODELS_LIST.includes(modelPreference)
     const isGeminiModel = GEMINI_MODELS_LIST.includes(modelPreference)
+    const isDeepSeekModel = DEEPSEEK_MODELS_LIST.includes(modelPreference)
     if (isOpenAIModel) {
       if (!openAiApiKeys.length) {
         return new Response(JSON.stringify({ error: "MODEL_UNAVAILABLE" }), {
@@ -98,6 +107,19 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           headers: { "Content-Type": "application/json", ...corsHeaders },
         })
       }
+    } else if (isDeepSeekModel) {
+      if (userPlan !== "premium") {
+        return new Response(JSON.stringify({ error: "PREMIUM_REQUIRED" }), {
+          status: 403,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        })
+      }
+      if (!deepSeekApiKeys.length) {
+        return new Response(JSON.stringify({ error: "MODEL_UNAVAILABLE" }), {
+          status: 503,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        })
+      }
     }
   }
 
@@ -105,6 +127,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     logger.info("[REQUEST]", {
       geminiKeyCount: geminiApiKeys.length,
       openAiKeyCount: openAiApiKeys.length,
+      deepSeekKeyCount: deepSeekApiKeys.length,
       userPlan, userId,
       hasBlocks: !!body.blocks?.length,
       blockCount: body.blocks?.length ?? 0,

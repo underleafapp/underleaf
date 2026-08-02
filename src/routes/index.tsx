@@ -845,8 +845,8 @@ function Home() {
             <AccordionItem value="ai-models">
               <AccordionTrigger>What AI models does the agent use?</AccordionTrigger>
               <AccordionContent>
-                The AI agent supports OpenAI and Gemini models. You can choose which model to use for each session,
-                Premium users get higher daily limits and continued access when the shared promotional pool is exhausted.
+                The AI agent runs on advanced AI models with adjustable reasoning effort. Premium users get access to the
+                highest-quality models, higher daily limits, and continued access when the shared promotional pool is exhausted.
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="cost">

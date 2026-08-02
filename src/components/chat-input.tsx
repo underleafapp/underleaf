@@ -569,6 +569,39 @@ export function ChatInput({
         <div className="flex items-center justify-between px-1 pt-1 z-10">
           <div className="flex items-center">
             {modelName && (() => {
+              // Premium users run a fixed advanced model with an adjustable
+              // reasoning effort instead of a model picker.
+              if (userPlan === "premium") {
+                const premiumModel = MODEL_REGISTRY["deepseek-v4-flash"]
+                const effortOptions = premiumModel.reasoningEffortOptions ?? []
+                const effortLabel = reasoningEffort.charAt(0).toUpperCase() + reasoningEffort.slice(1)
+                return (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger className="h-7 border-none bg-transparent px-2 text-xs font-normal text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shadow-none gap-1 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/50 flex items-center rounded-md">
+                      <span>{modelName} · {effortLabel}</span>
+                      <CaretDownIcon className="size-3 text-muted-foreground shrink-0" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent side="top" sideOffset={4} align="start" className="w-44 max-w-xs">
+                      <DropdownMenuRadioGroup value={reasoningEffort} onValueChange={(v) => {
+                        if (!v) return
+                        onReasoningEffortChange?.(v as ReasoningEffort)
+                      }}>
+                        {effortOptions.map((e) => (
+                          <DropdownMenuRadioItem key={e} value={e}>
+                            <div className="flex flex-col gap-0.5 py-0.5">
+                              <span className="font-medium text-xs">{e.charAt(0).toUpperCase() + e.slice(1)}</span>
+                              {e === "none" && (
+                                <span className="text-[11px] text-muted-foreground font-normal leading-snug whitespace-normal">No reasoning — faster responses</span>
+                              )}
+                            </div>
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )
+              }
+
               const encodeValue = (m: string, e: string) => m === "auto" ? "auto" : `${m}|${e}`
               const decodeValue = (v: string) => {
                 const parts = v.split("|")
