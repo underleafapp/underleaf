@@ -65,6 +65,21 @@ describe("signout onRequestPost", () => {
     expect(res.status).toBe(200)
     expect(auth.deleteSession).not.toHaveBeenCalled()
   })
+
+  it("still clears the cookie and returns 200 when deleting the session fails", async () => {
+    vi.mocked(auth.parseCookies).mockReturnValue({ __session: "sess_1" })
+    vi.mocked(auth.deleteSession).mockRejectedValue(new Error("DB down"))
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    const res = await onRequestPost(makeContext())
+
+    expect(res.status).toBe(200)
+    const setCookie = res.headers.get("Set-Cookie") ?? ""
+    expect(setCookie).toContain("__session=")
+    expect(setCookie).toContain("Max-Age=0")
+    expect(errorSpy).toHaveBeenCalled()
+    errorSpy.mockRestore()
+  })
 })
 
 describe("onRequestOptions", () => {

@@ -125,6 +125,35 @@ describe("onRequestGet", () => {
     expect(response.status).toBe(200)
   })
 
+  it("falls back to the anonymous x-user-id path when session lookup throws", async () => {
+    vi.mocked(auth.getSessionUser).mockRejectedValue(new Error("DB down"))
+    const { db, bindMock } = chainableDb()
+    bindMock.mockReturnValue({ first: vi.fn().mockResolvedValue(null), run: vi.fn().mockResolvedValue({ meta: { changes: 1 } }), all: vi.fn().mockResolvedValue({ results: [] }) })
+    const ctx = makeContext({
+      env: { DB: db },
+      request: new Request("https://example.com/api/sessions", {
+        headers: { "x-user-id": "anon-1" },
+      }),
+    })
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(200)
+  })
+
+  it("falls back to 'Untitled Session' for rows with a null or empty title", async () => {
+    const { db, allMock } = chainableDb()
+    allMock.mockResolvedValue({
+      results: [
+        { id: "s1", title: null, updated_at: 1000, draft_id: null },
+        { id: "s2", title: "", updated_at: 2000, draft_id: null },
+      ],
+    })
+    const ctx = makeContext({ env: { DB: db } })
+    const response = await onRequestGet(ctx)
+    const body = await response.json()
+    expect(body[0].title).toBe("Untitled Session")
+    expect(body[1].title).toBe("Untitled Session")
+  })
+
   it("returns 500 on error", async () => {
     const { db } = chainableDb()
     db.prepare = vi.fn().mockImplementation(() => { throw new Error("DB error") })
