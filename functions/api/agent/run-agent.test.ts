@@ -271,6 +271,158 @@ describe("runAgentLoop", () => {
     expect(model.streamGemini).toHaveBeenCalledTimes(1)
   })
 
+  it("retries once on a DeepSeek 524 (Cloudflare edge timeout), then keeps working", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-deepseek"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "deepseek", modelName: "deepseek-v4-flash" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("deepseek-v4-flash")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+
+    vi.mocked(model.streamOpenAI)
+      .mockRejectedValueOnce(Object.assign(new Error('{"error":{"message":"error code: 524\\n","code":524,"status":"<none>"}}'), { status: 524 }))
+      .mockResolvedValueOnce({
+        textContent: "Recovered after the timeout.",
+        reasoningText: "",
+        toolCalls: [],
+        usage: { promptTokens: 5, completionTokens: 5, totalTokens: 10 },
+        finishReason: "stop",
+      })
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "hi" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "premium", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: "low",
+    })
+
+    expect(model.streamOpenAI).toHaveBeenCalledTimes(2)
+    expect(model.streamGemini).not.toHaveBeenCalled()
+    expect(session.status).toBe("waiting")
+  })
+
+  it("falls back to Gemini when DeepSeek keeps returning 524s", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-deepseek"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "deepseek", modelName: "deepseek-v4-flash" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("deepseek-v4-flash")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+
+    const cfError = () => Object.assign(new Error('{"error":{"message":"error code: 524\\n","code":524,"status":"<none>"}}'), { status: 524 })
+    vi.mocked(model.streamOpenAI)
+      .mockRejectedValueOnce(cfError())
+      .mockRejectedValueOnce(cfError())
+    vi.mocked(model.streamGemini).mockResolvedValueOnce({
+      textContent: "Gemini fallback after repeated timeouts.",
+      reasoningText: "",
+      toolCalls: [],
+      usage: { promptTokens: 5, completionTokens: 5, totalTokens: 10 },
+      finishReason: "stop",
+    })
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "hi" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "premium", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: "low",
+    })
+
+    expect(model.streamOpenAI).toHaveBeenCalledTimes(2)
+    expect(model.streamGemini).toHaveBeenCalledTimes(1)
+    expect(session.status).toBe("waiting")
+  })
+
+  it("treats other Cloudflare edge codes (520-527) as transient", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-deepseek"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "deepseek", modelName: "deepseek-v4-flash" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("deepseek-v4-flash")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+
+    vi.mocked(model.streamOpenAI)
+      .mockRejectedValueOnce(Object.assign(new Error("502 Bad Gateway"), { status: 522 }))
+      .mockRejectedValueOnce(Object.assign(new Error("502 Bad Gateway"), { status: 522 }))
+    vi.mocked(model.streamGemini).mockResolvedValueOnce({
+      textContent: "Gemini fallback.",
+      reasoningText: "",
+      toolCalls: [],
+      usage: { promptTokens: 5, completionTokens: 5, totalTokens: 10 },
+      finishReason: "stop",
+    })
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "hi" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "premium", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: "low",
+    })
+
+    expect(model.streamGemini).toHaveBeenCalledTimes(1)
+    expect(session.status).toBe("waiting")
+  })
+
+  it("saves the session (status waiting) when the loop fails mid-turn", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+    vi.mocked(model.streamOpenAI).mockRejectedValue(new Error("stream failed mid-way"))
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "hi" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await expect(runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
+    })).rejects.toThrow("stream failed mid-way")
+
+    // Partial progress must be persisted so the turn can resume
+    expect(session.status).toBe("waiting")
+    expect(env.DB.prepare).toHaveBeenCalled()
+  })
+
+  it("does not save the session when the client disconnects", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+    vi.mocked(model.streamOpenAI).mockResolvedValue({
+      textContent: "Hello! How can I help you today?",
+      toolCalls: [],
+      usage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
+      finishReason: "stop",
+    })
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "hi" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    const clientSignal = new AbortController()
+    clientSignal.abort()
+
+    await expect(runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
+      clientSignal: clientSignal.signal,
+    })).rejects.toThrow("AGENT_ABORTED")
+
+    // No DB write on disconnect — nothing to resume
+    expect(env.DB.prepare).not.toHaveBeenCalled()
+  })
+
   it("complete event carries a string title (never a Promise)", async () => {
     vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
     vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })

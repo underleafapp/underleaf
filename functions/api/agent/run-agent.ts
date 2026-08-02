@@ -258,12 +258,20 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       } catch (err: any) {
         logger.error("Stream error", { error: err.message, step: stepCount })
 
-        const isRateLimited = err.status === 429 || err.message?.includes("429") || err.message?.includes("rate limit") || err.message?.includes("overloaded")
-        const isUnavailable = err.status === 503 || err.message?.includes("503") || err.message?.includes("unavailable")
+        const errStatus = err?.status as number | undefined
+        const errMessage = err?.message ?? ""
+        // Cloudflare edge errors (520-527, e.g. "error code: 524" origin
+        // timeouts) mean the provider's backend failed mid-request. They are
+        // transient — rotate keys and fall back instead of killing the turn.
+        const isCloudflareEdgeError = (errStatus !== undefined && errStatus >= 520 && errStatus <= 527)
+          || /"code":52[0-7]/.test(errMessage)
+          || /error code: 52[0-7]/.test(errMessage)
+        const isRateLimited = errStatus === 429 || errMessage.includes("429") || errMessage.includes("rate limit") || errMessage.includes("overloaded")
+        const isUnavailable = errStatus === 503 || errMessage.includes("503") || errMessage.includes("unavailable") || isCloudflareEdgeError
         // DeepSeek 400s when the reasoning_content round-trip is incomplete
         // (e.g. sessions started before DeepSeek support). Rotating keys won't
         // fix that — fall back to Gemini instead of bricking the session.
-        const isDeepSeekFormatError = provider === "deepseek" && (err.status === 400 || err.message?.includes("400"))
+        const isDeepSeekFormatError = provider === "deepseek" && (errStatus === 400 || errMessage.includes("400"))
 
         if (isRateLimited || isUnavailable || isDeepSeekFormatError) {
           if ((isRateLimited || isUnavailable) && apiKeyIndex < keys.length) {
@@ -596,6 +604,19 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
 
   } catch (err: any) {
     logger.error("Agent loop error", { error: err.stack || err.message || String(err) })
+    // Persist whatever progress survived the failure so a provider error can't
+    // wipe the session (blocks, messages, lessons). Skipped on client
+    // disconnect — there is nothing to resume.
+    if (err?.message !== "AGENT_ABORTED") {
+      try {
+        if (session.status === "active") session.status = "waiting"
+        pruneDanglingToolCalls(session.messages)
+        session.updatedAt = Date.now()
+        await saveSession(env.DB, userId, session, logger)
+      } catch (saveErr) {
+        logger.warn("[agent] failed to save session after error", { error: String(saveErr) })
+      }
+    }
     if (budgetReservation) {
       const { settleBudget } = await import("../utils/budget")
       // Settle with whatever tokens were actually consumed before the error,
@@ -766,6 +787,18 @@ function buildAssistantMessage(toolCalls: Array<{ id: string; name: string; args
   }
 
   return { role: "assistant", content: parts }
+}
+
+// A failed turn can leave a trailing assistant message whose tool calls never
+// received results (e.g. a provider error after partial output). OpenAI-style
+// APIs reject such histories, so drop them before persisting the session.
+function pruneDanglingToolCalls(messages: Session["messages"]): void {
+  let last = messages[messages.length - 1]
+  while (last && last.role === "assistant" && Array.isArray(last.content) &&
+         last.content.some((p: any) => p?.type === "tool-call")) {
+    messages.pop()
+    last = messages[messages.length - 1]
+  }
 }
 
 export function buildToolResultMessages(

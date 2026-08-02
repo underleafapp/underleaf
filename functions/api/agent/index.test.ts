@@ -724,5 +724,32 @@ describe("onRequestPost", () => {
       expect(response.status).toBe(200)
       await new Promise(r => setTimeout(r, 10))
     })
+
+    it("classifies 524 (Cloudflare edge timeout) errors as unavailable", async () => {
+      vi.mocked(runAgent.runAgentLoop).mockRejectedValue(
+        Object.assign(new Error('{"error":{"message":"error code: 524\\n","code":524,"status":"<none>"}}'), { status: 524 }),
+      )
+      const ctx = makeContext()
+      const response = await onRequestPost(ctx)
+      expect(response.status).toBe(200)
+      // Attach a reader immediately so the SSE write drains, then read the body
+      const bodyPromise = response.text()
+      await new Promise(r => setTimeout(r, 20))
+      const body = await bodyPromise
+      expect(body).toContain("MODEL_UNAVAILABLE")
+      expect(body).toContain('"retryAfter":15')
+    })
+
+    it("classifies other Cloudflare edge codes (520-527) as unavailable", async () => {
+      vi.mocked(runAgent.runAgentLoop).mockRejectedValue(
+        Object.assign(new Error("502 Bad Gateway"), { status: 522 }),
+      )
+      const ctx = makeContext()
+      const response = await onRequestPost(ctx)
+      const bodyPromise = response.text()
+      await new Promise(r => setTimeout(r, 20))
+      const body = await bodyPromise
+      expect(body).toContain("MODEL_UNAVAILABLE")
+    })
   })
 })
