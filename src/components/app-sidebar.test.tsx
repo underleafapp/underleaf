@@ -13,7 +13,6 @@ const mocks = vi.hoisted(() => ({
     name: "Jane Doe",
     email: "jane@example.com",
     avatar_url: null,
-    isNewUser: false,
   },
   loadDraftMetas: vi.fn().mockResolvedValue([
     { id: "d1", title: "Project Proposal", updatedAt: 100, blockCount: 2 },

@@ -20,6 +20,7 @@ interface RunAgentParams {
   budgetReservation?: BudgetReservation
   budgetOverrideModel?: string
   skipTotalSettlement?: boolean
+  clientSignal?: AbortSignal
 }
 
 const MAX_STEPS_SIMPLE = 6
@@ -31,7 +32,7 @@ const MAX_VERIFICATION_ATTEMPTS = 2
 const MAX_LESSONS = 12
 
 export async function runAgentLoop(params: RunAgentParams): Promise<void> {
-  const { env, session, userId, send, writer, userPlan, logger, modelPreference, reasoningEffort, budgetReservation, budgetOverrideModel, skipTotalSettlement } = params
+  const { env, session, userId, send, writer, userPlan, logger, modelPreference, reasoningEffort, budgetReservation, budgetOverrideModel, skipTotalSettlement, clientSignal } = params
 
   const initialBlocks = JSON.stringify(session.blocks)
   const initialTitle = session.title
@@ -69,6 +70,14 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
 
   const overallAbortController = new AbortController()
   const overallTimeoutId = setTimeout(() => overallAbortController.abort(), OVERALL_TIMEOUT_MS)
+
+  if (clientSignal) {
+    if (clientSignal.aborted) {
+      overallAbortController.abort()
+    } else {
+      clientSignal.addEventListener("abort", () => overallAbortController.abort(), { once: true })
+    }
+  }
 
   try {
     const lastUserMsgContent = [...session.messages].reverse().find(
@@ -130,6 +139,9 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
     const effectiveStepCount = () => stepCount - errorStepCount
 
     while (effectiveStepCount() < maxSteps && session.status !== "waiting" && session.status !== "complete") {
+      if (overallAbortController.signal.aborted) {
+        throw new Error("AGENT_ABORTED")
+      }
       stepCount++
       let stepHadError = false
 

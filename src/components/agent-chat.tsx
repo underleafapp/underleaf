@@ -431,7 +431,11 @@ export function AgentChat({
     setAnimationKey(crypto.randomUUID())
     if (abortRef.current) {
       abortRef.current.abort()
+      abortRef.current = null
     }
+    wasAbortedRef.current = true
+    pendingCompileRef.current = false
+    applyPendingChanges([])
     setEntries([])
     setSessionId(id)
     setStatus("idle")
@@ -517,6 +521,7 @@ export function AgentChat({
   const agentRemovedBlockIdsRef = useRef<Set<string>>(new Set())
   const pendingSystemMessageRef = useRef<string | null>(null)
   const wasAbortedRef = useRef(false)
+  const turnResolvedRef = useRef(false)
   const compileFixAttemptsRef = useRef(0)
   const onAgentAcceptChangesRef = useRef(onAgentAcceptChanges)
   const onAgentRejectChangesRef = useRef(onAgentRejectChanges)
@@ -540,6 +545,11 @@ export function AgentChat({
     pendingChangesRef.current = pendingChanges
   }, [pendingChanges])
 
+  const applyPendingChanges = (changes: ChangeRecord[]) => {
+    pendingChangesRef.current = changes
+    setPendingChanges(changes)
+  }
+
   const handleAbort = () => {
     wasAbortedRef.current = true
     if (abortRef.current) {
@@ -561,11 +571,14 @@ export function AgentChat({
   const newChat = () => {
     if (abortRef.current) {
       abortRef.current.abort()
+      abortRef.current = null
     }
+    wasAbortedRef.current = true
+    pendingCompileRef.current = false
+    applyPendingChanges([])
     setEntries([])
     setSessionId(null)
     setStatus("idle")
-    setPendingChanges([])
     pendingSystemMessageRef.current = null
     untitledChatCounter.current += 1
     setSessionName(`Untitled Chat ${untitledChatCounter.current + 1}`)
@@ -699,7 +712,11 @@ export function AgentChat({
 
       queueRef.current = queueRef.current.then(async () => {
         const gen = ++generationRef.current
+        const abortedBeforeTurn = wasAbortedRef.current
         wasAbortedRef.current = false
+        turnResolvedRef.current = false
+
+        if (isSystemSilent && abortedBeforeTurn) return
 
         const userEntry: ChatEntry = {
           id: nextEntryId(),
@@ -727,7 +744,7 @@ export function AgentChat({
             onAgentAcceptChangesRef.current?.()
           }
         }
-        setPendingChanges([])
+        applyPendingChanges([])
         agentTouchedBlockIdsRef.current.clear()
         agentRemovedBlockIdsRef.current.clear()
         blocksSnapshotRef.current = { blocks: latestBlocksRef.current.map(deepCloneBlock), title: latestTitleRef.current, pdfOptions: { ...latestPdfOptionsRef.current } }
@@ -897,14 +914,15 @@ export function AgentChat({
                 if (data.pdfOptions) {
                   onPdfOptionsChange(data.pdfOptions as PdfOptions)
                 }
-                setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
+                applyPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
                 break
               case "question": {
                 const q = data.question as string
                 const reasoning = pendingReasoningRef.current
                 pendingReasoningRef.current = ""
+                turnResolvedRef.current = true
                 setSessionId(data.sessionId as string)
-                setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
+                applyPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
                 setStatus("waiting")
                 setEntries((prev) => {
                   const updated = [...prev]
@@ -926,6 +944,7 @@ export function AgentChat({
                 break
               }
               case "complete": {
+                turnResolvedRef.current = true
                 if (data.sessionId) setSessionId(data.sessionId as string)
                 if (typeof data.sessionTitle === "string") {
                   const truncated = data.sessionTitle.length > 42 ? data.sessionTitle.slice(0, 42) + "…" : data.sessionTitle
@@ -956,6 +975,7 @@ export function AgentChat({
                     args: data.args as Record<string, any>,
                   }])
                   const res = await onComplete(mergedFinalBlocks, finalTitle, finalPdfOptions)
+                  if (wasAbortedRef.current) break
                   if (!res.success) {
                     setStatus("thinking")
                     const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
@@ -978,7 +998,7 @@ export function AgentChat({
                   }
                 }
 
-                setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
+                applyPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
                 setStatus("idle")
                 setEntries((prev) => {
                   const updated = [...prev]
@@ -1006,7 +1026,6 @@ export function AgentChat({
                 break
               }
               case "tool_error": {
-                setStatus("idle")
                 setEntries((prev) => {
                   const updated = [...prev]
                   const last = updated[updated.length - 1]
@@ -1041,6 +1060,7 @@ export function AgentChat({
                 break
               }
               case "error": {
+                turnResolvedRef.current = true
                 const errMsg = data.message as string
                 const isBothRateLimited = errMsg === "BOTH_MODELS_RATE_LIMITED"
                 const isUnavailable = errMsg === "MODEL_UNAVAILABLE"
@@ -1052,7 +1072,7 @@ export function AgentChat({
                                       errMsg.includes("429")
 
                 if (isBothRateLimited || isRateLimited) {
-                  setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
+                  applyPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
                   setStatus("idle")
                   setRateLimitDialog({
                     open: true,
@@ -1120,16 +1140,19 @@ export function AgentChat({
               },
             ])
           } else if (err.message === "BOTH_MODELS_RATE_LIMITED") {
+            turnResolvedRef.current = true
             Analytics.rateLimited("both_models")
-            setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
+            applyPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
             setRateLimitDialog({ open: true, type: "both_models", retryAfter: 30 })
             setStatus("idle")
           } else if (err.message === "MODEL_RATE_LIMITED" || err.message === "RATE_LIMIT_EXCEEDED" || err.message.includes("429") || err.message.includes("Rate limit")) {
+            turnResolvedRef.current = true
             Analytics.rateLimited("model")
-            setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
+            applyPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
             setRateLimitDialog({ open: true, type: "model", retryAfter: 30 })
             setStatus("idle")
           } else if (err.message === "MODEL_UNAVAILABLE") {
+            turnResolvedRef.current = true
             setStatus("idle")
             setEntries((prev) => [
               ...prev,
@@ -1183,6 +1206,7 @@ export function AgentChat({
               latestTitleRef.current,
               latestPdfOptionsRef.current,
             )
+            if (wasAbortedRef.current) return
             compileSuccess = res.success
             compileErr = res.error || "Compilation failed"
           } else {
@@ -1192,10 +1216,11 @@ export function AgentChat({
               latestBlocksRef.current,
               latestPdfOptionsRef.current,
             )
+            if (wasAbortedRef.current) return
             compileSuccess = true
           }
           // Show diff of agent's changes
-          setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
+          applyPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
           setStatus("idle")
           if (compileSuccess) {
             sendMessage(`SYSTEM: COMPILATION RESULT: SUCCESS\nThe document compiled successfully with no errors.`, true, true)
@@ -1203,6 +1228,7 @@ export function AgentChat({
             sendMessage(`SYSTEM: COMPILATION RESULT: ERROR\n${compileErr}`, true, true)
           }
         } catch (err: unknown) {
+          if (wasAbortedRef.current) return
           const errorMessage = err instanceof Error ? err.message : "Unknown compilation error"
           let fullError = errorMessage
           try {
@@ -1214,11 +1240,17 @@ export function AgentChat({
             logger.warn(`[agent-chat] failed to import CompileError: ${compileErr instanceof Error ? compileErr.message : String(compileErr)}`)
           }
           // Show diff even on compilation error
-          setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
+          applyPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
           setStatus("idle")
           sendMessage(`SYSTEM: COMPILATION RESULT: ERROR\n${fullError}`, true, true)
         }
-      } else if (gen === generationRef.current && !text.startsWith("SYSTEM") && onComplete) {
+      } else if (
+        gen === generationRef.current &&
+        !wasAbortedRef.current &&
+        !turnResolvedRef.current &&
+        !text.startsWith("SYSTEM") &&
+        onComplete
+      ) {
         // Auto-compile after agent turn if changes were made
         const currentPending = pendingChangesRef.current
         if (currentPending.length > 0) {
@@ -1228,7 +1260,8 @@ export function AgentChat({
             latestTitleRef.current,
             latestPdfOptionsRef.current,
           )
-          setPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
+          if (wasAbortedRef.current) return
+          applyPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
           setStatus("idle")
           const msg = result.success
             ? `SYSTEM: COMPILATION RESULT: SUCCESS\nThe document compiled successfully with no errors.`
@@ -1246,7 +1279,7 @@ export function AgentChat({
       title: latestTitleRef.current,
       pdfOptions: { ...latestPdfOptionsRef.current },
     }
-    setPendingChanges([])
+    applyPendingChanges([])
     onAgentAcceptChanges?.()
   }
 
@@ -1284,7 +1317,7 @@ export function AgentChat({
     onBlocksChange(result)
     onTitleChange(snap.title)
     onPdfOptionsChange(snap.pdfOptions)
-    setPendingChanges([])
+    applyPendingChanges([])
     onAgentRejectChanges?.(result, snap.title, snap.pdfOptions)
 
     // Sync reverted state to the server session so reloading won't load rejected blocks
