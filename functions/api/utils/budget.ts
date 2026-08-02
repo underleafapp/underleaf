@@ -7,7 +7,7 @@ const TIER_LIMITS: Record<string, number> = {
 
 const PER_USER_LIMITS: Record<string, number> = {
   premium: 1_500_000,
-  free: 500_000,
+  free: 300_000,
 }
 
 export type BudgetFailure = "total" | "free" | "user"
