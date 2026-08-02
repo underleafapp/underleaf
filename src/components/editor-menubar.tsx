@@ -273,7 +273,7 @@ function AuthToolbarButton() {
           <TooltipTrigger render={<Button variant="ghost" size="icon-sm" onClick={() => setSignInOpen(true)}><SignInIcon className="size-4" /></Button>} />
           <TooltipContent side="bottom">Sign in</TooltipContent>
         </Tooltip>
-        <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" />
+        <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" description="Sign in to save your work to the cloud." />
       </>
     )
   }

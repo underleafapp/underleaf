@@ -268,10 +268,6 @@ export const handlers = [
   }),
 
   // ── Exports ──────────────────────────────────
-  http.get(`${BASE}/exports/download-check`, () => {
-    return HttpResponse.json({ available: true, remaining: 5 })
-  }),
-
   http.post(`${BASE}/exports/docx`, async () => {
     return new HttpResponse(new Blob(["mock-docx"]), {
       headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },

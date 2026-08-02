@@ -140,16 +140,8 @@ vi.mock("@/lib/use-media-query", () => ({
 
 const { mockUseAuth } = vi.hoisted(() => ({ mockUseAuth: vi.fn() }))
 
-vi.mock("@/lib/auth", () => ({
-  useAuth: mockUseAuth,
-}))
-
-vi.mock("@/lib/theme-provider", () => ({
-  useTheme: () => ({ theme: "light", resolvedTheme: "light", setTheme: vi.fn() }),
-}))
-
-vi.mock("@/lib/analytics", () => ({
-  Analytics: {
+const { mockAnalytics } = vi.hoisted(() => ({
+  mockAnalytics: {
     draftViewed: vi.fn(),
     draftCreated: vi.fn(),
     draftDeleted: vi.fn(),
@@ -168,7 +160,7 @@ vi.mock("@/lib/analytics", () => ({
     compileFailed: vi.fn(),
     compileStarted: vi.fn(),
     compileSucceeded: vi.fn(),
-    downloadLimitHit: vi.fn(),
+    downloadSignInRequired: vi.fn(),
     draftLimitHit: vi.fn(),
     exportDocx: vi.fn(),
     exportPdf: vi.fn(),
@@ -183,6 +175,18 @@ vi.mock("@/lib/analytics", () => ({
     versionHistoryOpened: vi.fn(),
     versionRestored: vi.fn(),
   },
+}))
+
+vi.mock("@/lib/auth", () => ({
+  useAuth: mockUseAuth,
+}))
+
+vi.mock("@/lib/theme-provider", () => ({
+  useTheme: () => ({ theme: "light", resolvedTheme: "light", setTheme: vi.fn() }),
+}))
+
+vi.mock("@/lib/analytics", () => ({
+  Analytics: mockAnalytics,
 }))
 
 vi.mock("@/lib/api", () => ({
@@ -505,7 +509,7 @@ vi.mock("@/components/import-dialog", () => ({
 }))
 
 vi.mock("@/components/sign-in-dialog", () => ({
-  SignInDialog: () => null,
+  SignInDialog: ({ open }: { open: boolean }) => <div data-testid="signin-dialog" data-open={open} />,
 }))
 
 vi.mock("@/components/settings-dialog", () => ({
@@ -712,6 +716,22 @@ describe("/new route", () => {
       await renderNewRoute()
       const commands = vi.mocked(useRegisterCommands).mock.calls.flatMap(([, cmds]) => cmds as { id: string }[])
       expect(commands.some((c) => c.id === "replay-tour")).toBe(false)
+    })
+
+    it("asks anonymous users to sign in instead of downloading", async () => {
+      mockUseAuth.mockReturnValue({
+        user: { id: "anon", email: "", plan: "anonymous" },
+        effectiveUserId: "anon",
+        loading: false,
+      } as any)
+      await renderNewRoute()
+      await waitFor(() => {
+        expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
+      })
+      fireEvent.keyDown(window, { key: "Enter", metaKey: true, shiftKey: true })
+      expect(screen.getByTestId("signin-dialog")).toHaveAttribute("data-open", "true")
+      expect(mockAnalytics.downloadSignInRequired).toHaveBeenCalled()
+      expect(mockAnalytics.exportPdf).not.toHaveBeenCalled()
     })
 
     it("does not register the replay tour command on mobile/tablet viewports", async () => {

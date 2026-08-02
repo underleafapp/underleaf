@@ -7,7 +7,6 @@ import {
   MonitorIcon,
   SignOutIcon,
 
-  SparkleIcon,
   TrashIcon,
   SpinnerGapIcon,
   ArrowLeftIcon,
@@ -259,7 +258,7 @@ function AccountSection() {
             description="Start a 7-day free trial of Premium"
             control={
               <Button size="sm" className="text-xs gap-1.5" onClick={() => handleUpgrade("monthly")} disabled={loading !== null}>
-                {loading === "monthly" ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <SparkleIcon className="size-3.5" />}
+                {loading === "monthly" && <SpinnerGapIcon className="size-3.5 animate-spin" />}
                 Start trial
               </Button>
             }
@@ -507,7 +506,7 @@ function BillingSection() {
                 description={`${new Date(sub.currentPeriodStart * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${new Date(sub.currentPeriodEnd * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`}
                 control={
                   <Button variant="secondary" className="text-xs gap-1.5 rounded-full" onClick={handlePortal} disabled={loading === "portal"}>
-                    {loading === "portal" ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <SparkleIcon className="size-3.5" />}
+                    {loading === "portal" ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <CreditCardIcon className="size-3.5" />}
                     Manage
                   </Button>
                 }
@@ -540,7 +539,7 @@ function BillingSection() {
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Higher DOCX limits</li>
                 </ul>
                 <Button size="sm" className="w-full text-xs gap-1.5" onClick={() => handleUpgrade("monthly")} disabled={loading !== null}>
-                  {loading === "monthly" ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <SparkleIcon className="size-3.5" />}
+                  {loading === "monthly" && <SpinnerGapIcon className="size-3.5 animate-spin" />}
                   Start 7-day free trial
                 </Button>
               </div>

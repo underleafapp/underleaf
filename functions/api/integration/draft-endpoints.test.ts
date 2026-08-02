@@ -138,12 +138,4 @@ describe("Draft API Endpoints", () => {
     expect(res.ok).toBe(true)
     expect(res.headers.get("Content-Type")).toContain("vnd.openxmlformats")
   })
-
-  it("GET /api/exports/download-check returns availability", async () => {
-    const res = await fetch("/api/exports/download-check", { credentials: "same-origin" })
-    expect(res.ok).toBe(true)
-    const data = await res.json() as any
-    expect(data.available).toBe(true)
-    expect(data.remaining).toBeGreaterThan(0)
-  })
 })

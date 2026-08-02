@@ -14,6 +14,16 @@ describe("SignInDialog", () => {
     expect(screen.queryByText(/github/i)).toBeNull()
   })
 
+  it("renders the default description", () => {
+    render(<SignInDialog open={true} onOpenChange={vi.fn()} />)
+    expect(screen.getByText("Sign in to unlock all features.")).toBeInTheDocument()
+  })
+
+  it("renders a custom description", () => {
+    render(<SignInDialog open={true} onOpenChange={vi.fn()} title="Sign in to download" description="Sign in to download the PDF." />)
+    expect(screen.getByText("Sign in to download the PDF.")).toBeInTheDocument()
+  })
+
   it("does not render when closed", () => {
     render(<SignInDialog open={false} onOpenChange={vi.fn()} />)
     expect(screen.queryByText(/sign in/i)).toBeNull()

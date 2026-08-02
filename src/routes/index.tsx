@@ -409,7 +409,7 @@ function Home() {
         </div>
       </nav>
 
-      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" />
+      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" description="Sign in to save your documents to the cloud." />
 
       <PixelHero
         word1="Turn your work into"
