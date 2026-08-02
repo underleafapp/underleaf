@@ -11,7 +11,7 @@ import { defaultPdfOptions } from "@/lib/api"
 import { getStorage, isTauriEnv } from "./storage-adapter"
 import type { VersionSnapshot } from "./draft-storage"
 import { getMaxDrafts, restoreBlocksFromSnapshot, apiHeaders } from "./draft-storage"
-import { createDefaultBlocks, getTemplate, getStartingTemplate } from "./template-registry"
+import { createDefaultBlocks, getTemplate, getStartingTemplate, isTemplateDefinition } from "./template-registry"
 import { useDraftStore, type DraftSnapshot } from "./draft-store"
 import { getApiUrl } from "@/lib/api-url"
 
@@ -365,48 +365,57 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   }
 
   const createNewDraft = async (templateOrId?: string | TemplateDefinition) => {
-    const def: TemplateDefinition = !templateOrId
-      ? getStartingTemplate()
-      : typeof templateOrId === "object"
-        ? templateOrId
-        : getTemplate(templateOrId)
-    const tid = def.id
-    clearPendingUndo()
-    undoStack.current = []
-    redoStack.current = []
-    updateUndoButtons()
-    const newDraftId = genDraftId()
-    const storage = getStorage()
-    const existing = await storage.list()
-    const maxNumber = existing.reduce((max, meta) => {
-      const match = meta.title.match(/^Document (\d+)$/)
-      return match ? Math.max(max, parseInt(match[1], 10)) : max
-    }, 0)
-    const newTitle = `Document ${maxNumber + 1}`
-    const defaultBlocks = createDefaultBlocks(def)
-    const newSelectedId = defaultBlocks[0]?.id ?? null
-    const mergedOptions = def.pdfDefaults
-      ? { ...defaultPdfOptions, ...def.pdfDefaults }
-      : defaultPdfOptions
+    try {
+      const def: TemplateDefinition = !templateOrId
+        ? getStartingTemplate()
+        : typeof templateOrId === "object"
+          ? isTemplateDefinition(templateOrId)
+            ? templateOrId
+            : getStartingTemplate()
+          : getTemplate(templateOrId)
+      const tid = def.id
+      clearPendingUndo()
+      undoStack.current = []
+      redoStack.current = []
+      updateUndoButtons()
+      const newDraftId = genDraftId()
+      const storage = getStorage()
+      const existing = await storage.list()
+      const maxNumber = existing.reduce((max, meta) => {
+        const match = typeof meta.title === "string" ? meta.title.match(/^Document (\d+)$/) : null
+        return match ? Math.max(max, parseInt(match[1], 10)) : max
+      }, 0)
+      const newTitle = `Document ${maxNumber + 1}`
+      const defaultBlocks = createDefaultBlocks(def)
+      const newSelectedId = defaultBlocks[0]?.id ?? null
+      const mergedOptions = def.pdfDefaults
+        ? { ...defaultPdfOptions, ...def.pdfDefaults }
+        : defaultPdfOptions
 
-    lastLoadedIdRef.current = newDraftId
-    useDraftStore.getState().replaceDraftState({
-      draftId: newDraftId,
-      title: newTitle,
-      template: tid,
-      blocks: defaultBlocks,
-      selectedId: newSelectedId,
-      pdfOptions: mergedOptions,
-      variables: getDefaultVariables(),
-      agentSessionId: null,
-    })
+      lastLoadedIdRef.current = newDraftId
+      useDraftStore.getState().replaceDraftState({
+        draftId: newDraftId,
+        title: newTitle,
+        template: tid,
+        blocks: defaultBlocks,
+        selectedId: newSelectedId,
+        pdfOptions: mergedOptions,
+        variables: getDefaultVariables(),
+        agentSessionId: null,
+      })
 
-    await storage.save(newDraftId, newTitle, mergedOptions, defaultBlocks, newSelectedId, tid, undefined, maxDrafts, getDefaultVariables())
-    Analytics.draftCreated(tid)
+      await storage.save(newDraftId, newTitle, mergedOptions, defaultBlocks, newSelectedId, tid, undefined, maxDrafts, getDefaultVariables())
+      Analytics.draftCreated(tid)
 
-    if (!isTauriEnv()) {
-      const metas = await storage.list()
-      useDraftStore.getState().setRecentDrafts(metas)
+      if (!isTauriEnv()) {
+        const metas = await storage.list()
+        useDraftStore.getState().setRecentDrafts(metas)
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to create document"
+      logger.warn(`[useDraft] createNewDraft failed: ${msg}`)
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "createNewDraft" })
+      toast.error(msg)
     }
   }
 

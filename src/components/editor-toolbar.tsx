@@ -427,7 +427,7 @@ export function EditorToolbar({
             }
           />
           <DropdownMenuContent align="end" className="w-52">
-            <DropdownMenuItem onClick={onNewDraft}>
+            <DropdownMenuItem onClick={() => onNewDraft()}>
               <PlusIcon className="size-4" />
               <span>New Document</span>
             </DropdownMenuItem>
