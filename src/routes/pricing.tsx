@@ -67,8 +67,8 @@ const TIERS: Tier[] = [
       "10 saved documents",
       "Unlimited PDF downloads",
       "50 DOCX exports / week",
-      "Daily shared AI quota for the AI Agent",
       "Access to basic AI models",
+      "Daily AI allowance for the AI Agent",
     ],
   },
   {
@@ -80,8 +80,9 @@ const TIERS: Tier[] = [
     features: [
       "Everything in Free",
       "Unlimited blocks & images",
-      "Advanced AI models with adjustable reasoning",
-      "Higher daily AI quota and priority capacity",
+      "Advanced reasoning model with adjustable reasoning effort",
+      "Higher AI limits and priority capacity during peak times",
+      "50 saved documents",
       "200 DOCX exports / week",
       "Custom Templates",
       "Priority support",
@@ -94,7 +95,7 @@ const TIERS: Tier[] = [
     accent: "text-amber-500",
     features: [
       "Everything in Premium",
-      "Maximum AI Agent quota and capacity",
+      "Maximum AI limits and capacity",
       "Unlimited saved drafts & version history",
       "Unlimited DOCX export",
       "Dedicated support with 24h response SLA",
