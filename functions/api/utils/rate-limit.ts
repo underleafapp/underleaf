@@ -14,14 +14,16 @@ const RETRY_SQL = `
   WHERE window_start < ? OR count < ?
 `
 
+// `identity` is the throttled subject — an authenticated user ID where the
+// endpoint requires auth, otherwise the client IP.
 export async function isRateLimited(
   db: D1Database,
-  ip: string,
+  identity: string,
   limit: number,
   periodSeconds: number,
   type: string,
 ): Promise<RateLimitResult> {
-  const key = `ratelimit:${type}:${ip}`
+  const key = `ratelimit:${type}:${identity}`
   const now = Date.now()
   const windowStartThreshold = now - (periodSeconds * 1000)
   // Auto-expire rows after 2x the period (plus 2 min buffer)
