@@ -126,6 +126,13 @@ describe("onRequest POST", () => {
     expect(globalThis.fetch).not.toHaveBeenCalled()
   })
 
+  it("rate-limits by authenticated user id, not IP", async () => {
+    vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
+    globalThis.fetch = vi.fn().mockResolvedValue(geminiSuccess("text"))
+    await onRequest(makeContext())
+    expect(rateLimit.isRateLimited).toHaveBeenCalledWith(expect.any(Object), "u1", 30, 60, "ocr")
+  })
+
   it("returns 400 when no file provided in form-data", async () => {
     const formData = new FormData()
     const ctx = makeContext({

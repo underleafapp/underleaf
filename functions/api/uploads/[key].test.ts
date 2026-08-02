@@ -402,7 +402,7 @@ describe("PUT /api/uploads/:key", () => {
     })
     const response = await onRequestPut(ctx)
     expect(response.status).toBe(429)
-    expect(rateLimit.isRateLimited).toHaveBeenCalledWith(expect.any(Object), "unknown", 60, 60, "uploads")
+    expect(rateLimit.isRateLimited).toHaveBeenCalledWith(expect.any(Object), "u1", 60, 60, "uploads")
   })
 })
 

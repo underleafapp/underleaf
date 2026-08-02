@@ -39,7 +39,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         headers: { "Content-Type": "application/json", ...corsHeaders },
       })
     }
-    userPlan = "anonymous"
     return new Response(JSON.stringify({ error: "ACCOUNT_REQUIRED" }), {
       status: 403,
       headers: { "Content-Type": "application/json", ...corsHeaders },

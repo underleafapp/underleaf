@@ -22,63 +22,43 @@ const mockEnv = (overrides: Partial<Env> = {}): Env => ({
 })
 
 describe("selectProvider", () => {
-  it("returns OpenAI when preference is auto and user has OpenAI key", () => {
-    const result = selectProvider("auto", true, false, "free")
+  it("returns OpenAI when auto and server has OpenAI key", () => {
+    const result = selectProvider("auto", true, false)
     expect(result.provider).toBe("openai")
     expect(result.modelName).toBeUndefined()
   })
 
-  it("returns OpenAI when auto and server has OpenAI key (non-anonymous)", () => {
-    const result = selectProvider("auto", true, false, "free")
-    expect(result.provider).toBe("openai")
-  })
-
   it("returns Gemini when auto and only server has Gemini key", () => {
-    const result = selectProvider("auto", false, true, "free")
+    const result = selectProvider("auto", false, true)
     expect(result.provider).toBe("gemini")
   })
 
-  it("returns Gemini when auto and user has Gemini key but no OpenAI", () => {
-    const result = selectProvider("auto", false, true, "free")
-    expect(result.provider).toBe("gemini")
+  it("prefers OpenAI over Gemini when auto and both keys are available", () => {
+    const result = selectProvider("auto", true, true)
+    expect(result.provider).toBe("openai")
   })
 
   it("falls back to OpenAI when no keys available (auto)", () => {
-    const result = selectProvider("auto", false, false, "free")
+    const result = selectProvider("auto", false, false)
     expect(result.provider).toBe("openai")
   })
 
-  it("anonymous skips server OpenAI keys, uses Gemini when available", () => {
-    const result = selectProvider("auto", true, true, "anonymous")
-    expect(result.provider).toBe("gemini")
-  })
-
-  it("anonymous with only server Gemini keys returns Gemini", () => {
-    const result = selectProvider("auto", false, true, "anonymous")
-    expect(result.provider).toBe("gemini")
-  })
-
   it("returns specific OpenAI model by name", () => {
-    const result = selectProvider("gpt-5.4-mini", false, false, "free")
+    const result = selectProvider("gpt-5.4-mini", false, false)
     expect(result.provider).toBe("openai")
     expect(result.modelName).toBe("gpt-5.4-mini")
   })
 
   it("returns specific Gemini model by name", () => {
-    const result = selectProvider("gemini-3.6-flash", false, false, "free")
+    const result = selectProvider("gemini-3.6-flash", false, false)
     expect(result.provider).toBe("gemini")
     expect(result.modelName).toBe("gemini-3.6-flash")
   })
 
   it("defaults to OpenAI for unknown model preference", () => {
-    const result = selectProvider("unknown-model", false, false, "free")
+    const result = selectProvider("unknown-model", false, false)
     expect(result.provider).toBe("openai")
     expect(result.modelName).toBeUndefined()
-  })
-
-  it("prefers user OpenAI key over server OpenAI key", () => {
-    const result = selectProvider("auto", true, true, "free")
-    expect(result.provider).toBe("openai")
   })
 })
 

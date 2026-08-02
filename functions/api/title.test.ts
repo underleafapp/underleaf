@@ -109,10 +109,12 @@ describe("auto-title endpoint", () => {
       expect(response.status).toBe(401)
     })
 
-    it("returns 429 when rate limited", async () => {
+    it("returns 429 when rate limited by user id", async () => {
+      vi.mocked(getSessionUser).mockResolvedValue(AUTHENTICATED)
       vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: true, retryAfter: 10 })
       const response = await onRequest(makeContext())
       expect(response.status).toBe(429)
+      expect(rateLimit.isRateLimited).toHaveBeenCalledWith(expect.any(Object), "u1", 30, 60, "auto-title")
     })
   })
 

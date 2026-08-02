@@ -130,7 +130,7 @@ export function ChatInput({
       let text: string
       let note: string | undefined
 
-      if (userPlan !== "anonymous" && isImageFile(attachment.file)) {
+      if (isImageFile(attachment.file)) {
         const serverText = await serverOcrImage(attachment.file)
         if (serverText !== null) {
           text = serverText
@@ -139,7 +139,7 @@ export function ChatInput({
           note = "Used local OCR (server unavailable)"
         }
       } else {
-        text = await extractFileText(attachment.file, { useServerOcr: userPlan !== "anonymous" })
+        text = await extractFileText(attachment.file, { useServerOcr: true })
       }
 
       setAttachments((prev) =>

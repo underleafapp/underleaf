@@ -64,10 +64,11 @@ describe("usage/history onRequestGet", () => {
     } as any)
   })
 
-  it("returns 429 when rate limited", async () => {
+  it("returns 429 when rate limited by user id", async () => {
     vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: true, retryAfter: 15 })
     const res = await onRequestGet(makeContext())
     expect(res.status).toBe(429)
+    expect(rateLimit.isRateLimited).toHaveBeenCalledWith(expect.any(Object), "u1", 30, 60, "api")
   })
 
   it("returns 401 when not authenticated", async () => {

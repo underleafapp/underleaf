@@ -50,10 +50,9 @@ export function selectProvider(
   modelPreference: string,
   hasServerOpenAIKey: boolean,
   hasServerGeminiKey: boolean,
-  userPlan: string,
 ): { provider: Provider; modelName?: string } {
   if (modelPreference === "auto") {
-    if (hasServerOpenAIKey && userPlan !== "anonymous") return { provider: "openai" }
+    if (hasServerOpenAIKey) return { provider: "openai" }
     if (hasServerGeminiKey) return { provider: "gemini" }
     return { provider: "openai" }
   }

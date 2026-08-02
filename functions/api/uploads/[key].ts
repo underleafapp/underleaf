@@ -45,13 +45,13 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   const { env, request, params } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
-  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const { limited } = await isRateLimited(env.DB, ip, 60, 60, "uploads")
-  if (limited) return json({ error: "Too many requests" }, 429, cors)
-
   const sessionUser = await getSessionUser(request, env).catch(() => null)
   const ownerId = sessionUser ? sessionUser.user.id : (request.headers.get("x-user-id") ?? "")
   if (!ownerId) return json({ error: "Authentication required" }, 401, cors)
+
+  const rateKey = ownerId || request.headers.get("CF-Connecting-IP") || "unknown"
+  const { limited } = await isRateLimited(env.DB, rateKey, 60, 60, "uploads")
+  if (limited) return json({ error: "Too many requests" }, 429, cors)
 
   const clientKey = params.key as string
   if (!clientKey) return json({ error: "Missing upload key" }, 400, cors)

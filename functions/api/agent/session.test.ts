@@ -269,14 +269,6 @@ describe("pruneSessions", () => {
     expect(runMock).toHaveBeenCalled()
   })
 
-  it("limits anonymous users to 10 sessions", async () => {
-    const { db, allMock, runMock } = mockDb()
-    const results = Array.from({ length: 15 }, (_, i) => ({ id: `s${i}` }))
-    allMock.mockResolvedValue({ results })
-    await pruneSessions(db, "user1", "anonymous")
-    expect(runMock).toHaveBeenCalled()
-  })
-
   it("does nothing when DB query returns empty results", async () => {
     const { db, allMock, runMock } = mockDb()
     allMock.mockResolvedValue({ results: [] })

@@ -73,10 +73,10 @@ describe("reserveBudget", () => {
     expect(result.totalReserved).toBe(true)
   })
 
-  it("works without userId (anonymous)", async () => {
+  it("works without userId", async () => {
     const { DB, runMock } = mockDb()
     runMock.mockResolvedValueOnce({ meta: { changes: 1 } })
-    const result = await reserveBudget({ DB }, "anonymous")
+    const result = await reserveBudget({ DB }, "premium")
     expect(result.failure).toBeUndefined()
     // Only total reservation (no per-user)
     expect(runMock).toHaveBeenCalledTimes(1)
@@ -116,7 +116,7 @@ describe("settleBudget", () => {
 
   it("settles without userId", async () => {
     const { DB, runMock } = mockDb()
-    await settleBudget({ DB }, "anonymous")
+    await settleBudget({ DB }, "premium")
     // Only total settle
     expect(runMock).toHaveBeenCalledTimes(1)
   })
