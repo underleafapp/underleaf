@@ -301,3 +301,113 @@ describe("handleSubscriptionOnHold", () => {
     expect(logger.error).toHaveBeenCalledWith("Cannot resolve subscription for subscription.on_hold", expect.any(Object))
   })
 })
+
+describe("handleSubscriptionUpdated", () => {
+  const subMock = (firstValue: unknown) => {
+    const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+    const firstMock = vi.fn().mockResolvedValue(firstValue)
+    const bindMock = vi.fn().mockReturnValue({ run: runMock, first: firstMock })
+    return { db: { prepare: vi.fn().mockReturnValue({ bind: bindMock }) } as unknown as D1Database, runMock }
+  }
+
+  const sqls = (db: D1Database): string[] =>
+    (db.prepare as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]))
+
+  it("routes active status to activateSubscription", async () => {
+    const { db } = subMock(null)
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+
+    await handleSubscriptionUpdated(env, makeEvent({
+      data: { ...makeEvent().data, status: "active", metadata: { user_id: "uid_1" } },
+    }), logger)
+
+    const sql = sqls(db)
+    expect(sql.some((s) => s.startsWith("INSERT INTO subscriptions"))).toBe(true)
+    expect(sql.some((s) => s.includes("UPDATE users SET plan = 'premium'"))).toBe(true)
+    expect(logger.info).toHaveBeenCalledWith("Subscription activated", expect.objectContaining({ userId: "uid_1" }))
+  })
+
+  it("routes cancelled status to deactivateSubscription", async () => {
+    const { db } = subMock({ user_id: "uid_1" })
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+
+    await handleSubscriptionUpdated(env, makeEvent({ data: { ...makeEvent().data, status: "cancelled" } }), logger)
+
+    expect(logger.info).toHaveBeenCalledWith("Subscription deactivated", expect.objectContaining({ userId: "uid_1", status: "cancelled" }))
+  })
+
+  it("routes expired status to deactivateSubscription", async () => {
+    const { db } = subMock({ user_id: "uid_1" })
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+
+    await handleSubscriptionUpdated(env, makeEvent({ data: { ...makeEvent().data, status: "expired" } }), logger)
+
+    expect(logger.info).toHaveBeenCalledWith("Subscription deactivated", expect.objectContaining({ userId: "uid_1", status: "expired" }))
+  })
+
+  it("routes failed status to handleSubscriptionFailed", async () => {
+    const { db } = subMock({ user_id: "uid_1" })
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+
+    await handleSubscriptionUpdated(env, makeEvent({ data: { ...makeEvent().data, status: "failed" } }), logger)
+
+    expect(logger.info).toHaveBeenCalledWith("Subscription failed (mandate creation failed)", expect.objectContaining({ userId: "uid_1" }))
+  })
+
+  it("routes on_hold status to handleSubscriptionOnHold", async () => {
+    const { db } = subMock({ user_id: "uid_1" })
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+
+    await handleSubscriptionUpdated(env, makeEvent({ data: { ...makeEvent().data, status: "on_hold" } }), logger)
+
+    expect(logger.info).toHaveBeenCalledWith("Subscription on hold — dunning applies, premium retained", expect.objectContaining({ userId: "uid_1" }))
+  })
+
+  it("marks subscription pending without changing plan when row exists", async () => {
+    const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+    const firstMock = vi.fn().mockResolvedValue({ user_id: "uid_1" })
+    const bindMock = vi.fn().mockReturnValue({ run: runMock, first: firstMock })
+    const db = { prepare: vi.fn().mockReturnValue({ bind: bindMock }) } as unknown as D1Database
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+
+    await handleSubscriptionUpdated(env, makeEvent({ data: { ...makeEvent().data, status: "pending" } }), logger)
+
+    expect(runMock).toHaveBeenCalledTimes(1)
+    expect(logger.info).toHaveBeenCalledWith("Subscription marked pending", expect.objectContaining({ userId: "uid_1" }))
+  })
+
+  it("logs info for pending when no row exists", async () => {
+    const env = mockEnv()
+    const logger = mockLogger()
+
+    await handleSubscriptionUpdated(env, makeEvent({ data: { ...makeEvent().data, status: "pending" } }), logger)
+
+    expect(logger.info).toHaveBeenCalledWith("Subscription pending but no row found", expect.any(Object))
+  })
+
+  it("warns on unknown status", async () => {
+    const env = mockEnv()
+    const logger = mockLogger()
+
+    await handleSubscriptionUpdated(env, makeEvent({ data: { ...makeEvent().data, status: "weird" } }), logger)
+
+    expect(logger.warn).toHaveBeenCalledWith("Unhandled status in subscription.updated", expect.objectContaining({ status: "weird" }))
+  })
+
+  it("warns when status is missing", async () => {
+    const env = mockEnv()
+    const logger = mockLogger()
+    const { status: _status, ...rest } = makeEvent().data
+    void _status
+
+    await handleSubscriptionUpdated(env, makeEvent({ data: rest as WebhookPayload["data"] }), logger)
+
+    expect(logger.warn).toHaveBeenCalledWith("Unhandled status in subscription.updated", expect.objectContaining({ status: "missing" }))
+  })
+})
