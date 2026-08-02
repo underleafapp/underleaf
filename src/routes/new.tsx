@@ -3437,9 +3437,9 @@ function NewAssignment() {
           )}
           <p className="text-xs text-center text-muted-foreground/60 mt-2">
             <RocketIcon className="size-3 inline-block align-text-top mr-1" />
-            <span className="underline underline-offset-2 cursor-pointer hover:text-foreground transition-colors" onClick={() => toast("Ultra is coming soon with 10× higher AI limits and more.")}>
+            <span className="underline underline-offset-2 cursor-pointer hover:text-foreground transition-colors" onClick={() => toast("Ultra is coming soon with maximum AI limits and more.")}>
               Ultra tier
-            </span>{" "}coming soon with 10× higher AI limits.
+            </span>{" "}coming soon with maximum AI limits.
           </p>
         </DialogContent>
       </Dialog>
