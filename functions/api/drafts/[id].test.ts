@@ -51,7 +51,7 @@ function makeContext(overrides: Record<string, unknown> = {}) {
   const defaultEnv: Record<string, unknown> = {
     DB: db,
     AGENT_SESSIONS: {} as KVNamespace,
-    RELEASES_BUCKET: { get: vi.fn(), put: vi.fn(), delete: vi.fn(), list: vi.fn() } as unknown as R2Bucket,
+    DATA_BUCKET: { get: vi.fn(), put: vi.fn(), delete: vi.fn(), list: vi.fn() } as unknown as R2Bucket,
   }
   const mergedEnv = overrides.env
     ? { ...defaultEnv, ...(overrides.env as Record<string, unknown>) }
@@ -111,7 +111,7 @@ describe("onRequestGet", () => {
 
   it("returns 404 when R2 object is missing", async () => {
     const ctx = makeContext()
-    ctx.env.RELEASES_BUCKET.get.mockResolvedValue(null)
+    ctx.env.DATA_BUCKET.get.mockResolvedValue(null)
     const response = await onRequestGet(ctx)
     expect(response.status).toBe(404)
   })
@@ -121,7 +121,7 @@ describe("onRequestGet", () => {
     firstMock.mockResolvedValue({ version: 3 })
     const ctx = makeContext({ env: { DB: db } })
     const draftData = { title: "Test", blocks: [] }
-    ctx.env.RELEASES_BUCKET.get.mockResolvedValue({
+    ctx.env.DATA_BUCKET.get.mockResolvedValue({
       json: vi.fn().mockResolvedValue(draftData),
     })
     const response = await onRequestGet(ctx)
@@ -135,7 +135,7 @@ describe("onRequestGet", () => {
     const { db, firstMock } = chainableDb()
     firstMock.mockResolvedValue(null)
     const ctx = makeContext({ env: { DB: db } })
-    ctx.env.RELEASES_BUCKET.get.mockResolvedValue({
+    ctx.env.DATA_BUCKET.get.mockResolvedValue({
       json: vi.fn().mockResolvedValue({ title: "T", blocks: [] }),
     })
     const response = await onRequestGet(ctx)
@@ -145,7 +145,7 @@ describe("onRequestGet", () => {
 
   it("returns 500 on error", async () => {
     const ctx = makeContext()
-    ctx.env.RELEASES_BUCKET.get.mockRejectedValue(new Error("R2 error"))
+    ctx.env.DATA_BUCKET.get.mockRejectedValue(new Error("R2 error"))
     const response = await onRequestGet(ctx)
     expect(response.status).toBe(500)
   })
@@ -201,7 +201,7 @@ describe("onRequestPut", () => {
       env: { DB: db },
       request: makePutRequest({ title: "T", blocks: [], clientVersion: 1 }),
     })
-    ctx.env.RELEASES_BUCKET.put.mockResolvedValue({} as any)
+    ctx.env.DATA_BUCKET.put.mockResolvedValue({} as any)
     const response = await onRequestPut(ctx)
     expect(response.status).toBe(409)
     const body = await response.json()
@@ -221,12 +221,12 @@ describe("onRequestPut", () => {
         pdfOptions: { pageNumbers: true },
       }),
     })
-    ctx.env.RELEASES_BUCKET.put.mockResolvedValue({} as any)
+    ctx.env.DATA_BUCKET.put.mockResolvedValue({} as any)
     const response = await onRequestPut(ctx)
     expect(response.status).toBe(200)
     const body = await response.json()
     expect(body.success).toBe(true)
-    expect(ctx.env.RELEASES_BUCKET.put).toHaveBeenCalled()
+    expect(ctx.env.DATA_BUCKET.put).toHaveBeenCalled()
   })
 
   it("lets first-time save through when ownerId not found", async () => {
@@ -240,14 +240,14 @@ describe("onRequestPut", () => {
       env: { DB: db },
       request: makePutRequest({ title: "T", blocks: [] }),
     })
-    ctx.env.RELEASES_BUCKET.put.mockResolvedValue({} as any)
+    ctx.env.DATA_BUCKET.put.mockResolvedValue({} as any)
     const response = await onRequestPut(ctx)
     expect(response.status).toBe(200)
   })
 
   it("returns 500 on error", async () => {
     const ctx = makeContext({ request: makePutRequest({ title: "T", blocks: [] }) })
-    ctx.env.RELEASES_BUCKET.put.mockRejectedValue(new Error("R2 error"))
+    ctx.env.DATA_BUCKET.put.mockRejectedValue(new Error("R2 error"))
     const response = await onRequestPut(ctx)
     expect(response.status).toBe(500)
   })
@@ -317,19 +317,19 @@ describe("onRequestDelete", () => {
 
   it("deletes R2 images with pagination and DB records", async () => {
     const ctx = makeContext({ request: new Request("https://example.com/api/drafts/draft_1", { method: "DELETE" }) })
-    ctx.env.RELEASES_BUCKET.list
+    ctx.env.DATA_BUCKET.list
       .mockResolvedValueOnce({ objects: [{ key: "drafts/u1/draft_1/images/img1.png" }], cursor: "cursor1" })
       .mockResolvedValueOnce({ objects: [], cursor: undefined })
-    ctx.env.RELEASES_BUCKET.delete.mockResolvedValue(undefined)
+    ctx.env.DATA_BUCKET.delete.mockResolvedValue(undefined)
     const response = await onRequestDelete(ctx)
     expect(response.status).toBe(200)
-    expect(ctx.env.RELEASES_BUCKET.delete).toHaveBeenCalled()
-    expect(ctx.env.RELEASES_BUCKET.list).toHaveBeenCalledTimes(2)
+    expect(ctx.env.DATA_BUCKET.delete).toHaveBeenCalled()
+    expect(ctx.env.DATA_BUCKET.list).toHaveBeenCalledTimes(2)
   })
 
   it("returns 500 on error", async () => {
     const ctx = makeContext({ request: new Request("https://example.com/api/drafts/draft_1", { method: "DELETE" }) })
-    ctx.env.RELEASES_BUCKET.delete.mockRejectedValue(new Error("R2 error"))
+    ctx.env.DATA_BUCKET.delete.mockRejectedValue(new Error("R2 error"))
     const response = await onRequestDelete(ctx)
     expect(response.status).toBe(500)
   })
