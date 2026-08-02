@@ -150,7 +150,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Privacy & Offline Use",
         content: [
           { type: "p", text: "Your documents are securely stored in the cloud via Cloudflare's global network. PDF compilation runs entirely in-browser via WebAssembly. Your document content stays on your device during editing and is saved to the cloud on each auto-save." },
-          { type: "p", text: "The optional AI Agent (Sparkles icon) sends your current document blocks and chat message to a Cloudflare function, which forwards it to an OpenAI or Google Gemini model to generate a response. Chat sessions are stored in the cloud so you can resume conversations. This feature is entirely optional. You can use every other part of Underleaf without ever opening it." },
+          { type: "p", text: "The optional AI Agent (Sparkles icon) sends your current document blocks and chat message to a Cloudflare function, which forwards it to a cloud AI model to generate a response. Chat sessions are stored in the cloud so you can resume conversations. This feature is entirely optional. You can use every other part of Underleaf without ever opening it." },
           { type: "badges", items: ["Cloud storage", "No tracking", "Optional AI (opt-in)", "Auto-save"] },
         ],
       },
@@ -503,7 +503,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Data Privacy",
         content: [
           { type: "p", text: "Your documents, images, and version history are stored securely in the cloud via Cloudflare R2 + D1. PDF compilation runs entirely in-browser via WebAssembly. Anonymous usage is logged (Sentry, PostHog, and Axiom) for reliability and product analytics; you can opt out of tracking from the cookie banner." },
-          { type: "p", text: "The optional AI Agent (Sparkles icon) sends your current document blocks and chat messages to a Cloudflare function, which forwards them to an OpenAI or Google Gemini model. Chat sessions are stored in the cloud for continuity. The AI feature is opt-in. No document data is sent anywhere unless you explicitly open and use it." },
+          { type: "p", text: "The optional AI Agent (Sparkles icon) sends your current document blocks and chat messages to a Cloudflare function, which forwards them to a cloud AI model. Chat sessions are stored in the cloud for continuity. The AI feature is opt-in. No document data is sent anywhere unless you explicitly open and use it." },
           { type: "badges", items: ["Cloud storage", "Opt-out tracking", "Optional AI (opt-in)", "Local PDF compilation"] },
         ],
       },

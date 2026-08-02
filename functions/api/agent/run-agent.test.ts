@@ -142,6 +142,127 @@ describe("runAgentLoop", () => {
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "state_update" }))
   })
 
+  it("routes DeepSeek through streamOpenAI and persists the reasoning part", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-deepseek"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "deepseek", modelName: "deepseek-v4-flash" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("deepseek-v4-flash")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+
+    vi.mocked(model.streamOpenAI)
+      .mockResolvedValueOnce({
+        textContent: "Adding the section",
+        reasoningText: "Let me think about the section.",
+        toolCalls: [{
+          id: "tc1", name: "addBlock",
+          args: { reasoning: "Adding section", type: "section", data: { heading: "Intro", content: "Hello" } },
+        }],
+        usage: { promptTokens: 20, completionTokens: 30, totalTokens: 50 },
+        finishReason: "tool_calls",
+      })
+      .mockResolvedValueOnce({
+        textContent: "",
+        reasoningText: "",
+        toolCalls: [{
+          id: "tc2", name: "complete",
+          args: { changesMade: ["Added section"], validation: "ok", message: "Done" },
+        }],
+        usage: { promptTokens: 10, completionTokens: 10, totalTokens: 20 },
+        finishReason: "tool_calls",
+      })
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "add a section called Intro" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "premium", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: "low",
+    })
+
+    expect(model.streamOpenAI).toHaveBeenCalledWith(expect.objectContaining({
+      provider: "deepseek",
+      modelName: "deepseek-v4-flash",
+      reasoningEffort: "low",
+    }))
+    expect(model.streamGemini).not.toHaveBeenCalled()
+
+    // The stored assistant message must carry the reasoning part before the
+    // tool call so DeepSeek's round-trip requirement is satisfied.
+    const assistantMsg = session.messages.find((m) => m.role === "assistant" && Array.isArray(m.content))
+    expect(assistantMsg).toBeDefined()
+    expect((assistantMsg!.content as any[])[0]).toEqual({ type: "reasoning", text: "Let me think about the section." })
+    expect((assistantMsg!.content as any[])[1]).toMatchObject({ type: "tool-call", toolName: "addBlock" })
+    expect(session.status).toBe("complete")
+  })
+
+  it("falls back to Gemini when DeepSeek returns a 400", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-deepseek"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "deepseek", modelName: "deepseek-v4-flash" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("deepseek-v4-flash")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+
+    vi.mocked(model.streamOpenAI).mockRejectedValueOnce(Object.assign(new Error("400 bad request"), { status: 400 }))
+    vi.mocked(model.streamGemini).mockResolvedValueOnce({
+      textContent: "I can help with that.",
+      reasoningText: "",
+      toolCalls: [],
+      usage: { promptTokens: 10, completionTokens: 10, totalTokens: 20 },
+      finishReason: "stop",
+    })
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "hi" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "premium", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: "low",
+    })
+
+    expect(model.streamGemini).toHaveBeenCalled()
+    expect(session.status).toBe("waiting")
+    const lastMsg = session.messages[session.messages.length - 1]
+    expect(lastMsg).toMatchObject({ role: "assistant" })
+    expect(JSON.stringify(lastMsg.content)).toContain("I can help with that.")
+  })
+
+  it("rotates DeepSeek keys on 429 then falls back to Gemini when exhausted", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-ds-1", "sk-ds-2"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "deepseek", modelName: "deepseek-v4-flash" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("deepseek-v4-flash")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+
+    vi.mocked(model.streamOpenAI)
+      .mockRejectedValueOnce(Object.assign(new Error("429 rate limit"), { status: 429 }))
+      .mockRejectedValueOnce(Object.assign(new Error("429 rate limit"), { status: 429 }))
+      .mockRejectedValueOnce(Object.assign(new Error("429 rate limit"), { status: 429 }))
+    vi.mocked(model.streamGemini).mockResolvedValueOnce({
+      textContent: "Falling back.",
+      reasoningText: "",
+      toolCalls: [],
+      usage: { promptTokens: 5, completionTokens: 5, totalTokens: 10 },
+      finishReason: "stop",
+    })
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "hi" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "premium", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: "low",
+    })
+
+    expect(model.streamOpenAI).toHaveBeenCalledTimes(3)
+    expect(model.streamGemini).toHaveBeenCalledTimes(1)
+  })
+
   it("complete event carries a string title (never a Promise)", async () => {
     vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
     vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })

@@ -363,6 +363,63 @@ describe("onRequestPost", () => {
     expect(body.error).toBe("MODEL_UNAVAILABLE")
   })
 
+  it("returns MODEL_UNAVAILABLE for a DeepSeek model without a DeepSeek key", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "hello", modelPreference: "deepseek-v4-flash" }),
+      }),
+      env: { DB: {}, OPENAI_API_KEYS: "", GEMINI_API_KEYS: "", GEMINI_API_KEY: "", OPENAI_API_KEY: "", DEEPSEEK_API_KEY: "" } as any,
+    })
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(503)
+    const body = await response.json()
+    expect(body.error).toBe("MODEL_UNAVAILABLE")
+  })
+
+  it("blocks free users from DeepSeek models with PREMIUM_REQUIRED", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({
+      user: { id: "u1", email: "test@test.com", name: "Test", plan: "free", avatar_url: null, dodo_customer_id: null, created_at: Date.now(), updated_at: Date.now() },
+      session: { id: "sess_1" },
+    } as any)
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "hello", modelPreference: "deepseek-v4-flash" }),
+      }),
+      env: { DB: {}, DEEPSEEK_API_KEY: "test-deepseek-key", OPENAI_API_KEY: "", GEMINI_API_KEY: "" } as any,
+    })
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(403)
+    const body = await response.json()
+    expect(body.error).toBe("PREMIUM_REQUIRED")
+  })
+
+  it("allows auto requests for premium users when only a DeepSeek key is configured", async () => {
+    const ctx = makeContext({
+      env: { DB: {}, DEEPSEEK_API_KEY: "test-deepseek-key", OPENAI_API_KEY: "", GEMINI_API_KEY: "" } as any,
+    })
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(200)
+    expect(runAgent.runAgentLoop).toHaveBeenCalled()
+  })
+
+  it("rejects auto requests for free users when only a DeepSeek key is configured", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({
+      user: { id: "u1", email: "test@test.com", name: "Test", plan: "free", avatar_url: null, dodo_customer_id: null, created_at: Date.now(), updated_at: Date.now() },
+      session: { id: "sess_1" },
+    } as any)
+    const ctx = makeContext({
+      env: { DB: {}, DEEPSEEK_API_KEY: "test-deepseek-key", OPENAI_API_KEY: "", GEMINI_API_KEY: "" } as any,
+    })
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(503)
+    const body = await response.json()
+    expect(body.error).toBe("MODEL_UNAVAILABLE")
+  })
+
   it("handles SYSTEM: COMPILATION DIAGNOSIS messages", async () => {
     const ctx = makeContext({
       request: new Request("https://example.com/api/agent", {
