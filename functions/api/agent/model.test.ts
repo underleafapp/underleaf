@@ -9,6 +9,8 @@ import {
   convertToOpenAITools,
   convertToGeminiTools,
   streamOpenAI,
+  generatePlanningText,
+  verifyDocumentState,
 } from "./model"
 import type { Env } from "./types"
 
@@ -576,5 +578,41 @@ describe("streamOpenAI", () => {
     expect(params.seed).toBe(42)
     expect(result.textContent).toBe("hi")
     expect(result.reasoningText).toBe("")
+  })
+})
+
+describe("generatePlanningText usage reporting", () => {
+  it("reports token usage via onUsage", async () => {
+    openaiCreateMock.mockResolvedValue({
+      choices: [{ message: { content: "1. addBlock" } }],
+      usage: { total_tokens: 42 },
+    })
+    const onUsage = vi.fn()
+    const text = await generatePlanningText("openai", "gpt-5.4-nano", "sys", [], "sk", undefined, onUsage)
+    expect(text).toBe("1. addBlock")
+    expect(onUsage).toHaveBeenCalledWith(42)
+  })
+
+  it("reports zero when the provider omits usage", async () => {
+    openaiCreateMock.mockResolvedValue({
+      choices: [{ message: { content: "plan" } }],
+      usage: null,
+    })
+    const onUsage = vi.fn()
+    await generatePlanningText("openai", "gpt-5.4-nano", "sys", [], "sk", undefined, onUsage)
+    expect(onUsage).toHaveBeenCalledWith(0)
+  })
+})
+
+describe("verifyDocumentState usage reporting", () => {
+  it("reports token usage via onUsage", async () => {
+    openaiCreateMock.mockResolvedValue({
+      choices: [{ message: { content: "VERIFY_OK" } }],
+      usage: { total_tokens: 77 },
+    })
+    const onUsage = vi.fn()
+    const result = await verifyDocumentState("openai", mockEnv(), "request", "changes", "blocks", "sk", undefined, onUsage)
+    expect(result.ok).toBe(true)
+    expect(onUsage).toHaveBeenCalledWith(77)
   })
 })

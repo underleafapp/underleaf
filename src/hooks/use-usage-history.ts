@@ -17,6 +17,12 @@ export type UsageToday = {
   userUsed: number
   userLimit: number
   userRemaining: number
+  userDailyUsed?: number
+  userDailyLimit?: number
+  userDailyRemaining?: number
+  userWeeklyUsed?: number
+  userWeeklyLimit?: number
+  userWeeklyRemaining?: number
   period?: "day" | "week"
   periodKey?: string
 }

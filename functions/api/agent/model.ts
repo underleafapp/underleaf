@@ -500,6 +500,7 @@ export async function generatePlanningText(
   messages: any[],
   apiKey: string,
   signal?: AbortSignal,
+  onUsage?: (tokens: number) => void,
 ): Promise<string> {
   if (provider === "openai" || provider === "deepseek") {
     const isDeepSeek = provider === "deepseek"
@@ -520,6 +521,7 @@ export async function generatePlanningText(
         ? { max_tokens: 1500, extra_body: { thinking: { type: "disabled" } } }
         : { max_completion_tokens: 1500 }),
     }, { signal })
+    onUsage?.(completion.usage?.total_tokens ?? 0)
     return completion.choices[0]?.message?.content || ""
   }
 
@@ -532,6 +534,7 @@ export async function generatePlanningText(
     })),
     config: { systemInstruction: systemPrompt, maxOutputTokens: 1500 },
   })
+  onUsage?.(response.usageMetadata?.totalTokenCount ?? 0)
   return response.text || ""
 }
 
@@ -554,6 +557,7 @@ export async function verifyDocumentState(
   blocksSummary: string,
   apiKey: string,
   signal?: AbortSignal,
+  onUsage?: (tokens: number) => void,
 ): Promise<VerificationResult> {
   const modelName = getDefaultModel(provider, true, env)
 
@@ -600,6 +604,7 @@ export async function verifyDocumentState(
           : { max_completion_tokens: 500 }),
       }, { signal })
       text = completion.choices[0]?.message?.content || ""
+      onUsage?.(completion.usage?.total_tokens ?? 0)
     } else {
       const ai = new GoogleGenAI({ apiKey })
       const response = await ai.models.generateContent({
@@ -608,6 +613,7 @@ export async function verifyDocumentState(
         config: { temperature: 0, maxOutputTokens: 500 },
       })
       text = response.text || ""
+      onUsage?.(response.usageMetadata?.totalTokenCount ?? 0)
     }
   } catch (err: any) {
     if (err?.name === "AbortError") return { ok: true, issues: [] }

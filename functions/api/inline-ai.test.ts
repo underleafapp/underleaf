@@ -2,6 +2,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { onRequest, sanitizeMathResult } from "./inline-ai"
 
+const { runAiChainMock } = vi.hoisted(() => ({
+  runAiChainMock: vi.fn(),
+}))
+
 vi.mock("./utils/auth", () => ({
   getSessionUser: vi.fn(),
 }))
@@ -14,29 +18,17 @@ vi.mock("./utils/cors", () => ({
   getCorsHeaders: vi.fn(() => ({ "Access-Control-Allow-Origin": "*" })),
 }))
 
-vi.mock("openai", () => ({
-  default: vi.fn(() => ({
-    chat: {
-      completions: {
-        create: vi.fn().mockResolvedValue({
-          choices: [{ message: { content: "Corrected text" } }],
-        }),
-      },
-    },
-  })),
-}))
-
-vi.mock("@google/genai", () => ({
-  GoogleGenAI: vi.fn(() => ({
-    models: {
-      generateContent: vi.fn().mockResolvedValue({ text: "Generated response" }),
-    },
-  })),
+vi.mock("./utils/ai-chain", () => ({
+  runAiChain: runAiChainMock,
+  NoAiServiceConfiguredError: class NoAiServiceConfiguredError extends Error {},
+  AllProvidersFailedError: class AllProvidersFailedError extends Error {},
 }))
 
 import { getSessionUser } from "./utils/auth"
 import * as rateLimit from "./utils/rate-limit"
-import OpenAI from "openai"
+import { NoAiServiceConfiguredError } from "./utils/ai-chain"
+
+const AUTHENTICATED = { user: { id: "u1", email: "a@b.com", name: "User" } } as any
 
 function mockLogger() {
   return { info: vi.fn(), error: vi.fn(), warn: vi.fn() }
@@ -73,6 +65,7 @@ describe("inline-ai", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
+    runAiChainMock.mockResolvedValue({ text: "Corrected text", provider: "groq" })
   })
 
   describe("OPTIONS", () => {
@@ -93,9 +86,7 @@ describe("inline-ai", () => {
     })
 
     it("returns 429 when rate limited by user id", async () => {
-      vi.mocked(getSessionUser).mockResolvedValue({
-        user: { id: "u1", email: "a@b.com", name: "User" },
-      } as any)
+      vi.mocked(getSessionUser).mockResolvedValue(AUTHENTICATED)
       vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: true, retryAfter: 10 })
       const response = await onRequest(makeContext())
       expect(response.status).toBe(429)
@@ -105,9 +96,7 @@ describe("inline-ai", () => {
 
   describe("validation", () => {
     beforeEach(() => {
-      vi.mocked(getSessionUser).mockResolvedValue({
-        user: { id: "u1", email: "a@b.com", name: "User" },
-      } as any)
+      vi.mocked(getSessionUser).mockResolvedValue(AUTHENTICATED)
     })
 
     it("returns 405 for non-POST methods", async () => {
@@ -148,6 +137,14 @@ describe("inline-ai", () => {
       })
       const response = await onRequest(ctx)
       expect(response.status).toBe(400)
+    })
+
+    it("does not call the chain when validation fails", async () => {
+      const ctx = makeContext({
+        request: makePostRequest({ text: "hello", action: "invalid" }),
+      })
+      await onRequest(ctx)
+      expect(runAiChainMock).not.toHaveBeenCalled()
     })
   })
 
@@ -191,51 +188,71 @@ describe("inline-ai", () => {
     })
   })
 
-  describe("math mode", () => {
+  describe("AI completion", () => {
     beforeEach(() => {
-      vi.mocked(getSessionUser).mockResolvedValue({
-        user: { id: "u1", email: "a@b.com", name: "User" },
-      } as any)
+      vi.mocked(getSessionUser).mockResolvedValue(AUTHENTICATED)
+    })
+
+    it("returns the chain result", async () => {
+      runAiChainMock.mockResolvedValue({ text: "Corrected text", provider: "groq" })
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.result).toBe("Corrected text")
+    })
+
+    it("passes the action system prompt and user text to the chain", async () => {
+      await onRequest(makeContext({
+        request: makePostRequest({ text: "helo", action: "grammar" }),
+      }))
+      const opts = runAiChainMock.mock.calls[0][1]
+      expect(opts.systemPrompt).toContain("Fix all grammar, spelling, punctuation")
+      expect(opts.userContent).toBe("helo")
+      expect(opts.maxTokens).toBe(4000)
+      expect(opts.temperature).toBe(0.3)
+      expect(runAiChainMock.mock.calls[0][0]).toEqual(expect.objectContaining({ GROQ_API_KEY: "groq-key" }))
+    })
+
+    it("passes custom prompts and context instructions through", async () => {
+      await onRequest(makeContext({
+        request: makePostRequest({ text: "", action: "custom", prompt: "make it punchier", context: "text" }),
+      }))
+      const opts = runAiChainMock.mock.calls[0][1]
+      expect(opts.systemPrompt).toBe("")
+      expect(opts.userContent).toBe("make it punchier")
+    })
+
+    it("combines custom prompts with context instructions when text is present", async () => {
+      await onRequest(makeContext({
+        request: makePostRequest({ text: "some text", action: "custom", prompt: "make it punchier", context: "code" }),
+      }))
+      const opts = runAiChainMock.mock.calls[0][1]
+      expect(opts.systemPrompt).toContain("make it punchier")
+      expect(opts.systemPrompt).toContain("source code")
+      expect(opts.userContent).toBe("some text")
     })
 
     it("generates math from a prompt when text is empty", async () => {
-      const mockCreate = vi.fn().mockResolvedValue({
-        choices: [{ message: { content: "x = frac(-b +- sqrt(b^2 - 4ac), 2a)" } }],
-      })
-      const origImpl = vi.mocked(OpenAI).getMockImplementation()
-      vi.mocked(OpenAI).mockImplementation(() => ({ chat: { completions: { create: mockCreate } } }) as any)
-      try {
-        const response = await onRequest(makeContext({
-          request: makePostRequest({ text: "", action: "custom", prompt: "quadratic formula", context: "math" }),
-        }))
-        expect(response.status).toBe(200)
-        expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({
-          messages: [
-            expect.objectContaining({ role: "system", content: expect.stringContaining("Typst math expression") }),
-            expect.objectContaining({ role: "user", content: "quadratic formula" }),
-          ],
-        }))
-      } finally {
-        vi.mocked(OpenAI).mockImplementation(origImpl!)
-      }
+      runAiChainMock.mockResolvedValue({ text: "x = frac(-b +- sqrt(b^2 - 4ac), 2a)", provider: "groq" })
+      const response = await onRequest(makeContext({
+        request: makePostRequest({ text: "", action: "custom", prompt: "quadratic formula", context: "math" }),
+      }))
+      expect(response.status).toBe(200)
+      const opts = runAiChainMock.mock.calls[0][1]
+      expect(opts.systemPrompt).toContain("Typst math expression")
+      expect(opts.userContent).toBe("quadratic formula")
+      const body = await response.json()
+      expect(body.result).toBe("x = frac(-b +- sqrt(b^2 - 4ac), 2a)")
     })
 
     it("strips $ delimiters from math output", async () => {
-      const mockCreate = vi.fn().mockResolvedValue({
-        choices: [{ message: { content: "$$x^2 + y^2 = 1$$" } }],
-      })
-      const origImpl = vi.mocked(OpenAI).getMockImplementation()
-      vi.mocked(OpenAI).mockImplementation(() => ({ chat: { completions: { create: mockCreate } } }) as any)
-      try {
-        const response = await onRequest(makeContext({
-          request: makePostRequest({ text: "", action: "custom", prompt: "unit circle", context: "math" }),
-        }))
-        expect(response.status).toBe(200)
-        const body = await response.json()
-        expect(body.result).toBe("x^2 + y^2 = 1")
-      } finally {
-        vi.mocked(OpenAI).mockImplementation(origImpl!)
-      }
+      runAiChainMock.mockResolvedValue({ text: "$$x^2 + y^2 = 1$$", provider: "groq" })
+      const response = await onRequest(makeContext({
+        request: makePostRequest({ text: "", action: "custom", prompt: "unit circle", context: "math" }),
+      }))
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.result).toBe("x^2 + y^2 = 1")
     })
 
     it("returns 400 for custom action with no text and no prompt", async () => {
@@ -244,41 +261,18 @@ describe("inline-ai", () => {
       }))
       expect(response.status).toBe(400)
     })
-  })
 
-  describe("AI completion", () => {
-    beforeEach(() => {
-      vi.mocked(getSessionUser).mockResolvedValue({
-        user: { id: "u1", email: "a@b.com", name: "User" },
-      } as any)
-    })
-
-    it("succeeds with GROQ_API_KEY", async () => {
-      const mockCreate = vi.fn().mockResolvedValue({
-        choices: [{ message: { content: "Corrected text" } }],
-      })
-      vi.doMock("openai", () => ({
-        default: vi.fn(() => ({
-          chat: { completions: { create: mockCreate } },
-        })),
-      }))
-      // Use the actual module path pattern — we'll mock the OpenAI constructor
-      const ctx = makeContext({
-        request: makePostRequest({ text: "helo", action: "grammar" }),
-      })
-      // Manually monkey-patch OpenAI
-      const OpenAI = vi.fn(() => ({
-        chat: { completions: { create: mockCreate } },
-      }))
-      vi.stubGlobal("OpenAI", OpenAI)
-      const response = await onRequest(ctx)
+    it("returns an empty result when the chain returns null", async () => {
+      runAiChainMock.mockResolvedValue(null)
+      const response = await onRequest(makeContext())
       expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.result).toBe("")
     })
 
     it("returns 503 when no AI service is configured", async () => {
-      vi.mocked(getSessionUser).mockResolvedValue({
-        user: { id: "u1", email: "a@b.com", name: "User" },
-      } as any)
+      vi.mocked(getSessionUser).mockResolvedValue(AUTHENTICATED)
+      runAiChainMock.mockRejectedValue(new NoAiServiceConfiguredError())
       const ctx = makeContext({
         env: { DB: { prepare: vi.fn() } as unknown as D1Database, GROQ_API_KEY: undefined },
         request: makePostRequest({ text: "hello", action: "grammar" }),
@@ -288,17 +282,9 @@ describe("inline-ai", () => {
     })
 
     it("returns 500 on unexpected error", async () => {
-      vi.mocked(getSessionUser).mockResolvedValue({
-        user: { id: "u1", email: "a@b.com", name: "User" },
-      } as any)
-      const ctx = makeContext({ request: makePostRequest({ text: "hello", action: "grammar" }) })
-      const origImpl = vi.mocked(OpenAI).getMockImplementation()
-      vi.mocked(OpenAI).mockImplementation(() => {
-        throw new Error("Constructor error")
-      })
-      const response = await onRequest(ctx)
+      runAiChainMock.mockRejectedValue(new Error("boom"))
+      const response = await onRequest(makeContext())
       expect(response.status).toBe(500)
-      vi.mocked(OpenAI).mockImplementation(origImpl!)
     })
   })
 })

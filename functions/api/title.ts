@@ -1,8 +1,7 @@
-import OpenAI from "openai"
-import { GoogleGenAI } from "@google/genai"
 import { getSessionUser } from "./utils/auth"
 import { isRateLimited } from "./utils/rate-limit"
 import { getCorsHeaders } from "./utils/cors"
+import { runAiChain, NoAiServiceConfiguredError } from "./utils/ai-chain"
 import type { Logger } from "./utils/logger"
 
 interface Env {
@@ -17,9 +16,6 @@ interface Env {
 const MAX_SNIPPETS = 5
 const MAX_SNIPPET_CHARS = 400
 const MAX_TITLE_CHARS = 80
-const GROQ_MODEL = "llama-3.3-70b-versatile"
-const GEMINI_MODEL = "gemini-3.5-flash-lite"
-const OPENAI_MODEL = "gpt-5.4-nano"
 const GENERIC_TITLE_PATTERN = /^(document|assignment|report|lab report|research paper|thesis|resume|untitled|untitled document|my document|paper|essay|project|note|article|draft|document \d+)$/i
 
 const SYSTEM_PROMPT = `You are a document title generator for an academic document editor.
@@ -33,47 +29,6 @@ Rules:
 - If the excerpts already contain a clear title, keep or closely adapt it.`
 
 const USER_PROMPT_TEMPLATE = (userPrompt: string) => `Here are excerpts from the start of the document:\n\n${userPrompt}`
-
-async function generateWithGroq(apiKey: string, userPrompt: string): Promise<string> {
-  const groq = new OpenAI({
-    baseURL: "https://api.groq.com/openai/v1",
-    apiKey,
-  })
-  const completion = await groq.chat.completions.create({
-    model: GROQ_MODEL,
-    messages: [
-      { role: "system", content: SYSTEM_PROMPT },
-      { role: "user", content: USER_PROMPT_TEMPLATE(userPrompt) },
-    ],
-    temperature: 0.3,
-    max_tokens: 40,
-  })
-  return completion.choices[0]?.message?.content?.trim() || ""
-}
-
-async function generateWithGemini(apiKey: string, userPrompt: string): Promise<string> {
-  const ai = new GoogleGenAI({ apiKey })
-  const response = await ai.models.generateContent({
-    model: GEMINI_MODEL,
-    contents: USER_PROMPT_TEMPLATE(userPrompt),
-    config: { systemInstruction: SYSTEM_PROMPT, maxOutputTokens: 40 },
-  })
-  return response.text?.trim() || ""
-}
-
-async function generateWithOpenAI(apiKey: string, userPrompt: string): Promise<string> {
-  const openai = new OpenAI({ apiKey })
-  const completion = await openai.chat.completions.create({
-    model: OPENAI_MODEL,
-    messages: [
-      { role: "system", content: SYSTEM_PROMPT },
-      { role: "user", content: USER_PROMPT_TEMPLATE(userPrompt) },
-    ],
-    temperature: 0.3,
-    max_tokens: 40,
-  })
-  return completion.choices[0]?.message?.content?.trim() || ""
-}
 
 export const onRequest: PagesFunction<Env> = async (context) => {
   const logger = context.data.logger as Logger
@@ -141,54 +96,39 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     .map((s, i) => (s.kind === "image" ? `${i + 1}. [image description] ${s.text}` : `${i + 1}. ${s.text}`))
     .join("\n")
 
-  const geminiKey = context.env.GEMINI_API_KEY ||
-    (typeof context.env.GEMINI_API_KEYS === "string" ? context.env.GEMINI_API_KEYS.split(",")[0]?.trim() : undefined)
-  const openAiKey = context.env.OPENAI_API_KEY ||
-    (typeof context.env.OPENAI_API_KEYS === "string" ? context.env.OPENAI_API_KEYS.split(",")[0]?.trim() : undefined)
+  try {
+    const result = await runAiChain(context.env, {
+      systemPrompt: SYSTEM_PROMPT,
+      userContent: USER_PROMPT_TEMPLATE(userPrompt),
+      maxTokens: 40,
+      temperature: 0.3,
+      accept: (text) => cleanTitle(text) !== "",
+    }, logger)
 
-  if (!context.env.GROQ_API_KEY && !geminiKey && !openAiKey) {
-    return new Response(JSON.stringify({ error: "No AI service configured" }), {
-      status: 503,
-      headers: { "Content-Type": "application/json", ...cors },
-    })
-  }
-
-  const attempts: Array<{ name: string; run: () => Promise<string> }> = []
-  if (context.env.GROQ_API_KEY) attempts.push({ name: "groq", run: () => generateWithGroq(context.env.GROQ_API_KEY!, userPrompt) })
-  if (geminiKey) attempts.push({ name: "gemini", run: () => generateWithGemini(geminiKey, userPrompt) })
-  if (openAiKey) attempts.push({ name: "openai", run: () => generateWithOpenAI(openAiKey, userPrompt) })
-
-  let anyAttemptCompleted = false
-  let lastError = ""
-
-  for (const attempt of attempts) {
-    try {
-      const resultText = await attempt.run()
-      anyAttemptCompleted = true
-      const title = cleanTitle(resultText)
-      if (title) {
-        return new Response(JSON.stringify({ title }), {
-          headers: { "Content-Type": "application/json", ...cors },
-        })
-      }
-      logger.warn("Auto-title provider returned unusable title, trying next", { provider: attempt.name, raw: resultText })
-    } catch (err: any) {
-      lastError = err instanceof Error ? err.message : String(err)
-      logger.warn("Auto-title provider failed, trying next", { provider: attempt.name, error: lastError })
+    if (!result) {
+      // Providers completed but none produced a usable title
+      return new Response(JSON.stringify({ title: "" }), {
+        headers: { "Content-Type": "application/json", ...cors },
+      })
     }
-  }
 
-  if (anyAttemptCompleted) {
-    return new Response(JSON.stringify({ title: "" }), {
+    return new Response(JSON.stringify({ title: cleanTitle(result.text) }), {
+      headers: { "Content-Type": "application/json", ...cors },
+    })
+  } catch (err) {
+    if (err instanceof NoAiServiceConfiguredError) {
+      return new Response(JSON.stringify({ error: "No AI service configured" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json", ...cors },
+      })
+    }
+    const error = err instanceof Error ? err.message : String(err)
+    logger.error("Auto-title failed", { error })
+    return new Response(JSON.stringify({ error: "AI request failed" }), {
+      status: 500,
       headers: { "Content-Type": "application/json", ...cors },
     })
   }
-
-  logger.error("All auto-title providers failed", { error: lastError })
-  return new Response(JSON.stringify({ error: "AI request failed" }), {
-    status: 500,
-    headers: { "Content-Type": "application/json", ...cors },
-  })
 }
 
 function cleanTitle(raw: string): string {

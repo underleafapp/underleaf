@@ -48,6 +48,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     const historyMap = new Map<string, Record<string, number>>()
     for (const row of rows.results) {
+      // Skip weekly budget rows — the daily chart shows per-day usage only
+      if (row.date.includes("-W")) continue
       let entry = historyMap.get(row.date)
       if (!entry) {
         entry = {}

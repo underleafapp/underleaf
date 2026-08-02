@@ -2,8 +2,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { onRequest } from "./ocr"
 
-const { openaiCreateMock } = vi.hoisted(() => ({
+const { openaiCreateMock, reserveBudgetMock, releaseBudgetMock, settleBudgetMock, getBudgetRetryAfterMock } = vi.hoisted(() => ({
   openaiCreateMock: vi.fn(),
+  reserveBudgetMock: vi.fn(),
+  releaseBudgetMock: vi.fn(),
+  settleBudgetMock: vi.fn(),
+  getBudgetRetryAfterMock: vi.fn(() => 3600),
 }))
 
 vi.mock("./utils/auth", () => ({
@@ -12,6 +16,13 @@ vi.mock("./utils/auth", () => ({
 
 vi.mock("./utils/rate-limit", () => ({
   isRateLimited: vi.fn(),
+}))
+
+vi.mock("./utils/budget", () => ({
+  reserveBudget: reserveBudgetMock,
+  releaseBudget: releaseBudgetMock,
+  settleBudget: settleBudgetMock,
+  getBudgetRetryAfter: getBudgetRetryAfterMock,
 }))
 
 vi.mock("./utils/cors", () => ({
@@ -36,6 +47,11 @@ vi.mock("openai", () => ({
 
 import { getSessionUser } from "./utils/auth"
 import * as rateLimit from "./utils/rate-limit"
+import * as budget from "./utils/budget"
+
+function mockLogger() {
+  return { info: vi.fn(), error: vi.fn(), warn: vi.fn() }
+}
 
 function makeContext(overrides: Record<string, unknown> = {}) {
   const defaultEnv: Record<string, unknown> = {
@@ -53,7 +69,7 @@ function makeContext(overrides: Record<string, unknown> = {}) {
       headers: { "Content-Type": "image/png" },
     }),
     env: mergedEnv,
-    data: {},
+    data: { logger: mockLogger() },
     params: {},
     waitUntil: vi.fn(),
     ...restOverrides,
@@ -99,6 +115,15 @@ describe("onRequest POST", () => {
       session: { id: "sess_1" },
     } as any)
     vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
+    reserveBudgetMock.mockResolvedValue({
+      totalReserved: true,
+      freeReserved: true,
+      userReserved: true,
+      premiumDailyReserved: false,
+      freeWeeklyReserved: true,
+    })
+    releaseBudgetMock.mockResolvedValue(undefined)
+    settleBudgetMock.mockResolvedValue(undefined)
   })
 
   it("returns 405 for non-POST methods", async () => {
@@ -473,5 +498,167 @@ describe("onRequest POST", () => {
     expect(response.status).toBe(502)
     const body = await response.json()
     expect(body.detail).toBe("openai pdf down")
+  })
+
+  describe("token budget", () => {
+    it("reserves the image estimate before the OpenAI fallback", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(geminiFailure(503, "overloaded"))
+      openaiCreateMock.mockResolvedValue(openaiSuccess("OpenAI text"))
+      await onRequest(makeContext())
+      expect(reserveBudgetMock).toHaveBeenCalledWith(expect.any(Object), "free", "u1", 400)
+    })
+
+    it("reserves the pdf estimate for PDF fallbacks", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(geminiFailure(503, "overloaded"))
+      openaiCreateMock.mockResolvedValue(openaiSuccess("OpenAI PDF text"))
+      const ctx = makeContext({
+        request: new Request("https://example.com/api/ocr", {
+          method: "POST",
+          headers: { "Content-Type": "application/pdf" },
+          body: new Uint8Array([37, 80, 68, 70]),
+        }),
+      })
+      await onRequest(ctx)
+      expect(reserveBudgetMock).toHaveBeenCalledWith(expect.any(Object), "free", "u1", 9_000)
+    })
+
+    it("settles with actual OpenAI usage on success", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(geminiFailure(503, "overloaded"))
+      openaiCreateMock.mockResolvedValue({
+        choices: [{ message: { content: "OpenAI text" } }],
+        usage: { total_tokens: 123 },
+      })
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(200)
+      expect(settleBudgetMock).toHaveBeenCalledWith(expect.any(Object), "free", "u1", 400, 123, { skipTotal: false })
+      expect(releaseBudgetMock).not.toHaveBeenCalled()
+    })
+
+    it("settles with the estimate when usage is missing", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(geminiFailure(503, "overloaded"))
+      openaiCreateMock.mockResolvedValue(openaiSuccess("OpenAI text"))
+      await onRequest(makeContext())
+      expect(settleBudgetMock).toHaveBeenCalledWith(expect.any(Object), "free", "u1", 400, 400, { skipTotal: false })
+    })
+
+    it("releases the reservation when every OpenAI key fails", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(geminiFailure(503, "overloaded"))
+      openaiCreateMock.mockRejectedValue(new Error("openai down"))
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(502)
+      expect(releaseBudgetMock).toHaveBeenCalledWith(expect.any(Object), expect.objectContaining({ userReserved: true }), "free", "u1")
+      expect(settleBudgetMock).not.toHaveBeenCalled()
+    })
+
+    it("does not touch the budget when Gemini succeeds", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(geminiSuccess("Gemini text"))
+      await onRequest(makeContext())
+      expect(reserveBudgetMock).not.toHaveBeenCalled()
+      expect(settleBudgetMock).not.toHaveBeenCalled()
+      expect(releaseBudgetMock).not.toHaveBeenCalled()
+    })
+
+    it("blocks free users at their personal limit with 402 and a retry window", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(geminiFailure(503, "overloaded"))
+      reserveBudgetMock.mockResolvedValue({
+        totalReserved: true,
+        freeReserved: true,
+        userReserved: false,
+        premiumDailyReserved: false,
+        freeWeeklyReserved: false,
+        failure: "user",
+      })
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(402)
+      expect(response.headers.get("Retry-After")).toBe("3600")
+      const body = await response.json()
+      expect(body).toMatchObject({ error: "BUDGET_EXHAUSTED", reason: "user_limit_free" })
+      expect(releaseBudgetMock).toHaveBeenCalled()
+      expect(openaiCreateMock).not.toHaveBeenCalled()
+    })
+
+    it("blocks free users at their weekly limit with a weekly retry window", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(geminiFailure(503, "overloaded"))
+      reserveBudgetMock.mockResolvedValue({
+        totalReserved: true,
+        freeReserved: true,
+        userReserved: true,
+        premiumDailyReserved: false,
+        freeWeeklyReserved: false,
+        failure: "user-weekly",
+      })
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(402)
+      expect(getBudgetRetryAfterMock).toHaveBeenCalledWith("free", true)
+      expect((await response.json()).reason).toBe("user_limit_free")
+    })
+
+    it("blocks premium users at their personal limit", async () => {
+      vi.mocked(getSessionUser).mockResolvedValue({
+        user: { id: "u1", email: "t@t.com", name: "T", plan: "premium" },
+        session: { id: "sess_1" },
+      } as any)
+      globalThis.fetch = vi.fn().mockResolvedValue(geminiFailure(503, "overloaded"))
+      reserveBudgetMock.mockResolvedValue({
+        totalReserved: true,
+        freeReserved: false,
+        userReserved: false,
+        premiumDailyReserved: false,
+        freeWeeklyReserved: false,
+        failure: "user",
+      })
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(402)
+      expect((await response.json()).reason).toBe("user_limit_premium")
+    })
+
+    it("lets premium users use the paid fallback when only the total pool is exhausted", async () => {
+      vi.mocked(getSessionUser).mockResolvedValue({
+        user: { id: "u1", email: "t@t.com", name: "T", plan: "premium" },
+        session: { id: "sess_1" },
+      } as any)
+      globalThis.fetch = vi.fn().mockResolvedValue(geminiFailure(503, "overloaded"))
+      reserveBudgetMock.mockResolvedValue({
+        totalReserved: false,
+        freeReserved: false,
+        userReserved: true,
+        premiumDailyReserved: true,
+        freeWeeklyReserved: false,
+        failure: "total",
+      })
+      openaiCreateMock.mockResolvedValue({
+        choices: [{ message: { content: "OpenAI text" } }],
+        usage: { total_tokens: 50 },
+      })
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(200)
+      expect(settleBudgetMock).toHaveBeenCalledWith(expect.any(Object), "premium", "u1", 400, 50, { skipTotal: true })
+    })
+
+    it("returns 500 when the budget reservation fails", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(geminiFailure(503, "overloaded"))
+      reserveBudgetMock.mockRejectedValue(new Error("D1 down"))
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(500)
+      expect(openaiCreateMock).not.toHaveBeenCalled()
+    })
+
+    it("still returns OCR text when budget settlement fails after success", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(geminiFailure(503, "overloaded"))
+      openaiCreateMock.mockResolvedValue(openaiSuccess("OpenAI text"))
+      settleBudgetMock.mockRejectedValue(new Error("settle down"))
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.text).toBe("OpenAI text")
+    })
+
+    it("releases the reservation even when release itself fails", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(geminiFailure(503, "overloaded"))
+      openaiCreateMock.mockRejectedValue(new Error("openai down"))
+      releaseBudgetMock.mockRejectedValue(new Error("release down"))
+      const response = await onRequest(makeContext())
+      expect(response.status).toBe(502)
+    })
   })
 })

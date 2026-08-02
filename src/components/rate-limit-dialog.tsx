@@ -61,8 +61,8 @@ function getMessages(plan: string, type: string, reason?: string) {
     }
     if (reason === "user_limit_premium") {
       return {
-        title: "Weekly AI Limit Reached",
-        description: "You've reached your Premium weekly AI limit. Try again after it resets on Monday.",
+        title: "AI Limit Reached",
+        description: "You've reached your Premium AI limit. Daily usage resets at midnight; the weekly limit resets on Monday.",
         retryLabel: "Try again",
         showCtas: false,
       }

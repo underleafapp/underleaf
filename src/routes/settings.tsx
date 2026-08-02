@@ -418,6 +418,12 @@ function AiUsageSection() {
 
       <div className="text-xs text-muted-foreground px-1">
         <p>{today.period === "week" ? "This week" : "Today"}: <span className="text-foreground font-medium">{fmt(today.userUsed)}</span> of {fmt(today.userLimit)} (<span className="text-foreground font-medium">{fmt(today.userRemaining)}</span> remaining)</p>
+        {today.userDailyLimit !== undefined && (
+          <p>Today: <span className="text-foreground font-medium">{fmt(today.userDailyUsed ?? 0)}</span> of {fmt(today.userDailyLimit)} (<span className="text-foreground font-medium">{fmt(today.userDailyRemaining ?? 0)}</span> remaining)</p>
+        )}
+        {today.userWeeklyLimit !== undefined && (
+          <p>This week: <span className="text-foreground font-medium">{fmt(today.userWeeklyUsed ?? 0)}</span> of {fmt(today.userWeeklyLimit)} (<span className="text-foreground font-medium">{fmt(today.userWeeklyRemaining ?? 0)}</span> remaining)</p>
+        )}
       </div>
     </div>
   )

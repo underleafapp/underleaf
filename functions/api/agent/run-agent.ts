@@ -18,7 +18,6 @@ interface RunAgentParams {
   modelPreference: string
   reasoningEffort?: string
   budgetReservation?: BudgetReservation
-  budgetOverrideModel?: string
   skipTotalSettlement?: boolean
   clientSignal?: AbortSignal
 }
@@ -32,7 +31,7 @@ const MAX_VERIFICATION_ATTEMPTS = 2
 const MAX_LESSONS = 12
 
 export async function runAgentLoop(params: RunAgentParams): Promise<void> {
-  const { env, session, userId, send, writer, userPlan, logger, modelPreference, reasoningEffort, budgetReservation, budgetOverrideModel, skipTotalSettlement, clientSignal } = params
+  const { env, session, userId, send, writer, userPlan, logger, modelPreference, reasoningEffort, budgetReservation, skipTotalSettlement, clientSignal } = params
 
   const initialBlocks = JSON.stringify(session.blocks)
   const initialTitle = session.title
@@ -45,19 +44,14 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
 
   let provider: Provider
   let modelName: string
-  if (budgetOverrideModel) {
-    provider = hasServerOpenAIKey ? "openai" : "gemini"
-    modelName = hasServerOpenAIKey ? budgetOverrideModel : getDefaultModel("gemini", true, env)
-  } else {
-    const selected = selectProvider(modelPreference, {
-      hasOpenAI: hasServerOpenAIKey,
-      hasGemini: hasServerGeminiKey,
-      hasDeepSeek: hasServerDeepSeekKey,
-      userPlan,
-    })
-    provider = selected.provider
-    modelName = selected.modelName || getDefaultModel(provider, userPlan === "free", env)
-  }
+  const selected = selectProvider(modelPreference, {
+    hasOpenAI: hasServerOpenAIKey,
+    hasGemini: hasServerGeminiKey,
+    hasDeepSeek: hasServerDeepSeekKey,
+    userPlan,
+  })
+  provider = selected.provider
+  modelName = selected.modelName || getDefaultModel(provider, userPlan === "free", env)
   const keys = getApiKeys(env, provider)
 
   if (keys.length === 0) {
@@ -101,12 +95,16 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       ? await import("../utils/budget").then(({ getBudgetStatus }) => getBudgetStatus(env, userId, userPlan)).catch(() => null)
       : null
 
+    const budgetRemaining = budgetStatus
+      ? Math.min(budgetStatus.userRemaining, budgetStatus.userDailyRemaining ?? Infinity)
+      : 0
+
     // Send model info
     await send({
       type: "model_info",
       model: modelName,
       provider,
-      budget_remaining: budgetStatus?.userRemaining ?? 0,
+      budget_remaining: budgetRemaining,
       complexity: taskComplexity,
       max_steps: maxSteps,
     }).catch(() => {
@@ -135,6 +133,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
           ],
           getCurrentKey(),
           overallAbortController.signal,
+          (tokens) => { totalTokensUsed += tokens },
         )
         logger.info("[PLAN]", { plan: planText.slice(0, 1000) })
       } catch (err) {
@@ -374,6 +373,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
                 blocksSummary,
                 getCurrentKey(),
                 overallAbortController.signal,
+                (tokens) => { totalTokensUsed += tokens },
               )
             } catch (err) {
               criticError = err
@@ -545,7 +545,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       await saveSession(env.DB, userId, session, logger)
     }
 
-    if (budgetReservation && totalTokensUsed > 0) {
+    if (budgetReservation) {
       const { settleBudget } = await import("../utils/budget")
       await settleBudget(env, userPlan, userId, 50_000, totalTokensUsed, { skipTotal: skipTotalSettlement })
     }
@@ -598,7 +598,9 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
     logger.error("Agent loop error", { error: err.stack || err.message || String(err) })
     if (budgetReservation) {
       const { settleBudget } = await import("../utils/budget")
-      await settleBudget(env, userPlan, userId, 50_000, 0, { skipTotal: skipTotalSettlement }).catch(() => { logger.warn("[agent] failed to settle budget on error") })
+      // Settle with whatever tokens were actually consumed before the error,
+      // so a mid-stream failure can't silently refund or over-charge the budget
+      await settleBudget(env, userPlan, userId, 50_000, totalTokensUsed, { skipTotal: skipTotalSettlement }).catch(() => { logger.warn("[agent] failed to settle budget on error") })
     }
     throw err
 

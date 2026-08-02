@@ -13,14 +13,22 @@ vi.mock("./model", () => ({
   verifyDocumentState: vi.fn(),
 }))
 
+vi.mock("../utils/budget", () => ({
+  getBudgetStatus: vi.fn(),
+  settleBudget: vi.fn(),
+}))
+
 // These are the mocked versions — vitest hoists the mock before imports
 import * as model from "./model"
+import * as budget from "../utils/budget"
 
 beforeEach(() => {
   vi.restoreAllMocks()
   let counter = 0
   vi.spyOn(crypto, "randomUUID").mockImplementation(() => `run-uuid-${++counter}`)
   vi.mocked(model.verifyDocumentState).mockResolvedValue({ ok: true, issues: [] })
+  vi.mocked(budget.settleBudget).mockResolvedValue(undefined)
+  vi.mocked(budget.getBudgetStatus).mockResolvedValue({ userRemaining: 1000, userDailyRemaining: 500 } as any)
 })
 
 const mockLogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } as any
@@ -863,5 +871,90 @@ describe("buildToolResultMessages", () => {
     // No document-editing work was performed after the disconnect
     expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "tool_call" }))
     expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "state_update" }))
+  })
+
+  it("settles budget with actual usage including planning tokens", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.streamOpenAI).mockResolvedValue({
+      textContent: "Hello!",
+      toolCalls: [],
+      usage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
+      finishReason: "stop",
+    })
+    vi.mocked(model.generatePlanningText).mockImplementation(async (...args: any[]) => {
+      args[6]?.(25)
+      return ""
+    })
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "build a report" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "premium", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
+      budgetReservation: { totalReserved: true, freeReserved: false, userReserved: true, premiumDailyReserved: true },
+      skipTotalSettlement: false,
+    })
+
+    expect(budget.settleBudget).toHaveBeenCalledWith(env, "premium", "user1", 50_000, 55, { skipTotal: false })
+  })
+
+  it("settles budget even when the provider reports zero tokens", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.streamOpenAI).mockResolvedValue({
+      textContent: "Hello!",
+      toolCalls: [],
+      usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+      finishReason: "stop",
+    })
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "hi" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "premium", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
+      budgetReservation: { totalReserved: true, freeReserved: false, userReserved: true, premiumDailyReserved: true },
+      skipTotalSettlement: false,
+    })
+
+    expect(budget.settleBudget).toHaveBeenCalledWith(env, "premium", "user1", 50_000, 0, { skipTotal: false })
+  })
+
+  it("settles tokens consumed before an error instead of refunding everything", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.generatePlanningText).mockImplementation(async (...args: any[]) => {
+      args[6]?.(25)
+      return ""
+    })
+    vi.mocked(model.streamOpenAI).mockRejectedValue(new Error("stream failed mid-way"))
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "build a report" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await expect(runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "premium", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
+      budgetReservation: { totalReserved: true, freeReserved: false, userReserved: true, premiumDailyReserved: true },
+      skipTotalSettlement: false,
+    })).rejects.toThrow("stream failed mid-way")
+
+    expect(budget.settleBudget).toHaveBeenCalledWith(env, "premium", "user1", 50_000, 25, { skipTotal: false })
   })
 })

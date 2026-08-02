@@ -2,6 +2,9 @@ import OpenAI from "openai"
 import { getCorsHeaders, json } from "./utils/cors"
 import { getSessionUser } from "./utils/auth"
 import { isRateLimited } from "./utils/rate-limit"
+import { reserveBudget, releaseBudget, settleBudget, getBudgetRetryAfter } from "./utils/budget"
+import type { BudgetReservation } from "./utils/budget"
+import type { Logger } from "./utils/logger"
 
 interface Env {
   GEMINI_API_KEY?: string
@@ -15,6 +18,7 @@ interface VisionResult {
   text?: string
   retryable?: boolean
   error?: string
+  usage?: number
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -44,6 +48,10 @@ const IMAGE_PROMPT = "Extract all text if present, otherwise briefly describe th
 const PDF_PROMPT = "Extract all text from this document. If pages contain figures or diagrams without text, briefly describe them. Be concise."
 const IMAGE_MAX_TOKENS = 300
 const PDF_MAX_TOKENS = 8192
+// Token-budget reservations for the OpenAI fallback — settled against actual
+// usage after the call. Estimates carry a small margin over max output tokens.
+const OCR_ESTIMATE_IMAGE = 400
+const OCR_ESTIMATE_PDF = 9_000
 
 function splitKeys(value: string | undefined, single: string | undefined): string[] {
   return typeof value === "string"
@@ -120,13 +128,14 @@ async function tryOpenAI(apiKey: string, mimeType: string, imageData: string, pr
       temperature: 0.2,
     })
     const extracted = completion.choices[0]?.message?.content?.trim() ?? ""
-    return { text: extracted }
+    return { text: extracted, usage: completion.usage?.total_tokens }
   } catch (err) {
     return { retryable: true, error: err instanceof Error ? err.message : String(err) }
   }
 }
 
 export const onRequest: PagesFunction<Env> = async (context) => {
+  const logger = context.data.logger as Logger
   const { request, env } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
@@ -213,15 +222,63 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     lastError = result.error ?? ""
   }
 
-  // Fall back to OpenAI for rate limits (429), provider outages (5xx), and network errors
+  // Fall back to OpenAI for rate limits (429), provider outages (5xx), and network errors.
+  // OpenAI usage is charged to the user's token budget; Gemini OCR stays free.
   if (openAiKeys.length > 0 && (geminiKeys.length === 0 || retryable)) {
+    const userId = session.user.id
+    const userPlan = session.user.plan || "free"
+    const estimate = isPdf(mimeType) ? OCR_ESTIMATE_PDF : OCR_ESTIMATE_IMAGE
+
+    let reservation: BudgetReservation
+    try {
+      reservation = await reserveBudget(env, userPlan, userId, estimate)
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err)
+      logger.error("OCR budget reservation failed", { error })
+      return json({ error: "OCR service error", detail: error }, 500, cors)
+    }
+
+    if (reservation.failure) {
+      const premiumPaidFallback = userPlan === "premium"
+        && reservation.failure === "total"
+        && reservation.userReserved
+      if (!premiumPaidFallback) {
+        await releaseBudget(env, reservation, userPlan, userId).catch(() => {})
+        const weekly = reservation.failure === "user-weekly"
+        const retryAfter = getBudgetRetryAfter(userPlan, weekly)
+        const reason = reservation.failure === "user" || weekly
+          ? userPlan === "free" ? "user_limit_free" : "user_limit_premium"
+          : "high_demand"
+        const message = reason === "user_limit_free"
+          ? "You've reached your AI limit. Your daily limit resets at midnight; your weekly limit resets on Monday."
+          : reason === "user_limit_premium"
+            ? "You've reached your AI limit. Daily usage resets at midnight; the weekly limit resets on Monday."
+            : "AI is unavailable for today because of high usage. Please try again later."
+        return json({ error: "BUDGET_EXHAUSTED", reason, message, retryAfter }, 402, {
+          ...cors,
+          "Retry-After": String(retryAfter),
+        })
+      }
+    }
+
+    const skipTotalSettlement = userPlan === "premium"
+      && reservation.failure === "total"
+      && reservation.userReserved
+
     for (const apiKey of openAiKeys) {
       const result = await tryOpenAI(apiKey, mimeType, imageData, prompt)
       if (result.text) {
+        await settleBudget(env, userPlan, userId, estimate, result.usage ?? estimate, { skipTotal: skipTotalSettlement })
+          .catch((err: unknown) => {
+            logger.warn("OCR budget settle failed", { error: err instanceof Error ? err.message : String(err) })
+          })
         return json({ text: result.text.slice(0, MAX_TEXT_CHARS) }, 200, cors)
       }
       lastError = result.error ?? ""
     }
+
+    // No OpenAI key produced text — roll back the reservation entirely
+    await releaseBudget(env, reservation, userPlan, userId).catch(() => {})
   }
 
   return json({ error: "OCR service error", detail: lastError }, 502, cors)
