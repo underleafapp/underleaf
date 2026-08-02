@@ -99,7 +99,7 @@ function sendChatAction(): void {
 }
 
 function openCommandPalette(): void {
-  fireEvent.keyDown(window, { key: "k", metaKey: true, shiftKey: true })
+  fireEvent.keyDown(window, { key: "K", metaKey: true, shiftKey: true })
 }
 
 async function renderAtWelcome(opts: HarnessProps = {}): Promise<void> {
