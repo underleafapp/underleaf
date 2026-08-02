@@ -1,9 +1,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { useAuthStore } from "@/lib/auth-store"
 
-vi.mock("heic2any", () => ({
-  default: () => Promise.resolve(new Blob(["converted-png"], { type: "image/png" })),
-}))
+vi.mock("@/lib/image-compression", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/image-compression")>("@/lib/image-compression")
+  return {
+    ...actual,
+    ensureDecodableImage: vi.fn(async (file: File) => {
+      if (/^image\/heic/i.test(file.type) || /^image\/heif/i.test(file.type)) {
+        const base = file.name.replace(/\.(heic|heif)$/i, "")
+        return new File(["converted"], `${base || "image"}.jpg`, { type: "image/jpeg" })
+      }
+      return file
+    }),
+  }
+})
 
 beforeEach(() => {
   useAuthStore.setState({ effectiveUserId: "test-user-id" })
@@ -74,6 +84,40 @@ describe("uploadWithRetry", () => {
     ).rejects.toThrow(DOMException)
 
     expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not retry on permanent 4xx status", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 415,
+      json: () => Promise.resolve({ error: "Unsupported media type" }),
+    })
+    vi.stubGlobal("fetch", mockFetch)
+
+    const { uploadWithRetry } = await import("./upload-service")
+    const file = new File(["data"], "test.png", { type: "image/png" })
+
+    await expect(
+      uploadWithRetry("key415", file, { type: "draft-image" }, 2),
+    ).rejects.toThrow("Unsupported media type")
+
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not retry when image conversion is unsupported", async () => {
+    const { ensureDecodableImage } = await import("@/lib/image-compression")
+    vi.mocked(ensureDecodableImage).mockRejectedValueOnce(new Error("no decoder"))
+    const mockFetch = vi.fn()
+    vi.stubGlobal("fetch", mockFetch)
+
+    const { uploadWithRetry, UnsupportedImageError } = await import("./upload-service")
+    const file = new File(["heic-bytes"], "photo.heic", { type: "image/heic" })
+
+    await expect(
+      uploadWithRetry("key415", file, { type: "chat-image" }, 2),
+    ).rejects.toThrow(UnsupportedImageError)
+
+    expect(mockFetch).toHaveBeenCalledTimes(0)
   })
 
   it("retries with exponential backoff (1s, 2s)", async () => {
@@ -158,10 +202,10 @@ describe("uploadBlob", () => {
     expect(err.message).toContain("Network error")
   })
 
-  it("converts HEIC files to PNG before uploading", async () => {
+  it("converts HEIC files to JPEG before uploading", async () => {
     const mockFetch = vi.fn().mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve({ url: "/api/uploads/key13", contentType: "image/png", key: "key13" }),
+      json: () => Promise.resolve({ url: "/api/uploads/key13", contentType: "image/jpeg", key: "key13" }),
     })
     vi.stubGlobal("fetch", mockFetch)
 
@@ -169,10 +213,25 @@ describe("uploadBlob", () => {
     const file = new File(["heic-bytes"], "photo.heic", { type: "image/heic" })
     const result = await uploadBlob("key13", file, { type: "chat-image" })
 
-    expect(result.contentType).toBe("image/png")
+    expect(result.contentType).toBe("image/jpeg")
     const [, req] = mockFetch.mock.calls[0]
-    expect(req.headers["Content-Type"]).toBe("image/png")
-    expect(req.headers["x-filename"]).toBe("photo.png")
+    expect(req.headers["Content-Type"]).toBe("image/jpeg")
+    expect(req.headers["x-filename"]).toBe("photo.jpg")
+  })
+
+  it("throws UnsupportedImageError when HEIC conversion fails", async () => {
+    const { ensureDecodableImage } = await import("@/lib/image-compression")
+    vi.mocked(ensureDecodableImage).mockRejectedValueOnce(new Error("no decoder"))
+    const mockFetch = vi.fn()
+    vi.stubGlobal("fetch", mockFetch)
+
+    const { uploadBlob, UnsupportedImageError } = await import("./upload-service")
+    const file = new File(["heic-bytes"], "photo.heic", { type: "image/heic" })
+
+    const err = await uploadBlob("key14", file, { type: "chat-image" }).catch(e => e)
+    expect(err).toBeInstanceOf(UnsupportedImageError)
+    expect(err.message).toContain("no decoder")
+    expect(mockFetch).not.toHaveBeenCalled()
   })
 
   it("builds correct headers with draftId", async () => {

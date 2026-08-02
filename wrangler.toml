@@ -15,5 +15,9 @@ database_id = "3284dfd7-df9b-41a0-be86-575e869be69c"
 preview_database_id = "ad5ebf4c-e238-4c82-aa9b-20fca09526a7"
 
 [[r2_buckets]]
-binding = "RELEASES_BUCKET"
+binding = "DATA_BUCKET"
 bucket_name = "underleaf-releases"
+
+[[r2_buckets]]
+binding = "RELEASES_BUCKET"
+bucket_name = "underleaf-releases-dist"

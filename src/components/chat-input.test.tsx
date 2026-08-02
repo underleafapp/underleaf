@@ -1,9 +1,15 @@
-import { describe, it, expect, vi } from "vitest"
+import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
-vi.mock("heic2any", () => ({
-  default: () => Promise.resolve(new Blob(["converted-png"], { type: "image/png" })),
+vi.mock("@/lib/image-compression", () => ({
+  ensureDecodableImage: vi.fn(async (file: File) => {
+    if (/^image\/heic/i.test(file.type) || /^image\/heif/i.test(file.type)) {
+      const base = file.name.replace(/\.(heic|heif)$/i, "")
+      return new File(["converted"], `${base || "image"}.jpg`, { type: "image/jpeg" })
+    }
+    return file
+  }),
 }))
 
 vi.mock("@/lib/ocr", () => ({
@@ -14,6 +20,10 @@ vi.mock("@/lib/ocr", () => ({
 import { ChatInput } from "./chat-input"
 
 const getSendButton = () => screen.getByRole("button", { name: "Send message" })
+
+beforeEach(() => {
+  vi.clearAllMocks()
+})
 
 describe("ChatInput", () => {
   it("renders textarea and send button", () => {
@@ -88,13 +98,13 @@ describe("ChatInput", () => {
     expect(fileInput).toHaveClass("hidden")
   })
 
-  it("converts HEIC attachments to PNG", async () => {
+  it("converts HEIC attachments to JPEG", async () => {
     const user = userEvent.setup()
     render(<ChatInput onSend={() => {}} />)
     const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
     const heicFile = new File(["heic-data"], "IMG_0001.HEIC", { type: "image/heic" })
     await user.upload(fileInput, heicFile)
-    expect(await screen.findByText("IMG_0001.png")).toBeInTheDocument()
+    expect(await screen.findByText("IMG_0001.jpg")).toBeInTheDocument()
     expect(screen.getByText(/^Image ·/)).toBeInTheDocument()
   })
 

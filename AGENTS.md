@@ -12,7 +12,7 @@ AI document editor using block composition (cover, section, code, image, math, c
 | Routing | TanStack Router (auto code-splitting, auto-generated `src/routeTree.gen.ts`) |
 | Desktop | Tauri v2 (Rust, `src-tauri/`) |
 | API | Cloudflare Pages Functions (`functions/api/`) |
-| Storage | REST API on D1 (drafts), D1 (users/subs), D1 (chat sessions), R2 (releases) |
+| Storage | REST API on D1 (drafts), D1 (users/subs), D1 (chat sessions), R2 (user data in `underleaf-releases`, release artifacts in `underleaf-releases-dist`) |
 | Telemetry | Sentry + PostHog + Axiom (CF middleware) |
 
 ## Commands

@@ -27,7 +27,7 @@ function sanitizeFilename(raw: string | null): string {
 
 interface Env {
   DB: D1Database
-  RELEASES_BUCKET: R2Bucket
+  DATA_BUCKET: R2Bucket
 }
 
 interface UploadRow {
@@ -114,7 +114,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       contentDisposition: `inline; filename="${filename}"`,
     }
 
-    await env.RELEASES_BUCKET.put(storageKey, blob, { httpMetadata })
+    await env.DATA_BUCKET.put(storageKey, blob, { httpMetadata })
 
     if (!existing) {
       const insert = await env.DB.prepare(
@@ -135,7 +135,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
         // client_key). Remove our just-written object and overwrite the
         // winner's object so the latest content wins and future retries
         // converge on the same key.
-        await env.RELEASES_BUCKET.delete(storageKey).catch(() => undefined)
+        await env.DATA_BUCKET.delete(storageKey).catch(() => undefined)
         const winner = await env.DB.prepare(
           "SELECT id, r2_key FROM uploads WHERE user_id = ? AND type = ? AND (draft_id = ? OR (draft_id IS NULL AND ? IS NULL)) AND client_key = ?"
         ).bind(ownerId, uploadType, draftId || null, draftId || null, clientKey).first<UploadRow>()
@@ -145,7 +145,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
         }
         serverKey = winner.id
         storageKey = winner.r2_key
-        await env.RELEASES_BUCKET.put(storageKey, blob, { httpMetadata })
+        await env.DATA_BUCKET.put(storageKey, blob, { httpMetadata })
       }
     }
 
@@ -181,7 +181,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return json({ error: "Forbidden" }, 403, cors)
     }
 
-    const obj = await env.RELEASES_BUCKET.get(row.r2_key)
+    const obj = await env.DATA_BUCKET.get(row.r2_key)
     if (!obj) return json({ error: "File not found" }, 404, cors)
 
     const headers = new Headers({

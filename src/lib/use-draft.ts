@@ -10,7 +10,7 @@ import type { PdfOptions } from "@/lib/api"
 import { defaultPdfOptions } from "@/lib/api"
 import { getStorage, isTauriEnv } from "./storage-adapter"
 import type { VersionSnapshot } from "./draft-storage"
-import { getMaxDrafts, restoreBlocksFromSnapshot } from "./draft-storage"
+import { getMaxDrafts, restoreBlocksFromSnapshot, apiHeaders } from "./draft-storage"
 import { createDefaultBlocks, getTemplate, getStartingTemplate } from "./template-registry"
 import { useDraftStore, type DraftSnapshot } from "./draft-store"
 import { getApiUrl } from "@/lib/api-url"
@@ -190,13 +190,20 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
           updatedAt: Date.now(),
         }
         try {
-          navigator.sendBeacon(
-            getApiUrl(`/api/drafts/${s.draftId}`),
-            new Blob([JSON.stringify(payload)], { type: "application/json" }),
-          )
+          const payloadJson = JSON.stringify(payload)
+          const keepalive = new Blob([payloadJson]).size <= 60_000
+          fetch(getApiUrl(`/api/drafts/${s.draftId}`), {
+            method: "PUT",
+            headers: apiHeaders(),
+            body: payloadJson,
+            keepalive,
+          }).catch((err) => {
+            logger.warn(`[useDraft] visibility change save failed: ${err instanceof Error ? err.message : String(err)}`)
+            captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "visibilityChangeSave" })
+          })
         } catch (err) {
-          logger.warn(`[useDraft] visibility change beacon failed: ${err instanceof Error ? err.message : String(err)}`)
-          captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "visibilityChangeBeacon" })
+          logger.warn(`[useDraft] visibility change save failed: ${err instanceof Error ? err.message : String(err)}`)
+          captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "visibilityChangeSave" })
         }
       }
     }

@@ -45,7 +45,6 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_UPDATER_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-          R2_PUBLIC_URL: https://pub-369bea0433754cdda9c1b675571acf22.r2.dev
         run: |
           VERSION="$(jq -r .version src-tauri/tauri.conf.json)"
           DMG="$(find src-tauri/target/release/bundle/dmg -name '*.dmg' | head -1)"
@@ -59,7 +58,7 @@ jobs:
             "pub_date": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
             "platforms": {
               "darwin-aarch64": {
-                "url": "${R2_PUBLIC_URL}/${DMG_NAME}",
+                "url": "https://underleaf.xyz/updates/${DMG_NAME}",
                 "signature": "${SIGNATURE}"
               }
             }
@@ -74,8 +73,8 @@ jobs:
         run: |
           DMG="$(find src-tauri/target/release/bundle/dmg -name '*.dmg' | head -1)"
           DMG_NAME="$(basename "$DMG")"
-          bun wrangler r2 object put underleaf-releases/${DMG_NAME} --file "$DMG" --remote
-          bun wrangler r2 object put underleaf-releases/latest.json --file latest.json --remote
+          bun wrangler r2 object put underleaf-releases-dist/${DMG_NAME} --file "$DMG" --remote
+          bun wrangler r2 object put underleaf-releases-dist/latest.json --file latest.json --remote
 
       - name: Upload DMG
         uses: actions/upload-artifact@v7

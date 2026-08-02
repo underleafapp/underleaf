@@ -51,7 +51,7 @@ function makeContext(overrides: Record<string, unknown> = {}) {
   const defaultEnv: Record<string, unknown> = {
     DB: db,
     AGENT_SESSIONS: {} as KVNamespace,
-    RELEASES_BUCKET: { get: vi.fn(), put: vi.fn(), delete: vi.fn(), list: vi.fn() } as unknown as R2Bucket,
+    DATA_BUCKET: { get: vi.fn(), put: vi.fn(), delete: vi.fn(), list: vi.fn() } as unknown as R2Bucket,
   }
   const mergedEnv = overrides.env
     ? { ...defaultEnv, ...(overrides.env as Record<string, unknown>) }
@@ -118,10 +118,10 @@ describe("onRequestPatch", () => {
       env: { DB: db },
       request: makePatchRequest([{ blockId: "b1", data: { heading: "New" } }], { clientVersion: 1 }),
     })
-    ctx.env.RELEASES_BUCKET.get.mockResolvedValue({
+    ctx.env.DATA_BUCKET.get.mockResolvedValue({
       json: vi.fn().mockResolvedValue({ title: "T", blocks: [], selectedId: null }),
     })
-    ctx.env.RELEASES_BUCKET.put.mockResolvedValue({} as any)
+    ctx.env.DATA_BUCKET.put.mockResolvedValue({} as any)
     const response = await onRequestPatch(ctx)
     expect(response.status).toBe(409)
   })
@@ -132,7 +132,7 @@ describe("onRequestPatch", () => {
       env: { DB: db },
       request: makePatchRequest([{ blockId: "b1", data: {} }]),
     })
-    ctx.env.RELEASES_BUCKET.get.mockResolvedValue(null)
+    ctx.env.DATA_BUCKET.get.mockResolvedValue(null)
     const response = await onRequestPatch(ctx)
     expect(response.status).toBe(404)
   })
@@ -144,7 +144,7 @@ describe("onRequestPatch", () => {
       env: { DB: db },
       request: makePatchRequest([{ blockId: "b1", data: { content: "Updated content" } }]),
     })
-    ctx.env.RELEASES_BUCKET.get.mockResolvedValue({
+    ctx.env.DATA_BUCKET.get.mockResolvedValue({
       json: vi.fn().mockResolvedValue({
         title: "Test",
         blocks: [
@@ -154,10 +154,10 @@ describe("onRequestPatch", () => {
         selectedId: "b1",
       }),
     })
-    ctx.env.RELEASES_BUCKET.put.mockResolvedValue({} as any)
+    ctx.env.DATA_BUCKET.put.mockResolvedValue({} as any)
     const response = await onRequestPatch(ctx)
     expect(response.status).toBe(200)
-    const putBody = JSON.parse(ctx.env.RELEASES_BUCKET.put.mock.calls[0][1])
+    const putBody = JSON.parse(ctx.env.DATA_BUCKET.put.mock.calls[0][1])
     expect(putBody.blocks[0].data.content).toBe("Updated content")
     expect(putBody.blocks[0].data.heading).toBe("Original")
     expect(putBody.blocks[1].data.content).toBe("Other content")
@@ -170,13 +170,13 @@ describe("onRequestPatch", () => {
       env: { DB: db },
       request: makePatchRequest([{ blockId: "nonexistent", data: { content: "X" } }]),
     })
-    ctx.env.RELEASES_BUCKET.get.mockResolvedValue({
+    ctx.env.DATA_BUCKET.get.mockResolvedValue({
       json: vi.fn().mockResolvedValue({
         title: "Test",
         blocks: [{ id: "b1", type: "section", data: { heading: "H", content: "C" } }],
       }),
     })
-    ctx.env.RELEASES_BUCKET.put.mockResolvedValue({} as any)
+    ctx.env.DATA_BUCKET.put.mockResolvedValue({} as any)
     const response = await onRequestPatch(ctx)
     expect(response.status).toBe(200)
   })
@@ -188,7 +188,7 @@ describe("onRequestPatch", () => {
       env: { DB: db },
       request: makePatchRequest([{ blockId: "b1", data: {} }], { selectedId: "b2" }),
     })
-    ctx.env.RELEASES_BUCKET.get.mockResolvedValue({
+    ctx.env.DATA_BUCKET.get.mockResolvedValue({
       json: vi.fn().mockResolvedValue({
         title: "Test",
         blocks: [
@@ -198,10 +198,10 @@ describe("onRequestPatch", () => {
         selectedId: "b1",
       }),
     })
-    ctx.env.RELEASES_BUCKET.put.mockResolvedValue({} as any)
+    ctx.env.DATA_BUCKET.put.mockResolvedValue({} as any)
     const response = await onRequestPatch(ctx)
     expect(response.status).toBe(200)
-    const putBody = JSON.parse(ctx.env.RELEASES_BUCKET.put.mock.calls[0][1])
+    const putBody = JSON.parse(ctx.env.DATA_BUCKET.put.mock.calls[0][1])
     expect(putBody.selectedId).toBe("b2")
   })
 
@@ -211,7 +211,7 @@ describe("onRequestPatch", () => {
       env: { DB: db },
       request: makePatchRequest([{ blockId: "b1", data: {} }]),
     })
-    ctx.env.RELEASES_BUCKET.get.mockRejectedValue(new Error("R2 error"))
+    ctx.env.DATA_BUCKET.get.mockRejectedValue(new Error("R2 error"))
     const response = await onRequestPatch(ctx)
     expect(response.status).toBe(500)
   })

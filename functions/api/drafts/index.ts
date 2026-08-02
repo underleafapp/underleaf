@@ -8,7 +8,7 @@ import type { Logger } from "../utils/logger"
 interface Env {
   DB: D1Database
   AGENT_SESSIONS: KVNamespace
-  RELEASES_BUCKET: R2Bucket
+  DATA_BUCKET: R2Bucket
 }
 
 const MAX_BATCH_DELETE = 100
@@ -86,7 +86,7 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   try {
     let deleted = 0
     for (const id of ids) {
-      const status = await deleteDraftResource(env.DB, env.RELEASES_BUCKET, id, userId, xUserId)
+      const status = await deleteDraftResource(env.DB, env.DATA_BUCKET, id, userId, xUserId)
       if (status === "ok") deleted += 1
     }
     return json({ success: true, deleted }, 200, cors)

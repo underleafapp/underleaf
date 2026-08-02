@@ -1,6 +1,5 @@
 import imageCompression from "browser-image-compression"
 import { logger } from "@/lib/client-logger"
-import { captureSentryException } from "@/lib/sentry"
 import type { CropRect } from "@/types/block"
 
 export interface CompressOptions {
@@ -63,34 +62,77 @@ const HEIC_MIME_RE = /^image\/heic/i
 const HEIF_MIME_RE = /^image\/heif/i
 const HEIC_EXT_RE = /\.(heic|heif)$/i
 
+export const MAX_HEIC_DIM = 3200
+
+export const HEIC_UNSUPPORTED_MESSAGE =
+  "This HEIC/HEIF image can't be opened in your browser. Please convert it to JPEG or PNG and try again."
+
 export function isHeicFile(file: File): boolean {
   return HEIC_MIME_RE.test(file.type) || HEIF_MIME_RE.test(file.type) || HEIC_EXT_RE.test(file.name)
 }
 
 /**
- * Converts HEIC/HEIF files to PNG so browsers, canvas, Typst WASM, and DOCX
- * export can decode them (only Safari can render HEIC natively). Non-HEIC
- * files are returned unchanged. If conversion fails, the original file is
- * returned so the caller can surface the error to the user.
+ * Converts HEIC/HEIF files to JPEG using the browser's native decoder so
+ * canvas, Typst WASM, and DOCX export can render them. The decoded image is
+ * drawn directly onto a canvas capped at MAX_HEIC_DIM pixels on the longest
+ * side — never at full resolution, since Safari limits canvas area to
+ * ~16.7MP and iPhone photos routinely exceed that.
  *
- * heic2any is imported lazily — it spawns a Worker (with bundled libheif
- * WASM) at module load, so it should never be loaded eagerly.
+ * Browsers without HEVC decode (e.g. Firefox) reject the file with a clear
+ * error instead of uploading an undecodable blob. Non-HEIC files are
+ * returned unchanged.
  */
 export async function ensureDecodableImage(file: File): Promise<File> {
   if (!isHeicFile(file)) return file
 
+  let source: CanvasImageSource
   try {
-    const { default: heic2any } = await import("heic2any")
-    const converted = await heic2any({ blob: file, toType: "image/png" })
-    const blob = Array.isArray(converted) ? converted[0] : converted
-    if (!blob) return file
-    const baseName = file.name.replace(HEIC_EXT_RE, "")
-    return new File([blob], baseName ? `${baseName}.png` : "image.png", { type: "image/png" })
+    source = await decodeHeic(file)
   } catch (err) {
-    logger.warn(`[image] HEIC conversion failed: ${err instanceof Error ? err.message : String(err)}`)
-    captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "heicConversion" })
-    return file
+    logger.warn(`[image] HEIC decode failed: ${err instanceof Error ? err.message : String(err)}`)
+    throw new Error(HEIC_UNSUPPORTED_MESSAGE)
   }
+
+  const dims = source as { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number }
+  const naturalWidth = dims.naturalWidth ?? dims.width ?? 0
+  const naturalHeight = dims.naturalHeight ?? dims.height ?? 0
+  if (!naturalWidth || !naturalHeight) throw new Error("Decoded image has no dimensions")
+  const scale = Math.min(1, MAX_HEIC_DIM / Math.max(naturalWidth, naturalHeight))
+  const width = Math.max(1, Math.round(naturalWidth * scale))
+  const height = Math.max(1, Math.round(naturalHeight * scale))
+
+  const canvas = document.createElement("canvas")
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext("2d")
+  if (!ctx) {
+    throw new Error(HEIC_UNSUPPORTED_MESSAGE)
+  }
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = "high"
+  ctx.drawImage(source, 0, 0, width, height)
+
+  const blob = await new Promise<Blob | null>((resolve) => {
+    canvas.toBlob(resolve, "image/jpeg", 0.88)
+  })
+  if (!blob) {
+    throw new Error(HEIC_UNSUPPORTED_MESSAGE)
+  }
+
+  const baseName = file.name.replace(HEIC_EXT_RE, "")
+  return new File([blob], baseName ? `${baseName}.jpg` : "image.jpg", { type: "image/jpeg" })
+}
+
+async function decodeHeic(file: File): Promise<CanvasImageSource> {
+  if (typeof createImageBitmap === "function") {
+    try {
+      return await createImageBitmap(file)
+    } catch {
+      // Some browsers (older Safari) can render HEIC through <img> but not
+      // through createImageBitmap — fall through to the element path.
+    }
+  }
+  return loadImage(file)
 }
 
 export const COMPRESS_FOR_PDF: CompressOptions = {

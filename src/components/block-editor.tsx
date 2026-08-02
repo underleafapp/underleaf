@@ -910,7 +910,15 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
   const uploadMutation = useDraftImageUpload()
 
   const processFile = async (f: File) => {
-    const file = await ensureDecodableImage(f)
+    let file: File
+    try {
+      file = await ensureDecodableImage(f)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "This image couldn't be opened in your browser."
+      toast.error(msg)
+      setFileError(msg)
+      return
+    }
     if (d.preview) URL.revokeObjectURL(d.preview)
     const { preview, naturalWidth, naturalHeight } = await createImagePreview(file)
     onUpdate(block.id, { file, preview, naturalWidth, naturalHeight })

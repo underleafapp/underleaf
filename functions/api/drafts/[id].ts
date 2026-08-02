@@ -9,7 +9,7 @@ import type { Logger } from "../utils/logger"
 interface Env {
   DB: D1Database
   AGENT_SESSIONS: KVNamespace
-  RELEASES_BUCKET: R2Bucket
+  DATA_BUCKET: R2Bucket
 }
 
 export const onRequestOptions: PagesFunction<Env> = async (context) => {
@@ -34,7 +34,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
   try {
-    const ownerId = await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
+    const ownerId = await ensureDraftIndexed(env.DB, env.DATA_BUCKET, draftId, userId, xUserId)
     if (!ownerId) {
       return json({ error: "Draft not found" }, 404, cors)
     }
@@ -43,7 +43,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       "SELECT version FROM drafts WHERE id = ?"
     ).bind(draftId).first<{ version: number }>()
 
-    const obj = await env.RELEASES_BUCKET.get(r2Key(ownerId, draftId))
+    const obj = await env.DATA_BUCKET.get(r2Key(ownerId, draftId))
     if (!obj) return json({ error: "Draft not found" }, 404, cors)
 
     const data = await obj.json() as Record<string, unknown>
@@ -71,7 +71,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
-  const ownerId = await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
+  const ownerId = await ensureDraftIndexed(env.DB, env.DATA_BUCKET, draftId, userId, xUserId)
 
   const effectiveOwnerId = ownerId ?? userId
 
@@ -118,7 +118,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       }
     }
 
-    await env.RELEASES_BUCKET.put(r2Key(effectiveOwnerId, draftId), JSON.stringify(body), {
+    await env.DATA_BUCKET.put(r2Key(effectiveOwnerId, draftId), JSON.stringify(body), {
       httpMetadata: { contentType: "application/json" },
     })
 
@@ -176,7 +176,7 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
   try {
-    const status = await deleteDraftResource(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
+    const status = await deleteDraftResource(env.DB, env.DATA_BUCKET, draftId, userId, xUserId)
     if (status === "not-found") return json({ error: "Draft not found" }, 404, cors)
     if (status === "forbidden") return json({ error: "Only the draft owner can delete" }, 403, cors)
     return json({ success: true }, 200, cors)

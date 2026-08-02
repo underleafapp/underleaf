@@ -142,6 +142,12 @@ interface OnboardingTourProps {
   onOpenChange: (open: boolean) => void
   /** Notified whenever the active step changes (e.g. to reveal tab-gated UI before measuring). */
   onStepActive?: (stepId: string) => void
+  /**
+   * Whether the tour may auto-start on first open. The host passes the desktop
+   * breakpoint: mobile/tablet viewports hide several tour anchors, so the tour
+   * is only offered at desktop widths. Does not gate manual replay.
+   */
+  autoStart?: boolean
 }
 
 const MARGIN = 16
@@ -177,7 +183,7 @@ function clipHole(rect: RectLike): string {
   )`
 }
 
-export function OnboardingTour({ ready, canAddBlocks, canChat, open, onOpenChange, onStepActive }: OnboardingTourProps) {
+export function OnboardingTour({ ready, canAddBlocks, canChat, open, onOpenChange, onStepActive, autoStart = true }: OnboardingTourProps) {
   const [stepIndex, setStepIndex] = useState(0)
   const [anchorRect, setAnchorRect] = useState<RectLike | null>(null)
   const [tooltipPos, setTooltipPos] = useState<{ top: number; left: number } | null>(null)
@@ -255,12 +261,14 @@ export function OnboardingTour({ ready, canAddBlocks, canChat, open, onOpenChang
 
   // Auto-start once on the first document open. Skipped for users who can't
   // chat (anonymous users are prompted to sign in for the AI agent) — the
-  // tour assumes the agent step is usable.
+  // tour assumes the agent step is usable. Skipped on mobile/tablet viewports
+  // (autoStart=false) where the tour anchors are hidden — the tour is only
+  // offered at desktop widths, so nothing is marked as seen on small screens.
   useEffect(() => {
-    if (!ready || open || isTourCompleted() || !canChat) return
+    if (!ready || open || isTourCompleted() || !canChat || !autoStart) return
     const id = setTimeout(() => onOpenChange(true), AUTO_START_DELAY)
     return () => clearTimeout(id)
-  }, [ready, open, canChat, onOpenChange])
+  }, [ready, open, canChat, autoStart, onOpenChange])
 
   // Analytics: one "started" event per tour run.
   useEffect(() => {

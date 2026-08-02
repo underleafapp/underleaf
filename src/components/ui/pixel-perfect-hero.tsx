@@ -32,7 +32,7 @@ export function PixelHero({
   }, []);
 
   return (
-    <div className="relative w-full min-h-[90svh] md:min-h-svh bg-background flex flex-col items-center justify-center gap-4 md:gap-6 pt-4 md:pt-8 pb-32 md:pb-44 px-2 sm:px-6 overflow-hidden select-none isolate rounded-3xl md:rounded-[2.5rem] md:[mask-image:radial-gradient(ellipse_85%_80%_at_50%_50%,black_15%,transparent_100%)]">
+    <div className="relative w-full min-h-[90svh] md:min-h-svh bg-background flex flex-col items-center justify-start gap-4 md:gap-6 pt-16 md:pt-28 pb-16 md:pb-24 px-2 sm:px-6 overflow-hidden select-none isolate rounded-3xl md:rounded-[2.5rem] md:[mask-image:radial-gradient(ellipse_85%_80%_at_50%_50%,black_15%,transparent_100%)]">
       {/* Dither background */}
       <div className="absolute inset-0 -z-10 pointer-events-none">
         <DottedBg2
@@ -52,8 +52,8 @@ export function PixelHero({
       {/* Heading */}
       <div className="flex flex-col items-center justify-center text-center pointer-events-none w-full gap-3">
         {badge && (
-          <span className="text-xs sm:text-sm font-medium px-3 py-1 rounded-full bg-blue-500/40 text-blue-600 dark:text-blue-400 dark:bg-blue-500/50 border border-blue-500/50 inline-flex items-center shrink-0 gap-1.5">
-            <CursorIcon weight="regular" className="size-4" />
+          <span className="text-xs sm:text-sm font-medium px-3 py-1 rounded-full bg-blue-500/40 text-blue-500 dark:text-blue-300 dark:bg-blue-500/50 border border-blue-500/50 inline-flex items-center shrink-0 gap-1.5">
+            <CursorIcon weight="bold" className="size-4" />
             {badge}
           </span>
         )}

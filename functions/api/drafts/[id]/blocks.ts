@@ -8,7 +8,7 @@ import type { Logger } from "../../utils/logger"
 interface Env {
   DB: D1Database
   AGENT_SESSIONS: KVNamespace
-  RELEASES_BUCKET: R2Bucket
+  DATA_BUCKET: R2Bucket
 }
 
 function r2Key(userId: string, draftId: string): string {
@@ -36,7 +36,7 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
   const draftId = params.id as string
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
-  const ownerId = await ensureDraftIndexed(env.DB, env.RELEASES_BUCKET, draftId, userId, xUserId)
+  const ownerId = await ensureDraftIndexed(env.DB, env.DATA_BUCKET, draftId, userId, xUserId)
 
   const effectiveOwnerId = ownerId ?? userId
 
@@ -85,7 +85,7 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
       }
     }
 
-    const obj = await env.RELEASES_BUCKET.get(r2Key(effectiveOwnerId, draftId))
+    const obj = await env.DATA_BUCKET.get(r2Key(effectiveOwnerId, draftId))
     if (!obj) return json({ error: "Draft not found" }, 404, cors)
 
     const currentData = await obj.json() as Record<string, unknown>
@@ -109,7 +109,7 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
       selectedId: body.selectedId ?? currentData.selectedId,
     }
 
-    await env.RELEASES_BUCKET.put(r2Key(effectiveOwnerId, draftId), JSON.stringify(merged), {
+    await env.DATA_BUCKET.put(r2Key(effectiveOwnerId, draftId), JSON.stringify(merged), {
       httpMetadata: { contentType: "application/json" },
     })
 

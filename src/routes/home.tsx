@@ -427,7 +427,13 @@ function DocumentsPage() {
       }
 
       if (isImageFile(file)) {
-        const converted = await ensureDecodableImage(file)
+        let converted: File
+        try {
+          converted = await ensureDecodableImage(file)
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : "This image couldn't be opened in your browser.")
+          return
+        }
         const error = validateImageFile(converted)
         if (error) {
           toast.error(error)

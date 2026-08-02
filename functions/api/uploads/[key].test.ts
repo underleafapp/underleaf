@@ -101,7 +101,7 @@ function makeContext(overrides: Record<string, unknown> = {}) {
     request: new Request("https://example.com/api/uploads/test-key"),
     env: {
       DB: makeDb().db,
-      RELEASES_BUCKET: mockBucket(),
+      DATA_BUCKET: mockBucket(),
     },
     data: { logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } },
     params: { key: CLIENT_KEY },
@@ -197,7 +197,7 @@ describe("PUT /api/uploads/:key", () => {
     const { db, rows } = makeDb()
     const bucket = mockBucket()
     const ctx = makeContext({
-      env: { DB: db, RELEASES_BUCKET: bucket },
+      env: { DB: db, DATA_BUCKET: bucket },
       request: putRequest({ "x-user-id": "u1", "Content-Type": "image/png", "x-upload-type": "draft-image", "x-draft-id": "draft-1" }),
     })
     const response = await onRequestPut(ctx)
@@ -221,7 +221,7 @@ describe("PUT /api/uploads/:key", () => {
     const { db, rows } = makeDb()
     const bucket = mockBucket()
     const ctx = makeContext({
-      env: { DB: db, RELEASES_BUCKET: bucket },
+      env: { DB: db, DATA_BUCKET: bucket },
       request: putRequest({ "x-user-id": "u1", "Content-Type": "image/png", "x-upload-type": "chat-image" }),
     })
     const response = await onRequestPut(ctx)
@@ -237,7 +237,7 @@ describe("PUT /api/uploads/:key", () => {
     vi.mocked(auth.getSessionUser).mockResolvedValue({ user: { id: "u1" } } as any)
     const { db, rows } = makeDb()
     const bucket = mockBucket()
-    const env = { DB: db, RELEASES_BUCKET: bucket }
+    const env = { DB: db, DATA_BUCKET: bucket }
 
     const first = await onRequestPut(makeContext({
       env,
@@ -267,7 +267,7 @@ describe("PUT /api/uploads/:key", () => {
     const { db } = makeDb(0)
     const bucket = mockBucket()
     const ctx = makeContext({
-      env: { DB: db, RELEASES_BUCKET: bucket },
+      env: { DB: db, DATA_BUCKET: bucket },
       request: putRequest({ "x-user-id": "u1", "Content-Type": "image/png", "x-upload-type": "draft-image", "x-draft-id": "draft-1" }),
     })
     const response = await onRequestPut(ctx)
@@ -296,7 +296,7 @@ describe("PUT /api/uploads/:key", () => {
     })
 
     const ctx = makeContext({
-      env: { DB: db, RELEASES_BUCKET: bucket },
+      env: { DB: db, DATA_BUCKET: bucket },
       request: putRequest({ "x-user-id": "u1", "Content-Type": "image/png", "x-upload-type": "draft-image", "x-draft-id": "draft-1" }),
     })
     const response = await onRequestPut(ctx)
@@ -323,7 +323,7 @@ describe("PUT /api/uploads/:key", () => {
     const { db } = makeDb()
     const bucket = mockBucket()
     const ctx = makeContext({
-      env: { DB: db, RELEASES_BUCKET: bucket },
+      env: { DB: db, DATA_BUCKET: bucket },
       request: putRequest({
         "x-user-id": "u1", "Content-Type": "image/png", "x-upload-type": "draft-image", "x-draft-id": "draft-1",
         "x-filename": 'evil"name\t.png',
@@ -340,7 +340,7 @@ describe("PUT /api/uploads/:key", () => {
     const { db } = makeDb()
     const bucket = mockBucket()
     const ctx = makeContext({
-      env: { DB: db, RELEASES_BUCKET: bucket },
+      env: { DB: db, DATA_BUCKET: bucket },
       request: putRequest({
         "x-user-id": "u1", "Content-Type": "image/png", "x-upload-type": "draft-image", "x-draft-id": "draft-1",
         "x-filename": "   ",
@@ -357,7 +357,7 @@ describe("PUT /api/uploads/:key", () => {
     const { db } = makeDb()
     const bucket = mockBucket()
     const ctx = makeContext({
-      env: { DB: db, RELEASES_BUCKET: bucket },
+      env: { DB: db, DATA_BUCKET: bucket },
       request: putRequest({
         "x-user-id": "u1", "Content-Type": "image/png", "x-upload-type": "draft-image", "x-draft-id": "draft-1",
         "x-filename": `${"a".repeat(300)}.png`,
@@ -375,7 +375,7 @@ describe("PUT /api/uploads/:key", () => {
     const bucket = mockBucket()
     bucket.put = vi.fn().mockRejectedValue(new Error("R2 write failure"))
     const ctx = makeContext({
-      env: { DB: db, RELEASES_BUCKET: bucket },
+      env: { DB: db, DATA_BUCKET: bucket },
       request: putRequest({ "x-user-id": "u1", "Content-Type": "image/png", "x-upload-type": "draft-image", "x-draft-id": "draft-1" }),
     })
     const response = await onRequestPut(ctx)
@@ -433,7 +433,7 @@ describe("GET /api/uploads/:key", () => {
   it("returns 404 for an unknown key", async () => {
     const { db } = makeDb()
     const ctx = makeContext({
-      env: { DB: db, RELEASES_BUCKET: mockBucket() },
+      env: { DB: db, DATA_BUCKET: mockBucket() },
       params: { key: "unknown" },
     })
     const response = await onRequestGet(ctx)
@@ -450,7 +450,7 @@ describe("GET /api/uploads/:key", () => {
       httpMetadata: { contentType: "image/png", contentDisposition: 'inline; filename="photo.png"' },
     })
     const ctx = makeContext({
-      env: { DB: db, RELEASES_BUCKET: bucket },
+      env: { DB: db, DATA_BUCKET: bucket },
       params: { key: SEED_KEY },
     })
     const response = await onRequestGet(ctx)
@@ -465,7 +465,7 @@ describe("GET /api/uploads/:key", () => {
     const { db, rows } = makeDb()
     seed(rows)
     const ctx = makeContext({
-      env: { DB: db, RELEASES_BUCKET: mockBucket() },
+      env: { DB: db, DATA_BUCKET: mockBucket() },
       params: { key: SEED_KEY },
     })
     const response = await onRequestGet(ctx)
@@ -482,7 +482,7 @@ describe("GET /api/uploads/:key", () => {
       httpMetadata: { contentType: "image/png", contentDisposition: 'inline; filename="photo.png"' },
     })
     const ctx = makeContext({
-      env: { DB: db, RELEASES_BUCKET: bucket },
+      env: { DB: db, DATA_BUCKET: bucket },
       params: { key: SEED_KEY },
     })
     const response = await onRequestGet(ctx)
@@ -494,7 +494,7 @@ describe("GET /api/uploads/:key", () => {
     const { db, rows } = makeDb()
     seed(rows)
     const ctx = makeContext({
-      env: { DB: db, RELEASES_BUCKET: mockBucket() },
+      env: { DB: db, DATA_BUCKET: mockBucket() },
       params: { key: SEED_KEY },
     })
     const response = await onRequestGet(ctx)
@@ -521,7 +521,7 @@ describe("GET /api/uploads/:key", () => {
       httpMetadata: { contentType: "image/png", contentDisposition: 'inline; filename="photo\r\n.png"' },
     })
     const ctx = makeContext({
-      env: { DB: db, RELEASES_BUCKET: bucket },
+      env: { DB: db, DATA_BUCKET: bucket },
       params: { key: SEED_KEY },
     })
     const response = await onRequestGet(ctx)
@@ -537,7 +537,7 @@ describe("GET /api/uploads/:key", () => {
     const bucket = mockBucket()
     bucket.get = vi.fn().mockRejectedValue(new Error("R2 read failure"))
     const ctx = makeContext({
-      env: { DB: db, RELEASES_BUCKET: bucket },
+      env: { DB: db, DATA_BUCKET: bucket },
       data: { logger },
       params: { key: SEED_KEY },
     })
