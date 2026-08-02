@@ -19,6 +19,7 @@ const TOC_ITEMS: LineNavItem[] = [
   { title: "Cookies & Local Storage", href: "#cookies" },
   { title: "Error Monitoring & Performance", href: "#error-monitoring" },
   { title: "Product Analytics", href: "#analytics" },
+  { title: "Billing Information", href: "#billing" },
   { title: "Rate Limiting", href: "#rate-limiting" },
   { title: "Your Rights & Control", href: "#rights" },
   { title: "Contact", href: "#contact" },
@@ -95,7 +96,7 @@ function PrivacyPage() {
               <div className="mb-10">
                 <h1 className="text-2xl md:text-3xl font-semibold tracking-tight">Privacy Policy</h1>
                 <p className="mt-2 text-muted-foreground text-sm">
-                  Last updated: July 2026
+                  Last updated: August 2026
                 </p>
               </div>
 
@@ -120,17 +121,20 @@ function PrivacyPage() {
 
                 <h2 id="ai-agent">AI Agent</h2>
                 <p>
-                  Underleaf includes an optional AI Agent feature. When you send a message to the AI Agent, the following is transmitted to our server:
+                  Underleaf includes optional AI features, including the AI Agent chat assistant, inline rewrites, automatic document titles, text extraction from images and PDFs, and AI-assisted resolution of compilation errors. The AI Agent requires a signed-in account. When you send a message to the AI Agent, the following is transmitted to our server:
                 </p>
                 <ul>
-                  <li>Your chat message and the current block content, title, and PDF options from your document</li>
-                  <li>A randomly-generated anonymous user ID stored in your browser (no personal identifiers)</li>
+                  <li>Your chat message, the full content of your document (blocks, title, and PDF options), and any image descriptions</li>
+                  <li>Your signed-in account identifier</li>
                 </ul>
                 <p>
-                  This data is received by a Cloudflare Pages Function, which forwards it to the selected AI provider (<strong>OpenAI</strong> (GPT models) or <strong>Google</strong> (Gemini models)) solely to generate a response. Your document data is never used for training or retained by the AI provider beyond the duration of the request.
+                  This data is received by a Cloudflare Pages Function, which forwards it to the selected AI provider (<strong>OpenAI</strong> or <strong>Google</strong>) solely to generate a response. Your document data is never used for training or retained by the AI provider beyond the duration of the request. Image attachments in the chat are not sent to the AI model; images may be sent to providers only when you use text extraction.
                 </p>
                 <p>
-                  The AI Agent is entirely optional. You can use all core features of Underleaf (creating documents, compiling PDFs, exporting Word files) without ever opening the AI Agent. No document content is sent anywhere unless you explicitly use this feature.
+                  Some lightweight AI features (automatic document titles, inline rewrites, and compile-error fixes) are powered by Groq, Google, and OpenAI and transmit only the relevant excerpts of your document.
+                </p>
+                <p>
+                  AI features are entirely optional. You can use all core features of Underleaf (creating documents, compiling PDFs, exporting Word files) without ever using them. No document content is sent anywhere unless you use one of these features.
                 </p>
 
                 <h2 id="chat-sessions">Chat Session Storage</h2>
@@ -138,7 +142,7 @@ function PrivacyPage() {
                   When you use the AI Agent, your chat session is stored in the cloud (a Cloudflare D1 database). Each session stores your messages, the document state (blocks, title, PDF options) at the time of the conversation, and is linked to your user ID (or an anonymous user ID if you're not signed in). Sessions are retained so you can resume previous conversations. We do not access, analyze, or share these stored sessions.
                 </p>
                 <p>
-                  You can start a new chat at any time by clicking the "+" button in the AI Agent panel. Sessions not actively used may be automatically pruned.
+                  You can start a new chat at any time by clicking the "+" button in the AI Agent panel. Sessions are retained up to per-plan limits (10 for anonymous users, 30 on the free plan, 500 on Premium), and the oldest sessions are pruned automatically.
                 </p>
 
                 <h2 id="network-loading">Network & App Loading</h2>
@@ -162,6 +166,9 @@ function PrivacyPage() {
                   Underleaf uses <strong>Axiom</strong> (axiom.co), a privacy-respecting observability platform, for error monitoring and performance analytics. When an error occurs in the application, a report containing the error message, stack trace, page URL, and browser version is sent to Axiom. This data is used solely to diagnose and fix issues. It contains no personal identifiers, is never used for profiling, and is stored in accordance with Axiom's security practices.
                 </p>
                 <p>
+                  We also use <strong>Sentry</strong> (sentry.io) for client-side error and crash reporting. Reports include stack traces, page URL, and browser version, and session replays may be captured at a low sampling rate (10% of sessions).
+                </p>
+                <p>
                   Core Web Vitals (page load performance metrics such as Largest Contentful Paint and Cumulative Layout Shift) are collected anonymously to monitor application performance. This data is aggregated and cannot be linked to individual users.
                 </p>
 
@@ -182,6 +189,11 @@ function PrivacyPage() {
                   The application does not include advertising trackers or social media pixels. No data is sold or shared for marketing purposes.
                 </p>
 
+                <h2 id="billing">Billing Information</h2>
+                <p>
+                  If you subscribe to a paid plan, payment processing is handled by <strong>Dodo Payments</strong> (dodopayments.com). Dodo Payments receives your payment details; we store only your subscription status and billing history. When you sign in with Google, Google shares your email address, name, and profile picture with us, and our email provider <strong>Resend</strong> (resend.com) receives your email address to deliver account notifications.
+                </p>
+
                 <h2 id="rate-limiting">Rate Limiting</h2>
                 <p>
                   The AI Agent API endpoint is rate-limited by IP address to prevent abuse. This is a temporary check and no IP data is stored beyond the rate limit window.
@@ -189,7 +201,7 @@ function PrivacyPage() {
 
                 <h2 id="rights">Your Rights & Control</h2>
                 <p>
-                  <strong>Complete control.</strong> Your documents are stored securely in the cloud, and you own them. Delete documents individually from the dashboard, or delete your account to remove everything.
+                  <strong>Complete control.</strong> Your documents are stored securely in the cloud, and you own them. Delete documents individually from the dashboard at any time. Deleting your account deactivates it and signs you out; your data is retained so your account can be restored if you sign in again.
                 </p>
                 <p>
                   <strong>Accounts are optional.</strong> You can use Underleaf without signing up; an anonymous user ID (a random UUID stored in localStorage) is used for AI sessions and lower usage limits. Signing in with Google links your documents to your account and unlocks higher limits.
