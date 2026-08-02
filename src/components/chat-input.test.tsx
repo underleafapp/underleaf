@@ -17,6 +17,25 @@ vi.mock("@/lib/ocr", () => ({
   serverOcrImage: vi.fn().mockResolvedValue(null),
 }))
 
+let mockRadioGroupOnValueChange: ((value: string) => void) | null = null
+
+vi.mock("@/components/ui/dropdown-menu", () => ({
+  DropdownMenu: ({ children }: any) => <div>{children}</div>,
+  DropdownMenuTrigger: ({ children }: any) => <div>{children}</div>,
+  DropdownMenuContent: ({ children }: any) => <div>{children}</div>,
+  DropdownMenuSeparator: () => null,
+  DropdownMenuRadioGroup: ({ children, onValueChange }: any) => {
+    mockRadioGroupOnValueChange = onValueChange
+    return <div>{children}</div>
+  },
+  DropdownMenuRadioItem: ({ children, value }: any) => (
+    <button type="button" onClick={() => mockRadioGroupOnValueChange?.(value)}>{children}</button>
+  ),
+  DropdownMenuSub: ({ children }: any) => <div>{children}</div>,
+  DropdownMenuSubContent: ({ children }: any) => <div>{children}</div>,
+  DropdownMenuSubTrigger: ({ children }: any) => <div>{children}</div>,
+}))
+
 import { ChatInput } from "./chat-input"
 
 const getSendButton = () => screen.getByRole("button", { name: "Send message" })
@@ -118,6 +137,42 @@ describe("ChatInput", () => {
     render(<ChatInput onSend={() => {}} disabled />)
     const button = screen.getByRole("button", { name: "Send message" })
     expect(button.querySelector("svg")).toBeTruthy()
+  })
+
+  it("shows a reasoning picker instead of the model dropdown for premium users", () => {
+    render(
+      <ChatInput
+        onSend={() => {}}
+        userPlan="premium"
+        modelName="DeepSeek V4 Flash"
+        reasoningEffort="low"
+        onReasoningEffortChange={() => {}}
+      />,
+    )
+    expect(screen.getByText("DeepSeek V4 Flash · Low")).toBeInTheDocument()
+    expect(screen.queryByText("Auto")).not.toBeInTheDocument()
+  })
+
+  it("keeps the model dropdown for free users", () => {
+    render(<ChatInput onSend={() => {}} userPlan="free" modelName="GPT-5.4 Mini" />)
+    expect(screen.getAllByText("Auto").length).toBeGreaterThan(0)
+    expect(screen.queryByText(/DeepSeek/)).not.toBeInTheDocument()
+  })
+
+  it("updates the reasoning effort from the premium picker", async () => {
+    const user = userEvent.setup()
+    const onReasoningEffortChange = vi.fn()
+    render(
+      <ChatInput
+        onSend={() => {}}
+        userPlan="premium"
+        modelName="DeepSeek V4 Flash"
+        reasoningEffort="low"
+        onReasoningEffortChange={onReasoningEffortChange}
+      />,
+    )
+    await user.click(screen.getByText("Max"))
+    expect(onReasoningEffortChange).toHaveBeenCalledWith("max")
   })
 
 

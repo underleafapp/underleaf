@@ -351,15 +351,26 @@ export function AgentChat({
   const [rateLimitDialog, setRateLimitDialog] = useState<{
     open: boolean
     type: "budget" | "model" | "both_models"
-    reason?: "high_demand" | "user_limit_free" | "user_limit_premium"
+    reason?: "high_demand" | "user_limit_free" | "user_limit_premium" | "premium_required"
     retryAfter: number | null
   }>({ open: false, type: "budget", retryAfter: null })
   const [signInOpen, setSignInOpen] = useState(false)
   const [modelName, setModelName] = useState<string>(
-    user ? "GPT-5.4 Mini" : "Gemini 3.5 Flash Lite"
+    user?.plan === "premium" ? "DeepSeek V4 Flash" : user ? "GPT-5.4 Mini" : "Gemini 3.5 Flash Lite"
   )
   const [modelPreference, setModelPreference] = useState<ModelPreference>("auto")
-  const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>("medium")
+  const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>(
+    user?.plan === "premium" ? "low" : "medium"
+  )
+
+  useEffect(() => {
+    // Keep the reasoning effort within the premium model's options when the
+    // plan changes (e.g. a free user who upgraded with a stale "medium").
+    if (userPlan === "premium") {
+      const valid = MODEL_REGISTRY["deepseek-v4-flash"].reasoningEffortOptions ?? []
+      setReasoningEffort((prev) => (valid as string[]).includes(prev) ? prev : "low")
+    }
+  }, [userPlan])
 
   useEffect(() => {
     latestBlocksRef.current = blocks
@@ -777,7 +788,7 @@ export function AgentChat({
             title: latestTitleRef.current,
             pdfOptions: latestPdfOptionsRef.current,
             blockDefaults,
-            modelPreference,
+            modelPreference: userPlan === "premium" ? "auto" : modelPreference,
             reasoningEffort,
           }),
           signal: controller.signal,
@@ -787,6 +798,10 @@ export function AgentChat({
           if (response.status === 402 || response.status === 403) {
             setStatus("idle")
             const errBody = await response.json().catch(() => ({})) as Record<string, unknown>
+            if (errBody.error === "PREMIUM_REQUIRED") {
+              setRateLimitDialog({ open: true, type: "budget", reason: "premium_required", retryAfter: null })
+              return
+            }
             if (response.status === 403 || errBody.error === "ACCOUNT_REQUIRED") {
               setSignInOpen(true)
               return

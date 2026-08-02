@@ -5,18 +5,23 @@ export interface Env {
   GEMINI_API_KEYS?: string
   OPENAI_API_KEY?: string
   OPENAI_API_KEYS?: string
+  DEEPSEEK_API_KEY?: string
+  DEEPSEEK_API_KEYS?: string
   // Model configuration — can be overridden via env vars
   OPENAI_MODEL_CHEAP?: string   // default: "gpt-5.4-nano"
   OPENAI_MODEL_DEFAULT?: string  // default: "gpt-5.4-mini"
   GEMINI_MODEL_DEFAULT?: string  // default: "gemini-3.5-flash-lite"
+  DEEPSEEK_MODEL_DEFAULT?: string // default: "deepseek-v4-flash"
   OPENAI_MODELS?: string         // comma-separated list of available OpenAI models
   GEMINI_MODELS?: string         // comma-separated list of available Gemini models
+  DEEPSEEK_MODELS?: string       // comma-separated list of available DeepSeek models
 }
 
 export const DEFAULT_MODELS = {
   openaiCheap: "gpt-5.4-nano",
   openaiDefault: "gpt-5.4-mini",
   geminiDefault: "gemini-3.5-flash-lite",
+  deepseekDefault: "deepseek-v4-flash",
 }
 
 export const OPENAI_MODELS_LIST = [
@@ -27,6 +32,12 @@ export const OPENAI_MODELS_LIST = [
 export const GEMINI_MODELS_LIST = [
   "gemini-3.6-flash", "gemini-3.5-flash-lite",
 ]
+
+export const DEEPSEEK_MODELS_LIST = [
+  "deepseek-v4-flash",
+]
+
+export const DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 
 export interface SessionMessagePart {
   type: string
@@ -82,7 +93,7 @@ export function computeBlocksVersion(blocks: unknown[]): number {
 
 export type TaskComplexity = "simple" | "complex" | "approval"
 
-export type Provider = "openai" | "gemini"
+export type Provider = "openai" | "gemini" | "deepseek"
 
 export interface StreamChunk {
   type: "text" | "tool_call" | "finish" | "reasoning"

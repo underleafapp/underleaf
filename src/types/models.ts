@@ -10,6 +10,7 @@ export const MODEL_IDS = [
   "o4-mini",
   "gemini-3.6-flash",
   "gemini-3.5-flash-lite",
+  "deepseek-v4-flash",
 ] as const
 
 export type ModelId = typeof MODEL_IDS[number]
@@ -19,12 +20,13 @@ export type ModelPreference = "auto" | ModelId
 export interface ModelInfo {
   id: ModelId
   name: string
-  provider: "openai" | "google"
+  provider: "openai" | "google" | "deepseek"
   supportsReasoning: boolean
   reasoningEffortOptions?: ReasoningEffort[]
   defaultReasoningEffort?: ReasoningEffort
   serverKeyAvailable: boolean
   isCheap?: boolean
+  premiumOnly?: boolean
   description?: string
 }
 
@@ -130,6 +132,17 @@ export const MODEL_REGISTRY: Record<ModelId, ModelInfo> = {
     serverKeyAvailable: true,
     description: "Default free model for basic edits",
   },
+  "deepseek-v4-flash": {
+    id: "deepseek-v4-flash",
+    name: "DeepSeek V4 Flash",
+    provider: "deepseek",
+    supportsReasoning: true,
+    reasoningEffortOptions: ["none", "low", "high", "max"],
+    defaultReasoningEffort: "low",
+    serverKeyAvailable: true,
+    premiumOnly: true,
+    description: "Advanced reasoning model for complex documents",
+  },
 }
 
 export interface AvailableModel extends ModelInfo {
@@ -145,6 +158,7 @@ export function getAvailableModels(userPlan: string): AvailableModel[] {
 
     if (userPlan === "anonymous") continue
     if (!info.serverKeyAvailable) continue
+    if (info.premiumOnly && userPlan !== "premium") continue
 
     models.push({ ...info, locked: false })
   }

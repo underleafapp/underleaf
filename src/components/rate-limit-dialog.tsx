@@ -19,11 +19,21 @@ interface RateLimitDialogProps {
   plan: string
   retryAfter?: number | null
   type: "budget" | "model" | "both_models"
-  reason?: "high_demand" | "user_limit_free" | "user_limit_premium"
+  reason?: "high_demand" | "user_limit_free" | "user_limit_premium" | "premium_required"
 }
 
 function getMessages(plan: string, type: string, reason?: string) {
   if (type === "budget") {
+    if (reason === "premium_required") {
+      return {
+        title: "Premium Feature",
+        description: "This AI feature requires a Premium plan. Upgrade to access advanced AI models.",
+        retryLabel: "Close",
+        showCtas: true,
+        ctaLabel: "Upgrade to Premium",
+        ctaIcon: SparkleIcon,
+      }
+    }
     if (reason === "user_limit_free") {
       return {
         title: "Daily AI Limit Reached",
@@ -166,9 +176,9 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, re
         </DialogFooter>
         {messages.showCtas && (
           <p className="text-xs text-center text-muted-foreground/60 mt-4">
-            <span className="underline underline-offset-2 cursor-pointer hover:text-foreground transition-colors" onClick={() => toast("Ultra is coming soon with 10× higher AI limits and more.")}>
+            <span className="underline underline-offset-2 cursor-pointer hover:text-foreground transition-colors" onClick={() => toast("Ultra is coming soon with maximum AI limits and more.")}>
               Ultra tier
-            </span>{" "}coming soon with 10× higher AI limits.
+            </span>{" "}coming soon with maximum AI limits.
           </p>
         )}
       </DialogContent>

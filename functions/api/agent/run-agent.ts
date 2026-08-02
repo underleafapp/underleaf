@@ -41,6 +41,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
 
   const hasServerOpenAIKey = !!(typeof env.OPENAI_API_KEYS === "string" ? env.OPENAI_API_KEYS : env.OPENAI_API_KEY)
   const hasServerGeminiKey = !!(typeof env.GEMINI_API_KEYS === "string" ? env.GEMINI_API_KEYS : env.GEMINI_API_KEY)
+  const hasServerDeepSeekKey = !!(typeof env.DEEPSEEK_API_KEYS === "string" ? env.DEEPSEEK_API_KEYS : env.DEEPSEEK_API_KEY)
 
   let provider: Provider
   let modelName: string
@@ -48,7 +49,12 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
     provider = hasServerOpenAIKey ? "openai" : "gemini"
     modelName = hasServerOpenAIKey ? budgetOverrideModel : getDefaultModel("gemini", true, env)
   } else {
-    const selected = selectProvider(modelPreference, hasServerOpenAIKey, hasServerGeminiKey)
+    const selected = selectProvider(modelPreference, {
+      hasOpenAI: hasServerOpenAIKey,
+      hasGemini: hasServerGeminiKey,
+      hasDeepSeek: hasServerDeepSeekKey,
+      userPlan,
+    })
     provider = selected.provider
     modelName = selected.modelName || getDefaultModel(provider, userPlan === "free", env)
   }
@@ -194,6 +200,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       let stepToolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
       let stepUsage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
       let stepTextContent = ""
+      let stepReasoningText = ""
 
       // Unified tool definitions for the provider
       const tools = TOOL_DEFINITIONS.filter(t => t.name !== "complete" || effectiveStepCount() < maxSteps)
@@ -216,9 +223,9 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       }
 
       try {
-        const result = provider === "openai"
+        const result = provider === "openai" || provider === "deepseek"
           ? await streamOpenAI({
-              provider: "openai",
+              provider,
               modelName,
               systemPrompt,
               messages: preparedMessages,
@@ -248,55 +255,48 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         stepUsage = result.usage
         totalTokensUsed += result.usage.totalTokens
         stepTextContent = result.textContent
+        stepReasoningText = result.reasoningText || ""
       } catch (err: any) {
         logger.error("Stream error", { error: err.message, step: stepCount })
 
         const isRateLimited = err.status === 429 || err.message?.includes("429") || err.message?.includes("rate limit") || err.message?.includes("overloaded")
         const isUnavailable = err.status === 503 || err.message?.includes("503") || err.message?.includes("unavailable")
+        // DeepSeek 400s when the reasoning_content round-trip is incomplete
+        // (e.g. sessions started before DeepSeek support). Rotating keys won't
+        // fix that — fall back to Gemini instead of bricking the session.
+        const isDeepSeekFormatError = provider === "deepseek" && (err.status === 400 || err.message?.includes("400"))
 
-        if (isRateLimited || isUnavailable) {
-          apiKeyIndex++
-          if (apiKeyIndex < keys.length) {
+        if (isRateLimited || isUnavailable || isDeepSeekFormatError) {
+          if ((isRateLimited || isUnavailable) && apiKeyIndex < keys.length) {
+            apiKeyIndex++
             logger.info("Provider unavailable, rotating to next key", { keyIndex: apiKeyIndex, provider })
             stepCount-- // retry this step
             continue
           }
-          // Gemini is the shared fallback for server OpenAI failures. Do not
-          // route a failed Gemini request back to OpenAI.
+          // Gemini is the shared fallback for server OpenAI/DeepSeek failures.
+          // Do not route a failed Gemini request back to itself.
           const altProvider: Provider = "gemini"
-          const altKeys = provider === "openai" ? getApiKeys(env, altProvider) : []
+          const altKeys = provider !== "gemini" ? getApiKeys(env, altProvider) : []
           if (altKeys.length > 0) {
             logger.info(`${provider} keys exhausted, falling back to ${altProvider}`)
-            const altResult = altProvider === "openai"
-              ? await streamOpenAI({
-                  provider: "openai",
-                  modelName: getDefaultModel("openai", false, env),
-                  systemPrompt,
-                  messages: preparedMessages,
-                  tools,
-                  apiKey: altKeys[0],
-                  signal: overallAbortController.signal,
-                  logger,
-                  onChunk,
-                  reasoningEffort,
-                  forceToolChoice: isDocumentTask,
-                })
-              : await streamGemini({
-                  provider: "gemini",
-                  modelName: getDefaultModel("gemini", false, env),
-                  systemPrompt,
-                  messages: preparedMessages,
-                  tools,
-                  apiKey: altKeys[0],
-                  signal: overallAbortController.signal,
-                  logger,
-                  onChunk,
-                  reasoningEffort,
-                  forceToolChoice: isDocumentTask,
-                })
+            const altResult = await streamGemini({
+              provider: "gemini",
+              modelName: getDefaultModel("gemini", false, env),
+              systemPrompt,
+              messages: preparedMessages,
+              tools,
+              apiKey: altKeys[0],
+              signal: overallAbortController.signal,
+              logger,
+              onChunk,
+              reasoningEffort,
+              forceToolChoice: isDocumentTask,
+            })
             stepToolCalls = altResult.toolCalls
             stepUsage = altResult.usage
             totalTokensUsed += altResult.usage.totalTokens
+            stepTextContent = altResult.textContent
+            stepReasoningText = altResult.reasoningText || ""
           } else {
             throw new Error(isRateLimited ? "MODEL_RATE_LIMITED" : "MODEL_UNAVAILABLE")
           }
@@ -492,7 +492,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       // Preserve assistant response in session history
       if (stepToolCalls.length > 0) {
         // Tool-call response
-        const assistantMessage = buildAssistantMessage(stepToolCalls)
+        const assistantMessage = buildAssistantMessage(stepToolCalls, provider === "deepseek" ? stepReasoningText : "")
         if (assistantMessage) {
           session.messages.push(assistantMessage)
           currentMessages.push(assistantMessage)
@@ -504,9 +504,19 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
           session.messages.push(msg)
           currentMessages.push(msg)
         }
-      } else if (stepTextContent.trim()) {
-        // Text-only response (conversational) — save to history
-        const textMessage = { role: "assistant" as const, content: stepTextContent }
+      } else if (stepTextContent.trim() || (provider === "deepseek" && stepReasoningText)) {
+        // Text-only response (conversational) — save to history. DeepSeek
+        // turns store the reasoning as a part so it can be passed back in
+        // every subsequent request (required while tools are in play).
+        const textMessage = provider === "deepseek"
+          ? {
+              role: "assistant" as const,
+              content: [
+                ...(stepReasoningText ? [{ type: "reasoning", text: stepReasoningText }] : []),
+                { type: "text", text: stepTextContent },
+              ],
+            }
+          : { role: "assistant" as const, content: stepTextContent }
         session.messages.push(textMessage)
         currentMessages.push(textMessage)
       }
@@ -737,15 +747,21 @@ function summarizeTypeCounts(blocks: any[]): string {
   return Object.entries(counts).map(([t, c]) => c + " " + t + (c > 1 ? "s" : "")).join(", ")
 }
 
-function buildAssistantMessage(toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>): any {
+function buildAssistantMessage(toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>, reasoningText = ""): any {
   if (toolCalls.length === 0) return null
 
-  const parts = toolCalls.map(tc => ({
-    type: "tool-call",
-    toolCallId: tc.id,
-    toolName: tc.name,
-    input: tc.args,
-  }))
+  const parts: any[] = []
+  if (reasoningText) {
+    parts.push({ type: "reasoning", text: reasoningText })
+  }
+  for (const tc of toolCalls) {
+    parts.push({
+      type: "tool-call",
+      toolCallId: tc.id,
+      toolName: tc.name,
+      input: tc.args,
+    })
+  }
 
   return { role: "assistant", content: parts }
 }

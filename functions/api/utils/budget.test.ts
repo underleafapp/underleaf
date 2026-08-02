@@ -144,6 +144,13 @@ describe("getBudgetStatus", () => {
     expect(status.userRemaining).toBeGreaterThan(0)
   })
 
+  it("gives free users the full shared quota", async () => {
+    const { DB } = mockDb()
+    const status = await getBudgetStatus({ DB }, "user1", "free")
+    expect(status.freeLimit).toBe(2_500_000)
+    expect(status.freeRemaining).toBe(2_500_000)
+  })
+
   it("returns correct values from existing rows", async () => {
     const { DB, allMock } = mockDb()
     allMock.mockResolvedValue({

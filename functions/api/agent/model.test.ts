@@ -8,11 +8,34 @@ import {
   convertToGeminiMessages,
   convertToOpenAITools,
   convertToGeminiTools,
+  streamOpenAI,
 } from "./model"
 import type { Env } from "./types"
 
+const { openaiCreateMock, openaiInstances } = vi.hoisted(() => ({
+  openaiCreateMock: vi.fn(),
+  openaiInstances: [] as Array<{ baseURL?: string }>,
+}))
+
+vi.mock("openai", () => ({
+  default: class {
+    baseURL?: string
+    constructor(opts: { apiKey: string; baseURL?: string }) {
+      this.baseURL = opts?.baseURL
+      openaiInstances.push(this)
+    }
+    chat = {
+      completions: {
+        create: openaiCreateMock,
+      },
+    }
+  },
+}))
+
 beforeEach(() => {
   vi.restoreAllMocks()
+  openaiCreateMock.mockReset()
+  openaiInstances.length = 0
 })
 
 const mockEnv = (overrides: Partial<Env> = {}): Env => ({
@@ -21,42 +44,70 @@ const mockEnv = (overrides: Partial<Env> = {}): Env => ({
   ...overrides,
 })
 
+function streamFrom(chunks: any[]) {
+  return (async function* () {
+    for (const c of chunks) yield c
+  })()
+}
+
 describe("selectProvider", () => {
   it("returns OpenAI when auto and server has OpenAI key", () => {
-    const result = selectProvider("auto", true, false)
+    const result = selectProvider("auto", { hasOpenAI: true, hasGemini: false, hasDeepSeek: false, userPlan: "free" })
     expect(result.provider).toBe("openai")
     expect(result.modelName).toBeUndefined()
   })
 
   it("returns Gemini when auto and only server has Gemini key", () => {
-    const result = selectProvider("auto", false, true)
+    const result = selectProvider("auto", { hasOpenAI: false, hasGemini: true, hasDeepSeek: false, userPlan: "free" })
     expect(result.provider).toBe("gemini")
   })
 
   it("prefers OpenAI over Gemini when auto and both keys are available", () => {
-    const result = selectProvider("auto", true, true)
+    const result = selectProvider("auto", { hasOpenAI: true, hasGemini: true, hasDeepSeek: false, userPlan: "free" })
     expect(result.provider).toBe("openai")
   })
 
+  it("defaults premium users to DeepSeek when a DeepSeek key is configured", () => {
+    const result = selectProvider("auto", { hasOpenAI: true, hasGemini: true, hasDeepSeek: true, userPlan: "premium" })
+    expect(result.provider).toBe("deepseek")
+    expect(result.modelName).toBeUndefined()
+  })
+
+  it("does not route free users to DeepSeek on auto even when a key exists", () => {
+    const result = selectProvider("auto", { hasOpenAI: true, hasGemini: false, hasDeepSeek: true, userPlan: "free" })
+    expect(result.provider).toBe("openai")
+  })
+
+  it("falls back to DeepSeek on auto when it is the only provider key", () => {
+    const result = selectProvider("auto", { hasOpenAI: false, hasGemini: false, hasDeepSeek: true, userPlan: "premium" })
+    expect(result.provider).toBe("deepseek")
+  })
+
   it("falls back to OpenAI when no keys available (auto)", () => {
-    const result = selectProvider("auto", false, false)
+    const result = selectProvider("auto", { hasOpenAI: false, hasGemini: false, hasDeepSeek: false, userPlan: "free" })
     expect(result.provider).toBe("openai")
   })
 
   it("returns specific OpenAI model by name", () => {
-    const result = selectProvider("gpt-5.4-mini", false, false)
+    const result = selectProvider("gpt-5.4-mini", { hasOpenAI: false, hasGemini: false, hasDeepSeek: false })
     expect(result.provider).toBe("openai")
     expect(result.modelName).toBe("gpt-5.4-mini")
   })
 
   it("returns specific Gemini model by name", () => {
-    const result = selectProvider("gemini-3.6-flash", false, false)
+    const result = selectProvider("gemini-3.6-flash", { hasOpenAI: false, hasGemini: false, hasDeepSeek: false })
     expect(result.provider).toBe("gemini")
     expect(result.modelName).toBe("gemini-3.6-flash")
   })
 
+  it("returns specific DeepSeek model by name", () => {
+    const result = selectProvider("deepseek-v4-flash", { hasOpenAI: false, hasGemini: false, hasDeepSeek: false })
+    expect(result.provider).toBe("deepseek")
+    expect(result.modelName).toBe("deepseek-v4-flash")
+  })
+
   it("defaults to OpenAI for unknown model preference", () => {
-    const result = selectProvider("unknown-model", false, false)
+    const result = selectProvider("unknown-model", { hasOpenAI: false, hasGemini: false, hasDeepSeek: false })
     expect(result.provider).toBe("openai")
     expect(result.modelName).toBeUndefined()
   })
@@ -97,6 +148,29 @@ describe("getApiKeys", () => {
     const keys = getApiKeys(env, "gemini")
     expect(keys).toEqual(["single-gemini"])
   })
+
+  it("returns server DeepSeek keys from comma-separated env var", () => {
+    const env = mockEnv({ DEEPSEEK_API_KEYS: "dk1,dk2" })
+    const keys = getApiKeys(env, "deepseek")
+    expect(keys).toEqual(["dk1", "dk2"])
+  })
+
+  it("returns single server DeepSeek key", () => {
+    const env = mockEnv({ DEEPSEEK_API_KEY: "single-deepseek" })
+    const keys = getApiKeys(env, "deepseek")
+    expect(keys).toEqual(["single-deepseek"])
+  })
+
+  it("prefers DEEPSEEK_API_KEYS over DEEPSEEK_API_KEY", () => {
+    const env = mockEnv({ DEEPSEEK_API_KEYS: "dk1,dk2", DEEPSEEK_API_KEY: "fallback" })
+    const keys = getApiKeys(env, "deepseek")
+    expect(keys).toEqual(["dk1", "dk2"])
+  })
+
+  it("returns empty array when no DeepSeek keys available", () => {
+    const keys = getApiKeys(mockEnv(), "deepseek")
+    expect(keys).toEqual([])
+  })
 })
 
 describe("getDefaultModel", () => {
@@ -125,6 +199,15 @@ describe("getDefaultModel", () => {
   it("respects env overrides for Gemini default", () => {
     const env = mockEnv({ GEMINI_MODEL_DEFAULT: "gemini-2.0-flash" })
     expect(getDefaultModel("gemini", false, env)).toBe("gemini-2.0-flash")
+  })
+
+  it("returns default DeepSeek model", () => {
+    expect(getDefaultModel("deepseek", false)).toBe("deepseek-v4-flash")
+  })
+
+  it("respects env overrides for DeepSeek default", () => {
+    const env = mockEnv({ DEEPSEEK_MODEL_DEFAULT: "deepseek-v4-pro" })
+    expect(getDefaultModel("deepseek", true, env)).toBe("deepseek-v4-pro")
   })
 })
 
@@ -219,6 +302,61 @@ describe("convertToOpenAIMessages", () => {
   it("handles tool messages with no content", () => {
     const result = convertToOpenAIMessages(systemPrompt, [{ role: "tool", content: [] }])
     expect(result).toHaveLength(1)
+  })
+
+  it("round-trips reasoning_content for assistant tool-call messages when preserving", () => {
+    const msgs = [{
+      role: "assistant",
+      content: [
+        { type: "reasoning", text: "First check the block." },
+        { type: "tool-call", toolCallId: "tc1", toolName: "addBlock", input: { type: "section" } },
+      ],
+    }]
+    const result = convertToOpenAIMessages(systemPrompt, msgs, true)
+    const assistantMsg = result[1]
+    expect(assistantMsg.reasoning_content).toBe("First check the block.")
+    expect(assistantMsg.content).toBeNull()
+    expect(assistantMsg.tool_calls).toHaveLength(1)
+  })
+
+  it("round-trips reasoning_content for assistant messages without tool calls when preserving", () => {
+    const msgs = [{
+      role: "assistant",
+      content: [
+        { type: "reasoning", text: "thinking" },
+        { type: "text", text: "answer" },
+      ],
+    }]
+    const result = convertToOpenAIMessages(systemPrompt, msgs, true)
+    const assistantMsg = result[1]
+    expect(assistantMsg.reasoning_content).toBe("thinking")
+    expect(assistantMsg.content).toBe("answer")
+    expect(assistantMsg.tool_calls).toBeUndefined()
+  })
+
+  it("does not emit reasoning_content when preserving is off", () => {
+    const msgs = [{
+      role: "assistant",
+      content: [
+        { type: "reasoning", text: "thinking" },
+        { type: "tool-call", toolCallId: "tc1", toolName: "addBlock", input: { type: "section" } },
+      ],
+    }]
+    const result = convertToOpenAIMessages(systemPrompt, msgs, false)
+    expect(result[1].reasoning_content).toBeUndefined()
+  })
+
+  it("joins multiple reasoning parts into one reasoning_content", () => {
+    const msgs = [{
+      role: "assistant",
+      content: [
+        { type: "reasoning", text: "part one" },
+        { type: "reasoning", text: "part two" },
+        { type: "tool-call", toolCallId: "tc1", toolName: "setTitle", input: { title: "X" } },
+      ],
+    }]
+    const result = convertToOpenAIMessages(systemPrompt, msgs, true)
+    expect(result[1].reasoning_content).toBe("part onepart two")
   })
 })
 
@@ -326,5 +464,117 @@ describe("convertToGeminiTools", () => {
     const result = convertToGeminiTools([])
     expect(result).toHaveLength(1)
     expect(result[0].functionDeclarations).toEqual([])
+  })
+})
+
+describe("streamOpenAI", () => {
+  const logger = { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } as any
+
+  it("routes DeepSeek through the DeepSeek base URL with thinking + effort", async () => {
+    openaiCreateMock.mockResolvedValue(streamFrom([
+      { choices: [{ delta: { role: "assistant", content: "", reasoning_content: "Let me plan." }, finish_reason: null }], usage: null },
+      { choices: [{ delta: { role: "assistant", tool_calls: [{ index: 0, id: "call_1", function: { name: "addBlock", arguments: "{\"type\":\"section\"}" } }] }, finish_reason: "tool_calls" }], usage: null },
+      { choices: [], usage: { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 } },
+    ]))
+    const onChunk = vi.fn().mockResolvedValue(undefined)
+
+    const result = await streamOpenAI({
+      provider: "deepseek",
+      modelName: "deepseek-v4-flash",
+      systemPrompt: "sys",
+      messages: [],
+      tools: [],
+      apiKey: "dk",
+      logger,
+      onChunk,
+      reasoningEffort: "low",
+    })
+
+    expect(openaiInstances[0]?.baseURL).toBe("https://api.deepseek.com")
+    expect(openaiCreateMock).toHaveBeenCalledWith(expect.objectContaining({
+      model: "deepseek-v4-flash",
+      stream: true,
+      extra_body: { thinking: { type: "enabled" } },
+      reasoning_effort: "low",
+    }), expect.anything())
+    expect(result.reasoningText).toBe("Let me plan.")
+    expect(result.toolCalls).toEqual([{ id: "call_1", name: "addBlock", args: { type: "section" } }])
+    expect(result.usage.totalTokens).toBe(30)
+    expect(onChunk).toHaveBeenCalledWith({ type: "reasoning", content: "Let me plan." })
+    expect(result.textContent).toBe("")
+  })
+
+  it("disables DeepSeek thinking when effort is none", async () => {
+    openaiCreateMock.mockResolvedValue(streamFrom([
+      { choices: [{ delta: { role: "assistant", content: "ok" }, finish_reason: "stop" }], usage: null },
+      { choices: [], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } },
+    ]))
+
+    await streamOpenAI({
+      provider: "deepseek",
+      modelName: "deepseek-v4-flash",
+      systemPrompt: "sys",
+      messages: [],
+      tools: [],
+      apiKey: "dk",
+      logger,
+      onChunk: vi.fn().mockResolvedValue(undefined),
+      reasoningEffort: "none",
+    })
+
+    expect(openaiCreateMock).toHaveBeenCalledWith(expect.objectContaining({
+      extra_body: { thinking: { type: "disabled" } },
+    }), expect.anything())
+    const params = openaiCreateMock.mock.calls[0][0]
+    expect(params.reasoning_effort).toBeUndefined()
+  })
+
+  it("maps max effort to DeepSeek max", async () => {
+    openaiCreateMock.mockResolvedValue(streamFrom([
+      { choices: [{ delta: { role: "assistant", content: "ok" }, finish_reason: "stop" }], usage: null },
+      { choices: [], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } },
+    ]))
+
+    await streamOpenAI({
+      provider: "deepseek",
+      modelName: "deepseek-v4-flash",
+      systemPrompt: "sys",
+      messages: [],
+      tools: [],
+      apiKey: "dk",
+      logger,
+      onChunk: vi.fn().mockResolvedValue(undefined),
+      reasoningEffort: "max",
+    })
+
+    expect(openaiCreateMock).toHaveBeenCalledWith(expect.objectContaining({
+      reasoning_effort: "max",
+    }), expect.anything())
+  })
+
+  it("keeps OpenAI behavior unchanged (no base URL, no thinking params)", async () => {
+    openaiCreateMock.mockResolvedValue(streamFrom([
+      { choices: [{ delta: { role: "assistant", content: "hi" }, finish_reason: "stop" }], usage: null },
+      { choices: [], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } },
+    ]))
+
+    const result = await streamOpenAI({
+      modelName: "gpt-5.4-mini",
+      systemPrompt: "sys",
+      messages: [],
+      tools: [],
+      apiKey: "ok",
+      logger,
+      onChunk: vi.fn().mockResolvedValue(undefined),
+    })
+
+    expect(openaiInstances[0]?.baseURL).toBeUndefined()
+    const params = openaiCreateMock.mock.calls[0][0]
+    expect(params.extra_body).toBeUndefined()
+    expect(params.reasoning_effort).toBeUndefined()
+    expect(params.temperature).toBe(0)
+    expect(params.seed).toBe(42)
+    expect(result.textContent).toBe("hi")
+    expect(result.reasoningText).toBe("")
   })
 })
