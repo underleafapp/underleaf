@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useAuth } from "@/lib/auth"
 import { createCheckoutSession, createPortalSession } from "@/lib/payments"
-import { SignOutIcon, SparkleIcon, SpinnerGapIcon, TrashIcon } from "@phosphor-icons/react"
+import { SignOutIcon, SpinnerGapIcon, TrashIcon, CreditCardIcon } from "@phosphor-icons/react"
 import { captureSentryException } from "@/lib/sentry"
 import { toast } from "sonner"
 
@@ -106,13 +106,12 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
               {loading === "portal" ? (
 <SpinnerGapIcon className="size-4 animate-spin" />
               ) : (
-<SparkleIcon className="size-4" />
+<CreditCardIcon className="size-4" />
               )}
               Manage Subscription
             </DropdownMenuItem>
           ) : (
             <DropdownMenuItem onClick={() => setShowUpgrade(true)}>
-              <SparkleIcon className="size-4" />
               Start free trial
             </DropdownMenuItem>
           )}

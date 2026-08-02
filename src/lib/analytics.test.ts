@@ -244,9 +244,9 @@ describe("analytics", () => {
       expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "upgrade_clicked", ENV)
     })
 
-    it("downloadLimitHit captures correct event", () => {
-      Analytics.downloadLimitHit()
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "download_limit_hit", ENV)
+    it("downloadSignInRequired captures correct event", () => {
+      Analytics.downloadSignInRequired()
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "download_signin_required", ENV)
     })
 
     it("draftLimitHit captures correct event", () => {

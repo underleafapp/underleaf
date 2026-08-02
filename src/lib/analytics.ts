@@ -216,8 +216,8 @@ export const Analytics = {
     trackEvent("upgrade_clicked")
   },
 
-  downloadLimitHit(): void {
-    trackEvent("download_limit_hit")
+  downloadSignInRequired(): void {
+    trackEvent("download_signin_required")
   },
 
   draftLimitHit(): void {

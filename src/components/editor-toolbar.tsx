@@ -607,7 +607,7 @@ export function EditorToolbar({
         </DropdownMenu>
         </div>
       </div>
-      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" />
+      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" description="Sign in to save your work to the cloud." />
     </IconContext.Provider>
   )
 }

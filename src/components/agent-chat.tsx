@@ -1802,7 +1802,7 @@ export function AgentChat({
         type={rateLimitDialog.type}
         reason={rateLimitDialog.reason}
       />
-      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to use the AI Agent" />
+      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to use the AI Agent" description="Sign in to chat with the agent and edit your document." />
     </>
   )
 }

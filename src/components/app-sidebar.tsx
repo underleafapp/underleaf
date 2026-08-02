@@ -1,5 +1,8 @@
 import { useNavigate, useLocation } from "@tanstack/react-router"
 import { MagnifyingGlassIcon, SunIcon, MoonIcon, MonitorIcon, SignInIcon, CaretDownIcon, QuestionIcon, FileTextIcon, HouseSimpleIcon, ShieldIcon, GearSixIcon } from "@phosphor-icons/react"
+import { toast } from "sonner"
+import { createCheckoutSession } from "@/lib/payments"
+import { Analytics } from "@/lib/analytics"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { SignInDialog } from "@/components/sign-in-dialog"
@@ -43,6 +46,7 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
   const [searchQuery, setSearchQuery] = useState("")
   const [draftMetas, setDraftMetas] = useState<DraftMeta[]>([])
   const [signInOpen, setSignInOpen] = useState(false)
+  const [upgrading, setUpgrading] = useState(false)
   useEffect(() => {
     loadDraftMetas().then(setDraftMetas).catch((err) => {
       logger.warn("[app-sidebar] loadDraftMetas failed", { error: err instanceof Error ? err.message : String(err) })
@@ -67,6 +71,19 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
     : []
 
   const showGlobalResults = hasQuery && (matchingDrafts.length > 0 || matchingGuides.length > 0)
+
+  const handleUpgrade = async () => {
+    setUpgrading(true)
+    try {
+      Analytics.upgradeClicked()
+      const url = await createCheckoutSession("monthly")
+      window.location.href = url
+    } catch (err) {
+      logger.warn(`[app-sidebar] upgrade checkout failed: ${err instanceof Error ? err.message : String(err)}`)
+      toast.error(err instanceof Error ? err.message : "Failed to start checkout")
+      setUpgrading(false)
+    }
+  }
 
   return (
     <>
@@ -149,6 +166,16 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
       </div>
 
       <div className="shrink-0 border-t border-border/40 p-3">
+        {user && user.plan !== "premium" && (
+          <Button
+            variant="secondary"
+            onClick={handleUpgrade}
+            disabled={upgrading}
+            className="w-full h-10 mb-2"
+          >
+            {upgrading ? "Opening checkout…" : "Upgrade to Premium"}
+          </Button>
+        )}
         {user ? (
           <DropdownMenu>
             <DropdownMenuTrigger className="w-full flex items-center gap-3 px-1 py-1.5 rounded-lg hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 cursor-pointer transition-colors group text-left">
@@ -205,7 +232,7 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
           </Button>
         )}
       </div>
-      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" />
+      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" description="Sign in to sync your drafts and unlock more features." />
     </>
   )
 }

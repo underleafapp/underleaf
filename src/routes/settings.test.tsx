@@ -86,7 +86,6 @@ vi.mock("@phosphor-icons/react", () => {
     MoonIcon: createIcon("moon"),
     MonitorIcon: createIcon("monitor"),
     SignOutIcon: createIcon("sign-out"),
-    SparkleIcon: createIcon("sparkle"),
     TrashIcon: createIcon("trash"),
     SpinnerGapIcon: createIcon("spinner"),
     ArrowLeftIcon: createIcon("arrow-left"),
