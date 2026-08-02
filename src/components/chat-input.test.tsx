@@ -1,15 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor, act } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 vi.mock("@/lib/image-compression", () => ({
-  ensureDecodableImage: vi.fn(async (file: File) => {
-    if (/^image\/heic/i.test(file.type) || /^image\/heif/i.test(file.type)) {
-      const base = file.name.replace(/\.(heic|heif)$/i, "")
-      return new File(["converted"], `${base || "image"}.jpg`, { type: "image/jpeg" })
-    }
-    return file
-  }),
+  assertImageDecodable: vi.fn().mockResolvedValue(undefined),
 }))
 
 vi.mock("@/lib/ocr", () => ({
@@ -117,14 +111,82 @@ describe("ChatInput", () => {
     expect(fileInput).toHaveClass("hidden")
   })
 
-  it("converts HEIC attachments to JPEG", async () => {
+  it("accepts HEIC attachments as-is (native support)", async () => {
     const user = userEvent.setup()
     render(<ChatInput onSend={() => {}} />)
     const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
     const heicFile = new File(["heic-data"], "IMG_0001.HEIC", { type: "image/heic" })
     await user.upload(fileInput, heicFile)
-    expect(await screen.findByText("IMG_0001.jpg")).toBeInTheDocument()
+    expect(await screen.findByText("IMG_0001.HEIC")).toBeInTheDocument()
     expect(screen.getByText(/^Image ·/)).toBeInTheDocument()
+  })
+
+  it("rejects HEIC attachments the browser cannot decode", async () => {
+    const { assertImageDecodable } = await import("@/lib/image-compression")
+    vi.mocked(assertImageDecodable).mockRejectedValueOnce(
+      new Error("This HEIC/HEIF image can't be opened in your browser. Please convert it to JPEG or PNG and try again."),
+    )
+    const user = userEvent.setup()
+    render(<ChatInput onSend={() => {}} />)
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
+    const heicFile = new File(["heic-data"], "IMG_0001.HEIC", { type: "image/heic" })
+    await user.upload(fileInput, heicFile)
+    expect(await screen.findByText(/can't be opened in your browser/i)).toBeInTheDocument()
+    expect(screen.queryByText("IMG_0001.HEIC")).not.toBeInTheDocument()
+  })
+
+  it("shows upload progress and disables removal while image uploads are in flight", async () => {
+    let resolveUpload: ((url: string) => void) | null = null
+    const onUploadImage = vi.fn((_file: File, _id: string, onProgress?: (pct: number) => void) => {
+      onProgress?.(45)
+      return new Promise<string>((resolve) => {
+        resolveUpload = resolve
+      })
+    })
+    const onSend = vi.fn()
+    const user = userEvent.setup()
+    render(<ChatInput onSend={onSend} onUploadImage={onUploadImage} />)
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
+    const pngFile = new File(["data"], "photo.png", { type: "image/png" })
+    await user.upload(fileInput, pngFile)
+
+    await waitFor(() => expect(getSendButton()).toBeEnabled())
+    await user.click(getSendButton())
+
+    expect(await screen.findByText("Uploading 45%")).toBeInTheDocument()
+    expect(getSendButton().querySelector("svg.animate-spin")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Remove photo.png" })).toBeDisabled()
+    expect(onSend).not.toHaveBeenCalled()
+
+    await act(async () => {
+      resolveUpload?.("/api/uploads/abc")
+      await Promise.resolve()
+    })
+
+    await waitFor(() => expect(onSend).toHaveBeenCalled())
+    expect(onSend).toHaveBeenCalledWith(
+      expect.stringContaining("--- Image: /api/uploads/abc ---"),
+      expect.anything(),
+    )
+  })
+
+  it("falls back to a blob preview URL when the image upload fails", async () => {
+    const onUploadImage = vi.fn().mockRejectedValue(new Error("upload failed"))
+    const onSend = vi.fn()
+    const user = userEvent.setup()
+    render(<ChatInput onSend={onSend} onUploadImage={onUploadImage} />)
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
+    const pngFile = new File(["data"], "photo.png", { type: "image/png" })
+    await user.upload(fileInput, pngFile)
+
+    await waitFor(() => expect(getSendButton()).toBeEnabled())
+    await user.click(getSendButton())
+
+    await waitFor(() => expect(onSend).toHaveBeenCalled())
+    const [message, attachments] = onSend.mock.calls[0] as [string, Array<{ preview: string }>]
+    expect(message).toContain("--- From: photo.png ---")
+    expect(message).toContain("--- Image: blob:")
+    expect(attachments[0].preview).toMatch(/^blob:/)
   })
 
   it("disables all buttons when disabled", () => {

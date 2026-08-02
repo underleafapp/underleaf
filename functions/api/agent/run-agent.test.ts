@@ -1224,4 +1224,122 @@ describe("buildToolResultMessages", () => {
 
     expect(budget.settleBudget).toHaveBeenCalledWith(env, "premium", "user1", 50_000, 25, { skipTotal: false })
   })
+
+  it("repairs tool-call ordering on a provider 400 and retries the step", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+
+    const brokenHistory = [
+      { role: "user", content: "add a section" },
+      {
+        role: "tool",
+        content: [{ type: "tool-result", toolCallId: "orphan", toolName: "addBlock", output: { type: "json", value: { status: "completed" } } }],
+      },
+    ]
+
+    vi.mocked(model.streamOpenAI)
+      .mockRejectedValueOnce({ status: 400, message: "400 Invalid parameter: messages with role 'tool' must be a response to a preceeding message with 'tool_calls'" })
+      .mockResolvedValueOnce({
+        textContent: "",
+        toolCalls: [{
+          id: "tc1", name: "addBlock",
+          args: { reasoning: "Adding section", type: "section", data: { heading: "H", content: "C" } },
+        }],
+        usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+        finishReason: "tool_calls",
+      })
+      .mockResolvedValueOnce({
+        textContent: "Done",
+        toolCalls: [{
+          id: "tc2", name: "complete",
+          args: { changesMade: ["Added section"], validation: "ok", message: "Done" },
+        }],
+        usage: { promptTokens: 5, completionTokens: 5, totalTokens: 10 },
+        finishReason: "tool_calls",
+      })
+
+    const env = makeEnv()
+    const session = makeSession({ messages: brokenHistory })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
+    })
+
+    // The orphan tool message was repaired away before the retry, the step
+    // succeeded, and the repair was logged with payment-tier context.
+    expect(session.blocks.length).toBeGreaterThan(0)
+    expect(session.messages.filter(m => m.role === "tool").length).toBeGreaterThan(0)
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      expect.stringContaining("tool-call ordering"),
+      expect.objectContaining({ userPlan: "free", provider: "openai", model: "gpt-5.4-nano" }),
+    )
+  })
+
+  it("logs userPlan and provider context on stream errors", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+    vi.mocked(model.streamOpenAI).mockRejectedValueOnce({ status: 500, message: "provider exploded" })
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "hello there" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await expect(runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
+    })).rejects.toThrow("provider exploded")
+
+    const streamErrorCall = mockLogger.error.mock.calls.find((c: any[]) => c[0] === "Stream error")
+    expect(streamErrorCall).toBeDefined()
+    expect(streamErrorCall![1]).toMatchObject({
+      userPlan: "free",
+      provider: "openai",
+      model: "gpt-5.4-nano",
+      sessionId: "sess_1",
+    })
+  })
+
+  it("repairs a dangling trailing tool-call group when the turn errors", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+    vi.mocked(model.streamOpenAI).mockRejectedValueOnce({ status: 500, message: "provider exploded" })
+
+    const danglingHistory = [
+      { role: "user", content: "hello there" },
+      {
+        role: "assistant",
+        content: [{ type: "tool-call", toolCallId: "tc-x", toolName: "addBlock", input: { type: "section" } }],
+      },
+    ]
+
+    const env = makeEnv()
+    const session = makeSession({ messages: danglingHistory })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await expect(runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
+    })).rejects.toThrow("provider exploded")
+
+    // The dangling assistant message (tool-calls with no results) is dropped
+    // before the session is persisted.
+    expect(session.messages.some(m =>
+      m.role === "assistant" && Array.isArray(m.content) &&
+      (m.content as any[]).some(p => p?.type === "tool-call")
+    )).toBe(false)
+  })
 })

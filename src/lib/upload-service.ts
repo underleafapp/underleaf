@@ -1,6 +1,6 @@
 import { getApiUrl } from "@/lib/api-url"
 import { useAuthStore } from "@/lib/auth-store"
-import { compressImage, ensureDecodableImage, type CompressOptions } from "@/lib/image-compression"
+import { compressImage, isHeicFile, HEIC_UNSUPPORTED_MESSAGE, type CompressOptions } from "@/lib/image-compression"
 
 export type UploadType = "draft-image" | "chat-image"
 
@@ -16,6 +16,7 @@ export interface UploadOptions {
   onProgress?: (pct: number) => void
   draftId?: string
   compress?: boolean | CompressOptions
+  timeoutMs?: number
 }
 
 export class UploadError extends Error {
@@ -25,24 +26,13 @@ export class UploadError extends Error {
   }
 }
 
-/**
- * Raised when an image cannot be made uploadable (e.g. HEIC in a browser
- * without native HEVC support). Retrying cannot succeed, so uploadWithRetry
- * skips it.
- */
-export class UnsupportedImageError extends UploadError {
-  constructor(message: string, cause?: unknown) {
-    super(message, undefined, cause)
-    this.name = "UnsupportedImageError"
-  }
-}
+const DEFAULT_TIMEOUT_MS = 60_000
 
 // These statuses are permanent — retrying will always fail. Only network
 // errors, 429 (rate limit), and 5xx are worth retrying.
 const PERMANENT_STATUSES = new Set([400, 401, 403, 404, 409, 413, 415])
 
 function isRetryableError(err: unknown): boolean {
-  if (err instanceof UnsupportedImageError) return false
   if (err instanceof UploadError && err.status != null) {
     return !PERMANENT_STATUSES.has(err.status)
   }
@@ -52,7 +42,7 @@ function isRetryableError(err: unknown): boolean {
 async function compressBeforeUpload(file: File, opts: UploadOptions): Promise<File> {
   if (!opts.compress) return file
   if (file.type === "image/svg+xml" || file.type === "image/gif") return file
-  if (file.size < 100 * 1024) return file
+  if (!isHeicFile(file) && file.size < 100 * 1024) return file
 
   const compressOpts: CompressOptions = typeof opts.compress === "object" ? opts.compress : {
     maxWidth: 2000,
@@ -60,10 +50,16 @@ async function compressBeforeUpload(file: File, opts: UploadOptions): Promise<Fi
   }
 
   try {
-    const compressed = await compressImage(file, compressOpts)
-    return compressed
+    if (isHeicFile(file)) {
+      // Native support only: when the browser can decode HEIC it is
+      // transcoded to JPEG so raw HEIC never reaches storage (Typst and
+      // previews can't render it). Browsers that can't decode HEIC are
+      // rejected instead of uploading an undecodable blob.
+      return await compressImage(file, { ...compressOpts, format: "image/jpeg", strict: true, keepWhenLarger: true })
+    }
+    return await compressImage(file, compressOpts)
   } catch {
-    return file
+    throw new UploadError(HEIC_UNSUPPORTED_MESSAGE, 415)
   }
 }
 
@@ -86,14 +82,29 @@ async function putWithProgress(
   headers: Record<string, string>,
   onProgress?: (pct: number) => void,
   signal?: AbortSignal,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<Response> {
   if (!onProgress && !signal) {
-    return fetch(url, { method: "PUT", headers, body, credentials: "same-origin" })
+    return new Promise<Response>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(new UploadError(`Upload timed out after ${timeoutMs / 1000}s`))
+      }, timeoutMs)
+      fetch(url, { method: "PUT", headers, body, credentials: "same-origin" })
+        .then((res) => {
+          clearTimeout(timer)
+          resolve(res)
+        })
+        .catch((err) => {
+          clearTimeout(timer)
+          reject(err)
+        })
+    })
   }
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open("PUT", url)
+    xhr.timeout = timeoutMs
 
     for (const [key, value] of Object.entries(headers)) {
       xhr.setRequestHeader(key, value)
@@ -117,6 +128,7 @@ async function putWithProgress(
 
     xhr.onerror = () => reject(new UploadError("Network error"))
     xhr.onabort = () => reject(new DOMException("Upload aborted", "AbortError"))
+    xhr.ontimeout = () => reject(new UploadError(`Upload timed out after ${timeoutMs / 1000}s`))
 
     if (signal) {
       if (signal.aborted) {
@@ -139,24 +151,18 @@ export async function uploadBlob(
     throw new DOMException("Upload aborted", "AbortError")
   }
 
-  let decodable: File
-  try {
-    decodable = await ensureDecodableImage(file)
-  } catch (err) {
-    const msg = err instanceof Error && err.message
-      ? err.message
-      : "This image couldn't be prepared for upload."
-    throw new UnsupportedImageError(msg, err)
-  }
-  const processed = await compressBeforeUpload(decodable, options)
+  const processed = await compressBeforeUpload(file, options)
   const headers = buildHeaders(options.type, processed, options.draftId)
   const url = getApiUrl(`/api/uploads/${key}`)
 
   let res: Response
   try {
-    res = await putWithProgress(url, processed, headers, options.onProgress, options.signal)
+    res = await putWithProgress(url, processed, headers, options.onProgress, options.signal, options.timeoutMs)
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
+      throw err
+    }
+    if (err instanceof UploadError) {
       throw err
     }
     throw new UploadError(

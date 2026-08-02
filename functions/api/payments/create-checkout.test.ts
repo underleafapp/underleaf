@@ -128,6 +128,22 @@ describe("create-checkout onRequestPost", () => {
     expect(callBody.metadata.user_id).toBe("u_meta_1")
   })
 
+  it("sets INR mandate floor to 999 for the checkout session", async () => {
+    vi.mocked(getSessionUser).mockResolvedValueOnce({
+      user: { id: "u1", email: "a@b.com", name: "A", dodo_customer_id: null },
+      session: { id: "s1" },
+    })
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ checkout_url: "https://dodo.test/checkout/abc", session_id: "sess_1" }),
+    })
+
+    const ctx = mockContext()
+    await onRequestPost(ctx)
+    const callBody = JSON.parse(mockFetch.mock.calls[0][1].body)
+    expect(callBody.mandate_min_amount_inr_paise).toBe(99900)
+  })
+
   it("returns 502 when Dodo API fails", async () => {
     vi.mocked(getSessionUser).mockResolvedValueOnce({
       user: { id: "u1", email: "a@b.com", name: "A", dodo_customer_id: null },

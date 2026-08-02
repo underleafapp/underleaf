@@ -7,6 +7,7 @@ import {
   extractCleanTitle,
   generateAccomplishmentSummary,
   classifyTask,
+  repairToolCallOrdering,
 } from "./messages"
 
 beforeEach(() => {
@@ -700,5 +701,163 @@ describe("classifyTask", () => {
       content: [{ type: "tool-call", toolName: "addBlock", input: { type: "section" } }],
     }]
     expect(classifyTask("thanks", 0, pastMsgs)).toBe("simple")
+  })
+})
+
+// ─── repairToolCallOrdering ──────────────────────────────────────────────
+
+const toolCallMsg = (id: string, toolName = "addBlock") => ({
+  role: "assistant",
+  content: [{ type: "tool-call", toolCallId: id, toolName, input: {} }],
+})
+
+const toolResultMsg = (id: string, toolName = "addBlock") => ({
+  role: "tool",
+  content: [{ type: "tool-result", toolCallId: id, toolName, output: { type: "json", value: { status: "completed" } } }],
+})
+
+describe("repairToolCallOrdering", () => {
+  it("leaves a valid history unchanged", () => {
+    const messages = [
+      { role: "user", content: "hello" },
+      toolCallMsg("t1"),
+      toolResultMsg("t1"),
+      { role: "user", content: "more" },
+      toolCallMsg("t2"),
+      toolResultMsg("t2"),
+    ]
+    expect(repairToolCallOrdering(messages)).toEqual(messages)
+  })
+
+  it("leaves multi-tool groups unchanged when all results follow", () => {
+    const messages = [toolCallMsg("t1"), toolResultMsg("t1"), toolCallMsg("t2"), toolResultMsg("t2")]
+    expect(repairToolCallOrdering(messages)).toEqual(messages)
+  })
+
+  it("drops orphan tool messages without a preceding assistant", () => {
+    const messages = [toolResultMsg("t1"), { role: "user", content: "hi" }]
+    expect(repairToolCallOrdering(messages)).toEqual([{ role: "user", content: "hi" }])
+  })
+
+  it("drops a trailing dangling assistant tool-call message", () => {
+    const messages = [{ role: "user", content: "hi" }, toolCallMsg("t1")]
+    expect(repairToolCallOrdering(messages)).toEqual([{ role: "user", content: "hi" }])
+  })
+
+  it("drops a dangling assistant tool-call message mid-history", () => {
+    const messages = [
+      { role: "user", content: "hi" },
+      toolCallMsg("t1"),
+      { role: "user", content: "nevermind" },
+    ]
+    expect(repairToolCallOrdering(messages)).toEqual([
+      { role: "user", content: "hi" },
+      { role: "user", content: "nevermind" },
+    ])
+  })
+
+  it("drops a partial group (unanswered tool_calls) with its results", () => {
+    const messages = [
+      {
+        role: "assistant",
+        content: [
+          { type: "tool-call", toolCallId: "t1", toolName: "addBlock", input: {} },
+          { type: "tool-call", toolCallId: "t2", toolName: "removeBlock", input: {} },
+        ],
+      },
+      toolResultMsg("t1"),
+    ]
+    expect(repairToolCallOrdering(messages)).toEqual([])
+  })
+
+  it("keeps only the parts of a tool message that answer a pending call", () => {
+    const messages = [
+      toolCallMsg("t1"),
+      {
+        role: "tool",
+        content: [
+          { type: "tool-result", toolCallId: "t1", toolName: "addBlock", output: { type: "json", value: { status: "completed" } } },
+          { type: "tool-result", toolCallId: "orphan", toolName: "removeBlock", output: { type: "json", value: { status: "completed" } } },
+        ],
+      },
+    ]
+    const repaired = repairToolCallOrdering(messages)
+    expect(repaired.length).toBe(2)
+    expect((repaired[1].content as any[]).map(p => p.toolCallId)).toEqual(["t1"])
+  })
+
+  it("drops tool-call parts without an id and their results", () => {
+    const messages = [
+      { role: "assistant", content: [{ type: "tool-call", toolCallId: "", toolName: "askUser", input: {} }] },
+      toolResultMsg(""),
+    ]
+    expect(repairToolCallOrdering(messages)).toEqual([])
+  })
+
+  it("keeps an assistant message when only the unmatchable call is dropped", () => {
+    const messages = [
+      {
+        role: "assistant",
+        content: [
+          { type: "tool-call", toolCallId: "", toolName: "askUser", input: {} },
+          { type: "text", text: "hello" },
+        ],
+      },
+    ]
+    expect(repairToolCallOrdering(messages)).toEqual([
+      { role: "assistant", content: [{ type: "text", text: "hello" }] },
+    ])
+  })
+
+  it("consumes duplicate tool-call ids by count", () => {
+    const messages = [
+      {
+        role: "assistant",
+        content: [
+          { type: "tool-call", toolCallId: "t1", toolName: "addBlock", input: {} },
+          { type: "tool-call", toolCallId: "t1", toolName: "removeBlock", input: {} },
+        ],
+      },
+      toolResultMsg("t1"),
+      toolResultMsg("t1"),
+    ]
+    expect(repairToolCallOrdering(messages)).toEqual(messages)
+  })
+
+  it("preserves reasoning parts on kept assistant messages", () => {
+    const messages = [
+      {
+        role: "assistant",
+        content: [
+          { type: "reasoning", text: "thinking..." },
+          { type: "tool-call", toolCallId: "t1", toolName: "addBlock", input: {} },
+        ],
+      },
+      toolResultMsg("t1"),
+    ]
+    expect(repairToolCallOrdering(messages)).toEqual(messages)
+  })
+
+  it("does not mutate the input array", () => {
+    const messages = [
+      { role: "user", content: "hi" },
+      toolCallMsg("t1"),
+      toolResultMsg("t1"),
+    ]
+    const snapshot = JSON.stringify(messages)
+    repairToolCallOrdering(messages)
+    expect(JSON.stringify(messages)).toBe(snapshot)
+  })
+
+  it("is idempotent", () => {
+    const messages = [
+      { role: "user", content: "hi" },
+      toolCallMsg("t1"),
+      { role: "user", content: "nevermind" },
+      toolResultMsg("t1"),
+    ]
+    const once = repairToolCallOrdering(messages)
+    expect(once).toEqual([{ role: "user", content: "hi" }, { role: "user", content: "nevermind" }])
+    expect(repairToolCallOrdering(once)).toEqual(once)
   })
 })

@@ -79,6 +79,108 @@ export function sanitizeMessages(messages: any[]): any[] {
   })
 }
 
+/**
+ * Validates and repairs tool-call ordering in a message history so provider
+ * APIs accept it. OpenAI/DeepSeek/Gemini reject histories where an assistant
+ * message's tool_calls are not immediately followed by their tool results, and
+ * reject orphan tool messages. Idempotent — returns a NEW array and never
+ * mutates the input.
+ *
+ * Rules:
+ * - A `tool` message is kept only if it responds to tool_calls from the most
+ *   recent assistant tool-call message still awaiting results.
+ * - An assistant message with tool-call parts is dropped (together with any of
+ *   its partial results) unless every one of its tool_calls is answered before
+ *   the next non-tool message or the end of the history.
+ * - Tool-call parts without a usable id cannot be matched to a result, so both
+ *   the call and any result referencing it are dropped.
+ * - `text` / `reasoning` parts on kept assistant messages are preserved.
+ */
+export function repairToolCallOrdering(messages: any[]): any[] {
+  const out: any[] = []
+  let pending: {
+    assistant: any
+    ids: Map<string, number>
+    tools: any[]
+  } | null = null
+
+  const flush = () => {
+    if (!pending) return
+    // Fully answered group — keep the assistant followed by its tool results.
+    if (pending.ids.size === 0) {
+      out.push(pending.assistant)
+      for (const toolMsg of pending.tools) out.push(toolMsg)
+    }
+    // Otherwise some tool_calls were never answered — drop the whole group so
+    // the history stays provider-valid.
+    pending = null
+  }
+
+  for (const msg of messages) {
+    if (!msg || typeof msg !== "object") {
+      flush()
+      out.push(msg)
+      continue
+    }
+
+    // Tool message: keep only the parts that answer a pending tool_call.
+    if (msg.role === "tool" && Array.isArray(msg.content)) {
+      if (!pending) continue
+      const kept: any[] = []
+      for (const part of msg.content) {
+        if (!part || typeof part !== "object" || part.type !== "tool-result") continue
+        const id = part.toolCallId || part.id || ""
+        const count = pending.ids.get(id)
+        if (!count) continue
+        if (count === 1) pending.ids.delete(id)
+        else pending.ids.set(id, count - 1)
+        kept.push(part)
+      }
+      if (kept.length > 0) {
+        pending.tools.push(kept.length === msg.content.length ? msg : { ...msg, content: kept })
+      }
+      continue
+    }
+
+    // Assistant message with tool-call parts — start (or replace) a pending group.
+    if (msg.role === "assistant" && Array.isArray(msg.content) &&
+        msg.content.some(p => p && typeof p === "object" && p.type === "tool-call")) {
+      flush()
+      const ids = new Map<string, number>()
+      const keptParts: any[] = []
+      for (const part of msg.content) {
+        if (!part || typeof part !== "object" || part.type !== "tool-call") {
+          keptParts.push(part)
+          continue
+        }
+        const id = part.toolCallId || part.id || ""
+        if (!id) continue
+        ids.set(id, (ids.get(id) || 0) + 1)
+        keptParts.push(part)
+      }
+      if (ids.size > 0) {
+        pending = {
+          assistant: keptParts.length === msg.content.length ? msg : { ...msg, content: keptParts },
+          ids,
+          tools: [],
+        }
+      } else if (keptParts.length > 0) {
+        // All tool-calls were dropped as unmatchable — keep the message only
+        // if it still carries other content (text / reasoning).
+        out.push(keptParts.length === msg.content.length ? msg : { ...msg, content: keptParts })
+      }
+      continue
+    }
+
+    // Any other message resolves the pending group.
+    flush()
+    out.push(msg)
+  }
+
+  flush()
+  return out
+}
+
 export function compactPastSetBlocks(messages: any[], sessionBlocks?: any[]): any[] {
   if (!Array.isArray(messages) || messages.length <= 6) return messages
 

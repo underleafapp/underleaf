@@ -3,6 +3,15 @@ import { render, screen, waitFor, act, fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
 
+vi.mock("@/lib/agent-retry", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/agent-retry")>()
+  return {
+    ...actual,
+    // Keep retry backoffs to 1s so transient-failure tests stay fast.
+    capRetryDelay: vi.fn(() => 1),
+  }
+})
+
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: { id: "user1", name: "Test", plan: "free" }, isLoading: false, userPlan: "free", effectiveUserId: "user1" }),
   AuthProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -375,66 +384,158 @@ describe("AgentChat", () => {
     await waitFor(() => expect(screen.getByTestId("chat-input")).toBeInTheDocument())
   })
 
+// A fetch mock that routes non-agent requests (history/session loads) to a
+// benign empty response and hands agent POSTs to `agentResponder`. Tracks
+// agent request bodies so tests can count retries without history noise.
+function makeAgentFetchMock(agentResponder: () => unknown) {
+  const agentPosts: string[] = []
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes("/api/agent")) {
+      if (typeof init?.body === "string") agentPosts.push(init.body)
+      return Promise.resolve(agentResponder()) as Promise<Response>
+    }
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      json: () => Promise.resolve([]),
+      text: () => Promise.resolve(""),
+    }) as Promise<Response>
+  })
+  return { fetchMock, agentPosts }
+}
+
+function sequential(...responders: Array<() => unknown>): () => unknown {
+  let i = 0
+  return () => responders[Math.min(i++, responders.length - 1)]()
+}
+
   it("handles SSE error event with model unavailable", async () => {
     const user = userEvent.setup()
-    let readCallCount = 0
-    const mockSseBody = {
-      getReader: () => ({
-        read: () => {
-          readCallCount++
-          if (readCallCount > 1) return Promise.resolve({ done: true, value: undefined })
-          const data = JSON.stringify({ type: "error", message: "MODEL_UNAVAILABLE", sessionId: "s1" })
-          return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
-        },
-        cancel: vi.fn(),
-        releaseLock: vi.fn(),
-      }),
-    }
-    const mockResponse = {
+    // The transient error repeats on every attempt: the first two are
+    // auto-retried (1s backoff), then the error surfaces to the user.
+    const transientError = {
       ok: true,
-      body: mockSseBody,
+      body: {
+        getReader: () => {
+          let count = 0
+          return {
+            read: () => {
+              count++
+              if (count > 1) return Promise.resolve({ done: true, value: undefined })
+              const data = JSON.stringify({ type: "error", message: "MODEL_UNAVAILABLE", sessionId: "s1" })
+              return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
+            },
+            cancel: vi.fn(),
+            releaseLock: vi.fn(),
+          }
+        },
+      },
       headers: new Headers(),
       json: vi.fn().mockRejectedValue(new Error("no json")),
       text: vi.fn().mockRejectedValue(new Error("no text")),
     }
-    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+    const { fetchMock, agentPosts } = makeAgentFetchMock(() => transientError)
+    globalThis.fetch = fetchMock
 
     render(<AgentChat {...defaultProps} embedded />)
     await user.click(screen.getByRole("button", { name: /send/i }))
     await waitFor(() => {
       expect(screen.getByText(/temporarily overloaded/i)).toBeInTheDocument()
-    })
+    }, { timeout: 5000 })
+    expect(agentPosts).toHaveLength(3)
   })
 
-  it("handles SSE error event with MODEL_TIMEOUT", async () => {
+  it("retries a transient SSE error and succeeds on the next attempt", async () => {
     const user = userEvent.setup()
-    let readCallCount = 0
-    const mockSseBody = {
-      getReader: () => ({
-        read: () => {
-          readCallCount++
-          if (readCallCount > 1) return Promise.resolve({ done: true, value: undefined })
-          const data = JSON.stringify({ type: "error", message: "MODEL_TIMEOUT", retryAfter: 30, sessionId: "s1" })
-          return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
-        },
-        cancel: vi.fn(),
-        releaseLock: vi.fn(),
-      }),
+    const successBody = {
+      getReader: () => {
+        let count = 0
+        return {
+          read: () => {
+            count++
+            if (count > 1) return Promise.resolve({ done: true, value: undefined })
+            const data = JSON.stringify({ type: "complete", sessionId: "s1", message: "Recovered!" })
+            return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
+          },
+          cancel: vi.fn(),
+          releaseLock: vi.fn(),
+        }
+      },
     }
-    const mockResponse = {
+    const transientError = {
       ok: true,
-      body: mockSseBody,
+      body: {
+        getReader: () => {
+          let count = 0
+          return {
+            read: () => {
+              count++
+              if (count > 1) return Promise.resolve({ done: true, value: undefined })
+              const data = JSON.stringify({ type: "error", message: "MODEL_TIMEOUT", retryAfter: 30, sessionId: "s1" })
+              return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
+            },
+            cancel: vi.fn(),
+            releaseLock: vi.fn(),
+          }
+        },
+      },
       headers: new Headers(),
       json: vi.fn().mockRejectedValue(new Error("no json")),
       text: vi.fn().mockRejectedValue(new Error("no text")),
     }
-    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+    const successResponse = {
+      ok: true,
+      body: successBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    const { fetchMock, agentPosts } = makeAgentFetchMock(sequential(() => transientError, () => successResponse))
+    globalThis.fetch = fetchMock
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => {
+      expect(screen.getByText("Recovered!")).toBeInTheDocument()
+    }, { timeout: 5000 })
+    expect(agentPosts).toHaveLength(2)
+  })
+
+  it("handles SSE error event with MODEL_TIMEOUT", async () => {
+    const user = userEvent.setup()
+    // The transient error repeats on every attempt: the first two are
+    // auto-retried (1s backoff), then the error surfaces to the user.
+    const transientError = {
+      ok: true,
+      body: {
+        getReader: () => {
+          let count = 0
+          return {
+            read: () => {
+              count++
+              if (count > 1) return Promise.resolve({ done: true, value: undefined })
+              const data = JSON.stringify({ type: "error", message: "MODEL_TIMEOUT", retryAfter: 30, sessionId: "s1" })
+              return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
+            },
+            cancel: vi.fn(),
+            releaseLock: vi.fn(),
+          }
+        },
+      },
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    const { fetchMock, agentPosts } = makeAgentFetchMock(() => transientError)
+    globalThis.fetch = fetchMock
 
     render(<AgentChat {...defaultProps} embedded />)
     await user.click(screen.getByRole("button", { name: /send/i }))
     await waitFor(() => {
       expect(screen.getByText(/took too long to respond/i)).toBeInTheDocument()
-    })
+    }, { timeout: 5000 })
+    expect(agentPosts).toHaveLength(3)
   })
 
   it("aborts the turn and shows a message when the SSE stream is silent too long", async () => {
@@ -699,6 +800,48 @@ describe("AgentChat", () => {
     await waitFor(() => {
       expect(screen.getByTestId("chat-input")).toBeInTheDocument()
     })
+  })
+
+  it("retries a 429 response and succeeds on the next attempt", async () => {
+    const user = userEvent.setup()
+    const successBody = {
+      getReader: () => {
+        let count = 0
+        return {
+          read: () => {
+            count++
+            if (count > 1) return Promise.resolve({ done: true, value: undefined })
+            const data = JSON.stringify({ type: "complete", sessionId: "s1", message: "Back after 429!" })
+            return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
+          },
+          cancel: vi.fn(),
+          releaseLock: vi.fn(),
+        }
+      },
+    }
+    const rateLimited = {
+      ok: false,
+      status: 429,
+      json: () => Promise.resolve({ error: "Rate limited", retryAfter: 60 }),
+      headers: new Headers({ "Retry-After": "60" }),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    const successResponse = {
+      ok: true,
+      body: successBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    const { fetchMock, agentPosts } = makeAgentFetchMock(sequential(() => rateLimited, () => successResponse))
+    globalThis.fetch = fetchMock
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => {
+      expect(screen.getByText("Back after 429!")).toBeInTheDocument()
+    }, { timeout: 5000 })
+    expect(agentPosts).toHaveLength(2)
   })
 
   it("handles API error response", async () => {

@@ -68,6 +68,9 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   if (!contentType.startsWith("image/")) {
     return json({ error: "Content-Type must be an image type" }, 400, cors)
   }
+  // Backstop for native HEIC support: the client transcodes decodable HEIC
+  // to JPEG before uploading, so a raw HEIC here means the client couldn't
+  // handle it — reject instead of storing an undecodable blob.
   if (contentType.startsWith("image/heic") || contentType.startsWith("image/heif")) {
     return json({ error: "HEIC/HEIF images are not supported. Please convert to JPEG or PNG before uploading." }, 415, cors)
   }
