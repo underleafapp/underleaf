@@ -14,7 +14,7 @@ interface DocxExportResponse {
   remaining: number
 }
 
-export async function createCheckoutSession(plan: "monthly" | "quarterly"): Promise<string> {
+export async function createCheckoutSession(plan: "monthly"): Promise<string> {
   const res = await fetch(getApiUrl("/api/payments/create-checkout"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -43,5 +43,5 @@ export async function checkDocxExport(): Promise<DocxExportResponse> {
     method: "POST",
   })
   if (!res.ok) return { allowed: false, remaining: 0 }
-  return res.json() as Promise<DocxExportResponse>
+  return res.json().catch(() => ({ allowed: false, remaining: 0 })) as Promise<DocxExportResponse>
 }

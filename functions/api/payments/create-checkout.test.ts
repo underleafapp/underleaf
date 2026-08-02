@@ -20,7 +20,6 @@ function mockContext(overrides?: Record<string, unknown>) {
       DB: {} as D1Database,
       DODO_API_KEY: "dodo_key_123",
       DODO_MONTHLY_PRODUCT_ID: "prod_monthly_123",
-      DODO_QUARTERLY_PRODUCT_ID: "prod_quarterly_123",
     },
     data: {
       logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
@@ -76,27 +75,6 @@ describe("create-checkout onRequestPost", () => {
     const body = await res.json()
     expect(body.checkout_url).toBe("https://dodo.test/checkout/abc")
     expect(body.session_id).toBe("sess_1")
-  })
-
-  it("uses quarterly product when plan is quarterly", async () => {
-    vi.mocked(getSessionUser).mockResolvedValueOnce({
-      user: { id: "u1", email: "a@b.com", name: "A", dodo_customer_id: "dodo_cust_1" },
-      session: { id: "s1" },
-    })
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ checkout_url: "https://dodo.test/checkout/def", session_id: "sess_2" }),
-    })
-
-    const ctx = mockContext({
-      request: new Request("https://underleaf.xyz/api/payments/create-checkout", {
-        method: "POST",
-        body: JSON.stringify({ plan: "quarterly" }),
-      }),
-    })
-    await onRequestPost(ctx)
-    const callBody = JSON.parse(mockFetch.mock.calls[0][1].body)
-    expect(callBody.product_cart[0].product_id).toBe("prod_quarterly_123")
   })
 
   it("includes existing dodo_customer_id in request", async () => {
@@ -183,7 +161,6 @@ describe("create-checkout onRequestPost", () => {
         DB: {} as D1Database,
         DODO_API_KEY: "key",
         DODO_MONTHLY_PRODUCT_ID: "",
-        DODO_QUARTERLY_PRODUCT_ID: "",
       },
     })
     const res = await onRequestPost(ctx)

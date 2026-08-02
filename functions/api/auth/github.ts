@@ -16,6 +16,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     return new Response("Too many attempts", { status: 429 })
   }
 
+  if (!env.GITHUB_CLIENT_ID || !env.GITHUB_REDIRECT_URI) {
+    console.error("[auth/github] missing GITHUB_CLIENT_ID or GITHUB_REDIRECT_URI env vars")
+    return new Response("Internal server error", { status: 500 })
+  }
+
   const state = crypto.randomUUID()
   try {
     await env.AGENT_SESSIONS.put(`auth_state:${state}`, "github", { expirationTtl: 600 })

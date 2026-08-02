@@ -12,7 +12,7 @@ AI document editor using block composition (cover, section, code, image, math, c
 | Routing | TanStack Router (auto code-splitting, auto-generated `src/routeTree.gen.ts`) |
 | Desktop | Tauri v2 (Rust, `src-tauri/`) |
 | API | Cloudflare Pages Functions (`functions/api/`) |
-| Storage | REST API on D1 (drafts), D1 (users/subs), KV (agent sessions), R2 (releases) |
+| Storage | REST API on D1 (drafts), D1 (users/subs), D1 (chat sessions), R2 (releases) |
 | Telemetry | Sentry + PostHog + Axiom (CF middleware) |
 
 ## Commands
@@ -42,10 +42,10 @@ No linter config exists; TS strict mode catches most issues.
 - **API endpoints**: `functions/api/` (agent, auth, drafts, sessions, templates, payments, exports, etc.). CF middleware in `_middleware.ts` adds Axiom structured logging + trace IDs (`x-trace-id`, `traceparent`).
 - **Desktop**: Tauri `beforeDevCommand: "bun run dev"`, `beforeBuildCommand: "bun run build"`. Vite envPrefix includes `TAURI_`; build target adjusts for Tauri. Desktop CI requires Rust `aarch64-apple-darwin` target.
 - **PDF**: `@myriaddreamin/typst-ts-web-compiler` WASM, warmed on page load via `requestIdleCallback`. Source viewer exposes raw Typst.
-- **AI agent**: `POST /api/agent` SSE stream with tool calling (setBlocks, addBlock, etc.). Chat sessions stored in KV.
+- **AI agent**: `POST /api/agent` SSE stream with tool calling (setBlocks, addBlock, etc.). Chat sessions stored in D1 (`chat_sessions`). KV is used for templates, rate limits, auth state, and download counters.
 - **Icons**: `@phosphor-icons/react` (duotone via `IconContext.Provider` in `main.tsx:62`). `lucide-react` also available.
-- **Draft storage**: REST API (`/api/drafts/`) — cloud-backed with live sync. Tauri desktop has an alternative filesystem backend via `storage-adapter.ts`. Offline/migration-only IndexedDB references exist in help content and a cleanup call in `new.tsx`.
-- **Client state**: Auto-save 1s debounce via `use-draft.ts`, version snapshots every 30s (max 100), undo/redo stack 50 states.
+- **Draft storage**: REST API (`/api/drafts/`) — cloud-backed (R2 objects + D1 index). Tauri desktop has an alternative filesystem backend via `storage-adapter.ts`. No IndexedDB usage remains.
+- **Client state**: Auto-save 1.5s debounce via `use-draft.ts`, version snapshots every 30s (max 100), undo/redo stack 50 states.
 - **External component registries**: `dither-kit.json` (chart components), `components.json` (shadcn/ui). `skills-lock.json` pins the "grill-me" agent skill.
 
 ## Conventions

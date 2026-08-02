@@ -83,7 +83,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "signOut" })
     }
     applyUserOnboardingState(null)
-    set({ user: null, effectiveUserId: getUserId() })
+    set({ user: null, effectiveUserId: getUserId(), isNewUser: false })
   },
 
   refreshUser: async () => {

@@ -24,7 +24,6 @@ import {
   TwitterLogo,
   GithubLogo,
   InstagramLogo,
-  MegaphoneSimpleIcon,
   WarningCircleIcon,
   QuotesIcon,
   BookBookmarkIcon,
@@ -143,7 +142,7 @@ const BLOCK_TYPES_SHOWCASE = [
     id: "code",
     icon: CodeSimpleIcon,
     title: "Syntax Highlighting",
-    description: "Multi-language code snippets with line numbers and syntax color themes.",
+    description: "Multi-language code snippets with line numbers and syntax highlighting.",
   },
   {
     id: "math",
@@ -155,7 +154,7 @@ const BLOCK_TYPES_SHOWCASE = [
     id: "chart",
     icon: ChartBarHorizontalIcon,
     title: "Charts & Visuals",
-    description: "Native Bar, Line, Pie, and Doughnut charts built into your canvas.",
+    description: "Native bar charts built into your canvas, with customizable colors and labels.",
   },
   {
     id: "table",
@@ -198,12 +197,6 @@ const BLOCK_TYPES_SHOWCASE = [
     icon: ImageIcon,
     title: "Image Attachments",
     description: "Drag-and-drop image uploads with custom sizing, AI captions, and figure styling.",
-  },
-  {
-    id: "sell-copy",
-    icon: MegaphoneSimpleIcon,
-    title: "Sell Copy",
-    description: "Persuasive sales and marketing copy blocks with headline, body, and CTA sections.",
   },
   {
     id: "callout",
@@ -475,7 +468,7 @@ function Home() {
               </div>
               <span className="font-pixel text-sm md:text-base text-foreground/60 tracking-wider uppercase">01 / Start from a template</span>
               <p className="text-sm md:text-base text-muted-foreground leading-relaxed max-w-[420px]">
-                Pick a pre-built template such as Lab Report, Research Paper, or Resume, or start from scratch.
+                Pick a pre-built template such as Lab Report, Academic Report, or Simple Essay, or start from scratch.
               </p>
             </div>
             <div className="flex flex-col items-center gap-5 text-center">
@@ -519,9 +512,9 @@ function Home() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {[
               { icon: BookOpenIcon, title: "Lab Report", description: "Abstract, methods, results, references. Academic-ready." },
-              { icon: FileTextIcon, title: "Research Paper", description: "Structured sections with auto-bibliography." },
-              { icon: BriefcaseIcon, title: "Resume", description: "Professional layout with skills and experience." },
-              { icon: GraduationCapIcon, title: "Thesis Chapter", description: "Full chapter scaffold with headings and TOC." },
+              { icon: FileTextIcon, title: "Academic Report", description: "Structured report scaffold with headings and bibliography." },
+              { icon: CodeSimpleIcon, title: "Technical Documentation", description: "Docs layout with headings, code blocks, and lists." },
+              { icon: GraduationCapIcon, title: "Simple Essay", description: "Clean essay structure with headings and TOC." },
             ].map((t) => (
               <div key={t.title} className="rounded-2xl bg-card/40 backdrop-blur-xs p-5 space-y-2.5 hover:bg-card/60 transition-colors">
                 <t.icon className="size-5 text-primary" weight="regular" />
@@ -546,7 +539,7 @@ function Home() {
           </div>
 
           <p className="text-center text-xs sm:text-sm text-muted-foreground max-w-xl mx-auto mb-10 leading-relaxed">
-            Compose documents, resumes, and reports using 23 specialized, composable block types.
+            Compose documents, resumes, and reports using 24 specialized, composable block types.
           </p>
 
           <div className="flex flex-wrap justify-center gap-2">
@@ -810,7 +803,7 @@ function Home() {
               <AccordionTrigger>What is Underleaf?</AccordionTrigger>
               <AccordionContent>
                 Underleaf is an in-browser document editor for creating beautiful, polished PDFs.
-                You compose documents using 14 modular blocks (cover pages, sections, code blocks, images,
+                You compose documents using 24 modular blocks (cover pages, sections, code blocks, images,
                 math, charts, tables, and more), arrange them on a visual canvas, and generate beautiful PDFs.
               </AccordionContent>
             </AccordionItem>
@@ -824,8 +817,8 @@ function Home() {
             <AccordionItem value="storage">
               <AccordionTrigger>Where is my data stored?</AccordionTrigger>
               <AccordionContent>
-                Your documents, uploaded images, and version history are stored securely in the cloud with live sync.
-                Every edit auto-saves continuously, and version snapshots are created automatically so you can undo
+                Your documents, uploaded images, and version history are stored securely in the cloud and
+                auto-save continuously. Version snapshots are created automatically so you can undo
                 or restore past progress at any time.
               </AccordionContent>
             </AccordionItem>
@@ -834,7 +827,7 @@ function Home() {
               <AccordionContent>
                 Underleaf compiles your document into a crisp, high-resolution vector PDF with professional document typography.
                 You can also export to fully formatted DOCX with headings, tables, headers, and page numbers.
-                Adjust paper size (A4, US Letter, Legal), margins, and compression before download.
+                Adjust paper size (A4, US Letter, Legal, and more), margins, and compression before download.
                 You can preview the compiled PDF directly alongside your editor canvas before downloading.
               </AccordionContent>
             </AccordionItem>
@@ -842,7 +835,7 @@ function Home() {
               <AccordionTrigger>Can I export to Word?</AccordionTrigger>
               <AccordionContent>
                 Yes! Underleaf supports DOCX export with full formatting, preserving headings, tables, headers, footers, and page numbers.
-                DOCX export is available on Premium and Ultra plans.
+                DOCX export is available on all plans, with weekly limits (50 on Free, 200 on Premium).
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="import">
@@ -863,8 +856,8 @@ function Home() {
               <AccordionTrigger>Is Underleaf free?</AccordionTrigger>
               <AccordionContent>
                 Underleaf has a free plan with up to 50 blocks, 30 images per document, and 10 saved documents.
-                Premium at ₹99/month unlocks unlimited blocks, unlimited images, DOCX export, and custom templates, with a 7-day free trial.
-                Ultra (coming soon) offers 10× higher AI limits, white-label PDFs, and dedicated support.
+                Premium at ₹99/month unlocks 500 blocks per document, unlimited images, higher DOCX export limits, and template marketplace publishing, with a 7-day free trial.
+                Ultra (coming soon) will offer higher AI limits and dedicated support.
               </AccordionContent>
             </AccordionItem>
           </Accordion>

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { renderHook, waitFor } from "@testing-library/react"
 import { useUsageHistory } from "./use-usage-history"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
@@ -13,18 +13,44 @@ function createWrapper() {
   }
 }
 
+const fullHistory = {
+  history: [{ date: "2024-01-01", total: 5, free: 3, user: 2 }],
+  today: {
+    totalUsed: 5,
+    totalLimit: 100,
+    totalRemaining: 95,
+    freeUsed: 3,
+    freeLimit: 50,
+    freeRemaining: 47,
+    userUsed: 2,
+    userLimit: 50,
+    userRemaining: 48,
+  },
+}
+
 describe("useUsageHistory", () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+
   beforeEach(() => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      json: () => Promise.resolve({ history: [{ date: "2024-01-01", total: 5, free: 3, user: 2 }], today: { totalUsed: 5, totalLimit: 100, totalRemaining: 95, freeUsed: 3, freeLimit: 50, freeRemaining: 47, userUsed: 2, userLimit: 50, userRemaining: 48 } }),
+    fetchMock = vi.fn()
+    fetchMock.mockResolvedValue({
+      json: () => Promise.resolve(fullHistory),
       ok: true,
-    } as any)
+    })
+    vi.stubGlobal("fetch", fetchMock)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
   it("fetches usage history", async () => {
     const { result } = renderHook(() => useUsageHistory(), { wrapper: createWrapper() })
     await waitFor(() => expect(result.current.data).toBeDefined(), { timeout: 5000 })
     expect(result.current.isSuccess).toBe(true)
+    expect(fetchMock).toHaveBeenCalledWith("/api/usage/history")
+    expect(result.current.data?.history[0].date).toBe("2024-01-01")
+    expect(result.current.data?.today.totalLimit).toBe(100)
   })
 
   it("handles fetch error gracefully", async () => {
@@ -34,5 +60,37 @@ describe("useUsageHistory", () => {
     } as any)
     const { result } = renderHook(() => useUsageHistory(), { wrapper: createWrapper() })
     await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(result.current.error).toMatchObject({ name: "UsageError", status: 500 })
+  })
+
+  it("maps a 401 to an authentication error", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status: 401 } as any)
+    const { result } = renderHook(() => useUsageHistory(), { wrapper: createWrapper() })
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(result.current.error).toMatchObject({ name: "UsageError", status: 401, message: "Authentication required" })
+  })
+
+  it("maps a 429 to a rate-limit error", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status: 429 } as any)
+    const { result } = renderHook(() => useUsageHistory(), { wrapper: createWrapper() })
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(result.current.error).toMatchObject({ name: "UsageError", status: 429, message: "Rate limited" })
+  })
+
+  it("rejects responses without the expected shape", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ history: "nope" }),
+    } as any)
+    const { result } = renderHook(() => useUsageHistory(), { wrapper: createWrapper() })
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(result.current.error).toMatchObject({ name: "UsageError", message: "Invalid response format" })
+  })
+
+  it("reports network failures", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("offline"))
+    const { result } = renderHook(() => useUsageHistory(), { wrapper: createWrapper() })
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect((result.current.error as Error).message).toBe("offline")
   })
 })

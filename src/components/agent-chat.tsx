@@ -1287,7 +1287,7 @@ export function AgentChat({
     setPendingChanges([])
     onAgentRejectChanges?.(result, snap.title, snap.pdfOptions)
 
-    // Sync reverted state to server KV session so reloading won't load rejected blocks
+    // Sync reverted state to the server session so reloading won't load rejected blocks
     if (sessionId) {
       fetch(getApiUrl(`/api/sessions/${sessionId}${draftId ? `?draftId=${draftId}` : ""}`), {
         method: "PATCH",

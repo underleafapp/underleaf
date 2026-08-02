@@ -1,7 +1,9 @@
-import { describe, it, expect, vi } from "vitest"
-import { render } from "@testing-library/react"
-import { getPreview, renderRichPreview, SortableBlock } from "./sortable-block"
+import { describe, it, expect, vi, afterEach } from "vitest"
+import { render, screen, fireEvent } from "@testing-library/react"
+import type { ComponentProps } from "react"
+import { getPreview, renderRichPreview, SortableBlock, SwipeableBlock, BlockCardContent } from "./sortable-block"
 import type { Block } from "@/types/block"
+import { useEditorUIStore } from "@/lib/editor-ui-store"
 
 vi.mock("@dnd-kit/sortable", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@dnd-kit/sortable")>()
@@ -17,7 +19,7 @@ vi.mock("@use-gesture/react", () => ({
 
 vi.mock("motion/react", () => ({
   motion: { div: ({ children, style }: any) => <div style={style}>{children}</div> },
-  useMotionValue: () => ({ get: () => 0 }),
+  useMotionValue: () => ({ get: () => 0, set: vi.fn() }),
   useSpring: (v: any) => v,
 }))
 
@@ -258,5 +260,188 @@ describe("SortableBlock memo comparator", () => {
     expect(dropdownMenuCalls.current).toBe(4)
     rerender(<SortableBlock {...baseProps} isBeingMultiDragged />)
     expect(dropdownMenuCalls.current).toBe(5)
+  })
+})
+
+describe("renderRichPreview image edge cases", () => {
+  it("prefers preview over imageUrl when both are present", () => {
+    const { container } = render(<>{renderRichPreview(block({ preview: "blob:preview", imageUrl: "https://cdn.example/x.png" }, { type: "image" }))}</>)
+    const img = container.querySelector("img")
+    expect(img).not.toBeNull()
+    expect(img!.getAttribute("src")).toBe("blob:preview")
+  })
+
+  it("hides the image element when the image fails to load", () => {
+    const { container } = render(<>{renderRichPreview(block({ preview: "blob:preview" }, { type: "image" }))}</>)
+    const img = container.querySelector("img")
+    expect(img).not.toBeNull()
+    fireEvent.error(img!)
+    expect((img as HTMLImageElement).style.display).toBe("none")
+  })
+})
+
+describe("SortableBlock interactions", () => {
+  function renderBlock(overrides: Partial<ComponentProps<typeof SortableBlock>> = {}) {
+    return render(<SortableBlock {...baseProps} {...overrides} />)
+  }
+
+  it("selects the block when the card is clicked", () => {
+    const onSelect = vi.fn()
+    renderBlock({ onSelect })
+    fireEvent.click(screen.getByText("Section"))
+    expect(onSelect).toHaveBeenCalledTimes(1)
+  })
+
+  it("removes the block via the menu", () => {
+    const onRemove = vi.fn()
+    renderBlock({ onRemove })
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+    expect(onRemove).toHaveBeenCalledTimes(1)
+  })
+
+  it("duplicates the block via the menu", () => {
+    const onDuplicate = vi.fn()
+    renderBlock({ onDuplicate })
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }))
+    expect(onDuplicate).toHaveBeenCalledTimes(1)
+  })
+
+  it("disables the block via the menu", () => {
+    const onToggleDisabled = vi.fn()
+    renderBlock({ onToggleDisabled })
+    fireEvent.click(screen.getByRole("button", { name: "Disable" }))
+    expect(onToggleDisabled).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows Enable in the menu for a disabled block", () => {
+    renderBlock({ block: block({ heading: "H" }, { disabled: true }), onToggleDisabled: vi.fn() })
+    expect(screen.getByRole("button", { name: "Enable" })).toBeInTheDocument()
+  })
+
+  it("runs a code block from the menu", () => {
+    const onRunCodeBlock = vi.fn()
+    renderBlock({ block: block({ language: "rust", code: "fn main() {}" }, { type: "code" }), onRunCodeBlock })
+    fireEvent.click(screen.getByRole("button", { name: /run in terminal/i }))
+    expect(onRunCodeBlock).toHaveBeenCalledWith("fn main() {}", "rust")
+  })
+
+  it("renames the block via the menu and Enter", () => {
+    const onRename = vi.fn()
+    renderBlock({ onRename })
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }))
+    const input = screen.getByDisplayValue("Section")
+    fireEvent.change(input, { target: { value: "Intro" } })
+    fireEvent.keyDown(input, { key: "Enter" })
+    expect(onRename).toHaveBeenCalledWith("b1", "Intro")
+  })
+
+  it("does not call onRename when the name is unchanged", () => {
+    const onRename = vi.fn()
+    renderBlock({ block: block({ heading: "H" }, { name: "Named" }), onRename })
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }))
+    const input = screen.getByDisplayValue("Named")
+    fireEvent.change(input, { target: { value: "Named" } })
+    fireEvent.keyDown(input, { key: "Enter" })
+    expect(onRename).not.toHaveBeenCalled()
+  })
+
+  it("reverts the draft name on Escape", () => {
+    const onRename = vi.fn()
+    renderBlock({ block: block({ heading: "H" }, { name: "Named" }), onRename })
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }))
+    const input = screen.getByDisplayValue("Named")
+    fireEvent.change(input, { target: { value: "Changed" } })
+    fireEvent.keyDown(input, { key: "Escape" })
+    expect(onRename).not.toHaveBeenCalled()
+    expect(screen.getByText("Named")).toBeInTheDocument()
+  })
+
+  it("toggles the checkbox when showCheckbox is set", () => {
+    const onToggleCheck = vi.fn()
+    const { container } = renderBlock({ showCheckbox: true, isChecked: false, onToggleCheck })
+    const card = container.querySelector('[data-slot="card"]')!
+    fireEvent.click(card.querySelector("button")!)
+    expect(onToggleCheck).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows selection counts and hides single-block actions in multi-select mode", () => {
+    renderBlock({ selectionCount: 2, isInSelection: true, onDuplicate: vi.fn() })
+    expect(screen.getByRole("button", { name: "Duplicate (2)" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Delete (2)" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Rename" })).not.toBeInTheDocument()
+  })
+
+  it("shows the validation error tooltip", () => {
+    renderBlock({ validationError: "too long" })
+    expect(screen.getByTitle("too long")).toBeInTheDocument()
+  })
+
+  it("shows the modified indicator tooltip", () => {
+    renderBlock({ isModified: true })
+    expect(screen.getByTitle("Modified since last compile")).toBeInTheDocument()
+  })
+
+  it("renders without crashing when the block has no id", () => {
+    const { container } = render(<SortableBlock {...baseProps} block={{ type: "section", data: { heading: "X" } } as unknown as Block} />)
+    expect(container.querySelector('[data-slot="card"]')).not.toBeNull()
+  })
+
+  it("falls back to the type label when the block has no name", () => {
+    renderBlock()
+    expect(screen.getByText("Section")).toBeInTheDocument()
+  })
+
+  it("shows the custom name when the block has one", () => {
+    renderBlock({ block: block({ heading: "H" }, { name: "My Section" }) })
+    expect(screen.getByText("My Section")).toBeInTheDocument()
+  })
+})
+
+describe("BlockCardContent icon colors", () => {
+  afterEach(() => {
+    useEditorUIStore.setState({ showBlockIconColors: true })
+  })
+
+  it("colors the section icon when block icon colors are enabled", () => {
+    useEditorUIStore.setState({ showBlockIconColors: true })
+    const { container } = render(<BlockCardContent block={block({ heading: "H" })} showRichPreview={false} />)
+    const icon = Array.from(container.querySelectorAll("svg")).find((s) => (s.getAttribute("class") || "").includes("text-blue-500"))
+    expect(icon).not.toBeUndefined()
+  })
+
+  it("uses the muted color when block icon colors are disabled", () => {
+    useEditorUIStore.setState({ showBlockIconColors: false })
+    const { container } = render(<BlockCardContent block={block({ heading: "H" })} showRichPreview={false} />)
+    const icon = Array.from(container.querySelectorAll("svg")).find((s) => (s.getAttribute("class") || "").includes("text-muted-foreground"))
+    expect(icon).not.toBeUndefined()
+    expect(icon!.getAttribute("class")).not.toContain("text-blue-500")
+  })
+})
+
+describe("SwipeableBlock action buttons", () => {
+  it("removes the block via the swipe action button", () => {
+    const onRemove = vi.fn()
+    const { container } = render(<SwipeableBlock {...baseProps} onRemove={onRemove} />)
+    const actions = container.querySelector(".inset-y-0")!
+    fireEvent.click(actions.querySelector("button")!)
+    expect(onRemove).toHaveBeenCalledTimes(1)
+  })
+
+  it("duplicates and disables via the swipe action buttons", () => {
+    const onDuplicate = vi.fn()
+    const onToggleDisabled = vi.fn()
+    const onRemove = vi.fn()
+    const { container } = render(<SwipeableBlock {...baseProps} onDuplicate={onDuplicate} onToggleDisabled={onToggleDisabled} onRemove={onRemove} />)
+    const actions = container.querySelector(".inset-y-0")!
+    const buttons = actions.querySelectorAll("button")
+    fireEvent.click(buttons[0])
+    expect(onDuplicate).toHaveBeenCalledTimes(1)
+    fireEvent.click(buttons[1])
+    expect(onToggleDisabled).toHaveBeenCalledTimes(1)
+  })
+
+  it("renders the plain SortableBlock when showCheckbox is set", () => {
+    const { container } = render(<SwipeableBlock {...baseProps} showCheckbox />)
+    expect(container.querySelector(".inset-y-0")).toBeNull()
   })
 })

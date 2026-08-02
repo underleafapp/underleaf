@@ -41,7 +41,7 @@ export function PdfOptionsSubmenu({ pdfOptions, setPdfOptions }: PdfOptionsSubme
           Page Numbers
         </DropdownMenuCheckboxItem>
         <DropdownMenuCheckboxItem
-          checked={pdfOptions.header ?? true}
+          checked={pdfOptions.header ?? false}
           onCheckedChange={(show) => setPdfOptions((p) => ({ ...p, header: show }))}
         >
           Header

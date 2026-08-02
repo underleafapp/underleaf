@@ -1631,7 +1631,13 @@ function NewAssignment() {
       setShowUpgradeSignInDialog(true)
       return
     }
-    const exportCheck = await checkDocxExport()
+    let exportCheck: Awaited<ReturnType<typeof checkDocxExport>>
+    try {
+      exportCheck = await checkDocxExport()
+    } catch {
+      toast.error("Failed to check export permissions. Please try again.")
+      return
+    }
     if (!exportCheck.allowed) {
       if (userPlan === "premium") {
         setShowDocxLimitDialog(true)
@@ -3376,19 +3382,19 @@ function NewAssignment() {
             <DialogTitle>Start your 7-day free trial</DialogTitle>
             <DialogDescription>
               {showUpgradeDialog === "blocks"
-                ? "You've reached the block limit for your current plan. Upgrade to Premium for unlimited blocks."
+                ? "You've reached the block limit for your current plan. Upgrade to Premium for 500 blocks per document."
                 : showUpgradeDialog === "drafts"
-                  ? "You've reached the document limit for your current plan. Upgrade to Premium for unlimited documents."
+                  ? "You've reached the document limit for your current plan. Upgrade to Premium for 50 saved documents."
                   : showUpgradeDialog === "export"
                     ? userPlan === "free"
                       ? "You've reached the weekly DOCX export limit. Upgrade to Premium for 200 exports per week."
-                      : "Export to Word is a Premium feature. Sign in to get started."
+                      : "Export to Word requires an account. Sign in to get 50 exports per week."
                     : showUpgradeDialog === "images"
                       ? userPlan === "free"
                         ? "You've reached the 30-image limit for your current plan. Upgrade to Premium for unlimited images."
                         : "You've reached the 10-image limit. Sign in for higher limits or upgrade to Premium for unlimited images."
                       : showUpgradeDialog === "templates"
-                        ? "Save as Template is a Premium feature. Upgrade to save custom templates."
+                        ? "Publishing templates to the marketplace is a Premium feature. Upgrade to publish."
                         : "Upgrade to Premium for access to higher limits and better features."}
             </DialogDescription>
           </DialogHeader>
@@ -3425,7 +3431,7 @@ function NewAssignment() {
           )}
           <p className="text-xs text-center text-muted-foreground/60 mt-2">
             <RocketIcon className="size-3 inline-block align-text-top mr-1" />
-            <span className="underline underline-offset-2 cursor-pointer hover:text-foreground transition-colors" onClick={() => toast("Ultra is coming soon with 10× higher AI limits, white-label PDFs, and more.")}>
+            <span className="underline underline-offset-2 cursor-pointer hover:text-foreground transition-colors" onClick={() => toast("Ultra is coming soon with 10× higher AI limits and more.")}>
               Ultra tier
             </span>{" "}coming soon with 10× higher AI limits.
           </p>
@@ -3506,7 +3512,7 @@ function NewAssignment() {
             </Button>
           </div>
           <p className="text-xs text-muted-foreground text-center">
-            Your documents are saved locally. Sign in to keep them.
+            Your documents are stored in the cloud. Sign in to keep them across devices.
           </p>
         </DialogContent>
       </Dialog>

@@ -127,15 +127,15 @@ function PrivacyPage() {
                   <li>A randomly-generated anonymous user ID stored in your browser (no personal identifiers)</li>
                 </ul>
                 <p>
-                  This data is received by a Cloudflare Pages Function, which forwards it to the selected AI provider (<strong>OpenAI</strong> (GPT and o-series models), <strong>Google</strong> (Gemini models), or <strong>Groq</strong> (Llama models)) solely to generate a response. Your document data is never used for training or retained by the AI provider beyond the duration of the request.
+                  This data is received by a Cloudflare Pages Function, which forwards it to the selected AI provider (<strong>OpenAI</strong> (GPT models) or <strong>Google</strong> (Gemini models)) solely to generate a response. Your document data is never used for training or retained by the AI provider beyond the duration of the request.
                 </p>
                 <p>
                   The AI Agent is entirely optional. You can use all core features of Underleaf (creating documents, compiling PDFs, exporting Word files) without ever opening the AI Agent. No document content is sent anywhere unless you explicitly use this feature.
                 </p>
 
-                <h2 id="chat-sessions">Chat Session Storage (Cloudflare KV)</h2>
+                <h2 id="chat-sessions">Chat Session Storage</h2>
                 <p>
-                  When you use the AI Agent, your chat session is stored in Cloudflare KV, a key-value data store. Each session stores your messages, the document state (blocks, title, PDF options) at the time of the conversation, and is linked to an anonymous user ID. Sessions are retained so you can resume previous conversations. We do not access, analyze, or share these stored sessions.
+                  When you use the AI Agent, your chat session is stored in the cloud (a Cloudflare D1 database). Each session stores your messages, the document state (blocks, title, PDF options) at the time of the conversation, and is linked to your user ID (or an anonymous user ID if you're not signed in). Sessions are retained so you can resume previous conversations. We do not access, analyze, or share these stored sessions.
                 </p>
                 <p>
                   You can start a new chat at any time by clicking the "+" button in the AI Agent panel. Sessions not actively used may be automatically pruned.
@@ -143,7 +143,7 @@ function PrivacyPage() {
 
                 <h2 id="network-loading">Network & App Loading</h2>
                 <p>
-                  Underleaf requires an internet connection to load the application and compile PDFs. When you visit the app, the browser fetches JavaScript, WASM binaries, fonts, and Typst compiler assets from Cloudflare Pages and a CDN. Your documents and edits are stored locally in IndexedDB, but a network connection is needed to load the app and initialize the Typst compiler. PDF compilation runs entirely in-browser via WebAssembly with no server-side processing.
+                  Underleaf requires an internet connection to load the application. When you visit the app, the browser fetches JavaScript, WASM binaries, fonts, and Typst compiler assets from Cloudflare Pages and a CDN. Your documents and edits are stored securely in the cloud (Cloudflare R2 object storage with a D1 database index) and auto-save as you type. PDF compilation runs entirely in-browser via WebAssembly with no server-side processing.
                 </p>
 
                 <h2 id="cookies">Cookies & Local Storage</h2>
@@ -189,10 +189,10 @@ function PrivacyPage() {
 
                 <h2 id="rights">Your Rights & Control</h2>
                 <p>
-                  <strong>Complete control.</strong> Your documents are stored in your browser, and you own them. Delete documents individually from the landing page, or clear browser storage to remove everything.
+                  <strong>Complete control.</strong> Your documents are stored securely in the cloud, and you own them. Delete documents individually from the dashboard, or delete your account to remove everything.
                 </p>
                 <p>
-                  <strong>No account required.</strong> Underleaf has no user accounts or sign-up. The anonymous user ID used for AI sessions is a random UUID generated on first use and stored in localStorage, so it cannot be linked to your identity.
+                  <strong>Accounts are optional.</strong> You can use Underleaf without signing up; an anonymous user ID (a random UUID stored in localStorage) is used for AI sessions and lower usage limits. Signing in with GitHub or Google links your documents to your account and unlocks higher limits.
                 </p>
                 <p>
                   <strong>Export anytime.</strong> Export documents as PDF or Word (.docx) files. These are your documents.

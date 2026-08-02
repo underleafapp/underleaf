@@ -45,7 +45,7 @@ function LayoutTab({
         <Label htmlFor="s-dialog-page-numbers">Page Numbers</Label>
         <Switch
           id="s-dialog-page-numbers"
-          checked={pdfOptions.pageNumbers}
+          checked={pdfOptions.pageNumbers ?? true}
           onCheckedChange={(c) => setPdfOptions((p) => ({ ...p, pageNumbers: c }))}
         />
       </div>
@@ -53,7 +53,7 @@ function LayoutTab({
         <Label htmlFor="s-dialog-header">Header</Label>
         <Switch
           id="s-dialog-header"
-          checked={pdfOptions.header}
+          checked={pdfOptions.header ?? false}
           onCheckedChange={(c) => setPdfOptions((p) => ({ ...p, header: c }))}
         />
       </div>
@@ -61,7 +61,7 @@ function LayoutTab({
         <Label htmlFor="s-dialog-footer">Footer</Label>
         <Switch
           id="s-dialog-footer"
-          checked={pdfOptions.footer}
+          checked={pdfOptions.footer ?? true}
           onCheckedChange={(c) => setPdfOptions((p) => ({ ...p, footer: c }))}
         />
       </div>

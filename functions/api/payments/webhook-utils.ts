@@ -44,6 +44,10 @@ export async function verifyWebhook(
 ): Promise<boolean> {
   if (!webhookId || !webhookTimestamp || !webhookSignature) return false
 
+  const ts = Number(webhookTimestamp)
+  if (!Number.isFinite(ts)) return false
+  if (Math.abs(Date.now() - ts * 1000) > 5 * 60 * 1000) return false
+
   const signedContent = `${webhookId}.${webhookTimestamp}.${rawBody}`
 
   const rawKey = secret.startsWith("whsec_") ? secret.slice(6) : secret
@@ -202,8 +206,44 @@ export async function handleSubscriptionOnHold(env: Env, event: WebhookPayload, 
       "UPDATE subscriptions SET status = 'past_due', updated_at = ? WHERE dodo_subscription_id = ?"
     ).bind(now, dodoSubId).run()
 
-    logger.info("Subscription on hold — grace period, Dodo retries", { userId: sub.user_id, subscriptionId: dodoSubId })
+    logger.info("Subscription on hold — dunning applies, premium retained", { userId: sub.user_id, subscriptionId: dodoSubId })
   } else {
     logger.error("Cannot resolve subscription for subscription.on_hold", { subscriptionId: dodoSubId })
+  }
+}
+
+export async function handleSubscriptionUpdated(env: Env, event: WebhookPayload, logger: Logger): Promise<void> {
+  const dodoSubId = event.data.subscription_id
+
+  switch (event.data.status) {
+    case "active":
+      await activateSubscription(env, event, logger)
+      break
+    case "cancelled":
+    case "expired":
+      await deactivateSubscription(env, event, event.data.status, logger)
+      break
+    case "failed":
+      await handleSubscriptionFailed(env, event, logger)
+      break
+    case "on_hold":
+      await handleSubscriptionOnHold(env, event, logger)
+      break
+    case "pending": {
+      const sub = await env.DB.prepare(
+        "SELECT user_id FROM subscriptions WHERE dodo_subscription_id = ?"
+      ).bind(dodoSubId).first<{ user_id: string }>()
+      if (sub) {
+        await env.DB.prepare(
+          "UPDATE subscriptions SET status = 'pending', updated_at = ? WHERE dodo_subscription_id = ?"
+        ).bind(Date.now(), dodoSubId).run()
+        logger.info("Subscription marked pending", { userId: sub.user_id, subscriptionId: dodoSubId })
+      } else {
+        logger.info("Subscription pending but no row found", { subscriptionId: dodoSubId })
+      }
+      break
+    }
+    default:
+      logger.warn("Unhandled status in subscription.updated", { status: event.data.status ?? "missing", subscriptionId: dodoSubId })
   }
 }

@@ -48,7 +48,7 @@ const comparisonData = {
 
     {
       name: "Collaboration",
-      column1: "Coming soon: local-first with cloud sync on the way",
+      column1: "Cloud storage with auto-save across devices",
       column2: "Real-time editing with others",
     },
     {

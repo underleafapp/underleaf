@@ -53,7 +53,7 @@ function CommandMenuProvider({ children }: { children: React.ReactNode }) {
   const [extraGroups, setExtraGroups] = React.useState<Map<string, Command[]>>(new Map())
   const inputRef = React.useRef<HTMLInputElement>(null)
 
-  const registerCommands = (group: string, commands: Command[]) => {
+  const registerCommands = React.useCallback((group: string, commands: Command[]) => {
     setExtraGroups((prev) => {
       const next = new Map(prev)
       next.set(group, commands)
@@ -66,7 +66,7 @@ function CommandMenuProvider({ children }: { children: React.ReactNode }) {
         return next
       })
     }
-  }
+  }, [])
 
   React.useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -94,7 +94,7 @@ function CommandMenuProvider({ children }: { children: React.ReactNode }) {
   )
 }
 
-function ThemeToggleItem() {
+function ThemeToggleItem({ onSelect }: { onSelect: () => void }) {
   const { theme, setTheme, resolvedTheme } = useTheme()
 
   const current =
@@ -115,6 +115,7 @@ function ThemeToggleItem() {
       onSelect={() => {
         const idx = THEME_CYCLE.indexOf(theme)
         setTheme(THEME_CYCLE[(idx + 1) % THEME_CYCLE.length])
+        onSelect()
       }}
     >
       <Palette className="size-4" />
@@ -270,7 +271,7 @@ function CommandMenu({
           </CommandGroup>
         ))}
         <CommandGroup heading="Appearance">
-          <ThemeToggleItem />
+          <ThemeToggleItem onSelect={() => setOpen(false)} />
         </CommandGroup>
         {Array.from(extraGroups.entries()).map(([group, commands]) => (
           <CommandGroup key={group} heading={group}>

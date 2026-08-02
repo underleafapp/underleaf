@@ -175,7 +175,7 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, re
         </DialogFooter>
         {messages.showCtas && (
           <p className="text-xs text-center text-muted-foreground/60 mt-4">
-            <span className="underline underline-offset-2 cursor-pointer hover:text-foreground transition-colors" onClick={() => toast("Ultra is coming soon with 10× higher AI limits, white-label PDFs, and more.")}>
+            <span className="underline underline-offset-2 cursor-pointer hover:text-foreground transition-colors" onClick={() => toast("Ultra is coming soon with 10× higher AI limits and more.")}>
               Ultra tier
             </span>{" "}coming soon with 10× higher AI limits.
           </p>

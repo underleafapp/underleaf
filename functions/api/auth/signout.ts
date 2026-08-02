@@ -19,7 +19,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const cookie = parseCookies(request.headers.get("Cookie"))
   const sessionId = cookie["__session"]
   if (sessionId) {
-    await deleteSession(env.DB, sessionId)
+    try {
+      await deleteSession(env.DB, sessionId)
+    } catch (err) {
+      console.error("[auth/signout] failed to delete session:", err)
+    }
   }
   return json({ ok: true }, 200, {
     "Set-Cookie": "__session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",

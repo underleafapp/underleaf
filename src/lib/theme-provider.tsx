@@ -5,7 +5,6 @@ type Theme = "light" | "dark" | "system"
 
 type ThemeProviderProps = {
   children: ReactNode
-  defaultTheme?: Theme
 }
 
 type ThemeProviderState = {

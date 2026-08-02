@@ -124,7 +124,7 @@ function TermsPage() {
                 </p>
                 <ul>
                   <li><strong>Cloud-first.</strong> Your documents, images, and version history are stored securely in the cloud via Cloudflare's global network. They are automatically saved as you edit.</li>
-                  <li><strong>No account required.</strong> Underleaf has no user accounts or sign-up. A random anonymous ID is generated locally for optional AI features.</li>
+                  <li><strong>Accounts are optional.</strong> You can use Underleaf without signing up; a random anonymous ID is generated locally for AI features and usage limits. Signing in with GitHub or Google links your documents to your account.</li>
                   <li><strong>Optional AI Agent.</strong> An AI assistant can help edit documents when explicitly activated. This is entirely optional. All core features work without it.</li>
                   <li><strong>In-browser compilation.</strong> PDFs are compiled locally via WebAssembly. No document content is sent to a server for compilation.</li>
                 </ul>
@@ -147,7 +147,7 @@ function TermsPage() {
                   <li>Your content does not infringe on the rights of any third party</li>
                 </ul>
                 <p>
-                  Your documents are stored in the cloud so they're available across devices. Access is tied to your anonymous user ID, so we cannot view your document content. You can delete your documents at any time.
+                  Your documents are stored in the cloud so they're available across devices. Access is tied to your account (or your anonymous user ID if you're not signed in). You can delete your documents at any time.
                 </p>
 
                 <h2 id="acceptable-use">5. Acceptable Use</h2>
@@ -165,9 +165,9 @@ function TermsPage() {
                   Underleaf includes an optional AI Agent that can help draft, edit, and refine document content. This feature is powered by multiple third-party AI providers:
                 </p>
                 <ul>
-                  <li><strong>OpenAI</strong>: GPT-5 and o-series models (including GPT-5.4-nano, GPT-5.4-mini, GPT-5.4, GPT-5.6-sol, GPT-5.6-terra, GPT-5.6-luna, o3, o3-mini, and o4-mini)</li>
-                  <li><strong>Google</strong>: Gemini models (including Gemini 3.5 Flash Lite and Gemini 3.6 Flash)</li>
-                  <li><strong>Groq</strong>: Llama 3.3 70B Versatile</li>
+                  <li><strong>OpenAI</strong>: GPT models (including GPT-5.4-nano, GPT-5.4-mini, GPT-5.4, GPT-5.6-sol, GPT-5.6-terra, GPT-5.6-luna, o3, o3-mini, and o4-mini) for the AI Agent</li>
+                  <li><strong>Google</strong>: Gemini models (including Gemini 3.5 Flash Lite and Gemini 3.6 Flash) for the AI Agent</li>
+                  <li><strong>Groq</strong>: Llama 3.3 70B Versatile for lightweight features (auto-title and inline AI rewrites)</li>
                 </ul>
                 <p>
                   When you use the AI Agent, your message and relevant document context are sent to a Cloudflare Pages Function, which forwards them to the selected AI provider solely to generate a response. By using the AI Agent, you acknowledge and agree that:
@@ -191,7 +191,7 @@ function TermsPage() {
                   Underleaf relies on several third-party services to operate:
                 </p>
                 <ul>
-                  <li><strong>Cloudflare</strong>: hosting, Pages Functions, KV storage for chat sessions, and rate limiting</li>
+                  <li><strong>Cloudflare</strong>: hosting, Pages Functions, D1 database storage for chat sessions and documents, and rate limiting</li>
                   <li><strong>OpenAI, Google, and Groq</strong>: AI processing (see Section 6)</li>
                   <li><strong>Axiom</strong>: error monitoring and performance analytics</li>
                   <li><strong>PostHog</strong>: product analytics (opt-out available in Settings → Privacy)</li>
@@ -213,7 +213,7 @@ function TermsPage() {
                   TO THE MAXIMUM EXTENT PERMITTED BY LAW, UNDERLEAF SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR EXEMPLARY DAMAGES ARISING OUT OF OR IN CONNECTION WITH YOUR USE OF THE SERVICE.
                 </p>
                 <p>
-                  This includes, but is not limited to: loss of data (documents are stored locally and you are responsible for backups), loss of profits, or damages resulting from reliance on AI-generated content. Underleaf's total liability for any claim arising from the Service shall not exceed the amount paid by you to use the Service.
+                  This includes, but is not limited to: loss of data (documents are stored in the cloud; you are responsible for your own backups), loss of profits, or damages resulting from reliance on AI-generated content. Underleaf's total liability for any claim arising from the Service shall not exceed the amount paid by you to use the Service.
                 </p>
 
                 <h2 id="termination">11. Termination</h2>
@@ -221,7 +221,7 @@ function TermsPage() {
                   Underleaf reserves the right to restrict, suspend, or terminate your access to the Service at any time, without prior notice, for conduct that violates these Terms or is otherwise harmful to the Service or others.
                 </p>
                 <p>
-                  Upon termination, your right to use the Service ceases immediately. Your documents (stored locally in your browser) are unaffected by termination of access to the web application.
+                  Upon termination, your right to use the Service ceases immediately, including access to documents stored in the cloud.
                 </p>
 
                 <h2 id="changes">12. Changes to Terms</h2>

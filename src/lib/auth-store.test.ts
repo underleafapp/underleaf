@@ -1,17 +1,49 @@
-import { describe, it, expect, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach } from "vitest"
 import { useAuthStore } from "./auth-store"
+
+const { mockToast, mockApplyOnboardingState, mockGetUserId, mockCaptureSentry, mockLogger } = vi.hoisted(() => ({
+  mockToast: { error: vi.fn(), success: vi.fn() },
+  mockApplyOnboardingState: vi.fn(),
+  mockGetUserId: vi.fn(() => "test-anonymous-id"),
+  mockCaptureSentry: vi.fn(),
+  mockLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}))
+
+vi.mock("sonner", () => ({ toast: mockToast }))
+vi.mock("@/lib/utils", () => ({ getUserId: mockGetUserId }))
+vi.mock("@/lib/onboarding", () => ({ applyUserOnboardingState: mockApplyOnboardingState }))
+vi.mock("@/lib/sentry", () => ({ captureSentryException: mockCaptureSentry }))
+vi.mock("@/lib/client-logger", () => ({ logger: mockLogger }))
+
+const USER = { id: "user-1", email: "test@test.com", name: "Test", avatar_url: null, plan: "free" }
+
+function stubFetch(handler: (url: string | URL | Request, init?: RequestInit) => Promise<{ ok: boolean; status?: number; json: () => Promise<unknown> }>) {
+  vi.stubGlobal("fetch", vi.fn(handler))
+}
+
+function stubFetchOk(body: unknown, status = 200) {
+  stubFetch(() => Promise.resolve({
+    ok: status >= 200 && status < 300,
+    status,
+    json: () => Promise.resolve(body),
+  }))
+}
 
 function resetStore() {
   useAuthStore.setState({
     user: null,
     loading: false,
     isNewUser: false,
-    effectiveUserId: "test-anonymous-id",
+    effectiveUserId: mockGetUserId(),
   })
 }
 
 beforeEach(() => {
   resetStore()
+  vi.unstubAllGlobals()
+  vi.clearAllMocks()
+  mockGetUserId.mockImplementation(() => "test-anonymous-id")
+  window.history.replaceState({}, "", "/")
 })
 
 describe("auth-store", () => {
@@ -25,16 +57,14 @@ describe("auth-store", () => {
   })
 
   it("setUser updates user and effectiveUserId", () => {
-    const user = { id: "user-1", email: "test@test.com", name: null, avatar_url: null, plan: "free" }
-    useAuthStore.getState().setUser(user)
+    useAuthStore.getState().setUser(USER)
     const s = useAuthStore.getState()
-    expect(s.user).toEqual(user)
+    expect(s.user).toEqual(USER)
     expect(s.effectiveUserId).toBe("user-1")
   })
 
   it("setUser with null resets effectiveUserId", () => {
-    const user = { id: "user-1", email: "test@test.com", name: null, avatar_url: null, plan: "free" }
-    useAuthStore.getState().setUser(user)
+    useAuthStore.getState().setUser(USER)
     useAuthStore.getState().setUser(null)
     const s = useAuthStore.getState()
     expect(s.user).toBeNull()
@@ -53,5 +83,174 @@ describe("auth-store", () => {
     expect(useAuthStore.getState().isNewUser).toBe(true)
     useAuthStore.getState().clearIsNewUser()
     expect(useAuthStore.getState().isNewUser).toBe(false)
+  })
+})
+
+describe("initAuth", () => {
+  it("sets isNewUser when is_new=true is in the URL and strips auth params", async () => {
+    window.history.replaceState({}, "", "/?is_new=true")
+    stubFetchOk({ user: null })
+    const replaceSpy = vi.spyOn(window.history, "replaceState")
+
+    await useAuthStore.getState().initAuth()
+
+    expect(useAuthStore.getState().isNewUser).toBe(true)
+    expect(replaceSpy).toHaveBeenCalled()
+    const cleanedUrl = new URL(replaceSpy.mock.calls[0][2] as string)
+    expect(cleanedUrl.searchParams.has("is_new")).toBe(false)
+  })
+
+  it("leaves isNewUser false when is_new is absent", async () => {
+    stubFetchOk({ user: null })
+    await useAuthStore.getState().initAuth()
+    expect(useAuthStore.getState().isNewUser).toBe(false)
+  })
+
+  it("shows a toast for known auth_error codes", async () => {
+    window.history.replaceState({}, "", "/?auth_error=access_denied")
+    stubFetchOk({ user: null })
+
+    await useAuthStore.getState().initAuth()
+
+    expect(mockToast.error).toHaveBeenCalledWith("Sign-in was cancelled. Please try again.")
+  })
+
+  it("falls back to the generic message for unknown auth_error codes", async () => {
+    window.history.replaceState({}, "", "/?auth_error=weird_code")
+    stubFetchOk({ user: null })
+
+    await useAuthStore.getState().initAuth()
+
+    expect(mockToast.error).toHaveBeenCalledWith("Sign-in failed. Please try again.")
+  })
+
+  it("does not rewrite the URL when no auth params are present", async () => {
+    stubFetchOk({ user: null })
+    const replaceSpy = vi.spyOn(window.history, "replaceState")
+
+    await useAuthStore.getState().initAuth()
+
+    expect(replaceSpy).not.toHaveBeenCalled()
+  })
+
+  it("sets the fetched user and stops loading", async () => {
+    stubFetchOk({ user: USER })
+    await useAuthStore.getState().initAuth()
+
+    const s = useAuthStore.getState()
+    expect(s.user).toEqual(USER)
+    expect(s.loading).toBe(false)
+    expect(mockApplyOnboardingState).toHaveBeenCalledWith(USER)
+  })
+
+  it("migrates anonymous sessions when the anonymous id differs from the user id", async () => {
+    stubFetch((url) => {
+      if (url === "/api/sessions/migrate") {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ user: USER }) })
+    })
+    const fetchMock = vi.mocked(globalThis.fetch)
+
+    await useAuthStore.getState().initAuth()
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/sessions/migrate", expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ anonymousId: "test-anonymous-id" }),
+    }))
+  })
+
+  it("does not migrate when the anonymous id equals the user id", async () => {
+    mockGetUserId.mockImplementation(() => "user-1")
+    stubFetch(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ user: USER }) }))
+
+    await useAuthStore.getState().initAuth()
+
+    const calls = vi.mocked(globalThis.fetch).mock.calls
+    expect(calls.some(([url]) => url === "/api/sessions/migrate")).toBe(false)
+  })
+
+  it("treats a failed me request as signed out without crashing", async () => {
+    stubFetch(() => Promise.reject(new TypeError("network down")))
+    await useAuthStore.getState().initAuth()
+
+    const s = useAuthStore.getState()
+    expect(s.user).toBeNull()
+    expect(s.loading).toBe(false)
+  })
+
+  it("logs and reports migrate failures without throwing", async () => {
+    stubFetch((url) => {
+      if (url === "/api/sessions/migrate") {
+        return Promise.reject(new TypeError("migrate boom"))
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ user: USER }) })
+    })
+
+    await useAuthStore.getState().initAuth()
+
+    expect(mockLogger.warn).toHaveBeenCalled()
+    expect(mockCaptureSentry).toHaveBeenCalled()
+  })
+})
+
+describe("signOut", () => {
+  it("clears the user, resets effectiveUserId and isNewUser", async () => {
+    useAuthStore.getState().setUser(USER)
+    useAuthStore.getState().setIsNewUser(true)
+    stubFetchOk({ ok: true })
+
+    await useAuthStore.getState().signOut()
+
+    const s = useAuthStore.getState()
+    expect(s.user).toBeNull()
+    expect(s.effectiveUserId).toBe("test-anonymous-id")
+    expect(s.isNewUser).toBe(false)
+    expect(mockApplyOnboardingState).toHaveBeenCalledWith(null)
+  })
+
+  it("clears local state even when the server request fails", async () => {
+    useAuthStore.getState().setUser(USER)
+    stubFetch(() => Promise.reject(new TypeError("network down")))
+
+    await useAuthStore.getState().signOut()
+
+    expect(useAuthStore.getState().user).toBeNull()
+    expect(mockLogger.warn).toHaveBeenCalled()
+    expect(mockCaptureSentry).toHaveBeenCalled()
+  })
+
+  it("clears local state even when the server responds with an error status", async () => {
+    useAuthStore.getState().setUser(USER)
+    stubFetchOk({ error: "boom" }, 500)
+
+    await useAuthStore.getState().signOut()
+
+    expect(useAuthStore.getState().user).toBeNull()
+    expect(useAuthStore.getState().isNewUser).toBe(false)
+  })
+})
+
+describe("refreshUser", () => {
+  it("toggles loading, sets the user and returns it", async () => {
+    stubFetchOk({ user: USER })
+
+    const result = await useAuthStore.getState().refreshUser()
+
+    expect(result).toEqual(USER)
+    expect(useAuthStore.getState().user).toEqual(USER)
+    expect(useAuthStore.getState().loading).toBe(false)
+    expect(mockApplyOnboardingState).toHaveBeenCalledWith(USER)
+  })
+
+  it("returns null and clears the user on a non-OK response", async () => {
+    useAuthStore.getState().setUser(USER)
+    stubFetchOk({ error: "boom" }, 500)
+
+    const result = await useAuthStore.getState().refreshUser()
+
+    expect(result).toBeNull()
+    expect(useAuthStore.getState().user).toBeNull()
+    expect(useAuthStore.getState().loading).toBe(false)
   })
 })

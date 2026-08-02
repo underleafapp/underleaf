@@ -19,7 +19,7 @@ export const guides = [
   {
     slug: "block-types",
     title: "Block Types Guide",
-    description: "Comprehensive reference for all 15 block types",
+    description: "Comprehensive reference for all 24 block types",
   },
   {
     slug: "keyboard-shortcuts",
@@ -46,7 +46,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "What is Underleaf?",
         content: [
           { type: "p", text: "Underleaf is a document editor that turns assignments and reports into beautiful PDFs. You compose documents as blocks (cover page, sections, code, images, math, charts, and more), arrange them with drag-and-drop, and compile to PDF using the Typst typesetting engine, entirely in your browser." },
-          { type: "badges", items: ["No account needed", "100% offline", "No server uploads", "Free"] },
+          { type: "badges", items: ["Cloud storage", "No account needed", "Optional AI (opt-in)", "Free"] },
         ],
       },
       {
@@ -76,7 +76,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             "Quick-add: buttons shown in empty states when no blocks exist",
             "Image drag-drop: drag image files from your computer onto the block list",
           ]},
-          { type: "badges", items: ["15 block types", "Cover, Section, Code, Image, Math, Table, Chart, Problem, TOC, Appendix, Divider, Page Break, Callout, Block Quote, Group"] },
+          { type: "badges", items: ["24 block types", "Cover, Section, Code, Image, Math, Bar Chart, Problem, Table, TOC, Appendix, Divider, Page Break, Callout, Block Quote, Definition, Contact, Experience, Education, Project, List, Footnote, Cross-Reference, Bibliography, Shape"] },
         ],
       },
       {
@@ -117,7 +117,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             "Label prefixes: customize auto-numbering for figures, tables, code, and equations (e.g. \"Fig.\" instead of \"Figure\")",
             "Accent color: sets the color for headings, links, table strokes, and list markers throughout the PDF",
             "Margins: Compact (1.5cm), Normal (2.5cm), Wide (3.5cm)",
-            "Paper size: A4 or US Letter",
+            "Paper size: A4, US Letter, Legal, A3, A5, or B5",
             "Enforce mandatory fields: require cover title and author before compiling",
           ]},
         ],
@@ -126,10 +126,10 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Saving, Versions & Undo",
         content: [
           { type: "ul", items: [
-            "Auto-save: saves to your browser 1 second after any change",
-            "Manual save: press S or go to File → Save",
-            "Version snapshots: created every 30 seconds and after every successful compile (up to 50 per draft)",
-            "Version history: press H to browse and restore any previous version",
+            "Auto-save: saves to the cloud 1.5 seconds after any change",
+            "Manual save: press Cmd+S (Ctrl+S on Windows, Linux) or go to File → Save",
+            "Version snapshots: created every 30 seconds and after every successful compile (up to 100 per draft)",
+            "Version history: press Cmd+Alt+Y (Ctrl+Alt+Y on Windows, Linux) to browse and restore any previous version",
             "Undo/redo: supports up to 50 steps (Z to undo, ⇧Z or Y to redo)",
           ]},
         ],
@@ -150,7 +150,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Privacy & Offline Use",
         content: [
           { type: "p", text: "Your documents are securely stored in the cloud via Cloudflare's global network. PDF compilation runs entirely in-browser via WebAssembly. Your document content stays on your device during editing and is saved to the cloud on each auto-save." },
-          { type: "p", text: "The optional AI Agent (Sparkles icon) sends your current document blocks and chat message to a Cloudflare function, which forwards it to Google Gemini to generate a response. Chat sessions are stored in Cloudflare KV so you can resume conversations. This feature is entirely optional. You can use every other part of Underleaf without ever opening it." },
+          { type: "p", text: "The optional AI Agent (Sparkles icon) sends your current document blocks and chat message to a Cloudflare function, which forwards it to an OpenAI or Google Gemini model to generate a response. Chat sessions are stored in the cloud so you can resume conversations. This feature is entirely optional. You can use every other part of Underleaf without ever opening it." },
           { type: "badges", items: ["Cloud storage", "No tracking", "Optional AI (opt-in)", "Auto-save"] },
         ],
       },
@@ -187,8 +187,8 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Code Block",
         content: [
-          { type: "badges", items: ["Python", "JavaScript", "TypeScript", "Java", "C++", "Rust", "Go", "Bash", "SQL", "HTML", "CSS", "JSON", "YAML", "Markdown"] },
-          { type: "p", text: "Fields: language (16 options), code editor. Variants: Default (bordered, gray background), Minimal, Bordered, Terminal (dark background)." },
+          { type: "badges", items: ["Python", "JavaScript", "TypeScript", "Java", "C++", "Go", "Rust", "Bash", "SQL", "HTML", "CSS", "JSON", "YAML", "Markdown"] },
+          { type: "p", text: "Fields: language (14 options), code editor." },
           { type: "p", text: "Syntax highlighting can be toggled globally in settings." },
         ],
       },
@@ -196,7 +196,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Image",
         content: [
           { type: "p", text: "Fields: image file (drag or pick), caption, alignment (left/center/right), width (25–100% slider), border radius (0–20pt)." },
-          { type: "p", text: "Accepts JPEG, PNG, GIF, WebP, SVG, HEIC. Max file size: 10 MB. Tip: drag image files directly onto the block list to add them. No Insert menu needed." },
+          { type: "p", text: "Accepts JPEG, PNG, GIF, WebP, SVG, and HEIC (HEIC is converted to PNG in the browser). Max file size: 20 MB. Tip: drag image files directly onto the block list to add them. No Insert menu needed." },
         ],
       },
       {
@@ -225,13 +225,13 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Problem",
         content: [
           { type: "badges", items: ["Standard", "Compact", "Boxed"] },
-          { type: "p", text: "Fields: number (auto-increments), question, solution." },
+          { type: "p", text: "Fields: number, question, solution." },
           { type: "ul", items: [
             "Standard: section heading \"Problem N\" with separated question and solution",
             "Compact: inline bold problem number with italic solution text",
             "Boxed: bordered container around the problem",
           ]},
-          { type: "p", text: "The problem number auto-increments when you add new problem blocks, but you can override it manually." },
+          { type: "p", text: "The problem number is a manual field; set it yourself (defaults to 1)." },
         ],
       },
       {
@@ -294,6 +294,62 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             "Minimal: soft background without border",
           ]},
           { type: "p", text: "The citation appears as an right-aligned attribution below the quote when provided." },
+        ],
+      },
+      {
+        heading: "Contact Header",
+        content: [
+          { type: "badges", items: ["Horizontal", "Stacked"] },
+          { type: "p", text: "A resume header with name, title, email, phone, location, and linked profile URLs. Variants: Horizontal (inline) or Stacked (centered)." },
+        ],
+      },
+      {
+        heading: "Work Experience",
+        content: [
+          { type: "p", text: "A timeline entry with company, location, role, start/end dates (with a \"Present\" toggle), description (Markdown), bullet points, and technology tags." },
+        ],
+      },
+      {
+        heading: "Education",
+        content: [
+          { type: "p", text: "A degree entry with school, degree, field of study, start/end dates, GPA, honors, and relevant coursework." },
+        ],
+      },
+      {
+        heading: "Project",
+        content: [
+          { type: "p", text: "A portfolio project card with name, role, URL, start/end dates, description (Markdown), bullet points, and technology tags." },
+        ],
+      },
+      {
+        heading: "List",
+        content: [
+          { type: "p", text: "Full bullet or numbered lists with nested items (indent/outdent with the buttons or Tab/Shift+Tab) and a custom start number for ordered lists." },
+        ],
+      },
+      {
+        heading: "Footnote",
+        content: [
+          { type: "p", text: "Add a numbered footnote anywhere in your document. Content is written in Markdown and rendered at the bottom of the page." },
+        ],
+      },
+      {
+        heading: "Cross-Reference",
+        content: [
+          { type: "p", text: "Link to a figure, table, or section with automatic numbering. Set the target label (e.g. \"fig:my-image\") on the referenced block and the reference renders the correct number and link in the PDF." },
+        ],
+      },
+      {
+        heading: "Bibliography",
+        content: [
+          { type: "p", text: "A reference list with a customizable title and entries containing key, author, title, year, journal/publisher, volume, and URL. Rendered as an auto-formatted bibliography in the PDF." },
+        ],
+      },
+      {
+        heading: "Shape",
+        content: [
+          { type: "badges", items: ["Rectangle", "Circle", "Line"] },
+          { type: "p", text: "Decorative shapes with adjustable width, height, fill color, stroke color, and stroke width." },
         ],
       },
     ],
@@ -399,7 +455,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Version History as Safety Net",
         content: [
-          { type: "p", text: "Versions save automatically every 30 seconds and after every compile (up to 50 per draft). Press H anytime to see each version's timestamp, title, and block count. Click any version to restore your entire document." },
+          { type: "p", text: "Versions save automatically every 30 seconds and after every compile (up to 100 per draft). Press Cmd+Alt+Y (Ctrl+Alt+Y on Windows, Linux) anytime to see each version's timestamp, title, and block count. Click any version to restore your entire document." },
         ],
       },
       {
@@ -423,7 +479,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Work Across Multiple Drafts",
         content: [
-          { type: "p", text: "Switch between recent drafts using the dropdown (chevron icon) next to the title. The landing page shows your 5 most recent drafts; the menubar lists 10. Drafts save automatically when you switch." },
+          { type: "p", text: "Switch between recent drafts using the dropdown (chevron icon) next to the title. The menubar lists your 10 most recent drafts. Drafts save automatically when you switch." },
         ],
       },
     ],
@@ -434,7 +490,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "What is Underleaf?",
         content: [
-          { type: "p", text: "Underleaf (stylized in lowercase) is a document editor for students and professionals that transforms assignments into beautiful PDFs. It runs entirely in the browser with no installation, no account, and no server uploads." },
+          { type: "p", text: "Underleaf (stylized in lowercase) is a document editor for students and professionals that transforms assignments into beautiful PDFs. It runs entirely in the browser with no installation required, and PDFs are compiled locally on your device." },
         ],
       },
       {
@@ -446,9 +502,9 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Data Privacy",
         content: [
-          { type: "p", text: "Your documents, images, and version history are stored securely in the cloud via Cloudflare R2 + D1. PDF compilation runs entirely in-browser via WebAssembly. The app has no tracking, analytics, or telemetry." },
-          { type: "p", text: "The optional AI Agent (Sparkles icon) sends your current document blocks and chat messages to a Cloudflare function, which forwards them to Google Gemini. Chat sessions are stored in Cloudflare KV for continuity. The AI feature is opt-in. No document data is sent anywhere unless you explicitly open and use it." },
-          { type: "badges", items: ["Cloud storage", "No tracking", "Optional AI (opt-in)", "No account needed"] },
+          { type: "p", text: "Your documents, images, and version history are stored securely in the cloud via Cloudflare R2 + D1. PDF compilation runs entirely in-browser via WebAssembly. Anonymous usage is logged (Sentry, PostHog, and Axiom) for reliability and product analytics; you can opt out of tracking from the cookie banner." },
+          { type: "p", text: "The optional AI Agent (Sparkles icon) sends your current document blocks and chat messages to a Cloudflare function, which forwards them to an OpenAI or Google Gemini model. Chat sessions are stored in the cloud for continuity. The AI feature is opt-in. No document data is sent anywhere unless you explicitly open and use it." },
+          { type: "badges", items: ["Cloud storage", "Opt-out tracking", "Optional AI (opt-in)", "Local PDF compilation"] },
         ],
       },
     ],

@@ -16,6 +16,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     return new Response("Too many attempts", { status: 429 })
   }
 
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_REDIRECT_URI) {
+    console.error("[auth/google] missing GOOGLE_CLIENT_ID or GOOGLE_REDIRECT_URI env vars")
+    return new Response("Internal server error", { status: 500 })
+  }
+
   const state = crypto.randomUUID()
   try {
     await env.AGENT_SESSIONS.put(`auth_state:${state}`, "google", { expirationTtl: 600 })

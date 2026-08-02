@@ -26,7 +26,7 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
 
   if (!user) return null
 
-  const handleUpgrade = async (plan: "monthly" | "quarterly") => {
+  const handleUpgrade = async (plan: "monthly") => {
     setLoading(plan)
     try {
       const url = await createCheckoutSession(plan)
@@ -191,7 +191,7 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
               </span>
             </Button>
             <p className="text-xs text-center text-muted-foreground/60">
-              <span className="underline underline-offset-2 cursor-pointer hover:text-foreground transition-colors" onClick={() => toast("Ultra is coming soon with 10× higher AI limits, white-label PDFs, and more.")}>
+              <span className="underline underline-offset-2 cursor-pointer hover:text-foreground transition-colors" onClick={() => toast("Ultra is coming soon with 10× higher AI limits and more.")}>
                 Ultra tier
               </span>{" "}coming soon with 10× higher AI limits.
             </p>

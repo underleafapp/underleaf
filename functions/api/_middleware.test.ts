@@ -20,6 +20,7 @@ vi.mock("./utils/trace", () => ({
 }))
 
 import * as trace from "./utils/trace"
+import { Logger } from "./utils/logger"
 
 function makeContext(overrides: Record<string, unknown> = {}) {
   return {
@@ -97,8 +98,7 @@ describe("onRequest", () => {
       env: { APP_ENV: "production", AXIOM_DATASET: "underleaf-logs" },
     })
     await onRequest(ctx)
-    // Should use base dataset
-    expect(true).toBe(true)
+    expect(Logger).toHaveBeenCalledWith(expect.objectContaining({ dataset: "underleaf-logs" }))
   })
 
   it("computes dataset name for custom environments", async () => {
@@ -106,8 +106,13 @@ describe("onRequest", () => {
       env: { APP_ENV: "staging", AXIOM_DATASET: "underleaf-logs" },
     })
     await onRequest(ctx)
-    // Should use underleaf-logs-staging
-    expect(true).toBe(true)
+    expect(Logger).toHaveBeenCalledWith(expect.objectContaining({ dataset: "underleaf-logs-staging" }))
+  })
+
+  it("defaults the dataset for development", async () => {
+    const ctx = makeContext({ env: {} as any })
+    await onRequest(ctx)
+    expect(Logger).toHaveBeenCalledWith(expect.objectContaining({ dataset: "underleaf-logs", environment: "development" }))
   })
 
   it("runs error logging when next throws", async () => {
@@ -115,6 +120,9 @@ describe("onRequest", () => {
       next: vi.fn().mockRejectedValue(new Error("Handler error")),
     })
     await expect(onRequest(ctx)).rejects.toThrow("Handler error")
+    const loggerInstance = ctx.data.logger as any
+    expect(loggerInstance.error).toHaveBeenCalledWith("request error", expect.objectContaining({ error: "Handler error" }))
+    expect(loggerInstance.endSpan).toHaveBeenCalledWith("error", expect.anything())
   })
 
   it("preserves response status text", async () => {
@@ -142,10 +150,19 @@ describe("onRequest", () => {
     expect(response.status).toBe(200)
   })
 
-  it("tracks request duration", async () => {
+  it("tracks request duration and completion status", async () => {
     const ctx = makeContext()
     await onRequest(ctx)
-    // Duration tracking happens internally via start/end span
-    expect(true).toBe(true)
+    const loggerInstance = ctx.data.logger
+    expect(loggerInstance.info).toHaveBeenCalledWith("request completed", expect.objectContaining({ statusCode: 200 }))
+    expect(loggerInstance.endSpan).toHaveBeenCalledWith("ok", expect.objectContaining({ "http.status_code": 200 }))
+  })
+
+  it("marks the root span as error for 4xx responses", async () => {
+    const ctx = makeContext({
+      next: vi.fn().mockResolvedValue(new Response("nope", { status: 404 })),
+    })
+    await onRequest(ctx)
+    expect(ctx.data.logger.endSpan).toHaveBeenCalledWith("error", expect.objectContaining({ "http.status_code": 404 }))
   })
 })

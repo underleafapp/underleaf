@@ -64,4 +64,15 @@ describe("onRequestGet (me)", () => {
     const body = await response.json()
     expect(body.user.onboarding_completed_at).toBe(1234567890)
   })
+
+  it("returns 500 when session lookup fails", async () => {
+    vi.mocked(auth.getSessionUser).mockRejectedValue(new Error("DB down"))
+    const logger = { error: vi.fn(), info: vi.fn(), warn: vi.fn() }
+    const ctx = makeContext({ data: { logger } })
+
+    const response = await onRequestGet(ctx)
+
+    expect(response.status).toBe(500)
+    expect(logger.error).toHaveBeenCalled()
+  })
 })
