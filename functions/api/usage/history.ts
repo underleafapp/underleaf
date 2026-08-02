@@ -17,20 +17,20 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { env, request } = context
   const cors = getCorsHeaders(request.headers.get("Origin"))
 
-  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const { limited, retryAfter } = await isRateLimited(env.DB, ip, 30, 60, "api")
-  if (limited) {
-    return new Response(JSON.stringify({ error: "Rate limit exceeded", retryAfter }), {
-      status: 429,
-      headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60), ...cors },
-    })
-  }
-
   const sessionUser = await getSessionUser(request, env).catch(() => null)
   if (!sessionUser) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
       headers: { "Content-Type": "application/json", ...cors },
+    })
+  }
+
+  const rateKey = sessionUser.user.id || request.headers.get("CF-Connecting-IP") || "unknown"
+  const { limited, retryAfter } = await isRateLimited(env.DB, rateKey, 30, 60, "api")
+  if (limited) {
+    return new Response(JSON.stringify({ error: "Rate limit exceeded", retryAfter }), {
+      status: 429,
+      headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60), ...cors },
     })
   }
 
