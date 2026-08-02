@@ -579,6 +579,91 @@ describe("streamOpenAI", () => {
     expect(result.textContent).toBe("hi")
     expect(result.reasoningText).toBe("")
   })
+
+  it("never forces tool_choice for DeepSeek even when requested", async () => {
+    openaiCreateMock.mockResolvedValue(streamFrom([
+      { choices: [{ delta: { role: "assistant", content: "ok" }, finish_reason: "stop" }], usage: null },
+      { choices: [], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } },
+    ]))
+
+    await streamOpenAI({
+      provider: "deepseek",
+      modelName: "deepseek-v4-flash",
+      systemPrompt: "sys",
+      messages: [],
+      tools: [{ name: "addBlock", description: "x", parameters: { type: "object" } }],
+      apiKey: "dk",
+      logger,
+      onChunk: vi.fn().mockResolvedValue(undefined),
+      reasoningEffort: "low",
+      forceToolChoice: true,
+    })
+
+    const params = openaiCreateMock.mock.calls[0][0]
+    expect(params.tools).toHaveLength(1)
+    expect(params.tool_choice).toBeUndefined()
+  })
+
+  it("still forces tool_choice for OpenAI document tasks", async () => {
+    openaiCreateMock.mockResolvedValue(streamFrom([
+      { choices: [{ delta: { role: "assistant", content: "ok" }, finish_reason: "stop" }], usage: null },
+      { choices: [], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } },
+    ]))
+
+    await streamOpenAI({
+      provider: "openai",
+      modelName: "gpt-5.4-mini",
+      systemPrompt: "sys",
+      messages: [],
+      tools: [{ name: "addBlock", description: "x", parameters: { type: "object" } }],
+      apiKey: "ok",
+      logger,
+      onChunk: vi.fn().mockResolvedValue(undefined),
+      forceToolChoice: true,
+    })
+
+    const params = openaiCreateMock.mock.calls[0][0]
+    expect(params.tool_choice).toBe("required")
+  })
+
+  it("surfaces a per-call silence timeout as MODEL_TIMEOUT while the turn is healthy", async () => {
+    openaiCreateMock.mockRejectedValue(Object.assign(new Error("This operation was aborted"), { name: "AbortError" }))
+
+    await expect(streamOpenAI({
+      provider: "deepseek",
+      modelName: "deepseek-v4-flash",
+      systemPrompt: "sys",
+      messages: [],
+      tools: [],
+      apiKey: "dk",
+      logger,
+      onChunk: vi.fn().mockResolvedValue(undefined),
+      reasoningEffort: "low",
+    })).rejects.toMatchObject({ name: "MODEL_TIMEOUT", status: 524 })
+  })
+
+  it("returns an empty result when the overall signal is aborted", async () => {
+    const controller = new AbortController()
+    controller.abort()
+    openaiCreateMock.mockRejectedValue(Object.assign(new Error("This operation was aborted"), { name: "AbortError" }))
+
+    const result = await streamOpenAI({
+      provider: "deepseek",
+      modelName: "deepseek-v4-flash",
+      systemPrompt: "sys",
+      messages: [],
+      tools: [],
+      apiKey: "dk",
+      signal: controller.signal,
+      logger,
+      onChunk: vi.fn().mockResolvedValue(undefined),
+      reasoningEffort: "low",
+    })
+
+    expect(result.textContent).toBe("")
+    expect(result.toolCalls).toEqual([])
+    expect(result.usage.totalTokens).toBe(0)
+  })
 })
 
 describe("generatePlanningText usage reporting", () => {

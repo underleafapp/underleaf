@@ -58,6 +58,10 @@ type ToolCallName = "setBlocks" | "addBlock" | "insertBlock" | "updateBlock" | "
 const MAX_RENDER_ENTRIES = 300
 const MAX_STREAMING_CONTENT = 64_000
 const MAX_CLIENT_COMPILE_FIXES = 3
+// If no SSE event arrives for this long mid-turn, the request is considered
+// dead (server caps every call well below this): abort and tell the user
+// instead of leaving them on a permanent "Thinking..." spinner.
+const TURN_SILENCE_TIMEOUT_MS = 150_000
 
 interface AttachmentData {
   filename: string
@@ -348,6 +352,7 @@ export function AgentChat({
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
   const [isLoadingChat, setIsLoadingChat] = useState(false)
   const loadingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const turnWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [rateLimitDialog, setRateLimitDialog] = useState<{
     open: boolean
     type: "budget" | "model" | "both_models"
@@ -387,6 +392,10 @@ export function AgentChat({
     return () => {
       if (abortRef.current) {
         abortRef.current.abort()
+      }
+      if (turnWatchdogRef.current) {
+        clearTimeout(turnWatchdogRef.current)
+        turnWatchdogRef.current = null
       }
     }
   }, [])
@@ -763,6 +772,28 @@ export function AgentChat({
       const controller = new AbortController()
       abortRef.current = controller
 
+      const armTurnWatchdog = () => {
+        if (turnWatchdogRef.current) clearTimeout(turnWatchdogRef.current)
+        turnWatchdogRef.current = setTimeout(() => {
+          if (gen !== generationRef.current || turnResolvedRef.current || wasAbortedRef.current) return
+          // The server caps every call below this, so prolonged silence means
+          // the connection is dead — abort and surface a clear message.
+          wasAbortedRef.current = true
+          controller.abort()
+          setStatus("idle")
+          setEntries((prev) => [
+            ...prev,
+            {
+              id: nextEntryId(),
+              type: "message",
+              role: "assistant",
+              content: "The AI didn't respond in time. Please try again.",
+            },
+          ])
+        }, TURN_SILENCE_TIMEOUT_MS)
+      }
+      armTurnWatchdog()
+
       try {
         const messageToSend = !isSystemSilent && pendingSystemMessageRef.current
           ? `${pendingSystemMessageRef.current}\n\nUser request: ${text}`
@@ -854,6 +885,8 @@ export function AgentChat({
             if (data.sessionId) {
               setSessionId(data.sessionId as string)
             }
+
+            armTurnWatchdog()
 
             switch (data.type) {
               case "model_info": {
@@ -1119,6 +1152,20 @@ export function AgentChat({
                   break
                 }
 
+                if (errMsg === "MODEL_TIMEOUT") {
+                  setStatus("idle")
+                  setEntries((prev) => [
+                    ...prev,
+                    {
+                      id: nextEntryId(),
+                      type: "message",
+                      role: "assistant",
+                      content: "The AI took too long to respond. Please try again in a moment.",
+                    },
+                  ])
+                  break
+                }
+
                 setEntries((prev) => [
                   ...prev,
                   {
@@ -1197,6 +1244,10 @@ export function AgentChat({
           }
         }
       } finally {
+        if (turnWatchdogRef.current) {
+          clearTimeout(turnWatchdogRef.current)
+          turnWatchdogRef.current = null
+        }
         if (gen === generationRef.current && !wasAbortedRef.current) {
           if (pendingCompileRef.current) {
             setStatus("compiling")

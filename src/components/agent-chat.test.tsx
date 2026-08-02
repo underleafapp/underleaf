@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor, act, fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
 
@@ -404,6 +404,68 @@ describe("AgentChat", () => {
     await waitFor(() => {
       expect(screen.getByText(/temporarily overloaded/i)).toBeInTheDocument()
     })
+  })
+
+  it("handles SSE error event with MODEL_TIMEOUT", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 1) return Promise.resolve({ done: true, value: undefined })
+          const data = JSON.stringify({ type: "error", message: "MODEL_TIMEOUT", retryAfter: 30, sessionId: "s1" })
+          return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => {
+      expect(screen.getByText(/took too long to respond/i)).toBeInTheDocument()
+    })
+  })
+
+  it("aborts the turn and shows a message when the SSE stream is silent too long", async () => {
+    vi.useFakeTimers()
+    try {
+      // A reader that never resolves — simulates a dead connection
+      const mockSseBody = {
+        getReader: () => ({
+          read: () => new Promise(() => {}),
+          cancel: vi.fn(),
+          releaseLock: vi.fn(),
+        }),
+      }
+      const mockResponse = {
+        ok: true,
+        body: mockSseBody,
+        headers: new Headers(),
+        json: vi.fn().mockRejectedValue(new Error("no json")),
+        text: vi.fn().mockRejectedValue(new Error("no text")),
+      }
+      globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+      render(<AgentChat {...defaultProps} embedded />)
+      fireEvent.click(screen.getByRole("button", { name: /send/i }))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(150_000)
+      })
+      expect(screen.getByText(/didn't respond in time/i)).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("handles SSE tool_error event", async () => {

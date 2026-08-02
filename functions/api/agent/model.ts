@@ -38,6 +38,78 @@ const REASONING_MODELS_DEEPSEEK = new Set([
   "deepseek-v4-flash",
 ])
 
+// A provider request that produces no data (silence) for this long is treated
+// as a transient failure: rotate keys / fall back instead of hanging the turn.
+const STREAM_SILENCE_TIMEOUT_MS = 90_000
+// Background calls (planning, critic) get a shorter hard cap.
+const AUX_CALL_TIMEOUT_MS = 45_000
+
+// Error surfaced when a per-call silence deadline fires while the overall
+// turn is still healthy. `status: 524` reuses the Cloudflare-edge transient
+// classification so run-agent rotates keys / falls back to Gemini.
+export function createTimeoutError(): Error & { status: number; name: string } {
+  const err = new Error("MODEL_TIMEOUT") as Error & { status: number; name: string }
+  err.name = "MODEL_TIMEOUT"
+  err.status = 524
+  return err
+}
+
+// Combined abort signal with a resettable silence deadline: aborts when the
+// parent signal aborts OR when nothing calls `reset()` for `silenceMs`.
+// `cleanup()` must run when the request finishes so the timer never outlives
+// the call (Workers isolates stay alive while timers are pending).
+function createCallSignal(
+  parent: AbortSignal | undefined,
+  silenceMs: number,
+): { signal: AbortSignal; reset: () => void; cleanup: () => void } {
+  if (parent?.aborted) {
+    return { signal: parent, reset: () => {}, cleanup: () => {} }
+  }
+  const controller = new AbortController()
+  const onAbort = () => controller.abort()
+  parent?.addEventListener("abort", onAbort, { once: true })
+  let timer: ReturnType<typeof setTimeout>
+  const arm = () => {
+    clearTimeout(timer)
+    timer = setTimeout(onAbort, silenceMs)
+  }
+  arm()
+  return {
+    signal: controller.signal,
+    reset: arm,
+    cleanup: () => {
+      clearTimeout(timer)
+      parent?.removeEventListener("abort", onAbort)
+    },
+  }
+}
+
+// Race a promise against the auxiliary-call timeout and the parent abort for
+// SDKs that cannot take an AbortSignal (e.g. @google/genai).
+function withAuxTimeout<T>(promise: Promise<T>, parent?: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    if (parent?.aborted) {
+      reject(createTimeoutError())
+      return
+    }
+    const onAbort = () => reject(createTimeoutError())
+    parent?.addEventListener("abort", onAbort, { once: true })
+    const timer = setTimeout(() => reject(createTimeoutError()), AUX_CALL_TIMEOUT_MS)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        parent?.removeEventListener("abort", onAbort)
+        resolve(value)
+      },
+      (err) => {
+        clearTimeout(timer)
+        parent?.removeEventListener("abort", onAbort)
+        reject(err)
+      },
+    )
+  })
+}
+
 function supportsReasoning(modelName: string, provider: Provider): boolean {
   if (provider === "openai") return REASONING_MODELS_OPENAI.has(modelName)
   if (provider === "deepseek") return REASONING_MODELS_DEEPSEEK.has(modelName)
@@ -324,11 +396,15 @@ export async function streamOpenAI(
     createParams.temperature = 0.2
     createParams.seed = 42
   }
-  if (openaiTools?.length && params.forceToolChoice) {
+  // DeepSeek rejects tool_choice:"required" with a 400 ("Thinking mode does
+  // not support this tool_choice") regardless of the thinking config, so never
+  // force tool choice for DeepSeek — auto tool choice is the supported pattern
+  // and the system prompt already mandates tool use for document tasks.
+  if (openaiTools?.length && params.forceToolChoice && provider !== "deepseek") {
     createParams.tool_choice = "required"
   }
 
-  const stream = await openai.chat.completions.create(createParams, { signal })
+  const call = createCallSignal(signal, STREAM_SILENCE_TIMEOUT_MS)
 
   const accumulatedToolCalls = new Map<number, {
     id: string
@@ -342,8 +418,11 @@ export async function streamOpenAI(
   const reasoningTextParts: string[] = []
 
   try {
+    const stream = await openai.chat.completions.create(createParams, { signal: call.signal })
+
     for await (const chunk of stream) {
       if (signal?.aborted) break
+      call.reset()
 
       const choice = chunk.choices?.[0]
       if (!choice) {
@@ -394,11 +473,20 @@ export async function streamOpenAI(
       }
     }
   } catch (err: any) {
-    if (err.name === "AbortError") {
-      logger.warn("OpenAI stream aborted")
+    if (err?.name === "AbortError" || err?.name === "TimeoutError" || err?.name === "APIConnectionTimeoutError") {
+      if (signal?.aborted) {
+        logger.warn("OpenAI stream aborted")
+      } else {
+        // The per-call silence deadline fired while the turn is healthy —
+        // surface as a transient timeout so run-agent rotates/falls back.
+        logger.warn("OpenAI stream silence timeout, treating as transient", { provider, modelName })
+        throw createTimeoutError()
+      }
     } else {
       throw err
     }
+  } finally {
+    call.cleanup()
   }
 
   const toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
@@ -439,58 +527,83 @@ export async function streamGemini(
     },
   })
 
-  let finishReason = "stop"
-  let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
-  const toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
-  const textParts: string[] = []
-  const reasoningTextParts: string[] = []
+  // The Google SDK cannot take an AbortSignal, so enforce the silence
+  // deadline by racing the consumption loop against a resettable timer.
+  const result = await new Promise<StreamResponseResult>((resolve, reject) => {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const arm = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        // The abandoned SDK request keeps streaming after the deadline fires —
+        // `settled` stops it from delivering stray chunks to the client once
+        // run-agent has moved on to a fallback.
+        settled = true
+        reject(createTimeoutError())
+      }, STREAM_SILENCE_TIMEOUT_MS)
+    }
+    arm()
 
-  try {
-    for await (const chunk of response) {
-      if (signal?.aborted) break
+    ;(async () => {
+      let finishReason = "stop"
+      let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
+      const toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
+      const textParts: string[] = []
+      const reasoningTextParts: string[] = []
 
-      if (chunk.text) {
-        textParts.push(chunk.text)
-        await onChunk({ type: "text", content: chunk.text })
-      }
+      try {
+        for await (const chunk of response) {
+          if (signal?.aborted || settled) break
+          arm()
 
-      const parts = chunk.candidates?.[0]?.content?.parts
-      if (parts) {
-        for (const part of parts) {
-          if (part.thought && part.text) {
-            reasoningTextParts.push(part.text)
-            await onChunk({ type: "reasoning", content: part.text })
+          if (chunk.text && !settled) {
+            textParts.push(chunk.text)
+            await onChunk({ type: "text", content: chunk.text })
+          }
+
+          const parts = chunk.candidates?.[0]?.content?.parts
+          if (parts) {
+            for (const part of parts) {
+              if (part.thought && part.text && !settled) {
+                reasoningTextParts.push(part.text)
+                await onChunk({ type: "reasoning", content: part.text })
+              }
+            }
+          }
+
+          if (chunk.functionCalls) {
+            for (const fc of chunk.functionCalls) {
+              toolCalls.push({
+                id: fc.id || `fc_${crypto.randomUUID().slice(0, 8)}`,
+                name: fc.name || "unknown",
+                args: (fc.args as Record<string, unknown>) || {},
+              })
+            }
+          }
+
+          if (chunk.usageMetadata) {
+            usage = {
+              promptTokens: chunk.usageMetadata.promptTokenCount ?? 0,
+              completionTokens: chunk.usageMetadata.candidatesTokenCount ?? 0,
+              totalTokens: chunk.usageMetadata.totalTokenCount ?? 0,
+            }
           }
         }
-      }
-
-      if (chunk.functionCalls) {
-        for (const fc of chunk.functionCalls) {
-          toolCalls.push({
-            id: fc.id || `fc_${crypto.randomUUID().slice(0, 8)}`,
-            name: fc.name || "unknown",
-            args: (fc.args as Record<string, unknown>) || {},
-          })
+        resolve({ textContent: textParts.join(""), reasoningText: reasoningTextParts.join(""), toolCalls, usage, finishReason })
+      } catch (err: any) {
+        if (err?.name === "AbortError") {
+          logger.warn("Gemini stream aborted")
+          resolve({ textContent: textParts.join(""), reasoningText: reasoningTextParts.join(""), toolCalls, usage, finishReason })
+        } else {
+          reject(err)
         }
+      } finally {
+        clearTimeout(timer)
       }
+    })()
+  })
 
-      if (chunk.usageMetadata) {
-        usage = {
-          promptTokens: chunk.usageMetadata.promptTokenCount ?? 0,
-          completionTokens: chunk.usageMetadata.candidatesTokenCount ?? 0,
-          totalTokens: chunk.usageMetadata.totalTokenCount ?? 0,
-        }
-      }
-    }
-  } catch (err: any) {
-    if (err.name === "AbortError") {
-      logger.warn("Gemini stream aborted")
-    } else {
-      throw err
-    }
-  }
-
-  return { textContent: textParts.join(""), reasoningText: reasoningTextParts.join(""), toolCalls, usage, finishReason }
+  return result
 }
 
 export async function generatePlanningText(
@@ -505,35 +618,40 @@ export async function generatePlanningText(
   if (provider === "openai" || provider === "deepseek") {
     const isDeepSeek = provider === "deepseek"
     const openai = new OpenAI({ apiKey, ...(isDeepSeek ? { baseURL: DEEPSEEK_BASE_URL } : {}) })
-    const completion = await openai.chat.completions.create({
-      model: modelName,
-      messages: [
-        { role: "system", content: systemPrompt },
-        ...messages.map(m => ({
-          role: m.role === "assistant" ? "assistant" : m.role === "tool" ? "tool" : "user",
-          content: typeof m.content === "string" ? m.content : JSON.stringify(m.content),
-        })),
-      ],
-      temperature: 0.1,
-      // DeepSeek uses max_tokens and skips the CoT for this background call —
-      // it only needs the executable plan, faster and cheaper.
-      ...(isDeepSeek
-        ? { max_tokens: 1500, extra_body: { thinking: { type: "disabled" } } }
-        : { max_completion_tokens: 1500 }),
-    }, { signal })
-    onUsage?.(completion.usage?.total_tokens ?? 0)
-    return completion.choices[0]?.message?.content || ""
+    const call = createCallSignal(signal, AUX_CALL_TIMEOUT_MS)
+    try {
+      const completion = await openai.chat.completions.create({
+        model: modelName,
+        messages: [
+          { role: "system", content: systemPrompt },
+          ...messages.map(m => ({
+            role: m.role === "assistant" ? "assistant" : m.role === "tool" ? "tool" : "user",
+            content: typeof m.content === "string" ? m.content : JSON.stringify(m.content),
+          })),
+        ],
+        temperature: 0.1,
+        // DeepSeek uses max_tokens and skips the CoT for this background call —
+        // it only needs the executable plan, faster and cheaper.
+        ...(isDeepSeek
+          ? { max_tokens: 1500, extra_body: { thinking: { type: "disabled" } } }
+          : { max_completion_tokens: 1500 }),
+      }, { signal: call.signal })
+      onUsage?.(completion.usage?.total_tokens ?? 0)
+      return completion.choices[0]?.message?.content || ""
+    } finally {
+      call.cleanup()
+    }
   }
 
   const ai = new GoogleGenAI({ apiKey })
-  const response = await ai.models.generateContent({
+  const response = await withAuxTimeout(ai.models.generateContent({
     model: modelName,
     contents: messages.map(m => ({
       role: m.role === "assistant" ? "model" : "user",
       parts: [{ text: typeof m.content === "string" ? m.content : JSON.stringify(m.content) }],
     })),
     config: { systemInstruction: systemPrompt, maxOutputTokens: 1500 },
-  })
+  }), signal)
   onUsage?.(response.usageMetadata?.totalTokenCount ?? 0)
   return response.text || ""
 }
@@ -595,28 +713,33 @@ export async function verifyDocumentState(
     if (provider === "openai" || provider === "deepseek") {
       const isDeepSeek = provider === "deepseek"
       const openai = new OpenAI({ apiKey, ...(isDeepSeek ? { baseURL: DEEPSEEK_BASE_URL } : {}) })
-      const completion = await openai.chat.completions.create({
-        model: modelName,
-        messages: [{ role: "system", content: prompt }],
-        temperature: 0,
-        ...(isDeepSeek
-          ? { max_tokens: 500, extra_body: { thinking: { type: "disabled" } } }
-          : { max_completion_tokens: 500 }),
-      }, { signal })
-      text = completion.choices[0]?.message?.content || ""
-      onUsage?.(completion.usage?.total_tokens ?? 0)
+      const call = createCallSignal(signal, AUX_CALL_TIMEOUT_MS)
+      try {
+        const completion = await openai.chat.completions.create({
+          model: modelName,
+          messages: [{ role: "system", content: prompt }],
+          temperature: 0,
+          ...(isDeepSeek
+            ? { max_tokens: 500, extra_body: { thinking: { type: "disabled" } } }
+            : { max_completion_tokens: 500 }),
+        }, { signal: call.signal })
+        text = completion.choices[0]?.message?.content || ""
+        onUsage?.(completion.usage?.total_tokens ?? 0)
+      } finally {
+        call.cleanup()
+      }
     } else {
       const ai = new GoogleGenAI({ apiKey })
-      const response = await ai.models.generateContent({
+      const response = await withAuxTimeout(ai.models.generateContent({
         model: modelName,
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         config: { temperature: 0, maxOutputTokens: 500 },
-      })
+      }), signal)
       text = response.text || ""
       onUsage?.(response.usageMetadata?.totalTokenCount ?? 0)
     }
   } catch (err: any) {
-    if (err?.name === "AbortError") return { ok: true, issues: [] }
+    if (err?.name === "AbortError" || err?.name === "MODEL_TIMEOUT") return { ok: true, issues: [] }
     throw err
   }
 

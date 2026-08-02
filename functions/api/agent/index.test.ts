@@ -751,5 +751,31 @@ describe("onRequestPost", () => {
       const body = await bodyPromise
       expect(body).toContain("MODEL_UNAVAILABLE")
     })
+
+    it("classifies AbortError as MODEL_TIMEOUT", async () => {
+      vi.mocked(runAgent.runAgentLoop).mockRejectedValue(
+        Object.assign(new Error("This operation was aborted"), { name: "AbortError" }),
+      )
+      const ctx = makeContext()
+      const response = await onRequestPost(ctx)
+      const bodyPromise = response.text()
+      await new Promise(r => setTimeout(r, 20))
+      const body = await bodyPromise
+      expect(body).toContain("MODEL_TIMEOUT")
+      expect(body).toContain('"retryAfter":30')
+    })
+
+    it("classifies MODEL_TIMEOUT errors without leaking the raw message", async () => {
+      vi.mocked(runAgent.runAgentLoop).mockRejectedValue(
+        Object.assign(new Error("MODEL_TIMEOUT"), { name: "MODEL_TIMEOUT" }),
+      )
+      const ctx = makeContext()
+      const response = await onRequestPost(ctx)
+      const bodyPromise = response.text()
+      await new Promise(r => setTimeout(r, 20))
+      const body = await bodyPromise
+      expect(body).toContain("MODEL_TIMEOUT")
+      expect(body).not.toContain("error code")
+    })
   })
 })

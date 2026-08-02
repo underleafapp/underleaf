@@ -433,6 +433,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           let errMsg = err.message
           let retryAfter: number | null = null
           const errStatus = (err as { status?: number }).status
+          const errName = (err as { name?: string }).name
           // Cloudflare edge errors (520-527) mean the provider's backend
           // timed out or went down mid-request — transient, retry shortly.
           const isCloudflareEdgeError = (errStatus !== undefined && errStatus >= 520 && errStatus <= 527)
@@ -442,6 +443,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           } else if (err.message === "MODEL_UNAVAILABLE") {
             errMsg = "MODEL_UNAVAILABLE"
             retryAfter = 15
+          } else if (err.message === "MODEL_TIMEOUT" || errName === "AbortError" || errName === "TimeoutError" || errName === "APIConnectionTimeoutError" || err.message?.includes("timed out")) {
+            errMsg = "MODEL_TIMEOUT"
+            retryAfter = 30
           } else if (err.message?.includes("429") || err.message?.includes("rate limit")) {
             errMsg = "MODEL_RATE_LIMITED"
             retryAfter = 30
