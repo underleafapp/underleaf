@@ -5,9 +5,12 @@ import { PreviewPage } from "./preview"
 import { submitCompile } from "@/lib/api"
 import { CompileError } from "@/lib/typst"
 
-const { mockLoadFn, mockDownloadBlob } = vi.hoisted(() => ({
+const { mockLoadFn, mockDownloadBlob, mockUseAuth, mockSignInDialog, mockAnalytics } = vi.hoisted(() => ({
   mockLoadFn: vi.fn(),
   mockDownloadBlob: vi.fn(),
+  mockUseAuth: vi.fn(),
+  mockSignInDialog: vi.fn(),
+  mockAnalytics: { previewFullSizeDownloaded: vi.fn(), downloadSignInRequired: vi.fn() },
 }))
 
 vi.mock("@tanstack/react-router", () => ({
@@ -48,7 +51,18 @@ vi.mock("@/components/pdf-viewer", () => ({
 }))
 
 vi.mock("@/lib/analytics", () => ({
-  Analytics: { previewFullSizeDownloaded: vi.fn() },
+  Analytics: mockAnalytics,
+}))
+
+vi.mock("@/lib/auth", () => ({
+  useAuth: mockUseAuth,
+}))
+
+vi.mock("@/components/sign-in-dialog", () => ({
+  SignInDialog: (props: any) => {
+    mockSignInDialog(props)
+    return null
+  },
 }))
 
 vi.mock("@/lib/client-logger", () => ({
@@ -78,6 +92,7 @@ describe("PreviewPage", () => {
       diagnostics: [],
       elapsedMs: 10,
     })
+    mockUseAuth.mockReturnValue({ user: { id: "u1", email: "test@test.com", plan: "free" } })
   })
 
   it("shows error state when no draft id is provided", () => {
@@ -147,6 +162,28 @@ describe("PreviewPage", () => {
     expect(mockLoadFn).toHaveBeenCalledTimes(2)
     expect(mockLoadFn).toHaveBeenLastCalledWith("draft-1")
     expect(mockSubmitCompile).toHaveBeenCalledTimes(2)
+  })
+
+  it("downloads the PDF when signed in", async () => {
+    const user = userEvent.setup()
+    render(<PreviewPage draftId="draft-1" />)
+    await screen.findByTestId("pdf-viewer")
+    await user.click(screen.getByRole("button", { name: "Download" }))
+    expect(mockDownloadBlob).toHaveBeenCalledWith(expect.any(Blob), "Test_Document.pdf")
+    expect(mockAnalytics.previewFullSizeDownloaded).toHaveBeenCalled()
+    expect(mockSignInDialog).not.toHaveBeenCalledWith(expect.objectContaining({ open: true }))
+  })
+
+  it("asks signed-out users to sign in instead of downloading", async () => {
+    const user = userEvent.setup()
+    mockUseAuth.mockReturnValue({ user: null })
+    render(<PreviewPage draftId="draft-1" />)
+    await screen.findByTestId("pdf-viewer")
+    await user.click(screen.getByRole("button", { name: "Download" }))
+    expect(mockSignInDialog).toHaveBeenCalledWith(expect.objectContaining({ open: true, title: "Sign in to download" }))
+    expect(mockAnalytics.downloadSignInRequired).toHaveBeenCalled()
+    expect(mockDownloadBlob).not.toHaveBeenCalled()
+    expect(mockAnalytics.previewFullSizeDownloaded).not.toHaveBeenCalled()
   })
 
   it("hides the retry button when no draft id is provided", () => {

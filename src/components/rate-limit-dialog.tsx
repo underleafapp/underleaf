@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react"
-import { TimerIcon, SparkleIcon, ArrowsClockwiseIcon } from "@phosphor-icons/react"
+import { TimerIcon, ArrowsClockwiseIcon } from "@phosphor-icons/react"
 import {
   Dialog,
   DialogContent,
@@ -46,7 +46,6 @@ function getMessages(plan: string, type: string, reason?: string) {
         retryLabel: "Close",
         showCtas: true,
         ctaLabel: "Upgrade to Premium",
-        ctaIcon: SparkleIcon,
       }
     }
     if (reason === "user_limit_free") {
@@ -56,7 +55,6 @@ function getMessages(plan: string, type: string, reason?: string) {
         retryLabel: "Try again",
         showCtas: true,
         ctaLabel: "Upgrade to Premium",
-        ctaIcon: SparkleIcon,
       }
     }
     if (reason === "user_limit_premium") {
@@ -97,7 +95,6 @@ function getMessages(plan: string, type: string, reason?: string) {
       retryLabel: "Retry",
       showCtas: true,
       ctaLabel: "Start free trial",
-      ctaIcon: SparkleIcon,
     }
   }
   return {
@@ -133,7 +130,6 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, re
   }, [countdown > 0])
 
   const messages = getMessages(plan, type, reason)
-  const CtaIcon = messages.ctaIcon
 
   const handleCta = async () => {
     setSubscribing(true)
@@ -169,7 +165,7 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, re
         )}
 
         <DialogFooter className="flex flex-col sm:flex-row gap-2 sm:flex-wrap sm:justify-end">
-          {messages.showCtas && CtaIcon && (
+          {messages.showCtas && (
             <Button
               variant="outline"
               size="sm"
@@ -177,7 +173,6 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, re
               disabled={subscribing}
               className="w-full sm:w-auto"
             >
-              <CtaIcon data-icon="inline-start" />
               {subscribing ? "Opening…" : messages.ctaLabel}
             </Button>
           )}

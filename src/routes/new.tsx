@@ -25,7 +25,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { MagnifyingGlassIcon, SlidersIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, CheckIcon, TrashIcon, SparkleIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, RocketIcon, SignInIcon, ClipboardIcon, CursorIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon, SlidersIcon, FileTextIcon, ClockIcon, DotsSixVerticalIcon, XIcon, DotsThreeIcon, ClockCounterClockwiseIcon, DownloadSimpleIcon, PlusIcon, BookIcon, CheckIcon, TrashIcon, SquaresFourIcon, ChatTextIcon, PencilIcon, RocketIcon, SignInIcon, ClipboardIcon, CursorIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { Card, CardContent } from "@/components/ui/card"
@@ -1524,14 +1524,10 @@ function NewAssignment() {
   }
 
   const handleCompileAndDownload = async (compressionOverride?: { enabled: boolean; level?: number }) => {
-    if (!user) {
-      const res = await fetch(getApiUrl("/api/exports/download-check"), { method: "POST" })
-      const check = await res.json().catch(() => ({ allowed: true }))
-      if (!check.allowed) {
-        Analytics.downloadLimitHit()
-        setShowUpgradeSignInDialog(true)
-        return
-      }
+    if (userPlan === "anonymous") {
+      Analytics.downloadSignInRequired()
+      setShowUpgradeSignInDialog(true)
+      return
     }
 
     if (hasUploadingImages(useUploadStore.getState().uploads)) {
@@ -3423,7 +3419,7 @@ function NewAssignment() {
                 }
               }}
             >
-              <SparkleIcon className="size-4" />
+              <RocketIcon className="size-4" />
               Start 7-day free trial
             </Button>
           </div>
@@ -3448,6 +3444,7 @@ function NewAssignment() {
         open={showUpgradeSignInDialog}
         onOpenChange={setShowUpgradeSignInDialog}
         title="Sign in to continue"
+        description="Sign in to download your document and unlock higher limits."
       />
 
       <Dialog open={deleteTargetIds !== null} onOpenChange={(open: boolean) => { if (!open) setDeleteTargetIds(null) }}>

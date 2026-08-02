@@ -13,12 +13,15 @@ const mocks = vi.hoisted(() => ({
     name: "Jane Doe",
     email: "jane@example.com",
     avatar_url: null,
+    plan: "free",
   },
   loadDraftMetas: vi.fn().mockResolvedValue([
     { id: "d1", title: "Project Proposal", updatedAt: 100, blockCount: 2 },
     { id: "d2", title: "Meeting Notes", updatedAt: 200, blockCount: 0 },
   ]),
   userIsNull: false,
+  checkoutUrl: "https://checkout.example.com",
+  locationHref: "",
 }))
 
 vi.mock("@tanstack/react-router", () => ({
@@ -50,6 +53,18 @@ vi.mock("@/lib/sentry", () => ({
   captureSentryException: vi.fn(),
 }))
 
+vi.mock("@/lib/payments", () => ({
+  createCheckoutSession: vi.fn().mockResolvedValue(mocks.checkoutUrl),
+}))
+
+vi.mock("@/lib/analytics", () => ({
+  Analytics: { upgradeClicked: vi.fn() },
+}))
+
+vi.mock("sonner", () => ({
+  toast: { error: vi.fn() },
+}))
+
 vi.mock("@/components/sign-in-dialog", () => ({
   SignInDialog: ({ open }: { open: boolean }) => <div data-testid="signin-dialog" data-open={open} />,
 }))
@@ -68,6 +83,8 @@ beforeEach(() => {
   mocks.user.name = "Jane Doe"
   mocks.user.email = "jane@example.com"
   mocks.user.avatar_url = null
+  mocks.user.plan = "free"
+  mocks.locationHref = ""
 })
 
 afterEach(cleanup)
@@ -197,6 +214,40 @@ describe("AppSidebar", () => {
     await waitFor(() => {
       expect(mocks.signOut).toHaveBeenCalled()
       expect(reload).toHaveBeenCalled()
+    })
+  })
+
+  it("shows the upgrade button for free users", () => {
+    renderSidebar()
+    expect(screen.getByRole("button", { name: /Upgrade to Premium/i })).toBeDefined()
+  })
+
+  it("hides the upgrade button for premium users", () => {
+    mocks.user.plan = "premium"
+    renderSidebar()
+    expect(screen.queryByRole("button", { name: /Upgrade to Premium/i })).toBeNull()
+  })
+
+  it("hides the upgrade button when signed out", () => {
+    mocks.userIsNull = true
+    renderSidebar()
+    expect(screen.queryByRole("button", { name: /Upgrade to Premium/i })).toBeNull()
+  })
+
+  it("starts checkout when the upgrade button is clicked", async () => {
+    const { createCheckoutSession } = await import("@/lib/payments")
+    const { Analytics } = await import("@/lib/analytics")
+    let href = ""
+    Object.defineProperty(window, "location", {
+      value: { set href(v: string) { href = v } },
+      writable: true,
+    })
+    renderSidebar()
+    fireEvent.click(screen.getByRole("button", { name: /Upgrade to Premium/i }))
+    await waitFor(() => {
+      expect(createCheckoutSession).toHaveBeenCalledWith("monthly")
+      expect(Analytics.upgradeClicked).toHaveBeenCalled()
+      expect(href).toBe(mocks.checkoutUrl)
     })
   })
 })

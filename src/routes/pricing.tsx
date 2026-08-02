@@ -227,7 +227,7 @@ function PricingPage() {
           </div>
         </div>
       </footer>
-      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" />
+      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" description="Sign in to subscribe or manage your plan." />
     </div>
   )
 }

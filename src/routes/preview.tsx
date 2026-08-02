@@ -10,10 +10,12 @@ import {
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { PdfViewer } from "@/components/pdf-viewer"
+import { SignInDialog } from "@/components/sign-in-dialog"
 import { submitCompile, warmTypst } from "@/lib/api"
 import { getStorage, downloadBlob } from "@/lib/storage-adapter"
 import { CompileError } from "@/lib/typst"
 import { Analytics } from "@/lib/analytics"
+import { useAuth } from "@/lib/auth"
 import { logger } from "@/lib/client-logger"
 import { captureSentryException } from "@/lib/sentry"
 
@@ -61,6 +63,10 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
   const [title, setTitle] = useState("")
   const [zoom, setZoom] = useState(1)
   const [retryKey, setRetryKey] = useState(0)
+  const [signInOpen, setSignInOpen] = useState(false)
+
+  const { user } = useAuth()
+  const userPlan = user?.plan ?? "anonymous"
 
   const urlRef = useRef<string | null>(null)
   const pdfBytesRef = useRef<Uint8Array<ArrayBuffer> | null>(null)
@@ -137,6 +143,11 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
   }, [])
 
   const handleDownload = () => {
+    if (userPlan === "anonymous") {
+      Analytics.downloadSignInRequired()
+      setSignInOpen(true)
+      return
+    }
     if (!pdfBytesRef.current) return
     const blob = new Blob([pdfBytesRef.current], { type: "application/pdf" })
     downloadBlob(blob, `${title.replace(/\s+/g, "_") || "document"}.pdf`)
@@ -260,6 +271,13 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
           </div>
         )}
       </main>
+
+      <SignInDialog
+        open={signInOpen}
+        onOpenChange={setSignInOpen}
+        title="Sign in to download"
+        description="Sign in to download the PDF."
+      />
     </div>
   )
 }
