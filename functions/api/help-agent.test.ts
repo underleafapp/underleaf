@@ -43,7 +43,7 @@ describe("help-agent auth enforcement", () => {
     expect(response.status).toBe(401)
   })
 
-  it("allows authenticated requests through", async () => {
+  it("allows authenticated requests through and rate-limits by user id", async () => {
     vi.mocked(getSessionUser).mockResolvedValueOnce({
       user: { id: "u1", email: "a@b.com", name: "User" },
     } as any)
@@ -58,6 +58,7 @@ describe("help-agent auth enforcement", () => {
       params: {},
     } as any
     const response = await onRequest(ctx)
+    expect(rateLimit.isRateLimited).toHaveBeenCalledWith(expect.any(Object), "u1", 30, 60, "ai")
     expect(response.status).toBe(400)
   })
 })

@@ -85,17 +85,21 @@ describe("inline-ai", () => {
     })
   })
 
-  describe("auth enforcement", () => {
+  describe("auth enforcement & rate limiting", () => {
     it("returns 401 when not authenticated", async () => {
       vi.mocked(getSessionUser).mockResolvedValueOnce(null)
       const response = await onRequest(makeContext())
       expect(response.status).toBe(401)
     })
 
-    it("returns 429 when rate limited", async () => {
+    it("returns 429 when rate limited by user id", async () => {
+      vi.mocked(getSessionUser).mockResolvedValue({
+        user: { id: "u1", email: "a@b.com", name: "User" },
+      } as any)
       vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: true, retryAfter: 10 })
       const response = await onRequest(makeContext())
       expect(response.status).toBe(429)
+      expect(rateLimit.isRateLimited).toHaveBeenCalledWith(expect.any(Object), "u1", 30, 60, "inline-ai")
     })
   })
 

@@ -143,8 +143,11 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     return json({ error: "Authentication required" }, 401, cors)
   }
 
-  const ip = request.headers.get("CF-Connecting-IP") || "unknown"
-  const { limited, retryAfter } = await isRateLimited(env.DB, ip, RATE_LIMIT, RATE_LIMIT_PERIOD_SECONDS, "ocr")
+  // This endpoint requires authentication, so throttle by account rather than
+  // IP: shared NAT/campus/corporate IPs shouldn't let one user rate-limit
+  // everyone behind the same address.
+  const rateKey = session.user.id || request.headers.get("CF-Connecting-IP") || "unknown"
+  const { limited, retryAfter } = await isRateLimited(env.DB, rateKey, RATE_LIMIT, RATE_LIMIT_PERIOD_SECONDS, "ocr")
   if (limited) {
     return json({ error: "Too many requests", retryAfter }, 429, {
       ...cors,

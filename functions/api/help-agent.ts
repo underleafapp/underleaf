@@ -52,21 +52,21 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     return new Response("Method not allowed", { status: 405, headers: cors })
   }
 
-  const helpRateLimit = 30
-  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
-  const { limited, retryAfter } = await isRateLimited(env.DB, ip, helpRateLimit, 60, "ai")
-  if (limited) {
-    return new Response(JSON.stringify({ error: "Rate limit exceeded", retryAfter }), {
-      status: 429,
-      headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60), ...cors },
-    })
-  }
-
   const sessionUser = await getSessionUser(request, env).catch(() => null)
   if (!sessionUser) {
     return new Response(JSON.stringify({ error: "Authentication required" }), {
       status: 401,
       headers: { "Content-Type": "application/json", ...cors },
+    })
+  }
+
+  const helpRateLimit = 30
+  const rateKey = sessionUser.user.id || request.headers.get("CF-Connecting-IP") || "unknown"
+  const { limited, retryAfter } = await isRateLimited(env.DB, rateKey, helpRateLimit, 60, "ai")
+  if (limited) {
+    return new Response(JSON.stringify({ error: "Rate limit exceeded", retryAfter }), {
+      status: 429,
+      headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter ?? 60), ...cors },
     })
   }
 

@@ -162,7 +162,7 @@ export async function saveSession(
 }
 
 export async function pruneSessions(db: D1Database, userId: string, userPlan: string): Promise<void> {
-  const maxSessions = userPlan === "premium" ? 500 : userPlan === "free" ? 30 : 10
+  const maxSessions = userPlan === "premium" ? 500 : 30
 
   const rows = await db.prepare(
     "SELECT id FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?"
