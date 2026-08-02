@@ -187,7 +187,7 @@ export function AccountSettings({ children, defaultOpen }: { children: React.Rea
             >
               <span className="font-medium">Start free trial</span>
               <span className="text-muted-foreground">
-                {loading === "monthly" ? <SpinnerGapIcon className="size-4 animate-spin" /> : "7 days free, then ₹99/mo"}
+                {loading === "monthly" ? <SpinnerGapIcon className="size-4 animate-spin" /> : "7 days free, then ₹199/mo"}
               </span>
             </Button>
             <p className="text-xs text-center text-muted-foreground/60">
