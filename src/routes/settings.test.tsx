@@ -368,14 +368,14 @@ describe("SettingsPage", () => {
     it("shows upgrade options for free user", () => {
       renderPage()
       fireEvent.click(getSectionNavButtons()[3])
-      expect(screen.getByText("Start 7-day free trial")).toBeInTheDocument()
+      expect(screen.getByText("Start free trial")).toBeInTheDocument()
       expect(screen.getByText("Current plan")).toBeInTheDocument()
     })
 
     it("redirects to the checkout URL when upgrading succeeds", async () => {
       renderPage()
       fireEvent.click(getSectionNavButtons()[3])
-      await userEvent.click(screen.getByRole("button", { name: /start 7-day free trial/i }))
+      await userEvent.click(screen.getByRole("button", { name: /start free trial/i }))
       await waitFor(() => {
         expect((window.location as any).href).toBe("https://checkout.example.com")
       })
@@ -384,7 +384,7 @@ describe("SettingsPage", () => {
     it("shows a toast and reports to sentry when checkout fails from the Account section", async () => {
       vi.mocked(createCheckoutSession).mockRejectedValue(new Error("no price found"))
       renderPage()
-      await userEvent.click(screen.getByRole("button", { name: /start trial/i }))
+      await userEvent.click(screen.getByRole("button", { name: /start free trial/i }))
       await waitFor(() => {
         expect(toast.error).toHaveBeenCalledWith("no price found")
         expect(captureSentryException).toHaveBeenCalledWith(
@@ -398,7 +398,7 @@ describe("SettingsPage", () => {
       vi.mocked(createCheckoutSession).mockRejectedValue(new Error("no price found"))
       renderPage()
       fireEvent.click(getSectionNavButtons()[3])
-      await userEvent.click(screen.getByRole("button", { name: /start 7-day free trial/i }))
+      await userEvent.click(screen.getByRole("button", { name: /start free trial/i }))
       await waitFor(() => {
         expect(toast.error).toHaveBeenCalledWith("no price found")
       })
@@ -596,12 +596,12 @@ describe("SettingsPage", () => {
       vi.mocked(useAuth).mockReturnValue({ user: { ...defaultUser, plan: "premium" }, signOut: defaultSignOut } as any)
       renderPage()
       expect(screen.getByText("Manage")).toBeInTheDocument()
-      expect(screen.queryByText("Start trial")).not.toBeInTheDocument()
+      expect(screen.queryByText("Start free trial")).not.toBeInTheDocument()
     })
 
-    it("shows Start trial button for free users", () => {
+    it("shows Start free trial button for free users", () => {
       renderPage()
-      expect(screen.getByText("Start trial")).toBeInTheDocument()
+      expect(screen.getByText("Start free trial")).toBeInTheDocument()
     })
 
     it("shows premium warning in delete dialog for premium users", async () => {

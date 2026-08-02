@@ -3420,7 +3420,7 @@ function NewAssignment() {
               }}
             >
               <RocketIcon className="size-4" />
-              Start 7-day free trial
+              Start free trial
             </Button>
           </div>
           {!user && (

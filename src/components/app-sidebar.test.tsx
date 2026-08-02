@@ -219,19 +219,19 @@ describe("AppSidebar", () => {
 
   it("shows the upgrade button for free users", () => {
     renderSidebar()
-    expect(screen.getByRole("button", { name: /Upgrade to Premium/i })).toBeDefined()
+    expect(screen.getByRole("button", { name: /Start Free Trial/i })).toBeDefined()
   })
 
   it("hides the upgrade button for premium users", () => {
     mocks.user.plan = "premium"
     renderSidebar()
-    expect(screen.queryByRole("button", { name: /Upgrade to Premium/i })).toBeNull()
+    expect(screen.queryByRole("button", { name: /Start Free Trial/i })).toBeNull()
   })
 
   it("hides the upgrade button when signed out", () => {
     mocks.userIsNull = true
     renderSidebar()
-    expect(screen.queryByRole("button", { name: /Upgrade to Premium/i })).toBeNull()
+    expect(screen.queryByRole("button", { name: /Start Free Trial/i })).toBeNull()
   })
 
   it("starts checkout when the upgrade button is clicked", async () => {
@@ -243,7 +243,7 @@ describe("AppSidebar", () => {
       writable: true,
     })
     renderSidebar()
-    fireEvent.click(screen.getByRole("button", { name: /Upgrade to Premium/i }))
+    fireEvent.click(screen.getByRole("button", { name: /Start Free Trial/i }))
     await waitFor(() => {
       expect(createCheckoutSession).toHaveBeenCalledWith("monthly")
       expect(Analytics.upgradeClicked).toHaveBeenCalled()

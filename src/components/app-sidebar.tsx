@@ -173,7 +173,7 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
             disabled={upgrading}
             className="w-full h-10 mb-2"
           >
-            {upgrading ? "Opening checkout…" : "Upgrade to Premium"}
+            {upgrading ? "Opening checkout…" : "Start Free Trial"}
           </Button>
         )}
         {user ? (

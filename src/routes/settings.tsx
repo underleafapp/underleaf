@@ -259,7 +259,7 @@ function AccountSection() {
             control={
               <Button size="sm" className="text-xs gap-1.5" onClick={() => handleUpgrade("monthly")} disabled={loading !== null}>
                 {loading === "monthly" && <SpinnerGapIcon className="size-3.5 animate-spin" />}
-                Start trial
+                Start free trial
               </Button>
             }
           />
@@ -540,7 +540,7 @@ function BillingSection() {
                 </ul>
                 <Button size="sm" className="w-full text-xs gap-1.5" onClick={() => handleUpgrade("monthly")} disabled={loading !== null}>
                   {loading === "monthly" && <SpinnerGapIcon className="size-3.5 animate-spin" />}
-                  Start 7-day free trial
+                  Start free trial
                 </Button>
               </div>
             </div>
