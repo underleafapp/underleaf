@@ -321,7 +321,7 @@ export async function streamOpenAI(
     }
   }
   if (!reasoningSupported) {
-    createParams.temperature = 0
+    createParams.temperature = 0.2
     createParams.seed = 42
   }
   if (openaiTools?.length && params.forceToolChoice) {
@@ -434,7 +434,7 @@ export async function streamGemini(
     config: {
       systemInstruction,
       tools: geminiTools,
-      temperature: 0,
+      temperature: 0.4,
       ...(reasoningSupported && geminiThinking ? { thinkingConfig: { includeThoughts: true } } : {}),
     },
   })

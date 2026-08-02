@@ -574,7 +574,7 @@ describe("streamOpenAI", () => {
     const params = openaiCreateMock.mock.calls[0][0]
     expect(params.extra_body).toBeUndefined()
     expect(params.reasoning_effort).toBeUndefined()
-    expect(params.temperature).toBe(0)
+    expect(params.temperature).toBe(0.2)
     expect(params.seed).toBe(42)
     expect(result.textContent).toBe("hi")
     expect(result.reasoningText).toBe("")

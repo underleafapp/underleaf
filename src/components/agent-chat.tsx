@@ -42,7 +42,7 @@ import {
 } from "@/components/ui/message-scroller"
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker"
 
-import type { ModelPreference, ModelId, ReasoningEffort } from "@/types/models"
+import type { ModelId, ReasoningEffort } from "@/types/models"
 import { MODEL_REGISTRY } from "@/types/models"
 import { getApiUrl } from "@/lib/api-url"
 import { uploadWithRetry } from "@/lib/upload-service"
@@ -358,9 +358,8 @@ export function AgentChat({
   const [modelName, setModelName] = useState<string>(
     user?.plan === "premium" ? "DeepSeek V4 Flash" : user ? "GPT-5.4 Mini" : "Gemini 3.5 Flash Lite"
   )
-  const [modelPreference, setModelPreference] = useState<ModelPreference>("auto")
   const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>(
-    user?.plan === "premium" ? "low" : "medium"
+    user?.plan === "premium" ? "low" : "none"
   )
 
   useEffect(() => {
@@ -788,8 +787,8 @@ export function AgentChat({
             title: latestTitleRef.current,
             pdfOptions: latestPdfOptionsRef.current,
             blockDefaults,
-            modelPreference: userPlan === "premium" ? "auto" : modelPreference,
-            reasoningEffort,
+            modelPreference: "auto",
+            reasoningEffort: userPlan === "premium" ? reasoningEffort : undefined,
           }),
           signal: controller.signal,
         })
@@ -1741,14 +1740,6 @@ export function AgentChat({
           blockSend={status !== "idle" && status !== "waiting"}
           placeholder="Paste document or ask for edits..."
           modelName={modelName}
-          modelPreference={modelPreference}
-          onModelChange={(model) => {
-            if (userPlan === "anonymous") {
-              setSignInOpen(true)
-              return
-            }
-            setModelPreference(model)
-          }}
           reasoningEffort={reasoningEffort}
           onReasoningEffortChange={setReasoningEffort}
           userPlan={userPlan}

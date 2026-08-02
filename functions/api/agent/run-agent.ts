@@ -51,7 +51,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
     userPlan,
   })
   provider = selected.provider
-  modelName = selected.modelName || getDefaultModel(provider, userPlan === "free", env)
+  modelName = selected.modelName || getDefaultModel(provider, false, env)
   const keys = getApiKeys(env, provider)
 
   if (keys.length === 0) {
