@@ -23,7 +23,7 @@ interface SaveTemplateDialogProps {
   onUpgrade?: () => void
 }
 
-function extractStyleDefaults(blocks: Block[]): StyleDefaults {
+export function extractStyleDefaults(blocks: Block[]): StyleDefaults {
   const result: StyleDefaults = {}
   const variantCounts: Record<string, Record<string, number>> = {}
 
@@ -45,7 +45,7 @@ function extractStyleDefaults(blocks: Block[]): StyleDefaults {
   return result
 }
 
-function blocksToInitialBlocks(blocks: Block[]): InitialBlock[] {
+export function blocksToInitialBlocks(blocks: Block[]): InitialBlock[] {
   return blocks.map(b => {
     const data = b.data as Record<string, unknown>
     const overrides: Record<string, unknown> = {}

@@ -1,8 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen, fireEvent, act } from "@testing-library/react"
+import { render, screen, fireEvent, act, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Block } from "@/types/block"
 import { useUploadStore } from "@/lib/upload-store"
+import { compileEquationPreview } from "@/lib/typst"
+import { validateImageFile, validateChartData } from "@/lib/validation"
+import { toast } from "sonner"
 
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: { id: "user1" }, effectiveUserId: "user1" }),
@@ -19,6 +22,10 @@ vi.mock("@/lib/ocr", () => ({
 vi.mock("@/lib/validation", () => ({
   validateImageFile: vi.fn(() => null),
   validateChartData: vi.fn(() => null),
+}))
+
+vi.mock("@/lib/typst", () => ({
+  compileEquationPreview: vi.fn(),
 }))
 
 vi.mock("@/lib/code-runners", () => ({
@@ -182,7 +189,9 @@ vi.mock("@/components/ui/slider", () => ({
 }))
 
 vi.mock("@/components/ui/select", () => ({
-  Select: ({ children }: any) => <div data-testid="select">{children}</div>,
+  Select: ({ value, onValueChange }: any) => (
+    <input data-testid="select" value={value ?? ""} onChange={(e) => onValueChange?.(e.target.value)} />
+  ),
   SelectContent: ({ children }: any) => <div>{children}</div>,
   SelectGroup: ({ children }: any) => <div>{children}</div>,
   SelectItem: ({ children, value }: any) => <div data-value={value}>{children}</div>,
@@ -202,6 +211,12 @@ import { BlockEditor } from "./block-editor"
 
 function makeBlock(type: Block["type"], overrides: Record<string, unknown> = {}): Block {
   return { id: "test-id", type, data: {}, ...overrides } as unknown as Block
+}
+
+function buttonByText(container: HTMLElement, text: string): HTMLButtonElement {
+  const btn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.trim() === text)
+  if (!btn) throw new Error(`No button with text "${text}"`)
+  return btn
 }
 
 describe("BlockEditor", () => {
@@ -356,6 +371,21 @@ describe("BlockEditor", () => {
       expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument()
     })
 
+    it("shows an error toast when the retry upload fails", async () => {
+      const user = userEvent.setup()
+      const file = new File(["data"], "photo.jpeg", { type: "image/jpeg" })
+      useUploadStore.setState({
+        uploads: {
+          "test-id": { blockId: "test-id", type: "draft-image", progress: 0, status: "error", error: "boom" },
+        },
+      })
+      mockMutateAsync.mockRejectedValueOnce(new Error("network down"))
+      render(<BlockEditor block={makeBlock("image", { data: { file, preview: "blob:mock", caption: "", width: "100%" } } as any)} onUpdate={onUpdate} />)
+      await user.click(screen.getByRole("button", { name: "Retry" }))
+      expect(mockMutateAsync).toHaveBeenCalledWith({ blockId: "test-id", file, draftId: "" })
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith("network down"))
+    })
+
     it("shows progress overlay while uploading, not error state", () => {
       useUploadStore.setState({
         uploads: {
@@ -507,5 +537,204 @@ describe("BlockEditor", () => {
   it("renders appendix editor", () => {
     render(<BlockEditor block={makeBlock("appendix", { data: { content: "Appendix content" } } as any)} onUpdate={onUpdate} />)
     expect(screen.getByText("Appendix content")).toBeInTheDocument()
+  })
+
+  describe("math editor updates", () => {
+    it("calls onUpdate when the equation changes", () => {
+      render(<BlockEditor block={makeBlock("math", { data: { equation: "x^2" } } as any)} onUpdate={onUpdate} />)
+      fireEvent.change(screen.getByDisplayValue("x^2"), { target: { value: "x^2 + 1" } })
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { equation: "x^2 + 1" })
+    })
+
+    it("calls onUpdate when the display mode changes", () => {
+      render(<BlockEditor block={makeBlock("math", { data: { equation: "x^2", isBlock: true } } as any)} onUpdate={onUpdate} />)
+      fireEvent.change(screen.getByRole("combobox"), { target: { value: "inline" } })
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { isBlock: false })
+    })
+
+    it("calls onUpdate when the caption changes", () => {
+      render(<BlockEditor block={makeBlock("math", { data: { equation: "x^2", caption: "" } } as any)} onUpdate={onUpdate} />)
+      fireEvent.change(screen.getByPlaceholderText("Equation caption (optional)"), { target: { value: "Euler" } })
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { caption: "Euler" })
+    })
+
+    it("shows an invalid-equation error when the preview compile fails", async () => {
+      vi.useFakeTimers()
+      try {
+        vi.mocked(compileEquationPreview).mockRejectedValueOnce(new Error("syntax error near 'x'"))
+        render(<BlockEditor block={makeBlock("math", { data: { equation: "x^2 +" } } as any)} onUpdate={onUpdate} />)
+        await act(async () => { await vi.advanceTimersByTimeAsync(600) })
+        expect(screen.getByText("syntax error near 'x'")).toBeInTheDocument()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("clears the preview error when the equation becomes empty", async () => {
+      vi.useFakeTimers()
+      try {
+        vi.mocked(compileEquationPreview).mockRejectedValueOnce(new Error("boom"))
+        const block = makeBlock("math", { data: { equation: "x^2 +" } } as any)
+        const { rerender } = render(<BlockEditor block={block} onUpdate={onUpdate} />)
+        await act(async () => { await vi.advanceTimersByTimeAsync(600) })
+        expect(screen.getByText("boom")).toBeInTheDocument()
+
+        rerender(<BlockEditor block={{ ...block, data: { equation: "" } } as any} onUpdate={onUpdate} />)
+        await act(async () => { await vi.advanceTimersByTimeAsync(600) })
+        expect(screen.queryByText("boom")).not.toBeInTheDocument()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+
+  describe("table editor updates", () => {
+    const tableData = { caption: "", headers: ["A", "B"], rows: [["1", "2"]], variant: "default" }
+
+    it("calls onUpdate with the new headers when a header cell changes", () => {
+      render(<BlockEditor block={makeBlock("table", { data: tableData } as any)} onUpdate={onUpdate} />)
+      fireEvent.change(screen.getByDisplayValue("A"), { target: { value: "Alpha" } })
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { headers: ["Alpha", "B"] })
+    })
+
+    it("calls onUpdate with the new rows when a body cell changes", () => {
+      render(<BlockEditor block={makeBlock("table", { data: tableData } as any)} onUpdate={onUpdate} />)
+      fireEvent.change(screen.getByDisplayValue("1"), { target: { value: "10" } })
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { rows: [["10", "2"]] })
+    })
+
+    it("adds a column via the + button", () => {
+      render(<BlockEditor block={makeBlock("table", { data: tableData } as any)} onUpdate={onUpdate} />)
+      fireEvent.click(screen.getAllByRole("button", { name: "+" })[0])
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { headers: ["A", "B", ""] })
+    })
+
+    it("removes a column and its values", () => {
+      render(<BlockEditor block={makeBlock("table", { data: tableData } as any)} onUpdate={onUpdate} />)
+      fireEvent.click(screen.getAllByRole("button", { name: "×" })[0])
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { headers: ["B"], rows: [["2"]] })
+    })
+
+    it("adds a row with empty cells", () => {
+      render(<BlockEditor block={makeBlock("table", { data: { caption: "", headers: ["A"], rows: [], variant: "default" } } as any)} onUpdate={onUpdate} />)
+      fireEvent.click(screen.getAllByRole("button", { name: "+" })[1])
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { rows: [[""]] })
+    })
+
+    it("removes a row", () => {
+      render(<BlockEditor block={makeBlock("table", { data: { caption: "", headers: ["A"], rows: [["1"], ["2"]], variant: "default" } } as any)} onUpdate={onUpdate} />)
+      fireEvent.click(screen.getAllByRole("button", { name: "×" })[1])
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { rows: [["2"]] })
+    })
+  })
+
+  describe("image editor updates", () => {
+    it("calls onUpdate with the caption when the caption changes", () => {
+      render(<BlockEditor block={makeBlock("image", { data: { file: null, preview: "", caption: "", width: "100%" } } as any)} onUpdate={onUpdate} />)
+      fireEvent.change(screen.getByPlaceholderText("Image caption"), { target: { value: "Fig 1" } })
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { caption: "Fig 1" })
+    })
+
+    it("calls onUpdate with the label when the cross-ref label changes", () => {
+      render(<BlockEditor block={makeBlock("image", { data: { file: null, preview: "", caption: "", label: "", width: "100%" } } as any)} onUpdate={onUpdate} />)
+      fireEvent.change(screen.getByPlaceholderText("fig:my-image"), { target: { value: "fig:diagram" } })
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { label: "fig:diagram" })
+    })
+
+    it("shows a validation error for an invalid file and does not upload", () => {
+      vi.mocked(validateImageFile).mockReturnValueOnce("File too large")
+      const { container } = render(<BlockEditor block={makeBlock("image", { data: { file: null, preview: "", caption: "", width: "100%" } } as any)} onUpdate={onUpdate} />)
+      fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File(["x"], "big.png", { type: "image/png" })] } })
+      expect(screen.getByText("File too large")).toBeInTheDocument()
+      expect(onUpdate).not.toHaveBeenCalled()
+      expect(mockMutateAsync).not.toHaveBeenCalled()
+    })
+  })
+
+  describe("barchart editor updates", () => {
+    const chartData = {
+      title: "",
+      caption: "",
+      labels: ["A", "B"],
+      datasets: [{ label: "S1", data: [1, 2] }],
+    }
+
+    it("calls onUpdate when a label changes", () => {
+      render(<BlockEditor block={makeBlock("barchart", { data: chartData } as any)} onUpdate={onUpdate} />)
+      fireEvent.change(screen.getByDisplayValue("A"), { target: { value: "Q1" } })
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { labels: ["Q1", "B"] })
+    })
+
+    it("calls onUpdate when a data value changes", () => {
+      const { container } = render(<BlockEditor block={makeBlock("barchart", { data: chartData } as any)} onUpdate={onUpdate} />)
+      fireEvent.change(container.querySelector('td input[type="number"]')!, { target: { value: "42" } })
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { datasets: [{ label: "S1", data: [42, 2] }] })
+    })
+
+    it("ignores non-numeric data values", () => {
+      const { container } = render(<BlockEditor block={makeBlock("barchart", { data: chartData } as any)} onUpdate={onUpdate} />)
+      fireEvent.change(container.querySelector('td input[type="number"]')!, { target: { value: "abc" } })
+      expect(onUpdate).not.toHaveBeenCalled()
+    })
+
+    it("calls onUpdate when the series name changes", () => {
+      render(<BlockEditor block={makeBlock("barchart", { data: chartData } as any)} onUpdate={onUpdate} />)
+      fireEvent.change(screen.getByDisplayValue("S1"), { target: { value: "Revenue" } })
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { datasets: [{ label: "Revenue", data: [1, 2] }] })
+    })
+
+    it("adds a label with a zero value in every series", () => {
+      const { container } = render(<BlockEditor block={makeBlock("barchart", { data: chartData } as any)} onUpdate={onUpdate} />)
+      fireEvent.click(buttonByText(container, "Label"))
+      expect(onUpdate).toHaveBeenCalledWith("test-id", {
+        labels: ["A", "B", "Item 3"],
+        datasets: [{ label: "S1", data: [1, 2, 0] }],
+      })
+    })
+
+    it("adds a series with zeroed data and default colors", () => {
+      const { container } = render(<BlockEditor block={makeBlock("barchart", { data: chartData } as any)} onUpdate={onUpdate} />)
+      fireEvent.click(buttonByText(container, "Series"))
+      expect(onUpdate).toHaveBeenCalledWith("test-id", {
+        datasets: [{ label: "S1", data: [1, 2] }, { label: "Series 2", data: [0, 0] }],
+        colors: ["#3B82F6", "#EF4444"],
+      })
+    })
+
+    it("removes a label and its values", () => {
+      const { container } = render(<BlockEditor block={makeBlock("barchart", { data: chartData } as any)} onUpdate={onUpdate} />)
+      fireEvent.click(container.querySelector("thead button")!)
+      expect(onUpdate).toHaveBeenCalledWith("test-id", {
+        labels: ["B"],
+        datasets: [{ label: "S1", data: [2] }],
+      })
+    })
+
+    it("loads sample data via the Sample button", () => {
+      render(<BlockEditor block={makeBlock("barchart", { data: { title: "", caption: "", labels: [], datasets: [] } } as any)} onUpdate={onUpdate} />)
+      fireEvent.click(screen.getByRole("button", { name: /sample/i }))
+      expect(onUpdate).toHaveBeenCalledWith("test-id", expect.objectContaining({
+        labels: ["Jan", "Feb", "Mar", "Apr"],
+        datasets: [{ label: "Sales", data: [30, 45, 25, 60] }],
+      }))
+    })
+
+    it("shows a validation error when the chart data is invalid", async () => {
+      vi.mocked(validateChartData).mockReturnValue("Labels and datasets must match")
+      try {
+        render(<BlockEditor block={makeBlock("barchart", { data: chartData } as any)} onUpdate={onUpdate} />)
+        expect(await screen.findByText("Labels and datasets must match")).toBeInTheDocument()
+      } finally {
+        vi.mocked(validateChartData).mockReturnValue(null)
+      }
+    })
+  })
+
+  describe("code editor language selector", () => {
+    it("calls onUpdate with the new language when the language changes", () => {
+      render(<BlockEditor block={makeBlock("code", { data: { language: "python", code: "print(1)" } } as any)} onUpdate={onUpdate} />)
+      fireEvent.change(screen.getByTestId("select"), { target: { value: "rust" } })
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { language: "rust" })
+    })
   })
 })

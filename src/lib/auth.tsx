@@ -16,13 +16,17 @@ export function resetInitialAuthCheck(): void {
 
 export function getInitialAuthCheck(): Promise<User | null> {
   if (!_initialAuthCheck) {
-    _initialAuthCheck = fetch("/api/auth/me", { credentials: "same-origin" })
+    const check = fetch("/api/auth/me", { credentials: "same-origin" })
       .then(async (r) => {
         if (!r.ok) return { user: null } satisfies MeResponse
         return r.json() as Promise<MeResponse>
       })
       .then((data) => data.user ?? null)
       .catch(() => null)
+    _initialAuthCheck = check.then((user) => {
+      if (!user) _initialAuthCheck = null
+      return user
+    })
   }
   return _initialAuthCheck
 }

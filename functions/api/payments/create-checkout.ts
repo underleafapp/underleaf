@@ -5,7 +5,6 @@ interface Env {
   DB: D1Database
   DODO_API_KEY: string
   DODO_MONTHLY_PRODUCT_ID: string
-  DODO_QUARTERLY_PRODUCT_ID: string
   DODO_ENVIRONMENT?: string
   FRONTEND_URL?: string
 }
@@ -31,14 +30,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const body = await request.json() as { plan?: string }
     const plan = body.plan
 
-    if (plan !== "monthly" && plan !== "quarterly") {
-      return new Response(JSON.stringify({ error: "Invalid plan. Must be 'monthly' or 'quarterly'" }), {
+    if (plan !== "monthly") {
+      return new Response(JSON.stringify({ error: "Invalid plan. Must be 'monthly'" }), {
         status: 400,
         headers: { "Content-Type": "application/json" },
       })
     }
 
-    const productId = plan === "monthly" ? env.DODO_MONTHLY_PRODUCT_ID : env.DODO_QUARTERLY_PRODUCT_ID
+    const productId = env.DODO_MONTHLY_PRODUCT_ID
     if (!productId) {
       return new Response(JSON.stringify({ error: `Product ID for ${plan} plan not configured` }), {
         status: 500,
