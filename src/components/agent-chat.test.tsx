@@ -72,9 +72,10 @@ vi.mock("@/components/kibo-ui/marquee", () => ({
 }))
 
 vi.mock("@/components/chat-input", () => ({
-  ChatInput: ({ onSend }: any) => (
+  ChatInput: ({ onSend, onAbort }: any) => (
     <div data-testid="chat-input">
       <button type="button" onClick={() => onSend("test message")} data-testid="mock-send">Send</button>
+      {onAbort ? <button type="button" onClick={onAbort} data-testid="mock-abort">Stop</button> : null}
     </div>
   ),
 }))
@@ -150,6 +151,7 @@ const defaultProps = {
   onBlocksChange: vi.fn(),
   onTitleChange: vi.fn(),
   onPdfOptionsChange: vi.fn(),
+  onComplete: vi.fn().mockResolvedValue({ success: true }),
 }
 
 describe("AgentChat", () => {
@@ -826,6 +828,182 @@ describe("AgentChat", () => {
     await user.click(screen.getByRole("button", { name: /send/i }))
     await waitFor(() => {
       expect(screen.getByTestId("chat-input")).toBeInTheDocument()
+    })
+  })
+
+  it("stays in working status after tool_error until the stream settles", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const events = [
+      { type: "state_update", blocks: [{ id: "b1", type: "section", data: { heading: "Agent Section", content: "Updated" } }], sessionId: "s1" },
+      { type: "tool_error", toolName: "addBlock", error: "Failed to add block", sessionId: "s1" },
+    ]
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > events.length) return new Promise(() => {})
+          const data = JSON.stringify(events[readCallCount - 1])
+          return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    const onStatusChange = vi.fn()
+    render(<AgentChat {...defaultProps} embedded onStatusChange={onStatusChange} />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    // Still in the working state while the server recovers from the tool error
+    await waitFor(() => expect(screen.getByTestId("mock-abort")).toBeInTheDocument())
+    expect(onStatusChange.mock.calls.map(([s]) => s)).toEqual(["idle", "thinking"])
+  })
+
+  it("aborting mid-stream stops the turn without auto-compiling", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 1) return new Promise(() => {})
+          const data = JSON.stringify({ type: "state_update", blocks: [{ id: "b1", type: "section", data: { heading: "Agent Section", content: "Updated" } }], sessionId: "s1" })
+          return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    const onComplete = vi.fn().mockResolvedValue({ success: true })
+    render(<AgentChat {...defaultProps} embedded onComplete={onComplete} />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => expect(screen.getByTestId("mock-abort")).toBeInTheDocument())
+    await user.click(screen.getByTestId("mock-abort"))
+    await waitFor(() => {
+      expect(onComplete).not.toHaveBeenCalled()
+      const agentFetches = vi.mocked(globalThis.fetch).mock.calls.filter(([url]) => String(url).includes("/api/agent"))
+      expect(agentFetches).toHaveLength(1)
+      expect(screen.queryByTestId("mock-abort")).not.toBeInTheDocument()
+    })
+  })
+
+  it("auto-compiles when the turn ends without a terminal event", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > 1) return Promise.resolve({ done: true, value: undefined })
+          const data = JSON.stringify({ type: "state_update", blocks: [{ id: "b1", type: "section", data: { heading: "Agent Section", content: "Updated" } }], sessionId: "s1" })
+          return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    const onComplete = vi.fn().mockResolvedValue({ success: true })
+    render(<AgentChat {...defaultProps} embedded onComplete={onComplete} />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1))
+  })
+
+  it("compiles exactly once when the agent completes normally", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const events = [
+      { type: "state_update", blocks: [{ id: "b1", type: "section", data: { heading: "Agent Section", content: "Updated" } }], sessionId: "s1" },
+      { type: "complete", sessionId: "s1" },
+    ]
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > events.length) return Promise.resolve({ done: true, value: undefined })
+          const data = JSON.stringify(events[readCallCount - 1])
+          return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    const onComplete = vi.fn().mockResolvedValue({ success: true })
+    render(<AgentChat {...defaultProps} embedded onComplete={onComplete} />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1))
+  })
+
+  it("does not auto-compile after a question pause", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const events = [
+      { type: "state_update", blocks: [{ id: "b1", type: "section", data: { heading: "Agent Section", content: "Updated" } }], sessionId: "s1" },
+      { type: "question", question: "What heading level?", sessionId: "s1" },
+    ]
+    const mockSseBody = {
+      getReader: () => ({
+        read: () => {
+          readCallCount++
+          if (readCallCount > events.length) return Promise.resolve({ done: true, value: undefined })
+          const data = JSON.stringify(events[readCallCount - 1])
+          return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + data + "\n\n") })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    const onComplete = vi.fn().mockResolvedValue({ success: true })
+    const onStatusChange = vi.fn()
+    render(<AgentChat {...defaultProps} embedded onComplete={onComplete} onStatusChange={onStatusChange} />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => expect(screen.getByText(/what heading level/i)).toBeInTheDocument())
+    await waitFor(() => {
+      expect(onComplete).not.toHaveBeenCalled()
+      expect(onStatusChange.mock.calls.at(-1)?.[0]).toBe("waiting")
     })
   })
 })
