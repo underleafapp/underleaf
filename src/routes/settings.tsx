@@ -376,6 +376,8 @@ function AiUsageSection() {
   const hasData = history.length > 0
 
   const dayLabel = (date: string) => {
+    const weekMatch = date.match(/^(\d{4})-W(\d+)$/)
+    if (weekMatch) return `W${weekMatch[2]}`
     const d = new Date(date + "T00:00:00Z")
     return d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })
   }
@@ -415,7 +417,7 @@ function AiUsageSection() {
       </CardGroup>
 
       <div className="text-xs text-muted-foreground px-1">
-        <p>Today: <span className="text-foreground font-medium">{fmt(today.userUsed)}</span> of {fmt(today.userLimit)} (<span className="text-foreground font-medium">{fmt(today.userRemaining)}</span> remaining)</p>
+        <p>{today.period === "week" ? "This week" : "Today"}: <span className="text-foreground font-medium">{fmt(today.userUsed)}</span> of {fmt(today.userLimit)} (<span className="text-foreground font-medium">{fmt(today.userRemaining)}</span> remaining)</p>
       </div>
     </div>
   )

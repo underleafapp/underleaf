@@ -352,14 +352,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         skipTotalSettlement = true
       } else {
         await releaseBudget(env, budgetReservation, userPlan, userId)
-        const retryAfter = getBudgetRetryAfter()
+        const retryAfter = getBudgetRetryAfter(userPlan)
         const reason = budgetReservation.failure === "user"
           ? userPlan === "free" ? "user_limit_free" : "user_limit_premium"
           : "high_demand"
         const message = reason === "user_limit_free"
           ? "You've reached your daily AI limit. Upgrade to Premium or try again after the limit resets."
           : reason === "user_limit_premium"
-            ? "You've reached your daily AI limit. Please try again after the limit resets."
+            ? "You've reached your weekly AI limit. Try again after it resets on Monday."
             : "AI is unavailable for today because of high usage. Please try again later."
         return new Response(JSON.stringify({ error: "BUDGET_EXHAUSTED", reason, message, retryAfter }), {
           status: 402,

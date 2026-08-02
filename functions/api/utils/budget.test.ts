@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { reserveBudget, releaseBudget, settleBudget, getBudgetStatus } from "./budget"
+import { reserveBudget, releaseBudget, settleBudget, getBudgetStatus, getBudgetRetryAfter, getWeekKey } from "./budget"
 
 function mockDb() {
   const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
@@ -90,6 +90,28 @@ describe("reserveBudget", () => {
     const bindCalls = bindMock.mock.calls
     expect(bindCalls[0][2]).toBe(100000)
   })
+
+  it("keys premium per-user budget by week while total stays daily", async () => {
+    const { DB, bindMock } = mockDb()
+    await reserveBudget({ DB }, "premium", "user1")
+    const bindCalls = bindMock.mock.calls
+    // 1st call: total tier on the daily key
+    expect(bindCalls[0][1]).toBe("total")
+    expect(bindCalls[0][0]).not.toContain("-W")
+    // 2nd call: premium user tier on the weekly key with the 5M limit
+    expect(bindCalls[1][1]).toBe("user:user1")
+    expect(bindCalls[1][0]).toBe(getWeekKey())
+    expect(bindCalls[1][7]).toBe(5_000_000)
+  })
+
+  it("keeps free per-user budget keyed by day", async () => {
+    const { DB, bindMock } = mockDb()
+    await reserveBudget({ DB }, "free", "user1")
+    const bindCalls = bindMock.mock.calls
+    expect(bindCalls[2][1]).toBe("user:user1")
+    expect(bindCalls[2][0]).not.toContain("-W")
+    expect(bindCalls[2][7]).toBe(300_000)
+  })
 })
 
 describe("settleBudget", () => {
@@ -132,6 +154,35 @@ describe("settleBudget", () => {
     await releaseBudget({ DB }, { totalReserved: false, freeReserved: false, userReserved: true }, "premium", "user1")
     expect(runMock).toHaveBeenCalledTimes(1)
   })
+
+  it("settles premium user tier on the weekly key", async () => {
+    const { DB, bindMock } = mockDb()
+    await settleBudget({ DB }, "premium", "user1", 50000, 10000)
+    const bindCalls = bindMock.mock.calls
+    // Total settle (daily key) then user settle (weekly key)
+    expect(bindCalls[0][4]).toBe("total")
+    expect(bindCalls[1][4]).toBe("user:user1")
+    expect(bindCalls[1][3]).toBe(getWeekKey())
+  })
+})
+
+describe("getBudgetRetryAfter", () => {
+  it("returns seconds until next midnight for free users", () => {
+    const seconds = getBudgetRetryAfter("free")
+    expect(seconds).toBeGreaterThan(0)
+    expect(seconds).toBeLessThanOrEqual(86400)
+  })
+
+  it("returns seconds until next Monday for premium users", () => {
+    const seconds = getBudgetRetryAfter("premium")
+    expect(seconds).toBeGreaterThan(0)
+    expect(seconds).toBeLessThanOrEqual(7 * 86400)
+    const now = new Date()
+    const day = now.getUTCDay()
+    const expectedDays = (8 - day) % 7 || 7
+    const expectedSeconds = Math.ceil((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + expectedDays) - now.getTime()) / 1000)
+    expect(seconds).toBe(expectedSeconds)
+  })
 })
 
 describe("getBudgetStatus", () => {
@@ -171,5 +222,19 @@ describe("getBudgetStatus", () => {
     const status = await getBudgetStatus({ DB }, undefined, "free")
     expect(status.userUsed).toBe(0)
     expect(status.userLimit).toBeGreaterThan(0)
+  })
+
+  it("reports weekly period and 5M limit for premium users", async () => {
+    const { DB } = mockDb()
+    const status = await getBudgetStatus({ DB }, "user1", "premium")
+    expect(status.period).toBe("week")
+    expect(status.periodKey).toBe(getWeekKey())
+    expect(status.userLimit).toBe(5_000_000)
+  })
+
+  it("reports daily period for free users", async () => {
+    const { DB } = mockDb()
+    const status = await getBudgetStatus({ DB }, "user1", "free")
+    expect(status.period).toBe("day")
   })
 })
