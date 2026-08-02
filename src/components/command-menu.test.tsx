@@ -40,7 +40,7 @@ describe("CommandMenu", () => {
 
   async function openMenu() {
     document.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "k", metaKey: true, shiftKey: true, bubbles: true }),
+      new KeyboardEvent("keydown", { key: "K", metaKey: true, shiftKey: true, bubbles: true }),
     )
     const input = await screen.findByPlaceholderText(/search/i)
     fireEvent.click(input)
@@ -65,7 +65,7 @@ describe("CommandMenu", () => {
       </TestWrapper>,
     )
     document.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "k", metaKey: true, shiftKey: true, bubbles: true }),
+      new KeyboardEvent("keydown", { key: "K", metaKey: true, shiftKey: true, bubbles: true }),
     )
     await waitFor(() => {
       expect(screen.queryByPlaceholderText(/search|command/i)).toBeDefined()
@@ -148,7 +148,7 @@ describe("CommandMenu", () => {
     )
     await openMenu()
     document.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "k", metaKey: true, shiftKey: true, bubbles: true }),
+      new KeyboardEvent("keydown", { key: "K", metaKey: true, shiftKey: true, bubbles: true }),
     )
     await waitFor(() => {
       expect(screen.queryByPlaceholderText(/search/i)).toBeNull()
