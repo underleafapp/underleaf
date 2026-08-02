@@ -36,6 +36,14 @@ export const useThemeStore = create<ThemeState>()(
     {
       name: "theme",
       partialize: (state) => ({ theme: state.theme }),
+      merge: (persisted, current) => {
+        const persistedTheme = (persisted as { theme?: unknown } | undefined)?.theme
+        const theme: Theme = persistedTheme === "light" || persistedTheme === "dark" || persistedTheme === "system"
+          ? persistedTheme
+          : current.theme
+        const resolvedTheme = theme === "system" ? getSystemTheme() : theme
+        return { ...current, ...(persisted as object), theme, resolvedTheme }
+      },
     }
   )
 )

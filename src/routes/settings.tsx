@@ -138,7 +138,7 @@ function AccountSection() {
 
   const isPremium = user.plan === "premium"
 
-  const handleUpgrade = async (plan: "monthly" | "quarterly") => {
+  const handleUpgrade = async (plan: "monthly") => {
     setLoading(plan)
     try {
       const url = await createCheckoutSession(plan)
@@ -431,7 +431,7 @@ function BillingSection() {
   const isPremium = user.plan === "premium"
   const sub = subData?.subscription
 
-  const handleUpgrade = async (plan: "monthly" | "quarterly") => {
+  const handleUpgrade = async (plan: "monthly") => {
     setLoading(plan)
     try {
       const url = await createCheckoutSession(plan)

@@ -35,6 +35,10 @@ vi.mock("@/lib/payments", () => ({
   createPortalSession: vi.fn(),
 }))
 
+vi.mock("@/lib/sentry", () => ({
+  captureSentryException: vi.fn(),
+}))
+
 vi.mock("@/lib/analytics", () => ({
   Analytics: { themeChanged: vi.fn() },
 }))
@@ -143,6 +147,7 @@ import { useUsageHistory } from "@/hooks/use-usage-history"
 import { useSubscription } from "@/hooks/use-subscription"
 import { useBreakpoint } from "@/lib/use-media-query"
 import { createCheckoutSession, createPortalSession } from "@/lib/payments"
+import { captureSentryException } from "@/lib/sentry"
 import { Analytics } from "@/lib/analytics"
 import { toast } from "sonner"
 
@@ -349,6 +354,65 @@ describe("SettingsPage", () => {
       expect(screen.getByText("Start 7-day free trial")).toBeInTheDocument()
       expect(screen.getByText("Current plan")).toBeInTheDocument()
     })
+
+    it("redirects to the checkout URL when upgrading succeeds", async () => {
+      renderPage()
+      fireEvent.click(getSectionNavButtons()[3])
+      await userEvent.click(screen.getByRole("button", { name: /start 7-day free trial/i }))
+      await waitFor(() => {
+        expect((window.location as any).href).toBe("https://checkout.example.com")
+      })
+    })
+
+    it("shows a toast and reports to sentry when checkout fails from the Account section", async () => {
+      vi.mocked(createCheckoutSession).mockRejectedValue(new Error("no price found"))
+      renderPage()
+      await userEvent.click(screen.getByRole("button", { name: /start trial/i }))
+      await waitFor(() => {
+        expect(toast.error).toHaveBeenCalledWith("no price found")
+        expect(captureSentryException).toHaveBeenCalledWith(
+          expect.any(Error),
+          expect.objectContaining({ context: "settingsAccountUpgrade" }),
+        )
+      })
+    })
+
+    it("shows a toast when checkout fails from the Billing section", async () => {
+      vi.mocked(createCheckoutSession).mockRejectedValue(new Error("no price found"))
+      renderPage()
+      fireEvent.click(getSectionNavButtons()[3])
+      await userEvent.click(screen.getByRole("button", { name: /start 7-day free trial/i }))
+      await waitFor(() => {
+        expect(toast.error).toHaveBeenCalledWith("no price found")
+      })
+    })
+
+    it("shows a toast and reports to sentry when the billing portal fails", async () => {
+      vi.mocked(useAuth).mockReturnValue({ user: { ...defaultUser, plan: "premium" }, signOut: defaultSignOut } as any)
+      vi.mocked(createPortalSession).mockRejectedValue(new Error("no customer"))
+      renderPage()
+      await userEvent.click(screen.getByRole("button", { name: /manage/i }))
+      await waitFor(() => {
+        expect(toast.error).toHaveBeenCalledWith("no customer")
+        expect(captureSentryException).toHaveBeenCalledWith(
+          expect.any(Error),
+          expect.objectContaining({ context: "settingsAccountPortal" }),
+        )
+      })
+    })
+
+    it("redirects to the portal URL on success", async () => {
+      vi.mocked(useAuth).mockReturnValue({ user: { ...defaultUser, plan: "premium" }, signOut: defaultSignOut } as any)
+      vi.mocked(useSubscription).mockReturnValue({
+        data: { subscription: { id: "sub_1", dodoSubscriptionId: "dodo_1", status: "active", plan: "premium", currentPeriodStart: 1700000000, currentPeriodEnd: 1700086400, createdAt: 1690000000 } },
+      } as any)
+      renderPage()
+      fireEvent.click(getSectionNavButtons()[3])
+      await userEvent.click(screen.getByRole("button", { name: /manage/i }))
+      await waitFor(() => {
+        expect((window.location as any).href).toBe("https://portal.example.com")
+      })
+    })
   })
 
   describe("Premium badge", () => {
@@ -460,6 +524,34 @@ describe("SettingsPage", () => {
       await userEvent.click(deleteAccountBtn())
       await waitFor(() => {
         expect(toast.error).toHaveBeenCalledWith("Something went wrong")
+      })
+    })
+
+    it("falls back to a generic message when the delete error body is unparseable", async () => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, json: () => Promise.reject(new SyntaxError("bad")) } as any)
+      renderPage()
+      await userEvent.click(deleteBtn())
+      const input = screen.getByPlaceholderText("DELETE")
+      await userEvent.type(input, "DELETE")
+      await userEvent.click(deleteAccountBtn())
+      await waitFor(() => {
+        expect(toast.error).toHaveBeenCalledWith("Unknown error")
+      })
+    })
+
+    it("reports network failures during deactivation", async () => {
+      vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("network down"))
+      renderPage()
+      await userEvent.click(deleteBtn())
+      const input = screen.getByPlaceholderText("DELETE")
+      await userEvent.type(input, "DELETE")
+      await userEvent.click(deleteAccountBtn())
+      await waitFor(() => {
+        expect(toast.error).toHaveBeenCalledWith("Failed to deactivate account")
+        expect(captureSentryException).toHaveBeenCalledWith(
+          expect.any(Error),
+          expect.objectContaining({ context: "settingsDeleteAccount" }),
+        )
       })
     })
   })
