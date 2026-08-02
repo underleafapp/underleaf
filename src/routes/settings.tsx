@@ -376,6 +376,8 @@ function AiUsageSection() {
   const hasData = history.length > 0
 
   const dayLabel = (date: string) => {
+    const weekMatch = date.match(/^(\d{4})-W(\d+)$/)
+    if (weekMatch) return `W${weekMatch[2]}`
     const d = new Date(date + "T00:00:00Z")
     return d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })
   }
@@ -415,7 +417,7 @@ function AiUsageSection() {
       </CardGroup>
 
       <div className="text-xs text-muted-foreground px-1">
-        <p>Today: <span className="text-foreground font-medium">{fmt(today.userUsed)}</span> of {fmt(today.userLimit)} (<span className="text-foreground font-medium">{fmt(today.userRemaining)}</span> remaining)</p>
+        <p>{today.period === "week" ? "This week" : "Today"}: <span className="text-foreground font-medium">{fmt(today.userUsed)}</span> of {fmt(today.userLimit)} (<span className="text-foreground font-medium">{fmt(today.userRemaining)}</span> remaining)</p>
       </div>
     </div>
   )
@@ -525,7 +527,7 @@ function BillingSection() {
               </div>
               <div className="rounded-lg border border-amber-200 dark:border-amber-800/40 bg-amber-50/50 dark:bg-amber-900/10 p-3 space-y-2">
                 <p className="text-xs font-medium text-amber-600 dark:text-amber-400 uppercase tracking-wider">Premium</p>
-                <p className="text-2xl font-semibold">₹99<span className="text-xs font-normal text-muted-foreground">/mo</span></p>
+                <p className="text-2xl font-semibold">₹199<span className="text-xs font-normal text-muted-foreground">/mo</span></p>
                 <ul className="text-xs text-muted-foreground space-y-1">
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Everything in Free</li>
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Higher AI Agent limits</li>

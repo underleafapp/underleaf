@@ -22,6 +22,21 @@ interface RateLimitDialogProps {
   reason?: "high_demand" | "user_limit_free" | "user_limit_premium" | "premium_required"
 }
 
+function formatDuration(seconds: number): string {
+  if (seconds >= 86400) {
+    const days = Math.floor(seconds / 86400)
+    const hours = Math.floor((seconds % 86400) / 3600)
+    return hours > 0 ? `${days}d ${hours}h` : `${days}d`
+  }
+  if (seconds >= 3600) {
+    const hours = Math.floor(seconds / 3600)
+    const minutes = Math.floor((seconds % 3600) / 60)
+    return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`
+  }
+  if (seconds >= 60) return `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+  return `${seconds}s`
+}
+
 function getMessages(plan: string, type: string, reason?: string) {
   if (type === "budget") {
     if (reason === "premium_required") {
@@ -46,8 +61,8 @@ function getMessages(plan: string, type: string, reason?: string) {
     }
     if (reason === "user_limit_premium") {
       return {
-        title: "Daily AI Limit Reached",
-        description: "You've reached your Premium daily AI limit. Please try again after the limit resets.",
+        title: "Weekly AI Limit Reached",
+        description: "You've reached your Premium weekly AI limit. Try again after it resets on Monday.",
         retryLabel: "Try again",
         showCtas: false,
       }
@@ -149,7 +164,7 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, re
         {countdownActive && (
           <div className="flex items-center justify-center gap-2 py-2 text-sm text-muted-foreground">
             <TimerIcon className="size-4" />
-            <span>Retry available in <strong>{countdown}s</strong></span>
+            <span>Retry available in <strong>{formatDuration(countdown)}</strong></span>
           </div>
         )}
 
@@ -170,7 +185,7 @@ export function RateLimitDialog({ open, onOpenChange, plan, retryAfter, type, re
             <Button variant={countdownActive ? "outline" : "default"} size="sm" disabled={countdownActive} className="w-full sm:w-auto">
               <ArrowsClockwiseIcon data-icon="inline-start" />
               {messages.retryLabel}
-              {countdownActive && ` (${countdown}s)`}
+              {countdownActive && ` (${formatDuration(countdown)})`}
             </Button>
           } />
         </DialogFooter>
