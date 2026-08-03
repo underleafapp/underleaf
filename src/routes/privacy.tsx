@@ -191,7 +191,7 @@ function PrivacyPage() {
 
                 <h2 id="billing">Billing Information</h2>
                 <p>
-                  If you subscribe to a paid plan, payment processing is handled by <strong>Dodo Payments</strong> (dodopayments.com). Dodo Payments receives your payment details; we store only your subscription status and billing history. When you sign in with Google, Google shares your email address, name, and profile picture with us, and our email provider <strong>Resend</strong> (resend.com) receives your email address to deliver account notifications.
+                  If you subscribe to a paid plan, payment processing is handled by <strong>Dodo Payments</strong> (dodopayments.com). Dodo Payments receives your payment details; we store only your subscription status and billing history. When you sign in with Google, Google shares your email address, name, and profile picture with us.
                 </p>
 
                 <h2 id="rate-limiting">Rate Limiting</h2>
