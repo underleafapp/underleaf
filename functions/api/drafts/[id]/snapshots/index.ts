@@ -55,7 +55,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     return json({ snapshots }, 200, cors)
   } catch (err) {
-    logger.error("Failed to list snapshots", { error: err instanceof Error ? err.message : String(err), draftId })
+    logger.error("Failed to list snapshots", { error: err, draftId })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }
@@ -138,7 +138,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     return json({ success: true, id: body.id }, 200, cors)
   } catch (err) {
-    logger.error("Failed to save snapshot", { error: err instanceof Error ? err.message : String(err), draftId })
+    logger.error("Failed to save snapshot", { error: err, draftId })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }
@@ -171,7 +171,7 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
 
     return json({ success: true }, 200, cors)
   } catch (err) {
-    logger.error("Failed to delete snapshot", { error: err instanceof Error ? err.message : String(err), draftId })
+    logger.error("Failed to delete snapshot", { error: err, draftId })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }

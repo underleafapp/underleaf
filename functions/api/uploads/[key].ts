@@ -154,7 +154,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
 
     return json({ success: true, url: `/api/uploads/${serverKey}`, contentType, key: serverKey }, 200, cors)
   } catch (err) {
-    logger.error("Failed to upload file", { error: err instanceof Error ? err.message : String(err), clientKey, uploadType })
+    logger.error("Failed to upload file", { error: err, clientKey, uploadType })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }
@@ -202,7 +202,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     return new Response(obj.body, { headers })
   } catch (err) {
-    logger.error("Failed to get upload", { error: err instanceof Error ? err.message : String(err), key })
+    logger.error("Failed to get upload", { error: err, key })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }

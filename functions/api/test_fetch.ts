@@ -40,7 +40,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       headers: { "Content-Type": "application/json" }
     });
   } catch (err: any) {
-    logger.error("Fetch failed", { error: err instanceof Error ? err.stack || err.message : String(err) });
+    logger.error("Fetch failed", { error: err });
     return new Response(JSON.stringify({
       error: "Fetch test failed"
     }), {

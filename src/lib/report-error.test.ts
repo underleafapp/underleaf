@@ -38,6 +38,18 @@ describe("reportError", () => {
     spy.mockRestore()
   })
 
+  it("reports an error with a cause without throwing", async () => {
+    const { reportError } = await import("@/lib/report-error")
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    reportError(new Error("outer", { cause: new TypeError("inner") }))
+
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining("[ERROR] outer"))
+    // The cause survives as a string in the logged context.
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining("TypeError: inner"))
+    spy.mockRestore()
+  })
+
   it("installs global error handlers without throwing", async () => {
     const { installGlobalErrorHandlers } = await import("@/lib/report-error")
 
