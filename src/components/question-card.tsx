@@ -29,10 +29,10 @@ export function QuestionCard({
   const canTypeOwn = allowCustom !== false
 
   useEffect(() => {
-    if (!isAnswered && canTypeOwn && !disabled && inputRef.current && options?.length === 0) {
+    if (!isAnswered && canTypeOwn && !disabled && inputRef.current && (!options || options.length === 0)) {
       inputRef.current.focus()
     }
-  }, [isAnswered, canTypeOwn, disabled, options?.length])
+  }, [isAnswered, canTypeOwn, disabled, options])
 
   const handleCustomSubmit = () => {
     const value = custom.trim()
@@ -41,7 +41,7 @@ export function QuestionCard({
   }
 
   return (
-    <div className="rounded-lg border bg-card text-card-foreground shadow-xs w-full max-w-[85%]">
+    <div className="rounded-lg border bg-card text-card-foreground shadow-xs w-full">
       <div className="flex items-center gap-1.5 px-3 py-2">
         <CursorIcon className="size-3 text-muted-foreground" />
         <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Question</span>
@@ -58,9 +58,9 @@ export function QuestionCard({
           <>
             {options && options.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
-                {options.map((option) => (
+                {options.map((option, index) => (
                   <Button
-                    key={option}
+                    key={`${option}-${index}`}
                     type="button"
                     variant="outline"
                     size="sm"
@@ -81,7 +81,7 @@ export function QuestionCard({
                   value={custom}
                   onChange={(e) => setCustom(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                       e.preventDefault()
                       handleCustomSubmit()
                     }

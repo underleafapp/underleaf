@@ -368,6 +368,71 @@ describe("AgentChat", () => {
     expect(screen.getAllByText(/detailed/i).length).toBeGreaterThanOrEqual(2)
   })
 
+  it("auto-focuses answer input when question has undefined options", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => {
+        const events = [
+          JSON.stringify({ type: "question", question: "Any additional details?", sessionId: "s1" }),
+        ]
+        return {
+          read: () => {
+            readCallCount++
+            if (readCallCount > events.length) return Promise.resolve({ done: true, value: undefined })
+            return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + events[readCallCount - 1] + "\n\n") })
+          },
+          cancel: vi.fn(),
+          releaseLock: vi.fn(),
+        }
+      },
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    })
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => expect(screen.getByLabelText("Your answer")).toBeInTheDocument())
+    expect(document.activeElement).toBe(screen.getByLabelText("Your answer"))
+  })
+
+  it("handles duplicate options in question payload without duplicate key warnings", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => {
+        const events = [
+          JSON.stringify({ type: "question", question: "Confirm choice?", options: ["Yes", "Yes"], allowCustom: true, sessionId: "s1" }),
+        ]
+        return {
+          read: () => {
+            readCallCount++
+            if (readCallCount > events.length) return Promise.resolve({ done: true, value: undefined })
+            return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + events[readCallCount - 1] + "\n\n") })
+          },
+          cancel: vi.fn(),
+          releaseLock: vi.fn(),
+        }
+      },
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    })
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Yes" })).toHaveLength(2))
+  })
+
   it("handles fetch error without crashing", async () => {
     const user = userEvent.setup()
     globalThis.fetch = vi.fn().mockRejectedValue(new Error("Network error"))

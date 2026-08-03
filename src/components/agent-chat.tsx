@@ -188,7 +188,9 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
             const args = part.args || part.input || {}
             if (isAsUserToolCall(part)) {
               const qText = (args.question as string | undefined) || "Please provide more information."
-              const options = Array.isArray(args.options) ? (args.options as string[]).filter(o => typeof o === "string") : undefined
+              const options = Array.isArray(args.options)
+                ? (args.options as string[]).filter(o => typeof o === "string" && o.trim())
+                : undefined
               const allowCustom = typeof args.allowCustom === "boolean" ? args.allowCustom : true
               entries.push({
                 id: nextEntryId(),
@@ -240,16 +242,20 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
 // (status "waiting") reconstruct as live so the user can pick.
 function reconstructAskUserAnswer(messages: RawMessage[], msg: RawMessage, part: RawMessagePart): string | undefined {
   const msgIndex = messages.indexOf(msg)
-  const tcId = part.toolCallId || (part.input as Record<string, unknown> | undefined)?.toolCallId
-  if (!tcId) return undefined
+  const tcId =
+    part.toolCallId ||
+    (part as { id?: string }).id ||
+    (part.input as Record<string, unknown> | undefined)?.toolCallId ||
+    (part.args as Record<string, unknown> | undefined)?.toolCallId
+
   for (let i = msgIndex + 1; i < messages.length; i++) {
     const candidate = messages[i]
-    if (candidate.role === "user") break
     if (candidate.role !== "tool" || !Array.isArray(candidate.content)) continue
     for (const resultPart of candidate.content) {
       if (!resultPart || typeof resultPart !== "object") continue
       if (resultPart.type !== "tool-result" || resultPart.toolName !== "askUser") continue
-      if ((resultPart.toolCallId || "") !== tcId) continue
+      const resTcId = resultPart.toolCallId || (resultPart as { id?: string }).id
+      if (tcId && resTcId && resTcId !== tcId) continue
       const value = (resultPart.output as { value?: Record<string, unknown> } | undefined)?.value
       const status = value?.status as string | undefined
       const answer = value?.answer as string | undefined
@@ -670,8 +676,10 @@ export function AgentChat({
     setAnimationKey(crypto.randomUUID())
   }
 
+  const entryCounter = useRef(0)
   function nextEntryId(): string {
-    return crypto.randomUUID()
+    entryCounter.current += 1
+    return `${crypto.randomUUID()}-${entryCounter.current}`
   }
 
   const applyAgentBlocks = (newBlocks: Block[]) => {
