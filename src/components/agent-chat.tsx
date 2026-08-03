@@ -19,8 +19,9 @@ import { Marquee, MarqueeContent, MarqueeFade, MarqueeItem } from "@/components/
 import type { Block } from "@/types/block"
 import { defaultPdfOptions, type PdfOptions } from "@/lib/api"
 import type { SessionListItem } from "@/types/session"
-import { ChatMessage } from "@/components/chat-message"
+import { ChatMessage, ThoughtProcess } from "@/components/chat-message"
 import { ChatInput } from "@/components/chat-input"
+import { QuestionCard, type QuestionData } from "@/components/question-card"
 import { ChangeReview } from "@/components/change-review"
 import type { ChangeRecord } from "@/components/change-diff"
 import { computeChanges } from "@/lib/diff-utils"
@@ -96,7 +97,7 @@ interface AttachmentData {
 
 interface ChatEntry {
   id: string
-  type: "message" | "tool_call" | "marker"
+  type: "message" | "tool_call" | "marker" | "question"
   role?: "user" | "assistant"
   content?: string
   toolName?: ToolCallName
@@ -105,6 +106,7 @@ interface ChatEntry {
   args?: Record<string, any>
   reasoning?: string
   attachments?: AttachmentData[]
+  question?: QuestionData
 }
 
 interface RawMessage {
@@ -116,8 +118,10 @@ interface RawMessagePart {
   type?: string
   text?: string
   toolName?: string
+  toolCallId?: string
   args?: Record<string, unknown>
   input?: Record<string, unknown>
+  output?: Record<string, unknown>
 }
 
 function isSystemMessage(msg: RawMessage): boolean {
@@ -184,7 +188,19 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
             const args = part.args || part.input || {}
             if (isAsUserToolCall(part)) {
               const qText = (args.question as string | undefined) || "Please provide more information."
-              entries.push({ id: nextEntryId(), type: "message", role: "assistant", content: qText, reasoning: attachReasoning(accumulatedReasoning) })
+              const options = Array.isArray(args.options) ? (args.options as string[]).filter(o => typeof o === "string") : undefined
+              const allowCustom = typeof args.allowCustom === "boolean" ? args.allowCustom : true
+              entries.push({
+                id: nextEntryId(),
+                type: "question",
+                question: {
+                  question: qText,
+                  options: options && options.length > 0 ? options : undefined,
+                  allowCustom,
+                  answered: reconstructAskUserAnswer(messages, msg, part),
+                },
+                reasoning: attachReasoning(accumulatedReasoning),
+              })
               continue
             }
             if (isCompleteToolCall(part)) {
@@ -217,6 +233,30 @@ function reconstructEntries(messages: RawMessage[], nextEntryId: () => string): 
   }
 
   return { entries, firstUserMessage }
+}
+
+// Look ahead for the tool-result that answers this askUser tool-call. Stored
+// sessions carry the injected answer (status "answered"); unanswered questions
+// (status "waiting") reconstruct as live so the user can pick.
+function reconstructAskUserAnswer(messages: RawMessage[], msg: RawMessage, part: RawMessagePart): string | undefined {
+  const msgIndex = messages.indexOf(msg)
+  const tcId = part.toolCallId || (part.input as Record<string, unknown> | undefined)?.toolCallId
+  if (!tcId) return undefined
+  for (let i = msgIndex + 1; i < messages.length; i++) {
+    const candidate = messages[i]
+    if (candidate.role === "user") break
+    if (candidate.role !== "tool" || !Array.isArray(candidate.content)) continue
+    for (const resultPart of candidate.content) {
+      if (!resultPart || typeof resultPart !== "object") continue
+      if (resultPart.type !== "tool-result" || resultPart.toolName !== "askUser") continue
+      if ((resultPart.toolCallId || "") !== tcId) continue
+      const value = (resultPart.output as { value?: Record<string, unknown> } | undefined)?.value
+      const status = value?.status as string | undefined
+      const answer = value?.answer as string | undefined
+      if (status === "answered" && typeof answer === "string" && answer) return answer
+    }
+  }
+  return undefined
 }
 
 const toolIcons: Record<ToolCallName, typeof CheckSquareIcon> = {
@@ -1041,6 +1081,10 @@ export function AgentChat({
                 break
               case "question": {
                 const q = data.question as string
+                const options = Array.isArray(data.options)
+                  ? (data.options as string[]).filter(o => typeof o === "string" && o.trim())
+                  : undefined
+                const allowCustom = typeof data.allowCustom === "boolean" ? data.allowCustom : true
                 const reasoning = pendingReasoningRef.current
                 pendingReasoningRef.current = ""
                 turnResolvedRef.current = true
@@ -1057,9 +1101,12 @@ export function AgentChat({
                     ...updated,
                     {
                       id: nextEntryId(),
-                      type: "message",
-                      role: "assistant",
-                      content: q,
+                      type: "question",
+                      question: {
+                        question: q,
+                        options: options && options.length > 0 ? options : undefined,
+                        allowCustom,
+                      },
                       reasoning: reasoning || undefined,
                     },
                   ]
@@ -1845,6 +1892,30 @@ export function AgentChat({
                         isStreaming={entry.isStreaming}
                         attachments={entry.attachments}
                       />
+                    </MessageScrollerItem>
+                  )
+                }
+
+                if (entry.type === "question" && entry.question) {
+                  return (
+                    <MessageScrollerItem key={entry.id} messageId={entry.id} scrollAnchor={!entry.question?.answered}>
+                      <div className="w-full max-w-[85%]">
+                        {entry.reasoning && <ThoughtProcess reasoning={entry.reasoning} />}
+                        <QuestionCard
+                          {...entry.question}
+                          disabled={status !== "waiting"}
+                        onAnswer={(value) => {
+                          setEntries((prev) =>
+                            prev.map((e) =>
+                              e.id === entry.id && e.type === "question" && e.question
+                                ? { ...e, question: { ...e.question, answered: value } }
+                                : e
+                            )
+                          )
+                          sendMessage(value)
+                        }}
+                      />
+                      </div>
                     </MessageScrollerItem>
                   )
                 }
