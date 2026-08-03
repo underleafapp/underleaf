@@ -63,7 +63,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       headers: { "Content-Type": "application/json", ...cors },
     })
   } catch (err: unknown) {
-    logger.error("Failed to list sessions", { error: err instanceof Error ? err.message : String(err) })
+    logger.error("Failed to list sessions", { error: err })
     return new Response(JSON.stringify({ error: "Internal server error" }), {
       status: 500,
       headers: { "Content-Type": "application/json", ...cors },

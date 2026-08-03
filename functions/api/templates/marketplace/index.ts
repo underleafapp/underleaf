@@ -172,7 +172,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     return json({ template }, 201, cors)
   } catch (err) {
-    logger.error("Failed to publish template", { error: err instanceof Error ? err.message : String(err) })
+    logger.error("Failed to publish template", { error: err })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }

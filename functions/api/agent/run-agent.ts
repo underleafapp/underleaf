@@ -142,7 +142,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         )
         logger.info("[PLAN]", { plan: planText.slice(0, 1000) })
       } catch (err) {
-        logger.warn("Planning phase failed, continuing without plan", { error: String(err) })
+        logger.warn("Planning phase failed, continuing without plan", { error: err })
       }
     }
 
@@ -268,7 +268,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         stepTextContent = result.textContent
         stepReasoningText = result.reasoningText || ""
       } catch (err: any) {
-        logger.error("Stream error", { error: err.message, step: stepCount, userPlan, provider, model: modelName, sessionId: session.id })
+        logger.error("Stream error", { error: err, step: stepCount, userPlan, provider, model: modelName, sessionId: session.id })
 
         const errStatus = err?.status as number | undefined
         const errMessage = err?.message ?? ""
@@ -439,7 +439,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
               )
             } catch (err) {
               criticError = err
-              logger.warn("[VERIFY] critic call failed, accepting completion", { error: String(err) })
+              logger.warn("[VERIFY] critic call failed, accepting completion", { error: err })
             }
 
             if (!criticError && !verify.ok && verify.issues.length > 0) {
@@ -468,7 +468,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
             try {
               summary = await generateAiSessionSummary(session.messages)
             } catch (err) {
-              logger.warn("[agent] failed to generate session summary, using fallback title", { error: String(err) })
+              logger.warn("[agent] failed to generate session summary, using fallback title", { error: err })
             }
             session.title = summary
             await send({
@@ -672,7 +672,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
     })
 
   } catch (err: any) {
-    logger.error("Agent loop error", { error: err.stack || err.message || String(err), userPlan, provider, model: modelName, sessionId: session.id })
+    logger.error("Agent loop error", { error: err, userPlan, provider, model: modelName, sessionId: session.id })
     // Persist whatever progress survived the failure so a provider error can't
     // wipe the session (blocks, messages, lessons). Skipped on client
     // disconnect — there is nothing to resume.
@@ -685,7 +685,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         session.updatedAt = Date.now()
         await saveSession(env.DB, userId, session, logger)
       } catch (saveErr) {
-        logger.warn("[agent] failed to save session after error", { error: String(saveErr) })
+        logger.warn("[agent] failed to save session after error", { error: saveErr })
       }
     }
     if (budgetReservation) {

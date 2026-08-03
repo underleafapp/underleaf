@@ -54,7 +54,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     try {
       storedState = await env.AGENT_SESSIONS.get(`${AUTH_STATE_PREFIX}${state}`)
     } catch (err) {
-      logger.error("OAuth state lookup failed", { error: err instanceof Error ? err.message : String(err) })
+      logger.error("OAuth state lookup failed", { error: err })
       return new Response("Internal server error", { status: 500 })
     }
     if (!storedState) {
@@ -65,7 +65,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     try {
       await env.AGENT_SESSIONS.delete(`${AUTH_STATE_PREFIX}${state}`)
     } catch (err) {
-      logger.error("OAuth state delete failed", { error: err instanceof Error ? err.message : String(err) })
+      logger.error("OAuth state delete failed", { error: err })
       // The KV TTL will expire the key; continue with the flow.
     }
 
@@ -168,7 +168,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     return new Response(null, { status: 302, headers: responseHeaders })
   } catch (err) {
-    logger.error("auth/callback failed", { error: err instanceof Error ? err.message : String(err), stack: err instanceof Error ? err.stack : undefined })
+    logger.error("auth/callback failed", { error: err })
     return new Response("Authentication failed", { status: 500 })
   }
 }

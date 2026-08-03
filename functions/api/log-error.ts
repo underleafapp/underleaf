@@ -33,7 +33,9 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   try {
     const parsed = await readJsonBody<{
       message: string
+      name?: string
       stack?: string
+      cause?: string
       componentStack?: string
       url?: string
       userAgent?: string
@@ -51,12 +53,16 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     }
 
     logger.error(truncate(body.message, MAX_LOG_MESSAGE), {
+      name: truncate(body.name, 200),
       stack: truncate(body.stack, MAX_LOG_MESSAGE),
+      cause: truncate(body.cause, MAX_LOG_MESSAGE),
       componentStack: truncate(body.componentStack, MAX_LOG_MESSAGE),
       url: truncate(body.url, 1000),
       userAgent: truncate(body.userAgent, 1000),
       clientTimestamp: body.timestamp,
       clientTraceId: truncate(body.traceId, 200),
+      ip: ip === "unknown" ? undefined : ip,
+      cfRay: context.request.headers.get("cf-ray") ?? undefined,
     })
 
     return new Response(JSON.stringify({ ok: true }), {
@@ -64,7 +70,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     })
   } catch (err) {
     logger.error("Failed to process error report", {
-      error: err instanceof Error ? err.message : String(err),
+      error: err,
     })
     return new Response(JSON.stringify({ error: "Invalid request" }), {
       status: 400,

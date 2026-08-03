@@ -24,7 +24,13 @@ export async function onRequest(context: {
     token: context.env.AXIOM_API_TOKEN as string | undefined,
     apiUrl: context.env.AXIOM_API_URL as string | undefined,
     waitUntil: context.waitUntil,
-    request: { method: context.request.method, path: url.pathname },
+    request: {
+      method: context.request.method,
+      path: url.pathname,
+      cfRay: context.request.headers.get("cf-ray") ?? undefined,
+      userAgent: context.request.headers.get("user-agent") ?? undefined,
+      ip: context.request.headers.get("CF-Connecting-IP") ?? undefined,
+    },
     environment: appEnv,
   })
   logger.traceId(traceId)
@@ -33,6 +39,9 @@ export async function onRequest(context: {
     "http.method": context.request.method,
     "http.url": url.href,
     "http.target": url.pathname,
+    "http.cf_ray": context.request.headers.get("cf-ray") ?? undefined,
+    "http.user_agent": context.request.headers.get("user-agent") ?? undefined,
+    "http.ip": context.request.headers.get("CF-Connecting-IP") ?? undefined,
   })
 
   context.data.logger = logger
@@ -48,10 +57,10 @@ export async function onRequest(context: {
     response = await context.next()
   } catch (err) {
     logger.error("request error", {
-      error: err instanceof Error ? err.message : String(err),
+      error: err,
       durationMs: Date.now() - start,
     })
-    logger.endSpan("error", { error: err instanceof Error ? err.message : String(err) })
+    logger.endSpan("error", { error: err, "http.duration_ms": Date.now() - start })
     throw err
   }
 

@@ -31,7 +31,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const templates = Array.isArray(raw) ? raw : []
     return json({ templates }, 200, cors)
   } catch (err) {
-    logger.error("Failed to list templates", { error: err instanceof Error ? err.message : String(err) })
+    logger.error("Failed to list templates", { error: err })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }
@@ -81,7 +81,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     return json({ template }, 200, cors)
   } catch (err) {
-    logger.error("Failed to save template", { error: err instanceof Error ? err.message : String(err) })
+    logger.error("Failed to save template", { error: err })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }

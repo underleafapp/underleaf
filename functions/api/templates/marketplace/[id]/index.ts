@@ -38,7 +38,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     return json({ template, hasUpvoted }, 200, cors)
   } catch (err) {
-    logger.error("Failed to get template", { error: err instanceof Error ? err.message : String(err) })
+    logger.error("Failed to get template", { error: err })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }
@@ -102,7 +102,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
 
     return json({ success: true }, 200, cors)
   } catch (err) {
-    logger.error("Failed to update template", { error: err instanceof Error ? err.message : String(err) })
+    logger.error("Failed to update template", { error: err })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }
@@ -133,7 +133,7 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
 
     return json({ success: true }, 200, cors)
   } catch (err) {
-    logger.error("Failed to delete template", { error: err instanceof Error ? err.message : String(err) })
+    logger.error("Failed to delete template", { error: err })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }

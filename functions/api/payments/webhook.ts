@@ -38,7 +38,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     await env.DB.prepare(
       "INSERT OR IGNORE INTO idempotency_keys (key, created_at) VALUES (?, ?)"
     ).bind(whId, Date.now()).run().catch((err) => {
-      logger.error("[webhook] idempotency insert failed", { error: err instanceof Error ? err.message : String(err) })
+      logger.error("[webhook] idempotency insert failed", { error: err })
     })
   }
 
@@ -66,7 +66,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         logger.info("Unhandled webhook event", { type: event.type })
     }
   } catch (err) {
-    logger.error("Webhook processing error", { error: err instanceof Error ? err.message : String(err) })
+    logger.error("Webhook processing error", { error: err })
     return new Response("Internal server error", { status: 500 })
   }
 

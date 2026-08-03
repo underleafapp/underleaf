@@ -94,7 +94,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     })
   } catch (err) {
     logger.error("Failed to process client log batch", {
-      error: err instanceof Error ? err.message : String(err),
+      error: err,
     })
     return new Response(JSON.stringify({ error: "Invalid request" }), {
       status: 400,

@@ -40,7 +40,7 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
     await env.AGENT_SESSIONS.put(`templates:${userId}`, JSON.stringify(filtered))
     return json({ success: true }, 200, cors)
   } catch (err) {
-    logger.error("Failed to delete template", { error: err instanceof Error ? err.message : String(err) })
+    logger.error("Failed to delete template", { error: err })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }

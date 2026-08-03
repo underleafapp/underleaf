@@ -133,7 +133,7 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
 
     return json({ success: true, version: updated?.version ?? 1 }, 200, cors)
   } catch (err) {
-    logger.error("Failed to patch blocks", { error: err instanceof Error ? err.message : String(err), draftId })
+    logger.error("Failed to patch blocks", { error: err, draftId })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }

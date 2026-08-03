@@ -49,7 +49,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const data = await obj.json() as Record<string, unknown>
     return json({ ...data, _version: draftRow?.version ?? 1 }, 200, cors)
   } catch (err) {
-    logger.error("Failed to get draft", { error: err instanceof Error ? err.message : String(err), draftId })
+    logger.error("Failed to get draft", { error: err, draftId })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }
@@ -153,7 +153,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
 
     return json({ success: true, version: updated?.version ?? 1 }, 200, cors)
   } catch (err) {
-    logger.error("Failed to save draft", { error: err instanceof Error ? err.message : String(err), draftId })
+    logger.error("Failed to save draft", { error: err, draftId })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }
@@ -181,7 +181,7 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
     if (status === "forbidden") return json({ error: "Only the draft owner can delete" }, 403, cors)
     return json({ success: true }, 200, cors)
   } catch (err) {
-    logger.error("Failed to delete draft", { error: err instanceof Error ? err.message : String(err), draftId })
+    logger.error("Failed to delete draft", { error: err, draftId })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }
