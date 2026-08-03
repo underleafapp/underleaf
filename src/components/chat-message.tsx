@@ -272,7 +272,7 @@ function CopyButton({ text }: { text: string }) {
   )
 }
 
-function ThoughtProcess({ reasoning, isStreaming }: { reasoning: string; isStreaming?: boolean }) {
+export function ThoughtProcess({ reasoning, isStreaming }: { reasoning: string; isStreaming?: boolean }) {
   const [collapsed, setCollapsed] = useState(true)
   if (!reasoning) return null
 
