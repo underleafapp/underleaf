@@ -113,6 +113,8 @@ vi.mock("@phosphor-icons/react", () => ({
   SpinnerGapIcon: () => <svg data-testid="spinner" />,
   SpinnerIcon: () => <svg data-testid="spinner" />,
   CursorIcon: () => <svg data-testid="cursor" />,
+  ArrowUpIcon: () => <svg data-testid="arrow-up" />,
+  CheckIcon: () => <svg data-testid="check" />,
   PlusIcon: () => <svg />,
   CheckSquareIcon: () => <svg />,
   NotePencilIcon: () => <svg />,
@@ -273,6 +275,162 @@ describe("AgentChat", () => {
     render(<AgentChat {...defaultProps} embedded onStatusChange={onStatusChange} />)
     await user.click(screen.getByRole("button", { name: /send/i }))
     await waitFor(() => expect(screen.getByText(/what heading/i)).toBeInTheDocument())
+    expect(screen.getByLabelText("Your answer")).toBeInTheDocument()
+  })
+
+  it("renders question options from SSE and sends the picked option", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => {
+        const events = [
+          JSON.stringify({ type: "question", question: "Which section type?", options: ["Intro", "Background"], allowCustom: false, sessionId: "s1" }),
+        ]
+        return {
+          read: () => {
+            readCallCount++
+            if (readCallCount > events.length) return Promise.resolve({ done: true, value: undefined })
+            return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + events[readCallCount - 1] + "\n\n") })
+          },
+          cancel: vi.fn(),
+          releaseLock: vi.fn(),
+        }
+      },
+    }
+    const mockResponse = {
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue(mockResponse)
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => expect(screen.getByRole("button", { name: "Intro" })).toBeInTheDocument())
+    expect(screen.getByRole("button", { name: "Background" })).toBeInTheDocument()
+    expect(screen.queryByLabelText("Your answer")).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole("button", { name: "Intro" }))
+    await waitFor(() => {
+      expect(screen.getAllByTestId("chat-message")).toHaveLength(2)
+    })
+    expect(screen.getAllByTestId("chat-message")[1]).toHaveTextContent("Intro")
+  })
+
+  it("shows answered state for a question answered in a previous session", async () => {
+    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes("/api/sessions/")) {
+        return Promise.resolve({
+          ok: true,
+          json: vi.fn().mockResolvedValue({
+            title: "Report",
+            messages: [
+              { role: "user", content: "Make a report" },
+              {
+                role: "assistant",
+                content: [
+                  {
+                    type: "tool-call",
+                    toolName: "askUser",
+                    toolCallId: "call_123",
+                    args: { question: "What kind of report?", options: ["Summary", "Detailed"], allowCustom: false },
+                  },
+                ],
+              },
+              {
+                role: "tool",
+                content: [
+                  {
+                    type: "tool-result",
+                    toolName: "askUser",
+                    toolCallId: "call_123",
+                    output: { type: "json", value: { status: "answered", answer: "Detailed", question: "What kind of report?", questionId: "q1" } },
+                  },
+                ],
+              },
+              { role: "assistant", content: "Great, a detailed report it is." },
+            ],
+          }),
+          headers: new Headers(),
+        })
+      }
+      return Promise.resolve({
+        ok: true,
+        body: { getReader: () => ({ read: () => Promise.resolve({ done: true, value: undefined }), cancel: vi.fn(), releaseLock: vi.fn() }), },
+        headers: new Headers(),
+      })
+    })
+
+    render(<AgentChat {...defaultProps} embedded sessionId="s123" />)
+    await waitFor(() => expect(screen.getByText(/what kind of report/i)).toBeInTheDocument())
+    expect(screen.getAllByText(/detailed/i).length).toBeGreaterThanOrEqual(2)
+  })
+
+  it("auto-focuses answer input when question has undefined options", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => {
+        const events = [
+          JSON.stringify({ type: "question", question: "Any additional details?", sessionId: "s1" }),
+        ]
+        return {
+          read: () => {
+            readCallCount++
+            if (readCallCount > events.length) return Promise.resolve({ done: true, value: undefined })
+            return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + events[readCallCount - 1] + "\n\n") })
+          },
+          cancel: vi.fn(),
+          releaseLock: vi.fn(),
+        }
+      },
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    })
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => expect(screen.getByLabelText("Your answer")).toBeInTheDocument())
+    expect(document.activeElement).toBe(screen.getByLabelText("Your answer"))
+  })
+
+  it("handles duplicate options in question payload without duplicate key warnings", async () => {
+    const user = userEvent.setup()
+    let readCallCount = 0
+    const mockSseBody = {
+      getReader: () => {
+        const events = [
+          JSON.stringify({ type: "question", question: "Confirm choice?", options: ["Yes", "Yes"], allowCustom: true, sessionId: "s1" }),
+        ]
+        return {
+          read: () => {
+            readCallCount++
+            if (readCallCount > events.length) return Promise.resolve({ done: true, value: undefined })
+            return Promise.resolve({ done: false, value: new TextEncoder().encode("data: " + events[readCallCount - 1] + "\n\n") })
+          },
+          cancel: vi.fn(),
+          releaseLock: vi.fn(),
+        }
+      },
+    }
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      body: mockSseBody,
+      headers: new Headers(),
+      json: vi.fn().mockRejectedValue(new Error("no json")),
+      text: vi.fn().mockRejectedValue(new Error("no text")),
+    })
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Yes" })).toHaveLength(2))
   })
 
   it("handles fetch error without crashing", async () => {
