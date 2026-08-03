@@ -1,6 +1,5 @@
 import { createSession } from "../utils/auth"
 import { isRateLimited } from "../utils/rate-limit"
-import { sendWelcomeEmail } from "../utils/email"
 import type { Logger } from "../utils/logger"
 
 interface Env {
@@ -10,7 +9,6 @@ interface Env {
   GOOGLE_CLIENT_SECRET: string
   GOOGLE_REDIRECT_URI: string
   FRONTEND_URL?: string
-  RESEND_API_KEY?: string
 }
 
 const AUTH_STATE_PREFIX = "auth_state:"
@@ -142,18 +140,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     await env.DB.prepare(
       "UPDATE users SET whitelisted = 1 WHERE id = ?"
     ).bind(dbUserId).run()
-
-    if (isNew && env.RESEND_API_KEY) {
-      const frontendUrlValue = frontendUrl(env, url)
-      sendWelcomeEmail(
-        env.RESEND_API_KEY,
-        googleUser.email.toLowerCase().trim(),
-        googleUser.name,
-        frontendUrlValue,
-      ).catch((err: unknown) => {
-        console.error("[callback] welcome email failed:", err)
-      })
-    }
 
     const redirectUrl = new URL(frontendUrl(env, url))
     if (isNew) {

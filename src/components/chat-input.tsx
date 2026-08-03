@@ -31,6 +31,23 @@ import { assertImageDecodable } from "@/lib/image-compression"
 
 const MAX_CHARS = 100000
 
+const SPEECH_ERROR_HINTS: Record<string, string> = {
+  "not-allowed": "Microphone access denied — allow it in your browser and tap to retry",
+  "audio-capture": "No microphone detected — check your audio input and tap to retry",
+  network: "Speech service error — tap to retry",
+  "no-speech": "No speech detected — tap to try again",
+  "language-not-supported": "This language isn't supported — tap to retry in English",
+  "service-not-allowed": "Speech service unavailable — tap to retry",
+  "start-failed": "Couldn't start dictation — tap to retry",
+  unsupported: "Dictation isn't supported in this browser",
+}
+
+function joinWithSpace(a: string, b: string): string {
+  const parts = [a, b].filter((part) => part.trim().length > 0)
+  if (parts.length === 0) return ""
+  return parts.map((part) => part.trim()).join(" ")
+}
+
 interface Attachment {
   id: string
   file: File
@@ -94,6 +111,16 @@ export function ChatInput({
     toggle: toggleRecording,
     resetTranscript,
   } = useSpeechRecognition()
+
+  // Dictation composition state: the textarea value is derived from a base
+  // snapshot (typed before recording started) plus the live transcript.
+  // `dictPausedRef` is set when the user manually edits mid-dictation — the
+  // live preview then freezes and the user's edits win until recording ends.
+  const inputLiveRef = useRef(input)
+  inputLiveRef.current = input
+  const dictBaseRef = useRef("")
+  const dictPausedRef = useRef(false)
+  const dictActiveRef = useRef(false)
 
   const isMobile = useMediaQuery("(max-width: 767px)")
   const [keyboardHeight, setKeyboardHeight] = useState(0)
@@ -437,16 +464,40 @@ export function ChatInput({
     }
   }
 
-  useEffect(() => {
+  const buildDictationPreview = () => {
+    const dict =
+      transcript +
+      (interimTranscript ? (transcript ? " " : "") + interimTranscript : "")
+    return joinWithSpace(dictBaseRef.current, dict)
+  }
+
+  const handleDictationToggle = () => {
     if (isRecording) {
-      const fullTranscript =
-        transcript +
-        (interimTranscript ? (transcript ? " " : "") + interimTranscript : "")
-      if (fullTranscript) {
-        setInput(fullTranscript.length <= MAX_CHARS ? fullTranscript : fullTranscript.slice(0, MAX_CHARS))
-      }
+      dictActiveRef.current = false
+      toggleRecording()
+      return
     }
+    dictBaseRef.current = inputLiveRef.current
+    dictPausedRef.current = false
+    dictActiveRef.current = true
+    resetTranscript()
+    toggleRecording()
+  }
+
+  useEffect(() => {
+    if (!isRecording || !dictActiveRef.current || dictPausedRef.current) return
+    const preview = buildDictationPreview()
+    if (preview === inputLiveRef.current) return
+    setInput(preview.length > MAX_CHARS ? preview.slice(0, MAX_CHARS) : preview)
   }, [isRecording, transcript, interimTranscript])
+
+  useEffect(() => {
+    if (!isRecording) {
+      dictBaseRef.current = ""
+      dictPausedRef.current = false
+      dictActiveRef.current = false
+    }
+  }, [isRecording])
 
   const charsRemaining = MAX_CHARS - input.length
   const isNearLimit = charsRemaining < 100
@@ -539,7 +590,17 @@ export function ChatInput({
             ref={textareaRef}
             value={input}
             onChange={(e) => {
-              if (e.target.value.length <= MAX_CHARS) setInput(e.target.value)
+              const value = e.target.value
+              if (value.length > MAX_CHARS) return
+              setInput(value)
+              if (
+                isRecording &&
+                !dictPausedRef.current &&
+                value !== inputLiveRef.current &&
+                value !== buildDictationPreview()
+              ) {
+                dictPausedRef.current = true
+              }
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
@@ -637,14 +698,21 @@ export function ChatInput({
                   render={
                     <button
                       type="button"
-                      onClick={toggleRecording}
+                      onClick={handleDictationToggle}
                       disabled={disabled && !isRecording}
+                      aria-label={
+                        speechError
+                          ? SPEECH_ERROR_HINTS[speechError] ?? "Voice dictation"
+                          : isRecording
+                            ? "Stop recording"
+                            : "Voice dictation"
+                      }
                       className={cn(
                         "flex items-center justify-center size-7 rounded-md transition-colors",
                         isRecording
                           ? "text-red-500 hover:text-red-600"
                           : "text-muted-foreground hover:text-foreground hover:bg-muted",
-                        speechError === "not-allowed" && "text-destructive",
+                        speechError && "text-destructive",
                       )}
                     >
                       {isRecording ? (
@@ -656,8 +724,8 @@ export function ChatInput({
                   }
                 />
                 <TooltipContent side="top">
-                  {speechError === "not-allowed"
-                    ? "Microphone access denied"
+                  {speechError
+                    ? SPEECH_ERROR_HINTS[speechError] ?? `Dictation error: ${speechError}`
                     : isRecording
                       ? "Stop recording"
                       : "Voice dictation"}

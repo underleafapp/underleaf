@@ -10,13 +10,8 @@ vi.mock("../utils/rate-limit", () => ({
   isRateLimited: vi.fn(),
 }))
 
-vi.mock("../utils/email", () => ({
-  sendWelcomeEmail: vi.fn().mockResolvedValue(undefined),
-}))
-
 import * as auth from "../utils/auth"
 import * as rateLimit from "../utils/rate-limit"
-import * as email from "../utils/email"
 
 function mockKv() {
   return { get: vi.fn(), delete: vi.fn() } as unknown as KVNamespace
@@ -289,77 +284,6 @@ describe("onRequestGet", () => {
     const updateCall = findDbCall(mockDb, "UPDATE users SET")
     expect(updateCall).toBeDefined()
     expect(updateCall).toContain("deleted_at = NULL")
-  })
-
-  it("sends welcome email for new users when RESEND_API_KEY configured", async () => {
-    vi.mocked(email.sendWelcomeEmail).mockClear()
-    const mockDb = makeMockDb(null)
-
-    vi.mocked(fetch)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({ access_token: "tok_123" }),
-      } as any)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({
-          id: "google_emailtest",
-          email: "emailtest@example.com",
-          name: "Email Test",
-          picture: "",
-        }),
-      } as any)
-
-    const ctx = makeContext({
-      env: {
-        ...makeContext().env,
-        DB: mockDb,
-        RESEND_API_KEY: "re_test_key",
-      },
-    })
-    const response = await onRequestGet(ctx)
-    expect(response.status).toBe(302)
-
-    expect(vi.mocked(email.sendWelcomeEmail)).toHaveBeenCalledWith(
-      "re_test_key",
-      "emailtest@example.com",
-      "Email Test",
-      expect.stringContaining("underleaf.xyz"),
-    )
-  })
-
-  it("does not send welcome email for returning users", async () => {
-    vi.mocked(email.sendWelcomeEmail).mockClear()
-    const mockDb = makeMockDb(
-      { id: "u1", deleted_at: null },
-    )
-
-    vi.mocked(fetch)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({ access_token: "tok_123" }),
-      } as any)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({
-          id: "google_returning",
-          email: "returning@example.com",
-          name: "Returning",
-          picture: "",
-        }),
-      } as any)
-
-    const ctx = makeContext({
-      env: {
-        ...makeContext().env,
-        DB: mockDb,
-        RESEND_API_KEY: "re_test_key",
-      },
-    })
-    const response = await onRequestGet(ctx)
-    expect(response.status).toBe(302)
-
-    expect(vi.mocked(email.sendWelcomeEmail)).not.toHaveBeenCalled()
   })
 })
 
