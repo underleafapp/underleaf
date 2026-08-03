@@ -55,7 +55,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           await env.DB.prepare(
             "UPDATE users SET dodo_customer_id = ?, updated_at = ? WHERE id = ?"
           ).bind(dodoCustomerId, Date.now(), user.id).run().catch((err) => {
-            logger.warn("Failed to save dodo_customer_id", { error: err instanceof Error ? err.message : String(err) })
+            logger.warn("Failed to save dodo_customer_id", { error: err })
           })
         }
       }
@@ -97,7 +97,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       headers: { "Content-Type": "application/json" },
     })
   } catch (err) {
-    logger.error("payments/portal failed", { error: err instanceof Error ? err.message : String(err), stack: err instanceof Error ? err.stack : undefined })
+    logger.error("payments/portal failed", { error: err })
     return new Response(JSON.stringify({ error: "Internal server error" }), {
       status: 500,
       headers: { "Content-Type": "application/json" },

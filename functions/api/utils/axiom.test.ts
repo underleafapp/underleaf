@@ -46,4 +46,20 @@ describe("ingestToAxiom", () => {
     const result = await ingestToAxiom("logs", "secret", [{ _time: "t" }])
     expect(result).toBe(false)
   })
+
+  it("substitutes a fallback event when one event is unserializable", async () => {
+    const mockFetch = vi.fn().mockResolvedValue(new Response("ok", { status: 200 }))
+    vi.stubGlobal("fetch", mockFetch)
+    const good = { _time: "t1", message: "good" }
+    const bad: Record<string, unknown> = { _time: "t2", message: "bad" }
+    bad.self = bad
+    const result = await ingestToAxiom("logs", "secret", [good, bad])
+    expect(result).toBe(true)
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+    const body = JSON.parse((mockFetch.mock.calls[0][1] as RequestInit).body as string) as Array<Record<string, unknown>>
+    expect(body).toHaveLength(2)
+    expect(body[0]).toEqual(good)
+    expect(body[1].message).toContain("unserializable")
+    expect(body[1]._time).toBe("t2")
+  })
 })

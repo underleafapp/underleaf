@@ -65,7 +65,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     })
   } catch (err) {
     logger.error("Failed to process vitals report", {
-      error: err instanceof Error ? err.message : String(err),
+      error: err,
     })
     return new Response(JSON.stringify({ error: "Invalid request" }), {
       status: 400,

@@ -48,7 +48,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     return json({ drafts }, 200, cors)
   } catch (err) {
-    logger.error("Failed to list drafts", { error: err instanceof Error ? err.message : String(err) })
+    logger.error("Failed to list drafts", { error: err })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }
@@ -91,7 +91,7 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
     }
     return json({ success: true, deleted }, 200, cors)
   } catch (err) {
-    logger.error("Failed to delete drafts", { error: err instanceof Error ? err.message : String(err) })
+    logger.error("Failed to delete drafts", { error: err })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }

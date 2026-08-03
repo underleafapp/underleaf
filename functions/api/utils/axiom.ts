@@ -28,13 +28,28 @@ export async function ingestToAxiom(
   if (events.length === 0) return false
   const baseUrl = apiUrl || DEFAULT_AXIOM_API
   try {
+    const serialized = events.map((event) => {
+      try {
+        return JSON.stringify(event)
+      } catch {
+        // One unserializable event (e.g. a circular attribute) must not drop
+        // the whole batch. Substitute a minimal, searchable event in its place.
+        return JSON.stringify({
+          _time: typeof event._time === "string" ? event._time : new Date().toISOString(),
+          type: event.type ?? "log",
+          level: event.level ?? "error",
+          message: "[unserializable log event dropped]",
+          ...(typeof event.traceId === "string" ? { traceId: event.traceId } : {}),
+        })
+      }
+    })
     const response = await fetch(`${baseUrl}/v1/ingest/${dataset}`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(events),
+      body: `[${serialized.join(",")}]`,
     })
     if (!response.ok) {
       const text = await response.text()

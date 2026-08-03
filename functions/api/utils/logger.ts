@@ -1,5 +1,6 @@
 import { ingestToAxiom, type AxiomEvent } from "./axiom"
 import { createSpan, endSpan, type Span } from "./trace"
+import { truncate, MAX_ERROR_TEXT } from "./limits"
 
 export type LogLevel = "debug" | "info" | "warn" | "error"
 
@@ -8,9 +9,101 @@ interface LoggerOptions {
   token?: string
   apiUrl?: string
   waitUntil?: (promise: Promise<unknown>) => void
-  request?: { method: string; path: string }
+  request?: {
+    method: string
+    path: string
+    cfRay?: string
+    userAgent?: string
+    ip?: string
+  }
   userId?: string
   environment?: string
+}
+
+/** Event fields owned by the logger that caller-provided attrs must not clobber. */
+const RESERVED_KEYS = new Set([
+  "_time",
+  "type",
+  "level",
+  "message",
+  "traceId",
+  "spanId",
+  "parentSpanId",
+  "name",
+  "status",
+  "durationMs",
+  "method",
+  "path",
+  "userId",
+  "environment",
+  "cfRay",
+  "userAgent",
+  "ip",
+])
+
+/**
+ * Detect an Error, including errors created in a different realm (Workers)
+ * where `instanceof Error` can be false.
+ */
+export function isErrorLike(value: unknown): value is Error {
+  if (value instanceof Error) return true
+  if (typeof value !== "object" || value === null) return false
+  const candidate = value as Record<string, unknown>
+  return (
+    typeof candidate.message === "string" &&
+    typeof candidate.stack === "string"
+  )
+}
+
+/** Truncate a stack trace to MAX_ERROR_TEXT; undefined-safe and empty-safe. */
+export function truncateStack(stack: unknown): string | undefined {
+  if (typeof stack !== "string" || stack.length === 0) return undefined
+  const truncated = truncate(stack, MAX_ERROR_TEXT)
+  return truncated.length === 0 ? undefined : truncated
+}
+
+function formatCauseValue(value: unknown): string {
+  if (isErrorLike(value)) {
+    const err = value as Error
+    return `${err.name || "Error"}: ${err.message || String(err)}`
+  }
+  if (typeof value === "string") return value
+  if (value && typeof value === "object" && typeof (value as Record<string, unknown>).message === "string") {
+    return (value as Record<string, unknown>).message as string
+  }
+  try {
+    return JSON.stringify(value) ?? String(value)
+  } catch {
+    return String(value)
+  }
+}
+
+/** Flatten an Error's `.cause` chain into "outer <- inner", capped in depth. */
+export function formatCauseChain(error: Error): string | undefined {
+  const MAX_CAUSE_DEPTH = 5
+  const parts: string[] = []
+  let cause: unknown = error.cause
+  let depth = 0
+  while (cause !== undefined && cause !== null && depth < MAX_CAUSE_DEPTH) {
+    parts.push(formatCauseValue(cause))
+    cause = isErrorLike(cause) ? (cause as Error).cause : undefined
+    depth++
+  }
+  if (parts.length === 0) return undefined
+  const chain = parts.join(" <- ")
+  const truncated = truncate(chain, MAX_ERROR_TEXT)
+  return truncated.length === 0 ? undefined : truncated
+}
+
+/** Build a console-safe JSON of attrs; Error instances become "Name: message". */
+function stringifyAttrs(attrs: Record<string, unknown>): string {
+  try {
+    return JSON.stringify(attrs, (_key, value) =>
+      isErrorLike(value) ? `${(value as Error).name || "Error"}: ${(value as Error).message || String(value)}` : value
+    )
+  } catch {
+    return "[unserializable context]"
+  }
 }
 
 export class Logger {
@@ -20,20 +113,20 @@ export class Logger {
   private token?: string
   private apiUrl?: string
   private waitUntil?: (promise: Promise<unknown>) => void
-  private request?: { method: string; path: string }
+  private request?: { method: string; path: string; cfRay?: string; userAgent?: string; ip?: string }
   private userId?: string
   private environment?: string
   private spanStack: Span[] = []
   private _traceId?: string
 
-  constructor(opts: LoggerOptions = {}) {
-    this.dataset = opts.dataset
-    this.token = opts.token
-    this.apiUrl = opts.apiUrl
-    this.waitUntil = opts.waitUntil
-    this.request = opts.request
-    this.userId = opts.userId
-    this.environment = opts.environment
+  constructor(options: LoggerOptions = {}) {
+    this.dataset = options.dataset
+    this.token = options.token
+    this.apiUrl = options.apiUrl
+    this.waitUntil = options.waitUntil
+    this.request = options.request
+    this.userId = options.userId
+    this.environment = options.environment
   }
 
   private scheduleFlush() {
@@ -54,6 +147,34 @@ export class Logger {
     }
   }
 
+  /**
+   * Expand Error-like values in attrs into structured <key>, <key>Name,
+   * <key>Stack and <key>Cause fields; drop caller attrs that would clobber the
+   * event schema; pass everything else through untouched.
+   */
+  private expandErrors(attrs?: Record<string, unknown>): Record<string, unknown> {
+    if (!attrs) return {}
+    const out: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(attrs)) {
+      if (RESERVED_KEYS.has(key)) continue
+      if (!isErrorLike(value)) {
+        out[key] = value
+        continue
+      }
+      const err = value as Error
+      out[key] = err.message || String(err)
+      const name = err.name || "Error"
+      if (!(`${key}Name` in attrs)) out[`${key}Name`] = name
+      if (!(`${key}Stack` in attrs)) {
+        const stack = truncateStack(err.stack)
+        if (stack !== undefined) out[`${key}Stack`] = stack
+      }
+      const cause = formatCauseChain(err)
+      if (cause !== undefined && !(`${key}Cause` in attrs)) out[`${key}Cause`] = cause
+    }
+    return out
+  }
+
   private log(
     level: LogLevel,
     message: string,
@@ -71,13 +192,16 @@ export class Logger {
       userId: this.userId,
       spanId: activeSpan?.spanId,
       environment: this.environment,
-      ...attrs,
+      cfRay: this.request?.cfRay,
+      userAgent: this.request?.userAgent,
+      ip: this.request?.ip,
+      ...this.expandErrors(attrs),
     }
     this.events.push(event)
 
     const prefix = `[${level.toUpperCase()}]`
     const suffix = attrs && Object.keys(attrs).length > 0
-      ? ` ${JSON.stringify(attrs)}`
+      ? ` ${stringifyAttrs(attrs)}`
       : ""
     const trace = this._traceId
       ? ` [${this._traceId.slice(0, 8)}]`
@@ -138,6 +262,8 @@ export class Logger {
     const span = this.spanStack.pop()
     if (!span) return
     endSpan(span, status)
+    const spanAttributes = this.expandErrors(span.attributes as Record<string, unknown>)
+    const spanExtra = this.expandErrors(extraAttrs)
     const event: AxiomEvent = {
       _time: new Date(span.endTime!).toISOString(),
       type: "span",
@@ -147,14 +273,15 @@ export class Logger {
       name: span.name,
       status: span.status,
       durationMs: span.durationMs,
-      ...(span.attributes as Record<string, unknown>),
-      ...(extraAttrs || {}),
+      ...spanAttributes,
+      ...spanExtra,
     }
     this.events.push(event)
     let suffix = ""
     if (status === "error") {
-      if (extraAttrs?.error) {
-        suffix = ` error=${extraAttrs.error}`
+      const errorField = spanExtra.error ?? extraAttrs?.error
+      if (errorField !== undefined) {
+        suffix = ` error=${isErrorLike(errorField) ? `${errorField.name || "Error"}: ${errorField.message || String(errorField)}` : errorField}`
       } else if (extraAttrs?.["http.status_code"]) {
         suffix = ` status=${extraAttrs["http.status_code"]}`
       }

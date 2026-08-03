@@ -60,7 +60,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     return json({ upvoted: true, upvotes: updated?.upvotes ?? 0 }, 200, cors)
   } catch (err) {
-    logger.error("Failed to toggle upvote", { error: err instanceof Error ? err.message : String(err) })
+    logger.error("Failed to toggle upvote", { error: err })
     return json({ error: "Internal server error" }, 500, cors)
   }
 }

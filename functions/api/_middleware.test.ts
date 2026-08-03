@@ -121,8 +121,29 @@ describe("onRequest", () => {
     })
     await expect(onRequest(ctx)).rejects.toThrow("Handler error")
     const loggerInstance = ctx.data.logger as any
-    expect(loggerInstance.error).toHaveBeenCalledWith("request error", expect.objectContaining({ error: "Handler error" }))
+    expect(loggerInstance.error).toHaveBeenCalledWith("request error", expect.objectContaining({ error: expect.any(Error) }))
     expect(loggerInstance.endSpan).toHaveBeenCalledWith("error", expect.anything())
+  })
+
+  it("captures request context headers onto the logger", async () => {
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/test", {
+        headers: {
+          "cf-ray": "ray-abc",
+          "user-agent": "TestUA",
+          "CF-Connecting-IP": "1.2.3.4",
+        },
+      }),
+    })
+    await onRequest(ctx)
+    expect(Logger).toHaveBeenCalledWith(expect.objectContaining({
+      request: expect.objectContaining({
+        method: "GET",
+        cfRay: "ray-abc",
+        userAgent: "TestUA",
+        ip: "1.2.3.4",
+      }),
+    }))
   })
 
   it("preserves response status text", async () => {

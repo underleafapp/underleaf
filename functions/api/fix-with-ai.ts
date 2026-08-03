@@ -191,7 +191,7 @@ Analyze the error and suggest fixes. For each block that needs a fix, return upd
       })
     }
     const errorMsg = err instanceof Error ? err.message : String(err)
-    logger.error("Fix with AI request failed", { error: errorMsg })
+    logger.error("Fix with AI request failed", { error: err })
     return new Response(JSON.stringify({ error: `AI fix request failed: ${errorMsg}` }), {
       status: 500,
       headers: { "Content-Type": "application/json", ...cors },

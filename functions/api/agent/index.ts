@@ -450,7 +450,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           try { if (!writer.locked) await writer.close() } catch {}
           return
         }
-        logger.error("Agent loop error", { error: err.stack || err.message || String(err), userPlan, sessionId: session.id })
+        logger.error("Agent loop error", { error: err, userPlan, sessionId: session.id })
         try {
           let errMsg = err.message
           let retryAfter: number | null = null
@@ -493,7 +493,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     })
 
   } catch (err: unknown) {
-    logger.error("Agent API error", { error: err instanceof Error ? err.message : String(err), userPlan })
+    logger.error("Agent API error", { error: err, userPlan })
     if (budgetReservation) {
       await releaseBudget(env, budgetReservation, userPlan, userId).catch(() => {
         logger.warn("[agent] failed to release budget after request setup error")

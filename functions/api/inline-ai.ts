@@ -167,7 +167,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         headers: { "Content-Type": "application/json", ...cors },
       })
     }
-    logger.error("Inline AI request failed", { error: err instanceof Error ? err.message : String(err) })
+    logger.error("Inline AI request failed", { error: err })
     return new Response(JSON.stringify({ error: "AI request failed" }), {
       status: 500,
       headers: { "Content-Type": "application/json", ...cors },

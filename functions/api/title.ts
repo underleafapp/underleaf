@@ -122,8 +122,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         headers: { "Content-Type": "application/json", ...cors },
       })
     }
-    const error = err instanceof Error ? err.message : String(err)
-    logger.error("Auto-title failed", { error })
+    logger.error("Auto-title failed", { error: err })
     return new Response(JSON.stringify({ error: "AI request failed" }), {
       status: 500,
       headers: { "Content-Type": "application/json", ...cors },

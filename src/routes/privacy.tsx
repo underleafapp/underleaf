@@ -163,7 +163,7 @@ function PrivacyPage() {
 
                 <h2 id="error-monitoring">Error Monitoring & Performance</h2>
                 <p>
-                  Underleaf uses <strong>Axiom</strong> (axiom.co), a privacy-respecting observability platform, for error monitoring and performance analytics. When an error occurs in the application, a report containing the error message, stack trace, page URL, and browser version is sent to Axiom. This data is used solely to diagnose and fix issues. It contains no personal identifiers, is never used for profiling, and is stored in accordance with Axiom's security practices.
+                  Underleaf uses <strong>Axiom</strong> (axiom.co), a privacy-respecting observability platform, for error monitoring and performance analytics. When an error occurs in the application, a report containing the error message, error type, stack trace, page URL, browser version, and IP address is sent to Axiom. We also keep short-lived request logs (including your IP address and a Cloudflare request identifier) so we can diagnose outages and rate-limit abuse. This data is used solely to diagnose and fix issues, is never used for profiling, and is stored in accordance with Axiom's security practices.
                 </p>
                 <p>
                   We also use <strong>Sentry</strong> (sentry.io) for client-side error and crash reporting. Reports include stack traces, page URL, and browser version, and session replays may be captured at a low sampling rate (10% of sessions).

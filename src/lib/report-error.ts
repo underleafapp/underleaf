@@ -3,7 +3,9 @@ import { captureSentryException } from "@/lib/sentry"
 
 export interface ErrorReport {
   message: string
+  name?: string
   stack?: string
+  cause?: string
   componentStack?: string
   url: string
   userAgent: string
@@ -13,6 +15,18 @@ export interface ErrorReport {
 
 export function generateClientTraceId(): string {
   return crypto.randomUUID()
+}
+
+/** Serialize an Error.cause into a compact, JSON-safe string. */
+export function formatCause(cause: unknown): string | undefined {
+  if (cause === undefined || cause === null) return undefined
+  if (cause instanceof Error) return `${cause.name}: ${cause.message}`
+  if (typeof cause === "string") return cause
+  try {
+    return JSON.stringify(cause) ?? undefined
+  } catch {
+    return String(cause)
+  }
 }
 
 function toError(body: { message: string; stack?: string }): Error {
@@ -30,7 +44,9 @@ function sendError(body: Omit<ErrorReport, "url" | "userAgent" | "timestamp">) {
   }
 
   logger.error(body.message, {
+    name: body.name,
     stack: body.stack,
+    cause: body.cause,
     componentStack: body.componentStack,
   })
 
@@ -53,8 +69,10 @@ function sendError(body: Omit<ErrorReport, "url" | "userAgent" | "timestamp">) {
 export function reportError(error: Error, componentStack?: string) {
   sendError({
     message: error.message || String(error),
-    stack: error.stack,
+    name: error.name,
     componentStack,
+    stack: error.stack,
+    cause: formatCause(error.cause),
   })
 }
 
@@ -64,7 +82,9 @@ export function installGlobalErrorHandlers() {
   window.addEventListener("error", (event) => {
     sendError({
       message: event.message || "Script error",
+      name: event.error?.name,
       stack: event.error?.stack,
+      cause: event.error ? formatCause(event.error.cause) : undefined,
     })
   })
 
@@ -72,6 +92,11 @@ export function installGlobalErrorHandlers() {
     const reason = event.reason
     const message = reason?.message || reason?.toString() || "Unhandled rejection"
     const stack = reason?.stack
-    sendError({ message, stack })
+    sendError({
+      message,
+      name: reason?.name,
+      stack,
+      cause: reason?.cause !== undefined ? formatCause(reason.cause) : undefined,
+    })
   })
 }

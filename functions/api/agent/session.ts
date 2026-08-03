@@ -159,7 +159,7 @@ export async function saveSession(
       serializedMessages, serializedBlocks, pdfOptions, blockDefaults, session.status, now, turnIndex, lessons
     ).run()
   } catch (err) {
-    logger.error("Failed to save session", { sessionId: session.id, error: err instanceof Error ? err.message : String(err) })
+    logger.error("Failed to save session", { sessionId: session.id, error: err })
   }
 }
 

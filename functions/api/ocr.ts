@@ -234,7 +234,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       reservation = await reserveBudget(env, userPlan, userId, estimate)
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err)
-      logger.error("OCR budget reservation failed", { error })
+      logger.error("OCR budget reservation failed", { error: err })
       return json({ error: "OCR service error", detail: error }, 500, cors)
     }
 
@@ -270,7 +270,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       if (result.text) {
         await settleBudget(env, userPlan, userId, estimate, result.usage ?? estimate, { skipTotal: skipTotalSettlement })
           .catch((err: unknown) => {
-            logger.warn("OCR budget settle failed", { error: err instanceof Error ? err.message : String(err) })
+            logger.warn("OCR budget settle failed", { error: err })
           })
         return json({ text: result.text.slice(0, MAX_TEXT_CHARS) }, 200, cors)
       }

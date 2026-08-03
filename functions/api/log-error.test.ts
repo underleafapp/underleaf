@@ -51,18 +51,37 @@ describe("log-error onRequest", () => {
   it("logs the error with metadata", async () => {
     const logger = makeLogger()
     const ctx = makeContext(logger)
-    ctx.request = post({
-      message: "client crashed",
-      stack: "at x",
-      componentStack: "in App",
-      url: "/new",
-      userAgent: "ua",
-      timestamp: 123,
-      traceId: "tr",
+    ctx.request = new Request("https://example.com/api/log-error", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "CF-Connecting-IP": "9.9.9.9",
+        "cf-ray": "ray-xyz",
+      },
+      body: JSON.stringify({
+        message: "client crashed",
+        name: "TypeError",
+        stack: "at x",
+        cause: "RangeError: too deep",
+        componentStack: "in App",
+        url: "/new",
+        userAgent: "ua",
+        timestamp: 123,
+        traceId: "tr",
+      }),
     })
     const res = await onRequest(ctx)
     expect(res.status).toBe(200)
-    expect(logger.error).toHaveBeenCalledWith("client crashed", expect.objectContaining({ stack: "at x", componentStack: "in App", url: "/new", clientTraceId: "tr" }))
+    expect(logger.error).toHaveBeenCalledWith("client crashed", expect.objectContaining({
+      name: "TypeError",
+      stack: "at x",
+      cause: "RangeError: too deep",
+      componentStack: "in App",
+      url: "/new",
+      clientTraceId: "tr",
+      ip: "9.9.9.9",
+      cfRay: "ray-xyz",
+    }))
   })
 
   it("returns 400 on invalid JSON", async () => {
