@@ -114,6 +114,32 @@ describe("onRequestGet", () => {
     expect(body.snapshots[0].blockCount).toBe(3)
   })
 
+  it("skips corrupt snapshot rows and still returns the rest", async () => {
+    const { db, allMock } = chainableDb()
+    const logger = mockLogger()
+    allMock.mockResolvedValue({
+      results: [
+        {
+          id: "good", draft_id: "draft_1", timestamp: 1000, title: "Good",
+          block_count: 1, type: "manual", agent_session_id: null, agent_turn_index: null,
+          parent_snapshot_id: null, label: null, data: "{}",
+        },
+        {
+          id: "corrupt", draft_id: "draft_1", timestamp: 2000, title: "Corrupt",
+          block_count: 1, type: "manual", agent_session_id: null, agent_turn_index: null,
+          parent_snapshot_id: null, label: null, data: "{not json",
+        },
+      ],
+    })
+    const ctx = makeContext({ env: { DB: db }, data: { logger } })
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.snapshots).toHaveLength(1)
+    expect(body.snapshots[0].id).toBe("good")
+    expect(logger.warn).toHaveBeenCalledWith("Skipping corrupt snapshot row", expect.objectContaining({ draftId: "draft_1", id: "corrupt" }))
+  })
+
   it("returns 500 on error", async () => {
     const { db, allMock } = chainableDb()
     allMock.mockRejectedValue(new Error("DB error"))

@@ -101,12 +101,13 @@ export async function activateSubscription(env: Env, event: WebhookPayload, logg
   const dodoCustomerId = data.customer?.customer_id ?? ""
   const dodoCustomerIdOrNull = dodoCustomerId || null
   const now = Date.now()
-  const previousBilling = data.previous_billing_date
-    ? Math.floor(new Date(data.previous_billing_date).getTime() / 1000)
-    : Math.floor(now / 1000)
-  const nextBilling = data.next_billing_date
-    ? Math.floor(new Date(data.next_billing_date).getTime() / 1000)
-    : Math.floor(now / 1000) + 2592000
+  const toEpochSeconds = (dateStr: string | undefined, fallback: number) => {
+    if (!dateStr) return fallback
+    const ts = new Date(dateStr).getTime()
+    return Number.isFinite(ts) ? Math.floor(ts / 1000) : fallback
+  }
+  const previousBilling = toEpochSeconds(data.previous_billing_date, Math.floor(now / 1000))
+  const nextBilling = toEpochSeconds(data.next_billing_date, Math.floor(now / 1000) + 2592000)
 
   await env.DB.prepare(
     `INSERT INTO subscriptions (id, user_id, dodo_subscription_id, dodo_customer_id, status, plan, current_period_start, current_period_end, created_at, updated_at)
