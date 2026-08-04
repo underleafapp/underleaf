@@ -501,8 +501,8 @@ function NewAssignment() {
   useEffect(() => {
     if (!isLoaded) return
     try {
-      const stored = localStorage.getItem(`underleaf:centerTab:${draftId}`) as "editor" | "agent" | null
-      if (stored) {
+      const stored = localStorage.getItem(`underleaf:centerTab:${draftId}`)
+      if (stored === "editor" || stored === "agent") {
         setCenterTab(stored)
       }
     } catch (err) {

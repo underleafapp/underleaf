@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi, afterEach } from "vitest"
 import { useEditorUIStore } from "./editor-ui-store"
 
 describe("editor-ui-store", () => {
@@ -63,5 +63,23 @@ describe("editor-ui-store", () => {
   it("setCenterTab updates tab", () => {
     useEditorUIStore.getState().setCenterTab("agent")
     expect(useEditorUIStore.getState().centerTab).toBe("agent")
+  })
+})
+
+describe("panel width recovery from corrupt storage", () => {
+  afterEach(() => {
+    localStorage.removeItem("panel-left-width")
+    localStorage.removeItem("panel-right-width")
+    localStorage.removeItem("editor-ui")
+  })
+
+  it("falls back to a finite default when the stored width is non-numeric", async () => {
+    vi.resetModules()
+    localStorage.removeItem("editor-ui")
+    localStorage.setItem("panel-left-width", "not-a-number")
+    const { useEditorUIStore: freshStore } = await import("./editor-ui-store")
+    const width = freshStore.getState().leftPanelWidth
+    expect(Number.isFinite(width)).toBe(true)
+    expect(width).toBeGreaterThan(0)
   })
 })

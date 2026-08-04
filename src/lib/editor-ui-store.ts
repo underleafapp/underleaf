@@ -34,7 +34,9 @@ function getInitialPanelWidth(key: string, defaultVal: number, min: number, maxF
   try {
     const stored = localStorage.getItem(key)
     if (!stored) return defaultVal
-    return Math.max(min, Math.min(window.innerWidth * maxFraction, Number(stored)))
+    const parsed = Number(stored)
+    if (!Number.isFinite(parsed)) return defaultVal
+    return Math.max(min, Math.min(window.innerWidth * maxFraction, parsed))
   } catch {
     return defaultVal
   }

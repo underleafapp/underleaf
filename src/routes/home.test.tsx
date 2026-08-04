@@ -91,7 +91,13 @@ vi.mock("@/lib/marketplace", () => ({
   toggleUpvote: vi.fn(),
 }))
 
-vi.mock("date-fns", () => ({ formatDistanceToNow: () => "recently" }))
+vi.mock("date-fns", () => ({
+  formatDistanceToNow: (date: Date | number | string) => {
+    const d = new Date(date)
+    if (Number.isNaN(d.getTime())) throw new RangeError("Invalid time value")
+    return "recently"
+  },
+}))
 
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
@@ -276,6 +282,16 @@ describe("DocumentsPage (home route)", () => {
     await renderHome()
     await waitFor(() => {
       expect(screen.getByText("Test Draft")).toBeInTheDocument()
+    })
+  })
+
+  it("renders drafts with a corrupt updatedAt without crashing", async () => {
+    mockLoadDraftMetas.mockResolvedValue([
+      { id: "d1", title: "Corrupt Date Doc", updatedAt: "garbage-date-string", blockCount: 1 } as any,
+    ])
+    await renderHome()
+    await waitFor(() => {
+      expect(screen.getByText("Corrupt Date Doc")).toBeInTheDocument()
     })
   })
 

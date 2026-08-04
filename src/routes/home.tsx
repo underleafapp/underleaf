@@ -88,7 +88,9 @@ export const Route = createFileRoute("/home")({
 import { formatDistanceToNow } from "date-fns"
 
 function formatTimeAgo(dateInput: Date | string | number): string {
-  return formatDistanceToNow(new Date(dateInput), { addSuffix: true })
+  const d = new Date(dateInput)
+  if (Number.isNaN(d.getTime())) return "recently"
+  return formatDistanceToNow(d, { addSuffix: true })
 }
 
 type SortOption = "updated-desc" | "updated-asc" | "title-asc" | "title-desc" | "blocks-desc" | "blocks-asc"

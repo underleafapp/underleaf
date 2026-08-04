@@ -344,6 +344,14 @@ function fmt(n: number) {
   return String(n)
 }
 
+export function dayLabel(date: string): string {
+  const weekMatch = date.match(/^(\d{4})-W(\d+)$/)
+  if (weekMatch) return `W${weekMatch[2]}`
+  const d = new Date(date + "T00:00:00Z")
+  if (Number.isNaN(d.getTime())) return date
+  return d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })
+}
+
 function AiUsageSection() {
   const { data, isLoading, isError } = useUsageHistory()
 
@@ -373,13 +381,6 @@ function AiUsageSection() {
 
   const { history, today } = data
   const hasData = history.some((d) => d.user > 0)
-
-  const dayLabel = (date: string) => {
-    const weekMatch = date.match(/^(\d{4})-W(\d+)$/)
-    if (weekMatch) return `W${weekMatch[2]}`
-    const d = new Date(date + "T00:00:00Z")
-    return d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })
-  }
 
   const chartConfig = {
     user: { label: "Your usage", color: "blue" as const },
