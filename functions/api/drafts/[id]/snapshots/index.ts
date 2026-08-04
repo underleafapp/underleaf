@@ -39,19 +39,26 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
        LIMIT ?`
     ).bind(userId, draftId, MAX_SNAPSHOTS_PER_DRAFT).all<any>()
 
-    const snapshots = (rows.results || []).map(r => ({
-      id: r.id,
-      draftId: r.draft_id,
-      timestamp: r.timestamp * 1000,
-      title: r.title,
-      blockCount: r.block_count,
-      type: r.type,
-      agentSessionId: r.agent_session_id,
-      agentTurnIndex: r.agent_turn_index,
-      parentSnapshotId: r.parent_snapshot_id,
-      label: r.label,
-      data: JSON.parse(r.data),
-    }))
+    const snapshots: Array<Record<string, unknown>> = []
+    for (const r of rows.results || []) {
+      try {
+        snapshots.push({
+          id: r.id,
+          draftId: r.draft_id,
+          timestamp: r.timestamp * 1000,
+          title: r.title,
+          blockCount: r.block_count,
+          type: r.type,
+          agentSessionId: r.agent_session_id,
+          agentTurnIndex: r.agent_turn_index,
+          parentSnapshotId: r.parent_snapshot_id,
+          label: r.label,
+          data: JSON.parse(r.data),
+        })
+      } catch (err) {
+        logger.warn("Skipping corrupt snapshot row", { draftId, id: r.id, error: err })
+      }
+    }
 
     return json({ snapshots }, 200, cors)
   } catch (err) {
