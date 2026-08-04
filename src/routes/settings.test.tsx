@@ -137,7 +137,7 @@ vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }))
 
-import { Route } from "./settings"
+import { Route, dayLabel } from "./settings"
 import { useAuth } from "@/lib/auth"
 import { useTheme } from "@/lib/theme-provider"
 
@@ -609,6 +609,21 @@ describe("SettingsPage", () => {
       renderPage()
       await userEvent.click(screen.getByText("Delete"))
       expect(screen.getByText(/active subscription/)).toBeInTheDocument()
+    })
+  })
+
+  describe("dayLabel", () => {
+    it("formats ISO week labels as W<week>", () => {
+      expect(dayLabel("2024-W23")).toBe("W23")
+    })
+
+    it("formats calendar dates as a short weekday in UTC", () => {
+      expect(dayLabel("2024-01-01")).toBe("Mon")
+    })
+
+    it("returns the raw value for unparseable dates", () => {
+      expect(dayLabel("garbage")).toBe("garbage")
+      expect(dayLabel("not-a-date")).toBe("not-a-date")
     })
   })
 })

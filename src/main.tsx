@@ -10,15 +10,14 @@ import { installGlobalErrorHandlers } from "@/lib/report-error"
 import { reportWebVitals } from "@/lib/web-vitals"
 import { initSentry } from "@/lib/sentry"
 import { isAnalyticsOptedOut } from "@/lib/consent-manager"
+import { staleReloadGuard } from "@/lib/stale-bundle-guard"
 import "./index.css"
 
 // Auto-reload on stale Vite bundle hashes after deployment.
 // Uses a cache-busting query param to bypass Cloudflare edge cache,
 // and a session guard to prevent infinite refresh loops.
 window.addEventListener("vite:preloadError", () => {
-  const key = "underleaf_stale_reload"
-  if (!sessionStorage.getItem(key)) {
-    sessionStorage.setItem(key, "1")
+  if (staleReloadGuard()) {
     window.location.href =
       window.location.pathname + window.location.search + "?_t=" + Date.now()
   }
@@ -29,9 +28,7 @@ window.addEventListener("error", (event) => {
     event.message?.includes("is not a valid JavaScript MIME type") ||
     event.message?.includes("dynamically import")
   ) {
-    const key = "underleaf_stale_reload"
-    if (!sessionStorage.getItem(key)) {
-      sessionStorage.setItem(key, "1")
+    if (staleReloadGuard()) {
       window.location.reload()
     }
   }

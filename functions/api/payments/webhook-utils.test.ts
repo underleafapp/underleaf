@@ -209,6 +209,33 @@ describe("activateSubscription", () => {
     await activateSubscription(env, event, logger)
     expect(logger.error).toHaveBeenCalledWith("Could not resolve user ID for subscription", expect.any(Object))
   })
+
+  it("falls back to now when billing dates are unparseable", async () => {
+    const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+    const bindMock = vi.fn().mockReturnValue({ run: runMock, first: vi.fn().mockResolvedValue(null) })
+    const db = { prepare: vi.fn().mockReturnValue({ bind: bindMock }) } as unknown as D1Database
+    const env = mockEnv({ DB: db })
+    const logger = mockLogger()
+    const before = Math.floor(Date.now() / 1000)
+
+    await activateSubscription(env, makeEvent({
+      data: {
+        ...makeEvent().data,
+        metadata: { user_id: "uid_1" },
+        previous_billing_date: "garbage",
+        next_billing_date: "also-garbage",
+      },
+    }), logger)
+
+    const insertArgs = bindMock.mock.calls[0]
+    const after = Math.floor(Date.now() / 1000)
+    expect(Number.isFinite(insertArgs[4])).toBe(true)
+    expect(Number.isFinite(insertArgs[5])).toBe(true)
+    expect(insertArgs[4]).toBeGreaterThanOrEqual(before - 1)
+    expect(insertArgs[4]).toBeLessThanOrEqual(after + 1)
+    expect(insertArgs[5]).toBeGreaterThanOrEqual(before - 1)
+    expect(insertArgs[5]).toBeLessThanOrEqual(after + 2592001)
+  })
 })
 
 describe("deactivateSubscription", () => {

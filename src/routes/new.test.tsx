@@ -701,6 +701,21 @@ describe("/new route", () => {
       })
     })
 
+    it("ignores a corrupt persisted center tab value", async () => {
+      localStorage.setItem("underleaf:centerTab:test-draft-id", "garbage")
+      try {
+        await renderNewRoute()
+        await waitFor(() => {
+          expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
+        })
+        await waitFor(() => {
+          expect(localStorage.getItem("underleaf:centerTab:test-draft-id")).toBe("editor")
+        })
+      } finally {
+        localStorage.removeItem("underleaf:centerTab:test-draft-id")
+      }
+    })
+
     it("registers the replay tour command for signed-in users", async () => {
       await renderNewRoute()
       const commands = vi.mocked(useRegisterCommands).mock.calls.flatMap(([, cmds]) => cmds as { id: string }[])

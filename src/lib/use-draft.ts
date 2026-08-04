@@ -315,7 +315,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     const s = useDraftStore.getState()
     if (!s.draftId) return
     const storage = getStorage()
-    const snaps = await storage.getVersionSnapshots(s.draftId)
+    const snaps = await storage.getVersionSnapshots(s.draftId).catch(() => [])
     s.setVersions(snaps)
   }
 
@@ -359,7 +359,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       variables: draft.variables || getDefaultVariables(),
       agentSessionId: draft.agentSessionId ?? null,
     })
-    const metas = await storage.list()
+    const metas = await storage.list().catch(() => [])
     useDraftStore.getState().setRecentDrafts(metas)
     Analytics.draftSwitched()
   }
@@ -380,7 +380,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       updateUndoButtons()
       const newDraftId = genDraftId()
       const storage = getStorage()
-      const existing = await storage.list()
+      const existing = await storage.list().catch(() => [])
       const maxNumber = existing.reduce((max, meta) => {
         const match = typeof meta.title === "string" ? meta.title.match(/^Document (\d+)$/) : null
         return match ? Math.max(max, parseInt(match[1], 10)) : max
@@ -408,7 +408,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       Analytics.draftCreated(tid)
 
       if (!isTauriEnv()) {
-        const metas = await storage.list()
+        const metas = await storage.list().catch(() => [])
         useDraftStore.getState().setRecentDrafts(metas)
       }
     } catch (err) {
@@ -438,7 +438,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       redoStack.current = []
       updateUndoButtons()
 
-      const metas = await storage.list()
+      const metas = await storage.list().catch(() => [])
       useDraftStore.getState().setRecentDrafts(metas)
 
       if (metas.length > 0) {
@@ -447,7 +447,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
         await createNewDraft()
       }
     } else {
-      const metas = await storage.list()
+      const metas = await storage.list().catch(() => [])
       useDraftStore.getState().setRecentDrafts(metas)
     }
   }

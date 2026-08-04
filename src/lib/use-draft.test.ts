@@ -3,6 +3,11 @@ import { renderHook, act, waitFor } from "@testing-library/react"
 import { useDraft } from "./use-draft"
 import { useDraftStore } from "./draft-store"
 import { markTourCompleted, resetTourCompleted } from "./onboarding"
+import { toast } from "sonner"
+
+vi.mock("sonner", () => ({
+  toast: { error: vi.fn(), success: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
+}))
 
 const mockStorage = {
   save: vi.fn().mockResolvedValue(undefined),
@@ -278,6 +283,91 @@ describe("useDraft", () => {
     })
 
     expect(result.current.versions).toEqual(snapshots)
+  })
+
+  it("loadVersions does not throw when snapshot storage fails", async () => {
+    mockStorage.getVersionSnapshots.mockRejectedValue(new Error("boom"))
+
+    const { result } = renderHook(() => useDraft())
+
+    await waitFor(() => {
+      expect(result.current.isLoaded).toBe(true)
+    })
+
+    await act(async () => {
+      await result.current.loadVersions()
+    })
+
+    expect(result.current.versions).toEqual([])
+    mockStorage.getVersionSnapshots.mockResolvedValue([])
+  })
+
+  it("switchDraft does not throw when listing drafts fails", async () => {
+    const draft = {
+      id: "draft-1", title: "Existing Draft", template: "blank", blocks: [],
+      selectedId: null, pdfOptions: {}, variables: [], agentSessionId: null,
+      updatedAt: Date.now(),
+    }
+    mockStorage.load.mockResolvedValue(draft)
+    mockStorage.list.mockRejectedValue(new Error("boom"))
+
+    const { result } = renderHook(() => useDraft("draft-1"))
+
+    await waitFor(() => {
+      expect(result.current.isLoaded).toBe(true)
+    })
+
+    await act(async () => {
+      await result.current.switchDraft("draft-1")
+    })
+
+    expect(result.current.draftId).toBe("draft-1")
+    expect(useDraftStore.getState().recentDrafts).toEqual([])
+    mockStorage.load.mockResolvedValue(null)
+    mockStorage.list.mockResolvedValue([])
+  })
+
+  it("createNewDraft does not fail when listing drafts fails", async () => {
+    mockStorage.list.mockRejectedValue(new Error("boom"))
+
+    const { result } = renderHook(() => useDraft())
+
+    await waitFor(() => {
+      expect(result.current.isLoaded).toBe(true)
+    })
+
+    await act(async () => {
+      await result.current.createNewDraft()
+    })
+
+    expect(result.current.draftId).toBeTruthy()
+    expect(toast.error).not.toHaveBeenCalled()
+    mockStorage.list.mockResolvedValue([])
+  })
+
+  it("deleteDraft does not throw when listing drafts fails", async () => {
+    const draft = {
+      id: "draft-1", title: "Existing Draft", template: "blank", blocks: [],
+      selectedId: null, pdfOptions: {}, variables: [], agentSessionId: null,
+      updatedAt: Date.now(),
+    }
+    mockStorage.load.mockResolvedValue(draft)
+    mockStorage.delete.mockResolvedValue(undefined)
+    mockStorage.list.mockRejectedValue(new Error("boom"))
+
+    const { result } = renderHook(() => useDraft("draft-1"))
+
+    await waitFor(() => {
+      expect(result.current.isLoaded).toBe(true)
+    })
+
+    await act(async () => {
+      await result.current.deleteDraft("draft-1")
+    })
+
+    expect(useDraftStore.getState().recentDrafts).toEqual([])
+    mockStorage.load.mockResolvedValue(null)
+    mockStorage.list.mockResolvedValue([])
   })
 
   it("undo stores snapshot and redo clears on new action", async () => {

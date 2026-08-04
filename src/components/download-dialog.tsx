@@ -68,7 +68,7 @@ export function DownloadDialog({
                 min={1}
                 max={100}
                 value={compressionLevel}
-                onChange={(e) => onCompressionChange(true, parseInt(e.target.value))}
+                onChange={(e) => onCompressionChange(true, parseInt(e.target.value, 10) || 70)}
                 className="w-full h-1.5 accent-foreground cursor-pointer rounded-full appearance-none bg-neutral-200 dark:bg-neutral-700 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-foreground [&::-webkit-slider-thumb]:shadow-sm"
               />
               <div className="flex justify-between text-[11px] text-muted-foreground">

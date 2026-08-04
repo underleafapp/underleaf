@@ -100,7 +100,7 @@ export function resample(src: number[], cols: number): number[] {
   const last = Math.max(src.length - 1, 1)
   for (let c = 0; c < cols; c++) {
     const t = (c / Math.max(cols - 1, 1)) * last
-    const i = Math.floor(t)
+    const i = Math.min(Math.floor(t), src.length - 1)
     const f = t - i
     const a = src[i] ?? 0
     const b = src[Math.min(i + 1, src.length - 1)] ?? a
@@ -111,9 +111,11 @@ export function resample(src: number[], cols: number): number[] {
 
 /** Backing-canvas resolution for a plot rect — low-res, scaled up `pixelated`. */
 export function backingSize(width: number, height: number) {
+  const cols = Math.round(width / CELL)
+  const rows = Math.round(height / CELL)
   return {
-    cols: Math.min(MAX_COLS, Math.max(8, Math.round(width / CELL))),
-    rows: Math.min(MAX_ROWS, Math.max(8, Math.round(height / CELL))),
+    cols: Math.min(MAX_COLS, Math.max(8, Number.isFinite(cols) ? cols : 8)),
+    rows: Math.min(MAX_ROWS, Math.max(8, Number.isFinite(rows) ? rows : 8)),
   }
 }
 
