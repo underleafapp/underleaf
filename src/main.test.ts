@@ -1,86 +1,48 @@
-import { describe, it, expect, afterEach } from "vitest"
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import { staleReloadGuard } from "@/lib/stale-bundle-guard"
 
-const mockSessionStorage = new Map<string, string>()
+const getItemMock = vi.fn<(key: string) => string | null>()
+const setItemMock = vi.fn<(key: string, value: string) => void>()
 
 Object.defineProperty(window, "sessionStorage", {
   value: {
-    getItem: (key: string) => mockSessionStorage.get(key) ?? null,
-    setItem: (key: string, value: string) => { mockSessionStorage.set(key, value) },
-    removeItem: (key: string) => { mockSessionStorage.delete(key) },
-    clear: () => mockSessionStorage.clear(),
-    get length() { return mockSessionStorage.size },
-    key: (index: number) => Array.from(mockSessionStorage.keys())[index] ?? null,
+    getItem: getItemMock,
+    setItem: setItemMock,
+    removeItem: vi.fn(),
+    clear: vi.fn(),
+    key: vi.fn(),
+    get length() { return 0 },
   },
   configurable: true,
 })
 
-describe("stale bundle reload logic", () => {
-  afterEach(() => mockSessionStorage.clear())
-
-  it("vite:preloadError sets sessionStorage guard", () => {
-    const key = "underleaf_stale_reload"
-    if (!sessionStorage.getItem(key)) {
-      sessionStorage.setItem(key, "1")
-    }
-    expect(mockSessionStorage.get("underleaf_stale_reload")).toBe("1")
+describe("staleReloadGuard", () => {
+  beforeEach(() => {
+    getItemMock.mockReset().mockReturnValue(null)
+    setItemMock.mockReset()
   })
 
-  it("global error handler sets sessionStorage on MIME type error", () => {
-    const message = "Failed to load module script: is not a valid JavaScript MIME type of text/html"
-    const key = "underleaf_stale_reload"
-    if (
-      message?.includes("is not a valid JavaScript MIME type") ||
-      message?.includes("dynamically imported module")
-    ) {
-      if (!sessionStorage.getItem(key)) {
-        sessionStorage.setItem(key, "1")
-      }
-    }
-    expect(mockSessionStorage.get("underleaf_stale_reload")).toBe("1")
+  it("sets the guard and returns true on first invocation", () => {
+    expect(staleReloadGuard()).toBe(true)
+    expect(getItemMock).toHaveBeenCalledWith("underleaf_stale_reload")
+    expect(setItemMock).toHaveBeenCalledWith("underleaf_stale_reload", "1")
   })
 
-  it("global error handler sets sessionStorage on dynamic import error", () => {
-    const message = "Failed to dynamically import module: https://example.com/chunk.js"
-    const key = "underleaf_stale_reload"
-    if (
-      message?.includes("is not a valid JavaScript MIME type") ||
-      message?.includes("dynamically import")
-    ) {
-      if (!sessionStorage.getItem(key)) {
-        sessionStorage.setItem(key, "1")
-      }
-    }
-    expect(mockSessionStorage.get("underleaf_stale_reload")).toBe("1")
+  it("returns false when the guard is already set", () => {
+    getItemMock.mockReturnValue("1")
+    expect(staleReloadGuard()).toBe(false)
+    expect(setItemMock).not.toHaveBeenCalled()
   })
 
-  it("does not set sessionStorage on unrelated errors", () => {
-    const message = "Something went wrong"
-    const key = "underleaf_stale_reload"
-    if (
-      message?.includes("is not a valid JavaScript MIME type") ||
-      message?.includes("dynamically import")
-    ) {
-      if (!sessionStorage.getItem(key)) {
-        sessionStorage.setItem(key, "1")
-      }
-    }
-    expect(mockSessionStorage.has("underleaf_stale_reload")).toBe(false)
+  it("returns false without throwing when storage is unavailable on read", () => {
+    getItemMock.mockImplementation(() => { throw new Error("storage blocked") })
+    expect(staleReloadGuard()).toBe(false)
+    expect(setItemMock).not.toHaveBeenCalled()
   })
 
-  it("does not reload if session guard is already set", () => {
-    const key = "underleaf_stale_reload"
-    mockSessionStorage.set(key, "1")
-    const message = "is not a valid JavaScript MIME type"
-    let reloadCalled = false
-    if (
-      message?.includes("is not a valid JavaScript MIME type") ||
-      message?.includes("dynamically import")
-    ) {
-      if (!sessionStorage.getItem(key)) {
-        sessionStorage.setItem(key, "1")
-        reloadCalled = true
-      }
-    }
-    expect(reloadCalled).toBe(false)
+  it("returns false without throwing when storage is unavailable on write", () => {
+    setItemMock.mockImplementation(() => { throw new Error("storage blocked") })
+    expect(staleReloadGuard()).toBe(false)
+    expect(getItemMock).toHaveBeenCalled()
   })
 })
