@@ -112,7 +112,7 @@ import { captureSentryException } from "@/lib/sentry"
 import { copyText } from "@/lib/clipboard"
 import { isEditingTarget } from "@/lib/is-editing-target"
 import { createFuzzyIndex, filterWithFallback } from "@/lib/fuzzy-search"
-import { formatDistanceToNow } from "date-fns"
+import { formatRelativeTime } from "@/lib/use-relative-time"
 import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { TemplatePicker } from "@/components/template-picker"
 import { SaveTemplateDialog } from "@/components/save-template-dialog"
@@ -2779,7 +2779,7 @@ function NewAssignment() {
                       <div className="flex items-center justify-between gap-2 mt-1.5 text-muted-foreground">
                         <div className="flex items-center gap-1.5 min-w-0 truncate">
                           <ClockIcon className="size-3.5 shrink-0" />
-                          <span className="text-xs truncate" title={new Date(v.timestamp).toLocaleString()}>{formatDistanceToNow(v.timestamp, { addSuffix: true })}</span>
+                          <span className="text-xs truncate" title={new Date(v.timestamp).toLocaleString()}>{formatRelativeTime(v.timestamp)}</span>
                         </div>
                         <span className="text-xs shrink-0 text-muted-foreground/80 font-normal">{v.blockCount} block{v.blockCount !== 1 ? "s" : ""}</span>
                       </div>

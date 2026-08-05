@@ -20,11 +20,10 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { useDraftMetas } from "@/hooks/use-draft-metas"
 import { createFuzzyIndex, filterWithFallback } from "@/lib/fuzzy-search"
-import type { DraftMeta } from "@/lib/draft-storage"
 import { guides } from "@/lib/help-content"
 import { logger } from "@/lib/client-logger"
 import type { ReactNode } from "react"
-import { useMemo, useState, useEffect } from "react"
+import { useMemo, useState } from "react"
 
 interface AppSidebarProps {
   children?: ReactNode
@@ -45,14 +44,9 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
   const { theme, setTheme } = useTheme()
   const isMobile = useBreakpoint("mobile")
   const [searchQuery, setSearchQuery] = useState("")
-  const [draftMetas, setDraftMetas] = useState<DraftMeta[]>([])
   const [signInOpen, setSignInOpen] = useState(false)
   const [upgrading, setUpgrading] = useState(false)
-  const { data: queryDraftMetas } = useDraftMetas()
-
-  useEffect(() => {
-    if (queryDraftMetas) setDraftMetas(queryDraftMetas)
-  }, [queryDraftMetas])
+  const { data: draftMetas = [] } = useDraftMetas()
 
   const isActive = (to: string) => {
     if (to === "/help") return location.pathname.startsWith("/help")

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { formatDistanceToNow } from "date-fns"
 
 export function formatRelativeTime(value: Date | number | string, fallback = "recently"): string {
@@ -17,11 +17,14 @@ export function useRelativeTime(
 ): string {
   const fallback = options?.fallback ?? "recently"
   const intervalMs = options?.intervalMs ?? 60_000
-  const [label, setLabel] = useState(() => formatRelativeTime(value, fallback))
+  const [tick, setTick] = useState(0)
+  const label = useMemo(() => {
+    void tick
+    return formatRelativeTime(value, fallback)
+  }, [value, fallback, tick])
   useEffect(() => {
-    const update = () => setLabel(formatRelativeTime(value, fallback))
-    update()
     if (intervalMs <= 0) return
+    const update = () => setTick((t) => t + 1)
     const id = setInterval(() => {
       if (!document.hidden) update()
     }, intervalMs)
@@ -33,6 +36,6 @@ export function useRelativeTime(
       clearInterval(id)
       document.removeEventListener("visibilitychange", onVisibility)
     }
-  }, [value, fallback, intervalMs])
+  }, [intervalMs])
   return label
 }

@@ -196,7 +196,7 @@ vi.mock("@/components/template-detail-sheet", () => ({
 
 import { useAuth } from "@/lib/auth"
 import { isTauri } from "@/lib/is-tauri"
-import { loadDraftMetas, deleteDrafts } from "@/lib/draft-storage"
+import { loadDraftMetas, deleteDrafts, renameDraft } from "@/lib/draft-storage"
 import { getBuiltInTemplates } from "@/lib/template-registry"
 import { listMarketplaceTemplates } from "@/lib/marketplace"
 import { extractTextFromPdf } from "@/lib/pdf-extract"
@@ -466,6 +466,30 @@ describe("DocumentsPage (home route)", () => {
     await user.click(screen.getAllByRole("button", { name: "Delete" })[1])
     await waitFor(() => {
       expect(mockDeleteDrafts).toHaveBeenCalledWith(["d1"])
+    })
+  })
+
+  it("renames a document optimistically from the kebab menu", async () => {
+    const user = userEvent.setup()
+    const original = { id: "d1", title: "Old Name", updatedAt: Date.now(), blockCount: 1 }
+    const renamed = { id: "d1", title: "New Name", updatedAt: Date.now(), blockCount: 1 }
+    mockLoadDraftMetas.mockResolvedValueOnce([original]).mockResolvedValue([renamed])
+    vi.mocked(renameDraft).mockResolvedValue()
+    await renderHome()
+    await waitFor(() => {
+      expect(screen.getByText("Old Name")).toBeInTheDocument()
+    })
+
+    await user.click(screen.getAllByRole("button", { name: "Rename" })[0])
+    const input = screen.getByPlaceholderText("Document title")
+    await user.clear(input)
+    await user.type(input, "New Name")
+    await user.click(screen.getAllByRole("button", { name: "Rename" })[1])
+    await waitFor(() => {
+      expect(vi.mocked(renameDraft)).toHaveBeenCalledWith("d1", "New Name")
+    })
+    await waitFor(() => {
+      expect(screen.getByText("New Name")).toBeInTheDocument()
     })
   })
 

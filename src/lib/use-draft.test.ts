@@ -765,4 +765,30 @@ describe("useDraft", () => {
     expect((result.current.blocks[0].data as Record<string, unknown>).heading).toBe("Restored")
     expect(result.current.canUndo).toBe(true)
   })
+
+  it("flushes pending autosave on unmount", async () => {
+    const { result, unmount } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    act(() => { result.current.setTitle("Changed before nav") })
+    act(() => { unmount() })
+
+    await waitFor(() => {
+      expect(mockStorage.save.mock.calls.some((call) => call[1] === "Changed before nav")).toBe(true)
+    })
+  })
+
+  it("keeps saveStatus saved when the version snapshot fails", async () => {
+    const { result } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    vi.useFakeTimers()
+    mockStorage.saveVersionSnapshot.mockRejectedValueOnce(new Error("snapshot boom"))
+    act(() => { result.current.setTitle("Snapshot fail") })
+    await act(async () => { vi.advanceTimersByTime(1500) })
+    expect(mockStorage.save).toHaveBeenCalledTimes(1)
+    expect(result.current.saveStatus).toBe("saved")
+    expect(toast.error).not.toHaveBeenCalled()
+    vi.useRealTimers()
+  })
 })

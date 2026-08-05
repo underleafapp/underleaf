@@ -32,18 +32,6 @@ interface TemplatePickerProps {
 }
 
 export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, customTemplates }: TemplatePickerProps) {
-  const builtIn = getBuiltInTemplates()
-  const allTemplates = (() => {
-    if (!customTemplates?.length) return builtIn
-    const existingIds = new Set(builtIn.map(t => t.id))
-    return [...builtIn, ...customTemplates.filter(t => !existingIds.has(t.id))]
-  })()
-
-  const categories = (() => {
-    const cats = new Set(allTemplates.map(t => t.category))
-    return ["all", ...cats]
-  })()
-
   const [activeCategory, setActiveCategory] = useState("all")
   const [search, setSearch] = useState("")
 
@@ -51,14 +39,32 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
     if (!open) setSearch("")
   }, [open])
 
-  const searchIndex = useMemo(() => createFuzzyIndex(allTemplates, ["name", "description", "category"]), [allTemplates])
+  const allTemplates = useMemo(() => {
+    const builtIn = getBuiltInTemplates()
+    if (!customTemplates?.length) return builtIn
+    const existingIds = new Set(builtIn.map(t => t.id))
+    return [...builtIn, ...customTemplates.filter(t => !existingIds.has(t.id))]
+  }, [customTemplates])
 
-  const byCategory = (() => {
+  const categories = useMemo(() => {
+    const cats = new Set(allTemplates.map(t => t.category))
+    return ["all", ...cats]
+  }, [allTemplates])
+
+  const byCategory = useMemo(() => {
     if (activeCategory === "all") return allTemplates
     return allTemplates.filter(t => t.category === activeCategory)
-  })()
+  }, [activeCategory, allTemplates])
 
-  const filtered = filterWithFallback(byCategory, searchIndex, search, (t) => [t.name, t.description, t.category])
+  const filtered = useMemo(
+    () => filterWithFallback(
+      byCategory,
+      createFuzzyIndex(byCategory, ["name", "description", "category"]),
+      search,
+      (t) => [t.name, t.description, t.category],
+    ),
+    [byCategory, search],
+  )
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

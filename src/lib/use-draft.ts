@@ -119,14 +119,21 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     const storage = getStorage()
     try {
       await storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables)
-      await storage.saveVersionSnapshot(s.draftId, s.title, s.blocks, s.selectedId, s.pdfOptions, s.variables, { type: "manual_save" })
-      useDraftStore.getState().setSaveStatus("saved")
-      return
     } catch (err) {
       useDraftStore.getState().setSaveStatus("error")
       const msg = err instanceof Error ? err.message : "Failed to save draft"
+      logger.warn(`[useDraft] auto-save failed: ${err instanceof Error ? err.message : String(err)}`)
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "autoSaveUnhandled" })
       toast.error(msg)
+      return
     }
+    try {
+      await storage.saveVersionSnapshot(s.draftId, s.title, s.blocks, s.selectedId, s.pdfOptions, s.variables, { type: "manual_save" })
+    } catch (err) {
+      logger.warn(`[useDraft] version snapshot failed: ${err instanceof Error ? err.message : String(err)}`)
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "autoSaveVersionSnapshot" })
+    }
+    useDraftStore.getState().setSaveStatus("saved")
   }
 
   const lastVersionTimeRef = useRef(0)
@@ -141,19 +148,32 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     const storage = getStorage()
     try {
       await storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables)
-      const now = Date.now()
-      if (now - lastVersionTimeRef.current > 30000) {
-        lastVersionTimeRef.current = now
-        await storage.saveVersionSnapshot(s.draftId, s.title, s.blocks, s.selectedId, s.pdfOptions, s.variables, { type: "auto_save" })
-      }
-      useDraftStore.getState().setSaveStatus("saved")
-      return
     } catch (err) {
       useDraftStore.getState().setSaveStatus("error")
       const msg = err instanceof Error ? err.message : "Failed to auto-save"
+      logger.warn(`[useDraft] auto-save failed: ${err instanceof Error ? err.message : String(err)}`)
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "autoSaveUnhandled" })
       toast.error(msg)
+      return
     }
+    const now = Date.now()
+    if (now - lastVersionTimeRef.current > 30000) {
+      try {
+        await storage.saveVersionSnapshot(s.draftId, s.title, s.blocks, s.selectedId, s.pdfOptions, s.variables, { type: "auto_save" })
+        lastVersionTimeRef.current = now
+      } catch (err) {
+        logger.warn(`[useDraft] version snapshot failed: ${err instanceof Error ? err.message : String(err)}`)
+        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "autoSaveVersionSnapshot" })
+      }
+    }
+    useDraftStore.getState().setSaveStatus("saved")
   }, 1500)
+
+  useEffect(() => {
+    return () => {
+      void debouncedAutosave.flush()
+    }
+  }, [debouncedAutosave])
 
   useEffect(() => {
     if (!isLoaded) return

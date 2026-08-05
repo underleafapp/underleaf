@@ -69,6 +69,18 @@ describe("useRelativeTime", () => {
     expect(result.current).toBe("2 minutes ago")
   })
 
+  it("recomputes the label immediately when the value prop changes", () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(BASE)
+    const { result, rerender } = renderHook(
+      ({ value }: { value: number }) => useRelativeTime(value),
+      { initialProps: { value: BASE.getTime() - 90_000 } },
+    )
+    expect(result.current).toBe("2 minutes ago")
+    rerender({ value: BASE.getTime() - 30_000 })
+    expect(result.current).toBe(formatRelativeTime(BASE.getTime() - 30_000))
+  })
+
   it("returns the fallback for an invalid value without throwing", () => {
     vi.useFakeTimers()
     vi.setSystemTime(BASE)
