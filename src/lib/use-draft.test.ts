@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { renderHook, act, waitFor } from "@testing-library/react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { createElement, type ReactNode } from "react"
 import { useDraft } from "./use-draft"
 import { useDraftStore } from "./draft-store"
 import { markTourCompleted, resetTourCompleted } from "./onboarding"
@@ -29,15 +31,24 @@ vi.mock("./draft-storage", () => ({
   apiHeaders: () => ({ "Content-Type": "application/json", "x-user-id": "test-user" }),
 }))
 
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+})
+
+const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: queryClient }, children)
+
+const renderDraft = (id?: string) => renderHook(() => useDraft(id), { wrapper })
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.useRealTimers()
+  queryClient.clear()
   useDraftStore.getState().resetDraftStore()
 })
 
 describe("useDraft", () => {
   it("initializes with default state", async () => {
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
 
     await waitFor(() => {
       expect(result.current.isLoaded).toBe(true)
@@ -53,7 +64,7 @@ describe("useDraft", () => {
   })
 
   it("sets up draftId on initialization", async () => {
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
 
     await waitFor(() => {
       expect(result.current.isLoaded).toBe(true)
@@ -76,7 +87,7 @@ describe("useDraft", () => {
     }
     mockStorage.load.mockResolvedValue(existingDraft)
 
-    const { result } = renderHook(() => useDraft("existing-id"))
+    const { result } = renderDraft("existing-id")
 
     await waitFor(() => {
       expect(result.current.isLoaded).toBe(true)
@@ -91,7 +102,7 @@ describe("useDraft", () => {
   it("creates new draft when load returns null", async () => {
     mockStorage.load.mockResolvedValue(null)
 
-    const { result } = renderHook(() => useDraft("nonexistent-id"))
+    const { result } = renderDraft("nonexistent-id")
 
     await waitFor(() => {
       expect(result.current.isLoaded).toBe(true)
@@ -102,7 +113,7 @@ describe("useDraft", () => {
   })
 
   it("updates title and blocks", async () => {
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
 
     await waitFor(() => {
       expect(result.current.isLoaded).toBe(true)
@@ -116,7 +127,7 @@ describe("useDraft", () => {
   })
 
   it("maintains undo/redo stack", async () => {
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
 
     await waitFor(() => {
       expect(result.current.isLoaded).toBe(true)
@@ -174,7 +185,7 @@ describe("useDraft", () => {
     mockStorage.load.mockResolvedValue(draft2)
     mockStorage.list.mockResolvedValue([{ id: "draft-2", title: "Second Draft", updatedAt: Date.now(), blockCount: 0 }])
 
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
 
     await waitFor(() => {
       expect(result.current.isLoaded).toBe(true)
@@ -192,7 +203,7 @@ describe("useDraft", () => {
     markTourCompleted()
     mockStorage.list.mockResolvedValue([])
 
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
 
     await waitFor(() => {
       expect(result.current.isLoaded).toBe(true)
@@ -211,7 +222,7 @@ describe("useDraft", () => {
     resetTourCompleted()
     mockStorage.list.mockResolvedValue([])
 
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
 
     await waitFor(() => {
       expect(result.current.isLoaded).toBe(true)
@@ -231,7 +242,7 @@ describe("useDraft", () => {
       { id: "2", title: "Document 5", updatedAt: 200, blockCount: 0 },
     ])
 
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
 
     await waitFor(() => {
       expect(result.current.isLoaded).toBe(true)
@@ -261,7 +272,7 @@ describe("useDraft", () => {
       { id: "draft-2", title: "Second", updatedAt: 200, blockCount: 0 },
     ])
 
-    const { result } = renderHook(() => useDraft("draft-1"))
+    const { result } = renderDraft("draft-1")
 
     await waitFor(() => {
       expect(result.current.isLoaded).toBe(true)
@@ -272,7 +283,7 @@ describe("useDraft", () => {
     const snapshots = [{ id: "v1", draftId: "draft-id", timestamp: 100, title: "V1", blockCount: 1, data: {} }]
     mockStorage.getVersionSnapshots.mockResolvedValue(snapshots)
 
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
 
     await waitFor(() => {
       expect(result.current.isLoaded).toBe(true)
@@ -288,7 +299,7 @@ describe("useDraft", () => {
   it("loadVersions does not throw when snapshot storage fails", async () => {
     mockStorage.getVersionSnapshots.mockRejectedValue(new Error("boom"))
 
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
 
     await waitFor(() => {
       expect(result.current.isLoaded).toBe(true)
@@ -311,7 +322,7 @@ describe("useDraft", () => {
     mockStorage.load.mockResolvedValue(draft)
     mockStorage.list.mockRejectedValue(new Error("boom"))
 
-    const { result } = renderHook(() => useDraft("draft-1"))
+    const { result } = renderDraft("draft-1")
 
     await waitFor(() => {
       expect(result.current.isLoaded).toBe(true)
@@ -330,7 +341,7 @@ describe("useDraft", () => {
   it("createNewDraft does not fail when listing drafts fails", async () => {
     mockStorage.list.mockRejectedValue(new Error("boom"))
 
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
 
     await waitFor(() => {
       expect(result.current.isLoaded).toBe(true)
@@ -355,7 +366,7 @@ describe("useDraft", () => {
     mockStorage.delete.mockResolvedValue(undefined)
     mockStorage.list.mockRejectedValue(new Error("boom"))
 
-    const { result } = renderHook(() => useDraft("draft-1"))
+    const { result } = renderDraft("draft-1")
 
     await waitFor(() => {
       expect(result.current.isLoaded).toBe(true)
@@ -371,7 +382,7 @@ describe("useDraft", () => {
   })
 
   it("undo stores snapshot and redo clears on new action", async () => {
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     act(() => { result.current.pushUndo() })
@@ -387,7 +398,7 @@ describe("useDraft", () => {
   })
 
   it("undo with image blocks preserves File references", async () => {
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     const imgBlock = { id: "img1", type: "image", data: { file: new File(["data"], "pic.png", { type: "image/png" }), preview: "blob:abc", caption: "", width: "100%" } } as any
@@ -405,7 +416,7 @@ describe("useDraft", () => {
   })
 
   it("undo stack does not exceed MAX_UNDO", async () => {
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     for (let i = 0; i < 60; i++) {
@@ -420,7 +431,7 @@ describe("useDraft", () => {
   })
 
   it("redo captures state after undo", async () => {
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     act(() => { result.current.pushUndo() })
@@ -434,7 +445,7 @@ describe("useDraft", () => {
   })
 
   it("pushUndoDebounced captures the pre-edit state and pushes one undo point after delay", async () => {
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     vi.useFakeTimers()
@@ -453,7 +464,7 @@ describe("useDraft", () => {
   })
 
   it("pushUndoDebounced flushes the pending snapshot when undo is pressed before the delay", async () => {
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     vi.useFakeTimers()
@@ -470,7 +481,7 @@ describe("useDraft", () => {
   })
 
   it("pushUndoDebounced clears the redo stack immediately", async () => {
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     act(() => { result.current.pushUndo() })
@@ -488,7 +499,7 @@ describe("useDraft", () => {
   })
 
   it("autosaves 1500ms after the last edit", async () => {
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     vi.useFakeTimers()
@@ -502,7 +513,7 @@ describe("useDraft", () => {
   })
 
   it("version snapshots are throttled to one per 30 seconds during autosave", async () => {
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     vi.useFakeTimers()
@@ -525,7 +536,7 @@ describe("useDraft", () => {
   })
 
   it("saveNow persists variable changes", async () => {
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     const variables = [{ key: "name", value: "Alice" }]
@@ -538,7 +549,7 @@ describe("useDraft", () => {
   })
 
   it("autosaves variable changes after the debounce", async () => {
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     vi.useFakeTimers()
@@ -553,7 +564,7 @@ describe("useDraft", () => {
     vi.stubGlobal("fetch", fetchMock)
     Object.defineProperty(document, "hidden", { configurable: true, get: () => true })
 
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     const imgBlock = { id: "img1", type: "image", name: undefined, data: { file: new File(["x"], "x.png"), preview: "blob:1", caption: "Cap" } } as any
@@ -577,7 +588,7 @@ describe("useDraft", () => {
   })
 
   it("saves unsaved changes on beforeunload", async () => {
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     act(() => { result.current.setTitle("Leaving") })
@@ -587,7 +598,7 @@ describe("useDraft", () => {
 
   it("switchDraft handles load failure without an unhandled rejection", async () => {
     mockStorage.load.mockRejectedValueOnce(new Error("network down"))
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     await act(async () => {
@@ -600,7 +611,7 @@ describe("useDraft", () => {
 
   it("deleteDraft handles storage failure without an unhandled rejection", async () => {
     mockStorage.delete.mockRejectedValueOnce(new Error("denied"))
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     const draftIdBefore = result.current.draftId
@@ -612,7 +623,7 @@ describe("useDraft", () => {
   })
 
   it("saveNow calls storage.save with current state", async () => {
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     act(() => { result.current.setTitle("Save Test") })
@@ -623,7 +634,7 @@ describe("useDraft", () => {
   })
 
   it("saveNow does not call storage when nothing changed", async () => {
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     await act(async () => { await result.current.saveNow() })
@@ -635,7 +646,7 @@ describe("useDraft", () => {
   })
 
   it("saveNow transitions through saving/saved/error statuses", async () => {
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     vi.useFakeTimers()
@@ -650,7 +661,7 @@ describe("useDraft", () => {
 
   it("saveNow sets error status on storage failure", async () => {
     mockStorage.save.mockRejectedValueOnce(new Error("Network failure"))
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     act(() => { result.current.setTitle("Fail") })
@@ -676,7 +687,7 @@ describe("useDraft", () => {
     }
     mockStorage.load.mockResolvedValue(existingDraft)
 
-    const { result } = renderHook(() => useDraft("draft-x"))
+    const { result } = renderDraft("draft-x")
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     expect(result.current.title).toBe("Loaded Draft")
@@ -694,7 +705,7 @@ describe("useDraft", () => {
       { id: "d1", title: "First", updatedAt: 100, blockCount: 0 },
       { id: "d2", title: "Second", updatedAt: 200, blockCount: 0 },
     ])
-    const { result } = renderHook(() => useDraft("d1"))
+    const { result } = renderDraft("d1")
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     mockStorage.load.mockResolvedValue(draft2)
@@ -710,7 +721,7 @@ describe("useDraft", () => {
       .mockResolvedValueOnce([{ id: "d1", title: "Only", updatedAt: 100, blockCount: 0 }])
       .mockResolvedValueOnce([])
 
-    const { result } = renderHook(() => useDraft("d1"))
+    const { result } = renderDraft("d1")
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     mockStorage.load.mockResolvedValue(draft1)
@@ -721,7 +732,7 @@ describe("useDraft", () => {
 
   it("createNewDraft with TemplateDefinition object", async () => {
     mockStorage.list.mockResolvedValue([])
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     const templateDef = { id: "custom", name: "Custom", initialBlocks: [{ type: "section" as const, data: { heading: "", content: "" } }] }
@@ -745,7 +756,7 @@ describe("useDraft", () => {
         variables: [],
       },
     }
-    const { result } = renderHook(() => useDraft())
+    const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
     await act(async () => { await result.current.restoreVersion(snapshot) })
@@ -753,5 +764,31 @@ describe("useDraft", () => {
     expect(result.current.blocks).toHaveLength(1)
     expect((result.current.blocks[0].data as Record<string, unknown>).heading).toBe("Restored")
     expect(result.current.canUndo).toBe(true)
+  })
+
+  it("flushes pending autosave on unmount", async () => {
+    const { result, unmount } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    act(() => { result.current.setTitle("Changed before nav") })
+    act(() => { unmount() })
+
+    await waitFor(() => {
+      expect(mockStorage.save.mock.calls.some((call) => call[1] === "Changed before nav")).toBe(true)
+    })
+  })
+
+  it("keeps saveStatus saved when the version snapshot fails", async () => {
+    const { result } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    vi.useFakeTimers()
+    mockStorage.saveVersionSnapshot.mockRejectedValueOnce(new Error("snapshot boom"))
+    act(() => { result.current.setTitle("Snapshot fail") })
+    await act(async () => { vi.advanceTimersByTime(1500) })
+    expect(mockStorage.save).toHaveBeenCalledTimes(1)
+    expect(result.current.saveStatus).toBe("saved")
+    expect(toast.error).not.toHaveBeenCalled()
+    vi.useRealTimers()
   })
 })

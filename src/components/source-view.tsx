@@ -2,6 +2,7 @@ import { useState } from "react"
 import { CopyIcon, CheckIcon, DownloadSimpleIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
+import { useCopyToClipboard } from "usehooks-ts"
 
 interface SourceViewProps {
   source: string
@@ -12,16 +13,17 @@ const MAX_SOURCE_LINES = 5000
 
 export function SourceView({ source, title }: SourceViewProps) {
   const [copied, setCopied] = useState(false)
+  const [, copy] = useCopyToClipboard()
 
   const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(source)
-      setCopied(true)
-      toast.success("Copied Typst source code to clipboard")
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
+    const ok = await copy(source)
+    if (!ok) {
       toast.error("Failed to copy code")
+      return
     }
+    setCopied(true)
+    toast.success("Copied Typst source code to clipboard")
+    setTimeout(() => setCopied(false), 2000)
   }
 
   const handleDownload = () => {

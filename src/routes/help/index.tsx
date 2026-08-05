@@ -5,8 +5,9 @@ import { Input } from "@/components/ui/input"
 import { AppSidebar } from "@/components/app-sidebar"
 import { guides } from "@/lib/help-content"
 import { searchHelpContent } from "@/lib/help-search"
+import { createFuzzyIndex, filterWithFallback } from "@/lib/fuzzy-search"
 import { modDisplay } from "@/lib/platform"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 
 export const Route = createFileRoute("/help/")({
   component: HelpPage,
@@ -26,11 +27,8 @@ function HelpPage() {
   const results = searchHelpContent(query)
   const hasQuery = query.trim().length > 0
 
-  const matchingGuides = guides.filter((g) => {
-      const q = query.toLowerCase().trim()
-      if (!q) return true
-      return g.title.toLowerCase().includes(q) || g.description.toLowerCase().includes(q)
-    })
+  const guideIndex = useMemo(() => createFuzzyIndex(guides, ["title", "description"]), [])
+  const matchingGuides = filterWithFallback(guides, guideIndex, query, (g) => [g.title, g.description])
 
   return (
     <div className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card">

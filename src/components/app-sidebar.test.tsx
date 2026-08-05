@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { AppSidebar } from "./app-sidebar"
 import type { ReactNode } from "react"
 
@@ -71,8 +72,13 @@ vi.mock("@/components/sign-in-dialog", () => ({
 
 function renderSidebar(children: ReactNode = <div>content</div>) {
   const onClose = vi.fn()
-  render(<AppSidebar onClose={onClose}>{children}</AppSidebar>)
-  return { onClose }
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <AppSidebar onClose={onClose}>{children}</AppSidebar>
+    </QueryClientProvider>,
+  )
+  return { onClose, queryClient }
 }
 
 beforeEach(() => {

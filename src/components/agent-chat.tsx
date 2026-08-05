@@ -57,6 +57,7 @@ import {
 import { play } from "cuelume"
 import { RateLimitDialog } from "@/components/rate-limit-dialog"
 import { SignInDialog } from "@/components/sign-in-dialog"
+import { isEditingTarget } from "@/lib/is-editing-target"
 import { isTauri } from "@/lib/is-tauri"
 
 type ToolCallName = "setBlocks" | "addBlock" | "insertBlock" | "updateBlock" | "patchBlockContent" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument" | "revertChanges" | "readBlocks" | "showChanges"
@@ -1594,11 +1595,7 @@ export function AgentChat({
     if (pendingChanges.length === 0) return
 
     const handler = (e: KeyboardEvent) => {
-      const isInput =
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement ||
-        (e.target as HTMLElement).isContentEditable
-      if (isInput) return
+      if (isEditingTarget(e.target)) return
 
       const isCmdOrCtrl = e.metaKey || e.ctrlKey
       const isWeb = !isTauri()

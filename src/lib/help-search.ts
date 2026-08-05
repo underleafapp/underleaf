@@ -1,5 +1,5 @@
-import Fuse from "fuse.js"
 import { guideContent, type ContentBlock } from "./help-content"
+import { createFuzzyIndex } from "@/lib/fuzzy-search"
 
 export interface SearchResult {
   topic: string
@@ -47,14 +47,10 @@ const searchIndex: SearchItem[] = Object.entries(guideContent).flatMap(([topic, 
   })),
 )
 
-const fuse = new Fuse(searchIndex, {
-  keys: [
-    { name: "sectionText", weight: 2 },
-    { name: "contentText", weight: 1 },
-  ],
-  threshold: 0.4,
-  minMatchCharLength: 2,
-})
+const fuse = createFuzzyIndex<SearchItem>(searchIndex, [
+  { name: "sectionText", weight: 2 },
+  { name: "contentText", weight: 1 },
+])
 
 function truncateMatch(fullText: string, matchIndices: ReadonlyArray<readonly [number, number]>, contextChars = 60): string {
   if (matchIndices.length === 0) return fullText.slice(0, contextChars * 2)

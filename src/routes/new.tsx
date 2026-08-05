@@ -109,6 +109,10 @@ import { useCompileStore } from "@/lib/compile-store"
 import { isDefaultTitle, maybeAutoTitle } from "@/lib/auto-title"
 import { logger } from "@/lib/client-logger"
 import { captureSentryException } from "@/lib/sentry"
+import { copyText } from "@/lib/clipboard"
+import { isEditingTarget } from "@/lib/is-editing-target"
+import { createFuzzyIndex, filterWithFallback } from "@/lib/fuzzy-search"
+import { formatRelativeTime } from "@/lib/use-relative-time"
 import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { TemplatePicker } from "@/components/template-picker"
 import { SaveTemplateDialog } from "@/components/save-template-dialog"
@@ -248,6 +252,9 @@ function NewAssignment() {
   const [renameInput, setRenameInput] = useState("")
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null)
   const showBlockDock = useEditorUIStore((s) => s.showBlockDock)
+
+  const sessionSearchIndex = useMemo(() => createFuzzyIndex(chatSessions, ["title"]), [chatSessions])
+  const filteredSessions = filterWithFallback(chatSessions, sessionSearchIndex, chatSearch, (s) => [s.title ?? ""])
 
   const skipAutoSelectRef = useRef(false)
 
@@ -1919,10 +1926,7 @@ function NewAssignment() {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      const isInput =
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement ||
-        ((e.target as HTMLElement).isContentEditable ?? false)
+      const isInput = isEditingTarget(e.target)
 
       const isCmdOrCtrl = e.metaKey || e.ctrlKey
 
@@ -2049,8 +2053,7 @@ function NewAssignment() {
 
   useEffect(() => {
     const handlePaste = async (e: ClipboardEvent) => {
-      const target = e.target as HTMLElement
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable) return
+      if (isEditingTarget(e.target)) return
 
       const clipboardData = e.clipboardData
       if (!clipboardData) return
@@ -2609,7 +2612,7 @@ function NewAssignment() {
                     <p className="text-xs max-w-48">Start a new AI chat conversation to get help with your document</p>
                   </div>
                 ) : (
-                  (chatSearch ? chatSessions.filter(s => (s.title || "").toLowerCase().includes(chatSearch.toLowerCase())) : chatSessions).map((s) => {
+                  filteredSessions.map((s) => {
                     const isSelected = agentSessionId === s.id
                     return (
                       <ContextMenu key={s.id}>
@@ -2662,7 +2665,7 @@ function NewAssignment() {
                             Rename
                           </ContextMenuItem>
                           <ContextMenuSeparator />
-                          <ContextMenuItem onClick={() => { navigator.clipboard.writeText(s.id).catch((err) => { logger.warn("[new] clipboard copy failed", { error: err instanceof Error ? err.message : String(err) }); captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "clipboard_session_id" }) }); toast.success("Session ID copied") }}>
+                          <ContextMenuItem onClick={async () => { const ok = await copyText(s.id); if (ok) { toast.success("Session ID copied") } else { toast.error("Failed to copy") } }}>
                             <ClipboardIcon className="size-4" />
                             Copy Session ID
                           </ContextMenuItem>
@@ -2776,7 +2779,7 @@ function NewAssignment() {
                       <div className="flex items-center justify-between gap-2 mt-1.5 text-muted-foreground">
                         <div className="flex items-center gap-1.5 min-w-0 truncate">
                           <ClockIcon className="size-3.5 shrink-0" />
-                          <span className="text-xs truncate">{new Date(v.timestamp).toLocaleString()}</span>
+                          <span className="text-xs truncate" title={new Date(v.timestamp).toLocaleString()}>{formatRelativeTime(v.timestamp)}</span>
                         </div>
                         <span className="text-xs shrink-0 text-muted-foreground/80 font-normal">{v.blockCount} block{v.blockCount !== 1 ? "s" : ""}</span>
                       </div>
@@ -2792,9 +2795,9 @@ function NewAssignment() {
                       <ClockCounterClockwiseIcon className="size-4" />
                       Restore
                     </ContextMenuItem>
-                    <ContextMenuItem onClick={() => {
-                      navigator.clipboard.writeText(v.id).catch((err) => { logger.warn("[new] clipboard copy failed", { error: err instanceof Error ? err.message : String(err) }); captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "clipboard_version_id" }) })
-                      toast.success("Version ID copied")
+                    <ContextMenuItem onClick={async () => {
+                      const ok = await copyText(v.id)
+                      if (ok) { toast.success("Version ID copied") } else { toast.error("Failed to copy") }
                     }}>
                       <ClipboardIcon className="size-4" />
                       Copy Version ID
@@ -3016,7 +3019,7 @@ function NewAssignment() {
                             <p className="text-xs max-w-48">Start a new AI chat conversation to get help with your document</p>
                           </div>
                         ) : (
-                          (chatSearch ? chatSessions.filter(s => (s.title || "").toLowerCase().includes(chatSearch.toLowerCase())) : chatSessions).map((s) => {
+                          filteredSessions.map((s) => {
                             const isSelected = agentSessionId === s.id
                             return (
                               <SwipeableChatItem
@@ -3077,7 +3080,7 @@ function NewAssignment() {
                                       Rename
                                     </ContextMenuItem>
                                     <ContextMenuSeparator />
-                                    <ContextMenuItem onClick={() => { navigator.clipboard.writeText(s.id).catch((err) => { logger.warn("[new] clipboard copy failed", { error: err instanceof Error ? err.message : String(err) }); captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "clipboard_session_id_mobile" }) }); toast.success("Session ID copied") }}>
+                                    <ContextMenuItem onClick={async () => { const ok = await copyText(s.id); if (ok) { toast.success("Session ID copied") } else { toast.error("Failed to copy") } }}>
                                       <ClipboardIcon className="size-4" />
                                       Copy Session ID
                                     </ContextMenuItem>

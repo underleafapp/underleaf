@@ -40,6 +40,7 @@ import { useDraftImageUpload } from "@/hooks/use-draft-image-upload"
 import { useDraftStore } from "@/lib/draft-store"
 import { useUploadStore } from "@/lib/upload-store"
 import { toast } from "sonner"
+import { useCopyToClipboard } from "usehooks-ts"
 import { validateImageFile, validateChartData } from "@/lib/validation"
 import { enrichImageBlock } from "@/lib/ocr"
 import { createImagePreview } from "@/lib/image-preview"
@@ -399,6 +400,7 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
   const [cliArgs, setCliArgs] = useState("")
   const [running, setRunning] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [, copy] = useCopyToClipboard()
   const [localCode, setLocalCode] = useState(d.code)
   const emittedCodeRef = useRef(d.code)
   const codeUpdateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -431,11 +433,8 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
   }
 
   const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(localCode)
-    } catch {
-      return
-    }
+    const ok = await copy(localCode)
+    if (!ok) return
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }

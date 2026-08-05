@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeAll, afterEach } from "vitest"
 import { render, screen, waitFor, fireEvent, cleanup } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { CommandMenuProvider, useRegisterCommands } from "./command-menu"
 import type { ReactNode } from "react"
 
@@ -27,8 +28,16 @@ vi.mock("@/lib/theme-provider", () => ({
 }))
 
 describe("CommandMenu", () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+
   function TestWrapper({ children }: { children: ReactNode }) {
-    return <CommandMenuProvider>{children}</CommandMenuProvider>
+    return (
+      <QueryClientProvider client={queryClient}>
+        <CommandMenuProvider>{children}</CommandMenuProvider>
+      </QueryClientProvider>
+    )
   }
 
   type FixtureCommand = { id: string; label: string; onSelect: () => void }
@@ -47,7 +56,10 @@ describe("CommandMenu", () => {
     return input
   }
 
-  afterEach(cleanup)
+  afterEach(() => {
+    queryClient.clear()
+    cleanup()
+  })
 
   it("renders without crashing", () => {
     render(
