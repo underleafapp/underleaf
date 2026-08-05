@@ -48,6 +48,7 @@ export function useDraftImageUpload() {
       setStatus(blockId, "done")
       removeUpload(blockId)
       queryClient.invalidateQueries({ queryKey: ["draft", store.draftId] })
+      queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
 
       const s = useDraftStore.getState()
       try {
