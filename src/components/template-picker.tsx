@@ -1,8 +1,10 @@
-import { useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
-import { BookIcon, FileTextIcon, CodeSimpleIcon, NotePencilIcon, SquaresFourIcon, TrashIcon } from "@phosphor-icons/react"
+import { BookIcon, FileTextIcon, CodeSimpleIcon, NotePencilIcon, SquaresFourIcon, TrashIcon, MagnifyingGlassIcon } from "@phosphor-icons/react"
 import { getBuiltInTemplates } from "@/lib/template-registry"
+import { createFuzzyIndex, filterWithFallback } from "@/lib/fuzzy-search"
 import type { TemplateDefinition } from "@/types/template"
 
 const categoryIcons: Record<string, typeof BookIcon> = {
@@ -43,11 +45,20 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
   })()
 
   const [activeCategory, setActiveCategory] = useState("all")
+  const [search, setSearch] = useState("")
 
-  const filtered = (() => {
+  useEffect(() => {
+    if (!open) setSearch("")
+  }, [open])
+
+  const searchIndex = useMemo(() => createFuzzyIndex(allTemplates, ["name", "description", "category"]), [allTemplates])
+
+  const byCategory = (() => {
     if (activeCategory === "all") return allTemplates
     return allTemplates.filter(t => t.category === activeCategory)
   })()
+
+  const filtered = filterWithFallback(byCategory, searchIndex, search, (t) => [t.name, t.description, t.category])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -60,6 +71,17 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
           <DialogDescription>
             Choose a template to start your document with pre-filled content and styles.
           </DialogDescription>
+          <div className="relative mt-4">
+            <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+            <Input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search templates..."
+              aria-label="Search templates"
+              className="pl-9 h-9 rounded-full bg-muted/50"
+            />
+          </div>
         </DialogHeader>
 
         <Tabs value={activeCategory} onValueChange={setActiveCategory} className="flex flex-col flex-1 min-h-0">
@@ -74,6 +96,11 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
           </div>
 
           <TabsContent value={activeCategory} className="flex-1 min-h-0 p-0 m-0">
+              {filtered.length === 0 ? (
+                <div className="flex-1 min-h-0 p-5 pt-0 text-sm text-muted-foreground">
+                  No templates match your search.
+                </div>
+              ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-5 pt-0 overflow-y-auto">
                 {filtered.map(template => {
                   const Icon = categoryIcons[template.category] || SquaresFourIcon
@@ -127,6 +154,7 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
                   )
                 })}
               </div>
+              )}
           </TabsContent>
         </Tabs>
       </DialogContent>

@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/attachment"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
+import { useCopyToClipboard } from "usehooks-ts"
 
 interface ChatMessageProps {
   role: "user" | "assistant"
@@ -85,6 +86,7 @@ export function parseUserMessage(content: string): ParsedUserMessage {
 function UserAttachmentCard({ filename, text, preview }: ParsedAttachment) {
   const [expanded, setExpanded] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [, copy] = useCopyToClipboard()
 
   const charCount = text.length
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0
@@ -95,10 +97,10 @@ function UserAttachmentCard({ filename, text, preview }: ParsedAttachment) {
 
   async function handleCopy(e: React.MouseEvent) {
     e.stopPropagation()
-    try {
-      await navigator.clipboard.writeText(text)
-    } catch {
+    const ok = await copy(text)
+    if (!ok) {
       toast.error("Failed to copy to clipboard")
+      return
     }
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
@@ -244,11 +246,12 @@ function MarkdownContent({ content, isStreaming }: { content: string; isStreamin
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
+  const [, copy] = useCopyToClipboard()
 
   async function handleCopy() {
-    try {
-      await navigator.clipboard.writeText(text)
-    } catch {
+    const ok = await copy(text)
+    if (!ok) {
+      toast.error("Failed to copy to clipboard")
       return
     }
     setCopied(true)

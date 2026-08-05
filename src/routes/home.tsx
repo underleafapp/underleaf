@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router"
+import { useQueryClient } from "@tanstack/react-query"
 import { useState, useEffect, useRef, useCallback } from "react"
 import { logger } from "@/lib/client-logger"
 import { captureSentryException } from "@/lib/sentry"
@@ -27,6 +28,7 @@ import { Input } from "@/components/ui/input"
 import { Card } from "@/components/ui/card"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { AppSidebar } from "@/components/app-sidebar"
+import { useDraftMetas } from "@/hooks/use-draft-metas"
 import {
   loadDraftMetas,
   deleteDrafts,
@@ -108,8 +110,10 @@ type HomeTab = "documents" | "templates"
 
 function DocumentsPage() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const { user } = useAuth()
   const [drafts, setDrafts] = useState<DraftMeta[]>([])
+  const { data: queryDrafts } = useDraftMetas()
   const [dragOver, setDragOver] = useState(false)
   const [deleteTargets, setDeleteTargets] = useState<string[] | null>(null)
   const [selectionMode, setSelectionMode] = useState(false)
@@ -158,6 +162,10 @@ function DocumentsPage() {
   useEffect(() => {
     loadDrafts()
   }, [loadDrafts])
+
+  useEffect(() => {
+    if (queryDrafts) setDrafts(queryDrafts)
+  }, [queryDrafts])
 
   useEffect(() => {
     if (!user) return
@@ -259,6 +267,7 @@ function DocumentsPage() {
           return next
         })
         toast.success(ids.length === 1 ? "Document deleted" : `${ids.length} documents deleted`)
+        void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
       } catch (err) {
         logger.warn(`[home] deleteDrafts failed: ${err instanceof Error ? err.message : String(err)}`)
         captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "homeDeleteDrafts" })
@@ -280,6 +289,7 @@ function DocumentsPage() {
           prev.map((d) => (d.id === id ? { ...d, title: newTitle.trim() } : d))
         )
         toast.success("Document renamed")
+        void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
       } catch (err) {
         logger.warn(`[home] renameDraft failed: ${err instanceof Error ? err.message : String(err)}`)
         captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "homeRenameDraft" })
@@ -880,6 +890,7 @@ function DocumentsPage() {
                                     await duplicateDraft(draft.id)
                                     toast.success("Document duplicated")
                                     await loadDrafts()
+                                    void queryClient.invalidateQueries({ queryKey: ["draft-metas"] })
                                   } catch (err) {
                                     logger.warn(`[home] duplicateDraft failed: ${err instanceof Error ? err.message : String(err)}`)
                                     toast.error("Failed to duplicate document")

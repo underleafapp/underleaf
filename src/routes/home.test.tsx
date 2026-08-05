@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen, waitFor, fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import type { ReactNode } from "react"
 
 const mockNavigate = vi.fn()
 vi.mock("@tanstack/react-router", () => ({
@@ -211,8 +213,17 @@ const mockDeleteDrafts = vi.mocked(deleteDrafts)
 const mockGetBuiltInTemplates = vi.mocked(getBuiltInTemplates)
 const mockListMarketplaceTemplates = vi.mocked(listMarketplaceTemplates)
 
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+})
+
+const Wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+)
+
 beforeEach(() => {
   vi.clearAllMocks()
+  queryClient.clear()
   mockIsTauri.mockReturnValue(false)
   mockUseAuth.mockReturnValue({ user: { id: "u1", email: "test@test.com", name: "Test", plan: "free" }, isLoading: false, userPlan: "free", effectiveUserId: "u1" } as any)
   mockLoadDraftMetas.mockResolvedValue([])
@@ -226,7 +237,7 @@ describe("DocumentsPage (home route)", () => {
     const lazyComp = mod.Route.options.component as any
     const resolved = await lazyComp()
     const Component = resolved.component
-    const utils = render(<Component />)
+    const utils = render(<Wrapper><Component /></Wrapper>)
     return utils
   }
 

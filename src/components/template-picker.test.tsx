@@ -79,6 +79,21 @@ describe("TemplatePicker", () => {
     expect(screen.queryByText("Shadow Blank")).toBeNull()
   })
 
+  it("filters templates by search query", () => {
+    renderPicker()
+    fireEvent.change(screen.getByRole("searchbox", { name: /Search templates/i }), { target: { value: "thes" } })
+    expect(screen.getByText("Thesis")).toBeDefined()
+    expect(screen.queryByText("Simple Report")).toBeNull()
+    expect(screen.queryByText("Blank Canvas")).toBeNull()
+  })
+
+  it("shows an empty state when no template matches the search", () => {
+    renderPicker()
+    fireEvent.change(screen.getByRole("searchbox", { name: /Search templates/i }), { target: { value: "zzz" } })
+    expect(screen.queryByText("Thesis")).toBeNull()
+    expect(screen.getByText("No templates match your search.")).toBeDefined()
+  })
+
   it("selects a template and closes the dialog", () => {
     const { props } = renderPicker()
     fireEvent.click(screen.getByText("Thesis").closest("button")!)

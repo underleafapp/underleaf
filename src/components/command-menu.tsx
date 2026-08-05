@@ -20,9 +20,9 @@ import {
   CommandList,
 } from "@/components/ui/command"
 import { useTheme } from "@/lib/theme-provider"
-import { loadDraftMetas, type DraftMeta } from "@/lib/draft-storage"
-import { captureSentryException } from "@/lib/sentry"
-import { logger } from "@/lib/client-logger"
+import type { DraftMeta } from "@/lib/draft-storage"
+import { useDraftMetas } from "@/hooks/use-draft-metas"
+import { useRelativeTime } from "@/lib/use-relative-time"
 
 type Command = {
   id: string
@@ -124,12 +124,6 @@ function ThemeToggleItem({ onSelect }: { onSelect: () => void }) {
   )
 }
 
-import { formatDistanceToNow } from "date-fns"
-
-function formatDate(ts: number): string {
-  return formatDistanceToNow(ts, { addSuffix: true })
-}
-
 function RecentDocumentsItem({
   draft,
   onSelect,
@@ -137,6 +131,7 @@ function RecentDocumentsItem({
   draft: DraftMeta
   onSelect: () => void
 }) {
+  const relative = useRelativeTime(draft.updatedAt)
   return (
     <CommandItem
       value={draft.title}
@@ -146,7 +141,7 @@ function RecentDocumentsItem({
       <FileText className="size-4" />
       <div className="flex flex-1 items-center justify-between gap-2 min-w-0">
         <span className="truncate">{draft.title || "Untitled"}</span>
-        <span className="shrink-0 text-xs text-muted-foreground">{formatDate(draft.updatedAt)}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{relative}</span>
       </div>
     </CommandItem>
   )
@@ -164,16 +159,7 @@ function CommandMenu({
   inputRef: React.RefObject<HTMLInputElement | null>
 }) {
   const navigate = useNavigate()
-  const [recentDrafts, setRecentDrafts] = React.useState<DraftMeta[]>([])
-
-  React.useEffect(() => {
-    if (open) {
-      loadDraftMetas().then(setRecentDrafts).catch((err) => {
-        logger.warn("[command-menu] loadDraftMetas failed", { error: err instanceof Error ? err.message : String(err) })
-        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "commandMenu_loadDraftMetas" })
-      })
-    }
-  }, [open])
+  const { data: recentDrafts = [] } = useDraftMetas({ enabled: open })
 
   const globalCommands: Array<{ group: string; commands: Command[] }> = [
       {

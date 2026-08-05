@@ -109,10 +109,10 @@ describe("ThemeShortcut", () => {
     const removeSpy = vi.spyOn(document, "removeEventListener")
 
     const { unmount } = render(<ThemeShortcut />)
-    expect(addSpy).toHaveBeenCalledWith("keydown", expect.any(Function))
+    expect(addSpy).toHaveBeenCalledWith("keydown", expect.any(Function), undefined)
 
     unmount()
-    expect(removeSpy).toHaveBeenCalledWith("keydown", expect.any(Function))
+    expect(removeSpy).toHaveBeenCalledWith("keydown", expect.any(Function), undefined)
 
     addSpy.mockRestore()
     removeSpy.mockRestore()

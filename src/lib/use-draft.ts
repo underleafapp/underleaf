@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { useDebouncedCallback } from "use-debounce"
 import { genDraftId } from "@/lib/utils"
 import { Analytics } from "@/lib/analytics"
 import { logger } from "@/lib/client-logger"
@@ -19,6 +21,8 @@ const MAX_UNDO = 50
 
 export function useDraft(requestedDraftId?: string, plan: string = "anonymous") {
   const maxDrafts = getMaxDrafts(plan)
+  const queryClient = useQueryClient()
+  const invalidateMetas = () => { void queryClient.invalidateQueries({ queryKey: ["draft-metas"] }) }
 
   const isLoaded = useDraftStore((s) => s.isLoaded)
   const draftId = useDraftStore((s) => s.draftId)
@@ -43,7 +47,6 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
 
   const undoStack = useRef<DraftSnapshot[]>([])
   const redoStack = useRef<DraftSnapshot[]>([])
-  const undoDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingUndoSnapshotRef = useRef<DraftSnapshot | null>(null)
   const canUndo = useDraftStore((s) => s.canUndo)
   const canRedo = useDraftStore((s) => s.canRedo)
@@ -53,8 +56,6 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     useDraftStore.getState().setCanUndo(undoStack.current.length > 0)
     useDraftStore.getState().setCanRedo(redoStack.current.length > 0)
   }
-
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const lastGlobalRevisionRef = useRef(-1)
 
@@ -130,39 +131,35 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
 
   const lastVersionTimeRef = useRef(0)
 
+  const debouncedAutosave = useDebouncedCallback(async () => {
+    const s = useDraftStore.getState()
+    if (!hasChanged()) {
+      s.setSaveStatus("idle")
+      return
+    }
+    s.setSaveStatus("saving")
+    const storage = getStorage()
+    try {
+      await storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables)
+      const now = Date.now()
+      if (now - lastVersionTimeRef.current > 30000) {
+        lastVersionTimeRef.current = now
+        await storage.saveVersionSnapshot(s.draftId, s.title, s.blocks, s.selectedId, s.pdfOptions, s.variables, { type: "auto_save" })
+      }
+      useDraftStore.getState().setSaveStatus("saved")
+      return
+    } catch (err) {
+      useDraftStore.getState().setSaveStatus("error")
+      const msg = err instanceof Error ? err.message : "Failed to auto-save"
+      toast.error(msg)
+    }
+  }, 1500)
+
   useEffect(() => {
     if (!isLoaded) return
-    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
-    saveTimeoutRef.current = setTimeout(() => {
-      const s = useDraftStore.getState()
-      if (!hasChanged()) {
-        s.setSaveStatus("idle")
-        return
-      }
-      s.setSaveStatus("saving")
-      ;(async () => {
-        const storage = getStorage()
-        try {
-          await storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables)
-          const now = Date.now()
-          if (now - lastVersionTimeRef.current > 30000) {
-            lastVersionTimeRef.current = now
-            await storage.saveVersionSnapshot(s.draftId, s.title, s.blocks, s.selectedId, s.pdfOptions, s.variables, { type: "auto_save" })
-          }
-          useDraftStore.getState().setSaveStatus("saved")
-          return
-        } catch (err) {
-          useDraftStore.getState().setSaveStatus("error")
-          const msg = err instanceof Error ? err.message : "Failed to auto-save"
-          toast.error(msg)
-        }
-      })().catch((err) => {
-        logger.warn(`[useDraft] auto-save unhandled rejection: ${err instanceof Error ? err.message : String(err)}`)
-        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "autoSaveUnhandled" })
-      })
-    }, 1500)
-    return () => { if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current) }
-  }, [blocks, title, selectedId, pdfOptions, template, agentSessionId, variables, isLoaded])
+    debouncedAutosave()
+    return () => debouncedAutosave.cancel()
+  }, [blocks, title, selectedId, pdfOptions, template, agentSessionId, variables, isLoaded, debouncedAutosave])
 
   useEffect(() => {
     if (saveStatus === "saved") {
@@ -226,11 +223,19 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     return () => window.removeEventListener("beforeunload", handleBeforeUnload)
   }, [isLoaded])
 
-  const pushUndo = () => {
-    if (undoDebounceRef.current) {
-      clearTimeout(undoDebounceRef.current)
-      undoDebounceRef.current = null
+  const flushPendingUndo = useDebouncedCallback(() => {
+    if (pendingUndoSnapshotRef.current) {
+      undoStack.current.push(pendingUndoSnapshotRef.current)
+      if (undoStack.current.length > MAX_UNDO) {
+        undoStack.current.shift()
+      }
+      pendingUndoSnapshotRef.current = null
+      updateUndoButtons()
     }
+  }, 2000)
+
+  const pushUndo = () => {
+    flushPendingUndo.cancel()
     pendingUndoSnapshotRef.current = null
     const s = useDraftStore.getState()
     undoStack.current.push(s.captureSnapshot())
@@ -242,10 +247,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   }
 
   const clearPendingUndo = () => {
-    if (undoDebounceRef.current) {
-      clearTimeout(undoDebounceRef.current)
-      undoDebounceRef.current = null
-    }
+    flushPendingUndo.cancel()
     pendingUndoSnapshotRef.current = null
   }
 
@@ -254,17 +256,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       const s = useDraftStore.getState()
       pendingUndoSnapshotRef.current = s.captureSnapshot()
     }
-    if (undoDebounceRef.current) clearTimeout(undoDebounceRef.current)
-    undoDebounceRef.current = setTimeout(() => {
-      if (pendingUndoSnapshotRef.current) {
-        undoStack.current.push(pendingUndoSnapshotRef.current)
-        if (undoStack.current.length > MAX_UNDO) {
-          undoStack.current.shift()
-        }
-        pendingUndoSnapshotRef.current = null
-        updateUndoButtons()
-      }
-    }, 2000)
+    flushPendingUndo()
     if (redoStack.current.length > 0) {
       redoStack.current = []
       updateUndoButtons()
@@ -273,9 +265,9 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
 
   useEffect(() => {
     return () => {
-      clearPendingUndo()
+      flushPendingUndo.cancel()
     }
-  }, [])
+  }, [flushPendingUndo])
 
   const undo = () => {
     if (pendingUndoSnapshotRef.current) {
@@ -284,10 +276,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
         undoStack.current.shift()
       }
       pendingUndoSnapshotRef.current = null
-      if (undoDebounceRef.current) {
-        clearTimeout(undoDebounceRef.current)
-        undoDebounceRef.current = null
-      }
+      flushPendingUndo.cancel()
     }
     const snapshot = undoStack.current.pop()
     if (!snapshot) {
@@ -362,6 +351,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     const metas = await storage.list().catch(() => [])
     useDraftStore.getState().setRecentDrafts(metas)
     Analytics.draftSwitched()
+    invalidateMetas()
   }
 
   const createNewDraft = async (templateOrId?: string | TemplateDefinition) => {
@@ -411,6 +401,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
         const metas = await storage.list().catch(() => [])
         useDraftStore.getState().setRecentDrafts(metas)
       }
+      invalidateMetas()
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to create document"
       logger.warn(`[useDraft] createNewDraft failed: ${msg}`)
@@ -446,9 +437,11 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       } else {
         await createNewDraft()
       }
+      invalidateMetas()
     } else {
       const metas = await storage.list().catch(() => [])
       useDraftStore.getState().setRecentDrafts(metas)
+      invalidateMetas()
     }
   }
 

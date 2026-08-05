@@ -2,6 +2,7 @@ import { useState } from "react"
 import { WarningCircleIcon, WarningIcon, InfoIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretRightIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
+import { useCopyToClipboard } from "usehooks-ts"
 import { cn } from "@/lib/utils"
 import { useCompileStore } from "@/lib/compile-store"
 
@@ -19,6 +20,7 @@ export function CompileLogs() {
   const [filter, setFilter] = useState<"all" | "error" | "warning" | "info">("all")
   const [expanded, setExpanded] = useState<Set<number>>(new Set())
   const [copied, setCopied] = useState(false)
+  const [, copy] = useCopyToClipboard()
 
   const filtered = (() => {
     if (filter === "all") return diagnostics
@@ -38,14 +40,14 @@ export function CompileLogs() {
     const text = diagnostics
       .map((d) => `[${d.severity.toUpperCase()}] ${d.message}${d.range ? ` (${d.range})` : ""}${d.package && d.package !== "none" ? ` [${d.package}]` : ""}`)
       .join("\n")
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopied(true)
-      toast.success("Copied compilation logs")
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
+    const ok = await copy(text)
+    if (!ok) {
       toast.error("Failed to copy logs")
+      return
     }
+    setCopied(true)
+    toast.success("Copied compilation logs")
+    setTimeout(() => setCopied(false), 2000)
   }
 
   const counts = (() => {

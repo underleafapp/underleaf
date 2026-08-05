@@ -18,12 +18,13 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
-import { loadDraftMetas, type DraftMeta } from "@/lib/draft-storage"
+import { useDraftMetas } from "@/hooks/use-draft-metas"
+import { createFuzzyIndex, filterWithFallback } from "@/lib/fuzzy-search"
+import type { DraftMeta } from "@/lib/draft-storage"
 import { guides } from "@/lib/help-content"
-import { captureSentryException } from "@/lib/sentry"
 import { logger } from "@/lib/client-logger"
 import type { ReactNode } from "react"
-import { useState, useEffect } from "react"
+import { useMemo, useState, useEffect } from "react"
 
 interface AppSidebarProps {
   children?: ReactNode
@@ -47,12 +48,11 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
   const [draftMetas, setDraftMetas] = useState<DraftMeta[]>([])
   const [signInOpen, setSignInOpen] = useState(false)
   const [upgrading, setUpgrading] = useState(false)
+  const { data: queryDraftMetas } = useDraftMetas()
+
   useEffect(() => {
-    loadDraftMetas().then(setDraftMetas).catch((err) => {
-      logger.warn("[app-sidebar] loadDraftMetas failed", { error: err instanceof Error ? err.message : String(err) })
-      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "sidebar_loadDraftMetas" })
-    })
-  }, [])
+    if (queryDraftMetas) setDraftMetas(queryDraftMetas)
+  }, [queryDraftMetas])
 
   const isActive = (to: string) => {
     if (to === "/help") return location.pathname.startsWith("/help")
@@ -62,12 +62,15 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
   const q = searchQuery.toLowerCase().trim()
   const hasQuery = q.length > 0
 
+  const draftSearchIndex = useMemo(() => createFuzzyIndex(draftMetas, ["title"]), [draftMetas])
+  const guideSearchIndex = useMemo(() => createFuzzyIndex(guides, ["title", "description"]), [])
+
   const matchingDrafts = hasQuery
-    ? draftMetas.filter((d) => d.title.toLowerCase().includes(q))
+    ? filterWithFallback(draftMetas, draftSearchIndex, searchQuery, (d) => [d.title])
     : []
 
   const matchingGuides = hasQuery
-    ? guides.filter((g) => g.title.toLowerCase().includes(q) || g.description.toLowerCase().includes(q))
+    ? filterWithFallback(guides, guideSearchIndex, searchQuery, (g) => [g.title, g.description])
     : []
 
   const showGlobalResults = hasQuery && (matchingDrafts.length > 0 || matchingGuides.length > 0)
