@@ -21,6 +21,10 @@ import {
   cleanupCodeBlock,
   checkForUpdates,
   installUpdate,
+  setMenuState,
+  notify,
+  setExportProgress,
+  setAgentBadge,
   type CommandContext,
 } from "./commands.ts"
 
@@ -34,12 +38,18 @@ function makeCtx(
     unlink: Mock
     rm: Mock
     mkdirSync: Mock
+    stat: Mock
   }
   dialogs: { hasWindow: Mock; showOpenDialog: Mock; showSaveDialog: Mock }
   system: { getPath: Mock; shell: string; openExternal: Mock }
   pty: { isRunning: Mock; start: Mock; stop: Mock; write: Mock; resize: Mock }
   updater: { checkForUpdates: Mock; downloadAndInstall: Mock }
   theme: { setThemeSource: Mock }
+  menu: { setChecked: Mock }
+  notifier: { show: Mock }
+  window: { setExportProgress: Mock; setAgentBadge: Mock; showAndFocus: Mock }
+  recents: { list: Mock; push: Mock; clear: Mock }
+  openFile: { send: Mock }
 } {
   const fs = {
     readFileText: vi.fn(),
@@ -48,6 +58,7 @@ function makeCtx(
     unlink: vi.fn(),
     rm: vi.fn(),
     mkdirSync: vi.fn(),
+    stat: vi.fn().mockResolvedValue(null),
   }
   const dialogs = {
     hasWindow: vi.fn(() => true),
@@ -73,6 +84,25 @@ function makeCtx(
   const theme = {
     setThemeSource: vi.fn(),
   }
+  const menu = {
+    setChecked: vi.fn(),
+  }
+  const notifier = {
+    show: vi.fn(),
+  }
+  const window = {
+    setExportProgress: vi.fn(),
+    setAgentBadge: vi.fn(),
+    showAndFocus: vi.fn(),
+  }
+  const recents = {
+    list: vi.fn(() => []),
+    push: vi.fn(),
+    clear: vi.fn(),
+  }
+  const openFile = {
+    send: vi.fn(),
+  }
   return {
     fs,
     dialogs,
@@ -80,6 +110,11 @@ function makeCtx(
     pty,
     updater,
     theme,
+    menu,
+    notifier,
+    window,
+    recents,
+    openFile,
     authorizer: new PathAuthorizer(path.join("/Documents", "Underleaf"), "/UserData"),
     codeBlocksDir: path.join("/UserData", "code-blocks"),
     ...overrides,
@@ -466,6 +501,116 @@ describe("updater commands", () => {
   })
 })
 
+describe("setMenuState", () => {
+  it("applies every entry in the state map", () => {
+    const ctx = makeCtx()
+    setMenuState(ctx, { state: { "page-numbers": true, "header": false, "theme-dark": true } })
+    expect(ctx.menu.setChecked).toHaveBeenCalledTimes(3)
+    expect(ctx.menu.setChecked).toHaveBeenCalledWith("page-numbers", true)
+    expect(ctx.menu.setChecked).toHaveBeenCalledWith("header", false)
+    expect(ctx.menu.setChecked).toHaveBeenCalledWith("theme-dark", true)
+  })
+
+  it("rejects a missing, non-object, or array state", () => {
+    for (const args of [undefined, {}, { state: undefined }, { state: 42 }, { state: ["page-numbers"] }]) {
+      const ctx = makeCtx()
+      expect(() => setMenuState(ctx, args)).toThrow('Missing or invalid "state" argument')
+      expect(ctx.menu.setChecked).not.toHaveBeenCalled()
+    }
+  })
+
+  it("rejects empty item ids and non-boolean values", () => {
+    const ctx = makeCtx()
+    expect(() => setMenuState(ctx, { state: { "": true } })).toThrow("empty item id")
+    expect(() => setMenuState(ctx, { state: { "page-numbers": "yes" } })).toThrow(
+      'Menu item "page-numbers" must be a boolean',
+    )
+    expect(ctx.menu.setChecked).not.toHaveBeenCalled()
+  })
+
+  it("rejects unreasonably large state maps", () => {
+    const ctx = makeCtx()
+    const state: Record<string, boolean> = {}
+    for (let i = 0; i < 65; i++) state[`item-${i}`] = true
+    expect(() => setMenuState(ctx, { state })).toThrow("Too many menu state entries")
+    expect(ctx.menu.setChecked).not.toHaveBeenCalled()
+  })
+
+  it("forwards ids the menu does not know; the menu port ignores them", () => {
+    const ctx = makeCtx()
+    setMenuState(ctx, { state: { "bogus-id": true } })
+    expect(ctx.menu.setChecked).toHaveBeenCalledWith("bogus-id", true)
+  })
+})
+
+describe("notify", () => {
+  it("shows a trimmed title and body", () => {
+    const ctx = makeCtx()
+    notify(ctx, { title: "  Export complete  ", body: " PDF downloaded. " })
+    expect(ctx.notifier.show).toHaveBeenCalledWith("Export complete", "PDF downloaded.")
+  })
+
+  it("caps title and body length", () => {
+    const ctx = makeCtx()
+    notify(ctx, { title: "t".repeat(100), body: "b".repeat(300) })
+    expect(ctx.notifier.show).toHaveBeenCalledWith("t".repeat(64), "b".repeat(256))
+  })
+
+  it("rejects missing, empty, or non-string title and body", () => {
+    for (const args of [
+      undefined,
+      {},
+      { title: "" },
+      { title: "  " },
+      { title: 42, body: "x" },
+      { title: "t", body: "" },
+      { title: "t", body: null },
+    ]) {
+      const ctx = makeCtx()
+      expect(() => notify(ctx, args)).toThrow('Missing or invalid')
+      expect(ctx.notifier.show).not.toHaveBeenCalled()
+    }
+  })
+})
+
+describe("setExportProgress", () => {
+  it("routes active=true and active=false", () => {
+    const ctx = makeCtx()
+    setExportProgress(ctx, { active: true })
+    expect(ctx.window.setExportProgress).toHaveBeenCalledWith(true)
+    setExportProgress(ctx, { active: false })
+    expect(ctx.window.setExportProgress).toHaveBeenCalledWith(false)
+  })
+
+  it("rejects a missing or non-boolean active flag", () => {
+    for (const args of [undefined, {}, { active: "yes" }, { active: 1 }]) {
+      const ctx = makeCtx()
+      expect(() => setExportProgress(ctx, args)).toThrow('Missing or invalid "active" argument')
+      expect(ctx.window.setExportProgress).not.toHaveBeenCalled()
+    }
+  })
+})
+
+describe("setAgentBadge", () => {
+  it("routes a non-negative integer count", () => {
+    const ctx = makeCtx()
+    setAgentBadge(ctx, { count: 0 })
+    expect(ctx.window.setAgentBadge).toHaveBeenCalledWith(0)
+    setAgentBadge(ctx, { count: 12 })
+    expect(ctx.window.setAgentBadge).toHaveBeenCalledWith(12)
+  })
+
+  it("rejects negative, fractional, missing, and non-number counts", () => {
+    for (const args of [undefined, {}, { count: -1 }, { count: 1.5 }, { count: "3" }, { count: Number.NaN }]) {
+      const ctx = makeCtx()
+      expect(() => setAgentBadge(ctx, args)).toThrow(
+        'Missing or invalid "count" argument (expected a non-negative integer)',
+      )
+      expect(ctx.window.setAgentBadge).not.toHaveBeenCalled()
+    }
+  })
+})
+
 describe("dispatch", () => {
   it("exposes every documented command in the whitelist", () => {
     for (const cmd of [
@@ -486,6 +631,10 @@ describe("dispatch", () => {
       "check_for_updates",
       "install_update",
       "set_native_theme",
+      "set_menu_state",
+      "notify",
+      "set_export_progress",
+      "set_agent_badge",
     ]) {
       expect(COMMANDS.has(cmd)).toBe(true)
     }
@@ -530,6 +679,30 @@ describe("dispatch", () => {
       )
       expect(ctx.theme.setThemeSource).not.toHaveBeenCalled()
     }
+  })
+
+  it("routes set_menu_state", async () => {
+    const ctx = makeCtx()
+    await dispatch(ctx, "set_menu_state", { state: { "page-numbers": false } })
+    expect(ctx.menu.setChecked).toHaveBeenCalledWith("page-numbers", false)
+  })
+
+  it("routes notify", async () => {
+    const ctx = makeCtx()
+    await dispatch(ctx, "notify", { title: "Done", body: "Finished" })
+    expect(ctx.notifier.show).toHaveBeenCalledWith("Done", "Finished")
+  })
+
+  it("routes set_export_progress", async () => {
+    const ctx = makeCtx()
+    await dispatch(ctx, "set_export_progress", { active: true })
+    expect(ctx.window.setExportProgress).toHaveBeenCalledWith(true)
+  })
+
+  it("routes set_agent_badge", async () => {
+    const ctx = makeCtx()
+    await dispatch(ctx, "set_agent_badge", { count: 3 })
+    expect(ctx.window.setAgentBadge).toHaveBeenCalledWith(3)
   })
 
   it("routes run_code_block", async () => {

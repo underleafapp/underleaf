@@ -11,6 +11,7 @@ function makeCtx(): CommandContext {
       unlink: vi.fn(),
       rm: vi.fn(),
       mkdirSync: vi.fn(),
+      stat: vi.fn().mockResolvedValue(null),
     },
     dialogs: {
       hasWindow: vi.fn(() => true),
@@ -35,6 +36,25 @@ function makeCtx(): CommandContext {
     },
     theme: {
       setThemeSource: vi.fn(),
+    },
+    menu: {
+      setChecked: vi.fn(),
+    },
+    notifier: {
+      show: vi.fn(),
+    },
+    window: {
+      setExportProgress: vi.fn(),
+      setAgentBadge: vi.fn(),
+      showAndFocus: vi.fn(),
+    },
+    recents: {
+      list: vi.fn(() => []),
+      push: vi.fn(),
+      clear: vi.fn(),
+    },
+    openFile: {
+      send: vi.fn(),
     },
     authorizer: new PathAuthorizer("/Documents/Underleaf", "/UserData"),
     codeBlocksDir: "/UserData/code-blocks",

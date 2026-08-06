@@ -1494,7 +1494,11 @@ describe("/new route", () => {
         const alertMock = vi.fn()
         vi.stubGlobal("confirm", confirmMock)
         vi.stubGlobal("alert", alertMock)
-        mockDesktopInvoke.mockResolvedValueOnce({ available: true, version: "0.1.5" })
+        mockDesktopInvoke.mockImplementation((cmd: string) =>
+          cmd === "check_for_updates"
+            ? Promise.resolve({ available: true, version: "0.1.5" })
+            : Promise.resolve(undefined),
+        )
 
         await renderNewRoute()
         await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
@@ -1512,7 +1516,11 @@ describe("/new route", () => {
         const confirmMock = vi.fn(() => false)
         vi.stubGlobal("alert", alertMock)
         vi.stubGlobal("confirm", confirmMock)
-        mockDesktopInvoke.mockResolvedValueOnce({ available: false })
+        mockDesktopInvoke.mockImplementation((cmd: string) =>
+          cmd === "check_for_updates"
+            ? Promise.resolve({ available: false })
+            : Promise.resolve(undefined),
+        )
 
         await renderNewRoute()
         await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
@@ -1561,6 +1569,53 @@ describe("/new route", () => {
         await waitFor(() => {
           expect(mockDesktopInvoke).toHaveBeenCalledWith("cleanup_code_block", { blockId: "b2" })
         })
+      })
+
+      it("syncs toggle state to the native menu", async () => {
+        await renderNewRoute()
+        await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+
+        await waitFor(() => {
+          expect(mockDesktopInvoke).toHaveBeenCalledWith("set_menu_state", {
+            state: expect.objectContaining({
+              "show-blocks-toolbar": true,
+              "show-source-tab": false,
+              "show-agent-tab": true,
+              "page-numbers": true,
+              "header": false,
+              "footer": true,
+              "syntax-highlighting": true,
+              "line-numbers": false,
+              "theme-light": true,
+              "theme-dark": false,
+              "theme-system": false,
+            }),
+          })
+        })
+      })
+
+      it("opens a file forwarded by the OS", async () => {
+        await renderNewRoute()
+        await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+
+        const call = mockDesktopOn.mock.calls.find(([channel]) => channel === "open-file-request")
+        expect(call).toBeDefined()
+        act(() => (call![1] as (payload: unknown) => void)("/documents/finder.underleaf"))
+        await waitFor(() => {
+          expect(mockUseDraftFns.switchDraft).toHaveBeenCalledWith("/documents/finder.underleaf")
+        })
+      })
+
+      it("ignores invalid open-file-request payloads", async () => {
+        await renderNewRoute()
+        await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+
+        const call = mockDesktopOn.mock.calls.find(([channel]) => channel === "open-file-request")
+        expect(call).toBeDefined()
+        const dispatch = call![1] as (payload: unknown) => void
+        act(() => dispatch(""))
+        act(() => dispatch(42))
+        expect(mockUseDraftFns.switchDraft).not.toHaveBeenCalled()
       })
     })
   })

@@ -57,12 +57,12 @@ describe("preload bridge", () => {
 
   it("allows only whitelisted channels", () => {
     const api = exposed[1] as { on: (channel: string, cb: (payload: unknown) => void) => () => void }
-    for (const channel of ["pty-output", "pty-close", "menu-action"]) {
+    for (const channel of ["pty-output", "pty-close", "menu-action", "open-file-request"]) {
       expect(() => api.on(channel, () => {})).not.toThrow()
     }
     expect(() => api.on("desktop:invoke", () => {})).toThrow("Blocked channel: desktop:invoke")
     expect(() => api.on("", () => {})).toThrow("Blocked channel: ")
-    expect(ipcRenderer.on).toHaveBeenCalledTimes(3)
+    expect(ipcRenderer.on).toHaveBeenCalledTimes(4)
   })
 
   it("openExternal goes through the desktop:invoke whitelist", async () => {
