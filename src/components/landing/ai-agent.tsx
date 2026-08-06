@@ -1,0 +1,92 @@
+import { useEffect, useState } from "react"
+import { motion } from "motion/react"
+import { CursorIcon, EyeIcon, QuotesIcon } from "@phosphor-icons/react"
+import { SectionHeading } from "@/components/landing/section-heading"
+import { MultiStepLoader } from "@/components/ui/multi-step-loader"
+
+const AGENT_POINTS = [
+  {
+    icon: CursorIcon,
+    title: "Describe in English",
+    description: "\u201cMake this a two-column layout\u201d or \u201cAdd a bibliography\u201d. The AI understands.",
+  },
+  {
+    icon: EyeIcon,
+    title: "Review Before Applying",
+    description: "Review changes and accept or reject each edit.",
+  },
+  {
+    icon: QuotesIcon,
+    title: "Inline AI Writing",
+    description: "Highlight text to rewrite, summarize, or fix grammar without opening chat.",
+  },
+]
+
+export function AiAgent() {
+  const [agentInView, setAgentInView] = useState(false)
+  const [agentLoading, setAgentLoading] = useState(false)
+  const agentRef = (node: HTMLDivElement | null) => {
+    if (!node) return
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setAgentInView(true)
+          observer.disconnect()
+        }
+      },
+      { threshold: 0 }
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }
+
+  useEffect(() => {
+    if (agentInView && !agentLoading) {
+      const timer = setTimeout(() => setAgentLoading(true), 300)
+      return () => clearTimeout(timer)
+    }
+  }, [agentInView, agentLoading])
+
+  return (
+    <section className="w-full max-w-4xl mx-auto">
+      <SectionHeading
+        title="An agent that understands you"
+        description="Describe changes in English and the AI builds, rewrites, and fixes it for you."
+      />
+
+      <div ref={agentRef} className="flex flex-col items-center text-center max-w-2xl mx-auto mt-10 mb-12">
+        <div className="relative h-36 md:h-64 w-full pt-8 overflow-hidden">
+          <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-[oklch(0.97_0_0)] dark:from-[oklch(0.12_0_0)] to-transparent z-10 pointer-events-none" />
+          <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-b from-transparent to-[oklch(0.97_0_0)] dark:to-[oklch(0.12_0_0)] z-10 pointer-events-none" />
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: agentInView ? 1 : 0 }}
+            transition={{ duration: 0.5, ease: "easeOut" }}
+          >
+            <MultiStepLoader
+              loadingStates={[
+                { text: "Reading your document..." },
+                { text: "Adding blocks to canvas..." },
+                { text: "Arranging content..." },
+                { text: "Polishing typography..." },
+                { text: "Ready!" },
+              ]}
+              loading={agentLoading}
+              duration={1800}
+            />
+          </motion.div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
+        {AGENT_POINTS.map((point) => (
+          <div key={point.title} className="rounded-2xl bg-muted/40 p-6 md:p-8 space-y-3 transition-colors hover:bg-muted/60">
+            <point.icon className="size-6 md:size-7 text-primary" weight="regular" />
+            <h3 className="font-display text-base md:text-lg font-medium text-foreground">{point.title}</h3>
+            <p className="text-sm md:text-base text-muted-foreground leading-relaxed">{point.description}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
