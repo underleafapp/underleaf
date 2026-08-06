@@ -9,10 +9,9 @@ dist/
 .wrangler/
 .dev.vars
 
-# Tauri
-src-tauri/target/
-src-tauri/gen/schemas/
 *.dmg
+release/
+dist-electron/
 
 package-lock.json
 

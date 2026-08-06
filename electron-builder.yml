@@ -1,0 +1,21 @@
+appId: com.underleaf.app
+productName: Underleaf
+directories:
+  output: release
+files:
+  - dist/**
+  - dist-electron/**
+  - package.json
+asar: true
+
+mac:
+  target:
+    - dmg
+    - zip
+  icon: electron/icons/icon.icns
+  category: public.app-category.productivity
+  identity: null
+
+publish:
+  provider: generic
+  url: https://underleaf.xyz/updates/

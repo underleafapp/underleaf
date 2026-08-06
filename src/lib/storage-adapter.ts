@@ -1,6 +1,7 @@
 import type { Block, BlockType } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
-import { isTauri } from "@/lib/is-tauri"
+import { isDesktop } from "@/lib/desktop-env"
+import { invoke, openExternal } from "@/lib/desktop-bridge"
 import { logger } from "@/lib/client-logger"
 import { validateUnderleafFile, UNDERLEAF_FORMAT, CURRENT_FORMAT_VERSION } from "@/lib/validation"
 import {
@@ -204,15 +205,6 @@ export async function importFromUnderleafFile(file: File): Promise<UnderleafImpo
   return parseUnderleafFile(text)
 }
 
-async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  const { invoke: tauriInvoke } = await import("@tauri-apps/api/core")
-  return tauriInvoke(cmd, args)
-}
-
-export function isTauriEnv(): boolean {
-  return isTauri()
-}
-
 // --- Desktop File Storage ---
 
 const desktopStorage = {
@@ -299,8 +291,15 @@ const desktopStorage = {
     throw new Error("duplicateDraft not available in desktop mode")
   },
 
+  // Desktop "draft id" is the on-disk path for opened files, but a client UUID
+  // for newly created drafts (the real file lives at currentFilePath).
+  snapshotBasePath(draftId: string): string {
+    const base = currentFilePath ?? draftId
+    return base.replace(/\.underleaf$/, "") + ".underleaf.versions"
+  },
+
   async saveVersionSnapshot(_draftId: string, _title: string, _blocks: Block[], _selectedId: string | null, _pdfOptions: PdfOptions, _variables?: Array<{ key: string; value: string }>, _options?: { type?: string; parentSnapshotId?: string; label?: string }): Promise<string> {
-    const path = _draftId.replace(/\.underleaf$/, "") + ".underleaf.versions"
+    const path = this.snapshotBasePath(_draftId)
     try {
       const raw = await invoke<string>("read_underleaf_file", { path }).catch(() => "[]")
       const existing: VersionSnapshot[] = JSON.parse(raw)
@@ -346,7 +345,7 @@ const desktopStorage = {
   },
 
   async getVersionSnapshots(_draftId: string): Promise<VersionSnapshot[]> {
-    const path = _draftId.replace(/\.underleaf$/, "") + ".underleaf.versions"
+    const path = this.snapshotBasePath(_draftId)
     try {
       const raw = await invoke<string>("read_underleaf_file", { path })
       const all: VersionSnapshot[] = JSON.parse(raw)
@@ -452,15 +451,10 @@ export async function desktopSaveAs(title: string): Promise<string | null> {
 }
 
 export async function openInBrowser(url: string) {
-  if (isTauriEnv()) {
-    try {
-      const { open } = await import("@tauri-apps/plugin-shell")
-      await open(url)
-    } catch (e) {
-      logger.warn(`[storage-adapter] open in browser failed: ${e instanceof Error ? e.message : String(e)}`)
-    }
-  } else {
-    window.open(url, "_blank")
+  try {
+    await openExternal(url)
+  } catch (e) {
+    logger.warn(`[storage-adapter] open in browser failed: ${e instanceof Error ? e.message : String(e)}`)
   }
 }
 
@@ -483,7 +477,7 @@ const webStorage = {
 export type StorageBackend = typeof webStorage
 
 export function getStorage(): StorageBackend {
-  if (isTauriEnv()) {
+  if (isDesktop()) {
     if (
       typeof (desktopStorage as Record<string, unknown>).save !== "function" ||
       typeof (desktopStorage as Record<string, unknown>).load !== "function"

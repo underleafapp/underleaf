@@ -10,7 +10,8 @@ import { getDefaultVariables } from "@/types/block"
 import type { TemplateDefinition } from "@/types/template"
 import type { PdfOptions } from "@/lib/api"
 import { defaultPdfOptions } from "@/lib/api"
-import { getStorage, isTauriEnv } from "./storage-adapter"
+import { getStorage } from "./storage-adapter"
+import { isDesktop } from "./desktop-env"
 import type { VersionSnapshot } from "./draft-storage"
 import { getMaxDrafts, restoreBlocksFromSnapshot, apiHeaders } from "./draft-storage"
 import { createDefaultBlocks, getTemplate, getStartingTemplate, isTemplateDefinition } from "./template-registry"
@@ -417,7 +418,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       await storage.save(newDraftId, newTitle, mergedOptions, defaultBlocks, newSelectedId, tid, undefined, maxDrafts, getDefaultVariables())
       Analytics.draftCreated(tid)
 
-      if (!isTauriEnv()) {
+      if (!isDesktop()) {
         const metas = await storage.list().catch(() => [])
         useDraftStore.getState().setRecentDrafts(metas)
       }

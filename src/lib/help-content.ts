@@ -496,7 +496,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Technology Stack",
         content: [
-          { type: "p", text: "Built with React 19, TypeScript, Vite, and TanStack Router. PDF compilation uses Typst via WebAssembly (@myriaddreamin/typst-ts-web-compiler). The entire typesetting engine runs in your browser. Rich text editing uses TipTap. Charts are drawn with Chart.js. The desktop app (Tauri) adds native file dialogs." },
+          { type: "p", text: "Built with React 19, TypeScript, Vite, and TanStack Router. PDF compilation uses Typst via WebAssembly (@myriaddreamin/typst-ts-web-compiler). The entire typesetting engine runs in your browser. Rich text editing uses TipTap. Charts are drawn with Chart.js. The desktop app adds native file dialogs." },
         ],
       },
       {
