@@ -8,7 +8,7 @@ import { useUploadStore } from "@/lib/upload-store"
 import { defaultPdfOptions } from "@/lib/api"
 
 const { mockTheme, mockSetTheme, mockCmdMenu, mockSignInDialog } = vi.hoisted(() => ({
-  mockTheme: { current: "system", isTauri: false },
+  mockTheme: { current: "system", isDesktop: false },
   mockSetTheme: vi.fn(),
   mockCmdMenu: { setOpen: vi.fn() },
   mockSignInDialog: vi.fn(),
@@ -23,8 +23,8 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/components/command-menu", () => ({
   useCommandMenu: () => mockCmdMenu,
 }))
-vi.mock("@/lib/storage-adapter", () => ({
-  isTauriEnv: () => mockTheme.isTauri === true,
+vi.mock("@/lib/desktop-env", () => ({
+  isDesktop: () => mockTheme.isDesktop === true,
 }))
 vi.mock("@/components/sign-in-dialog", () => ({
   SignInDialog: (props: any) => {
@@ -66,7 +66,7 @@ async function openMoreMenu() {
 beforeEach(() => {
   vi.clearAllMocks()
   mockTheme.current = "system"
-  mockTheme.isTauri = false
+  mockTheme.isDesktop = false
   useDraftStore.setState({ title: "", canUndo: false, canRedo: false, pdfOptions: defaultPdfOptions })
   useEditorUIStore.setState({ showBlockDock: true, showBlockIconColors: true })
   useUploadStore.setState({ uploads: {} })
@@ -314,8 +314,8 @@ describe("EditorToolbar", () => {
     )
   })
 
-  it("opens the terminal for Tauri builds", () => {
-    mockTheme.isTauri = true
+  it("opens the terminal for desktop builds", () => {
+    mockTheme.isDesktop = true
     const callbacks = setup({ onToggleTerminal: vi.fn() })
     fireEvent.click(screen.getByRole("button", { name: "Toggle Terminal" }))
     expect(callbacks.onToggleTerminal).toHaveBeenCalledTimes(1)

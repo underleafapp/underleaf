@@ -3,25 +3,25 @@ import { getApiUrl } from "./api-url"
 
 describe("getApiUrl", () => {
   const win = window as unknown as Record<string, unknown>
-  const originalTauri = win.__TAURI_INTERNALS__
+  const originalDesktop = win.underleafDesktop
 
   afterEach(() => {
-    if (originalTauri === undefined) {
-      delete win.__TAURI_INTERNALS__
+    if (originalDesktop === undefined) {
+      delete win.underleafDesktop
     } else {
-      win.__TAURI_INTERNALS__ = originalTauri
+      win.underleafDesktop = originalDesktop
     }
   })
 
-  it("returns absolute path on website (non-Tauri)", () => {
-    delete win.__TAURI_INTERNALS__
+  it("returns absolute path on website (non-desktop)", () => {
+    delete win.underleafDesktop
     const origin = window.location.origin
     expect(getApiUrl("/api/agent")).toBe(`${origin}/api/agent`)
     expect(getApiUrl("/api/sessions")).toBe(`${origin}/api/sessions`)
   })
 
-  it("returns absolute path pointing to underleaf.xyz in Tauri app", () => {
-    win.__TAURI_INTERNALS__ = {}
+  it("returns absolute path pointing to underleaf.xyz in desktop app", () => {
+    win.underleafDesktop = {}
     expect(getApiUrl("/api/agent")).toBe("https://underleaf.xyz/api/agent")
     expect(getApiUrl("/api/sessions")).toBe("https://underleaf.xyz/api/sessions")
   })

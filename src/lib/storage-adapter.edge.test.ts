@@ -3,21 +3,23 @@ import {
   getCurrentFilePath,
   setCurrentFilePath,
   getStorage,
-  isTauriEnv,
   openInBrowser,
   parseUnderleafFile,
 } from "./storage-adapter"
+import { isDesktop } from "./desktop-env"
 
-vi.mock("@/lib/is-tauri", () => ({
-  isTauri: () => false,
+const { openExternalMock } = vi.hoisted(() => ({
+  openExternalMock: vi.fn(),
 }))
 
-vi.mock("@tauri-apps/api/core", () => ({
+vi.mock("@/lib/desktop-env", () => ({
+  isDesktop: () => false,
+}))
+
+vi.mock("@/lib/desktop-bridge", () => ({
   invoke: vi.fn(),
-}))
-
-vi.mock("@tauri-apps/plugin-shell", () => ({
-  open: vi.fn(),
+  on: vi.fn(),
+  openExternal: openExternalMock,
 }))
 
 describe("parseUnderleafFile forward-compat", () => {
@@ -53,9 +55,9 @@ describe("getCurrentFilePath / setCurrentFilePath", () => {
   })
 })
 
-describe("isTauriEnv", () => {
+describe("isDesktop", () => {
   it("returns false in browser", () => {
-    expect(isTauriEnv()).toBe(false)
+    expect(isDesktop()).toBe(false)
   })
 })
 
@@ -75,11 +77,8 @@ describe("getStorage", () => {
 })
 
 describe("openInBrowser", () => {
-  it("opens window in non-Tauri env", () => {
-    const openSpy = vi.fn()
-    vi.stubGlobal("window", { open: openSpy })
-    openInBrowser("https://example.com")
-    expect(openSpy).toHaveBeenCalledWith("https://example.com", "_blank")
-    vi.unstubAllGlobals()
+  it("delegates to the desktop bridge openExternal", async () => {
+    await openInBrowser("https://example.com")
+    expect(openExternalMock).toHaveBeenCalledWith("https://example.com")
   })
 })

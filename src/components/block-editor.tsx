@@ -51,7 +51,7 @@ import "react-image-crop/dist/ReactCrop.css"
 import { useAuth } from "@/lib/auth"
 import type { Block, BlockType, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, ShapeBlockData, ListBlockData, FootnoteBlockData, RefBlockData, BibliographyBlockData, Alignment, HeadingLevel } from "@/types/block"
 import { getRunner } from "@/lib/code-runners"
-import { isTauri as checkIsTauri } from "@/lib/is-tauri"
+import { isDesktop } from "@/lib/desktop-env"
 import { getApiUrl } from "@/lib/api-url"
 import { getDefaultBlockName } from "@/types/block"
 import { ColorPicker } from "@/components/ui/color-picker"
@@ -445,8 +445,8 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
   }
 
   const runner = getRunner(d.language || "python")
-  const isTauriEnv = checkIsTauri()
-  const canRun = isTauriEnv && runner !== null && localCode.trim().length > 0
+  const isDesktopEnv = isDesktop()
+  const canRun = isDesktopEnv && runner !== null && localCode.trim().length > 0
 
   const handleRun = async () => {
     if (!onRunCodeBlock || !localCode.trim()) return
@@ -512,7 +512,7 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
                 </div>
               </>
             )}
-            {isTauriEnv && !runner && (
+            {isDesktopEnv && !runner && (
               <span className="text-[11px] text-muted-foreground/60">Not executable</span>
             )}
           </div>

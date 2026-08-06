@@ -213,12 +213,21 @@ vi.mock("@/lib/storage-adapter", () => ({
     delete: vi.fn(),
     list: vi.fn().mockResolvedValue([]),
   }),
-  isTauriEnv: () => false,
   desktopOpenFile: vi.fn(),
   desktopSaveAs: vi.fn(),
   exportToUnderleafBlob: vi.fn(),
   downloadBlob: vi.fn(),
   importFromUnderleafFile: vi.fn(),
+}))
+
+vi.mock("@/lib/desktop-env", () => ({
+  isDesktop: () => false,
+}))
+
+vi.mock("@/lib/desktop-bridge", () => ({
+  invoke: vi.fn(),
+  on: vi.fn(() => () => {}),
+  openExternal: vi.fn(),
 }))
 
 vi.mock("@/lib/utils", () => ({

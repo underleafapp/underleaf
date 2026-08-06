@@ -59,7 +59,7 @@ import { useAuth } from "@/lib/auth"
 import { useUploadStore, hasUploadingImages } from "@/lib/upload-store"
 import { useCommandMenu } from "@/components/command-menu"
 import { modDisplay } from "@/lib/platform"
-import { isTauriEnv } from "@/lib/storage-adapter"
+import { isDesktop } from "@/lib/desktop-env"
 import { cn } from "@/lib/utils"
 import { PdfOptionsSubmenu } from "@/components/pdf-options-submenu"
 
@@ -146,7 +146,7 @@ export function EditorToolbar({
   const setShowBlockIconColors = useEditorUIStore((s) => s.setShowBlockIconColors)
   const leftPanelWidth = useEditorUIStore((s) => s.leftPanelWidth)
   const rightPanelWidth = useEditorUIStore((s) => s.rightPanelWidth)
-  const isTauri = isTauriEnv()
+  const isDesktopEnv = isDesktop()
 
   const toolbarRef = useRef<HTMLDivElement>(null)
   const leftGroupRef = useRef<HTMLDivElement>(null)
@@ -168,10 +168,10 @@ export function EditorToolbar({
     <IconContext.Provider value={{ weight: "duotone" }}>
       <div
         ref={toolbarRef}
-        data-tauri-drag-region={isTauri ? true : undefined}
+        data-drag-region={isDesktopEnv ? true : undefined}
         className={cn(
           "flex items-center h-11 px-2 gap-1 mt-1.5 shrink-0 bg-background dark:bg-background md:bg-muted md:dark:bg-card",
-          isTauri && "pl-[80px]",
+          isDesktopEnv && "pl-[80px]",
         )}
       >
         <div ref={leftGroupRef} className="flex items-center gap-1">
@@ -383,8 +383,8 @@ export function EditorToolbar({
           </DropdownMenu>
         </div>
 
-        {/* Terminal (Tauri only) */}
-        {isTauri && onToggleTerminal && (
+        {/* Terminal (desktop only) */}
+        {isDesktopEnv && onToggleTerminal && (
           <Tooltip>
             <TooltipTrigger
               render={

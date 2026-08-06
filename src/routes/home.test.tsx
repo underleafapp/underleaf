@@ -17,8 +17,8 @@ vi.mock("@/lib/auth", () => ({
   useAuth: vi.fn(),
 }))
 
-vi.mock("@/lib/is-tauri", () => ({
-  isTauri: vi.fn(),
+vi.mock("@/lib/desktop-env", () => ({
+  isDesktop: vi.fn(),
 }))
 
 vi.mock("@/lib/draft-storage", () => ({
@@ -195,7 +195,7 @@ vi.mock("@/components/template-detail-sheet", () => ({
 }))
 
 import { useAuth } from "@/lib/auth"
-import { isTauri } from "@/lib/is-tauri"
+import { isDesktop } from "@/lib/desktop-env"
 import { loadDraftMetas, deleteDrafts, renameDraft } from "@/lib/draft-storage"
 import { getBuiltInTemplates } from "@/lib/template-registry"
 import { listMarketplaceTemplates } from "@/lib/marketplace"
@@ -207,7 +207,7 @@ const mockExtractTextFromPdf = vi.mocked(extractTextFromPdf)
 const mockServerPdfOcr = vi.mocked(serverPdfOcr)
 
 const mockUseAuth = vi.mocked(useAuth)
-const mockIsTauri = vi.mocked(isTauri)
+const mockIsDesktop = vi.mocked(isDesktop)
 const mockLoadDraftMetas = vi.mocked(loadDraftMetas)
 const mockDeleteDrafts = vi.mocked(deleteDrafts)
 const mockGetBuiltInTemplates = vi.mocked(getBuiltInTemplates)
@@ -224,7 +224,7 @@ const Wrapper = ({ children }: { children: ReactNode }) => (
 beforeEach(() => {
   vi.clearAllMocks()
   queryClient.clear()
-  mockIsTauri.mockReturnValue(false)
+  mockIsDesktop.mockReturnValue(false)
   mockUseAuth.mockReturnValue({ user: { id: "u1", email: "test@test.com", name: "Test", plan: "free" }, isLoading: false, userPlan: "free", effectiveUserId: "u1" } as any)
   mockLoadDraftMetas.mockResolvedValue([])
   mockGetBuiltInTemplates.mockReturnValue([])

@@ -316,6 +316,13 @@ function renderCoverMinimal(data: any, accentColor?: string): Paragraph[] {
   paragraphs.push(new Paragraph({ thematicBreak: true, spacing: { after: 120 }, border: accentColor ? { bottom: { style: BorderStyle.SINGLE, size: 6, color: accentColor, space: 1 } } : undefined }))
   const authorParts = [data.author, data.college, data.registrationNumber].filter(Boolean)
   if (authorParts.length > 0) paragraphs.push(new Paragraph({ children: [new TextRun({ text: authorParts.join(" — "), font: BODY_FONT, size: ptToHalfPt(11) })], spacing: { after: 40 } }))
+  if (data.lines && Array.isArray(data.lines)) {
+    for (const line of data.lines) {
+      if (line.label && line.value) {
+        paragraphs.push(new Paragraph({ children: [new TextRun({ text: `${line.label}: ${line.value}`, font: BODY_FONT, size: ptToHalfPt(11) })], spacing: { after: 40 } }))
+      }
+    }
+  }
   paragraphs.push(new Paragraph({ children: [new TextRun({ text: data.date || new Date().toLocaleDateString(), font: BODY_FONT, size: ptToHalfPt(10), color: "888888" })], spacing: { after: 120 } }))
   return paragraphs
 }

@@ -10,7 +10,8 @@ import { getDefaultVariables } from "@/types/block"
 import type { TemplateDefinition } from "@/types/template"
 import type { PdfOptions } from "@/lib/api"
 import { defaultPdfOptions } from "@/lib/api"
-import { getStorage, isTauriEnv } from "./storage-adapter"
+import { getStorage } from "./storage-adapter"
+import { isDesktop } from "./desktop-env"
 import type { VersionSnapshot } from "./draft-storage"
 import { getMaxDrafts, restoreBlocksFromSnapshot, apiHeaders } from "./draft-storage"
 import { createDefaultBlocks, getTemplate, getStartingTemplate, isTemplateDefinition } from "./template-registry"
@@ -169,6 +170,9 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     useDraftStore.getState().setSaveStatus("saved")
   }, 1500)
 
+  // Ordering is load-bearing: React runs effect cleanups in declaration order,
+  // so on unmount this flush() runs before the schedule effect's cancel() below,
+  // preserving pending auto-saves on SPA navigation. Do not reorder.
   useEffect(() => {
     return () => {
       void debouncedAutosave.flush()
@@ -417,7 +421,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       await storage.save(newDraftId, newTitle, mergedOptions, defaultBlocks, newSelectedId, tid, undefined, maxDrafts, getDefaultVariables())
       Analytics.draftCreated(tid)
 
-      if (!isTauriEnv()) {
+      if (!isDesktop()) {
         const metas = await storage.list().catch(() => [])
         useDraftStore.getState().setRecentDrafts(metas)
       }

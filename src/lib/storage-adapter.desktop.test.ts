@@ -7,12 +7,14 @@ const { invokeMock } = vi.hoisted(() => {
   return { invokeMock: fn }
 })
 
-vi.mock("@/lib/is-tauri", () => ({
-  isTauri: () => true,
+vi.mock("@/lib/desktop-env", () => ({
+  isDesktop: () => true,
 }))
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: invokeMock,
+vi.mock("@/lib/desktop-bridge", () => ({
+  invoke: async (cmd: string, args?: Record<string, unknown>) => invokeMock(cmd, args),
+  on: vi.fn(),
+  openExternal: vi.fn(),
 }))
 
 function makeBlock(id: string): Block {
@@ -29,7 +31,7 @@ describe("desktop storage backend", () => {
     setCurrentFilePath(null)
   })
 
-  it("getStorage returns the desktop backend in Tauri env", () => {
+  it("getStorage returns the desktop backend in desktop env", () => {
     const storage = getStorage()
     expect(storage.save).toBeDefined()
     expect(storage.load).toBeDefined()

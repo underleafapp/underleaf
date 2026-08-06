@@ -10,8 +10,8 @@ const mockOnData = vi.fn(() => ({ dispose: vi.fn() }))
 const mockLoadAddon = vi.fn()
 const mockTermOpen = vi.fn()
 
-vi.mock("@/lib/is-tauri", () => ({
-  isTauri: vi.fn(),
+vi.mock("@/lib/desktop-env", () => ({
+  isDesktop: vi.fn(),
 }))
 
 vi.mock("@/lib/theme-provider", () => ({
@@ -32,15 +32,13 @@ vi.mock("@phosphor-icons/react", () => ({
   XIcon: ({ className }: any) => <svg className={className} data-testid="x-icon" />,
 }))
 
-import { isTauri } from "@/lib/is-tauri"
+import { isDesktop } from "@/lib/desktop-env"
 
-// Dynamic imports from @tauri-apps/api/core and @tauri-apps/api/event
-vi.mock("@tauri-apps/api/core", () => ({
+// Desktop bridge mocks for invoke/on
+vi.mock("@/lib/desktop-bridge", () => ({
   invoke: (...args: unknown[]) => mockInvoke(...args),
-}))
-
-vi.mock("@tauri-apps/api/event", () => ({
-  listen: (..._args: unknown[]) => Promise.resolve(() => {}),
+  on: vi.fn(() => () => {}),
+  openExternal: vi.fn(),
 }))
 
 // xterm mock
@@ -79,26 +77,26 @@ beforeEach(() => {
 })
 
 describe("TerminalPanel", () => {
-  it("returns null when not in Tauri", () => {
-    vi.mocked(isTauri).mockReturnValue(false)
+  it("returns null when not in desktop", () => {
+    vi.mocked(isDesktop).mockReturnValue(false)
     const { container } = render(<TerminalPanel visible={true} />)
     expect(container.innerHTML).toBe("")
   })
 
-  it("renders terminal header in Tauri", () => {
-    vi.mocked(isTauri).mockReturnValue(true)
+  it("renders terminal header in desktop", () => {
+    vi.mocked(isDesktop).mockReturnValue(true)
     render(<TerminalPanel visible={true} />)
     expect(screen.getByText("Terminal")).toBeInTheDocument()
   })
 
   it("shows restart button when not connected", () => {
-    vi.mocked(isTauri).mockReturnValue(true)
+    vi.mocked(isDesktop).mockReturnValue(true)
     render(<TerminalPanel visible={true} />)
     expect(screen.getByText("Restart")).toBeInTheDocument()
   })
 
   it("calls close callback when close button is clicked", async () => {
-    vi.mocked(isTauri).mockReturnValue(true)
+    vi.mocked(isDesktop).mockReturnValue(true)
     const onClose = vi.fn()
     const user = (await import("@testing-library/user-event")).default.setup()
     render(<TerminalPanel visible={true} onClose={onClose} />)
@@ -108,41 +106,41 @@ describe("TerminalPanel", () => {
   })
 
   it("does not show close button when onClose is not provided", () => {
-    vi.mocked(isTauri).mockReturnValue(true)
+    vi.mocked(isDesktop).mockReturnValue(true)
     render(<TerminalPanel visible={true} />)
     expect(screen.queryByTestId("x-icon")).not.toBeInTheDocument()
   })
 
   it("has hidden state when visible is false", () => {
-    vi.mocked(isTauri).mockReturnValue(true)
+    vi.mocked(isDesktop).mockReturnValue(true)
     render(<TerminalPanel visible={false} />)
     const container = screen.getByText("Terminal").closest('[class*="flex flex-col"]')
     expect(container?.className).toContain("h-0")
   })
 
   it("creates xterm terminal when visible becomes true", () => {
-    vi.mocked(isTauri).mockReturnValue(true)
+    vi.mocked(isDesktop).mockReturnValue(true)
     const { rerender } = render(<TerminalPanel visible={false} />)
     rerender(<TerminalPanel visible={true} />)
     expect(mockLoadAddon).toHaveBeenCalled()
   })
 
   it("handles theme change", () => {
-    vi.mocked(isTauri).mockReturnValue(true)
+    vi.mocked(isDesktop).mockReturnValue(true)
     const { rerender } = render(<TerminalPanel visible={true} />)
     // Rerender to trigger theme effect
     rerender(<TerminalPanel visible={true} />)
   })
 
   it("does not crash when startTerminal fails", () => {
-    vi.mocked(isTauri).mockReturnValue(true)
-    mockInvoke.mockRejectedValue(new Error("Tauri not ready"))
+    vi.mocked(isDesktop).mockReturnValue(true)
+    mockInvoke.mockRejectedValue(new Error("Desktop not ready"))
     render(<TerminalPanel visible={true} />)
     expect(screen.getByText("Terminal")).toBeInTheDocument()
   })
 
   it("does not crash when stopTerminal is called", () => {
-    vi.mocked(isTauri).mockReturnValue(true)
+    vi.mocked(isDesktop).mockReturnValue(true)
     const { unmount } = render(<TerminalPanel visible={true} />)
     unmount()
   })

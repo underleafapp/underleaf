@@ -7,7 +7,7 @@ import { OfflineBanner } from "@/components/offline-banner"
 import { AuthProvider, useAuth } from "@/lib/auth"
 import { AnalyticsProvider } from "@/components/analytics-provider"
 import { CommandMenuProvider } from "@/components/command-menu"
-import { isTauri } from "@/lib/is-tauri"
+import { isDesktop } from "@/lib/desktop-env"
 import { bind } from "cuelume"
 import { toast } from "sonner"
 
@@ -65,8 +65,8 @@ function CheckoutHandler() {
 function RootLayout() {
   useEffect(() => {
     bind()
-    if (isTauri()) {
-      document.documentElement.dataset.tauri = ""
+    if (isDesktop()) {
+      document.documentElement.dataset.desktop = ""
     }
   }, [])
 

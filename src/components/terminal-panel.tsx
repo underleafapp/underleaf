@@ -4,7 +4,8 @@ import { FitAddon } from "@xterm/addon-fit"
 import "@xterm/xterm/css/xterm.css"
 import { Button } from "@/components/ui/button"
 import { XIcon } from "@phosphor-icons/react"
-import { isTauri } from "@/lib/is-tauri"
+import { isDesktop } from "@/lib/desktop-env"
+import { invoke, on } from "@/lib/desktop-bridge"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/lib/theme-provider"
 import { logger } from "@/lib/client-logger"
@@ -30,9 +31,8 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
     const [connected, setConnected] = useState(false)
 
     const startTerminal = useCallback(async () => {
-      if (!isTauri()) return
+      if (!isDesktop()) return
       try {
-        const { invoke } = await import("@tauri-apps/api/core")
         await invoke("start_terminal")
         isRunning.current = true
         setConnected(true)
@@ -44,9 +44,8 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
     }, [])
 
     const stopTerminal = useCallback(async () => {
-      if (!isTauri()) return
+      if (!isDesktop()) return
       try {
-        const { invoke } = await import("@tauri-apps/api/core")
         await invoke("stop_terminal")
       } catch (err) {
         logger.warn(`[terminal] stop_terminal failed: ${err instanceof Error ? err.message : String(err)}`)
@@ -104,7 +103,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
 
     // Create xterm.js terminal
     useEffect(() => {
-      if (!visible || !containerRef.current || !isTauri()) return
+      if (!visible || !containerRef.current || !isDesktop()) return
 
       const term = new Terminal({
         fontSize: 13,
@@ -123,7 +122,6 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
       // Sync initial PTY size to kernel
       ;(async () => {
         try {
-          const { invoke } = await import("@tauri-apps/api/core")
           await invoke("resize_terminal", { cols: term.cols, rows: term.rows })
         } catch (err) {
           logger.warn(`[terminal] resize_terminal failed: ${err instanceof Error ? err.message : String(err)}`)
@@ -139,10 +137,9 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
         try {
           fitAddon.fit()
           const dims = term
-          if (isTauri()) {
+          if (isDesktop()) {
             ;(async () => {
               try {
-                const { invoke } = await import("@tauri-apps/api/core")
                 const cols = dims.cols
                 const rows = dims.rows
                 await invoke("resize_terminal", { cols, rows })
@@ -173,35 +170,31 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
       let unlistenOutput: (() => void) | null = null
       let unlistenClose: (() => void) | null = null
 
-      ;(async () => {
-        const { listen } = await import("@tauri-apps/api/event")
-        unlistenOutput = await listen<string>("pty-output", (event) => {
-          try {
-            const binaryStr = atob(event.payload)
-            const bytes = new Uint8Array(binaryStr.length)
-            for (let i = 0; i < binaryStr.length; i++) {
-              bytes[i] = binaryStr.charCodeAt(i)
-            }
-            term.write(bytes)
-          } catch (err) {
-            logger.warn(`[terminal] term.write failed: ${err instanceof Error ? err.message : String(err)}`)
-            captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "terminalWrite" })
+      unlistenOutput = on("pty-output", (payload) => {
+        try {
+          const binaryStr = atob(payload as string)
+          const bytes = new Uint8Array(binaryStr.length)
+          for (let i = 0; i < binaryStr.length; i++) {
+            bytes[i] = binaryStr.charCodeAt(i)
           }
-        })
-        unlistenClose = await listen("pty-close", () => {
-          isRunning.current = false
-          setConnected(false)
-          term.write("\r\n\x1b[31m[Process exited]\x1b[0m\r\n")
-        })
-        unlistenRef.current = [unlistenOutput, unlistenClose]
-      })()
+          term.write(bytes)
+        } catch (err) {
+          logger.warn(`[terminal] term.write failed: ${err instanceof Error ? err.message : String(err)}`)
+          captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "terminalWrite" })
+        }
+      })
+      unlistenClose = on("pty-close", () => {
+        isRunning.current = false
+        setConnected(false)
+        term.write("\r\n\x1b[31m[Process exited]\x1b[0m\r\n")
+      })
+      unlistenRef.current = [unlistenOutput, unlistenClose]
 
       // Send user input to backend
       const disposeData = term.onData((data) => {
-        if (!isTauri() || !isRunning.current) return
+        if (!isDesktop() || !isRunning.current) return
         ;(async () => {
           try {
-            const { invoke } = await import("@tauri-apps/api/core")
             await invoke("write_terminal", { data })
           } catch (err) {
             logger.warn(`[terminal] write_terminal failed: ${err instanceof Error ? err.message : String(err)}`)
@@ -237,10 +230,9 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
           try {
             fitAddonRef.current?.fit()
             const term = terminalRef.current
-            if (term && isTauri()) {
+            if (term && isDesktop()) {
               ;(async () => {
                 try {
-                  const { invoke } = await import("@tauri-apps/api/core")
                   await invoke("resize_terminal", { cols: term.cols, rows: term.rows })
                 } catch (err) {
                   logger.warn(`[terminal] resize_terminal (refit) failed: ${err instanceof Error ? err.message : String(err)}`)
@@ -260,7 +252,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
     // Expose nothing — all code execution goes through run_code_block
     useImperativeHandle(ref, () => ({}), [])
 
-    if (!isTauri()) return null
+    if (!isDesktop()) return null
 
     return (
       <div

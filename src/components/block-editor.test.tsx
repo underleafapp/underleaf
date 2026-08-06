@@ -32,8 +32,8 @@ vi.mock("@/lib/code-runners", () => ({
   getRunner: vi.fn(),
 }))
 
-vi.mock("@/lib/is-tauri", () => ({
-  isTauri: () => false,
+vi.mock("@/lib/desktop-env", () => ({
+  isDesktop: () => false,
 }))
 
 vi.mock("@/lib/api-url", () => ({

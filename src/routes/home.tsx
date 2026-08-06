@@ -56,7 +56,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 
-import { isTauri } from "@/lib/is-tauri"
+import { isDesktop } from "@/lib/desktop-env"
 import { extractTextFromPdf } from "@/lib/pdf-extract"
 import { serverPdfOcr } from "@/lib/ocr"
 import { extractDocx } from "@/lib/docx-extract"
@@ -79,7 +79,7 @@ import { listMarketplaceTemplates, toggleUpvote } from "@/lib/marketplace"
 
 export const Route = createFileRoute("/home")({
   beforeLoad: async () => {
-    if (isTauri()) {
+    if (isDesktop()) {
       throw redirect({ to: "/new", search: { draft: undefined } })
     }
   },

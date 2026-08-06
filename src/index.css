@@ -298,3 +298,14 @@ span[data-dynamic-variable] {
 .dark span[data-dynamic-variable] {
   color: oklch(0.72 0.12 265);
 }
+
+/* Desktop window drag region (Electron-only; ignored by browsers) */
+[data-drag-region] {
+  -webkit-app-region: drag;
+}
+[data-drag-region] button,
+[data-drag-region] a,
+[data-drag-region] input,
+[data-drag-region] [role="button"] {
+  -webkit-app-region: no-drag;
+}

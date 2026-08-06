@@ -20,7 +20,7 @@ import { useCompileStore } from "@/lib/compile-store"
 import { useUploadStore, hasUploadingImages } from "@/lib/upload-store"
 import { motion, AnimatePresence } from "motion/react"
 import { cn } from "@/lib/utils"
-import { isTauri } from "@/lib/is-tauri"
+import { isDesktop } from "@/lib/desktop-env"
 
 const MIN_COMPILE_MS = 500
 const ZOOM_STEPS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2]
@@ -150,7 +150,7 @@ export function PdfPreview({
             <MagnifyingGlassPlusIcon className="size-3.5" />
           </Button>
         </div>
-        {!isTauri() && onOpenFullSize && (
+        {!isDesktop() && onOpenFullSize && (
           <>
             <div className="mx-1 h-5 w-px bg-border shrink-0" />
             <Button

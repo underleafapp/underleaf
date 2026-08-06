@@ -38,7 +38,7 @@ export function MacosToolbar({
   return (
     <IconContext.Provider value={{ weight: "regular" }}>
     <div
-      data-tauri-drag-region
+      data-drag-region
       className="flex h-10 items-center gap-1 pl-[80px] pr-3 border-b border-border shrink-0 bg-background/80 backdrop-blur-xl [&_button[data-slot=button]]:hover:bg-neutral-200/60 dark:[&_button[data-slot=button]]:hover:bg-neutral-700/60"
     >
       <div className="flex items-center gap-0.5">
