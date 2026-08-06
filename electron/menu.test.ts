@@ -44,7 +44,7 @@ describe("menu template", () => {
         roles.push(...entry.submenu.map((sub) => sub.role))
       }
     }
-    for (const role of ["about", "quit", "hide", "close"]) {
+    for (const role of ["about", "quit", "hide", "close", "togglefullscreen"]) {
       expect(roles).toContain(role)
     }
   })
