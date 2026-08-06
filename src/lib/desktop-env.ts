@@ -15,3 +15,7 @@ declare global {
 export function isDesktop(): boolean {
   return typeof window !== "undefined" && typeof window.underleafDesktop !== "undefined"
 }
+
+export function isMacOS(): boolean {
+  return isDesktop() && window.underleafDesktop?.platform === "darwin"
+}

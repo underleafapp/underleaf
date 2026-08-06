@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { XIcon } from "@phosphor-icons/react"
 import { isDesktop } from "@/lib/desktop-env"
 import { invoke, on } from "@/lib/desktop-bridge"
+import { decodePtyOutput } from "@/lib/pty-codec"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/lib/theme-provider"
 import { logger } from "@/lib/client-logger"
@@ -172,12 +173,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
 
       unlistenOutput = on("pty-output", (payload) => {
         try {
-          const binaryStr = atob(payload as string)
-          const bytes = new Uint8Array(binaryStr.length)
-          for (let i = 0; i < binaryStr.length; i++) {
-            bytes[i] = binaryStr.charCodeAt(i)
-          }
-          term.write(bytes)
+          term.write(decodePtyOutput(payload as string))
         } catch (err) {
           logger.warn(`[terminal] term.write failed: ${err instanceof Error ? err.message : String(err)}`)
           captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "terminalWrite" })

@@ -70,12 +70,16 @@ function makeCtx(
     checkForUpdates: vi.fn(),
     downloadAndInstall: vi.fn(),
   }
+  const theme = {
+    setThemeSource: vi.fn(),
+  }
   return {
     fs,
     dialogs,
     system,
     pty,
     updater,
+    theme,
     authorizer: new PathAuthorizer(path.join("/Documents", "Underleaf"), "/UserData"),
     codeBlocksDir: path.join("/UserData", "code-blocks"),
     ...overrides,
@@ -481,6 +485,7 @@ describe("dispatch", () => {
       "open_external",
       "check_for_updates",
       "install_update",
+      "set_native_theme",
     ]) {
       expect(COMMANDS.has(cmd)).toBe(true)
     }
@@ -507,6 +512,24 @@ describe("dispatch", () => {
     expect(ctx.pty.start).toHaveBeenCalled()
     await dispatch(ctx, "stop_terminal", undefined)
     expect(ctx.pty.stop).toHaveBeenCalled()
+  })
+
+  it("routes set_native_theme for every valid theme source", async () => {
+    for (const theme of ["light", "dark", "system"]) {
+      const ctx = makeCtx()
+      await dispatch(ctx, "set_native_theme", { theme })
+      expect(ctx.theme.setThemeSource).toHaveBeenCalledWith(theme)
+    }
+  })
+
+  it("rejects set_native_theme with a missing or invalid theme", async () => {
+    for (const args of [undefined, {}, { theme: "" }, { theme: "midnight" }, { theme: 42 }]) {
+      const ctx = makeCtx()
+      await expect(dispatch(ctx, "set_native_theme", args)).rejects.toThrow(
+        'Missing or invalid "theme" argument',
+      )
+      expect(ctx.theme.setThemeSource).not.toHaveBeenCalled()
+    }
   })
 
   it("routes run_code_block", async () => {

@@ -33,6 +33,9 @@ function makeCtx(): CommandContext {
       checkForUpdates: vi.fn(),
       downloadAndInstall: vi.fn(),
     },
+    theme: {
+      setThemeSource: vi.fn(),
+    },
     authorizer: new PathAuthorizer("/Documents/Underleaf", "/UserData"),
     codeBlocksDir: "/UserData/code-blocks",
   }

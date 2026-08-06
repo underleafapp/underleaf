@@ -14,6 +14,7 @@ const { openExternalMock } = vi.hoisted(() => ({
 
 vi.mock("@/lib/desktop-env", () => ({
   isDesktop: () => false,
+  isMacOS: () => false,
 }))
 
 vi.mock("@/lib/desktop-bridge", () => ({

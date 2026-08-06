@@ -34,6 +34,7 @@ vi.mock("@/lib/code-runners", () => ({
 
 vi.mock("@/lib/desktop-env", () => ({
   isDesktop: () => false,
+  isMacOS: () => false,
 }))
 
 vi.mock("@/lib/api-url", () => ({
