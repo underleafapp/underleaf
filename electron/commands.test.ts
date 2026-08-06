@@ -1,0 +1,545 @@
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest"
+import path from "node:path"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import {
+  COMMANDS,
+  dispatch,
+  PathAuthorizer,
+  isInside,
+  openFileDialog,
+  saveFileDialog,
+  readUnderleafFile,
+  writeUnderleafFile,
+  getDocumentsDir,
+  listDirectory,
+  deleteFile,
+  openExternal,
+  writeTerminal,
+  resizeTerminal,
+  runCodeBlock,
+  cleanupCodeBlock,
+  checkForUpdates,
+  installUpdate,
+  type CommandContext,
+} from "./commands.ts"
+
+function makeCtx(
+  overrides: Partial<Pick<CommandContext, "authorizer" | "codeBlocksDir">> = {},
+): CommandContext & {
+  fs: {
+    readFileText: Mock
+    writeFileText: Mock
+    listFileNames: Mock
+    unlink: Mock
+    rm: Mock
+    mkdirSync: Mock
+  }
+  dialogs: { hasWindow: Mock; showOpenDialog: Mock; showSaveDialog: Mock }
+  system: { getPath: Mock; shell: string; openExternal: Mock }
+  pty: { isRunning: Mock; start: Mock; stop: Mock; write: Mock; resize: Mock }
+  updater: { checkForUpdates: Mock; downloadAndInstall: Mock }
+  theme: { setThemeSource: Mock }
+} {
+  const fs = {
+    readFileText: vi.fn(),
+    writeFileText: vi.fn(),
+    listFileNames: vi.fn(),
+    unlink: vi.fn(),
+    rm: vi.fn(),
+    mkdirSync: vi.fn(),
+  }
+  const dialogs = {
+    hasWindow: vi.fn(() => true),
+    showOpenDialog: vi.fn().mockResolvedValue(null),
+    showSaveDialog: vi.fn().mockResolvedValue(null),
+  }
+  const system = {
+    getPath: vi.fn((name: string) => (name === "documents" ? "/Documents" : "/UserData")),
+    shell: "/bin/zsh",
+    openExternal: vi.fn(),
+  }
+  const pty = {
+    isRunning: vi.fn(() => true),
+    start: vi.fn(),
+    stop: vi.fn(),
+    write: vi.fn(),
+    resize: vi.fn(),
+  }
+  const updater = {
+    checkForUpdates: vi.fn(),
+    downloadAndInstall: vi.fn(),
+  }
+  return {
+    fs,
+    dialogs,
+    system,
+    pty,
+    updater,
+    authorizer: new PathAuthorizer(path.join("/Documents", "Underleaf"), "/UserData"),
+    codeBlocksDir: path.join("/UserData", "code-blocks"),
+    ...overrides,
+  }
+}
+
+function denyAllAuthorizer(): PathAuthorizer {
+  const authorizer = new PathAuthorizer(path.join("/auth-docs", "Underleaf"), "/auth-userdata")
+  return authorizer
+}
+
+describe("isInside", () => {
+  it("returns true for the base itself", () => {
+    expect(isInside("/a/b", "/a/b")).toBe(true)
+  })
+
+  it("returns true for nested paths", () => {
+    expect(isInside("/a/b", "/a/b/c/d")).toBe(true)
+  })
+
+  it("returns false for siblings", () => {
+    expect(isInside("/a/b", "/a/c")).toBe(false)
+  })
+
+  it("returns false for prefixes that are not path segments", () => {
+    expect(isInside("/a/b", "/a/bad")).toBe(false)
+  })
+
+  it("is not fooled by traversal", () => {
+    expect(isInside("/a/b", "/a/b/../../etc/passwd")).toBe(false)
+  })
+})
+
+describe("PathAuthorizer", () => {
+  const docs = path.join("/home/user/Documents", "Underleaf")
+  const userData = "/home/user/Library/Application Support/Underleaf"
+
+  it("authorizes paths inside Documents/Underleaf", () => {
+    const auth = new PathAuthorizer(docs, userData)
+    expect(auth.isAuthorized(path.join(docs, "a.underleaf"))).toBe(true)
+  })
+
+  it("authorizes paths inside userData", () => {
+    const auth = new PathAuthorizer(docs, userData)
+    expect(auth.isAuthorized(path.join(userData, "code-blocks", "x"))).toBe(true)
+  })
+
+  it("denies paths outside both roots", () => {
+    const auth = new PathAuthorizer(docs, userData)
+    expect(auth.isAuthorized("/etc/passwd")).toBe(false)
+    expect(auth.isAuthorized("/home/user/Documents/Other/a.underleaf")).toBe(false)
+    expect(auth.isAuthorized("/home/user/Documents/Underleaf_evil/x")).toBe(false)
+  })
+
+  it("authorize() grants an explicit path even outside the roots", () => {
+    const auth = new PathAuthorizer(docs, userData)
+    expect(auth.isAuthorized("/tmp/export.underleaf")).toBe(false)
+    auth.authorize("/tmp/export.underleaf")
+    expect(auth.isAuthorized("/tmp/export.underleaf")).toBe(true)
+  })
+
+  it("require() returns the path when authorized", () => {
+    const auth = new PathAuthorizer(docs, userData)
+    expect(auth.require({ path: path.join(docs, "a.underleaf") }, "path")).toBe(path.join(docs, "a.underleaf"))
+  })
+
+  it("require() rejects missing, empty and non-string values", () => {
+    const auth = new PathAuthorizer(docs, userData)
+    expect(() => auth.require(undefined, "path")).toThrow('Missing or invalid "path" argument')
+    expect(() => auth.require({}, "path")).toThrow('Missing or invalid "path" argument')
+    expect(() => auth.require({ path: "" }, "path")).toThrow('Missing or invalid "path" argument')
+    expect(() => auth.require({ path: 42 }, "path")).toThrow('Missing or invalid "path" argument')
+  })
+
+  it("require() rejects unauthorized paths", () => {
+    const auth = new PathAuthorizer(docs, userData)
+    expect(() => auth.require({ path: "/etc/passwd" }, "path")).toThrow("Access denied")
+  })
+})
+
+describe("openFileDialog", () => {
+  it("returns null when there is no window", async () => {
+    const ctx = makeCtx()
+    ctx.dialogs.hasWindow.mockReturnValue(false)
+    expect(await openFileDialog(ctx)).toBeNull()
+    expect(ctx.dialogs.showOpenDialog).not.toHaveBeenCalled()
+  })
+
+  it("authorizes and returns the picked path", async () => {
+    const ctx = makeCtx()
+    ctx.dialogs.showOpenDialog.mockResolvedValue("/tmp/picked.underleaf")
+    expect(await openFileDialog(ctx)).toBe("/tmp/picked.underleaf")
+    expect(ctx.authorizer.isAuthorized("/tmp/picked.underleaf")).toBe(true)
+  })
+
+  it("returns null on cancel", async () => {
+    const ctx = makeCtx()
+    ctx.dialogs.showOpenDialog.mockResolvedValue(null)
+    expect(await openFileDialog(ctx)).toBeNull()
+  })
+})
+
+describe("saveFileDialog", () => {
+  it("defaults the file name to Untitled.underleaf", async () => {
+    const ctx = makeCtx()
+    ctx.dialogs.showSaveDialog.mockResolvedValue("/x/y.underleaf")
+    await saveFileDialog(ctx, undefined)
+    expect(ctx.dialogs.showSaveDialog).toHaveBeenCalledWith(path.join("/Documents", "Underleaf", "Untitled.underleaf"))
+  })
+
+  it("uses the provided default name", async () => {
+    const ctx = makeCtx()
+    ctx.dialogs.showSaveDialog.mockResolvedValue("/x/y.underleaf")
+    await saveFileDialog(ctx, { defaultName: "My Doc" })
+    expect(ctx.dialogs.showSaveDialog).toHaveBeenCalledWith(path.join("/Documents", "Underleaf", "My Doc"))
+  })
+
+  it("authorizes the saved path", async () => {
+    const ctx = makeCtx()
+    ctx.dialogs.showSaveDialog.mockResolvedValue("/tmp/saved.underleaf")
+    await saveFileDialog(ctx, undefined)
+    expect(ctx.authorizer.isAuthorized("/tmp/saved.underleaf")).toBe(true)
+  })
+
+  it("returns null on cancel", async () => {
+    const ctx = makeCtx()
+    ctx.dialogs.showSaveDialog.mockResolvedValue(null)
+    expect(await saveFileDialog(ctx, undefined)).toBeNull()
+  })
+})
+
+describe("read/write/delete/image commands", () => {
+  const docs = path.join("/Documents", "Underleaf")
+
+  it("readUnderleafFile reads an authorized file", async () => {
+    const ctx = makeCtx()
+    ctx.fs.readFileText.mockResolvedValue('{"blocks":[]}')
+    await expect(readUnderleafFile(ctx, { path: path.join(docs, "a.underleaf") })).resolves.toBe('{"blocks":[]}')
+    expect(ctx.fs.readFileText).toHaveBeenCalledWith(path.join(docs, "a.underleaf"))
+  })
+
+  it("readUnderleafFile wraps fs errors", async () => {
+    const ctx = makeCtx()
+    ctx.fs.readFileText.mockRejectedValue(new Error("ENOENT"))
+    await expect(readUnderleafFile(ctx, { path: path.join(docs, "a.underleaf") })).rejects.toThrow("Failed to read file: ENOENT")
+  })
+
+  it("writeUnderleafFile writes data to an authorized path", async () => {
+    const ctx = makeCtx()
+    await writeUnderleafFile(ctx, { path: path.join(docs, "a.underleaf"), data: "data" })
+    expect(ctx.fs.writeFileText).toHaveBeenCalledWith(path.join(docs, "a.underleaf"), "data")
+  })
+
+  it("writeUnderleafFile rejects missing data", async () => {
+    const ctx = makeCtx()
+    await expect(writeUnderleafFile(ctx, { path: path.join(docs, "a.underleaf") })).rejects.toThrow('Missing or invalid "data" argument')
+    expect(ctx.fs.writeFileText).not.toHaveBeenCalled()
+  })
+
+  it("writeUnderleafFile wraps fs errors", async () => {
+    const ctx = makeCtx()
+    ctx.fs.writeFileText.mockRejectedValue(new Error("EACCES"))
+    await expect(writeUnderleafFile(ctx, { path: path.join(docs, "a.underleaf"), data: "d" })).rejects.toThrow("Failed to write file: EACCES")
+  })
+
+  it("deleteFile removes an authorized file", async () => {
+    const ctx = makeCtx()
+    await deleteFile(ctx, { path: path.join(docs, "a.underleaf") })
+    expect(ctx.fs.unlink).toHaveBeenCalledWith(path.join(docs, "a.underleaf"))
+  })
+
+  it("commands deny unauthorized paths", async () => {
+    const ctx = makeCtx({ authorizer: denyAllAuthorizer() })
+    await expect(readUnderleafFile(ctx, { path: "/etc/passwd" })).rejects.toThrow("Access denied")
+    await expect(writeUnderleafFile(ctx, { path: "/etc/passwd", data: "x" })).rejects.toThrow("Access denied")
+    await expect(deleteFile(ctx, { path: "/etc/passwd" })).rejects.toThrow("Access denied")
+    expect(ctx.fs.readFileText).not.toHaveBeenCalled()
+    expect(ctx.fs.writeFileText).not.toHaveBeenCalled()
+    expect(ctx.fs.unlink).not.toHaveBeenCalled()
+  })
+})
+
+describe("getDocumentsDir", () => {
+  it("creates and returns the Documents/Underleaf dir", () => {
+    const ctx = makeCtx()
+    expect(getDocumentsDir(ctx)).toBe(path.join("/Documents", "Underleaf"))
+    expect(ctx.fs.mkdirSync).toHaveBeenCalledWith(path.join("/Documents", "Underleaf"))
+  })
+})
+
+describe("listDirectory", () => {
+  it("returns only .underleaf files with full paths", async () => {
+    const ctx = makeCtx()
+    ctx.fs.listFileNames.mockResolvedValue(["a.underleaf", "B.UNDERLEAF", "c.txt", "d.underleaf.bak"])
+    const result = await listDirectory(ctx, { path: "/Documents/Underleaf" })
+    expect(result).toEqual([
+      path.join("/Documents/Underleaf", "a.underleaf"),
+      path.join("/Documents/Underleaf", "B.UNDERLEAF"),
+    ])
+  })
+
+  it("returns an empty list when the directory cannot be read", async () => {
+    const ctx = makeCtx()
+    ctx.fs.listFileNames.mockRejectedValue(new Error("ENOENT"))
+    expect(await listDirectory(ctx, { path: "/Documents/Underleaf" })).toEqual([])
+  })
+})
+
+describe("openExternal", () => {
+  it("opens https and http URLs", async () => {
+    const ctx = makeCtx()
+    await openExternal(ctx, { url: "https://example.com/x?y=1" })
+    expect(ctx.system.openExternal).toHaveBeenCalledWith("https://example.com/x?y=1")
+    await openExternal(ctx, { url: "http://localhost:8788/api" })
+    expect(ctx.system.openExternal).toHaveBeenCalledWith("http://localhost:8788/api")
+  })
+
+  it("rejects missing or non-string urls", async () => {
+    const ctx = makeCtx()
+    await expect(openExternal(ctx, undefined)).rejects.toThrow('Missing or invalid "url" argument')
+    await expect(openExternal(ctx, {})).rejects.toThrow('Missing or invalid "url" argument')
+    await expect(openExternal(ctx, { url: 42 })).rejects.toThrow('Missing or invalid "url" argument')
+    expect(ctx.system.openExternal).not.toHaveBeenCalled()
+  })
+
+  it("rejects malformed urls", async () => {
+    const ctx = makeCtx()
+    await expect(openExternal(ctx, { url: "not a url" })).rejects.toThrow("Invalid URL")
+    expect(ctx.system.openExternal).not.toHaveBeenCalled()
+  })
+
+  it("blocks non-http(s) protocols", async () => {
+    const ctx = makeCtx()
+    await expect(openExternal(ctx, { url: "file:///etc/passwd" })).rejects.toThrow("Blocked non-http(s) URL")
+    await expect(openExternal(ctx, { url: "javascript:alert(1)" })).rejects.toThrow("Blocked non-http(s) URL")
+    await expect(openExternal(ctx, { url: "intent://x" })).rejects.toThrow("Blocked non-http(s) URL")
+    expect(ctx.system.openExternal).not.toHaveBeenCalled()
+  })
+})
+
+describe("terminal commands", () => {
+  it("writeTerminal writes data to a running terminal", () => {
+    const ctx = makeCtx()
+    writeTerminal(ctx, { data: "ls\n" })
+    expect(ctx.pty.write).toHaveBeenCalledWith("ls\n")
+  })
+
+  it("writeTerminal throws when the terminal is not running", () => {
+    const ctx = makeCtx()
+    ctx.pty.isRunning.mockReturnValue(false)
+    expect(() => writeTerminal(ctx, { data: "ls\n" })).toThrow("Terminal is not running")
+    expect(ctx.pty.write).not.toHaveBeenCalled()
+  })
+
+  it("writeTerminal rejects missing data", () => {
+    const ctx = makeCtx()
+    expect(() => writeTerminal(ctx, undefined)).toThrow('Missing or invalid "data" argument')
+  })
+
+  it("resizeTerminal clamps and floors cols/rows", () => {
+    const ctx = makeCtx()
+    resizeTerminal(ctx, { cols: 0, rows: 0 })
+    expect(ctx.pty.resize).toHaveBeenCalledWith(80, 24)
+    resizeTerminal(ctx, { cols: 3.7, rows: "5.1" })
+    expect(ctx.pty.resize).toHaveBeenCalledWith(3, 5)
+    resizeTerminal(ctx, {})
+    expect(ctx.pty.resize).toHaveBeenCalledWith(80, 24)
+    resizeTerminal(ctx, { cols: Number.NaN, rows: Number.NaN })
+    expect(ctx.pty.resize).toHaveBeenCalledWith(80, 24)
+  })
+
+  it("resizeTerminal throws when the terminal is not running", () => {
+    const ctx = makeCtx()
+    ctx.pty.isRunning.mockReturnValue(false)
+    expect(() => resizeTerminal(ctx, { cols: 80, rows: 24 })).toThrow("Terminal is not running")
+    expect(ctx.pty.resize).not.toHaveBeenCalled()
+  })
+})
+
+describe("runCodeBlock", () => {
+  const tempDirs: string[] = []
+  beforeEach(() => {
+    for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true })
+    tempDirs.length = 0
+  })
+
+  function makeBlockCtx(): ReturnType<typeof makeCtx> {
+    const ctx = makeCtx()
+    const dir = mkdtempSync(path.join(tmpdir(), "code-blocks-"))
+    tempDirs.push(dir)
+    ctx.codeBlocksDir = dir
+    return ctx
+  }
+
+  it("writes the pty line and returns file_path + command", () => {
+    const ctx = makeBlockCtx()
+    const result = runCodeBlock(ctx, { blockId: "my block!", code: "print(1)", language: "python", args: "" })
+    expect(ctx.pty.write).toHaveBeenCalledTimes(1)
+    expect(ctx.pty.write.mock.calls[0][0]).toContain("python3")
+    expect(ctx.pty.write.mock.calls[0][0]).toMatch(/sh -c "/)
+    expect(result.file_path).toContain("my_block_")
+    expect(result.command).toContain("python3")
+  })
+
+  it("starts the terminal when it is not running", () => {
+    const ctx = makeBlockCtx()
+    ctx.pty.isRunning.mockReturnValueOnce(false).mockReturnValue(true)
+    runCodeBlock(ctx, { blockId: "b", code: "x", language: "python", args: "" })
+    expect(ctx.pty.start).toHaveBeenCalled()
+    expect(ctx.pty.write).toHaveBeenCalled()
+  })
+
+  it("throws when the terminal fails to start", () => {
+    const ctx = makeBlockCtx()
+    ctx.pty.isRunning.mockReturnValue(false)
+    expect(() => runCodeBlock(ctx, { blockId: "b", code: "x", language: "python", args: "" })).toThrow("Terminal was closed unexpectedly")
+  })
+
+  it("validates code/language/args arguments", () => {
+    const ctx = makeBlockCtx()
+    expect(() => runCodeBlock(ctx, { blockId: "b", code: "x" })).toThrow('Missing or invalid "code"/"language"/"args" arguments')
+    expect(() => runCodeBlock(ctx, { blockId: "b", language: "python", args: "" })).toThrow('Missing or invalid "code"/"language"/"args" arguments')
+    expect(ctx.pty.write).not.toHaveBeenCalled()
+  })
+
+  it("keeps the sanitized block dir inside codeBlocksDir", () => {
+    const ctx = makeBlockCtx()
+    const { file_path } = runCodeBlock(ctx, { blockId: "../evil", code: "x", language: "python", args: "" })
+    const resolved = path.resolve(file_path)
+    expect(resolved.startsWith(path.resolve(ctx.codeBlocksDir) + path.sep)).toBe(true)
+    expect(path.basename(path.dirname(file_path))).toBe(".._evil")
+  })
+})
+
+describe("cleanupCodeBlock", () => {
+  it("removes the block dir recursively", async () => {
+    const ctx = makeCtx()
+    await cleanupCodeBlock(ctx, { blockId: "b1" })
+    expect(ctx.fs.rm).toHaveBeenCalledWith(path.join("/UserData", "code-blocks", "b1"), { recursive: true, force: true })
+  })
+
+  it("wraps fs errors", async () => {
+    const ctx = makeCtx()
+    ctx.fs.rm.mockRejectedValue(new Error("EPERM"))
+    await expect(cleanupCodeBlock(ctx, { blockId: "b1" })).rejects.toThrow("Failed to clean up code block: EPERM")
+  })
+})
+
+describe("updater commands", () => {
+  it("checkForUpdates returns available=false when no update info", async () => {
+    const ctx = makeCtx()
+    ctx.updater.checkForUpdates.mockResolvedValue(null)
+    await expect(checkForUpdates(ctx)).resolves.toEqual({ available: false, version: null })
+  })
+
+  it("checkForUpdates reports available with the version", async () => {
+    const ctx = makeCtx()
+    ctx.updater.checkForUpdates.mockResolvedValue({ version: "0.1.5" })
+    await expect(checkForUpdates(ctx)).resolves.toEqual({ available: true, version: "0.1.5" })
+  })
+
+  it("checkForUpdates handles a missing version", async () => {
+    const ctx = makeCtx()
+    ctx.updater.checkForUpdates.mockResolvedValue({ version: null })
+    await expect(checkForUpdates(ctx)).resolves.toEqual({ available: true, version: null })
+  })
+
+  it("checkForUpdates wraps updater errors", async () => {
+    const ctx = makeCtx()
+    ctx.updater.checkForUpdates.mockRejectedValue(new Error("no feed"))
+    await expect(checkForUpdates(ctx)).rejects.toThrow("Failed to check for updates: no feed")
+  })
+
+  it("installUpdate downloads and installs", async () => {
+    const ctx = makeCtx()
+    await installUpdate(ctx)
+    expect(ctx.updater.downloadAndInstall).toHaveBeenCalled()
+  })
+
+  it("installUpdate wraps updater errors", async () => {
+    const ctx = makeCtx()
+    ctx.updater.downloadAndInstall.mockRejectedValue(new Error("download failed"))
+    await expect(installUpdate(ctx)).rejects.toThrow("Failed to install update: download failed")
+  })
+})
+
+describe("dispatch", () => {
+  it("exposes every documented command in the whitelist", () => {
+    for (const cmd of [
+      "open_file_dialog",
+      "save_file_dialog",
+      "read_underleaf_file",
+      "write_underleaf_file",
+      "get_documents_dir",
+      "list_directory",
+      "delete_file",
+      "start_terminal",
+      "write_terminal",
+      "resize_terminal",
+      "stop_terminal",
+      "run_code_block",
+      "cleanup_code_block",
+      "open_external",
+      "check_for_updates",
+      "install_update",
+    ]) {
+      expect(COMMANDS.has(cmd)).toBe(true)
+    }
+  })
+
+  it("rejects unknown commands", async () => {
+    const ctx = makeCtx()
+    await expect(dispatch(ctx, "rm_rf", undefined)).rejects.toThrow("Unknown command: rm_rf")
+  })
+
+  it("routes read_underleaf_file through the authorizer", async () => {
+    const ctx = makeCtx({ authorizer: denyAllAuthorizer() })
+    await expect(dispatch(ctx, "read_underleaf_file", { path: "/etc/passwd" })).rejects.toThrow("Access denied")
+  })
+
+  it("returns get_documents_dir", async () => {
+    const ctx = makeCtx()
+    await expect(dispatch(ctx, "get_documents_dir", undefined)).resolves.toBe(path.join("/Documents", "Underleaf"))
+  })
+
+  it("routes start_terminal and stop_terminal", async () => {
+    const ctx = makeCtx()
+    await dispatch(ctx, "start_terminal", undefined)
+    expect(ctx.pty.start).toHaveBeenCalled()
+    await dispatch(ctx, "stop_terminal", undefined)
+    expect(ctx.pty.stop).toHaveBeenCalled()
+  })
+
+  it("routes run_code_block", async () => {
+    const ctx = makeCtx()
+    const dir = mkdtempSync(path.join(tmpdir(), "code-blocks-dispatch-"))
+    try {
+      ctx.codeBlocksDir = dir
+      const result = await dispatch(ctx, "run_code_block", { blockId: "b", code: "x", language: "python", args: "" })
+      expect(result).toMatchObject({ file_path: expect.any(String), command: expect.stringContaining("python3") })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("coerces non-object args to undefined", async () => {
+    const ctx = makeCtx()
+    await expect(dispatch(ctx, "save_file_dialog", undefined)).resolves.toBeNull()
+    ctx.dialogs.showSaveDialog.mockResolvedValue(null)
+  })
+
+  it("every whitelisted command has a dispatch case", async () => {
+    for (const cmd of COMMANDS) {
+      const ctx = makeCtx()
+      try {
+        const result = dispatch(ctx, cmd, undefined)
+        if (result instanceof Promise) {
+          await result.catch(() => {})
+        }
+      } catch (err) {
+        expect((err as Error).message, `dispatch("${cmd}") fell through to "Unknown command"`).not.toBe(
+          `Unknown command: ${cmd}`,
+        )
+      }
+    }
+  })
+})

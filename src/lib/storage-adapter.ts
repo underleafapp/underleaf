@@ -299,6 +299,18 @@ const desktopStorage = {
   },
 
   async saveVersionSnapshot(_draftId: string, _title: string, _blocks: Block[], _selectedId: string | null, _pdfOptions: PdfOptions, _variables?: Array<{ key: string; value: string }>, _options?: { type?: string; parentSnapshotId?: string; label?: string }): Promise<string> {
+    // An unsaved desktop draft has no on-disk path yet. Persist it first so the
+    // version chain has a stable home next to the document file; otherwise the
+    // snapshot path would fall back to the client UUID, which the path
+    // authorizer rejects and the snapshot would be silently dropped.
+    if (!currentFilePath) {
+      try {
+        await this.save(_draftId, _title, _pdfOptions, _blocks, _selectedId)
+      } catch (e) {
+        logger.warn(`[storage-adapter] desktop save before snapshot failed: ${e instanceof Error ? e.message : String(e)}`)
+        return ""
+      }
+    }
     const path = this.snapshotBasePath(_draftId)
     try {
       const raw = await invoke<string>("read_underleaf_file", { path }).catch(() => "[]")
@@ -477,15 +489,6 @@ const webStorage = {
 export type StorageBackend = typeof webStorage
 
 export function getStorage(): StorageBackend {
-  if (isDesktop()) {
-    if (
-      typeof (desktopStorage as Record<string, unknown>).save !== "function" ||
-      typeof (desktopStorage as Record<string, unknown>).load !== "function"
-    ) {
-      logger.warn("[storage-adapter] desktopStorage missing required methods, falling back to webStorage")
-      return webStorage
-    }
-    return desktopStorage as unknown as StorageBackend
-  }
+  if (isDesktop()) return desktopStorage as unknown as StorageBackend
   return webStorage
 }

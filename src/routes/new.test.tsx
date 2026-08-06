@@ -24,6 +24,12 @@ const { mockUseDraftFns, dndHandlers } = vi.hoisted(() => ({
 
 const { mockUseBreakpoint } = vi.hoisted(() => ({ mockUseBreakpoint: vi.fn(() => true) }))
 
+const { mockIsDesktop, mockDesktopInvoke, mockDesktopOn } = vi.hoisted(() => ({
+  mockIsDesktop: vi.fn(() => false),
+  mockDesktopInvoke: vi.fn().mockResolvedValue(undefined),
+  mockDesktopOn: vi.fn<(channel: string, callback: (payload: unknown) => void) => (() => void)>(() => () => {}),
+}))
+
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: any) => ({
     options: { ...options },
@@ -221,12 +227,13 @@ vi.mock("@/lib/storage-adapter", () => ({
 }))
 
 vi.mock("@/lib/desktop-env", () => ({
-  isDesktop: () => false,
+  isDesktop: mockIsDesktop,
+  isMacOS: vi.fn(() => false),
 }))
 
 vi.mock("@/lib/desktop-bridge", () => ({
-  invoke: vi.fn(),
-  on: vi.fn(() => () => {}),
+  invoke: mockDesktopInvoke,
+  on: mockDesktopOn,
   openExternal: vi.fn(),
 }))
 
@@ -317,7 +324,7 @@ vi.mock("@/components/sortable-block", async () => {
   const actual = await vi.importActual("@/components/sortable-block")
   return {
     ...actual as any,
-    SwipeableBlock: ({ block, isSelected, isInSelection, selectionCount, showCheckbox, isChecked, onSelect, onToggleCheck }: any) => (
+    SwipeableBlock: ({ block, isSelected, isInSelection, selectionCount, showCheckbox, isChecked, onSelect, onToggleCheck, onRunCodeBlock }: any) => (
       <div
         data-testid="sortable-block"
         data-selected={isSelected}
@@ -328,6 +335,11 @@ vi.mock("@/components/sortable-block", async () => {
         onClick={onSelect}
       >
         {block.name || block.type}
+        {block.type === "code" && onRunCodeBlock && (
+          <button type="button" data-testid={`run-${block.id}`} onClick={() => onRunCodeBlock("x = 1", "python")}>
+            Run
+          </button>
+        )}
         {showCheckbox && (
           <button type="button" data-testid={`check-${block.id}`} onClick={(e) => { e.stopPropagation(); onToggleCheck() }}>
             {isChecked ? "checked" : "unchecked"}
@@ -658,10 +670,13 @@ import { Route } from "./new"
 import { extractTextFromPdf } from "@/lib/pdf-extract"
 import { serverPdfOcr } from "@/lib/ocr"
 import { useRegisterCommands } from "@/components/command-menu"
+import { desktopOpenFile, desktopSaveAs } from "@/lib/storage-adapter"
 import { toast } from "sonner"
 
 const mockExtractTextFromPdf = vi.mocked(extractTextFromPdf)
 const mockServerPdfOcr = vi.mocked(serverPdfOcr)
+const mockDesktopOpenFile = vi.mocked(desktopOpenFile)
+const mockDesktopSaveAs = vi.mocked(desktopSaveAs)
 
 async function renderNewRoute() {
   const lazyComp = (Route.options as any).component as () => Promise<{ component: any }>
@@ -696,6 +711,7 @@ describe("/new route", () => {
   describe("NewAssignment component", () => {
     beforeEach(() => {
       vi.clearAllMocks()
+      mockIsDesktop.mockReturnValue(false)
       mockUseAuth.mockReturnValue({
         user: { id: "user1", email: "test@test.com", plan: "free" },
         effectiveUserId: "user1",
@@ -1384,6 +1400,167 @@ describe("/new route", () => {
         const wrappers = Array.from(target.querySelectorAll("[data-block-id]"))
         expect(wrappers[2].textContent).toContain("script")
         expect(wrappers[3].textContent).toContain("photo")
+      })
+    })
+
+    describe("desktop menu actions", () => {
+      function menuAction(actionId: string) {
+        const call = mockDesktopOn.mock.calls.find(([channel]) => channel === "menu-action")
+        expect(call).toBeDefined()
+        return () => (call![1] as (action: string) => void)(actionId)
+      }
+
+      beforeEach(() => {
+        mockIsDesktop.mockReturnValue(true)
+        mockDesktopOn.mockClear()
+      })
+
+      afterEach(() => {
+        mockIsDesktop.mockReturnValue(false)
+      })
+
+      it("adds a section block on insert-section menu action", async () => {
+        await renderNewRoute()
+        await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+
+        act(() => menuAction("insert-section")())
+        expect(mockAnalytics.blockAdded).toHaveBeenCalledWith("section", 4)
+      })
+
+      it("ignores unknown insert-* menu actions", async () => {
+        const { container } = await renderNewRoute()
+        await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+
+        act(() => menuAction("insert-group")())
+        act(() => menuAction("insert-unicorn")())
+        expect(mockAnalytics.blockAdded).not.toHaveBeenCalled()
+        expect(container.querySelector("[data-block-id='b2']")).toBeInTheDocument()
+      })
+
+      it("creates a new draft on new-draft menu action", async () => {
+        await renderNewRoute()
+        await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+
+        act(() => menuAction("new-draft")())
+        expect(mockUseDraftFns.createNewDraft).toHaveBeenCalled()
+      })
+
+      it("saves the draft on save menu action", async () => {
+        await renderNewRoute()
+        await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+
+        act(() => menuAction("save")())
+        expect(mockUseDraftFns.saveNow).toHaveBeenCalled()
+      })
+
+      it("opens the native file dialog on open-file menu action", async () => {
+        mockDesktopOpenFile.mockResolvedValue("/documents/opened.underleaf")
+        await renderNewRoute()
+        await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+
+        act(() => menuAction("open-file")())
+        await waitFor(() => expect(mockDesktopOpenFile).toHaveBeenCalled())
+        expect(mockUseDraftFns.switchDraft).toHaveBeenCalledWith("/documents/opened.underleaf")
+      })
+
+      it("forces a save to a new path on save-as menu action", async () => {
+        mockDesktopSaveAs.mockResolvedValue("/documents/saved.underleaf")
+        await renderNewRoute()
+        await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+
+        act(() => menuAction("save-as")())
+        await waitFor(() => expect(mockDesktopSaveAs).toHaveBeenCalled())
+        expect(mockUseDraftFns.saveNow).toHaveBeenCalledWith(true)
+      })
+
+      it("runs a code block via the pty bridge", async () => {
+        await renderNewRoute()
+        await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+        await waitFor(() => expect(screen.getAllByTestId("sortable-block")).toHaveLength(3))
+
+        fireEvent.click(screen.getByTestId("run-b2"))
+        await waitFor(() => {
+          expect(mockDesktopInvoke).toHaveBeenCalledWith("run_code_block", {
+            blockId: "b2",
+            code: "x = 1",
+            language: "python",
+            args: "",
+          })
+        })
+      })
+
+      it("prompts to install when an update is available", async () => {
+        const confirmMock = vi.fn(() => true)
+        const alertMock = vi.fn()
+        vi.stubGlobal("confirm", confirmMock)
+        vi.stubGlobal("alert", alertMock)
+        mockDesktopInvoke.mockResolvedValueOnce({ available: true, version: "0.1.5" })
+
+        await renderNewRoute()
+        await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+
+        act(() => menuAction("check-for-updates")())
+        await waitFor(() => expect(mockDesktopInvoke).toHaveBeenCalledWith("check_for_updates"))
+        await waitFor(() => expect(confirmMock).toHaveBeenCalledWith("Underleaf 0.1.5 is available. Download and install now?"))
+        await waitFor(() => expect(mockDesktopInvoke).toHaveBeenCalledWith("install_update"))
+
+        vi.unstubAllGlobals()
+      })
+
+      it("reports up to date without prompting", async () => {
+        const alertMock = vi.fn()
+        const confirmMock = vi.fn(() => false)
+        vi.stubGlobal("alert", alertMock)
+        vi.stubGlobal("confirm", confirmMock)
+        mockDesktopInvoke.mockResolvedValueOnce({ available: false })
+
+        await renderNewRoute()
+        await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+
+        act(() => menuAction("check-for-updates")())
+        await waitFor(() => expect(alertMock).toHaveBeenCalledWith("You're up to date!"))
+        expect(confirmMock).not.toHaveBeenCalled()
+
+        vi.unstubAllGlobals()
+      })
+
+      it("handles Cmd+Alt+O by opening the file dialog", async () => {
+        mockDesktopOpenFile.mockResolvedValue("/documents/opened.underleaf")
+        await renderNewRoute()
+        await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+
+        fireEvent.keyDown(window, { code: "KeyO", key: "o", metaKey: true, altKey: true })
+        await waitFor(() => expect(mockDesktopOpenFile).toHaveBeenCalled())
+        expect(mockUseDraftFns.switchDraft).toHaveBeenCalledWith("/documents/opened.underleaf")
+      })
+
+      it("handles Cmd+Shift+S by saving as", async () => {
+        mockDesktopSaveAs.mockResolvedValue("/documents/saved.underleaf")
+        await renderNewRoute()
+        await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+
+        fireEvent.keyDown(window, { code: "KeyS", key: "s", metaKey: true, shiftKey: true })
+        await waitFor(() => expect(mockDesktopSaveAs).toHaveBeenCalled())
+        expect(mockUseDraftFns.saveNow).toHaveBeenCalledWith(true)
+      })
+
+      it("cleans up pty sessions when a code block is deleted", async () => {
+        const { container } = await renderNewRoute()
+        await waitFor(() => {
+          expect(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")).toBeInTheDocument()
+        })
+
+        fireEvent.click(container.querySelector("[data-block-id='b1'] [data-testid='sortable-block']")!)
+        fireEvent.click(container.querySelector("[data-block-id='b2'] [data-testid='sortable-block']")!, { ctrlKey: true })
+        fireEvent.click(screen.getByTestId("delete-selected"))
+        fireEvent.click(screen.getByRole("button", { name: "Delete (2)" }))
+
+        await waitFor(() => {
+          expect(container.querySelector("[data-block-id='b2']")).not.toBeInTheDocument()
+        })
+        await waitFor(() => {
+          expect(mockDesktopInvoke).toHaveBeenCalledWith("cleanup_code_block", { blockId: "b2" })
+        })
       })
     })
   })

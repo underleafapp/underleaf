@@ -1,20 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { getStorage, setCurrentFilePath, getCurrentFilePath } from "./storage-adapter"
+import { getStorage, setCurrentFilePath, getCurrentFilePath, desktopOpenFile, desktopSaveAs, openInBrowser } from "./storage-adapter"
 import type { Block } from "@/types/block"
 
-const { invokeMock } = vi.hoisted(() => {
+const { invokeMock, openExternalMock } = vi.hoisted(() => {
   const fn = vi.fn()
-  return { invokeMock: fn }
+  return { invokeMock: fn, openExternalMock: vi.fn() }
 })
 
 vi.mock("@/lib/desktop-env", () => ({
   isDesktop: () => true,
+  isMacOS: () => false,
 }))
 
 vi.mock("@/lib/desktop-bridge", () => ({
   invoke: async (cmd: string, args?: Record<string, unknown>) => invokeMock(cmd, args),
   on: vi.fn(),
-  openExternal: vi.fn(),
+  openExternal: openExternalMock,
 }))
 
 function makeBlock(id: string): Block {
@@ -23,6 +24,10 @@ function makeBlock(id: string): Block {
 
 function snapshot(id: string, parent: string | undefined, timestamp: number) {
   return { id, draftId: "doc.underleaf", timestamp, title: "V", blockCount: 0, type: "auto_save", parentSnapshotId: parent, data: { blocks: [], title: "V", selectedId: null, pdfOptions: {} } }
+}
+
+function snapshotForDraft(id: string, draftId: string, timestamp: number) {
+  return { ...snapshot(id, undefined, timestamp), draftId }
 }
 
 describe("desktop storage backend", () => {
@@ -147,5 +152,161 @@ describe("desktop storage backend", () => {
     const storage = getStorage()
     const chain = await storage.getSnapshotChain("doc.underleaf")
     expect(chain).toEqual([])
+  })
+
+  it("list reads every .underleaf file and sorts by updatedAt desc", async () => {
+    invokeMock.mockImplementation((cmd: string, args?: any) => {
+      if (cmd === "get_documents_dir") return "/documents"
+      if (cmd === "list_directory") return ["/documents/old.underleaf", "/documents/new.underleaf"]
+      if (cmd === "read_underleaf_file") {
+        if (String(args?.path).includes("old")) {
+          return JSON.stringify({ title: "Old", metadata: { updatedAt: 100 }, blocks: [{ id: "a" }] })
+        }
+        return JSON.stringify({ title: "New", metadata: { updatedAt: 200 }, blocks: [{ id: "b" }, { id: "c" }] })
+      }
+      return undefined
+    })
+    const storage = getStorage()
+    const metas = await storage.list()
+    expect(metas).toEqual([
+      { id: "/documents/new.underleaf", title: "New", updatedAt: 200, blockCount: 2 },
+      { id: "/documents/old.underleaf", title: "Old", updatedAt: 100, blockCount: 1 },
+    ])
+  })
+
+  it("list skips corrupt files and returns [] when listing fails", async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_documents_dir") return "/documents"
+      if (cmd === "list_directory") return ["/documents/corrupt.underleaf"]
+      if (cmd === "read_underleaf_file") return "{not json"
+      return undefined
+    })
+    const storage = getStorage()
+    await expect(storage.list()).resolves.toEqual([])
+
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_documents_dir") return "/documents"
+      if (cmd === "list_directory") return Promise.reject(new Error("ENOENT"))
+      return undefined
+    })
+    await expect(storage.list()).resolves.toEqual([])
+  })
+
+  it("delete removes the file via delete_file", async () => {
+    const storage = getStorage()
+    await storage.delete("/documents/a.underleaf")
+    expect(invokeMock).toHaveBeenCalledWith("delete_file", { path: "/documents/a.underleaf" })
+  })
+
+  it("getVersionSnapshots filters by draftId and sorts newest first", async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "read_underleaf_file") {
+        return JSON.stringify([
+          snapshot("s1", undefined, 100),
+          snapshotForDraft("other-draft", "other.underleaf", 500),
+          snapshot("s2", "s1", 300),
+        ])
+      }
+      return undefined
+    })
+    setCurrentFilePath("/documents/doc.underleaf")
+    const storage = getStorage()
+    const snaps = await storage.getVersionSnapshots("doc.underleaf")
+    expect(snaps.map((s) => s.id)).toEqual(["s2", "s1"])
+  })
+
+  it("deleteVersionSnapshot removes the snapshot from the versions file", async () => {
+    const snapshots = [snapshot("s1", undefined, 100), snapshot("s2", "s1", 200)]
+    let written: string | null = null
+    invokeMock.mockImplementation((cmd: string, args?: any) => {
+      if (cmd === "get_documents_dir") return "/documents"
+      if (cmd === "list_directory") return ["/documents/doc.underleaf.versions"]
+      if (cmd === "read_underleaf_file") return JSON.stringify(snapshots)
+      if (cmd === "write_underleaf_file") { written = args?.data as string; return undefined }
+      return undefined
+    })
+    const storage = getStorage()
+    await storage.deleteVersionSnapshot("s1")
+    expect(written).not.toBeNull()
+    expect(JSON.parse(written!).map((s: { id: string }) => s.id)).toEqual(["s2"])
+  })
+
+  it("deleteVersionSnapshot is a no-op when the snapshot is not found", async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_documents_dir") return "/documents"
+      if (cmd === "list_directory") return ["/documents/doc.underleaf.versions"]
+      if (cmd === "read_underleaf_file") return JSON.stringify([snapshot("s1", undefined, 100)])
+      return undefined
+    })
+    const storage = getStorage()
+    await storage.deleteVersionSnapshot("nope")
+    expect(invokeMock).not.toHaveBeenCalledWith("write_underleaf_file", expect.anything())
+  })
+
+  it("desktopOpenFile invokes the dialog and caches the picked path", async () => {
+    invokeMock.mockResolvedValue("/picked/doc.underleaf")
+    const path = await desktopOpenFile()
+    expect(invokeMock).toHaveBeenCalledWith("open_file_dialog", undefined)
+    expect(path).toBe("/picked/doc.underleaf")
+    expect(getCurrentFilePath()).toBe("/picked/doc.underleaf")
+  })
+
+  it("desktopOpenFile returns null on cancel without touching the current path", async () => {
+    setCurrentFilePath("/keep/me.underleaf")
+    invokeMock.mockResolvedValue(null)
+    expect(await desktopOpenFile()).toBeNull()
+    expect(getCurrentFilePath()).toBe("/keep/me.underleaf")
+  })
+
+  it("desktopSaveAs passes a sanitized default name and caches the path", async () => {
+    invokeMock.mockResolvedValue("/saved/My_Doc_.underleaf")
+    const path = await desktopSaveAs("My Doc!")
+    expect(invokeMock).toHaveBeenCalledWith("save_file_dialog", { defaultName: "My_Doc_.underleaf" })
+    expect(path).toBe("/saved/My_Doc_.underleaf")
+    expect(getCurrentFilePath()).toBe("/saved/My_Doc_.underleaf")
+  })
+
+  it("openInBrowser delegates to the bridge openExternal", async () => {
+    await openInBrowser("https://example.com")
+    expect(openExternalMock).toHaveBeenCalledWith("https://example.com")
+  })
+
+  it("save serializes image blocks as base64 in the images map", async () => {
+    const file = new File(["img"], "pic.png", { type: "image/png" })
+    const imgBlock = { id: "img1", type: "image", name: "Pic", data: { file, preview: "blob:x", caption: "Cap" } }
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_documents_dir") return "/documents"
+      return undefined
+    })
+    const storage = getStorage()
+    await storage.save("id", "With Image", {} as any, [imgBlock as unknown as Block], null)
+    const writeCall = invokeMock.mock.calls.find(([cmd]) => cmd === "write_underleaf_file")!
+    const data = JSON.parse(writeCall[1].data)
+    expect(data.blocks[0].data.file).toBeUndefined()
+    expect(data.blocks[0].data.preview).toBeUndefined()
+    expect(data.blocks[0].data.caption).toBe("Cap")
+    expect(data.images).toEqual({ img1: "aW1n" })
+  })
+
+  it("saveVersionSnapshot saves the draft first when nothing is on disk yet", async () => {
+    setCurrentFilePath(null)
+    const written: string[] = []
+    invokeMock.mockImplementation((cmd: string, args?: any) => {
+      if (cmd === "get_documents_dir") return "/documents"
+      if (cmd === "read_underleaf_file") return Promise.reject(new Error("ENOENT"))
+      if (cmd === "write_underleaf_file") { written.push(args?.path as string); return undefined }
+      return undefined
+    })
+    const storage = getStorage()
+    const id = await storage.saveVersionSnapshot("uuid-draft", "Fresh Doc", [makeBlock("1")], null, {} as any)
+    expect(written).toEqual(["/documents/Fresh_Doc.underleaf", "/documents/Fresh_Doc.underleaf.versions"])
+    expect(id).toBeTruthy()
+    expect(getCurrentFilePath()).toBe("/documents/Fresh_Doc.underleaf")
+  })
+
+  it("snapshotBasePath derives the versions file from the cached file path", () => {
+    setCurrentFilePath("/documents/a.underleaf")
+    const storage = getStorage() as unknown as { snapshotBasePath: (id: string) => string }
+    expect(storage.snapshotBasePath("anything")).toBe("/documents/a.underleaf.versions")
   })
 })
