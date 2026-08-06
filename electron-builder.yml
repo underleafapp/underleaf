@@ -5,6 +5,7 @@ directories:
 files:
   - dist/**
   - dist-electron/**
+  - electron/icons/icon.png
   - package.json
 asar: true
 
@@ -16,6 +17,21 @@ mac:
   category: public.app-category.productivity
   identity: null
   darkModeSupport: true
+  fileAssociations:
+    - ext: underleaf
+      name: Underleaf Document
+      role: Editor
+
+win:
+  fileAssociations:
+    - ext: underleaf
+      name: Underleaf Document
+
+linux:
+  fileAssociations:
+    - ext: underleaf
+      name: Underleaf Document
+      mimeType: application/x-underleaf
 
 publish:
   provider: generic

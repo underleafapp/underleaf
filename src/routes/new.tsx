@@ -462,6 +462,13 @@ function NewAssignment() {
   const lastSelectedIdRef = useRef(selectedId)
   const prevAgentStatusRef = useRef(agentStatus)
 
+  const syncAgentBadge = (unviewed: boolean) => {
+    if (!isDesktopEnv()) return
+    void invoke("set_agent_badge", { count: unviewed ? 1 : 0 }).catch((err: unknown) => {
+      logger.warn(`[new] agent badge sync failed: ${err instanceof Error ? err.message : String(err)}`)
+    })
+  }
+
   useEffect(() => {
     if (selectedId !== lastSelectedIdRef.current) {
       lastSelectedIdRef.current = selectedId
@@ -489,6 +496,15 @@ function NewAssignment() {
     const isFinished = agentStatus === "idle" || agentStatus === "waiting"
     if (wasThinking && isFinished && centerTab !== "agent") {
       setHasUnviewedAgentMessage(true)
+      syncAgentBadge(true)
+      if (isDesktopEnv()) {
+        void invoke("notify", {
+          title: "Underleaf Agent",
+          body: "Your document update is ready.",
+        }).catch((err: unknown) => {
+          logger.warn(`[new] agent notification failed: ${err instanceof Error ? err.message : String(err)}`)
+        })
+      }
     }
     prevAgentStatusRef.current = agentStatus
   }, [agentStatus, centerTab])
@@ -1583,6 +1599,11 @@ function NewAssignment() {
     }
     Analytics.compileStarted()
     window.dispatchEvent(new Event(TOUR_COMPILE_EVENT))
+    if (isDesktopEnv()) {
+      void invoke("set_export_progress", { active: true }).catch((err: unknown) => {
+        logger.warn(`[new] export progress sync failed: ${err instanceof Error ? err.message : String(err)}`)
+      })
+    }
     try {
       const start = performance.now()
       const pdfBytes = await compilePdf(effectivePdfOptions, effectiveTitle)
@@ -1596,6 +1617,14 @@ function NewAssignment() {
       a.click()
       URL.revokeObjectURL(downloadUrl)
       toast.success("PDF downloaded")
+      if (isDesktopEnv()) {
+        void invoke("notify", {
+          title: "Export complete",
+          body: `PDF for "${effectiveTitle}" was downloaded.`,
+        }).catch((err: unknown) => {
+          logger.warn(`[new] export notification failed: ${err instanceof Error ? err.message : String(err)}`)
+        })
+      }
     } catch (err: any) {
       if (err instanceof DOMException && err.name === "AbortError") {
         return
@@ -1626,6 +1655,12 @@ function NewAssignment() {
         captureSentryException(diagErr instanceof Error ? diagErr : new Error(String(diagErr)), { context: "compileDiagnostics2" })
         useCompileStore.getState().setError(details || message)
         useCompileStore.getState().setCulprits(null)
+      }
+    } finally {
+      if (isDesktopEnv()) {
+        void invoke("set_export_progress", { active: false }).catch((err: unknown) => {
+          logger.warn(`[new] export progress sync failed: ${err instanceof Error ? err.message : String(err)}`)
+        })
       }
     }
   }
@@ -1911,7 +1946,7 @@ function NewAssignment() {
     imageInputRef.current?.click()
   }
 
-  const { setTheme, resolvedTheme } = useTheme()
+  const { setTheme, theme, resolvedTheme } = useTheme()
 
   const handleOpenVersionHistory = () => {
     setVersionHistoryOpen(true)
@@ -2242,6 +2277,46 @@ function NewAssignment() {
       unlisten()
     }
   }, [])
+
+  const switchDraftRef = useRef(switchDraft)
+  useEffect(() => { switchDraftRef.current = switchDraft }, [switchDraft])
+
+  useEffect(() => {
+    if (!isDesktopEnv()) return
+
+    const unlisten = on("open-file-request", (payload) => {
+      if (typeof payload !== "string" || payload === "") {
+        logger.warn("[new] ignoring invalid open-file-request payload")
+        return
+      }
+      void switchDraftRef.current(payload)
+    })
+
+    return () => {
+      unlisten()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!isDesktopEnv()) return
+    invoke("set_menu_state", {
+      state: {
+        "show-blocks-toolbar": showBlockDock,
+        "show-source-tab": pdfOptions.showSourceTab ?? false,
+        "show-agent-tab": pdfOptions.showAgentTab ?? true,
+        "page-numbers": pdfOptions.pageNumbers ?? true,
+        "header": pdfOptions.header ?? false,
+        "footer": pdfOptions.footer ?? true,
+        "syntax-highlighting": pdfOptions.syntaxHighlighting ?? true,
+        "line-numbers": pdfOptions.lineNumbers ?? false,
+        "theme-light": theme === "light",
+        "theme-dark": theme === "dark",
+        "theme-system": theme === "system",
+      },
+    }).catch((err: unknown) => {
+      logger.warn(`[new] menu state sync failed: ${err instanceof Error ? err.message : String(err)}`)
+    })
+  }, [pdfOptions, showBlockDock, theme])
 
   const selected = isLoaded ? findBlockById(blocks, selectedId ?? "") : null
 
@@ -2807,7 +2882,7 @@ function NewAssignment() {
 
       <Tabs value={centerTab} onValueChange={(v) => { 
         setCenterTab(v as "editor" | "agent"); 
-        if (v === "agent") setHasUnviewedAgentMessage(false);
+        if (v === "agent") { setHasUnviewedAgentMessage(false); syncAgentBadge(false) }
         if (v === "editor") setHasUnviewedEditorSelection(false);
       }} className="flex-1 flex flex-col min-w-0 min-h-0 relative">
         {pdfOptions.showAgentTab && (
@@ -3138,7 +3213,7 @@ function NewAssignment() {
             <div className="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 z-10">
               <Tabs value={centerTab} onValueChange={(v) => { 
                 setCenterTab(v as "editor" | "agent"); 
-                if (v === "agent") setHasUnviewedAgentMessage(false);
+                if (v === "agent") { setHasUnviewedAgentMessage(false); syncAgentBadge(false) }
                 if (v === "editor") setHasUnviewedEditorSelection(false);
               }} className="flex-row items-center gap-0">
                 <TabsList className="h-9 rounded-full p-0 bg-neutral-200/50 dark:bg-neutral-800/60 border-none shadow-none inline-flex items-center overflow-hidden relative">

@@ -9,6 +9,8 @@ export interface FileSystemPort {
   unlink(filePath: string): Promise<void>
   rm(filePath: string, options: { recursive: boolean; force: boolean }): Promise<void>
   mkdirSync(dir: string): void
+  /** Stats a single path; resolves to null when the path does not exist. */
+  stat(filePath: string): Promise<{ isFile: boolean } | null>
 }
 
 export interface DialogPort {
@@ -43,6 +45,31 @@ export type ThemeSource = (typeof THEME_SOURCES)[number]
 
 export interface ThemePort {
   setThemeSource(theme: ThemeSource): void
+}
+
+export interface MenuPort {
+  setChecked(id: string, checked: boolean): void
+}
+
+export interface NotifierPort {
+  show(title: string, body: string): void
+}
+
+export interface WindowPort {
+  setExportProgress(active: boolean): void
+  setAgentBadge(count: number): void
+  showAndFocus(): void
+}
+
+export interface RecentsPort {
+  list(): string[]
+  push(path: string): void
+  clear(): void
+}
+
+export interface OpenFilePort {
+  /** Forwards a validated path to the renderer; queues it until the renderer is ready. */
+  send(path: string): void
 }
 
 export class PathAuthorizer {
@@ -82,6 +109,11 @@ export interface CommandContext {
   pty: PtyPort
   updater: UpdaterPort
   theme: ThemePort
+  menu: MenuPort
+  notifier: NotifierPort
+  window: WindowPort
+  recents: RecentsPort
+  openFile: OpenFilePort
   authorizer: PathAuthorizer
   codeBlocksDir: string
 }
@@ -243,6 +275,82 @@ export function setNativeTheme(
   ctx.theme.setThemeSource(theme as ThemeSource)
 }
 
+const MAX_MENU_STATE_KEYS = 64
+
+export function parseMenuState(
+  args: Record<string, unknown> | undefined,
+): Record<string, boolean> | Error {
+  const raw = args?.state
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    return new Error('Missing or invalid "state" argument (expected an object of item id → boolean)')
+  }
+  const entries = Object.entries(raw as Record<string, unknown>)
+  if (entries.length > MAX_MENU_STATE_KEYS) {
+    return new Error(`Too many menu state entries (max ${MAX_MENU_STATE_KEYS})`)
+  }
+  const state: Record<string, boolean> = {}
+  for (const [id, checked] of entries) {
+    if (id === "") return new Error("Menu state contains an empty item id")
+    if (typeof checked !== "boolean") {
+      return new Error(`Menu item "${id}" must be a boolean`)
+    }
+    state[id] = checked
+  }
+  return state
+}
+
+export function setMenuState(
+  ctx: CommandContext,
+  args: Record<string, unknown> | undefined,
+): void {
+  const state = parseMenuState(args)
+  if (state instanceof Error) throw state
+  for (const [id, checked] of Object.entries(state)) {
+    ctx.menu.setChecked(id, checked)
+  }
+}
+
+const MAX_NOTIFY_TITLE_LENGTH = 64
+const MAX_NOTIFY_BODY_LENGTH = 256
+
+export function notify(
+  ctx: CommandContext,
+  args: Record<string, unknown> | undefined,
+): void {
+  const title = args?.title
+  const body = args?.body
+  if (typeof title !== "string" || title.trim() === "") {
+    throw new Error('Missing or invalid "title" argument')
+  }
+  if (typeof body !== "string" || body.trim() === "") {
+    throw new Error('Missing or invalid "body" argument')
+  }
+  const trimmedTitle = title.trim().slice(0, MAX_NOTIFY_TITLE_LENGTH)
+  const trimmedBody = body.trim().slice(0, MAX_NOTIFY_BODY_LENGTH)
+  ctx.notifier.show(trimmedTitle, trimmedBody)
+}
+
+export function setExportProgress(
+  ctx: CommandContext,
+  args: Record<string, unknown> | undefined,
+): void {
+  if (typeof args?.active !== "boolean") {
+    throw new Error('Missing or invalid "active" argument (expected a boolean)')
+  }
+  ctx.window.setExportProgress(args.active)
+}
+
+export function setAgentBadge(
+  ctx: CommandContext,
+  args: Record<string, unknown> | undefined,
+): void {
+  const count = args?.count
+  if (typeof count !== "number" || !Number.isInteger(count) || count < 0) {
+    throw new Error('Missing or invalid "count" argument (expected a non-negative integer)')
+  }
+  ctx.window.setAgentBadge(count)
+}
+
 export function runCodeBlock(
   ctx: CommandContext,
   args: Record<string, unknown> | undefined,
@@ -325,6 +433,10 @@ export const COMMANDS = new Set([
   "check_for_updates",
   "install_update",
   "set_native_theme",
+  "set_menu_state",
+  "notify",
+  "set_export_progress",
+  "set_agent_badge",
 ])
 
 export async function dispatch(
@@ -371,6 +483,18 @@ export async function dispatch(
       return installUpdate(ctx)
     case "set_native_theme":
       setNativeTheme(ctx, args)
+      return undefined
+    case "set_menu_state":
+      setMenuState(ctx, args)
+      return undefined
+    case "notify":
+      notify(ctx, args)
+      return undefined
+    case "set_export_progress":
+      setExportProgress(ctx, args)
+      return undefined
+    case "set_agent_badge":
+      setAgentBadge(ctx, args)
       return undefined
     default:
       throw new Error(`Unknown command: ${cmd}`)

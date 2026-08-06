@@ -1,3 +1,4 @@
+import path from "node:path"
 import type { MenuItemConstructorOptions } from "electron"
 import {
   MENU_INSERT_BLOCK_TYPES,
@@ -22,7 +23,19 @@ const INSERT_LABELS: Record<MenuInsertBlockType, string> = {
 
 export type MenuActionId = MenuAction | `insert-${MenuInsertBlockType}`
 
-export function buildMenuTemplate(send: (action: string) => void): MenuItemConstructorOptions[] {
+export interface MenuTemplateOptions {
+  /** Checked state keyed by menu item id, applied to checkbox/radio items. */
+  state?: Record<string, boolean>
+  /** Recently opened document paths, shown under File → Open Recent. */
+  recents?: string[]
+  onOpenRecent?: (filePath: string) => void
+  onClearRecents?: () => void
+}
+
+export function buildMenuTemplate(
+  send: (action: string) => void,
+  opts: MenuTemplateOptions = {},
+): MenuItemConstructorOptions[] {
   const item = (id: MenuActionId, label: string, accelerator?: string): MenuItemConstructorOptions => ({
     id,
     label,
@@ -30,9 +43,38 @@ export function buildMenuTemplate(send: (action: string) => void): MenuItemConst
     click: () => send(id),
   })
 
+  const toggle = (id: MenuActionId, label: string, accelerator?: string): MenuItemConstructorOptions => ({
+    id,
+    label,
+    type: "checkbox",
+    checked: opts.state?.[id] ?? false,
+    ...(accelerator ? { accelerator } : {}),
+    click: () => send(id),
+  })
+
+  const themeItem = (id: MenuActionId, label: string): MenuItemConstructorOptions => ({
+    id,
+    label,
+    type: "radio",
+    checked: opts.state?.[id] ?? false,
+    click: () => send(id),
+  })
+
   const insertSubmenu: MenuItemConstructorOptions[] = MENU_INSERT_BLOCK_TYPES.map((type) =>
     item(`insert-${type}`, INSERT_LABELS[type]),
   )
+
+  const recentSubmenu: MenuItemConstructorOptions[] | undefined =
+    opts.recents && opts.recents.length > 0
+      ? [
+          ...opts.recents.slice(0, 5).map((filePath) => ({
+            label: path.basename(filePath),
+            click: () => opts.onOpenRecent?.(filePath),
+          })),
+          { type: "separator" as const },
+          { label: "Clear Recent Documents", click: () => opts.onClearRecents?.() },
+        ]
+      : undefined
 
   return [
     {
@@ -53,6 +95,7 @@ export function buildMenuTemplate(send: (action: string) => void): MenuItemConst
         item("new-draft", "New Draft", "CmdOrCtrl+Alt+N"),
         { type: "separator" },
         item("open-file", "Open File…", "CmdOrCtrl+Alt+O"),
+        ...(recentSubmenu ? [{ label: "Open Recent", submenu: recentSubmenu }] : []),
         { type: "separator" },
         item("save", "Save", "CmdOrCtrl+S"),
         item("save-as", "Save As…", "CmdOrCtrl+Shift+S"),
@@ -90,25 +133,25 @@ export function buildMenuTemplate(send: (action: string) => void): MenuItemConst
         {
           label: "Theme",
           submenu: [
-            item("theme-light", "Light"),
-            item("theme-dark", "Dark"),
-            item("theme-system", "System"),
+            themeItem("theme-light", "Light"),
+            themeItem("theme-dark", "Dark"),
+            themeItem("theme-system", "System"),
           ],
         },
         { type: "separator" },
-        item("show-blocks-toolbar", "Show Blocks Toolbar"),
-        item("show-source-tab", "Show Source Tab"),
-        item("show-agent-tab", "Show Agent Tab"),
+        toggle("show-blocks-toolbar", "Show Blocks Toolbar"),
+        toggle("show-source-tab", "Show Source Tab"),
+        toggle("show-agent-tab", "Show Agent Tab"),
       ],
     },
     {
       label: "Document",
       submenu: [
-        item("page-numbers", "Page Numbers"),
-        item("header", "Header"),
-        item("footer", "Footer"),
-        item("syntax-highlighting", "Syntax Highlighting"),
-        item("line-numbers", "Line Numbers"),
+        toggle("page-numbers", "Page Numbers"),
+        toggle("header", "Header"),
+        toggle("footer", "Footer"),
+        toggle("syntax-highlighting", "Syntax Highlighting"),
+        toggle("line-numbers", "Line Numbers"),
       ],
     },
     {
