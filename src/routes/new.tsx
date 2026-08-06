@@ -2882,7 +2882,7 @@ function NewAssignment() {
           </div>
         )}
 
-        <main ref={mainRef} className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background md:rounded-2xl md:mb-3 md:pt-8 touch-pan-y mac:md:rounded-none mac:md:mb-0">
+        <main ref={mainRef} className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background md:rounded-2xl md:mb-3 md:pt-8 touch-pan-y mac:bg-transparent mac:dark:bg-transparent mac:md:rounded-none mac:md:mb-0">
 
         {/* Mobile toolbar */}
         <div className="flex md:hidden items-center justify-between px-3 py-2 border-none shrink-0 relative min-h-[44px]">

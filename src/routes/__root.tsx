@@ -74,7 +74,7 @@ function RootLayout() {
     <ErrorBoundary>
       <AuthProvider>
         <AnalyticsProvider>
-          <div className="min-h-screen bg-background text-foreground antialiased">
+          <div className="min-h-screen bg-background text-foreground antialiased mac:bg-transparent mac:dark:bg-transparent">
             <OfflineBanner />
             <CommandMenuProvider>
               <Outlet />

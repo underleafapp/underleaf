@@ -224,17 +224,17 @@ html.mac .font-heading {
 /* macOS desktop: native control geometry.
    Unlayered rules win over @layer utilities, so this deterministically
    flattens the web pill buttons to macOS-style rounded rectangles. */
-html.mac button[data-slot="button"],
-html.mac a[data-slot="button"] {
+html.mac button[data-slot],
+html.mac a[data-slot] {
   border-radius: calc(var(--radius) * 0.8);
 }
-html.mac button[data-slot="button"].rounded-r-none,
-html.mac a[data-slot="button"].rounded-r-none {
+html.mac button[data-slot].rounded-r-none,
+html.mac a[data-slot].rounded-r-none {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
-html.mac button[data-slot="button"].rounded-l-none,
-html.mac a[data-slot="button"].rounded-l-none {
+html.mac button[data-slot].rounded-l-none,
+html.mac a[data-slot].rounded-l-none {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
