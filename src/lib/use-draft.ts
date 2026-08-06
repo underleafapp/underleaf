@@ -110,9 +110,9 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     })()
   }, [requestedDraftId])
 
-  const saveNow = async () => {
+  const saveNow = async (force = false) => {
     const s = useDraftStore.getState()
-    if (!hasChanged()) {
+    if (!hasChanged() && !force) {
       s.setSaveStatus("saved")
       return
     }

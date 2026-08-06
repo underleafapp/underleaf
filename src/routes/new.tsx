@@ -99,6 +99,7 @@ import { createCheckoutSession, checkDocxExport } from "@/lib/payments"
 import { getStorage, desktopOpenFile, desktopSaveAs, exportToUnderleafBlob, downloadBlob, importFromUnderleafFile } from "@/lib/storage-adapter"
 import { isDesktop as isDesktopEnv } from "@/lib/desktop-env"
 import { invoke, on } from "@/lib/desktop-bridge"
+import type { MenuAction } from "@/lib/desktop-menu-actions"
 
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 
@@ -966,6 +967,11 @@ function NewAssignment() {
     setBlocks((prev) => removeBlocksById(prev, idSet))
     for (const block of removed) {
       Analytics.blockRemoved(block.type, blocks.length - removed.length)
+      if (isDesktopEnv() && block.type === "code") {
+        invoke("cleanup_code_block", { blockId: block.id }).catch((err) => {
+          logger.warn(`[new] cleanup_code_block failed for ${block.id}: ${err instanceof Error ? err.message : String(err)}`)
+        })
+      }
     }
   }
 
@@ -1922,7 +1928,7 @@ function NewAssignment() {
   const handleSaveAs = async () => {
     const path = await desktopSaveAs(title)
     if (!path) return
-    saveNow()
+    saveNow(true)
   }
 
   useEffect(() => {
@@ -2148,6 +2154,72 @@ function NewAssignment() {
     requestDeleteBlocks,
   }}, [addBlock, createNewDraft, handleOpenFile, handleOpenFileBrowser, saveNow, handleSaveAs, handleExportUnderleaf, handleCompile, handleCompileAndDownload, handleDownloadClick, undo, redo, handleOpenVersionHistory, setPdfOptions, setTheme, handleSelectAll, handleDeselectAll, handleStartSelection, requestDeleteBlocks])
 
+  type MenuHandlers = typeof menuHandlersRef.current
+
+  const menuActionHandlers: Record<MenuAction, (h: MenuHandlers) => void> = {
+    "new-draft": (h) => h.createNewDraft(),
+    "open-file": (h) => {
+      if (isDesktopEnv()) {
+        h.handleOpenFile()
+      } else {
+        h.handleOpenFileBrowser()
+      }
+    },
+    "save": (h) => h.saveNow(),
+    "save-as": (h) => {
+      if (isDesktopEnv()) {
+        h.handleSaveAs()
+      } else {
+        h.handleExportUnderleaf()
+      }
+    },
+    "export-pdf": (h) => h.handleCompile(),
+    "download-pdf": (h) => h.handleCompileAndDownload(),
+    "undo": (h) => h.undo(),
+    "redo": (h) => h.redo(),
+    "version-history": (h) => h.handleOpenVersionHistory(),
+    "show-source-tab": (h) => h.setPdfOptions((p) => ({ ...p, showSourceTab: !p.showSourceTab })),
+    "show-agent-tab": (h) => h.setPdfOptions((p) => ({ ...p, showAgentTab: !p.showAgentTab })),
+    "show-blocks-toolbar": () => {
+      const store = useEditorUIStore.getState()
+      store.setShowBlockDock(!store.showBlockDock)
+    },
+    "theme-light": (h) => h.setTheme("light"),
+    "theme-dark": (h) => h.setTheme("dark"),
+    "theme-system": (h) => h.setTheme("system"),
+    "page-numbers": (h) => h.setPdfOptions((p) => ({ ...p, pageNumbers: !p.pageNumbers })),
+    "header": (h) => h.setPdfOptions((p) => ({ ...p, header: !p.header })),
+    "footer": (h) => h.setPdfOptions((p) => ({ ...p, footer: !p.footer })),
+    "syntax-highlighting": (h) => h.setPdfOptions((p) => ({ ...p, syntaxHighlighting: !p.syntaxHighlighting })),
+    "line-numbers": (h) => h.setPdfOptions((p) => ({ ...p, lineNumbers: !p.lineNumbers })),
+    "start-selection": (h) => h.handleStartSelection(),
+    "select-all": (h) => h.handleSelectAll(),
+    "deselect-all": (h) => h.handleDeselectAll(),
+    "delete-selected": (h) => h.requestDeleteBlocks(),
+    "help-center": () => window.open("/help", "_self"),
+    "getting-started": () => window.open("/help/getting-started", "_self"),
+    "block-types": () => window.open("/help/block-types", "_self"),
+    "keyboard-shortcuts": () => window.open("/help/keyboard-shortcuts", "_self"),
+    "about": () => window.open("/help/about", "_self"),
+    "check-for-updates": () => {
+      invoke<{ available: boolean; version?: string }>("check_for_updates").then((r) => {
+        if (r.available) {
+          if (window.confirm(`Underleaf ${r.version} is available. Download and install now?`)) {
+            invoke("install_update").then(() => {
+              alert("Update installed. Please restart the app.")
+            }).catch((e) => {
+              alert(`Failed to install update: ${e}`)
+            })
+          }
+        } else {
+          alert("You're up to date!")
+        }
+      }).catch((e) => {
+        alert(`Update check failed: ${e}`)
+      })
+    },
+  }
+
   useEffect(() => {
     if (!isDesktopEnv()) return
 
@@ -2155,94 +2227,15 @@ function NewAssignment() {
       const h = menuHandlersRef.current
       const action = payload as string
       if (action.startsWith("insert-")) {
-        h.addBlock(action.slice("insert-".length) as BlockType)
+        const type = action.slice("insert-".length) as BlockType
+        if (getDefaultData(type) === undefined) {
+          logger.warn(`[new] ignoring unknown insert block type from menu: ${type}`)
+          return
+        }
+        h.addBlock(type)
         return
       }
-      switch (action) {
-        case "new-draft":
-          h.createNewDraft(); break
-        case "open-file":
-          if (isDesktopEnv()) {
-            h.handleOpenFile()
-          } else {
-            h.handleOpenFileBrowser()
-          }
-          break
-        case "save":
-          h.saveNow(); break
-        case "save-as":
-          if (isDesktopEnv()) {
-            h.handleSaveAs()
-          } else {
-            h.handleExportUnderleaf()
-          }
-          break
-        case "export-pdf":
-          h.handleCompile(); break
-        case "download-pdf":
-          h.handleCompileAndDownload(); break
-        case "undo":
-          h.undo(); break
-        case "redo":
-          h.redo(); break
-        case "version-history":
-          h.handleOpenVersionHistory(); break
-        case "show-source-tab":
-          h.setPdfOptions((p: any) => ({ ...p, showSourceTab: !p.showSourceTab })); break
-        case "show-agent-tab":
-          h.setPdfOptions((p: any) => ({ ...p, showAgentTab: !p.showAgentTab })); break
-        case "theme-light":
-          h.setTheme("light"); break
-        case "theme-dark":
-          h.setTheme("dark"); break
-        case "theme-system":
-          h.setTheme("system"); break
-        case "page-numbers":
-          h.setPdfOptions((p: any) => ({ ...p, pageNumbers: !p.pageNumbers })); break
-        case "header":
-          h.setPdfOptions((p: any) => ({ ...p, header: !p.header })); break
-        case "footer":
-          h.setPdfOptions((p: any) => ({ ...p, footer: !p.footer })); break
-        case "syntax-highlighting":
-          h.setPdfOptions((p: any) => ({ ...p, syntaxHighlighting: !p.syntaxHighlighting })); break
-        case "line-numbers":
-          h.setPdfOptions((p: any) => ({ ...p, lineNumbers: !p.lineNumbers })); break
-        case "start-selection":
-          h.handleStartSelection(); break
-        case "select-all":
-          h.handleSelectAll(); break
-        case "deselect-all":
-          h.handleDeselectAll(); break
-        case "delete-selected":
-          h.requestDeleteBlocks(); break
-        case "help-center":
-          window.open("/help", "_self"); break
-        case "getting-started":
-          window.open("/help/getting-started", "_self"); break
-        case "block-types":
-          window.open("/help/block-types", "_self"); break
-        case "keyboard-shortcuts":
-          window.open("/help/keyboard-shortcuts", "_self"); break
-        case "about":
-          window.open("/help/about", "_self"); break
-        case "check-for-updates":
-          invoke<{ available: boolean; version?: string }>("check_for_updates").then((r) => {
-            if (r.available) {
-              if (window.confirm(`Underleaf ${r.version} is available. Download and install now?`)) {
-                invoke("install_update").then(() => {
-                  alert("Update installed. Please restart the app.");
-                }).catch((e) => {
-                  alert(`Failed to install update: ${e}`);
-                });
-              }
-            } else {
-              alert("You're up to date!");
-            }
-          }).catch((e) => {
-            alert(`Update check failed: ${e}`);
-          });
-          break
-      }
+      menuActionHandlers[action as MenuAction]?.(h)
     })
 
     return () => {

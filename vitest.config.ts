@@ -23,7 +23,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],
-      include: ["src/**/*.{ts,tsx}", "functions/**/*.{ts,tsx}"],
+      include: ["src/**/*.{ts,tsx}", "functions/**/*.{ts,tsx}", "electron/**/*.{ts,tsx}"],
       exclude: [
         "src/**/*.test.{ts,tsx}",
         "src/**/*.d.ts",
@@ -31,6 +31,7 @@ export default defineConfig({
         "src/routeTree.gen.ts",
         "src/main.tsx",
         "src/index.css",
+        "electron/**/*.test.{ts,tsx}",
       ],
     },
   },

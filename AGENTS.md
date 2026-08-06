@@ -10,7 +10,7 @@ AI document editor using block composition (cover, section, code, image, math, c
 | Lang | TypeScript (strict, `src/` only) |
 | Build | Vite 6 + React 19 + Tailwind CSS v4 |
 | Routing | TanStack Router (auto code-splitting, auto-generated `src/routeTree.gen.ts`) |
-| Desktop | Tauri v2 (Rust, `src-tauri/`) |
+| Desktop | Electron (main/preload in `electron/`, `node-pty`, `electron-updater`) |
 | API | Cloudflare Pages Functions (`functions/api/`) |
 | Storage | REST API on D1 (drafts), D1 (users/subs), D1 (chat sessions), R2 (user data in `underleaf-releases`, release artifacts in `underleaf-releases-dist`) |
 | Telemetry | Sentry + PostHog + Axiom (CF middleware) |
@@ -22,11 +22,13 @@ AI document editor using block composition (cover, section, code, image, math, c
 | `bun run dev` | `rm -rf dist` → Vite + Wrangler concurrently |
 | `bun run dev:frontend` | Vite only |
 | `bun run dev:api` | Wrangler only |
-| `bun run dev:desktop` | Kills ports 5173,8788 → `tauri dev` |
+| `bun run dev:desktop` | Vite+Wrangler up → builds `electron/` with esbuild → `electron .` (see `electron/dev-desktop.mjs`) |
 | `bun run build` | `bun install && vite build` |
-| `bun run build:desktop` | `tauri build` |
+| `bun run build:electron` | esbuild `electron/main.ts` + `electron/preload.ts` → `dist-electron/` |
+| `bun run dev:electron` | `electron .` (uses `dist-electron/`, needs `build:electron` first) |
+| `bun run dist:mac` | electron-builder → dmg + zip + `latest-mac.yml` |
 | `bun run preview` | `vite preview` |
-| `bun run typecheck` | `tsc --noEmit` (only `src/`) |
+| `bun run typecheck` | `tsc --noEmit` (only `src/`) + `tsc -p electron/tsconfig.json` (only `electron/`) |
 | `bun run test` | Vitest (watch) |
 | `bun run test:run` | Vitest run once |
 | `bun run test:coverage` | Vitest run + V8 coverage |
@@ -40,11 +42,11 @@ No linter config exists; TS strict mode catches most issues.
 - **Routes**: `src/routes/` → TanStack Router plugin auto-generates `src/routeTree.gen.ts` during dev/build. Add a file, re-run dev/build.
 - **API proxy** (vite): `/api` → `http://127.0.0.1:8788`. SPA serves all non-API paths via `public/_redirects`: `/* /index.html 200`. Only `/api/*` and `/updates/*` are Cloudflare Pages function routes (`public/_routes.json`).
 - **API endpoints**: `functions/api/` (agent, auth, drafts, sessions, templates, payments, exports, etc.). CF middleware in `_middleware.ts` adds Axiom structured logging + trace IDs (`x-trace-id`, `traceparent`).
-- **Desktop**: Tauri `beforeDevCommand: "bun run dev"`, `beforeBuildCommand: "bun run build"`. Vite envPrefix includes `TAURI_`; build target adjusts for Tauri. Desktop CI requires Rust `aarch64-apple-darwin` target.
+- **Desktop**: Electron main/preload (`electron/main.ts`, `electron/preload.ts`). Pure IPC/command/menu logic lives in testable modules (`electron/commands.ts`, `electron/menu.ts`, `electron/runner.ts`); `main.ts` is a thin bootstrapper wiring Electron + `node-pty` into those ports. IPC whitelist is `COMMANDS` in `electron/commands.ts`; menu action ids are pinned via `src/lib/desktop-menu-actions.ts` and asserted against the renderer handler map in `electron/menu.test.ts`. `bun run rebuild` rebuilds native deps (`node-pty`) for Electron.
 - **PDF**: `@myriaddreamin/typst-ts-web-compiler` WASM, warmed on page load via `requestIdleCallback`. Source viewer exposes raw Typst.
 - **AI agent**: `POST /api/agent` SSE stream with tool calling (setBlocks, addBlock, etc.). Chat sessions stored in D1 (`chat_sessions`). KV is used for templates, rate limits, auth state, and download counters.
 - **Icons**: `@phosphor-icons/react` (duotone via `IconContext.Provider` in `main.tsx:62`). `lucide-react` also available.
-- **Draft storage**: REST API (`/api/drafts/`) — cloud-backed (R2 objects + D1 index). Tauri desktop has an alternative filesystem backend via `storage-adapter.ts`. No IndexedDB usage remains.
+- **Draft storage**: REST API (`/api/drafts/`) — cloud-backed (R2 objects + D1 index). Electron desktop has an alternative filesystem backend via `storage-adapter.ts`. No IndexedDB usage remains.
 - **Client state**: Auto-save 1.5s debounce via `use-draft.ts`, version snapshots every 30s (max 100), undo/redo stack 50 states.
 - **External component registries**: `dither-kit.json` (chart components), `components.json` (shadcn/ui). `skills-lock.json` pins the "grill-me" agent skill.
 
@@ -68,5 +70,5 @@ No linter config exists; TS strict mode catches most issues.
 ## Testing
 
 - Vitest + jsdom + globals. Setup: `src/test/setup.ts` (mocks crypto, localStorage, matchMedia, ResizeObserver, IntersectionObserver, clipboard).
-- Test discovery: `src/**/*.test.{ts,tsx}` and `functions/**/*.test.{ts,tsx}`.
+- Test discovery: `src/**/*.test.{ts,tsx}`, `functions/**/*.test.{ts,tsx}`, and `electron/**/*.test.{ts,tsx}`.
 - **Memory constraint**: This repo is developed on an 8 GB M1 Mac. Avoid spawning multiple `bun run test:run` processes or highly parallel Vitest workers. Reuse existing test processes when possible. If out-of-memory errors occur, add `--maxWorkers=2` (or lower) to `vitest run` to limit concurrency.

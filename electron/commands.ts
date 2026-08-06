@@ -1,0 +1,378 @@
+import path from "node:path"
+import { formatPtyLine, formatRunCommand, sanitizeFileName } from "./runner.ts"
+
+export interface FileSystemPort {
+  readFileText(filePath: string): Promise<string>
+  writeFileText(filePath: string, data: string): Promise<void>
+  /** Returns the names of regular files in the directory (no subdirectories). */
+  listFileNames(dir: string): Promise<string[]>
+  unlink(filePath: string): Promise<void>
+  rm(filePath: string, options: { recursive: boolean; force: boolean }): Promise<void>
+  mkdirSync(dir: string): void
+}
+
+export interface DialogPort {
+  hasWindow(): boolean
+  /** Returns the picked path, or null when canceled / no window. */
+  showOpenDialog(): Promise<string | null>
+  /** Returns the picked path, or null when canceled / no window. */
+  showSaveDialog(defaultPath: string): Promise<string | null>
+}
+
+export interface SystemPort {
+  getPath(name: "documents" | "userData"): string
+  shell: string
+  openExternal(url: string): Promise<void>
+}
+
+export interface PtyPort {
+  isRunning(): boolean
+  start(): void
+  stop(): void
+  write(data: string): void
+  resize(cols: number, rows: number): void
+}
+
+export interface UpdaterPort {
+  checkForUpdates(): Promise<{ version: string | null } | null>
+  downloadAndInstall(): Promise<void>
+}
+
+export const THEME_SOURCES = ["light", "dark", "system"] as const
+export type ThemeSource = (typeof THEME_SOURCES)[number]
+
+export interface ThemePort {
+  setThemeSource(theme: ThemeSource): void
+}
+
+export class PathAuthorizer {
+  private readonly authorized = new Set<string>()
+
+  constructor(
+    private readonly documentsDir: string,
+    private readonly userDataDir: string,
+  ) {}
+
+  isAuthorized(target: string): boolean {
+    const resolved = path.resolve(target)
+    if (this.authorized.has(resolved)) return true
+    return isInside(this.documentsDir, resolved) || isInside(this.userDataDir, resolved)
+  }
+
+  authorize(target: string): void {
+    this.authorized.add(path.resolve(target))
+  }
+
+  require(args: Record<string, unknown> | undefined, key: string): string {
+    const raw = args?.[key]
+    if (typeof raw !== "string" || raw === "") {
+      throw new Error(`Missing or invalid "${key}" argument`)
+    }
+    if (!this.isAuthorized(raw)) {
+      throw new Error("Access denied: path is not inside Documents/Underleaf or user data")
+    }
+    return raw
+  }
+}
+
+export interface CommandContext {
+  fs: FileSystemPort
+  dialogs: DialogPort
+  system: SystemPort
+  pty: PtyPort
+  updater: UpdaterPort
+  theme: ThemePort
+  authorizer: PathAuthorizer
+  codeBlocksDir: string
+}
+
+export function isInside(base: string, target: string): boolean {
+  const b = path.resolve(base)
+  const t = path.resolve(target)
+  if (t === b) return true
+  return t.startsWith(b + path.sep)
+}
+
+export async function openFileDialog(ctx: CommandContext): Promise<string | null> {
+  if (!ctx.dialogs.hasWindow()) return null
+  const picked = await ctx.dialogs.showOpenDialog()
+  if (picked === null) return null
+  ctx.authorizer.authorize(picked)
+  return picked
+}
+
+export async function saveFileDialog(
+  ctx: CommandContext,
+  args: Record<string, unknown> | undefined,
+): Promise<string | null> {
+  const rawName = args?.defaultName
+  const defaultName = typeof rawName === "string" && rawName !== "" ? rawName : "Untitled.underleaf"
+  if (!ctx.dialogs.hasWindow()) return null
+  const picked = await ctx.dialogs.showSaveDialog(
+    path.join(ctx.system.getPath("documents"), "Underleaf", defaultName),
+  )
+  if (picked === null) return null
+  ctx.authorizer.authorize(picked)
+  return picked
+}
+
+export async function readUnderleafFile(
+  ctx: CommandContext,
+  args: Record<string, unknown> | undefined,
+): Promise<string> {
+  const filePath = ctx.authorizer.require(args, "path")
+  try {
+    return await ctx.fs.readFileText(filePath)
+  } catch (err) {
+    throw new Error(`Failed to read file: ${(err as Error).message}`)
+  }
+}
+
+export async function writeUnderleafFile(
+  ctx: CommandContext,
+  args: Record<string, unknown> | undefined,
+): Promise<void> {
+  const filePath = ctx.authorizer.require(args, "path")
+  const data = args?.data
+  if (typeof data !== "string") {
+    throw new Error('Missing or invalid "data" argument')
+  }
+  try {
+    await ctx.fs.writeFileText(filePath, data)
+  } catch (err) {
+    throw new Error(`Failed to write file: ${(err as Error).message}`)
+  }
+}
+
+export function getDocumentsDir(ctx: CommandContext): string {
+  const dir = path.join(ctx.system.getPath("documents"), "Underleaf")
+  ctx.fs.mkdirSync(dir)
+  return dir
+}
+
+export async function listDirectory(
+  ctx: CommandContext,
+  args: Record<string, unknown> | undefined,
+): Promise<string[]> {
+  const dir = ctx.authorizer.require(args, "path")
+  let names: string[]
+  try {
+    names = await ctx.fs.listFileNames(dir)
+  } catch {
+    return []
+  }
+  return names
+    .filter((name) => name.toLowerCase().endsWith(".underleaf"))
+    .map((name) => path.join(dir, name))
+}
+
+export async function deleteFile(
+  ctx: CommandContext,
+  args: Record<string, unknown> | undefined,
+): Promise<void> {
+  const filePath = ctx.authorizer.require(args, "path")
+  try {
+    await ctx.fs.unlink(filePath)
+  } catch (err) {
+    throw new Error(`Failed to delete file: ${(err as Error).message}`)
+  }
+}
+
+export async function openExternal(
+  ctx: CommandContext,
+  args: Record<string, unknown> | undefined,
+): Promise<void> {
+  const raw = args?.url
+  if (typeof raw !== "string" || raw === "") {
+    throw new Error('Missing or invalid "url" argument')
+  }
+  let parsed: URL
+  try {
+    parsed = new URL(raw)
+  } catch {
+    throw new Error(`Invalid URL: ${raw}`)
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new Error(`Blocked non-http(s) URL: ${raw}`)
+  }
+  await ctx.system.openExternal(parsed.toString())
+}
+
+export function startTerminal(ctx: CommandContext): void {
+  ctx.pty.start()
+}
+
+export function stopTerminal(ctx: CommandContext): void {
+  ctx.pty.stop()
+}
+
+export function writeTerminal(
+  ctx: CommandContext,
+  args: Record<string, unknown> | undefined,
+): void {
+  const data = args?.data
+  if (typeof data !== "string") {
+    throw new Error('Missing or invalid "data" argument')
+  }
+  if (!ctx.pty.isRunning()) {
+    throw new Error("Terminal is not running")
+  }
+  ctx.pty.write(data)
+}
+
+export function resizeTerminal(
+  ctx: CommandContext,
+  args: Record<string, unknown> | undefined,
+): void {
+  const cols = Math.max(1, Math.floor(Number(args?.cols) || 80))
+  const rows = Math.max(1, Math.floor(Number(args?.rows) || 24))
+  if (!ctx.pty.isRunning()) {
+    throw new Error("Terminal is not running")
+  }
+  ctx.pty.resize(cols, rows)
+}
+
+export function setNativeTheme(
+  ctx: CommandContext,
+  args: Record<string, unknown> | undefined,
+): void {
+  const theme = args?.theme
+  if (typeof theme !== "string" || !THEME_SOURCES.includes(theme as ThemeSource)) {
+    throw new Error('Missing or invalid "theme" argument (expected "light", "dark", or "system")')
+  }
+  ctx.theme.setThemeSource(theme as ThemeSource)
+}
+
+export function runCodeBlock(
+  ctx: CommandContext,
+  args: Record<string, unknown> | undefined,
+): { file_path: string; command: string } {
+  const blockId = sanitizeFileName(
+    typeof args?.blockId === "string" && args.blockId !== "" ? args.blockId : "block",
+  )
+  const code = args?.code
+  const language = args?.language
+  const argString = args?.args
+  if (typeof code !== "string" || typeof language !== "string" || typeof argString !== "string") {
+    throw new Error('Missing or invalid "code"/"language"/"args" arguments')
+  }
+
+  const blockDir = path.join(ctx.codeBlocksDir, blockId)
+  const { filePath, command } = formatRunCommand(language, code, argString, blockDir)
+
+  if (!ctx.pty.isRunning()) {
+    ctx.pty.start()
+  }
+  if (!ctx.pty.isRunning()) {
+    throw new Error("Terminal was closed unexpectedly")
+  }
+  ctx.pty.write(formatPtyLine(command))
+  return { file_path: filePath, command }
+}
+
+export async function cleanupCodeBlock(
+  ctx: CommandContext,
+  args: Record<string, unknown> | undefined,
+): Promise<void> {
+  const blockId = sanitizeFileName(
+    typeof args?.blockId === "string" && args.blockId !== "" ? args.blockId : "block",
+  )
+  const blockDir = path.join(ctx.codeBlocksDir, blockId)
+  try {
+    await ctx.fs.rm(blockDir, { recursive: true, force: true })
+  } catch (err) {
+    throw new Error(`Failed to clean up code block: ${(err as Error).message}`)
+  }
+}
+
+export async function checkForUpdates(
+  ctx: CommandContext,
+): Promise<{ available: boolean; version: string | null }> {
+  try {
+    const result = await ctx.updater.checkForUpdates()
+    if (!result) {
+      return { available: false, version: null }
+    }
+    return { available: true, version: result.version }
+  } catch (err) {
+    throw new Error(`Failed to check for updates: ${(err as Error).message}`)
+  }
+}
+
+export async function installUpdate(ctx: CommandContext): Promise<void> {
+  try {
+    await ctx.updater.downloadAndInstall()
+  } catch (err) {
+    throw new Error(`Failed to install update: ${(err as Error).message}`)
+  }
+}
+
+export const COMMANDS = new Set([
+  "open_file_dialog",
+  "save_file_dialog",
+  "read_underleaf_file",
+  "write_underleaf_file",
+  "get_documents_dir",
+  "list_directory",
+  "delete_file",
+  "start_terminal",
+  "write_terminal",
+  "resize_terminal",
+  "stop_terminal",
+  "run_code_block",
+  "cleanup_code_block",
+  "open_external",
+  "check_for_updates",
+  "install_update",
+  "set_native_theme",
+])
+
+export async function dispatch(
+  ctx: CommandContext,
+  cmd: string,
+  args: Record<string, unknown> | undefined,
+): Promise<unknown> {
+  switch (cmd) {
+    case "open_file_dialog":
+      return openFileDialog(ctx)
+    case "save_file_dialog":
+      return saveFileDialog(ctx, args)
+    case "read_underleaf_file":
+      return readUnderleafFile(ctx, args)
+    case "write_underleaf_file":
+      return writeUnderleafFile(ctx, args)
+    case "get_documents_dir":
+      return getDocumentsDir(ctx)
+    case "list_directory":
+      return listDirectory(ctx, args)
+    case "delete_file":
+      return deleteFile(ctx, args)
+    case "start_terminal":
+      startTerminal(ctx)
+      return undefined
+    case "write_terminal":
+      writeTerminal(ctx, args)
+      return undefined
+    case "resize_terminal":
+      resizeTerminal(ctx, args)
+      return undefined
+    case "stop_terminal":
+      stopTerminal(ctx)
+      return undefined
+    case "run_code_block":
+      return runCodeBlock(ctx, args)
+    case "cleanup_code_block":
+      return cleanupCodeBlock(ctx, args)
+    case "open_external":
+      return openExternal(ctx, args)
+    case "check_for_updates":
+      return checkForUpdates(ctx)
+    case "install_update":
+      return installUpdate(ctx)
+    case "set_native_theme":
+      setNativeTheme(ctx, args)
+      return undefined
+    default:
+      throw new Error(`Unknown command: ${cmd}`)
+  }
+}

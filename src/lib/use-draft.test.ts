@@ -648,6 +648,20 @@ describe("useDraft", () => {
     expect(mockStorage.save).toHaveBeenCalledTimes(1)
   })
 
+  it("saveNow with force saves even when nothing changed", async () => {
+    const { result } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    await act(async () => { await result.current.saveNow() })
+    await act(async () => { await result.current.saveNow() })
+    expect(mockStorage.save).toHaveBeenCalledTimes(1)
+
+    await act(async () => { await result.current.saveNow(true) })
+    // Forced save bypasses the change guard (Save As to a new path)
+    expect(mockStorage.save).toHaveBeenCalledTimes(2)
+    expect(result.current.saveStatus).toBe("saved")
+  })
+
   it("saveNow transitions through saving/saved/error statuses", async () => {
     const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
