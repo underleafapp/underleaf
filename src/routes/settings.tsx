@@ -635,17 +635,17 @@ function SettingsPage() {
   }
 
   return (
-    <div className="flex flex-col h-dvh overflow-hidden bg-muted dark:bg-card">
+    <div className="flex flex-col h-dvh overflow-hidden bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
       <div className="flex flex-1 min-h-0 relative">
         <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-          <aside className="hidden md:flex flex-col shrink-0 w-80 bg-muted dark:bg-card">
+          <aside className="hidden md:flex flex-col shrink-0 w-80 bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60">
             <AppSidebar onClose={() => setSheetOpen(false)} />
           </aside>
           <SheetContent side="left" className="w-80 p-0" showCloseButton={false}>
             <AppSidebar onClose={() => setSheetOpen(false)} />
           </SheetContent>
 
-          <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3">
+          <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-none md:rounded-2xl m-0 md:mb-3 md:mr-3 md:mt-3 mac:md:rounded-none mac:md:mb-0 mac:md:mr-0 mac:md:mt-0">
             {isMobile && (
               <div className="flex items-center gap-2 px-4 h-11 border-b border-border/30 shrink-0">
                 <button type="button"

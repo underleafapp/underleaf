@@ -2371,7 +2371,7 @@ function NewAssignment() {
   }
 
   return (
-    <div className={cn("flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card", isDesktopEnv() && "pt-0")}>
+    <div className={cn("flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent", isDesktopEnv() && "pt-0")}>
       <input
         ref={underleafInputRef}
         type="file"
@@ -2458,7 +2458,7 @@ function NewAssignment() {
         hasUnviewedBlocks={hasUnviewedBlocks}
         hasUnviewedCompile={hasUnviewedCompile}
       />
-      <div className="flex flex-1 min-h-0 relative md:pt-2">
+      <div className="flex flex-1 min-h-0 relative md:pt-2 mac:md:pt-0">
         <BlockPickerDock
           data-tour="dock"
           onAdd={addBlock}
@@ -2466,13 +2466,13 @@ function NewAssignment() {
           canAddBlocks={canAddBlocks}
           canAddImages={canAddImages}
         />
-        <div className={cn("flex-col mb-3", isDesktop ? "flex" : "hidden md:flex shrink-0 w-80")} style={isDesktop ? { width: leftPanelWidth, flexShrink: 0 } : undefined}>
-          <div className={cn("flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden relative transition-opacity duration-200", isDraggingFile && "opacity-50")}>
+        <div className={cn("flex-col mb-3 mac:mb-0", isDesktop ? "flex" : "hidden md:flex shrink-0 w-80")} style={isDesktop ? { width: leftPanelWidth, flexShrink: 0 } : undefined}>
+          <div className={cn("flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden relative transition-opacity duration-200 mac:bg-transparent mac:dark:bg-transparent mac:rounded-none mac:border-r mac:border-border/60", isDraggingFile && "opacity-50")}>
             <AnimatePresence>
               {showBlocksOverlay && (
                 <motion.div
                   key="blocks-updating-overlay"
-                  className="absolute inset-0 z-20 bg-muted dark:bg-card rounded-2xl overflow-hidden pointer-events-none"
+                  className="absolute inset-0 z-20 bg-muted dark:bg-card rounded-2xl overflow-hidden pointer-events-none mac:bg-transparent mac:dark:bg-transparent mac:rounded-none"
                   initial={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.3, ease: "easeOut" }}
@@ -2499,7 +2499,7 @@ function NewAssignment() {
                   value={blockSearch}
                   onChange={(e) => setBlockSearch(e.target.value)}
                   placeholder="Search blocks..."
-                  className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                  className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac:h-8 mac:rounded-lg mac:border mac:border-solid mac:border-border/60 mac:bg-black/5 mac:dark:bg-white/10"
                 />
                 {blockSearch && (
                   <button type="button"
@@ -2517,7 +2517,7 @@ function NewAssignment() {
                   value={chatSearch}
                   onChange={(e) => setChatSearch(e.target.value)}
                   placeholder="Search chats..."
-                  className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                  className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac:h-8 mac:rounded-lg mac:border mac:border-solid mac:border-border/60 mac:bg-black/5 mac:dark:bg-white/10"
                 />
                 {chatSearch && (
                   <button type="button"
@@ -2882,7 +2882,7 @@ function NewAssignment() {
           </div>
         )}
 
-        <main ref={mainRef} className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background md:rounded-2xl md:mb-3 md:pt-8 touch-pan-y">
+        <main ref={mainRef} className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background md:rounded-2xl md:mb-3 md:pt-8 touch-pan-y mac:bg-transparent mac:dark:bg-transparent mac:md:rounded-none mac:md:mb-0">
 
         {/* Mobile toolbar */}
         <div className="flex md:hidden items-center justify-between px-3 py-2 border-none shrink-0 relative min-h-[44px]">
@@ -2910,7 +2910,7 @@ function NewAssignment() {
                           value={blockSearch}
                           onChange={(e) => setBlockSearch(e.target.value)}
                           placeholder="Search blocks..."
-                          className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                          className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac:h-8 mac:rounded-lg mac:border mac:border-solid mac:border-border/60 mac:bg-black/5 mac:dark:bg-white/10"
                         />
                         {blockSearch && (
                           <button type="button"
@@ -2928,7 +2928,7 @@ function NewAssignment() {
                           value={chatSearch}
                           onChange={(e) => setChatSearch(e.target.value)}
                           placeholder="Search chats..."
-                          className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                          className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac:h-8 mac:rounded-lg mac:border mac:border-solid mac:border-border/60 mac:bg-black/5 mac:dark:bg-white/10"
                         />
                         {chatSearch && (
                           <button type="button"
@@ -3342,8 +3342,8 @@ function NewAssignment() {
           <div className="size-1 rounded-full bg-transparent group-hover:bg-border/60 transition-colors duration-200" />
         </div>
 
-        <div className={cn("flex-col mb-3", isDesktop ? "flex" : "hidden xl:flex shrink-0 w-[480px]")} style={isDesktop ? { width: rightPanelWidth, flexShrink: 0 } : undefined} data-tour="pdf-panel">
-          <div className="flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden">
+        <div className={cn("flex-col mb-3 mac:mb-0", isDesktop ? "flex" : "hidden xl:flex shrink-0 w-[480px]")} style={isDesktop ? { width: rightPanelWidth, flexShrink: 0 } : undefined} data-tour="pdf-panel">
+          <div className="flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden mac:bg-transparent mac:dark:bg-transparent mac:rounded-none mac:border-l mac:border-border/60">
           <PdfPreview
             onCompile={handleCompile}
             onFixWithAi={handleFixWithAi}

@@ -59,7 +59,7 @@ import { useAuth } from "@/lib/auth"
 import { useUploadStore, hasUploadingImages } from "@/lib/upload-store"
 import { useCommandMenu } from "@/components/command-menu"
 import { modDisplay } from "@/lib/platform"
-import { isDesktop } from "@/lib/desktop-env"
+import { isDesktop, isMacOS } from "@/lib/desktop-env"
 import { cn } from "@/lib/utils"
 import { PdfOptionsSubmenu } from "@/components/pdf-options-submenu"
 
@@ -147,6 +147,7 @@ export function EditorToolbar({
   const leftPanelWidth = useEditorUIStore((s) => s.leftPanelWidth)
   const rightPanelWidth = useEditorUIStore((s) => s.rightPanelWidth)
   const isDesktopEnv = isDesktop()
+  const isMac = isMacOS()
 
   const toolbarRef = useRef<HTMLDivElement>(null)
   const leftGroupRef = useRef<HTMLDivElement>(null)
@@ -165,13 +166,13 @@ export function EditorToolbar({
   }, [leftPanelWidth, rightPanelWidth])
 
   return (
-    <IconContext.Provider value={{ weight: "duotone" }}>
+    <IconContext.Provider value={{ weight: isMac ? "regular" : "duotone" }}>
       <div
         ref={toolbarRef}
         data-drag-region={isDesktopEnv ? true : undefined}
         className={cn(
           "flex items-center h-11 px-2 gap-1 mt-1.5 shrink-0 bg-background dark:bg-background md:bg-muted md:dark:bg-card",
-          isDesktopEnv && "pl-[80px]",
+          isMac && "pl-[80px] mac:h-10 mac:mt-0 mac:bg-transparent mac:dark:bg-transparent",
         )}
       >
         <div ref={leftGroupRef} className="flex items-center gap-1">

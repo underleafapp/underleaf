@@ -247,7 +247,7 @@ export function PdfPreview({
             {showOverlay && (
               <motion.div
                 key="compiling-overlay"
-                className="absolute inset-0 z-10 bg-transparent rounded-2xl overflow-hidden pointer-events-none"
+                className="absolute inset-0 z-10 bg-transparent rounded-2xl overflow-hidden pointer-events-none mac:rounded-none"
                 initial={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.3, ease: "easeOut" }}
