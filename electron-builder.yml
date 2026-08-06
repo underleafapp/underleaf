@@ -15,6 +15,7 @@ mac:
   icon: electron/icons/icon.icns
   category: public.app-category.productivity
   identity: null
+  darkModeSupport: true
 
 publish:
   provider: generic

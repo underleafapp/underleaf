@@ -85,6 +85,8 @@ export function buildMenuTemplate(send: (action: string) => void): MenuItemConst
     {
       label: "View",
       submenu: [
+        { role: "togglefullscreen" },
+        { type: "separator" },
         {
           label: "Theme",
           submenu: [
