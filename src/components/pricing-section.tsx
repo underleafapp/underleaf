@@ -6,16 +6,9 @@ import { useState } from "react"
 import { useAuth } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
 import { SignInDialog } from "@/components/sign-in-dialog"
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-  CardFooter,
-} from "@/components/ui/card"
 import { DotGridSpotlight } from "@/components/dot-grid-spotlight"
 import { cn } from "@/lib/utils"
+import { SectionHeading } from "@/components/landing/section-heading"
 
 export interface Tier {
   id: "free" | "premium" | "ultra"
@@ -80,14 +73,14 @@ function SubscribeButton({ user, onSignIn }: { user: ReturnType<typeof useAuth>[
 
   if (user?.plan === "premium") {
     return (
-      <Link to="/home" className="w-full">
-        <Button variant="default" className="w-full">Go to Editor</Button>
+      <Link to="/home" className="w-full h-10">
+        <Button variant="default" className="w-full h-10 bg-gradient-to-b from-foreground to-foreground/70 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] dark:shadow-[inset_0_1px_0_0_rgba(0,0,0,0.28)]">Go to Editor</Button>
       </Link>
     )
   }
 
   return (
-    <Button variant="default" className="w-full" onClick={() => {
+    <Button variant="default" className="w-full h-10 bg-gradient-to-b from-foreground to-foreground/70 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] dark:shadow-[inset_0_1px_0_0_rgba(0,0,0,0.28)]" onClick={() => {
       if (user) {
         navigate({ to: "/home" })
       } else {
@@ -107,7 +100,7 @@ export function PricingSection({ className }: { className?: string }) {
   const renderCta = (tier: Tier) => {
     if (tier.id === "free") {
       return (
-        <Button variant="default" className="w-full" onClick={() => {
+        <Button variant="default" className="w-full h-10 bg-gradient-to-b from-foreground to-foreground/70 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] dark:shadow-[inset_0_1px_0_0_rgba(0,0,0,0.28)]" onClick={() => {
           if (user) {
             navigate({ to: "/home" })
           } else {
@@ -122,7 +115,7 @@ export function PricingSection({ className }: { className?: string }) {
       return <SubscribeButton user={user} onSignIn={() => setSignInOpen(true)} />
     }
     return (
-      <Button variant="default" className="w-full" onClick={() => toast.info("Ultra is coming soon! We'll announce when it's ready.")}>
+      <Button variant="default" className="w-full h-10 bg-gradient-to-b from-foreground to-foreground/70 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] dark:shadow-[inset_0_1px_0_0_rgba(0,0,0,0.28)]" onClick={() => toast.info("Ultra is coming soon! We'll announce when it's ready.")}>
         <RocketIcon data-icon="inline-start" className="size-3.5" />
         Coming Soon
       </Button>
@@ -141,53 +134,54 @@ export function PricingSection({ className }: { className?: string }) {
           interactionRadius={160}
           ambient
         />
-        <div className="relative z-10 mb-10 max-w-lg mx-auto">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t" />
-          </div>
-          <div className="relative flex justify-center">
-            <span className="bg-background px-6 text-sm sm:text-base md:text-lg font-semibold text-foreground/80 tracking-widest uppercase font-pixel">Pricing</span>
-          </div>
+        <div className="relative z-10 mb-14 max-w-2xl mx-auto">
+          <SectionHeading
+            title="Simple, transparent pricing"
+            description="Start free, upgrade when you need more."
+          />
         </div>
 
-        <div className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-6 max-w-4xl mx-auto">
+        <div className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8 max-w-5xl mx-auto">
           {TIERS.map((tier) => (
-            <Card
+            <div
               key={tier.id}
-              size="sm"
               className={cn(
-                "relative h-full flex flex-col bg-card dark:bg-neutral-800 ring-1 ring-foreground/10 dark:ring-neutral-700/80 transition-all duration-300 ease-out hover:ring-foreground/20 hover:shadow-[0_12px_40px_-16px_rgba(255,255,255,0.15)]",
-                tier.highlighted && "ring-2 ring-blue-500/50 dark:ring-blue-500/40 hover:ring-blue-500/80 hover:shadow-[0_12px_48px_-16px_rgba(59,130,246,0.4)]",
+                "relative h-full flex flex-col rounded-2xl p-7 md:p-8 gap-7 transition-all duration-300 ease-out",
+                tier.highlighted
+                  ? "bg-foreground/[0.05] dark:bg-neutral-800/70 shadow-[0_24px_64px_-36px_rgba(0,0,0,0.35)] md:-my-4 md:py-10 md:pb-8"
+                  : "bg-muted/40 dark:bg-neutral-800/40 hover:bg-muted/60 dark:hover:bg-neutral-800/50",
               )}
             >
-              <CardHeader className="flex flex-col gap-3">
+              <div className="flex flex-col gap-3">
                 <div className="flex items-center justify-between">
-                  <CardTitle className="font-pixel text-xs tracking-wider uppercase text-foreground/80">
+                  <h3 className="text-sm font-semibold tracking-tight text-foreground/80">
                     {tier.name}
-                  </CardTitle>
-                  {tier.badge && (
-                    <span className={cn("text-[10px] font-medium px-2 py-0.5 rounded-full inline-flex items-center shrink-0", tier.badge.className)}>
-                      {tier.badge.label}
+                  </h3>
+                  {tier.highlighted && (
+                    <span className="text-[10px] font-medium px-2.5 py-1 rounded-full bg-primary text-primary-foreground">
+                      Most Popular
                     </span>
                   )}
                 </div>
-                <CardDescription className="mt-1">
-                  <span className="font-pixel text-4xl md:text-5xl tracking-tight text-foreground">{tier.price}</span>
+                <div>
+                  <span className="text-4xl md:text-5xl font-pixel tracking-tight text-foreground">{tier.price}</span>
                   <span className="text-xs text-muted-foreground font-medium ml-1">/month</span>
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-2.5 flex-1">
+                </div>
+              </div>
+
+              <ul className="space-y-2.5 flex-1">
                 {tier.features.map((feature) => (
-                  <div key={feature} className="flex items-start gap-2.5">
+                  <li key={feature} className="flex items-start gap-2.5">
                     <CheckIcon weight="bold" className={cn("mt-0.5 size-3.5 shrink-0", tier.accent)} />
                     <span className="text-xs text-foreground/80">{feature}</span>
-                  </div>
+                  </li>
                 ))}
-              </CardContent>
-              <CardFooter className="border-t-0 bg-transparent">
+              </ul>
+
+              <div className={cn("pt-1", tier.highlighted && "md:mb-4")}>
                 {renderCta(tier)}
-              </CardFooter>
-            </Card>
+              </div>
+            </div>
           ))}
         </div>
       </div>

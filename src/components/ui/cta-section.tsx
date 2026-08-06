@@ -32,7 +32,7 @@ export function CTASection({
           </Badge>
         )}
 
-        <h2 className="text-3xl font-semibold sm:text-5xl opacity-0 animate-fade-in-up delay-200">
+        <h2 className="font-display text-3xl font-medium sm:text-5xl opacity-0 animate-fade-in-up delay-200">
           {title}
         </h2>
 
