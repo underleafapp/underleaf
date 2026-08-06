@@ -158,6 +158,7 @@ describe("renderTemplate - cover variants", () => {
     expect(result).toContain("center + top")
     expect(result).toContain("My Paper")
     expect(result).toContain("Alice")
+    expect(result).toContain("Course: CS101")
   })
 
   it("renders academic cover with college", () => {
@@ -167,9 +168,10 @@ describe("renderTemplate - cover variants", () => {
   })
 
   it("renders minimal cover", () => {
-    const result = renderTemplate("T", [{ type: "cover", id: "1", data: { title: "Report", author: "Charlie", date: "2026", variant: "minimal" } }]).source
+    const result = renderTemplate("T", [{ type: "cover", id: "1", data: { title: "Report", author: "Charlie", date: "2026", lines: [{ label: "Course", value: "CS101" }], variant: "minimal" } }]).source
     expect(result).toContain("Report")
     expect(result).toContain("Charlie")
+    expect(result).toContain("Course: CS101")
   })
 })
 
