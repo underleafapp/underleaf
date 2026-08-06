@@ -22,6 +22,7 @@ import { useDraftMetas } from "@/hooks/use-draft-metas"
 import { createFuzzyIndex, filterWithFallback } from "@/lib/fuzzy-search"
 import { guides } from "@/lib/help-content"
 import { logger } from "@/lib/client-logger"
+import { isMacOS } from "@/lib/desktop-env"
 import type { ReactNode } from "react"
 import { useMemo, useState } from "react"
 
@@ -84,7 +85,7 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
 
   return (
     <>
-      <div className="flex items-center gap-2.5 pl-5 pr-4 h-14 shrink-0">
+      <div data-drag-region={isMacOS() ? true : undefined} className="flex items-center gap-2.5 pl-5 pr-4 h-14 shrink-0 mac:pl-[76px]">
         <img src="/underleaf-icon.png" alt="Underleaf" className="h-6" />
         <span className="text-base font-medium tracking-tight">Underleaf</span>
       </div>
@@ -97,7 +98,7 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search..."
             aria-label="Search documents and guides"
-            className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+            className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac:h-8 mac:rounded-lg mac:border mac:border-solid mac:border-border/60 mac:bg-black/5 mac:dark:bg-white/10"
           />
         </div>
       </div>

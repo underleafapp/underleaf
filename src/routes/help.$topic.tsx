@@ -124,9 +124,9 @@ function HelpTopicPage() {
   const sectionsToRender = filteredSections ?? content.sections
 
   return (
-    <div className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card">
+    <div className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
       <div className="flex flex-1 min-h-0 relative">
-        <aside className="hidden md:flex flex-col shrink-0 w-80 bg-muted dark:bg-card">
+        <aside className="hidden md:flex flex-col shrink-0 w-80 bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60">
           <AppSidebar>
             {guides.map((guide) => {
               const Icon = guideIcons[guide.slug]
@@ -153,7 +153,7 @@ function HelpTopicPage() {
           </AppSidebar>
         </aside>
 
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-2xl mb-3 mr-3 mt-3">
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background rounded-2xl mb-3 mr-3 mt-3 mac:rounded-none mac:mb-0 mac:mr-0 mac:mt-0">
           <div className="flex items-center justify-between px-6 py-3 shrink-0 border-b border-border/50 min-h-14">
             <div className="flex items-center gap-1 text-sm text-muted-foreground min-w-0">
               <button type="button" onClick={() => navigate({ to: "/help" })} className="hover:text-foreground shrink-0">
@@ -169,7 +169,7 @@ function HelpTopicPage() {
                   placeholder="Search in this guide..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-8 h-8.5 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                  className="pl-8 h-8.5 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac:h-8 mac:rounded-lg mac:border mac:border-solid mac:border-border/60 mac:bg-black/5 mac:dark:bg-white/10"
                 />
                 {searchQuery && (
                   <button type="button"
