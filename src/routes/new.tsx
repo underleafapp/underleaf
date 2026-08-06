@@ -96,7 +96,9 @@ import { toast } from "sonner"
 import { type PdfOptions } from "@/lib/api"
 import { getApiUrl } from "@/lib/api-url"
 import { createCheckoutSession, checkDocxExport } from "@/lib/payments"
-import { getStorage, desktopOpenFile, desktopSaveAs, isTauriEnv, exportToUnderleafBlob, downloadBlob, importFromUnderleafFile } from "@/lib/storage-adapter"
+import { getStorage, desktopOpenFile, desktopSaveAs, exportToUnderleafBlob, downloadBlob, importFromUnderleafFile } from "@/lib/storage-adapter"
+import { isDesktop as isDesktopEnv } from "@/lib/desktop-env"
+import { invoke, on } from "@/lib/desktop-bridge"
 
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 
@@ -1623,10 +1625,9 @@ function NewAssignment() {
   }
 
   const handleRunCodeBlock = async (blockId: string, code: string, language: string, args: string) => {
-    if (!isTauriEnv()) return
+    if (!isDesktopEnv()) return
     Analytics.codeBlockExecuted(language)
     try {
-      const { invoke } = await import("@tauri-apps/api/core")
       await invoke("run_code_block", { blockId, code, language, args })
       setShowTerminal(true)
     } catch (err: any) {
@@ -1939,7 +1940,7 @@ function NewAssignment() {
               if (!isInput) {
                 e.preventDefault()
                 Analytics.keyboardShortcut("open_file")
-                if (isTauriEnv()) {
+                if (isDesktopEnv()) {
                   handleOpenFile()
                 } else {
                   handleOpenFileBrowser()
@@ -1969,7 +1970,7 @@ function NewAssignment() {
               e.preventDefault()
               if (e.shiftKey) {
                 Analytics.keyboardShortcut("save_as")
-                if (isTauriEnv()) {
+                if (isDesktopEnv()) {
                   handleSaveAs()
                 } else {
                   handleExportUnderleaf()
@@ -2148,120 +2149,104 @@ function NewAssignment() {
   }}, [addBlock, createNewDraft, handleOpenFile, handleOpenFileBrowser, saveNow, handleSaveAs, handleExportUnderleaf, handleCompile, handleCompileAndDownload, handleDownloadClick, undo, redo, handleOpenVersionHistory, setPdfOptions, setTheme, handleSelectAll, handleDeselectAll, handleStartSelection, requestDeleteBlocks])
 
   useEffect(() => {
-    if (!isTauriEnv()) return
+    if (!isDesktopEnv()) return
 
-    let unlisten: (() => void) | undefined
-    let active = true
-
-    ;(async () => {
-      const { listen } = await import("@tauri-apps/api/event")
-      if (!active) return
-      unlisten = await listen<string>("menu-action", (event) => {
-        const h = menuHandlersRef.current
-        const action = event.payload
-        if (action.startsWith("insert-")) {
-          h.addBlock(action.slice("insert-".length) as BlockType)
-          return
-        }
-        switch (action) {
-          case "new-draft":
-            h.createNewDraft(); break
-          case "open-file":
-            if (isTauriEnv()) {
-              h.handleOpenFile()
-            } else {
-              h.handleOpenFileBrowser()
-            }
-            break
-          case "save":
-            h.saveNow(); break
-          case "save-as":
-            if (isTauriEnv()) {
-              h.handleSaveAs()
-            } else {
-              h.handleExportUnderleaf()
-            }
-            break
-          case "export-pdf":
-            h.handleCompile(); break
-          case "download-pdf":
-            h.handleCompileAndDownload(); break
-          case "undo":
-            h.undo(); break
-          case "redo":
-            h.redo(); break
-          case "version-history":
-            h.handleOpenVersionHistory(); break
-          case "show-source-tab":
-            h.setPdfOptions((p: any) => ({ ...p, showSourceTab: !p.showSourceTab })); break
-          case "show-agent-tab":
-            h.setPdfOptions((p: any) => ({ ...p, showAgentTab: !p.showAgentTab })); break
-          case "theme-light":
-            h.setTheme("light"); break
-          case "theme-dark":
-            h.setTheme("dark"); break
-          case "theme-system":
-            h.setTheme("system"); break
-          case "page-numbers":
-            h.setPdfOptions((p: any) => ({ ...p, pageNumbers: !p.pageNumbers })); break
-          case "header":
-            h.setPdfOptions((p: any) => ({ ...p, header: !p.header })); break
-          case "footer":
-            h.setPdfOptions((p: any) => ({ ...p, footer: !p.footer })); break
-          case "syntax-highlighting":
-            h.setPdfOptions((p: any) => ({ ...p, syntaxHighlighting: !p.syntaxHighlighting })); break
-          case "line-numbers":
-            h.setPdfOptions((p: any) => ({ ...p, lineNumbers: !p.lineNumbers })); break
-          case "start-selection":
-            h.handleStartSelection(); break
-          case "select-all":
-            h.handleSelectAll(); break
-          case "deselect-all":
-            h.handleDeselectAll(); break
-          case "delete-selected":
-            h.requestDeleteBlocks(); break
-          case "help-center":
-            window.open("/help", "_self"); break
-          case "getting-started":
-            window.open("/help/getting-started", "_self"); break
-          case "block-types":
-            window.open("/help/block-types", "_self"); break
-          case "keyboard-shortcuts":
-            window.open("/help/keyboard-shortcuts", "_self"); break
-          case "about":
-            window.open("/help/about", "_self"); break
-          case "check-for-updates":
-            import("@tauri-apps/plugin-updater").then(({ check }) => {
-              check().then((update) => {
-                if (update?.available) {
-                  if (window.confirm(`Underleaf ${update.version} is available. Download and install now?`)) {
-                    update.downloadAndInstall().then(() => {
-                      alert("Update installed. Please restart the app.");
-                    }).catch((e) => {
-                      alert(`Failed to install update: ${e}`);
-                    });
-                  }
-                } else {
-                  alert("You're up to date!");
-                }
-              }).catch((e) => {
-                alert(`Update check failed: ${e}`);
-              });
-            });
-            break
-        }
-      })
-      if (!active && unlisten) {
-        unlisten()
-        unlisten = undefined
+    const unlisten = on("menu-action", (payload) => {
+      const h = menuHandlersRef.current
+      const action = payload as string
+      if (action.startsWith("insert-")) {
+        h.addBlock(action.slice("insert-".length) as BlockType)
+        return
       }
-    })()
+      switch (action) {
+        case "new-draft":
+          h.createNewDraft(); break
+        case "open-file":
+          if (isDesktopEnv()) {
+            h.handleOpenFile()
+          } else {
+            h.handleOpenFileBrowser()
+          }
+          break
+        case "save":
+          h.saveNow(); break
+        case "save-as":
+          if (isDesktopEnv()) {
+            h.handleSaveAs()
+          } else {
+            h.handleExportUnderleaf()
+          }
+          break
+        case "export-pdf":
+          h.handleCompile(); break
+        case "download-pdf":
+          h.handleCompileAndDownload(); break
+        case "undo":
+          h.undo(); break
+        case "redo":
+          h.redo(); break
+        case "version-history":
+          h.handleOpenVersionHistory(); break
+        case "show-source-tab":
+          h.setPdfOptions((p: any) => ({ ...p, showSourceTab: !p.showSourceTab })); break
+        case "show-agent-tab":
+          h.setPdfOptions((p: any) => ({ ...p, showAgentTab: !p.showAgentTab })); break
+        case "theme-light":
+          h.setTheme("light"); break
+        case "theme-dark":
+          h.setTheme("dark"); break
+        case "theme-system":
+          h.setTheme("system"); break
+        case "page-numbers":
+          h.setPdfOptions((p: any) => ({ ...p, pageNumbers: !p.pageNumbers })); break
+        case "header":
+          h.setPdfOptions((p: any) => ({ ...p, header: !p.header })); break
+        case "footer":
+          h.setPdfOptions((p: any) => ({ ...p, footer: !p.footer })); break
+        case "syntax-highlighting":
+          h.setPdfOptions((p: any) => ({ ...p, syntaxHighlighting: !p.syntaxHighlighting })); break
+        case "line-numbers":
+          h.setPdfOptions((p: any) => ({ ...p, lineNumbers: !p.lineNumbers })); break
+        case "start-selection":
+          h.handleStartSelection(); break
+        case "select-all":
+          h.handleSelectAll(); break
+        case "deselect-all":
+          h.handleDeselectAll(); break
+        case "delete-selected":
+          h.requestDeleteBlocks(); break
+        case "help-center":
+          window.open("/help", "_self"); break
+        case "getting-started":
+          window.open("/help/getting-started", "_self"); break
+        case "block-types":
+          window.open("/help/block-types", "_self"); break
+        case "keyboard-shortcuts":
+          window.open("/help/keyboard-shortcuts", "_self"); break
+        case "about":
+          window.open("/help/about", "_self"); break
+        case "check-for-updates":
+          invoke<{ available: boolean; version?: string }>("check_for_updates").then((r) => {
+            if (r.available) {
+              if (window.confirm(`Underleaf ${r.version} is available. Download and install now?`)) {
+                invoke("install_update").then(() => {
+                  alert("Update installed. Please restart the app.");
+                }).catch((e) => {
+                  alert(`Failed to install update: ${e}`);
+                });
+              }
+            } else {
+              alert("You're up to date!");
+            }
+          }).catch((e) => {
+            alert(`Update check failed: ${e}`);
+          });
+          break
+      }
+    })
 
     return () => {
-      active = false
-      if (unlisten) {
-        unlisten()
-      }
+      unlisten()
     }
   }, [])
 
@@ -2298,7 +2283,7 @@ function NewAssignment() {
             onDuplicate={() => duplicateBlocks(selectionFor(block.id))}
             onRename={renameBlock}
             onToggleDisabled={() => toggleBlocksDisabled(selectionFor(block.id))}
-            onRunCodeBlock={isTauriEnv() ? (code, lang) => handleRunCodeBlock(block.id, code, lang, "") : undefined}
+            onRunCodeBlock={isDesktopEnv() ? (code, lang) => handleRunCodeBlock(block.id, code, lang, "") : undefined}
             showCheckbox={selectionMode}
             isChecked={selectedIds.includes(block.id)}
             onToggleCheck={() => toggleCheck(block.id)}
@@ -2393,7 +2378,7 @@ function NewAssignment() {
   }
 
   return (
-    <div className={cn("flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card", isTauriEnv() && "pt-0")}>
+    <div className={cn("flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card", isDesktopEnv() && "pt-0")}>
       <input
         ref={underleafInputRef}
         type="file"
@@ -3271,7 +3256,7 @@ function NewAssignment() {
                   onNameChange={renameBlock}
                   enforceMandatory={pdfOptions.enforceMandatory}
                   syntaxHighlighting={pdfOptions.syntaxHighlighting}
-                  onRunCodeBlock={isTauriEnv() ? handleRunCodeBlock : undefined}
+                  onRunCodeBlock={isDesktopEnv() ? handleRunCodeBlock : undefined}
                   onSaveBlockDefaults={saveBlockDefault}
                   onClearBlockDefaults={clearBlockDefault}
                   blockDefaultsExist={!!blockDefaults[selected.type as keyof BlockDefaultsMap]}
@@ -3377,7 +3362,7 @@ function NewAssignment() {
 
       </div>
 
-      {isTauriEnv() && (
+      {isDesktopEnv() && (
         <TerminalPanel ref={terminalRef} visible={showTerminal} onClose={() => setShowTerminal(false)} />
       )}
 

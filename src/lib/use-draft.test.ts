@@ -22,7 +22,10 @@ const mockStorage = {
 
 vi.mock("./storage-adapter", () => ({
   getStorage: () => mockStorage,
-  isTauriEnv: () => false,
+}))
+
+vi.mock("./desktop-env", () => ({
+  isDesktop: () => false,
 }))
 
 vi.mock("./draft-storage", () => ({

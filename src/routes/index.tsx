@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { useState } from "react"
-import { isTauri } from "@/lib/is-tauri"
+import { isDesktop } from "@/lib/desktop-env"
 import { getInitialAuthCheck } from "@/lib/auth"
 
 import { SignInDialog } from "@/components/sign-in-dialog"
@@ -22,7 +22,7 @@ import { StartCta } from "@/components/landing/start-cta"
 
 export const Route = createFileRoute("/")({
   beforeLoad: async () => {
-    if (isTauri()) {
+    if (isDesktop()) {
       throw redirect({ to: "/new", search: { draft: undefined } })
     }
 

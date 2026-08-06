@@ -13,7 +13,7 @@ vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ refreshUser: mockRefreshUser }),
 }))
 
-vi.mock("@/lib/is-tauri", () => ({ isTauri: vi.fn(() => false) }))
+vi.mock("@/lib/desktop-env", () => ({ isDesktop: vi.fn(() => false) }))
 
 vi.mock("cuelume", () => ({ bind: vi.fn() }))
 

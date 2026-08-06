@@ -13,24 +13,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin
-
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.2.2
 
       - run: bun install --frozen-lockfile
 
+      - name: Rebuild native deps for Electron
+        run: bun run rebuild
+
       - run: bun run typecheck
 
       - run: bun run test:run
 
       - name: Set build version
-        run: |
-          jq ".version = \"0.1.${{ github.run_number }}\"" src-tauri/tauri.conf.json > tmp && mv tmp src-tauri/tauri.conf.json
+        run: npm pkg set version=0.1.${{ github.run_number }}
 
       - name: Build frontend
         env:
@@ -39,31 +36,7 @@ jobs:
         run: bun run build
 
       - name: Build macOS app
-        run: bun x tauri build --bundles dmg --ci
-
-      - name: Generate update manifest
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_UPDATER_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-        run: |
-          VERSION="$(jq -r .version src-tauri/tauri.conf.json)"
-          DMG="$(find src-tauri/target/release/bundle/dmg -name '*.dmg' | head -1)"
-          DMG_NAME="$(basename "$DMG")"
-          bun x tauri signer sign --password "" "$DMG"
-          SIGNATURE="$(cat "${DMG}.sig")"
-          cat > latest.json << EOF
-          {
-            "version": "${VERSION}",
-            "notes": "See https://github.com/${{ github.repository }}/releases/tag/v${{ github.run_number }}",
-            "pub_date": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-            "platforms": {
-              "darwin-aarch64": {
-                "url": "https://underleaf.xyz/updates/${DMG_NAME}",
-                "signature": "${SIGNATURE}"
-              }
-            }
-          }
-          EOF
+        run: bun run dist:mac
 
       - name: Upload to R2
         if: github.ref == 'refs/heads/main'
@@ -71,23 +44,28 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          DMG="$(find src-tauri/target/release/bundle/dmg -name '*.dmg' | head -1)"
+          DMG="$(find release -name '*.dmg' | head -1)"
+          ZIP="$(find release -name '*-mac.zip' | head -1)"
           DMG_NAME="$(basename "$DMG")"
+          ZIP_NAME="$(basename "$ZIP")"
           bun wrangler r2 object put underleaf-releases-dist/${DMG_NAME} --file "$DMG" --remote
-          bun wrangler r2 object put underleaf-releases-dist/latest.json --file latest.json --remote
+          bun wrangler r2 object put underleaf-releases-dist/${ZIP_NAME} --file "$ZIP" --remote
+          bun wrangler r2 object put underleaf-releases-dist/latest-mac.yml --file release/latest-mac.yml --remote
 
-      - name: Upload DMG
+      - name: Upload DMG and ZIP
         uses: actions/upload-artifact@v7
         with:
-          name: underleaf-macos-dmg
-          path: src-tauri/target/release/bundle/dmg/*.dmg
+          name: underleaf-macos
+          path: |
+            release/*.dmg
+            release/*-mac.zip
           if-no-files-found: error
 
       - name: Upload manifest
         uses: actions/upload-artifact@v7
         with:
           name: underleaf-update-manifest
-          path: latest.json
+          path: release/latest-mac.yml
           if-no-files-found: error
 
   release:
@@ -99,7 +77,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: underleaf-macos-dmg
+          name: underleaf-macos
           path: release
 
       - uses: actions/download-artifact@v8
