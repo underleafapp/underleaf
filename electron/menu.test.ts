@@ -21,6 +21,11 @@ function findItem(
   return undefined
 }
 
+function submenuOf(item: MenuItemConstructorOptions | undefined): MenuItemConstructorOptions[] {
+  const submenu = item?.submenu
+  return Array.isArray(submenu) ? submenu : []
+}
+
 describe("menu template", () => {
   const send = vi.fn()
   const template = buildMenuTemplate(send)
@@ -46,6 +51,95 @@ describe("menu template", () => {
     }
     for (const role of ["about", "quit", "hide", "close", "togglefullscreen"]) {
       expect(roles).toContain(role)
+    }
+  })
+
+  it("marks document/view toggles as checkable", () => {
+    for (const id of [
+      "show-blocks-toolbar",
+      "show-source-tab",
+      "show-agent-tab",
+      "page-numbers",
+      "header",
+      "footer",
+      "syntax-highlighting",
+      "line-numbers",
+    ]) {
+      expect(findItem(template, id)?.type, `"${id}" should be checkable`).toBe("checkbox")
+    }
+  })
+
+  it("marks theme choices as a radio group", () => {
+    for (const id of ["theme-light", "theme-dark", "theme-system"]) {
+      expect(findItem(template, id)?.type, `"${id}" should be a radio item`).toBe("radio")
+    }
+  })
+
+  it("applies checked state from the options", () => {
+    const checkedTemplate = buildMenuTemplate(() => {}, {
+      state: { "page-numbers": true, "header": false, "theme-dark": true },
+    })
+    expect(findItem(checkedTemplate, "page-numbers")?.checked).toBe(true)
+    expect(findItem(checkedTemplate, "header")?.checked).toBe(false)
+    expect(findItem(checkedTemplate, "theme-dark")?.checked).toBe(true)
+    expect(findItem(checkedTemplate, "theme-light")?.checked).toBe(false)
+  })
+
+  it("leaves checkable items unchecked when no state is supplied", () => {
+    expect(findItem(template, "page-numbers")?.checked).toBe(false)
+    expect(findItem(template, "theme-system")?.checked).toBe(false)
+  })
+})
+
+describe("open recent submenu", () => {
+  const recentFile = "/tmp/Documents/Underleaf/report.underleaf"
+
+  it("appears under File when recents exist and opens the picked file", () => {
+    const onOpenRecent = vi.fn()
+    const template = buildMenuTemplate(() => {}, {
+      recents: [recentFile, "/tmp/other.underleaf"],
+      onOpenRecent,
+    })
+    const fileMenu = template.find((entry) => entry.label === "File")
+    expect(fileMenu).toBeDefined()
+    const recentEntry = submenuOf(fileMenu).find((sub) => sub.label === "Open Recent")
+    expect(recentEntry).toBeDefined()
+    const recentSubmenu = submenuOf(recentEntry)
+    expect(recentSubmenu.map((item) => item.label)).toEqual([
+      "report.underleaf",
+      "other.underleaf",
+      undefined,
+      "Clear Recent Documents",
+    ])
+    ;(recentSubmenu[0]!.click as () => void)()
+    expect(onOpenRecent).toHaveBeenCalledWith(recentFile)
+  })
+
+  it("caps the recent list at five entries", () => {
+    const recents = Array.from({ length: 8 }, (_, i) => `/tmp/doc-${i}.underleaf`)
+    const template = buildMenuTemplate(() => {}, { recents, onOpenRecent: vi.fn() })
+    const fileMenu = template.find((entry) => entry.label === "File")
+    const recentEntry = submenuOf(fileMenu).find((sub) => sub.label === "Open Recent")
+    const recentSubmenu = submenuOf(recentEntry)
+    expect(recentSubmenu.filter((item) => item.label !== "Clear Recent Documents" && item.type !== "separator")).toHaveLength(5)
+  })
+
+  it("clears recents from the submenu", () => {
+    const onClearRecents = vi.fn()
+    const template = buildMenuTemplate(() => {}, { recents: [recentFile], onClearRecents })
+    const fileMenu = template.find((entry) => entry.label === "File")
+    const recentEntry = submenuOf(fileMenu).find((sub) => sub.label === "Open Recent")
+    const recentSubmenu = submenuOf(recentEntry)
+    const clear = recentSubmenu.find((item) => item.label === "Clear Recent Documents")
+    ;(clear!.click as () => void)()
+    expect(onClearRecents).toHaveBeenCalled()
+  })
+
+  it("is omitted when there are no recents", () => {
+    for (const recents of [undefined, []]) {
+      const template = buildMenuTemplate(() => {}, { recents })
+      const fileMenu = template.find((entry) => entry.label === "File")
+      expect(submenuOf(fileMenu).some((sub) => sub.label === "Open Recent")).toBe(false)
     }
   })
 })
