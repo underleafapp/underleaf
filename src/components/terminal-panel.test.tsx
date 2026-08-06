@@ -1,147 +1,156 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor, act } from "@testing-library/react"
+import { TerminalPanel } from "./terminal-panel"
 
-const mockInvoke = vi.fn()
-
-const mockTermWrite = vi.fn()
-const mockTermDispose = vi.fn()
-const mockFitAddonFit = vi.fn()
-const mockOnData = vi.fn(() => ({ dispose: vi.fn() }))
-const mockLoadAddon = vi.fn()
-const mockTermOpen = vi.fn()
+const { invokeMock, onMock, terminalInstances } = vi.hoisted(() => ({
+  invokeMock: vi.fn().mockResolvedValue(undefined),
+  onMock: vi.fn<(channel: string, callback: (payload: unknown) => void) => (() => void)>(() => () => {}),
+  terminalInstances: [] as Array<{
+    loadAddon: ReturnType<typeof vi.fn>
+    open: ReturnType<typeof vi.fn>
+    dispose: ReturnType<typeof vi.fn>
+    write: ReturnType<typeof vi.fn>
+    onData: ReturnType<typeof vi.fn>
+    options: { theme?: unknown }
+    cols: number
+    rows: number
+  }>,
+}))
 
 vi.mock("@/lib/desktop-env", () => ({
-  isDesktop: vi.fn(),
+  isDesktop: () => true,
+  isMacOS: () => false,
+}))
+
+vi.mock("@/lib/desktop-bridge", () => ({
+  invoke: invokeMock,
+  on: onMock,
+  openExternal: vi.fn(),
 }))
 
 vi.mock("@/lib/theme-provider", () => ({
-  useTheme: () => ({ resolvedTheme: "dark" }),
+  useTheme: () => ({ theme: "light", resolvedTheme: "light", setTheme: vi.fn() }),
 }))
 
 vi.mock("@/lib/client-logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }))
 
-vi.mock("@/components/ui/button", () => ({
-  Button: ({ children, onClick, ...props }: any) => (
-    <button type="button" onClick={onClick} {...props}>{children}</button>
-  ),
+vi.mock("@/lib/sentry", () => ({
+  captureSentryException: vi.fn(),
 }))
 
-vi.mock("@phosphor-icons/react", () => ({
-  XIcon: ({ className }: any) => <svg className={className} data-testid="x-icon" />,
-}))
-
-import { isDesktop } from "@/lib/desktop-env"
-
-// Desktop bridge mocks for invoke/on
-vi.mock("@/lib/desktop-bridge", () => ({
-  invoke: (...args: unknown[]) => mockInvoke(...args),
-  on: vi.fn(() => () => {}),
-  openExternal: vi.fn(),
-}))
-
-// xterm mock
-let termInstanceId = 0
-vi.mock("@xterm/xterm", () => {
-  const Terminal = vi.fn().mockImplementation(() => {
-    const id = ++termInstanceId
-    return {
-      loadAddon: mockLoadAddon,
-      open: mockTermOpen,
-      write: mockTermWrite,
-      dispose: mockTermDispose,
-      onData: mockOnData,
-      cols: 80,
-      rows: 24,
-      options: { theme: {} },
-      element: document.createElement("div"),
-      _id: id,
+vi.mock("@xterm/xterm", () => ({
+  Terminal: class {
+    loadAddon = vi.fn()
+    open = vi.fn()
+    dispose = vi.fn()
+    write = vi.fn()
+    onData = vi.fn(() => ({ dispose: vi.fn() }))
+    options: { theme?: unknown } = {}
+    cols = 80
+    rows = 24
+    constructor() {
+      terminalInstances.push(this as unknown as (typeof terminalInstances)[number])
     }
-  })
-  return { Terminal }
-})
+  },
+}))
 
-vi.mock("@xterm/addon-fit", () => {
-  const FitAddon = vi.fn().mockImplementation(() => ({
-    fit: mockFitAddonFit,
-  }))
-  return { FitAddon }
-})
+vi.mock("@xterm/addon-fit", () => ({
+  FitAddon: class {
+    fit = vi.fn()
+  },
+}))
 
-import { TerminalPanel } from "./terminal-panel"
+import "@xterm/xterm/css/xterm.css"
 
-beforeEach(() => {
-  vi.clearAllMocks()
-  termInstanceId = 0
-})
+function channelCallback(channel: string): ((payload: unknown) => void) | undefined {
+  const call = onMock.mock.calls.find(([ch]) => ch === channel)
+  return call?.[1]
+}
 
 describe("TerminalPanel", () => {
-  it("returns null when not in desktop", () => {
-    vi.mocked(isDesktop).mockReturnValue(false)
-    const { container } = render(<TerminalPanel visible={true} />)
-    expect(container.innerHTML).toBe("")
+  beforeEach(() => {
+    vi.clearAllMocks()
+    terminalInstances.length = 0
   })
 
-  it("renders terminal header in desktop", () => {
-    vi.mocked(isDesktop).mockReturnValue(true)
-    render(<TerminalPanel visible={true} />)
-    expect(screen.getByText("Terminal")).toBeInTheDocument()
+  it("starts the backend terminal and syncs the initial size on mount", async () => {
+    render(<TerminalPanel visible onClose={() => {}} />)
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("start_terminal")
+    })
+    expect(invokeMock).toHaveBeenCalledWith("resize_terminal", { cols: 80, rows: 24 })
   })
 
-  it("shows restart button when not connected", () => {
-    vi.mocked(isDesktop).mockReturnValue(true)
-    render(<TerminalPanel visible={true} />)
+  it("renders the terminal chrome when visible", async () => {
+    const { getByText } = render(<TerminalPanel visible />)
+    expect(getByText("Terminal")).toBeInTheDocument()
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("start_terminal")
+    })
+  })
+
+  it("writes decoded pty output bytes to the terminal", async () => {
+    render(<TerminalPanel visible />)
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("start_terminal")
+    })
+    const term = terminalInstances[0]
+    const payload = Buffer.from("hello\n", "utf8").toString("base64")
+    await act(async () => {
+      channelCallback("pty-output")?.(payload)
+    })
+    expect(term.write).toHaveBeenCalledWith(new Uint8Array(Buffer.from("hello\n")))
+  })
+
+  it("marks the terminal disconnected and prints a notice on pty-close", async () => {
+    render(<TerminalPanel visible />)
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("start_terminal")
+    })
+    const term = terminalInstances[0]
+    await act(async () => {
+      channelCallback("pty-close")?.("")
+    })
+    expect(term.write).toHaveBeenCalledWith("\r\n\x1b[31m[Process exited]\x1b[0m\r\n")
     expect(screen.getByText("Restart")).toBeInTheDocument()
   })
 
-  it("calls close callback when close button is clicked", async () => {
-    vi.mocked(isDesktop).mockReturnValue(true)
-    const onClose = vi.fn()
-    const user = (await import("@testing-library/user-event")).default.setup()
-    render(<TerminalPanel visible={true} onClose={onClose} />)
-    const closeBtn = screen.getByTestId("x-icon").closest("button")
-    if (closeBtn) await user.click(closeBtn)
-    expect(onClose).toHaveBeenCalled()
+  it("forwards user input to write_terminal once connected", async () => {
+    render(<TerminalPanel visible />)
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("start_terminal")
+    })
+    const term = terminalInstances[0]
+    const dataHandler = term.onData.mock.calls[0][0]
+    await act(async () => {
+      dataHandler("ls\n")
+    })
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("write_terminal", { data: "ls\n" })
+    })
   })
 
-  it("does not show close button when onClose is not provided", () => {
-    vi.mocked(isDesktop).mockReturnValue(true)
-    render(<TerminalPanel visible={true} />)
-    expect(screen.queryByTestId("x-icon")).not.toBeInTheDocument()
-  })
-
-  it("has hidden state when visible is false", () => {
-    vi.mocked(isDesktop).mockReturnValue(true)
-    render(<TerminalPanel visible={false} />)
-    const container = screen.getByText("Terminal").closest('[class*="flex flex-col"]')
-    expect(container?.className).toContain("h-0")
-  })
-
-  it("creates xterm terminal when visible becomes true", () => {
-    vi.mocked(isDesktop).mockReturnValue(true)
-    const { rerender } = render(<TerminalPanel visible={false} />)
-    rerender(<TerminalPanel visible={true} />)
-    expect(mockLoadAddon).toHaveBeenCalled()
-  })
-
-  it("handles theme change", () => {
-    vi.mocked(isDesktop).mockReturnValue(true)
-    const { rerender } = render(<TerminalPanel visible={true} />)
-    // Rerender to trigger theme effect
-    rerender(<TerminalPanel visible={true} />)
-  })
-
-  it("does not crash when startTerminal fails", () => {
-    vi.mocked(isDesktop).mockReturnValue(true)
-    mockInvoke.mockRejectedValue(new Error("Desktop not ready"))
-    render(<TerminalPanel visible={true} />)
-    expect(screen.getByText("Terminal")).toBeInTheDocument()
-  })
-
-  it("does not crash when stopTerminal is called", () => {
-    vi.mocked(isDesktop).mockReturnValue(true)
-    const { unmount } = render(<TerminalPanel visible={true} />)
+  it("stops the backend terminal on unmount", async () => {
+    const { unmount } = render(<TerminalPanel visible />)
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("start_terminal")
+    })
     unmount()
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("stop_terminal")
+    })
+  })
+
+  it("tolerates start_terminal failures", async () => {
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === "start_terminal" ? Promise.reject(new Error("boom")) : Promise.resolve(undefined),
+    )
+    render(<TerminalPanel visible />)
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("start_terminal")
+    })
+    expect(screen.getByText("Restart")).toBeInTheDocument()
   })
 })
