@@ -11,7 +11,15 @@ import { reportWebVitals } from "@/lib/web-vitals"
 import { initSentry } from "@/lib/sentry"
 import { isAnalyticsOptedOut } from "@/lib/consent-manager"
 import { staleReloadGuard } from "@/lib/stale-bundle-guard"
+import { isDesktop, isMacOS } from "@/lib/desktop-env"
 import "./index.css"
+
+if (isDesktop()) {
+  document.documentElement.classList.add("desktop")
+  if (isMacOS()) {
+    document.documentElement.classList.add("mac")
+  }
+}
 
 // Auto-reload on stale Vite bundle hashes after deployment.
 // Uses a cache-busting query param to bypass Cloudflare edge cache,
@@ -56,7 +64,7 @@ declare module "@tanstack/react-router" {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <IconContext.Provider value={{ weight: "duotone" }}>
+    <IconContext.Provider value={{ weight: isMacOS() ? "regular" : "duotone" }}>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
           <RouterProvider router={router} />

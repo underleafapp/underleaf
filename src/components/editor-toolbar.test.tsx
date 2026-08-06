@@ -25,6 +25,7 @@ vi.mock("@/components/command-menu", () => ({
 }))
 vi.mock("@/lib/desktop-env", () => ({
   isDesktop: () => mockTheme.isDesktop === true,
+  isMacOS: vi.fn(() => false),
 }))
 vi.mock("@/components/sign-in-dialog", () => ({
   SignInDialog: (props: any) => {
