@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from "electron"
 import { mkdirSync, promises as fsp, rmSync } from "node:fs"
 import path from "node:path"
 import { autoUpdater } from "electron-updater"
@@ -28,6 +28,8 @@ app.setName("Underleaf")
 const FEED_URL = "https://underleaf.xyz/updates/"
 
 // ── State ───────────────────────────────────────────────────
+
+const IS_MAC = process.platform === "darwin"
 
 let mainWindow: BrowserWindow | null = null
 
@@ -134,7 +136,12 @@ function createWindow(): void {
     minHeight: 600,
     title: "Underleaf",
     titleBarStyle: "hiddenInset",
-    trafficLightPosition: { x: 16, y: 18 },
+    trafficLightPosition: { x: 16, y: 14 },
+    // macOS: translucent window chrome (vibrancy) with the app theme synced
+    // to nativeTheme via set_native_theme. Other platforms stay opaque.
+    ...(IS_MAC
+      ? { vibrancy: "sidebar" as const, visualEffectState: "followWindow" as const }
+      : {}),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
@@ -170,6 +177,11 @@ app.whenReady().then(() => {
     system: systemPort,
     pty: ptyPort,
     updater: updaterPort,
+    theme: {
+      setThemeSource: (theme) => {
+        nativeTheme.themeSource = theme
+      },
+    },
     authorizer: new PathAuthorizer(path.join(app.getPath("documents"), "Underleaf"), app.getPath("userData")),
     codeBlocksDir: path.join(app.getPath("userData"), "code-blocks"),
   }
