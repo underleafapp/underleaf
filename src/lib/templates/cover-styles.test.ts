@@ -12,7 +12,10 @@ const baseData = {
 
 describe("renderCover", () => {
   it("renders default (centered) variant", () => {
-    const result = renderCover(baseData)
+    const result = renderCover({
+      ...baseData,
+      lines: [{ label: "Course", value: "CS101" }, { label: "", value: "" }],
+    })
     expect(result).toContain("align(center + top")
     expect(result).toContain("My Paper")
     expect(result).toContain("John Doe")
@@ -20,7 +23,17 @@ describe("renderCover", () => {
     expect(result).toContain("MIT")
     expect(result).toContain("2024-001")
     expect(result).toContain("2024-01-15")
+    expect(result).toContain("Course: CS101")
     expect(result).toContain("pagebreak")
+  })
+
+  it("renders default (centered) with custom lines", () => {
+    const result = renderCover({
+      ...baseData,
+      lines: [{ label: "Prof", value: "Smith" }, { label: "TA", value: "Jones" }],
+    })
+    expect(result).toContain("Prof: Smith")
+    expect(result).toContain("TA: Jones")
   })
 
   it("renders default with empty title", () => {
@@ -47,6 +60,16 @@ describe("renderCover", () => {
     const result = renderCover({ title: "T", author: "", subject: "", college: "", registrationNumber: "", date: "", lines: [] }, "minimal")
     expect(result).toContain("T")
     expect(result).not.toContain("undefined")
+  })
+
+  it("renders minimal with custom lines", () => {
+    const result = renderCover({
+      ...baseData,
+      lines: [{ label: "Course", value: "CS101" }, { label: "Prof", value: "Smith" }],
+    }, "minimal")
+    expect(result).toContain("align(left")
+    expect(result).toContain("Course: CS101")
+    expect(result).toContain("Prof: Smith")
   })
 
   it("renders academic variant", () => {
@@ -80,9 +103,11 @@ describe("renderCover", () => {
 
   it("escapes special characters in all variants", () => {
     for (const variant of [undefined, "minimal", "academic"] as const) {
-      const result = renderCover({ ...baseData, title: "Test [foo] #bar" }, variant)
+      const result = renderCover({ ...baseData, title: "Test [foo] #bar", lines: [{ label: "Course [x]", value: "CS #1" }] }, variant)
       expect(result).not.toContain("[foo]")
       expect(result).toContain("\\[foo\\]")
+      expect(result).not.toContain("[x]")
+      expect(result).toContain("\\[x\\]")
     }
   })
 })

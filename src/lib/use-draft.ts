@@ -170,6 +170,9 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     useDraftStore.getState().setSaveStatus("saved")
   }, 1500)
 
+  // Ordering is load-bearing: React runs effect cleanups in declaration order,
+  // so on unmount this flush() runs before the schedule effect's cancel() below,
+  // preserving pending auto-saves on SPA navigation. Do not reorder.
   useEffect(() => {
     return () => {
       void debouncedAutosave.flush()
