@@ -146,6 +146,10 @@ vi.mock("@/lib/use-media-query", () => ({
 
 const { mockUseAuth } = vi.hoisted(() => ({ mockUseAuth: vi.fn() }))
 
+const { mockPdfPreview } = vi.hoisted(() => ({
+  mockPdfPreview: { onPreviewReady: null as ((url: string) => void) | null },
+}))
+
 const { mockAnalytics } = vi.hoisted(() => ({
   mockAnalytics: {
     draftViewed: vi.fn(),
@@ -218,6 +222,7 @@ vi.mock("@/lib/storage-adapter", () => ({
     load: vi.fn(),
     delete: vi.fn(),
     list: vi.fn().mockResolvedValue([]),
+    saveVersionSnapshot: vi.fn().mockResolvedValue(undefined),
   }),
   desktopOpenFile: vi.fn(),
   desktopSaveAs: vi.fn(),
@@ -244,8 +249,8 @@ vi.mock("@/lib/utils", () => ({
 }))
 
 vi.mock("@/lib/validation", () => ({
-  validateBlocks: vi.fn(() => ({ errors: [] })),
-  validatePdfOptions: vi.fn(() => null),
+  validateBlocks: vi.fn(() => ({ errors: [], valid: true })),
+  validatePdfOptions: vi.fn(() => ({})),
   validateImageFile: vi.fn(() => null),
   validatePdfFile: vi.fn(() => null),
   validateDocxFile: vi.fn(() => null),
@@ -366,13 +371,16 @@ vi.mock("@/components/block-editor", () => ({
 }))
 
 vi.mock("@/components/pdf-preview", () => ({
-  PdfPreview: ({ pdfUrl, isCompiling, error, onCompile }: any) => (
-    <div data-testid="pdf-preview" data-url={pdfUrl} data-compiling={isCompiling}>
-      {error && <div data-testid="compile-error">{error}</div>}
-      {isCompiling && <div data-testid="compiling-indicator">Compiling...</div>}
-      <button onClick={onCompile} data-testid="compile-btn">Compile</button>
-    </div>
-  ),
+  PdfPreview: ({ pdfUrl, isCompiling, error, onCompile, onPreviewReady }: any) => {
+    mockPdfPreview.onPreviewReady = onPreviewReady ?? null
+    return (
+      <div data-testid="pdf-preview" data-url={pdfUrl} data-compiling={isCompiling}>
+        {error && <div data-testid="compile-error">{error}</div>}
+        {isCompiling && <div data-testid="compiling-indicator">Compiling...</div>}
+        <button onClick={onCompile} data-testid="compile-btn">Compile</button>
+      </div>
+    )
+  },
 }))
 
 vi.mock("@/components/agent-chat", () => ({
@@ -671,6 +679,7 @@ import { extractTextFromPdf } from "@/lib/pdf-extract"
 import { serverPdfOcr } from "@/lib/ocr"
 import { useRegisterCommands } from "@/components/command-menu"
 import { desktopOpenFile, desktopSaveAs } from "@/lib/storage-adapter"
+import { useCompileStore } from "@/lib/compile-store"
 import { toast } from "sonner"
 
 const mockExtractTextFromPdf = vi.mocked(extractTextFromPdf)
@@ -711,6 +720,7 @@ describe("/new route", () => {
   describe("NewAssignment component", () => {
     beforeEach(() => {
       vi.clearAllMocks()
+      mockPdfPreview.onPreviewReady = null
       mockIsDesktop.mockReturnValue(false)
       mockUseAuth.mockReturnValue({
         user: { id: "user1", email: "test@test.com", plan: "free" },
@@ -818,6 +828,60 @@ describe("/new route", () => {
       await waitFor(() => {
         expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
       })
+    })
+
+    it("does not toast 'PDF generated' until the preview reports ready", async () => {
+      await renderNewRoute()
+      await waitFor(() => {
+        expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
+      })
+
+      fireEvent.click(screen.getByTestId("compile-btn"))
+      await waitFor(() => {
+        expect(useCompileStore.getState().pdfUrl).toContain("blob:")
+      })
+      expect(vi.mocked(toast.success)).not.toHaveBeenCalledWith("PDF generated")
+
+      act(() => {
+        mockPdfPreview.onPreviewReady?.(useCompileStore.getState().pdfUrl!)
+      })
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("PDF generated")
+    })
+
+    it("toasts 'PDF generated' only once per compile", async () => {
+      await renderNewRoute()
+      await waitFor(() => {
+        expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
+      })
+
+      fireEvent.click(screen.getByTestId("compile-btn"))
+      await waitFor(() => {
+        expect(useCompileStore.getState().pdfUrl).toContain("blob:")
+      })
+      const url = useCompileStore.getState().pdfUrl!
+      act(() => {
+        mockPdfPreview.onPreviewReady?.(url)
+        mockPdfPreview.onPreviewReady?.(url)
+      })
+
+      const calls = vi.mocked(toast.success).mock.calls.filter((c) => c[0] === "PDF generated")
+      expect(calls).toHaveLength(1)
+    })
+
+    it("does not toast 'PDF generated' when the preview reports a different pdfUrl", async () => {
+      await renderNewRoute()
+      await waitFor(() => {
+        expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
+      })
+
+      fireEvent.click(screen.getByTestId("compile-btn"))
+      await waitFor(() => {
+        expect(useCompileStore.getState().pdfUrl).toContain("blob:")
+      })
+      act(() => {
+        mockPdfPreview.onPreviewReady?.("blob:stale-url")
+      })
+      expect(vi.mocked(toast.success)).not.toHaveBeenCalledWith("PDF generated")
     })
 
     it("renders undo/redo buttons", async () => {

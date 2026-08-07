@@ -198,7 +198,7 @@ describe("desktop storage backend", () => {
     expect(invokeMock).toHaveBeenCalledWith("delete_file", { path: "/documents/a.underleaf" })
   })
 
-  it("getVersionSnapshots filters by draftId and sorts newest first", async () => {
+  it("getVersionSnapshots returns all snapshots in the versions file, newest first", async () => {
     invokeMock.mockImplementation((cmd: string) => {
       if (cmd === "read_underleaf_file") {
         return JSON.stringify([
@@ -212,6 +212,19 @@ describe("desktop storage backend", () => {
     setCurrentFilePath("/documents/doc.underleaf")
     const storage = getStorage()
     const snaps = await storage.getVersionSnapshots("doc.underleaf")
+    expect(snaps.map((s) => s.id)).toEqual(["other-draft", "s2", "s1"])
+  })
+
+  it("getVersionSnapshots ignores the in-memory draft id when it differs from the file path", async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "read_underleaf_file") {
+        return JSON.stringify([snapshot("s1", undefined, 100), snapshot("s2", "s1", 300)])
+      }
+      return undefined
+    })
+    setCurrentFilePath("/documents/doc.underleaf")
+    const storage = getStorage()
+    const snaps = await storage.getVersionSnapshots("recreated-uuid")
     expect(snaps.map((s) => s.id)).toEqual(["s2", "s1"])
   })
 

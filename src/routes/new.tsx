@@ -140,8 +140,9 @@ function NewAssignmentWrapper() {
 
 export const Route = createFileRoute("/new")({
   validateSearch: (search: Record<string, unknown>) => {
-    const result: { draft?: string; upgrade?: string } = {}
+    const result: { draft?: string; template?: string; upgrade?: string } = {}
     if (typeof search.draft === "string") result.draft = search.draft
+    if (typeof search.template === "string") result.template = search.template
     if (typeof search.upgrade === "string") result.upgrade = search.upgrade
     return result
   },
@@ -233,12 +234,12 @@ function formatConciseDistance(dateInput: Date | string | number): string {
 }
 
 function NewAssignment() {
-  const { draft: requestedDraftId } = Route.useSearch()
+  const { draft: requestedDraftId, template: fallbackTemplate } = Route.useSearch()
   const navigate = useNavigate()
   const { user, effectiveUserId, loading } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
 
-  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, pushUndo, pushUndoDebounced, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
+  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, pushUndo, pushUndoDebounced, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan, fallbackTemplate)
   const isDesktop = useBreakpoint("desktop")
 
   const leftPanelWidth = useEditorUIStore((s) => s.leftPanelWidth)
@@ -295,6 +296,7 @@ function NewAssignment() {
   const compileAbortControllerRef = useRef<AbortController | null>(null)
   const autoTitlePendingRef = useRef(false)
   const lastCompiledBlockHashesRef = useRef<Map<string, string>>(new Map())
+  const pendingUserCompileRef = useRef<string | null>(null)
 
   function recordCompiledHashes(bs: Block[]) {
     const hashes = new Map<string, string>()
@@ -1387,12 +1389,13 @@ function NewAssignment() {
     try {
       const start = performance.now()
       await compilePdf(undefined, effectiveTitle)
+      pendingUserCompileRef.current = useCompileStore.getState().pdfUrl
       Analytics.compileSucceeded(performance.now() - start)
       if (!previewOpen) {
         setHasUnviewedCompile(true)
       }
-      toast.success("PDF generated")
     } catch (err: any) {
+      pendingUserCompileRef.current = null
       if (err instanceof DOMException && err.name === "AbortError") {
         return
       }
@@ -1424,6 +1427,15 @@ function NewAssignment() {
         useCompileStore.getState().setCulprits(null)
       }
     }
+  }
+
+  // Only toast when the rendered pdfUrl is exactly the one produced by this
+  // user compile, so a render from an interleaved agent/fix compile (which
+  // replaced the pdfUrl in the store) can never consume the pending toast.
+  const handlePreviewReady = (url: string) => {
+    if (!pendingUserCompileRef.current || pendingUserCompileRef.current !== url) return
+    pendingUserCompileRef.current = null
+    toast.success("PDF generated")
   }
 
   const handleOpenFullSizePreview = async () => {
@@ -2881,6 +2893,7 @@ function NewAssignment() {
             onCompile={handleCompile}
             onFixWithAi={handleFixWithAi}
             onOpenFullSize={handleOpenFullSizePreview}
+            onPreviewReady={handlePreviewReady}
             sheet
           />
         </SheetContent>
@@ -3435,6 +3448,7 @@ function NewAssignment() {
             onCompile={handleCompile}
             onFixWithAi={handleFixWithAi}
             onOpenFullSize={handleOpenFullSizePreview}
+            onPreviewReady={handlePreviewReady}
             pinchToResize={pdfOptions.pinchToResize ?? false}
           />
         </div>

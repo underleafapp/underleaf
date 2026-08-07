@@ -8,7 +8,9 @@ vi.mock("@/lib/theme-provider", () => ({
 }))
 
 vi.mock("@/components/pdf-viewer", () => ({
-  PdfViewer: ({ pdfUrl, scale }: any) => <div data-testid="pdf-viewer" data-url={pdfUrl} data-scale={scale} />,
+  PdfViewer: ({ pdfUrl, scale, onDocumentReady }: any) => (
+    <div data-testid="pdf-viewer" data-url={pdfUrl} data-scale={scale} data-ready={typeof onDocumentReady === "function" ? "yes" : "no"} />
+  ),
 }))
 
 vi.mock("@/components/compile-logs", () => ({
@@ -152,6 +154,18 @@ describe("PdfPreview", () => {
     render(<PdfPreview {...defaultProps} />)
     expect(screen.getByTestId("pdf-viewer")).toBeInTheDocument()
     expect(screen.getByTestId("pdf-viewer")).toHaveAttribute("data-url", "blob:test-pdf")
+  })
+
+  it("forwards onPreviewReady to the pdf viewer", () => {
+    resetCompileStore({ pdfUrl: "blob:test-pdf" })
+    render(<PdfPreview {...defaultProps} onPreviewReady={vi.fn()} />)
+    expect(screen.getByTestId("pdf-viewer")).toHaveAttribute("data-ready", "yes")
+  })
+
+  it("does not pass onPreviewReady to the pdf viewer when not provided", () => {
+    resetCompileStore({ pdfUrl: "blob:test-pdf" })
+    render(<PdfPreview {...defaultProps} />)
+    expect(screen.getByTestId("pdf-viewer")).toHaveAttribute("data-ready", "no")
   })
 
   it("shows logs link when diagnostics are present", () => {
