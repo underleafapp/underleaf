@@ -126,7 +126,7 @@ function HelpTopicPage() {
   return (
     <div className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
       <div className="flex flex-1 min-h-0 relative">
-        <aside className="hidden md:flex flex-col shrink-0 w-80 bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60">
+        <aside className="hidden md:flex flex-col shrink-0 w-80 mac:w-[260px] bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60">
           <AppSidebar>
             {guides.map((guide) => {
               const Icon = guideIcons[guide.slug]
@@ -136,13 +136,13 @@ function HelpTopicPage() {
                   key={guide.slug}
                   onClick={() => navigate({ to: "/help/$topic", params: { topic: guide.slug } })}
                   className={cn(
-                    "group flex w-full items-center gap-3 px-5 py-3 rounded-lg transition-colors cursor-pointer text-left",
+                    "group flex w-full items-center gap-3 px-5 py-3 rounded-lg transition-colors cursor-pointer text-left mac-sb-row",
                     isActive
-                      ? "bg-neutral-200/60 dark:bg-neutral-800/70"
+                      ? "bg-neutral-200/60 dark:bg-neutral-800/70 mac-sb-row-active"
                       : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
                   )}
                 >
-                  {Icon && <Icon className={cn("size-4 shrink-0", isActive ? "text-primary" : "text-muted-foreground")} />}
+                  {Icon && <Icon className={cn("size-4 shrink-0 mac-sb-icon", isActive ? "text-primary" : "text-muted-foreground")} />}
                   <div className="flex-1 min-w-0">
                     <p className={cn("text-sm truncate", isActive ? "font-semibold" : "font-medium")}>{guide.title}</p>
                     <p className="text-xs text-muted-foreground/70 truncate">{guide.description}</p>
@@ -169,7 +169,7 @@ function HelpTopicPage() {
                   placeholder="Search in this guide..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-8 h-8.5 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac:h-8 mac:rounded-lg mac:border mac:border-solid mac:border-border/60 mac:bg-black/5 mac:dark:bg-white/10"
+                  className="pl-8 h-8.5 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac-sb-search"
                 />
                 {searchQuery && (
                   <button type="button"

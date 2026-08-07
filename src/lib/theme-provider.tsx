@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from "react"
 import { useThemeStore } from "./theme-store"
-import { isDesktop } from "./desktop-env"
+import { isDesktop, isMacOS } from "./desktop-env"
 import { invoke } from "./desktop-bridge"
 import { logger } from "./client-logger"
 
@@ -44,6 +44,20 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     invoke("set_native_theme", { theme }).catch((err: unknown) => {
       logger.warn(`[theme-provider] native theme sync failed: ${err instanceof Error ? err.message : String(err)}`)
     })
+  }, [theme])
+
+  useEffect(() => {
+    if (!isMacOS()) return
+    // Mirror the user's system accent color into --mac-accent so sidebar
+    // selection matches Finder/Notes/etc. Refetched on theme change since
+    // macOS exposes no event for accent changes.
+    invoke<string>("get_accent_color")
+      .then((accent) => {
+        document.documentElement.style.setProperty("--mac-accent", accent)
+      })
+      .catch((err: unknown) => {
+        logger.warn(`[theme-provider] accent color sync failed: ${err instanceof Error ? err.message : String(err)}`)
+      })
   }, [theme])
 
   return <>{children}</>
