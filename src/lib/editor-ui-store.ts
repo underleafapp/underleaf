@@ -13,6 +13,7 @@ export interface EditorUIState {
   rightPanelWidth: number
   pinnedBlockTypes: BlockType[]
   showBlockDock: boolean
+  showPdfPreview: boolean
   leftSidebarTab: "blocks" | "history"
   rightPanelTab: "preview" | "source"
   centerTab: "editor" | "agent"
@@ -23,6 +24,7 @@ export interface EditorUIState {
   setPinnedBlockTypes: (t: BlockType[]) => void
   togglePinnedType: (type: BlockType) => void
   setShowBlockDock: (v: boolean) => void
+  setShowPdfPreview: (v: boolean) => void
   setLeftSidebarTab: (t: "blocks" | "history") => void
   setRightPanelTab: (t: "preview" | "source") => void
   setCenterTab: (t: "editor" | "agent") => void
@@ -49,6 +51,7 @@ export const useEditorUIStore = create<EditorUIState>()(
       rightPanelWidth: getInitialPanelWidth("panel-right-width", 480, 360, 0.45),
       pinnedBlockTypes: DEFAULT_PINNED_TYPES,
       showBlockDock: true,
+      showPdfPreview: true,
       leftSidebarTab: "blocks",
       rightPanelTab: "preview",
       centerTab: "editor",
@@ -64,6 +67,7 @@ export const useEditorUIStore = create<EditorUIState>()(
             : [...s.pinnedBlockTypes, type],
         })),
       setShowBlockDock: (showBlockDock) => set({ showBlockDock }),
+      setShowPdfPreview: (showPdfPreview) => set({ showPdfPreview }),
       setLeftSidebarTab: (leftSidebarTab) => set({ leftSidebarTab }),
       setRightPanelTab: (rightPanelTab) => set({ rightPanelTab }),
       setCenterTab: (centerTab) => set({ centerTab }),
@@ -76,6 +80,7 @@ export const useEditorUIStore = create<EditorUIState>()(
         rightPanelWidth: state.rightPanelWidth,
         pinnedBlockTypes: state.pinnedBlockTypes,
         showBlockDock: state.showBlockDock,
+        showPdfPreview: state.showPdfPreview,
         showBlockIconColors: state.showBlockIconColors,
       }),
     }
