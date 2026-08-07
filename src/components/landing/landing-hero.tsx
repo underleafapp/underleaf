@@ -15,13 +15,13 @@ export function LandingHero({ children }: LandingHeroProps) {
         <img
           src="/logo-embossed-light.png"
           alt="Underleaf"
-          className="w-40 h-40 sm:w-48 sm:h-48 md:w-56 md:h-56 object-contain dark:hidden [mask-image:radial-gradient(ellipse_85%_85%_at_50%_50%,black_78%,transparent_98%)]"
+          className="w-40 h-40 sm:w-48 sm:h-48 md:w-56 md:h-56 object-contain dark:hidden [mask-image:radial-gradient(ellipse_85%_85%_at_50%_50%,black_60%,transparent_92%)]"
           draggable={false}
         />
         <img
           src="/logo-embossed-dark.png"
           alt="Underleaf"
-          className="w-40 h-40 sm:w-48 sm:h-48 md:w-56 md:h-56 object-contain hidden dark:block [mask-image:radial-gradient(ellipse_85%_85%_at_50%_50%,black_78%,transparent_98%)]"
+          className="w-40 h-40 sm:w-48 sm:h-48 md:w-56 md:h-56 object-contain hidden dark:block [mask-image:radial-gradient(ellipse_85%_85%_at_50%_50%,black_60%,transparent_92%)]"
           draggable={false}
         />
 

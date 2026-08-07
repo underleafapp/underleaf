@@ -20,6 +20,7 @@ import {
   CommandList,
 } from "@/components/ui/command"
 import { useTheme } from "@/lib/theme-provider"
+import { isDesktop } from "@/lib/desktop-env"
 import type { DraftMeta } from "@/lib/draft-storage"
 import { useDraftMetas } from "@/hooks/use-draft-metas"
 import { useRelativeTime } from "@/lib/use-relative-time"
@@ -210,7 +211,7 @@ function CommandMenu({
               navigate({ to: "/terms" })
             },
           },
-        ],
+        ].filter((c) => !isDesktop() || c.id !== "dashboard"),
       },
     ]
 

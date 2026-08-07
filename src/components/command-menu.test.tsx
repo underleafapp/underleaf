@@ -5,8 +5,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { CommandMenuProvider, useRegisterCommands } from "./command-menu"
 import type { ReactNode } from "react"
 
-const { mockTheme } = vi.hoisted(() => ({
+const { mockTheme, mockDesktop } = vi.hoisted(() => ({
   mockTheme: { current: "light", resolved: "light", setTheme: vi.fn() },
+  mockDesktop: { isDesktop: false },
 }))
 
 beforeAll(() => {
@@ -25,6 +26,10 @@ vi.mock("@/lib/theme-provider", () => ({
   ThemeProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   ThemeProviderContext: { Provider: ({ children }: { children: ReactNode }) => <>{children}</> },
   useTheme: () => ({ theme: mockTheme.current, setTheme: mockTheme.setTheme, resolvedTheme: mockTheme.resolved }),
+}))
+
+vi.mock("@/lib/desktop-env", () => ({
+  isDesktop: () => mockDesktop.isDesktop,
 }))
 
 describe("CommandMenu", () => {
@@ -58,6 +63,7 @@ describe("CommandMenu", () => {
 
   afterEach(() => {
     queryClient.clear()
+    mockDesktop.isDesktop = false
     cleanup()
   })
 
@@ -82,6 +88,19 @@ describe("CommandMenu", () => {
     await waitFor(() => {
       expect(screen.queryByPlaceholderText(/search|command/i)).toBeDefined()
     })
+  })
+
+  it("hides the Dashboard command on desktop", async () => {
+    mockDesktop.isDesktop = true
+    render(
+      <TestWrapper>
+        <div>Content</div>
+      </TestWrapper>,
+    )
+    await openMenu()
+    expect(screen.queryByText("Dashboard")).toBeNull()
+    expect(screen.getByText("New Draft")).toBeDefined()
+    expect(screen.getByText("Help")).toBeDefined()
   })
 
   it("shows registered commands from extra groups", async () => {
