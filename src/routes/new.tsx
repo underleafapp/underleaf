@@ -296,7 +296,7 @@ function NewAssignment() {
   const compileAbortControllerRef = useRef<AbortController | null>(null)
   const autoTitlePendingRef = useRef(false)
   const lastCompiledBlockHashesRef = useRef<Map<string, string>>(new Map())
-  const pendingUserCompileRef = useRef(false)
+  const pendingUserCompileRef = useRef<string | null>(null)
 
   function recordCompiledHashes(bs: Block[]) {
     const hashes = new Map<string, string>()
@@ -1388,14 +1388,14 @@ function NewAssignment() {
     window.dispatchEvent(new Event(TOUR_COMPILE_EVENT))
     try {
       const start = performance.now()
-      pendingUserCompileRef.current = true
       await compilePdf(undefined, effectiveTitle)
+      pendingUserCompileRef.current = useCompileStore.getState().pdfUrl
       Analytics.compileSucceeded(performance.now() - start)
       if (!previewOpen) {
         setHasUnviewedCompile(true)
       }
     } catch (err: any) {
-      pendingUserCompileRef.current = false
+      pendingUserCompileRef.current = null
       if (err instanceof DOMException && err.name === "AbortError") {
         return
       }
@@ -1429,9 +1429,12 @@ function NewAssignment() {
     }
   }
 
-  const handlePreviewReady = () => {
-    if (!pendingUserCompileRef.current) return
-    pendingUserCompileRef.current = false
+  // Only toast when the rendered pdfUrl is exactly the one produced by this
+  // user compile, so a render from an interleaved agent/fix compile (which
+  // replaced the pdfUrl in the store) can never consume the pending toast.
+  const handlePreviewReady = (url: string) => {
+    if (!pendingUserCompileRef.current || pendingUserCompileRef.current !== url) return
+    pendingUserCompileRef.current = null
     toast.success("PDF generated")
   }
 

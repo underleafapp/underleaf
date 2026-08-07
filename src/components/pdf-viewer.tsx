@@ -210,8 +210,9 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
 
   // The document can finish loading while the first page's canvas render is
   // still pending (slow on large PDFs). Don't claim the preview is ready, and
-  // don't unblur, until that first page has actually painted. If the render
-  // silently stalls, fall back after a timeout so the preview never hangs.
+  // don't unblur, until a page has actually painted. If the render silently
+  // stalls, fall back after a timeout so the preview never hangs. Never fall
+  // back after a load failure — the error UI must stay authoritative.
   const markRenderReady = useCallback(() => {
     setRenderReady(true)
     setIsBlurred(false)
@@ -222,10 +223,10 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
   }, [])
 
   useEffect(() => {
-    if (!docLoaded || renderReady) return
+    if (!docLoaded || renderReady || loadFailed) return
     const timer = setTimeout(markRenderReady, FIRST_PAGE_RENDER_TIMEOUT_MS)
     return () => clearTimeout(timer)
-  }, [docLoaded, renderReady, markRenderReady])
+  }, [docLoaded, renderReady, loadFailed, markRenderReady])
 
   useEffect(() => {
     const el = containerRef.current!
@@ -252,9 +253,13 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
     }
   }, [scheduleLayout])
 
+  // Any page that finishes rendering proves the render pipeline is healthy.
+  // The first window is usually page 1, but after a scroll restore or a
+  // windowed re-layout page 1 may be unmounted before it paints — waiting on
+  // index 0 specifically would force a fallback-timeout delay.
   const handlePageRender = useCallback((index: number) => {
     measurePage(index)
-    if (index === 0) markRenderReady()
+    markRenderReady()
   }, [measurePage, markRenderReady])
 
   function onDocumentLoadSuccess({ numPages: count }: { numPages: number }) {
@@ -437,9 +442,9 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
         </Document>
       </motion.div>
       {!renderReady && !loadFailed && (
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10" role="status" aria-live="polite">
           <div className="flex flex-col items-center gap-3 text-muted-foreground">
-            <SpinnerGapIcon className="size-6 animate-spin" />
+            <SpinnerGapIcon className="size-6 animate-spin" aria-hidden="true" />
             <p className="text-sm">Rendering preview…</p>
           </div>
         </div>

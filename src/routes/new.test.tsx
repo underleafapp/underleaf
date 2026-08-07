@@ -868,6 +868,22 @@ describe("/new route", () => {
       expect(calls).toHaveLength(1)
     })
 
+    it("does not toast 'PDF generated' when the preview reports a different pdfUrl", async () => {
+      await renderNewRoute()
+      await waitFor(() => {
+        expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
+      })
+
+      fireEvent.click(screen.getByTestId("compile-btn"))
+      await waitFor(() => {
+        expect(useCompileStore.getState().pdfUrl).toContain("blob:")
+      })
+      act(() => {
+        mockPdfPreview.onPreviewReady?.("blob:stale-url")
+      })
+      expect(vi.mocked(toast.success)).not.toHaveBeenCalledWith("PDF generated")
+    })
+
     it("renders undo/redo buttons", async () => {
       await renderNewRoute()
       await waitFor(() => {

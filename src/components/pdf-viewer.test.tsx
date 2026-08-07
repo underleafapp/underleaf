@@ -4,7 +4,7 @@ import { act, render, screen, fireEvent } from "@testing-library/react"
 const pdfMocks = vi.hoisted(() => ({
   onLoadSuccess: null as ((p: { numPages: number }) => void) | null,
   onLoadError: null as ((error: Error) => void) | null,
-  onPageRender: null as (() => void) | null,
+  pageHandlers: {} as Record<number, (() => void) | null>,
 }))
 
 let resizeObserverCallback: ((entries: { contentRect: { width: number } }[]) => void) | null = null
@@ -22,7 +22,7 @@ vi.mock("react-pdf", () => ({
     )
   },
   Page: ({ pageNumber, width, onRenderSuccess }: any) => {
-    if (pageNumber === 1) pdfMocks.onPageRender = onRenderSuccess
+    pdfMocks.pageHandlers[pageNumber] = onRenderSuccess
     return <div data-testid="pdf-page" data-page={pageNumber} data-width={width ?? "undefined"} />
   },
   pdfjs: { GlobalWorkerOptions: { workerSrc: "" } },
@@ -65,16 +65,16 @@ function triggerLoadError(message = "PDF parsing failed") {
   })
 }
 
-function triggerPageRender() {
+function triggerPageRender(page = 1) {
   act(() => {
-    pdfMocks.onPageRender?.()
+    pdfMocks.pageHandlers[page]?.()
   })
 }
 
 beforeEach(() => {
   pdfMocks.onLoadSuccess = null
   pdfMocks.onLoadError = null
-  pdfMocks.onPageRender = null
+  pdfMocks.pageHandlers = {}
   resizeObserverCallback = null
 
   vi.stubGlobal("ResizeObserver", vi.fn((cb: typeof resizeObserverCallback) => {
@@ -276,6 +276,7 @@ describe("PdfViewer", () => {
     it("shows a rendering indicator while the PDF is loading", () => {
       render(<PdfViewer pdfUrl="blob:test" />)
       expect(screen.getByTestId("spinner")).toBeInTheDocument()
+      expect(screen.getByRole("status")).toBeInTheDocument()
       expect(screen.getByText("Rendering preview…")).toBeInTheDocument()
     })
 
@@ -309,6 +310,15 @@ describe("PdfViewer", () => {
       expect(onDocumentReady).toHaveBeenCalledWith("blob:test")
     })
 
+    it("calls onDocumentReady when any page renders, not only page 1", () => {
+      const onDocumentReady = vi.fn()
+      render(<PdfViewer pdfUrl="blob:test" onDocumentReady={onDocumentReady} />)
+      triggerLoadSuccess(10)
+      triggerPageRender(3)
+      expect(onDocumentReady).toHaveBeenCalledOnce()
+      expect(onDocumentReady).toHaveBeenCalledWith("blob:test")
+    })
+
     it("does not call onDocumentReady before the first page renders", () => {
       const onDocumentReady = vi.fn()
       render(<PdfViewer pdfUrl="blob:test" onDocumentReady={onDocumentReady} />)
@@ -331,6 +341,31 @@ describe("PdfViewer", () => {
       triggerPageRender()
       triggerPageRender()
       expect(onDocumentReady).toHaveBeenCalledOnce()
+    })
+
+    it("does not fall back to ready after a load error", () => {
+      vi.useFakeTimers()
+      const onDocumentReady = vi.fn()
+      render(<PdfViewer pdfUrl="blob:test" onDocumentReady={onDocumentReady} />)
+      triggerLoadError()
+
+      act(() => { vi.advanceTimersByTime(5000) })
+
+      expect(onDocumentReady).not.toHaveBeenCalled()
+      expect(screen.getByText("Failed to load PDF preview")).toBeInTheDocument()
+      vi.useRealTimers()
+    })
+
+    it("reports ready after a retry succeeds", () => {
+      const onDocumentReady = vi.fn()
+      render(<PdfViewer pdfUrl="blob:test" onDocumentReady={onDocumentReady} />)
+      triggerLoadError()
+      fireEvent.click(screen.getByText("Retry"))
+
+      triggerLoadSuccess(1)
+      triggerPageRender(1)
+      expect(onDocumentReady).toHaveBeenCalledOnce()
+      expect(onDocumentReady).toHaveBeenCalledWith("blob:test")
     })
 
     it("falls back to ready after the first-page render timeout", () => {
