@@ -140,8 +140,9 @@ function NewAssignmentWrapper() {
 
 export const Route = createFileRoute("/new")({
   validateSearch: (search: Record<string, unknown>) => {
-    const result: { draft?: string; upgrade?: string } = {}
+    const result: { draft?: string; template?: string; upgrade?: string } = {}
     if (typeof search.draft === "string") result.draft = search.draft
+    if (typeof search.template === "string") result.template = search.template
     if (typeof search.upgrade === "string") result.upgrade = search.upgrade
     return result
   },
@@ -233,12 +234,12 @@ function formatConciseDistance(dateInput: Date | string | number): string {
 }
 
 function NewAssignment() {
-  const { draft: requestedDraftId } = Route.useSearch()
+  const { draft: requestedDraftId, template: fallbackTemplate } = Route.useSearch()
   const navigate = useNavigate()
   const { user, effectiveUserId, loading } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
 
-  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, pushUndo, pushUndoDebounced, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan)
+  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, pushUndo, pushUndoDebounced, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan, fallbackTemplate)
   const isDesktop = useBreakpoint("desktop")
 
   const leftPanelWidth = useEditorUIStore((s) => s.leftPanelWidth)

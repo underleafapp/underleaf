@@ -201,9 +201,22 @@ function DocumentsPage() {
         ? { ...defaultPdfOptions, ...def.pdfDefaults }
         : defaultPdfOptions
 
-      await storage.save(newId, def.name, mergedOptions, defaultBlocks, null, tid, undefined)
-      Analytics.draftCreated(tid)
-      navigate({ to: "/new", search: { draft: newId } })
+      // Navigate immediately — the editor's autosave will persist the draft
+      // (and the /new route reconstructs it from the template param if this
+      // background save loses a race or fails). The template param is passed
+      // so a missing draft still opens with the right content.
+      navigate({ to: "/new", search: { draft: newId, template: tid } })
+      void (async () => {
+        try {
+          await storage.save(newId, def.name, mergedOptions, defaultBlocks, null, tid, undefined)
+          Analytics.draftCreated(tid)
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "Failed to create document"
+          logger.warn(`[home] create draft failed: ${msg}`)
+          captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "homeCreateDraft" })
+          toast.error(msg)
+        }
+      })()
     }
 
   const handleOpenDraft = 

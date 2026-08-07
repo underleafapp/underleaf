@@ -143,6 +143,37 @@ describe("onRequestGet", () => {
     expect(body._version).toBe(1)
   })
 
+  it("re-indexes a row missing from D1 before serving the R2 object", async () => {
+    const { db, firstMock } = chainableDb()
+    firstMock.mockResolvedValue(null)
+    const ctx = makeContext({ env: { DB: db } })
+    ctx.env.DATA_BUCKET.get.mockResolvedValue({
+      json: vi.fn().mockResolvedValue({ title: "Recovered", blocks: [] }),
+    })
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(200)
+    expect(permissions.ensureDraftIndexed).toHaveBeenCalledTimes(1)
+    const callArgs = vi.mocked(permissions.ensureDraftIndexed).mock.calls[0]
+    expect(callArgs[2]).toBe("draft_1")
+    expect(callArgs[3]).toBe("u1")
+    const body = await response.json()
+    expect(body.title).toBe("Recovered")
+    expect(body._version).toBe(1)
+  })
+
+  it("skips ensureDraftIndexed when the row already exists", async () => {
+    const { db, firstMock } = chainableDb()
+    firstMock.mockResolvedValue({ version: 7, user_id: "u1" })
+    const ctx = makeContext({ env: { DB: db } })
+    ctx.env.DATA_BUCKET.get.mockResolvedValue({
+      json: vi.fn().mockResolvedValue({ title: "Row", blocks: [] }),
+    })
+    const response = await onRequestGet(ctx)
+    const body = await response.json()
+    expect(body._version).toBe(7)
+    expect(permissions.ensureDraftIndexed).not.toHaveBeenCalled()
+  })
+
   it("returns 500 on error", async () => {
     const ctx = makeContext()
     ctx.env.DATA_BUCKET.get.mockRejectedValue(new Error("R2 error"))
