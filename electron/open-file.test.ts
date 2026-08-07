@@ -29,7 +29,7 @@ function makeCtx(): CommandContext & {
   return {
     fs,
     dialogs: { hasWindow: vi.fn(), showOpenDialog: vi.fn(), showSaveDialog: vi.fn() },
-    system: { getPath: vi.fn(), shell: "/bin/zsh", openExternal: vi.fn() },
+    system: { getPath: vi.fn(), shell: "/bin/zsh", openExternal: vi.fn(), getAccentColor: vi.fn() },
     pty: { isRunning: vi.fn(), start: vi.fn(), stop: vi.fn(), write: vi.fn(), resize: vi.fn() },
     updater: { checkForUpdates: vi.fn(), downloadAndInstall: vi.fn() },
     theme: { setThemeSource: vi.fn() },

@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   userIsNull: false,
   checkoutUrl: "https://checkout.example.com",
   locationHref: "",
+  desktopEnv: false,
 }))
 
 vi.mock("@tanstack/react-router", () => ({
@@ -62,6 +63,11 @@ vi.mock("@/lib/analytics", () => ({
   Analytics: { upgradeClicked: vi.fn() },
 }))
 
+vi.mock("@/lib/desktop-env", () => ({
+  isDesktop: () => mocks.desktopEnv,
+  isMacOS: () => false,
+}))
+
 vi.mock("sonner", () => ({
   toast: { error: vi.fn() },
 }))
@@ -91,6 +97,7 @@ beforeEach(() => {
   mocks.user.avatar_url = null
   mocks.user.plan = "free"
   mocks.locationHref = ""
+  mocks.desktopEnv = false
 })
 
 afterEach(cleanup)
@@ -105,6 +112,14 @@ describe("AppSidebar", () => {
     expect(screen.getByRole("button", { name: /Privacy/i })).toBeDefined()
   })
 
+  it("hides the Home nav item on desktop", () => {
+    mocks.desktopEnv = true
+    renderSidebar()
+    expect(screen.queryByRole("button", { name: /Home/i })).toBeNull()
+    expect(screen.getByRole("button", { name: /Help Center/i })).toBeDefined()
+    expect(screen.getByRole("button", { name: /Settings/i })).toBeDefined()
+  })
+
   it("navigates when a nav item is clicked and closes the sidebar", () => {
     const { onClose } = renderSidebar()
     fireEvent.click(screen.getByRole("button", { name: /Settings/i }))
@@ -117,6 +132,16 @@ describe("AppSidebar", () => {
     renderSidebar()
     const btn = screen.getByRole("button", { name: /Settings/i })
     expect(btn.className).toContain("bg-neutral-200/60")
+    expect(btn.className).toContain("mac-sb-row")
+    expect(btn.className).toContain("mac-sb-row-active")
+    expect(btn.querySelector(".mac-sb-icon")).not.toBeNull()
+  })
+
+  it("marks inactive rows without the native selection class", () => {
+    mocks.pathname = "/settings"
+    renderSidebar()
+    const btn = screen.getByRole("button", { name: /Privacy/i })
+    expect(btn.className).not.toContain("mac-sb-row-active")
   })
 
   it("marks help routes as active via prefix match", () => {

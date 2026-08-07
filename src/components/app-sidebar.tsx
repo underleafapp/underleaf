@@ -22,7 +22,7 @@ import { useDraftMetas } from "@/hooks/use-draft-metas"
 import { createFuzzyIndex, filterWithFallback } from "@/lib/fuzzy-search"
 import { guides } from "@/lib/help-content"
 import { logger } from "@/lib/client-logger"
-import { isMacOS } from "@/lib/desktop-env"
+import { isDesktop, isMacOS } from "@/lib/desktop-env"
 import type { ReactNode } from "react"
 import { useMemo, useState } from "react"
 
@@ -98,7 +98,10 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search..."
             aria-label="Search documents and guides"
-            className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac:h-8 mac:rounded-lg mac:border mac:border-solid mac:border-border/60 mac:bg-black/5 mac:dark:bg-white/10"
+            className={cn(
+              "h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac-sb-search",
+              !hasQuery && "mac:text-center mac:placeholder:text-center"
+            )}
           />
         </div>
       </div>
@@ -106,18 +109,16 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
       <div className="border-t border-border/40 mx-3" />
 
       <div className="px-3 pb-1 shrink-0 space-y-0.5 pt-2">
-        {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+        {NAV_ITEMS.filter((item) => !isDesktop() || item.to !== "/home").map(({ to, label, icon: Icon }) => (
           <button type="button"
             key={to}
             onClick={() => { setSearchQuery(""); onClose?.(); navigate({ to }) }}
             className={cn(
-              "flex w-full items-center gap-2.5 px-3 py-2 rounded-xl transition-colors cursor-pointer text-left text-sm text-foreground/80",
-              isActive(to)
-                ? "bg-neutral-200/60 dark:bg-neutral-800/70"
-                : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
+              "flex w-full items-center gap-2.5 px-3 py-2 rounded-xl transition-colors cursor-pointer text-left text-sm text-foreground/80 mac-sb-row",
+              isActive(to) ? "bg-neutral-200/60 dark:bg-neutral-800/70 mac-sb-row-active" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
             )}
           >
-            <Icon className="size-4 shrink-0" />
+            <Icon className="size-4 shrink-0 mac-sb-icon" />
             <span>{label}</span>
           </button>
         ))}
@@ -134,9 +135,9 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
                   <button type="button"
                     key={d.id}
                     onClick={() => { setSearchQuery(""); onClose?.(); navigate({ to: "/new", search: { draft: d.id } }) }}
-                    className="flex w-full items-center gap-2 px-3 py-2 rounded-lg text-left text-sm hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors"
+                    className="flex w-full items-center gap-2 px-3 py-2 rounded-lg text-left text-sm hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors mac-sb-row"
                   >
-                    <FileTextIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                    <FileTextIcon className="size-3.5 shrink-0 text-muted-foreground mac-sb-icon" />
                     <span className="truncate">{d.title}</span>
                   </button>
                 ))}
@@ -149,9 +150,9 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
                   <button type="button"
                     key={g.slug}
                     onClick={() => { setSearchQuery(""); onClose?.(); navigate({ to: "/help/$topic", params: { topic: g.slug } }) }}
-                    className="flex w-full items-center gap-2 px-3 py-2 rounded-lg text-left text-sm hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors"
+                    className="flex w-full items-center gap-2 px-3 py-2 rounded-lg text-left text-sm hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors mac-sb-row"
                   >
-                    <QuestionIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                    <QuestionIcon className="size-3.5 shrink-0 text-muted-foreground mac-sb-icon" />
                     <span className="truncate">{g.title}</span>
                   </button>
                 ))}
@@ -176,7 +177,7 @@ export function AppSidebar({ children, onClose }: AppSidebarProps) {
         )}
         {user ? (
           <DropdownMenu>
-            <DropdownMenuTrigger className="w-full flex items-center gap-3 px-1 py-1.5 rounded-lg hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 cursor-pointer transition-colors group text-left">
+            <DropdownMenuTrigger className="w-full flex items-center gap-3 px-1 py-1.5 rounded-lg hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 cursor-pointer transition-colors group text-left mac-sb-row">
               <Avatar className="size-8 shrink-0">
                 {user.avatar_url ? (
                   <AvatarImage src={user.avatar_url} alt={user.name ?? user.email} />

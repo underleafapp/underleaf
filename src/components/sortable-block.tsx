@@ -267,8 +267,8 @@ export const SortableBlock = memo(function SortableBlock(props: SortableBlockPro
             data-dragging={isDragging || undefined}
             className={cn(
               "cursor-pointer transition-all duration-200 group/card bg-card dark:bg-neutral-800 dark:hover:bg-neutral-800 dark:border-neutral-700/80 py-1.5 relative overflow-hidden [content-visibility:auto] [contain-intrinsic-size:auto_38px]",
-              isSelected && "ring-2 ring-primary bg-card dark:bg-neutral-800 opacity-100",
-              isMultiSelected && "ring-2 ring-primary/60 dark:ring-primary/40",
+              isSelected && "ring-2 ring-primary bg-card dark:bg-neutral-800 opacity-100 mac:ring-[color-mix(in_srgb,var(--mac-accent)_80%,transparent)]",
+              isMultiSelected && "ring-2 ring-primary/60 dark:ring-primary/40 mac:ring-[color-mix(in_srgb,var(--mac-accent)_50%,transparent)]",
               isDragging && "invisible",
               isBeingMultiDragged && "invisible",
               block.disabled && "opacity-50",
