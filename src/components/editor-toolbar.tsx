@@ -188,18 +188,20 @@ export function EditorToolbar({
           </div>
         )}
 
-        {/* Home */}
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button variant="secondary" size="default" onClick={() => window.open("/home", "_self")} aria-label="Home" className="gap-1.5">
-                <HouseIcon className="size-4" />
-                <span className="text-xs hidden md:inline">Home</span>
-              </Button>
-            }
-          />
-          <TooltipContent side="bottom">Home</TooltipContent>
-        </Tooltip>
+        {/* Home (web only) */}
+        {!isDesktopEnv && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button variant="secondary" size="default" onClick={() => window.open("/home", "_self")} aria-label="Home" className="gap-1.5">
+                  <HouseIcon className="size-4" />
+                  <span className="text-xs hidden md:inline">Home</span>
+                </Button>
+              }
+            />
+            <TooltipContent side="bottom">Home</TooltipContent>
+          </Tooltip>
+        )}
 
         {/* Avatar + Name */}
         <div className="ml-0.5">
