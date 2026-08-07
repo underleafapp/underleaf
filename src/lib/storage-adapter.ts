@@ -361,9 +361,11 @@ const desktopStorage = {
     try {
       const raw = await invoke<string>("read_underleaf_file", { path })
       const all: VersionSnapshot[] = JSON.parse(raw)
-      return all
-        .filter(v => v.draftId === _draftId)
-        .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
+      // No draftId filter: the versions file is already per-document, and the
+      // in-memory draft id may legitimately differ (e.g. a deleted file was
+      // recreated from its template under the same path — old history must
+      // still show up).
+      return all.sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
     } catch (e) {
       logger.warn(`[storage-adapter] desktop getVersionSnapshots failed: ${e instanceof Error ? e.message : String(e)}`)
       return []

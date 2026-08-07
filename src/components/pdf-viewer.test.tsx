@@ -4,6 +4,7 @@ import { act, render, screen, fireEvent } from "@testing-library/react"
 const pdfMocks = vi.hoisted(() => ({
   onLoadSuccess: null as ((p: { numPages: number }) => void) | null,
   onLoadError: null as ((error: Error) => void) | null,
+  pageHandlers: {} as Record<number, (() => void) | null>,
 }))
 
 let resizeObserverCallback: ((entries: { contentRect: { width: number } }[]) => void) | null = null
@@ -20,9 +21,10 @@ vi.mock("react-pdf", () => ({
       </div>
     )
   },
-  Page: ({ pageNumber, width }: any) => (
-    <div data-testid="pdf-page" data-page={pageNumber} data-width={width ?? "undefined"} />
-  ),
+  Page: ({ pageNumber, width, onRenderSuccess }: any) => {
+    pdfMocks.pageHandlers[pageNumber] = onRenderSuccess
+    return <div data-testid="pdf-page" data-page={pageNumber} data-width={width ?? "undefined"} />
+  },
   pdfjs: { GlobalWorkerOptions: { workerSrc: "" } },
 }))
 
@@ -40,6 +42,7 @@ vi.mock("motion/react", () => ({
 vi.mock("@phosphor-icons/react", () => ({
   WarningCircleIcon: () => <svg data-testid="warning-icon" />,
   ArrowCounterClockwiseIcon: () => <svg data-testid="retry-icon" />,
+  SpinnerGapIcon: () => <svg data-testid="spinner" />,
 }))
 
 vi.mock("@/components/ui/button", () => ({
@@ -62,9 +65,16 @@ function triggerLoadError(message = "PDF parsing failed") {
   })
 }
 
+function triggerPageRender(page = 1) {
+  act(() => {
+    pdfMocks.pageHandlers[page]?.()
+  })
+}
+
 beforeEach(() => {
   pdfMocks.onLoadSuccess = null
   pdfMocks.onLoadError = null
+  pdfMocks.pageHandlers = {}
   resizeObserverCallback = null
 
   vi.stubGlobal("ResizeObserver", vi.fn((cb: typeof resizeObserverCallback) => {
@@ -93,9 +103,16 @@ describe("PdfViewer", () => {
     expect(screen.getByTestId("motion-div")).toHaveAttribute("data-blurred", "true")
   })
 
-  it("removes blur after successful load", () => {
+  it("stays blurred after document load until the first page renders", () => {
     render(<PdfViewer pdfUrl="blob:test" />)
     triggerLoadSuccess(1)
+    expect(screen.getByTestId("motion-div")).toHaveAttribute("data-blurred", "true")
+  })
+
+  it("removes blur after the first page renders", () => {
+    render(<PdfViewer pdfUrl="blob:test" />)
+    triggerLoadSuccess(1)
+    triggerPageRender()
     expect(screen.getByTestId("motion-div")).toHaveAttribute("data-blurred", "false")
   })
 
@@ -254,6 +271,129 @@ describe("PdfViewer", () => {
     it("does not render skeleton rows while the PDF is loading", () => {
       const { container } = render(<PdfViewer pdfUrl="blob:test" />)
       expect(container.querySelectorAll('[class*="animate-pulse"]')).toHaveLength(0)
+    })
+
+    it("shows a rendering indicator while the PDF is loading", () => {
+      render(<PdfViewer pdfUrl="blob:test" />)
+      expect(screen.getByTestId("spinner")).toBeInTheDocument()
+      expect(screen.getByRole("status")).toBeInTheDocument()
+      expect(screen.getByText("Rendering preview…")).toBeInTheDocument()
+    })
+
+    it("keeps the rendering indicator after the document loads until the first page renders", () => {
+      render(<PdfViewer pdfUrl="blob:test" />)
+      triggerLoadSuccess(1)
+      expect(screen.getByText("Rendering preview…")).toBeInTheDocument()
+    })
+
+    it("hides the rendering indicator after the first page renders", () => {
+      render(<PdfViewer pdfUrl="blob:test" />)
+      triggerLoadSuccess(1)
+      triggerPageRender()
+      expect(screen.queryByText("Rendering preview…")).not.toBeInTheDocument()
+    })
+
+    it("hides the rendering indicator when loading fails", () => {
+      render(<PdfViewer pdfUrl="blob:test" />)
+      triggerLoadError()
+      expect(screen.queryByText("Rendering preview…")).not.toBeInTheDocument()
+    })
+  })
+
+  describe("onDocumentReady", () => {
+    it("calls onDocumentReady when the first page renders", () => {
+      const onDocumentReady = vi.fn()
+      render(<PdfViewer pdfUrl="blob:test" onDocumentReady={onDocumentReady} />)
+      triggerLoadSuccess(1)
+      triggerPageRender()
+      expect(onDocumentReady).toHaveBeenCalledOnce()
+      expect(onDocumentReady).toHaveBeenCalledWith("blob:test")
+    })
+
+    it("calls onDocumentReady when any page renders, not only page 1", () => {
+      const onDocumentReady = vi.fn()
+      render(<PdfViewer pdfUrl="blob:test" onDocumentReady={onDocumentReady} />)
+      triggerLoadSuccess(10)
+      triggerPageRender(3)
+      expect(onDocumentReady).toHaveBeenCalledOnce()
+      expect(onDocumentReady).toHaveBeenCalledWith("blob:test")
+    })
+
+    it("does not call onDocumentReady before the first page renders", () => {
+      const onDocumentReady = vi.fn()
+      render(<PdfViewer pdfUrl="blob:test" onDocumentReady={onDocumentReady} />)
+      triggerLoadSuccess(1)
+      expect(onDocumentReady).not.toHaveBeenCalled()
+    })
+
+    it("does not call onDocumentReady when loading fails", () => {
+      const onDocumentReady = vi.fn()
+      render(<PdfViewer pdfUrl="blob:test" onDocumentReady={onDocumentReady} />)
+      triggerLoadError()
+      expect(onDocumentReady).not.toHaveBeenCalled()
+    })
+
+    it("calls onDocumentReady only once on repeated page renders", () => {
+      const onDocumentReady = vi.fn()
+      render(<PdfViewer pdfUrl="blob:test" onDocumentReady={onDocumentReady} />)
+      triggerLoadSuccess(1)
+      triggerPageRender()
+      triggerPageRender()
+      triggerPageRender()
+      expect(onDocumentReady).toHaveBeenCalledOnce()
+    })
+
+    it("does not fall back to ready after a load error", () => {
+      vi.useFakeTimers()
+      const onDocumentReady = vi.fn()
+      render(<PdfViewer pdfUrl="blob:test" onDocumentReady={onDocumentReady} />)
+      triggerLoadError()
+
+      act(() => { vi.advanceTimersByTime(5000) })
+
+      expect(onDocumentReady).not.toHaveBeenCalled()
+      expect(screen.getByText("Failed to load PDF preview")).toBeInTheDocument()
+      vi.useRealTimers()
+    })
+
+    it("reports ready after a retry succeeds", () => {
+      const onDocumentReady = vi.fn()
+      render(<PdfViewer pdfUrl="blob:test" onDocumentReady={onDocumentReady} />)
+      triggerLoadError()
+      fireEvent.click(screen.getByText("Retry"))
+
+      triggerLoadSuccess(1)
+      triggerPageRender(1)
+      expect(onDocumentReady).toHaveBeenCalledOnce()
+      expect(onDocumentReady).toHaveBeenCalledWith("blob:test")
+    })
+
+    it("falls back to ready after the first-page render timeout", () => {
+      vi.useFakeTimers()
+      const onDocumentReady = vi.fn()
+      render(<PdfViewer pdfUrl="blob:test" onDocumentReady={onDocumentReady} />)
+      triggerLoadSuccess(1)
+      expect(onDocumentReady).not.toHaveBeenCalled()
+
+      act(() => { vi.advanceTimersByTime(5000) })
+
+      expect(onDocumentReady).toHaveBeenCalledOnce()
+      expect(screen.getByTestId("motion-div")).toHaveAttribute("data-blurred", "false")
+      expect(screen.queryByText("Rendering preview…")).not.toBeInTheDocument()
+      vi.useRealTimers()
+    })
+
+    it("does not fall back to ready before the first-page render timeout", () => {
+      vi.useFakeTimers()
+      const onDocumentReady = vi.fn()
+      render(<PdfViewer pdfUrl="blob:test" onDocumentReady={onDocumentReady} />)
+      triggerLoadSuccess(1)
+
+      act(() => { vi.advanceTimersByTime(4999) })
+
+      expect(onDocumentReady).not.toHaveBeenCalled()
+      expect(screen.getByTestId("motion-div")).toHaveAttribute("data-blurred", "true")
+      vi.useRealTimers()
     })
   })
 

@@ -34,20 +34,29 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
   try {
-    const ownerId = await ensureDraftIndexed(env.DB, env.DATA_BUCKET, draftId, userId, xUserId)
-    if (!ownerId) {
-      return json({ error: "Draft not found" }, 404, cors)
-    }
-
     const draftRow = await env.DB.prepare(
-      "SELECT version FROM drafts WHERE id = ?"
-    ).bind(draftId).first<{ version: number }>()
+      "SELECT version, user_id FROM drafts WHERE id = ?"
+    ).bind(draftId).first<{ version: number; user_id: string }>()
+
+    let ownerId: string | null = draftRow?.user_id ?? null
+    let version = draftRow?.version ?? 1
+
+    if (!ownerId) {
+      ownerId = await ensureDraftIndexed(env.DB, env.DATA_BUCKET, draftId, userId, xUserId)
+      if (!ownerId) {
+        return json({ error: "Draft not found" }, 404, cors)
+      }
+      const indexed = await env.DB.prepare(
+        "SELECT version FROM drafts WHERE id = ?"
+      ).bind(draftId).first<{ version: number }>()
+      version = indexed?.version ?? 1
+    }
 
     const obj = await env.DATA_BUCKET.get(r2Key(ownerId, draftId))
     if (!obj) return json({ error: "Draft not found" }, 404, cors)
 
     const data = await obj.json() as Record<string, unknown>
-    return json({ ...data, _version: draftRow?.version ?? 1 }, 200, cors)
+    return json({ ...data, _version: version }, 200, cors)
   } catch (err) {
     logger.error("Failed to get draft", { error: err, draftId })
     return json({ error: "Internal server error" }, 500, cors)

@@ -12,7 +12,7 @@ import type { PdfOptions } from "@/lib/api"
 import { defaultPdfOptions } from "@/lib/api"
 import { getStorage } from "./storage-adapter"
 import { isDesktop } from "./desktop-env"
-import type { VersionSnapshot } from "./draft-storage"
+import type { DraftMeta, VersionSnapshot } from "./draft-storage"
 import { getMaxDrafts, restoreBlocksFromSnapshot, apiHeaders } from "./draft-storage"
 import { createDefaultBlocks, getTemplate, getStartingTemplate, isTemplateDefinition } from "./template-registry"
 import { useDraftStore, type DraftSnapshot } from "./draft-store"
@@ -20,7 +20,7 @@ import { getApiUrl } from "@/lib/api-url"
 
 const MAX_UNDO = 50
 
-export function useDraft(requestedDraftId?: string, plan: string = "anonymous") {
+export function useDraft(requestedDraftId?: string, plan: string = "anonymous", fallbackTemplate?: string) {
   const maxDrafts = getMaxDrafts(plan)
   const queryClient = useQueryClient()
   const invalidateMetas = () => { void queryClient.invalidateQueries({ queryKey: ["draft-metas"] }) }
@@ -59,6 +59,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
   }
 
   const lastGlobalRevisionRef = useRef(-1)
+  const lastVersionTimeRef = useRef(0)
 
   function hasChanged(): boolean {
     const currentRevision = useDraftStore.getState().globalRevision
@@ -67,12 +68,34 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     return true
   }
 
+  // Marks the current store revision as already-persisted so autosave,
+  // visibilitychange, and beforeunload handlers skip no-op saves right after
+  // hydration. Only call on success paths — after a failed initial save the
+  // revision bump must remain so the debounced autosave retries persistence.
+  function syncDirtyTracking() {
+    lastGlobalRevisionRef.current = useDraftStore.getState().globalRevision
+    lastVersionTimeRef.current = Date.now()
+  }
+
   useEffect(() => {
     if (requestedDraftId === lastLoadedIdRef.current && (requestedDraftId || lastLoadedIdRef.current)) {
       return
     }
     ;(async () => {
       const storage = getStorage()
+      const cachedMetas = queryClient.getQueryState<DraftMeta[]>(["draft-metas"])
+      const cacheIsFresh = cachedMetas?.dataUpdatedAt != null && Date.now() - cachedMetas.dataUpdatedAt < 30_000
+      if (cacheIsFresh && cachedMetas.data) {
+        useDraftStore.getState().setRecentDrafts(cachedMetas.data)
+      } else {
+        storage.list()
+          .then((metas) => useDraftStore.getState().setRecentDrafts(metas))
+          .catch((err) => {
+            logger.warn("[useDraft] Failed to list drafts", { error: err instanceof Error ? err.message : String(err) })
+            captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "storage.list" })
+          })
+      }
+
       try {
         const draft = requestedDraftId ? await storage.load(requestedDraftId) : null
         if (draft) {
@@ -87,6 +110,25 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
             variables: draft.variables || getDefaultVariables(),
             agentSessionId: null,
           })
+          syncDirtyTracking()
+        } else if (requestedDraftId && fallbackTemplate) {
+          // The requested draft is missing (deleted, or a background create
+          // lost the race). Recreate it from the template under the SAME id so
+          // autosave can persist it (PUT upserts) and version history from
+          // before the deletion is still reachable.
+          const def = getStartingTemplate(fallbackTemplate)
+          lastLoadedIdRef.current = requestedDraftId
+          const defaultBlocks = createDefaultBlocks(def)
+          useDraftStore.getState().replaceDraftState({
+            draftId: requestedDraftId,
+            title: def.id === "blank" ? "Untitled Document" : def.name,
+            template: def.id,
+            blocks: defaultBlocks,
+            selectedId: defaultBlocks[0]?.id ?? null,
+            pdfOptions: def.pdfDefaults ? { ...defaultPdfOptions, ...def.pdfDefaults } : defaultPdfOptions,
+            variables: getDefaultVariables(),
+            agentSessionId: null,
+          })
         } else {
           const newId = genDraftId()
           lastLoadedIdRef.current = newId
@@ -99,16 +141,9 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
         lastLoadedIdRef.current = newId
         useDraftStore.getState().setDraftId(newId)
       }
-      try {
-        const metas = await storage.list()
-        useDraftStore.getState().setRecentDrafts(metas)
-      } catch (err) {
-        logger.warn("[useDraft] Failed to list drafts", { error: err instanceof Error ? err.message : String(err) })
-        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "storage.list" })
-      }
       useDraftStore.getState().setIsLoaded(true)
     })()
-  }, [requestedDraftId])
+  }, [requestedDraftId, fallbackTemplate])
 
   const saveNow = async (force = false) => {
     const s = useDraftStore.getState()
@@ -136,8 +171,6 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
     }
     useDraftStore.getState().setSaveStatus("saved")
   }
-
-  const lastVersionTimeRef = useRef(0)
 
   const debouncedAutosave = useDebouncedCallback(async () => {
     const s = useDraftStore.getState()
@@ -372,6 +405,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       variables: draft.variables || getDefaultVariables(),
       agentSessionId: draft.agentSessionId ?? null,
     })
+    syncDirtyTracking()
     const metas = await storage.list().catch(() => [])
     useDraftStore.getState().setRecentDrafts(metas)
     Analytics.draftSwitched()
@@ -394,7 +428,8 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       updateUndoButtons()
       const newDraftId = genDraftId()
       const storage = getStorage()
-      const existing = await storage.list().catch(() => [])
+      const cachedMetas = queryClient.getQueryData<DraftMeta[]>(["draft-metas"])
+      const existing = cachedMetas ?? (await storage.list().catch(() => []))
       const maxNumber = existing.reduce((max, meta) => {
         const match = typeof meta.title === "string" ? meta.title.match(/^Document (\d+)$/) : null
         return match ? Math.max(max, parseInt(match[1], 10)) : max
@@ -419,6 +454,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous") 
       })
 
       await storage.save(newDraftId, newTitle, mergedOptions, defaultBlocks, newSelectedId, tid, undefined, maxDrafts, getDefaultVariables())
+      syncDirtyTracking()
       Analytics.draftCreated(tid)
 
       if (!isDesktop()) {

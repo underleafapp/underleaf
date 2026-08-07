@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react"
 import { pdfjs, Document, Page } from "react-pdf"
-import { WarningCircleIcon, ArrowCounterClockwiseIcon } from "@phosphor-icons/react"
+import { WarningCircleIcon, ArrowCounterClockwiseIcon, SpinnerGapIcon } from "@phosphor-icons/react"
 import { motion } from "motion/react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -14,6 +14,7 @@ interface PdfViewerProps {
   onScaleChange?: (scale: number) => void
   enablePinchToResize?: boolean
   onLoadError?: () => void
+  onDocumentReady?: (pdfUrl: string) => void
 }
 
 // Render every page below this count. Above it we window to keep the DOM and
@@ -23,6 +24,9 @@ const WINDOW_BUFFER = 2
 const PAGE_GAP = 16
 const PAGE_PADDING = 16
 const PAGE_ASPECT_RATIO = 1.4142
+// If the first page never reports a render (a silent stall, not an error),
+// fall back to a ready state so the preview never hangs in a loading state.
+const FIRST_PAGE_RENDER_TIMEOUT_MS = 5000
 
 interface WindowLayout {
   start: number
@@ -77,13 +81,14 @@ function computeLayout(scrollTop: number, viewportHeight: number, numPages: numb
   return { start, end, topOffset, bottomOffset }
 }
 
-export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResize = false, onLoadError }: PdfViewerProps) {
+export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResize = false, onLoadError, onDocumentReady }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>()
   const [containerWidth, setContainerWidth] = useState<number>()
   const [loadFailed, setLoadFailed] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [isBlurred, setIsBlurred] = useState(true)
   const [docLoaded, setDocLoaded] = useState(false)
+  const [renderReady, setRenderReady] = useState(false)
   const [committedScale, setCommittedScale] = useState(scale)
   const [windowRange, setWindowRange] = useState<{ start: number; end: number } | null>(null)
   const [spacerHeights, setSpacerHeights] = useState<{ top: number; bottom: number }>({ top: 0, bottom: 0 })
@@ -99,6 +104,9 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
   const pageHeightsRef = useRef<number[]>([])
   const pageRefs = useRef<(HTMLDivElement | null)[]>([])
   const layoutRafRef = useRef<number | null>(null)
+  const documentReadyFiredRef = useRef(false)
+  const onDocumentReadyRef = useRef(onDocumentReady)
+  const pdfUrlRef = useRef(pdfUrl)
 
   const pageWidth = containerWidth ? (containerWidth - 32) * committedScale : undefined
 
@@ -107,6 +115,11 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
     committedRef.current = committedScale
     pinchEnabledRef.current = enablePinchToResize
   }, [scale, committedScale, enablePinchToResize])
+
+  useEffect(() => {
+    onDocumentReadyRef.current = onDocumentReady
+    pdfUrlRef.current = pdfUrl
+  }, [onDocumentReady, pdfUrl])
 
   useEffect(() => {
     const timer = setTimeout(() => setCommittedScale(scale), 600)
@@ -172,6 +185,8 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
     setIsBlurred(true)
     setLoadFailed(false)
     setDocLoaded(false)
+    setRenderReady(false)
+    documentReadyFiredRef.current = false
     return () => {
       if (el) el.removeEventListener("scroll", handleScroll)
       if (layoutRafRef.current !== null) cancelAnimationFrame(layoutRafRef.current)
@@ -192,6 +207,26 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
     }, 30000)
     return () => clearTimeout(timer)
   }, [pdfUrl, onLoadError])
+
+  // The document can finish loading while the first page's canvas render is
+  // still pending (slow on large PDFs). Don't claim the preview is ready, and
+  // don't unblur, until a page has actually painted. If the render silently
+  // stalls, fall back after a timeout so the preview never hangs. Never fall
+  // back after a load failure — the error UI must stay authoritative.
+  const markRenderReady = useCallback(() => {
+    setRenderReady(true)
+    setIsBlurred(false)
+    if (!documentReadyFiredRef.current) {
+      documentReadyFiredRef.current = true
+      onDocumentReadyRef.current?.(pdfUrlRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!docLoaded || renderReady || loadFailed) return
+    const timer = setTimeout(markRenderReady, FIRST_PAGE_RENDER_TIMEOUT_MS)
+    return () => clearTimeout(timer)
+  }, [docLoaded, renderReady, loadFailed, markRenderReady])
 
   useEffect(() => {
     const el = containerRef.current!
@@ -218,6 +253,15 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
     }
   }, [scheduleLayout])
 
+  // Any page that finishes rendering proves the render pipeline is healthy.
+  // The first window is usually page 1, but after a scroll restore or a
+  // windowed re-layout page 1 may be unmounted before it paints — waiting on
+  // index 0 specifically would force a fallback-timeout delay.
+  const handlePageRender = useCallback((index: number) => {
+    measurePage(index)
+    markRenderReady()
+  }, [measurePage, markRenderReady])
+
   function onDocumentLoadSuccess({ numPages: count }: { numPages: number }) {
     setNumPages(count)
     setDocLoaded(true)
@@ -231,7 +275,6 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
     }
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        setIsBlurred(false)
         if (containerRef.current && scrollPositionRef.current > 0) {
           containerRef.current.scrollTop = scrollPositionRef.current
         }
@@ -309,6 +352,8 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
             setLoadError(null)
             setDocLoaded(false)
             setIsBlurred(true)
+            setRenderReady(false)
+            documentReadyFiredRef.current = false
           }}
         >
           <ArrowCounterClockwiseIcon className="size-3.5" />
@@ -322,7 +367,7 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
 
   return (
     <div
-      className="w-full h-full overflow-y-scroll bg-transparent scroll-fade scroll-fade-4"
+      className="w-full h-full overflow-y-scroll bg-transparent scroll-fade scroll-fade-4 relative"
       ref={containerRef}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
@@ -338,7 +383,6 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
           key={pdfUrl}
           onLoadSuccess={onDocumentLoadSuccess}
           onLoadError={onDocumentLoadError}
-          loading={null}
           externalLinkTarget="_blank"
           className={cn("flex flex-col items-center py-4", !windowed && "gap-4")}
           error={
@@ -370,7 +414,8 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
                         width={pageWidth}
                         renderTextLayer={false}
                         renderAnnotationLayer={false}
-                        onRenderSuccess={() => measurePage(index)}
+                        onRenderSuccess={() => handlePageRender(index)}
+                        onRenderError={() => handlePageRender(index)}
                       />
                     </div>
                   )
@@ -387,6 +432,8 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
                     width={containerWidth ? (containerWidth - 32) * committedScale : undefined}
                     renderTextLayer={false}
                     renderAnnotationLayer={false}
+                    onRenderSuccess={() => handlePageRender(index)}
+                    onRenderError={() => handlePageRender(index)}
                   />
                 </div>
               ))
@@ -394,6 +441,14 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
           ) : null}
         </Document>
       </motion.div>
+      {!renderReady && !loadFailed && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10" role="status" aria-live="polite">
+          <div className="flex flex-col items-center gap-3 text-muted-foreground">
+            <SpinnerGapIcon className="size-6 animate-spin" aria-hidden="true" />
+            <p className="text-sm">Rendering preview…</p>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
