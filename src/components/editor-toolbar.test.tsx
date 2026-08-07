@@ -330,6 +330,12 @@ describe("EditorToolbar", () => {
     expect(screen.queryByRole("button", { name: "Toggle Terminal" })).toBeNull()
   })
 
+  it("hides the Home button on desktop builds", () => {
+    mockTheme.isDesktop = true
+    setup()
+    expect(screen.queryByRole("button", { name: "Home" })).toBeNull()
+  })
+
   it("opens help center and keyboard shortcuts from the Help submenu", () => {
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => null)
     setup()
