@@ -296,6 +296,7 @@ function NewAssignment() {
   const compileAbortControllerRef = useRef<AbortController | null>(null)
   const autoTitlePendingRef = useRef(false)
   const lastCompiledBlockHashesRef = useRef<Map<string, string>>(new Map())
+  const pendingUserCompileRef = useRef(false)
 
   function recordCompiledHashes(bs: Block[]) {
     const hashes = new Map<string, string>()
@@ -1387,13 +1388,14 @@ function NewAssignment() {
     window.dispatchEvent(new Event(TOUR_COMPILE_EVENT))
     try {
       const start = performance.now()
+      pendingUserCompileRef.current = true
       await compilePdf(undefined, effectiveTitle)
       Analytics.compileSucceeded(performance.now() - start)
       if (!previewOpen) {
         setHasUnviewedCompile(true)
       }
-      toast.success("PDF generated")
     } catch (err: any) {
+      pendingUserCompileRef.current = false
       if (err instanceof DOMException && err.name === "AbortError") {
         return
       }
@@ -1425,6 +1427,12 @@ function NewAssignment() {
         useCompileStore.getState().setCulprits(null)
       }
     }
+  }
+
+  const handlePreviewReady = () => {
+    if (!pendingUserCompileRef.current) return
+    pendingUserCompileRef.current = false
+    toast.success("PDF generated")
   }
 
   const handleOpenFullSizePreview = async () => {
@@ -2882,6 +2890,7 @@ function NewAssignment() {
             onCompile={handleCompile}
             onFixWithAi={handleFixWithAi}
             onOpenFullSize={handleOpenFullSizePreview}
+            onPreviewReady={handlePreviewReady}
             sheet
           />
         </SheetContent>
@@ -3436,6 +3445,7 @@ function NewAssignment() {
             onCompile={handleCompile}
             onFixWithAi={handleFixWithAi}
             onOpenFullSize={handleOpenFullSizePreview}
+            onPreviewReady={handlePreviewReady}
             pinchToResize={pdfOptions.pinchToResize ?? false}
           />
         </div>

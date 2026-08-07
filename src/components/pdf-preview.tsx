@@ -32,12 +32,13 @@ interface PdfPreviewProps {
   onDownload?: () => void
   onExportDocx?: () => void
   onExportUnderleaf?: () => void
+  onPreviewReady?: (pdfUrl: string) => void
   sheet?: boolean
   pinchToResize?: boolean
 }
 
 export function PdfPreview({
-  onCompile, onFixWithAi, onOpenFullSize, onDownload, onExportDocx, onExportUnderleaf,
+  onCompile, onFixWithAi, onOpenFullSize, onDownload, onExportDocx, onExportUnderleaf, onPreviewReady,
   sheet, pinchToResize,
 }: PdfPreviewProps) {
   const { resolvedTheme } = useTheme()
@@ -240,7 +241,7 @@ export function PdfPreview({
             </div>
           ) : pdfUrl ? (
             <div className="absolute inset-0">
-              <PdfViewer key={pdfUrl} pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} enablePinchToResize={pinchToResize ?? false} />
+              <PdfViewer key={pdfUrl} pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} enablePinchToResize={pinchToResize ?? false} onDocumentReady={onPreviewReady} />
             </div>
           ) : null}
           <AnimatePresence>
