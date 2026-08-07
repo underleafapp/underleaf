@@ -89,6 +89,8 @@ interface EditorToolbarProps {
   checkedCount?: number
   onToggleTerminal?: () => void
   terminalActive?: boolean
+  onTogglePdfPreview?: () => void
+  pdfPreviewActive?: boolean
   onReplayTour?: () => void
   onOpenMobileBlocks?: () => void
   onOpenPreview?: () => void
@@ -122,6 +124,8 @@ export function EditorToolbar({
   checkedCount = 0,
   onToggleTerminal,
   terminalActive,
+  onTogglePdfPreview,
+  pdfPreviewActive,
   onReplayTour,
   onOpenMobileBlocks,
   onOpenPreview,
@@ -146,6 +150,7 @@ export function EditorToolbar({
   const setShowBlockIconColors = useEditorUIStore((s) => s.setShowBlockIconColors)
   const leftPanelWidth = useEditorUIStore((s) => s.leftPanelWidth)
   const rightPanelWidth = useEditorUIStore((s) => s.rightPanelWidth)
+  const showPdfPreview = useEditorUIStore((s) => s.showPdfPreview)
   const isDesktopEnv = isDesktop()
   const isMac = isMacOS()
 
@@ -160,10 +165,10 @@ export function EditorToolbar({
     const toolbarWidth = toolbarRef.current.offsetWidth
     const leftWidth = leftGroupRef.current.offsetWidth
     const rightWidth = rightGroupRef.current.offsetWidth
-    const editorCenter = leftPanelWidth + (toolbarWidth - leftPanelWidth - rightPanelWidth - 6) / 2
+    const editorCenter = leftPanelWidth + (toolbarWidth - leftPanelWidth - (showPdfPreview ? rightPanelWidth + 6 : 0)) / 2
     const flexCenter = leftWidth + (toolbarWidth - leftWidth - rightWidth) / 2
     setTitleMarginLeft(editorCenter - flexCenter)
-  }, [leftPanelWidth, rightPanelWidth])
+  }, [leftPanelWidth, rightPanelWidth, showPdfPreview])
 
   return (
     <IconContext.Provider value={{ weight: isMac ? "regular" : "duotone" }}>
@@ -404,6 +409,31 @@ export function EditorToolbar({
               }
             />
             <TooltipContent side="bottom">{terminalActive ? "Hide Terminal" : "Terminal"}</TooltipContent>
+          </Tooltip>
+        )}
+
+        {/* Preview (desktop panel toggle) */}
+        {onTogglePdfPreview && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="secondary"
+                  size="default"
+                  onClick={onTogglePdfPreview}
+                  aria-label="Toggle PDF Preview"
+                  className={cn("gap-1.5 relative", pdfPreviewActive && "bg-accent")}
+                  data-cuelume-press
+                >
+                  <FileTextIcon className="size-4" />
+                  <span className="text-xs">Preview</span>
+                  {hasUnviewedCompile && (
+                    <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-2 ring-background animate-pulse" />
+                  )}
+                </Button>
+              }
+            />
+            <TooltipContent side="bottom">{pdfPreviewActive ? "Hide PDF Preview" : "Show PDF Preview"}</TooltipContent>
           </Tooltip>
         )}
 

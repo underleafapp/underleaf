@@ -8,6 +8,7 @@ describe("editor-ui-store", () => {
     expect(s.rightPanelWidth).toBeGreaterThan(0)
     expect(s.pinnedBlockTypes.length).toBeGreaterThan(0)
     expect(s.showBlockDock).toBe(true)
+    expect(s.showPdfPreview).toBe(true)
     expect(s.leftSidebarTab).toBe("blocks")
     expect(s.rightPanelTab).toBe("preview")
     expect(s.centerTab).toBe("editor")
@@ -48,6 +49,13 @@ describe("editor-ui-store", () => {
     expect(useEditorUIStore.getState().showBlockDock).toBe(false)
     useEditorUIStore.getState().setShowBlockDock(true)
     expect(useEditorUIStore.getState().showBlockDock).toBe(true)
+  })
+
+  it("setShowPdfPreview toggles visibility", () => {
+    useEditorUIStore.getState().setShowPdfPreview(false)
+    expect(useEditorUIStore.getState().showPdfPreview).toBe(false)
+    useEditorUIStore.getState().setShowPdfPreview(true)
+    expect(useEditorUIStore.getState().showPdfPreview).toBe(true)
   })
 
   it("setLeftSidebarTab updates tab", () => {

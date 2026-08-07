@@ -57,6 +57,7 @@ describe("menu template", () => {
   it("marks document/view toggles as checkable", () => {
     for (const id of [
       "show-blocks-toolbar",
+      "toggle-preview",
       "show-source-tab",
       "show-agent-tab",
       "page-numbers",
