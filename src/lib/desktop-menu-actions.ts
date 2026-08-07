@@ -13,6 +13,7 @@ export const MENU_ACTIONS = [
   "deselect-all",
   "delete-selected",
   "show-blocks-toolbar",
+  "toggle-preview",
   "show-source-tab",
   "show-agent-tab",
   "theme-light",

@@ -256,6 +256,8 @@ function NewAssignment() {
   const [renameInput, setRenameInput] = useState("")
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null)
   const showBlockDock = useEditorUIStore((s) => s.showBlockDock)
+  const showPdfPreview = useEditorUIStore((s) => s.showPdfPreview)
+  const setShowPdfPreview = useEditorUIStore((s) => s.setShowPdfPreview)
 
   const sessionSearchIndex = useMemo(() => createFuzzyIndex(chatSessions, ["title"]), [chatSessions])
   const filteredSessions = filterWithFallback(chatSessions, sessionSearchIndex, chatSearch, (s) => [s.title ?? ""])
@@ -1391,7 +1393,7 @@ function NewAssignment() {
       await compilePdf(undefined, effectiveTitle)
       pendingUserCompileRef.current = useCompileStore.getState().pdfUrl
       Analytics.compileSucceeded(performance.now() - start)
-      if (!previewOpen) {
+      if (!previewOpen && (!isDesktop || !showPdfPreview)) {
         setHasUnviewedCompile(true)
       }
     } catch (err: any) {
@@ -1553,7 +1555,22 @@ function NewAssignment() {
   // tab — switch over when the step becomes active so the anchor is visible.
   const handleTourStepActive = useCallback((stepId: string) => {
     if (stepId === "agent" && pdfOptions.showAgentTab) setCenterTab("agent")
-  }, [pdfOptions.showAgentTab])
+    // The pdf step anchors to the preview panel, which can be toggled away —
+    // reveal it when the step becomes active so the anchor is visible.
+    if (stepId === "pdf" && !showPdfPreview) setShowPdfPreview(true)
+  }, [pdfOptions.showAgentTab, showPdfPreview])
+
+  const handleTogglePdfPreview = () => {
+    const store = useEditorUIStore.getState()
+    const next = !store.showPdfPreview
+    store.setShowPdfPreview(next)
+    if (next) {
+      setHasUnviewedCompile(false)
+      Analytics.previewOpened()
+    } else {
+      Analytics.previewClosed()
+    }
+  }
 
   const handleNewDraft = (templateOrId?: string | TemplateDefinition) => {
     if (!user && recentDrafts.length >= getMaxDrafts("anonymous")) {
@@ -2231,6 +2248,7 @@ function NewAssignment() {
       const store = useEditorUIStore.getState()
       store.setShowBlockDock(!store.showBlockDock)
     },
+    "toggle-preview": () => handleTogglePdfPreview(),
     "theme-light": (h) => h.setTheme("light"),
     "theme-dark": (h) => h.setTheme("dark"),
     "theme-system": (h) => h.setTheme("system"),
@@ -2314,6 +2332,7 @@ function NewAssignment() {
     invoke("set_menu_state", {
       state: {
         "show-blocks-toolbar": showBlockDock,
+        "toggle-preview": showPdfPreview,
         "show-source-tab": pdfOptions.showSourceTab ?? false,
         "show-agent-tab": pdfOptions.showAgentTab ?? true,
         "page-numbers": pdfOptions.pageNumbers ?? true,
@@ -2328,7 +2347,7 @@ function NewAssignment() {
     }).catch((err: unknown) => {
       logger.warn(`[new] menu state sync failed: ${err instanceof Error ? err.message : String(err)}`)
     })
-  }, [pdfOptions, showBlockDock, theme])
+  }, [pdfOptions, showBlockDock, showPdfPreview, theme])
 
   const selected = isLoaded ? findBlockById(blocks, selectedId ?? "") : null
 
@@ -2539,6 +2558,8 @@ function NewAssignment() {
         checkedCount={selectedIds.length}
         onToggleTerminal={() => setShowTerminal((v) => !v)}
         terminalActive={showTerminal}
+        onTogglePdfPreview={isDesktop ? handleTogglePdfPreview : undefined}
+        pdfPreviewActive={showPdfPreview}
         onReplayTour={isDesktop ? () => setTourOpen(true) : undefined}
         onOpenMobileBlocks={() => { setMobileBlocksOpen(true); setHasUnviewedBlocks(false) }}
         onOpenPreview={() => { Analytics.previewOpened(); setPreviewOpen(true); setHasUnviewedCompile(false) }}
@@ -3435,24 +3456,28 @@ function NewAssignment() {
       </main>
       </Tabs>
 
-        <div
-          className="hidden xl:flex shrink-0 w-[6px] cursor-col-resize transition-colors duration-200 bg-transparent hover:bg-border/40 group items-center justify-center"
-          onMouseDown={handleRightResizeStart}
-        >
-          <div className="size-1 rounded-full bg-transparent group-hover:bg-border/60 transition-colors duration-200" />
-        </div>
+        {showPdfPreview && (
+          <>
+            <div
+              className="hidden xl:flex shrink-0 w-[6px] cursor-col-resize transition-colors duration-200 bg-transparent hover:bg-border/40 group items-center justify-center"
+              onMouseDown={handleRightResizeStart}
+            >
+              <div className="size-1 rounded-full bg-transparent group-hover:bg-border/60 transition-colors duration-200" />
+            </div>
 
-        <div className={cn("flex-col mb-3 mac:mb-0", isDesktop ? "flex" : "hidden xl:flex shrink-0 w-[480px]")} style={isDesktop ? { width: rightPanelWidth, flexShrink: 0 } : undefined} data-tour="pdf-panel">
-          <div className="flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden mac:bg-transparent mac:dark:bg-transparent mac:rounded-none mac:border-l mac:border-border/60">
-          <PdfPreview
-            onCompile={handleCompile}
-            onFixWithAi={handleFixWithAi}
-            onOpenFullSize={handleOpenFullSizePreview}
-            onPreviewReady={handlePreviewReady}
-            pinchToResize={pdfOptions.pinchToResize ?? false}
-          />
-        </div>
-          </div>
+            <div className={cn("flex-col mb-3 mac:mb-0", isDesktop ? "flex" : "hidden xl:flex shrink-0 w-[480px]")} style={isDesktop ? { width: rightPanelWidth, flexShrink: 0 } : undefined} data-tour="pdf-panel">
+              <div className="flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden mac:bg-transparent mac:dark:bg-transparent mac:rounded-none mac:border-l mac:border-border/60">
+                <PdfPreview
+                  onCompile={handleCompile}
+                  onFixWithAi={handleFixWithAi}
+                  onOpenFullSize={handleOpenFullSizePreview}
+                  onPreviewReady={handlePreviewReady}
+                  pinchToResize={pdfOptions.pinchToResize ?? false}
+                />
+              </div>
+            </div>
+          </>
+        )}
 
       </div>
 

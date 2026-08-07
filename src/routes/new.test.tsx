@@ -1517,6 +1517,17 @@ describe("/new route", () => {
         expect(mockUseDraftFns.saveNow).toHaveBeenCalled()
       })
 
+      it("toggles the PDF preview panel on toggle-preview menu action", async () => {
+        await renderNewRoute()
+        await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+
+        act(() => menuAction("toggle-preview")())
+        await waitFor(() => expect(screen.queryByTestId("pdf-preview")).not.toBeInTheDocument())
+
+        act(() => menuAction("toggle-preview")())
+        await waitFor(() => expect(screen.getByTestId("pdf-preview")).toBeInTheDocument())
+      })
+
       it("opens the native file dialog on open-file menu action", async () => {
         mockDesktopOpenFile.mockResolvedValue("/documents/opened.underleaf")
         await renderNewRoute()

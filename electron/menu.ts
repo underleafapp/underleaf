@@ -140,6 +140,7 @@ export function buildMenuTemplate(
         },
         { type: "separator" },
         toggle("show-blocks-toolbar", "Show Blocks Toolbar"),
+        toggle("toggle-preview", "Show PDF Preview"),
         toggle("show-source-tab", "Show Source Tab"),
         toggle("show-agent-tab", "Show Agent Tab"),
       ],
