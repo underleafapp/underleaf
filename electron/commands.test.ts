@@ -25,6 +25,9 @@ import {
   notify,
   setExportProgress,
   setAgentBadge,
+  getAccentColor,
+  normalizeAccentColor,
+  DEFAULT_ACCENT,
   type CommandContext,
 } from "./commands.ts"
 
@@ -41,7 +44,7 @@ function makeCtx(
     stat: Mock
   }
   dialogs: { hasWindow: Mock; showOpenDialog: Mock; showSaveDialog: Mock }
-  system: { getPath: Mock; shell: string; openExternal: Mock }
+  system: { getPath: Mock; shell: string; openExternal: Mock; getAccentColor: Mock }
   pty: { isRunning: Mock; start: Mock; stop: Mock; write: Mock; resize: Mock }
   updater: { checkForUpdates: Mock; downloadAndInstall: Mock }
   theme: { setThemeSource: Mock }
@@ -69,6 +72,7 @@ function makeCtx(
     getPath: vi.fn((name: string) => (name === "documents" ? "/Documents" : "/UserData")),
     shell: "/bin/zsh",
     openExternal: vi.fn(),
+    getAccentColor: vi.fn(() => DEFAULT_ACCENT),
   }
   const pty = {
     isRunning: vi.fn(() => true),
@@ -611,6 +615,45 @@ describe("setAgentBadge", () => {
   })
 })
 
+describe("normalizeAccentColor", () => {
+  it("passes through a canonical #RRGGBB value", () => {
+    expect(normalizeAccentColor("#007AFF")).toBe("#007aff")
+    expect(normalizeAccentColor("#1d9bf0")).toBe("#1d9bf0")
+  })
+
+  it("expands 3-digit hex values", () => {
+    expect(normalizeAccentColor("#0af")).toBe("#00aaff")
+    expect(normalizeAccentColor("#F80")).toBe("#ff8800")
+  })
+
+  it("strips the alpha channel from 8-digit hex values", () => {
+    expect(normalizeAccentColor("#007affff")).toBe("#007aff")
+    expect(normalizeAccentColor("#007AFF80")).toBe("#007aff")
+  })
+
+  it("accepts whitespace around the value", () => {
+    expect(normalizeAccentColor("  #0a84ff  ")).toBe("#0a84ff")
+  })
+
+  it("falls back to the default for malformed input", () => {
+    for (const input of [
+      undefined,
+      null,
+      true,
+      false,
+      42,
+      "",
+      "#12345",
+      "123456",
+      "#gggggg",
+      "007aff",
+      "#007aff80ff",
+    ]) {
+      expect(normalizeAccentColor(input)).toBe(DEFAULT_ACCENT)
+    }
+  })
+})
+
 describe("dispatch", () => {
   it("exposes every documented command in the whitelist", () => {
     for (const cmd of [
@@ -631,6 +674,7 @@ describe("dispatch", () => {
       "check_for_updates",
       "install_update",
       "set_native_theme",
+      "get_accent_color",
       "set_menu_state",
       "notify",
       "set_export_progress",
@@ -679,6 +723,19 @@ describe("dispatch", () => {
       )
       expect(ctx.theme.setThemeSource).not.toHaveBeenCalled()
     }
+  })
+
+  it("returns the system accent color", () => {
+    const ctx = makeCtx()
+    ctx.system.getAccentColor.mockReturnValue("#ff2d55")
+    expect(getAccentColor(ctx)).toBe("#ff2d55")
+  })
+
+  it("routes get_accent_color through the system port", async () => {
+    const ctx = makeCtx()
+    ctx.system.getAccentColor.mockReturnValue("#007aff")
+    await expect(dispatch(ctx, "get_accent_color", undefined)).resolves.toBe("#007aff")
+    expect(ctx.system.getAccentColor).toHaveBeenCalledOnce()
   })
 
   it("routes set_menu_state", async () => {

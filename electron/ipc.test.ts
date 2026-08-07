@@ -22,6 +22,7 @@ function makeCtx(): CommandContext {
       getPath: vi.fn((name: string) => (name === "documents" ? "/Documents" : "/UserData")),
       shell: "/bin/zsh",
       openExternal: vi.fn(),
+      getAccentColor: vi.fn(() => "#0a84ff"),
     },
     pty: {
       isRunning: vi.fn(() => true),

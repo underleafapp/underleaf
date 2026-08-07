@@ -97,7 +97,7 @@ import { type PdfOptions } from "@/lib/api"
 import { getApiUrl } from "@/lib/api-url"
 import { createCheckoutSession, checkDocxExport } from "@/lib/payments"
 import { getStorage, desktopOpenFile, desktopSaveAs, exportToUnderleafBlob, downloadBlob, importFromUnderleafFile } from "@/lib/storage-adapter"
-import { isDesktop as isDesktopEnv } from "@/lib/desktop-env"
+import { isDesktop as isDesktopEnv, isMacOS } from "@/lib/desktop-env"
 import { invoke, on } from "@/lib/desktop-bridge"
 import type { MenuAction } from "@/lib/desktop-menu-actions"
 
@@ -2574,7 +2574,10 @@ function NewAssignment() {
                   value={blockSearch}
                   onChange={(e) => setBlockSearch(e.target.value)}
                   placeholder="Search blocks..."
-                  className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac:h-8 mac:rounded-lg mac:border mac:border-solid mac:border-border/60 mac:bg-black/5 mac:dark:bg-white/10"
+                  className={cn(
+                    "h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac-sb-search",
+                    !blockSearch && "mac:text-center mac:placeholder:text-center"
+                  )}
                 />
                 {blockSearch && (
                   <button type="button"
@@ -2592,7 +2595,10 @@ function NewAssignment() {
                   value={chatSearch}
                   onChange={(e) => setChatSearch(e.target.value)}
                   placeholder="Search chats..."
-                  className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac:h-8 mac:rounded-lg mac:border mac:border-solid mac:border-border/60 mac:bg-black/5 mac:dark:bg-white/10"
+                  className={cn(
+                    "h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac-sb-search",
+                    !chatSearch && "mac:text-center mac:placeholder:text-center"
+                  )}
                 />
                 {chatSearch && (
                   <button type="button"
@@ -2608,7 +2614,7 @@ function NewAssignment() {
 
           <div className="px-3 pb-1">
             <Tabs value={leftSidebarTab} onValueChange={(v) => setLeftSidebarTab(v as "blocks" | "history")}>
-              <TabsList variant="line" className="w-full grid grid-cols-2 h-7">
+              <TabsList variant={isDesktopEnv() && isMacOS() ? "default" : "line"} className={cn("w-full grid grid-cols-2 h-7", isDesktopEnv() && isMacOS() && "mac-sb-tabs")}>
                 <TabsTrigger value="blocks" className="text-xs px-2">
                   Blocks
                 </TabsTrigger>
@@ -2985,7 +2991,10 @@ function NewAssignment() {
                           value={blockSearch}
                           onChange={(e) => setBlockSearch(e.target.value)}
                           placeholder="Search blocks..."
-                          className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac:h-8 mac:rounded-lg mac:border mac:border-solid mac:border-border/60 mac:bg-black/5 mac:dark:bg-white/10"
+                          className={cn(
+                            "h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac-sb-search",
+                            !blockSearch && "mac:text-center mac:placeholder:text-center"
+                          )}
                         />
                         {blockSearch && (
                           <button type="button"
@@ -3003,7 +3012,10 @@ function NewAssignment() {
                           value={chatSearch}
                           onChange={(e) => setChatSearch(e.target.value)}
                           placeholder="Search chats..."
-                          className="h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac:h-8 mac:rounded-lg mac:border mac:border-solid mac:border-border/60 mac:bg-black/5 mac:dark:bg-white/10"
+                          className={cn(
+                            "h-8.5 pl-8 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac-sb-search",
+                            !chatSearch && "mac:text-center mac:placeholder:text-center"
+                          )}
                         />
                         {chatSearch && (
                           <button type="button"

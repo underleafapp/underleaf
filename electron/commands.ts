@@ -25,6 +25,8 @@ export interface SystemPort {
   getPath(name: "documents" | "userData"): string
   shell: string
   openExternal(url: string): Promise<void>
+  /** The user's macOS accent color as `#RRGGBB`, or the default when unavailable. */
+  getAccentColor(): string
 }
 
 export interface PtyPort {
@@ -123,6 +125,31 @@ export function isInside(base: string, target: string): boolean {
   const t = path.resolve(target)
   if (t === b) return true
   return t.startsWith(b + path.sep)
+}
+
+/** Fallback accent color (macOS default blue) used when the system value is unavailable. */
+export const DEFAULT_ACCENT = "#0a84ff"
+
+const ACCENT_HEX = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i
+
+/**
+ * Normalizes the value from `systemPreferences.getAccentColor()` (a hex string,
+ * possibly with alpha) into a plain `#RRGGBB` color. Returns `DEFAULT_ACCENT`
+ * for any value that is not a well-formed hex color, including the boolean the
+ * API can return on other platforms.
+ */
+export function normalizeAccentColor(input: unknown): string {
+  if (typeof input !== "string") return DEFAULT_ACCENT
+  const match = input.trim().match(ACCENT_HEX)
+  if (!match) return DEFAULT_ACCENT
+  let hex = match[1].toLowerCase()
+  if (hex.length === 3) {
+    hex = hex.split("").map((c) => c + c).join("")
+  }
+  if (hex.length === 8) {
+    hex = hex.slice(0, 6)
+  }
+  return `#${hex}`
 }
 
 export async function openFileDialog(ctx: CommandContext): Promise<string | null> {
@@ -273,6 +300,10 @@ export function setNativeTheme(
     throw new Error('Missing or invalid "theme" argument (expected "light", "dark", or "system")')
   }
   ctx.theme.setThemeSource(theme as ThemeSource)
+}
+
+export function getAccentColor(ctx: CommandContext): string {
+  return ctx.system.getAccentColor()
 }
 
 const MAX_MENU_STATE_KEYS = 64
@@ -433,6 +464,7 @@ export const COMMANDS = new Set([
   "check_for_updates",
   "install_update",
   "set_native_theme",
+  "get_accent_color",
   "set_menu_state",
   "notify",
   "set_export_progress",
@@ -484,6 +516,8 @@ export async function dispatch(
     case "set_native_theme":
       setNativeTheme(ctx, args)
       return undefined
+    case "get_accent_color":
+      return getAccentColor(ctx)
     case "set_menu_state":
       setMenuState(ctx, args)
       return undefined

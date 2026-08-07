@@ -33,7 +33,7 @@ function HelpPage() {
   return (
     <div className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
       <div className="flex flex-1 min-h-0 relative">
-        <aside className="hidden md:flex flex-col shrink-0 w-80 bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60">
+        <aside className="hidden md:flex flex-col shrink-0 w-80 mac:w-[260px] bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60">
           <AppSidebar />
         </aside>
 
@@ -52,7 +52,7 @@ function HelpPage() {
                   placeholder="Search guides..."
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  className="pl-8 h-8.5 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac:h-8 mac:rounded-lg mac:border mac:border-solid mac:border-border/60 mac:bg-black/5 mac:dark:bg-white/10"
+                  className="pl-8 h-8.5 text-xs rounded-full border-none bg-input/40 dark:bg-neutral-800/80 shadow-none focus-visible:ring-1 focus-visible:ring-ring/40 mac-sb-search"
                 />
               </div>
             </div>

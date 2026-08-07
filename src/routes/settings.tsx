@@ -638,7 +638,7 @@ function SettingsPage() {
     <div className="flex flex-col h-dvh overflow-hidden bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
       <div className="flex flex-1 min-h-0 relative">
         <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-          <aside className="hidden md:flex flex-col shrink-0 w-80 bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60">
+          <aside className="hidden md:flex flex-col shrink-0 w-80 mac:w-[260px] bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60">
             <AppSidebar onClose={() => setSheetOpen(false)} />
           </aside>
           <SheetContent side="left" className="w-80 p-0" showCloseButton={false}>
@@ -665,7 +665,7 @@ function SettingsPage() {
                 </div>
               ) : (
                 <>
-                  <aside className="w-48 shrink-0 bg-background overflow-y-auto">
+                  <aside className="w-48 shrink-0 bg-background mac:bg-transparent overflow-y-auto">
                     <div className="pl-4 pt-5">
                       <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider px-1 pb-3">Settings</p>
                       <SectionNav activeSection={activeSection} onSectionChange={setActiveSection} />

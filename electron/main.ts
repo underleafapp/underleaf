@@ -9,6 +9,7 @@ import {
   Notification,
   session,
   shell,
+  systemPreferences,
   Tray,
 } from "electron"
 import { mkdirSync, promises as fsp, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -28,6 +29,8 @@ import {
   type SystemPort,
   type UpdaterPort,
   type WindowPort,
+  DEFAULT_ACCENT,
+  normalizeAccentColor,
 } from "./commands.ts"
 import { buildMenuTemplate } from "./menu.ts"
 import { registerIpcHandlers } from "./ipc.ts"
@@ -187,6 +190,14 @@ const systemPort: SystemPort = {
   getPath: (name) => app.getPath(name),
   shell: process.env.SHELL || "/bin/zsh",
   openExternal: (url) => shell.openExternal(url),
+  // macOS only; falls back to the default accent so the renderer never sees an error.
+  getAccentColor: () => {
+    try {
+      return normalizeAccentColor(systemPreferences.getAccentColor())
+    } catch {
+      return DEFAULT_ACCENT
+    }
+  },
 }
 
 const ptyPort: PtyPort = createPtyPort(

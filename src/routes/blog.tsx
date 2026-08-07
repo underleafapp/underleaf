@@ -12,10 +12,10 @@ function BlogLayout() {
   const [sheetOpen, setSheetOpen] = useState(false)
 
   return (
-    <div className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card">
+    <div className="flex flex-col h-dvh overflow-hidden overscroll-none bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent">
       <div className="flex flex-1 min-h-0 relative">
         <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-          <aside className="hidden md:flex flex-col shrink-0 w-80 bg-muted dark:bg-card">
+          <aside className="hidden md:flex flex-col shrink-0 w-80 mac:w-[260px] bg-muted dark:bg-card mac:bg-transparent mac:dark:bg-transparent mac:border-r mac:border-border/60">
             <AppSidebar onClose={() => setSheetOpen(false)} />
           </aside>
 
