@@ -81,7 +81,7 @@ function computeLayout(scrollTop: number, viewportHeight: number, numPages: numb
   return { start, end, topOffset, bottomOffset }
 }
 
-export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResize = false, onLoadError, onDocumentReady }: PdfViewerProps) {
+export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResize = true, onLoadError, onDocumentReady }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>()
   const [containerWidth, setContainerWidth] = useState<number>()
   const [loadFailed, setLoadFailed] = useState(false)

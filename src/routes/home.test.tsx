@@ -287,7 +287,10 @@ describe("DocumentsPage (home route)", () => {
       const newBtn = screen.getAllByText(/new document/i)[0]
       if (newBtn) {
         await user.click(newBtn)
-        expect(mockNavigate).toHaveBeenCalled()
+        expect(mockNavigate).toHaveBeenCalledWith({
+          to: "/new",
+          search: { draft: "new-draft-id", template: "blank" },
+        })
       }
     })
   })

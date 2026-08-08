@@ -37,7 +37,7 @@ import {
 } from "@/lib/draft-storage"
 import { genDraftId, cn } from "@/lib/utils"
 import { getStorage, importFromUnderleafFile } from "@/lib/storage-adapter"
-import { createDefaultBlocks, getBuiltInTemplates, getStartingTemplate } from "@/lib/template-registry"
+import { getBuiltInTemplates, getStartingTemplate } from "@/lib/template-registry"
 import { defaultPdfOptions } from "@/lib/api"
 import { toast } from "sonner"
 import {
@@ -191,32 +191,15 @@ function DocumentsPage() {
   }, [renameTarget])
 
   const handleNewDraft = 
-    async (template?: string | TemplateDefinition) => {
+    (template?: string | TemplateDefinition) => {
       const def = getStartingTemplate(template)
       const tid = def.id
       const newId = genDraftId()
-      const storage = getStorage()
-      const defaultBlocks = createDefaultBlocks(def)
-      const mergedOptions = def.pdfDefaults
-        ? { ...defaultPdfOptions, ...def.pdfDefaults }
-        : defaultPdfOptions
 
-      // Navigate immediately — the editor's autosave will persist the draft
-      // (and the /new route reconstructs it from the template param if this
-      // background save loses a race or fails). The template param is passed
-      // so a missing draft still opens with the right content.
+      // Navigate immediately and let the editor create + persist the draft
+      // from the template param. The editor is the single writer — no
+      // double-write race, no 404-then-fallback on /new, no stale list.
       navigate({ to: "/new", search: { draft: newId, template: tid } })
-      void (async () => {
-        try {
-          await storage.save(newId, def.name, mergedOptions, defaultBlocks, null, tid, undefined)
-          Analytics.draftCreated(tid)
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : "Failed to create document"
-          logger.warn(`[home] create draft failed: ${msg}`)
-          captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "homeCreateDraft" })
-          toast.error(msg)
-        }
-      })()
     }
 
   const handleOpenDraft = 

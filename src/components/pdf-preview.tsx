@@ -241,7 +241,7 @@ export function PdfPreview({
             </div>
           ) : pdfUrl ? (
             <div className="absolute inset-0">
-              <PdfViewer key={pdfUrl} pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} enablePinchToResize={pinchToResize ?? false} onDocumentReady={onPreviewReady} />
+              <PdfViewer key={pdfUrl} pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} enablePinchToResize={pinchToResize ?? true} onDocumentReady={onPreviewReady} />
             </div>
           ) : null}
           <AnimatePresence>

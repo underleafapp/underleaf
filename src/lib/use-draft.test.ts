@@ -515,6 +515,24 @@ describe("useDraft", () => {
     vi.useRealTimers()
   })
 
+  it("retries a failed autosave on the next edit", async () => {
+    const { result } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    vi.useFakeTimers()
+    mockStorage.save.mockRejectedValueOnce(new Error("network down"))
+    act(() => { result.current.setTitle("First attempt") })
+    await act(async () => { vi.advanceTimersByTime(1500) })
+    expect(mockStorage.save).toHaveBeenCalledTimes(1)
+    expect(result.current.saveStatus).toBe("error")
+
+    act(() => { result.current.setTitle("Second attempt") })
+    await act(async () => { vi.advanceTimersByTime(1500) })
+    expect(mockStorage.save).toHaveBeenCalledTimes(2)
+    expect(result.current.saveStatus).toBe("saved")
+    vi.useRealTimers()
+  })
+
   it("version snapshots are throttled to one per 30 seconds during autosave", async () => {
     const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
@@ -864,38 +882,67 @@ describe("useDraft", () => {
     vi.useRealTimers()
   })
 
-  it("recreates a template-backed draft when the requested draft is missing", async () => {
-    mockStorage.load.mockResolvedValue(null)
-
-    const { result } = renderHook(() => useDraft("nonexistent-id", "anonymous", "blank"), { wrapper })
+  it("initializes from the template immediately when a template param is present", async () => {
+    const { result } = renderHook(() => useDraft("new-id-1", "anonymous", "blank"), { wrapper })
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    // No speculative load — the draft is brand new and would only 404.
+    expect(mockStorage.load).not.toHaveBeenCalled()
+    expect(mockStorage.save).toHaveBeenCalledTimes(1)
+    const saveArgs = mockStorage.save.mock.calls[0]
+    expect(saveArgs[0]).toBe("new-id-1")
+    expect(saveArgs[1]).toBe("Untitled Document")
+    expect(saveArgs[5]).toBe("blank")
 
     expect(result.current.title).toBe("Untitled Document")
     expect(result.current.template).toBe("blank")
-    expect(result.current.draftId).toBe("nonexistent-id")
-    expect(mockStorage.save).not.toHaveBeenCalled()
+    expect(result.current.draftId).toBe("new-id-1")
   })
 
-  it("recreates a real template's content when the requested draft is missing", async () => {
-    mockStorage.load.mockResolvedValue(null)
-
+  it("initializes a real template's content with its pdf defaults", async () => {
     const { result } = renderHook(() => useDraft("missing-id", "anonymous", "academic-report"), { wrapper })
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
+    expect(mockStorage.load).not.toHaveBeenCalled()
+    expect(mockStorage.save).toHaveBeenCalledTimes(1)
     expect(result.current.title).toBe("Academic Report")
     expect(result.current.template).toBe("academic-report")
     expect(result.current.draftId).toBe("missing-id")
     expect(result.current.blocks.length).toBeGreaterThan(0)
     expect(result.current.blocks[0].type).toBe("cover")
     expect(result.current.pdfOptions?.paperSize).toBe("a4")
-    expect(mockStorage.save).not.toHaveBeenCalled()
   })
 
-  it("loads version history after a template-backed recreate keeps the original id", async () => {
+  it("does not double-save a template draft when nothing changes after load", async () => {
+    const { result } = renderHook(() => useDraft("new-id-2", "anonymous", "blank"), { wrapper })
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    vi.useFakeTimers()
+    act(() => { vi.advanceTimersByTime(3000) })
+    expect(mockStorage.save).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
+  it("keeps the draft dirty and toasts when the initial template save fails", async () => {
+    mockStorage.save.mockRejectedValueOnce(new Error("network down"))
+    const { result } = renderHook(() => useDraft("new-id-3", "anonymous", "blank"), { wrapper })
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(mockStorage.save).toHaveBeenCalledTimes(1)
+
+    vi.useFakeTimers()
+    act(() => { result.current.setTitle("Edited") })
+    await act(async () => { vi.advanceTimersByTime(1500) })
+    expect(mockStorage.save).toHaveBeenCalledTimes(2)
+    expect(result.current.saveStatus).toBe("saved")
+    vi.useRealTimers()
+  })
+
+  it("loads version history after a template-backed create keeps the original id", async () => {
     const snapshots = [
       { id: "s1", draftId: "missing-id", timestamp: 100, title: "Old", blockCount: 1, type: "manual_save", data: { title: "Old", blocks: [] } },
     ]
-    mockStorage.load.mockResolvedValue(null)
     mockStorage.getVersionSnapshots.mockResolvedValue(snapshots)
 
     const { result } = renderHook(() => useDraft("missing-id", "anonymous", "academic-report"), { wrapper })
