@@ -13,7 +13,7 @@
   font-family: 'Geist Pixel Circle';
   src: url('/fonts/GeistPixel-Circle.woff2') format('woff2');
   font-weight: 100 900;
-  font-display: block;
+  font-display: swap;
 }
 
 @custom-variant dark (&:is(.dark *));

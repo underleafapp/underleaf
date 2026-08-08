@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react"
+import { memo, useState, useRef, useEffect, useCallback } from "react"
 import { pdfjs, Document, Page } from "react-pdf"
 import { WarningCircleIcon, ArrowCounterClockwiseIcon, SpinnerGapIcon } from "@phosphor-icons/react"
 import { motion } from "motion/react"
@@ -81,7 +81,7 @@ function computeLayout(scrollTop: number, viewportHeight: number, numPages: numb
   return { start, end, topOffset, bottomOffset }
 }
 
-export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResize = true, onLoadError, onDocumentReady }: PdfViewerProps) {
+export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResize = true, onLoadError, onDocumentReady }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>()
   const [containerWidth, setContainerWidth] = useState<number>()
   const [loadFailed, setLoadFailed] = useState(false)
@@ -451,4 +451,4 @@ export function PdfViewer({ pdfUrl, scale = 1, onScaleChange, enablePinchToResiz
       )}
     </div>
   )
-}
+})

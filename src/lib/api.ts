@@ -30,43 +30,7 @@ export function clearImageCompileCache() {
 
 export type { PdfOptions, SourceMapEntry }
 
-export const defaultPdfOptions: PdfOptions = {
-  pageNumbers: true,
-  pageNumberStart: 1,
-  pageNumberOffset: 0,
-  header: false,
-  footer: true,
-  syntaxHighlighting: true,
-  lineNumbers: false,
-  figureLabels: true,
-  figureLabelPrefix: "Figure",
-  tableLabels: true,
-  tableLabelPrefix: "Table",
-
-  mathLabels: true,
-  mathLabelPrefix: "Equation",
-  enforceMandatory: false,
-  showSourceTab: false,
-  showAgentTab: true,
-  pinchToResize: true,
-  accentColor: "",
-  margin: "normal",
-  paperSize: "a4",
-
-  fontFamily: "",
-  fontSize: 0,
-  lineSpacing: 0,
-  justify: false,
-  headingNumbering: "1.1",
-  figureNumbering: "1.1",
-  tableNumbering: "1.1",
-  mathNumbering: "1.1",
-  pdfBookmarks: true,
-  pdfTitle: "",
-  pdfAuthor: "",
-  pdfKeywords: "",
-  imageCompression: { enabled: false, level: 60 },
-}
+export { defaultPdfOptions } from "@/lib/pdf-options"
 
 function sanitizeData(block: Block): Record<string, unknown> {
   const data = (block.data ?? {}) as Record<string, unknown>

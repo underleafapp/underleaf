@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { Suspense, lazy, useEffect, useRef, useState } from "react"
 import { createFileRoute } from "@tanstack/react-router"
 import {
   ArrowCounterClockwiseIcon,
@@ -9,7 +9,6 @@ import {
   WarningCircleIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
-import { PdfViewer } from "@/components/pdf-viewer"
 import { SignInDialog } from "@/components/sign-in-dialog"
 import { submitCompile, warmTypst } from "@/lib/api"
 import { getStorage, downloadBlob } from "@/lib/storage-adapter"
@@ -19,7 +18,7 @@ import { useAuth } from "@/lib/auth"
 import { logger } from "@/lib/client-logger"
 import { captureSentryException } from "@/lib/sentry"
 
-warmTypst()
+const PdfViewer = lazy(() => import("@/components/pdf-viewer").then((m) => ({ default: m.PdfViewer })))
 
 const DEFAULT_PAGE_TITLE = "Underleaf · Beautiful Documents"
 const ZOOM_STEPS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2]
@@ -70,6 +69,13 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
 
   const urlRef = useRef<string | null>(null)
   const pdfBytesRef = useRef<Uint8Array<ArrayBuffer> | null>(null)
+
+  useEffect(() => {
+    // Warm the Typst WASM compiler only when the preview page is actually
+    // mounted — never at module scope, so a plain visit to the app does not
+    // trigger a multi-megabyte CDN fetch.
+    warmTypst()
+  }, [])
 
   useEffect(() => {
     if (!draftId) {
@@ -259,7 +265,9 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
             </div>
           </div>
         ) : pdfUrl ? (
-          <PdfViewer key={pdfUrl} pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} />
+          <Suspense fallback={null}>
+            <PdfViewer key={pdfUrl} pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} />
+          </Suspense>
         ) : (
           <div
             className="h-full flex flex-col items-center justify-center gap-3 text-muted-foreground"

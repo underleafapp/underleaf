@@ -149,23 +149,23 @@ describe("PdfPreview", () => {
     expect(screen.getByText("Fixing with AI...")).toBeInTheDocument()
   })
 
-  it("renders pdf viewer when pdfUrl is provided", () => {
+  it("renders pdf viewer when pdfUrl is provided", async () => {
     resetCompileStore({ pdfUrl: "blob:test-pdf" })
     render(<PdfPreview {...defaultProps} />)
-    expect(screen.getByTestId("pdf-viewer")).toBeInTheDocument()
+    expect(await screen.findByTestId("pdf-viewer")).toBeInTheDocument()
     expect(screen.getByTestId("pdf-viewer")).toHaveAttribute("data-url", "blob:test-pdf")
   })
 
-  it("forwards onPreviewReady to the pdf viewer", () => {
+  it("forwards onPreviewReady to the pdf viewer", async () => {
     resetCompileStore({ pdfUrl: "blob:test-pdf" })
     render(<PdfPreview {...defaultProps} onPreviewReady={vi.fn()} />)
-    expect(screen.getByTestId("pdf-viewer")).toHaveAttribute("data-ready", "yes")
+    expect(await screen.findByTestId("pdf-viewer")).toHaveAttribute("data-ready", "yes")
   })
 
-  it("does not pass onPreviewReady to the pdf viewer when not provided", () => {
+  it("does not pass onPreviewReady to the pdf viewer when not provided", async () => {
     resetCompileStore({ pdfUrl: "blob:test-pdf" })
     render(<PdfPreview {...defaultProps} />)
-    expect(screen.getByTestId("pdf-viewer")).toHaveAttribute("data-ready", "no")
+    expect(await screen.findByTestId("pdf-viewer")).toHaveAttribute("data-ready", "no")
   })
 
   it("shows logs link when diagnostics are present", () => {
