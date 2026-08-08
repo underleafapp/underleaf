@@ -174,6 +174,35 @@ describe("onRequestGet", () => {
     expect(permissions.ensureDraftIndexed).not.toHaveBeenCalled()
   })
 
+  it("returns 404 when the draft belongs to another user", async () => {
+    const { db, firstMock } = chainableDb()
+    firstMock.mockResolvedValue({ version: 3, user_id: "user-A" })
+    const ctx = makeContext({ env: { DB: db } })
+    ctx.env.DATA_BUCKET.get.mockResolvedValue({
+      json: vi.fn().mockResolvedValue({ title: "Secret", blocks: [] }),
+    })
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(404)
+    expect(permissions.ensureDraftIndexed).not.toHaveBeenCalled()
+    expect(ctx.env.DATA_BUCKET.get).not.toHaveBeenCalled()
+  })
+
+  it("serves the draft when the row owner matches the x-user-id", async () => {
+    const { db, firstMock } = chainableDb()
+    firstMock.mockResolvedValue({ version: 5, user_id: "anon-user" })
+    const ctx = makeContext({
+      env: { DB: db },
+      request: new Request("https://example.com/api/drafts/draft_1", { headers: { "x-user-id": "anon-user" } }),
+    })
+    ctx.env.DATA_BUCKET.get.mockResolvedValue({
+      json: vi.fn().mockResolvedValue({ title: "Mine", blocks: [] }),
+    })
+    const response = await onRequestGet(ctx)
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.title).toBe("Mine")
+  })
+
   it("returns 500 on error", async () => {
     const ctx = makeContext()
     ctx.env.DATA_BUCKET.get.mockRejectedValue(new Error("R2 error"))
@@ -314,6 +343,12 @@ describe("onRequestPut", () => {
     })
     const response = await onRequestPut(ctx)
     expect(response.status).toBe(413)
+  })
+
+  it("returns 404 when the draft belongs to another user", async () => {
+    vi.mocked(permissions.ensureDraftIndexed).mockResolvedValue("user-A")
+    const response = await onRequestPut(makeContext({ request: makePutRequest({ title: "T", blocks: [] }) }))
+    expect(response.status).toBe(404)
   })
 })
 

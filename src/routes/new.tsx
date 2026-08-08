@@ -3472,7 +3472,7 @@ function NewAssignment() {
                   onFixWithAi={handleFixWithAi}
                   onOpenFullSize={handleOpenFullSizePreview}
                   onPreviewReady={handlePreviewReady}
-                  pinchToResize={pdfOptions.pinchToResize ?? false}
+                  pinchToResize={pdfOptions.pinchToResize ?? true}
                 />
               </div>
             </div>
