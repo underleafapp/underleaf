@@ -52,6 +52,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       version = indexed?.version ?? 1
     }
 
+    // Ownership gate: the row may exist under another user's namespace (or be
+    // re-indexed for them) — never serve a draft the caller does not own.
+    if (ownerId !== userId && ownerId !== xUserId) {
+      return json({ error: "Draft not found" }, 404, cors)
+    }
+
     const obj = await env.DATA_BUCKET.get(r2Key(ownerId, draftId))
     if (!obj) return json({ error: "Draft not found" }, 404, cors)
 
@@ -81,6 +87,13 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
   if (!draftId) return json({ error: "Missing draft id" }, 400, cors)
 
   const ownerId = await ensureDraftIndexed(env.DB, env.DATA_BUCKET, draftId, userId, xUserId)
+
+  // Ownership gate: if the row already exists under another user's namespace,
+  // never let this caller write into it (the requester's own namespace is
+  // still claimable — that is how anonymous drafts are created).
+  if (ownerId && ownerId !== userId && ownerId !== xUserId) {
+    return json({ error: "Draft not found" }, 404, cors)
+  }
 
   const effectiveOwnerId = ownerId ?? userId
 

@@ -62,19 +62,16 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
   const lastVersionTimeRef = useRef(0)
 
   function hasChanged(): boolean {
-    const currentRevision = useDraftStore.getState().globalRevision
-    if (currentRevision === lastGlobalRevisionRef.current) return false
-    lastGlobalRevisionRef.current = currentRevision
-    return true
+    return useDraftStore.getState().globalRevision !== lastGlobalRevisionRef.current
   }
 
   // Marks the current store revision as already-persisted so autosave,
-  // visibilitychange, and beforeunload handlers skip no-op saves right after
-  // hydration. Only call on success paths — after a failed initial save the
-  // revision bump must remain so the debounced autosave retries persistence.
+  // visibilitychange, and beforeunload handlers skip no-op saves after
+  // hydration or a successful save. Only call on success paths — after a
+  // failed save the revision bump must remain so the next autosave retries
+  // persistence. hasChanged() itself is a pure query and never syncs.
   function syncDirtyTracking() {
     lastGlobalRevisionRef.current = useDraftStore.getState().globalRevision
-    lastVersionTimeRef.current = Date.now()
   }
 
   useEffect(() => {
@@ -96,50 +93,79 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
           })
       }
 
-      try {
-        const draft = requestedDraftId ? await storage.load(requestedDraftId) : null
-        if (draft) {
-          lastLoadedIdRef.current = draft.id
-          useDraftStore.getState().replaceDraftState({
-            draftId: draft.id,
-            title: draft.title,
-            template: draft.template || "blank",
-            blocks: draft.blocks,
-            selectedId: draft.selectedId ?? draft.blocks[0]?.id ?? null,
-            pdfOptions: draft.pdfOptions,
-            variables: draft.variables || getDefaultVariables(),
-            agentSessionId: null,
-          })
+      if (requestedDraftId && fallbackTemplate) {
+        // A template param means home.tsx is creating a brand-new draft: the
+        // id is a fresh UUID and home navigates WITHOUT saving so the editor
+        // is the single writer (no double-write, no lost-update race). Skip
+        // the speculative load — it would only 404 — and initialize from the
+        // template in memory, persisting immediately. The id is kept so
+        // version history and the eventual row all live under it.
+        const def = getStartingTemplate(fallbackTemplate)
+        const defaultBlocks = createDefaultBlocks(def)
+        const newSelectedId = defaultBlocks[0]?.id ?? null
+        const mergedOptions = def.pdfDefaults
+          ? { ...defaultPdfOptions, ...def.pdfDefaults }
+          : defaultPdfOptions
+        const newTitle = def.id === "blank" ? "Untitled Document" : def.name
+        lastLoadedIdRef.current = requestedDraftId
+        useDraftStore.getState().replaceDraftState({
+          draftId: requestedDraftId,
+          title: newTitle,
+          template: def.id,
+          blocks: defaultBlocks,
+          selectedId: newSelectedId,
+          pdfOptions: mergedOptions,
+          variables: getDefaultVariables(),
+          agentSessionId: null,
+        })
+        try {
+          await storage.save(requestedDraftId, newTitle, mergedOptions, defaultBlocks, newSelectedId, def.id, undefined, maxDrafts, getDefaultVariables())
           syncDirtyTracking()
-        } else if (requestedDraftId && fallbackTemplate) {
-          // The requested draft is missing (deleted, or a background create
-          // lost the race). Recreate it from the template under the SAME id so
-          // autosave can persist it (PUT upserts) and version history from
-          // before the deletion is still reachable.
-          const def = getStartingTemplate(fallbackTemplate)
-          lastLoadedIdRef.current = requestedDraftId
-          const defaultBlocks = createDefaultBlocks(def)
-          useDraftStore.getState().replaceDraftState({
-            draftId: requestedDraftId,
-            title: def.id === "blank" ? "Untitled Document" : def.name,
-            template: def.id,
-            blocks: defaultBlocks,
-            selectedId: defaultBlocks[0]?.id ?? null,
-            pdfOptions: def.pdfDefaults ? { ...defaultPdfOptions, ...def.pdfDefaults } : defaultPdfOptions,
-            variables: getDefaultVariables(),
-            agentSessionId: null,
-          })
-        } else {
+          Analytics.draftCreated(def.id)
+          if (!isDesktop()) {
+            const metas = await storage.list().catch(() => [])
+            useDraftStore.getState().setRecentDrafts(metas)
+          }
+          invalidateMetas()
+          // Strip the one-shot template param so a reload loads the saved
+          // draft instead of re-initializing from the template.
+          const url = new URL(window.location.href)
+          url.searchParams.delete("template")
+          window.history.replaceState(window.history.state, "", url)
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "Failed to create document"
+          logger.warn(`[useDraft] template draft creation failed: ${msg}`)
+          captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "createDraftFromTemplate" })
+          toast.error(msg)
+        }
+      } else {
+        try {
+          const draft = requestedDraftId ? await storage.load(requestedDraftId) : null
+          if (draft) {
+            lastLoadedIdRef.current = draft.id
+            useDraftStore.getState().replaceDraftState({
+              draftId: draft.id,
+              title: draft.title,
+              template: draft.template || "blank",
+              blocks: draft.blocks,
+              selectedId: draft.selectedId ?? draft.blocks[0]?.id ?? null,
+              pdfOptions: draft.pdfOptions,
+              variables: draft.variables || getDefaultVariables(),
+              agentSessionId: null,
+            })
+            syncDirtyTracking()
+          } else {
+            const newId = genDraftId()
+            lastLoadedIdRef.current = newId
+            useDraftStore.getState().setDraftId(newId)
+          }
+        } catch (err: any) {
+          const msg = err?.message || "Failed to load drafts"
+          toast.error(msg)
           const newId = genDraftId()
           lastLoadedIdRef.current = newId
           useDraftStore.getState().setDraftId(newId)
         }
-      } catch (err: any) {
-        const msg = err?.message || "Failed to load drafts"
-        toast.error(msg)
-        const newId = genDraftId()
-        lastLoadedIdRef.current = newId
-        useDraftStore.getState().setDraftId(newId)
       }
       useDraftStore.getState().setIsLoaded(true)
     })()
@@ -155,6 +181,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
     const storage = getStorage()
     try {
       await storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables)
+      syncDirtyTracking()
     } catch (err) {
       useDraftStore.getState().setSaveStatus("error")
       const msg = err instanceof Error ? err.message : "Failed to save draft"
@@ -182,6 +209,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
     const storage = getStorage()
     try {
       await storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables)
+      syncDirtyTracking()
     } catch (err) {
       useDraftStore.getState().setSaveStatus("error")
       const msg = err instanceof Error ? err.message : "Failed to auto-save"
@@ -251,6 +279,8 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
             headers: apiHeaders(),
             body: payloadJson,
             keepalive,
+          }).then((res) => {
+            if (res.ok) syncDirtyTracking()
           }).catch((err) => {
             logger.warn(`[useDraft] visibility change save failed: ${err instanceof Error ? err.message : String(err)}`)
             captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "visibilityChangeSave" })
@@ -271,7 +301,9 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
       const s = useDraftStore.getState()
       if (!hasChanged()) return
       const storage = getStorage()
-      storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables).catch((err) => {
+      storage.save(s.draftId, s.title, s.pdfOptions, s.blocks, s.selectedId, s.template, s.agentSessionId ?? undefined, maxDrafts, s.variables).then(() => {
+        syncDirtyTracking()
+      }).catch((err) => {
         logger.warn("[useDraft] beforeunload save failed", { error: err instanceof Error ? err.message : String(err) })
         captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "beforeunload_save" })
       })

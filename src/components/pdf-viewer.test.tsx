@@ -422,7 +422,7 @@ describe("PdfViewer", () => {
     it("does not call onScaleChange on ctrl+wheel when pinch disabled", () => {
       const onScaleChange = vi.fn()
       const { container } = render(
-        <PdfViewer pdfUrl="blob:test" onScaleChange={onScaleChange} />,
+        <PdfViewer pdfUrl="blob:test" onScaleChange={onScaleChange} enablePinchToResize={false} />,
       )
       const scrollContainer = container.querySelector('[class*="overflow-y-scroll"]')!
       fireEvent.wheel(scrollContainer, { deltaY: -100, ctrlKey: true })
