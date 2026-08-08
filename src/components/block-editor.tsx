@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react"
+import { lazy, Suspense, useState, useRef, useEffect } from "react"
 import { compileEquationPreview } from "@/lib/typst"
 import Editor from "react-simple-code-editor"
 import Prism from "prismjs"
@@ -42,7 +42,6 @@ import { useUploadStore } from "@/lib/upload-store"
 import { toast } from "sonner"
 import { useCopyToClipboard } from "usehooks-ts"
 import { validateImageFile, validateChartData } from "@/lib/validation"
-import { enrichImageBlock } from "@/lib/ocr"
 import { createImagePreview } from "@/lib/image-preview"
 import { isCropSupported, assertImageDecodable } from "@/lib/image-compression"
 import ReactCrop, { type Crop } from "react-image-crop"
@@ -55,7 +54,8 @@ import { isDesktop } from "@/lib/desktop-env"
 import { getApiUrl } from "@/lib/api-url"
 import { getDefaultBlockName } from "@/types/block"
 import { ColorPicker } from "@/components/ui/color-picker"
-import { EquationPdfPreview } from "@/components/equation-pdf-preview"
+
+const EquationPdfPreview = lazy(() => import("@/components/equation-pdf-preview").then((m) => ({ default: m.EquationPdfPreview })))
 
 import {
   Chart as ChartJS,
@@ -438,10 +438,19 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
+  // Prism.highlight is O(code) and runs synchronously on every re-render of
+  // the code editor (route-wide re-renders happen constantly while the user
+  // types elsewhere). Cache the last result keyed by code + language so those
+  // re-renders don't re-tokenize identical code.
+  const highlightCacheRef = useRef<{ language: string; code: string; html: string } | null>(null)
   const highlight = (code: string) => {
     if (!syntaxHighlighting) return code
+    const cached = highlightCacheRef.current
+    if (cached && cached.language === d.language && cached.code === code) return cached.html
     const lang = Prism.languages[d.language] || Prism.languages.javascript
-    return Prism.highlight(code, lang, d.language)
+    const html = Prism.highlight(code, lang, d.language)
+    highlightCacheRef.current = { language: d.language, code, html }
+    return html
   }
 
   const runner = getRunner(d.language || "python")
@@ -922,6 +931,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
     const { preview, naturalWidth, naturalHeight } = await createImagePreview(file)
     onUpdate(block.id, { file, preview, naturalWidth, naturalHeight })
 
+    const { enrichImageBlock } = await import("@/lib/ocr")
     enrichImageBlock(file, isAuthenticated).then((meta) => {
       if (meta.description || meta.ocrText) {
         onUpdate(block.id, meta)
@@ -961,6 +971,7 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
     if (!d.file || ocrLoading) return
     setOcrLoading(true)
     try {
+      const { enrichImageBlock } = await import("@/lib/ocr")
       const meta = await enrichImageBlock(d.file, isAuthenticated)
       if (meta.ocrText) {
         onUpdate(block.id, meta)
@@ -1720,21 +1731,31 @@ function PageBreakEditor() {
 function MathEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as MathBlockData
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const compileSeqRef = useRef(0)
+  const compileQueueRef = useRef<Promise<void>>(Promise.resolve())
   const [pdfBytes, setPdfBytes] = useState<Uint8Array<ArrayBuffer> | null>(null)
   const [compileError, setCompileError] = useState<string | null>(null)
 
   useEffect(() => {
     if (previewTimerRef.current) clearTimeout(previewTimerRef.current)
+    const seq = ++compileSeqRef.current
     setPdfBytes(null)
     setCompileError(null)
-    previewTimerRef.current = setTimeout(async () => {
+    previewTimerRef.current = setTimeout(() => {
       if (!d.equation.trim()) return
-      try {
-        const bytes = await compileEquationPreview(d.equation, d.isBlock)
-        setPdfBytes(bytes)
-      } catch (err) {
-        setCompileError(err instanceof Error ? err.message : "Equation preview failed")
-      }
+      // Serialize compiles on the shared WASM compiler instance: concurrent
+      // reset()/addSource() calls would corrupt each other. Stale results
+      // (equation changed mid-compile) are discarded via the seq guard.
+      compileQueueRef.current = compileQueueRef.current
+        .then(async () => {
+          const bytes = await compileEquationPreview(d.equation, d.isBlock)
+          if (seq !== compileSeqRef.current) return
+          setPdfBytes(bytes)
+        })
+        .catch((err) => {
+          if (seq !== compileSeqRef.current) return
+          setCompileError(err instanceof Error ? err.message : "Equation preview failed")
+        })
     }, 600)
     return () => { if (previewTimerRef.current) clearTimeout(previewTimerRef.current) }
   }, [d.equation, d.isBlock])
@@ -1780,7 +1801,9 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
           <FieldLabel>Preview</FieldLabel>
           <FieldContent>
             <div className="w-full min-h-[60px] rounded-lg border bg-white overflow-hidden">
-              <EquationPdfPreview pdfBytes={pdfBytes} width={500} />
+              <Suspense fallback={null}>
+                <EquationPdfPreview pdfBytes={pdfBytes} width={500} />
+              </Suspense>
             </div>
           </FieldContent>
         </Field>

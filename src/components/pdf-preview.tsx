@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useLayoutEffect } from "react"
+import { lazy, Suspense, useState, useRef, useEffect, useLayoutEffect } from "react"
 import {
   FileTextIcon, WarningCircleIcon, PlayIcon, MagnifyingGlassPlusIcon, MagnifyingGlassMinusIcon,
   SpinnerGapIcon, CursorIcon, ArrowCounterClockwiseIcon, ArrowSquareOutIcon,
@@ -12,7 +12,6 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
-import { PdfViewer } from "./pdf-viewer"
 import { CompileLogs } from "./compile-logs"
 import { DotGridSpotlight } from "./dot-grid-spotlight"
 import { useTheme } from "@/lib/theme-provider"
@@ -21,6 +20,8 @@ import { useUploadStore, hasUploadingImages } from "@/lib/upload-store"
 import { motion, AnimatePresence } from "motion/react"
 import { cn } from "@/lib/utils"
 import { isDesktop } from "@/lib/desktop-env"
+
+const PdfViewer = lazy(() => import("./pdf-viewer").then((m) => ({ default: m.PdfViewer })))
 
 const MIN_COMPILE_MS = 500
 const ZOOM_STEPS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2]
@@ -50,8 +51,7 @@ export function PdfPreview({
   const error = useCompileStore((s) => s.error)
   const culprits = useCompileStore((s) => s.culprits)
   const diagnostics = useCompileStore((s) => s.compileDiagnostics)
-  const uploads = useUploadStore((s) => s.uploads)
-  const isUploadingImages = hasUploadingImages(uploads)
+  const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads))
 
   const toolbarRef = useRef<HTMLDivElement>(null)
   const [showOverlay, setShowOverlay] = useState(false)
@@ -241,7 +241,9 @@ export function PdfPreview({
             </div>
           ) : pdfUrl ? (
             <div className="absolute inset-0">
-              <PdfViewer key={pdfUrl} pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} enablePinchToResize={pinchToResize ?? true} onDocumentReady={onPreviewReady} />
+              <Suspense fallback={null}>
+                <PdfViewer key={pdfUrl} pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} enablePinchToResize={pinchToResize ?? true} onDocumentReady={onPreviewReady} />
+              </Suspense>
             </div>
           ) : null}
           <AnimatePresence>

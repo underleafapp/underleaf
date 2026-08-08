@@ -42,8 +42,18 @@ export function DotGridSpotlight({
     let height = 0
     let animId: number | null = null
     let startTime = performance.now()
+    let isVisible = !document.hidden
+
+    const handleVisibilityChange = () => {
+      isVisible = !document.hidden
+      if (isVisible && animId === null) {
+        animId = requestAnimationFrame(draw)
+      }
+    }
 
     const draw = (time: number) => {
+      animId = null
+      if (!isVisible) return
       ctx.clearRect(0, 0, width, height)
 
       if (ambient) {
@@ -151,16 +161,18 @@ export function DotGridSpotlight({
 
     canvas.addEventListener("mousemove", handleMouseMove)
     canvas.addEventListener("mouseleave", handleMouseLeave)
+    document.addEventListener("visibilitychange", handleVisibilityChange)
 
     const resizeObserver = new ResizeObserver(() => resizeCanvas())
     if (canvas.parentElement) resizeObserver.observe(canvas.parentElement)
 
     resizeCanvas()
-    animId = requestAnimationFrame(draw)
+    if (isVisible) animId = requestAnimationFrame(draw)
 
     return () => {
       canvas.removeEventListener("mousemove", handleMouseMove)
       canvas.removeEventListener("mouseleave", handleMouseLeave)
+      document.removeEventListener("visibilitychange", handleVisibilityChange)
       resizeObserver.disconnect()
       if (animId !== null) cancelAnimationFrame(animId)
     }

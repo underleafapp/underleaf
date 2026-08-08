@@ -1,7 +1,7 @@
 import { create } from "zustand"
 import type { Block, VariableDefinition } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
-import { defaultPdfOptions } from "@/lib/api"
+import { defaultPdfOptions } from "@/lib/pdf-options"
 import type { DraftMeta, VersionSnapshot } from "./draft-storage"
 import { getDefaultVariables } from "@/types/block"
 

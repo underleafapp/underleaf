@@ -105,7 +105,6 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 
 
 import { validateBlocks, validatePdfOptions, validateImageFile, validatePdfFile, validateDocxFile, isImageFile } from "@/lib/validation"
-import { enrichImageBlock, serverPdfOcr } from "@/lib/ocr"
 import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { CompileError } from "@/lib/typst"
 import { useCompileStore } from "@/lib/compile-store"
@@ -121,8 +120,6 @@ import { TemplatePicker } from "@/components/template-picker"
 import { SaveTemplateDialog } from "@/components/save-template-dialog"
 import { DownloadDialog } from "@/components/download-dialog"
 import { ImportDialog } from "@/components/import-dialog"
-import { extractTextFromPdf } from "@/lib/pdf-extract"
-import { extractDocx } from "@/lib/docx-extract"
 import { loadCustomTemplates, deleteCustomTemplate } from "@/lib/template-storage"
 
 import type { TemplateDefinition } from "@/types/template"
@@ -380,6 +377,7 @@ function NewAssignment() {
   const globalFixError = useCompileStore((s) => s.globalFixError)
   const isAiFixing = useCompileStore((s) => s.isAiFixing)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds])
   const [selectionMode, setSelectionMode] = useState(false)
   const [multiDragBlockIds, setMultiDragBlockIds] = useState<Set<string>>(new Set())
   const [deleteTargetIds, setDeleteTargetIds] = useState<string[] | null>(null)
@@ -574,7 +572,7 @@ function NewAssignment() {
 
   const compile = useCompile()
   const exportDocx = useExportDocx()
-  const uploads = useUploadStore((s) => s.uploads)
+  const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads))
 
   useEffect(() => {
     useCompileStore.getState().setIsCompiling(compile.isPending || agentStatus === "thinking")
@@ -721,6 +719,7 @@ function NewAssignment() {
       imageUploads.push({ id, file })
       Analytics.imageUploaded()
 
+      const { enrichImageBlock } = await import("@/lib/ocr")
       enrichImageBlock(file, Boolean(userRef.current && userRef.current.plan !== "anonymous")).then((meta) => {
         if (meta.description || meta.ocrText) {
           setBlocks((prev) => prev.map((b) => b.id === id && b.type === "image" ? { ...b, data: { ...b.data, ...meta } } as Block : b))
@@ -1434,11 +1433,11 @@ function NewAssignment() {
   // Only toast when the rendered pdfUrl is exactly the one produced by this
   // user compile, so a render from an interleaved agent/fix compile (which
   // replaced the pdfUrl in the store) can never consume the pending toast.
-  const handlePreviewReady = (url: string) => {
+  const handlePreviewReady = useCallback((url: string) => {
     if (!pendingUserCompileRef.current || pendingUserCompileRef.current !== url) return
     pendingUserCompileRef.current = null
     toast.success("PDF generated")
-  }
+  }, [])
 
   const handleOpenFullSizePreview = async () => {
     if (!draftId) return
@@ -1835,11 +1834,13 @@ function NewAssignment() {
     }
     const loadingToast = toast.loading("Extracting text from PDF...")
     try {
+      const { extractTextFromPdf } = await import("@/lib/pdf-extract")
       let result = await extractTextFromPdf(file)
 
       // Scanned (image-only) PDFs have no text layer — try server AI OCR before giving up
       const isEmpty = result.pages.every((p) => !p.text.trim())
       if (isEmpty && userRef.current && userRef.current.plan !== "anonymous") {
+        const { serverPdfOcr } = await import("@/lib/ocr")
         const serverText = await serverPdfOcr(file)
         if (serverText) {
           result = {
@@ -1908,6 +1909,7 @@ function NewAssignment() {
     }
     const loadingToast = toast.loading("Converting Word document...")
     try {
+      const { extractDocx } = await import("@/lib/docx-extract")
       const result = await extractDocx(file)
       toast.dismiss(loadingToast)
       if (result.sections.length === 0) {
@@ -2372,9 +2374,9 @@ function NewAssignment() {
           <SwipeableBlock
             block={block}
             isSelected={block.id === selectedId}
-            isMultiSelected={selectedIds.includes(block.id) && !selectionMode}
+            isMultiSelected={selectedIdSet.has(block.id) && !selectionMode}
             isBeingMultiDragged={multiDragBlockIds.has(block.id) && block.id !== activeId}
-            isInSelection={selectedIds.includes(block.id)}
+            isInSelection={selectedIdSet.has(block.id)}
             selectionCount={selectedIds.length}
             onMenuOpen={() => handleBlockMenuOpen(block.id)}
             onSelect={(e) => handleBlockClick(e, block.id)}
@@ -2384,7 +2386,7 @@ function NewAssignment() {
             onToggleDisabled={() => toggleBlocksDisabled(selectionFor(block.id))}
             onRunCodeBlock={isDesktopEnv() ? (code, lang) => handleRunCodeBlock(block.id, code, lang, "") : undefined}
             showCheckbox={selectionMode}
-            isChecked={selectedIds.includes(block.id)}
+            isChecked={selectedIdSet.has(block.id)}
             onToggleCheck={() => toggleCheck(block.id)}
             validationError={validationErrors[block.id]}
             isModified={modifiedBlocks.has(block.id)}
@@ -3318,12 +3320,12 @@ function NewAssignment() {
             </div>
             <DropdownMenu>
               <DropdownMenuTrigger render={
-                <Button variant="secondary" size="sm" disabled={compile.isPending || hasUploadingImages(uploads)} data-cuelume-press aria-label="Download" className="rounded-full size-8 p-0 shrink-0">
+                <Button variant="secondary" size="sm" disabled={compile.isPending || isUploadingImages} data-cuelume-press aria-label="Download" className="rounded-full size-8 p-0 shrink-0">
                   <DownloadSimpleIcon weight="regular" className="size-4" />
                 </Button>
               } />
               <DropdownMenuContent align="end" className="w-52">
-                <DropdownMenuItem onClick={handleDownloadClick} disabled={compile.isPending || hasUploadingImages(uploads)}>
+                <DropdownMenuItem onClick={handleDownloadClick} disabled={compile.isPending || isUploadingImages}>
                   <DownloadSimpleIcon weight="regular" className="size-4" />
                   <span>Download PDF</span>
                 </DropdownMenuItem>
@@ -3588,7 +3590,7 @@ function NewAssignment() {
           setDialogCompressionLevel(level)
         }}
         onDownload={handleConfirmDownload}
-        disabled={compile.isPending || hasUploadingImages(uploads)}
+        disabled={compile.isPending || isUploadingImages}
       />
 
       <Dialog open={showDocxLimitDialog} onOpenChange={setShowDocxLimitDialog}>

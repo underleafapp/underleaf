@@ -136,8 +136,7 @@ export function EditorToolbar({
   const canRedo = useDraftStore((s) => s.canRedo)
   const title = useDraftStore((s) => s.title)
   const setTitle = useDraftStore((s) => s.setTitle)
-  const uploads = useUploadStore((s) => s.uploads)
-  const isUploadingImages = hasUploadingImages(uploads)
+  const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads))
   const disableActions = compilePending || isUploadingImages
   const cmdMenu = useCommandMenu()
   const { theme, setTheme } = useTheme()

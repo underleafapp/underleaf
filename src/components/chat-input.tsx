@@ -25,7 +25,6 @@ import {
 } from "@/components/ui/attachment"
 import { useSpeechRecognition } from "@/lib/use-speech-recognition"
 import { cn } from "@/lib/utils"
-import { extractFileText, serverOcrImage } from "@/lib/ocr"
 import { isImageFile } from "@/lib/validation"
 import { assertImageDecodable } from "@/lib/image-compression"
 
@@ -151,14 +150,17 @@ export function ChatInput({
       let note: string | undefined
 
       if (isImageFile(attachment.file)) {
+        const { serverOcrImage } = await import("@/lib/ocr")
         const serverText = await serverOcrImage(attachment.file)
         if (serverText !== null) {
           text = serverText
         } else {
+          const { extractFileText } = await import("@/lib/ocr")
           text = await extractFileText(attachment.file)
           note = "Used local OCR (server unavailable)"
         }
       } else {
+        const { extractFileText } = await import("@/lib/ocr")
         text = await extractFileText(attachment.file, { useServerOcr: true })
       }
 
