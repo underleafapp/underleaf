@@ -38,7 +38,7 @@ import {
 import { genDraftId, cn } from "@/lib/utils"
 import { getStorage, importFromUnderleafFile } from "@/lib/storage-adapter"
 import { getBuiltInTemplates, getStartingTemplate } from "@/lib/template-registry"
-import { defaultPdfOptions } from "@/lib/api"
+import { defaultPdfOptions } from "@/lib/pdf-options"
 import { toast } from "sonner"
 import {
   DropdownMenu,
@@ -57,9 +57,6 @@ import {
 } from "@/components/ui/dialog"
 
 import { isDesktop } from "@/lib/desktop-env"
-import { extractTextFromPdf } from "@/lib/pdf-extract"
-import { serverPdfOcr } from "@/lib/ocr"
-import { extractDocx } from "@/lib/docx-extract"
 import { validatePdfFile, validateDocxFile, isImageFile, validateImageFile } from "@/lib/validation"
 import { uploadWithRetry } from "@/lib/upload-service"
 import { assertImageDecodable } from "@/lib/image-compression"
@@ -315,11 +312,13 @@ function DocumentsPage() {
         }
         const loadingToast = toast.loading("Extracting text from PDF...")
         try {
+          const { extractTextFromPdf } = await import("@/lib/pdf-extract")
           let result = await extractTextFromPdf(file)
 
           // Scanned (image-only) PDFs have no text layer — try server AI OCR before giving up
           const isEmpty = result.pages.every((p) => !p.text.trim())
           if (isEmpty && user?.plan !== "anonymous") {
+            const { serverPdfOcr } = await import("@/lib/ocr")
             const serverText = await serverPdfOcr(file)
             if (serverText) {
               result = {
@@ -369,6 +368,7 @@ function DocumentsPage() {
         }
         const loadingToast = toast.loading("Converting Word document...")
         try {
+          const { extractDocx } = await import("@/lib/docx-extract")
           const result = await extractDocx(file)
           toast.dismiss(loadingToast)
           if (result.sections.length === 0) {

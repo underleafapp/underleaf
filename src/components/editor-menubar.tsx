@@ -329,8 +329,7 @@ export function EditorMenubar({
   const canRedo = useDraftStore((s) => s.canRedo)
   const pdfOptions = useDraftStore((s) => s.pdfOptions)
   const setPdfOptions = useDraftStore((s) => s.setPdfOptions)
-  const uploads = useUploadStore((s) => s.uploads)
-  const isUploadingImages = hasUploadingImages(uploads)
+  const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads))
   const compilePending = compilePendingProp || isUploadingImages
   const [actionState, setActionState] = useState<Record<string, ActionState>>(() => loadActionState())
   const [actionOrder, setActionOrder] = useState<string[]>(() => loadActionOrder())
