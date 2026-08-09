@@ -6,33 +6,56 @@ const POSTHOG_KEY = import.meta.env.VITE_POSTHOG_KEY
 const POSTHOG_HOST = import.meta.env.VITE_POSTHOG_HOST
 const APP_ENV = import.meta.env.VITE_APP_ENV || "development"
 
-export function initAnalytics(userId: string): void {
+export function initAnalytics(): void {
   if (!POSTHOG_KEY) return
-  posthog.init(POSTHOG_KEY, {
-    api_host: POSTHOG_HOST,
-    person_profiles: "identified_only",
-    capture_pageview: false,
-    autocapture: false,
-    disable_session_recording: import.meta.env.DEV,
-    loaded: () => {
-      posthog.identify(userId, { environment: APP_ENV })
-    },
-  })
+  try {
+    posthog.init(POSTHOG_KEY, {
+      api_host: POSTHOG_HOST,
+      person_profiles: "identified_only",
+      capture_pageview: false,
+      capture_pageleave: true,
+      autocapture: false,
+      disable_session_recording: import.meta.env.DEV,
+    })
+  } catch (error) {
+    logger.warn("[Analytics] init failed", { error: String(error) })
+  }
 }
 
 export function capturePageView(): void {
   if (!POSTHOG_KEY) return
-  posthog.capture("$pageview")
+  try {
+    posthog.capture("$pageview")
+  } catch (error) {
+    logger.warn("[Analytics] failed to capture pageview", { error: String(error) })
+  }
 }
 
 export function startSessionRecording(): void {
   if (!POSTHOG_KEY) return
-  posthog.startSessionRecording()
+  try {
+    posthog.startSessionRecording()
+  } catch (error) {
+    logger.warn("[Analytics] failed to start session recording", { error: String(error) })
+  }
+}
+
+export function stopSessionRecording(): void {
+  if (!POSTHOG_KEY) return
+  try {
+    posthog.stopSessionRecording()
+  } catch (error) {
+    logger.warn("[Analytics] failed to stop session recording", { error: String(error) })
+  }
 }
 
 export function identifyUser(userId: string, properties?: Record<string, unknown>): void {
   if (!POSTHOG_KEY) return
-  posthog.identify(userId, properties)
+  try {
+    posthog.identify(userId, { environment: APP_ENV, ...properties })
+  } catch (error) {
+    logger.warn("[Analytics] failed to identify user", { error: String(error) })
+  }
 }
 
 export function trackEvent(event: string, properties?: Record<string, unknown>): void {
@@ -40,7 +63,11 @@ export function trackEvent(event: string, properties?: Record<string, unknown>):
     logger.debug(`[Analytics] ${event}`, properties ?? undefined)
   }
   if (!POSTHOG_KEY) return
-  posthog.capture(event, { ...properties, environment: APP_ENV })
+  try {
+    posthog.capture(event, { ...properties, environment: APP_ENV })
+  } catch (error) {
+    logger.warn(`[Analytics] failed to capture ${event}`, { error: String(error) })
+  }
 }
 
 export const Analytics = {
