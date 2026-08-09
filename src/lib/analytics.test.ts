@@ -10,6 +10,7 @@ const { mockPosthog } = vi.hoisted(() => ({
     capture: vi.fn(),
     identify: vi.fn(),
     startSessionRecording: vi.fn(),
+    stopSessionRecording: vi.fn(),
   },
 }))
 
@@ -18,10 +19,11 @@ vi.mock("posthog-js", () => ({
 }))
 
 import {
+  identifyUser,
   initAnalytics,
   capturePageView,
   startSessionRecording,
-  identifyUser,
+  stopSessionRecording,
   trackEvent,
   Analytics,
 } from "./analytics"
@@ -35,18 +37,27 @@ describe("analytics", () => {
 
   describe("initAnalytics", () => {
     it("initializes posthog with key and host", () => {
-      initAnalytics("user_123")
+      initAnalytics()
       expect(mockPosthog.init).toHaveBeenCalled()
       const [key, opts] = mockPosthog.init.mock.calls[0]
       expect(key).toBeTruthy()
       expect(opts.api_host).toBeTruthy()
     })
 
-    it("identifies user in loaded callback", () => {
-      initAnalytics("user_123")
+    it("enables pageleave while keeping pageview capture manual", () => {
+      initAnalytics()
       const opts = mockPosthog.init.mock.calls[0][1]
-      opts.loaded()
-      expect(mockPosthog.identify).toHaveBeenCalledWith("user_123", ENV)
+      expect(opts.capture_pageview).toBe(false)
+      expect(opts.capture_pageleave).toBe(true)
+      expect(opts.autocapture).toBe(false)
+      expect(opts.person_profiles).toBe("identified_only")
+    })
+
+    it("does not throw when posthog.init fails", () => {
+      mockPosthog.init.mockImplementationOnce(() => {
+        throw new Error("init boom")
+      })
+      expect(() => initAnalytics()).not.toThrow()
     })
   })
 
@@ -54,6 +65,13 @@ describe("analytics", () => {
     it("captures $pageview event", () => {
       capturePageView()
       expect(mockPosthog.capture).toHaveBeenCalledWith("$pageview")
+    })
+
+    it("does not throw when capture fails", () => {
+      mockPosthog.capture.mockImplementationOnce(() => {
+        throw new Error("capture boom")
+      })
+      expect(() => capturePageView()).not.toThrow()
     })
   })
 
@@ -64,15 +82,22 @@ describe("analytics", () => {
     })
   })
 
+  describe("stopSessionRecording", () => {
+    it("calls stopSessionRecording on posthog", () => {
+      stopSessionRecording()
+      expect(mockPosthog.stopSessionRecording).toHaveBeenCalled()
+    })
+  })
+
   describe("identifyUser", () => {
     it("identifies user with properties", () => {
       identifyUser("u1", { plan: "premium" })
-      expect(mockPosthog.identify).toHaveBeenCalledWith("u1", { plan: "premium" })
+      expect(mockPosthog.identify).toHaveBeenCalledWith("u1", { plan: "premium", ...ENV })
     })
 
     it("identifies user without properties", () => {
       identifyUser("u1")
-      expect(mockPosthog.identify).toHaveBeenCalledWith("u1", undefined)
+      expect(mockPosthog.identify).toHaveBeenCalledWith("u1", ENV)
     })
   })
 
