@@ -31,6 +31,19 @@ export function capturePageView(): void {
   }
 }
 
+// With capture_pageview: false PostHog never instruments SPA route changes, so
+// it would never emit $pageleave on in-app navigation (only on pagehide).
+// Fire it manually for the route being left, passing the left URL explicitly
+// since window.location has already moved on by the time this runs.
+export function capturePageLeave(url?: string): void {
+  if (!POSTHOG_KEY) return
+  try {
+    posthog.capture("$pageleave", url ? { $current_url: url } : {})
+  } catch (error) {
+    logger.warn("[Analytics] failed to capture pageleave", { error: String(error) })
+  }
+}
+
 export function startSessionRecording(): void {
   if (!POSTHOG_KEY) return
   try {
