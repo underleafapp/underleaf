@@ -175,7 +175,7 @@ export function EditorToolbar({
         ref={toolbarRef}
         data-drag-region={isDesktopEnv ? true : undefined}
         className={cn(
-          "flex items-center h-11 px-2 gap-1 mt-1.5 shrink-0 bg-background dark:bg-background md:bg-muted md:dark:bg-card",
+          "flex items-center h-11 px-2 gap-1 md:mt-1.5 shrink-0 bg-background dark:bg-background md:bg-muted md:dark:bg-card",
           isMac && "pl-[80px] mac:h-10 mac:mt-0 mac:bg-transparent mac:dark:bg-transparent",
         )}
       >
@@ -538,6 +538,13 @@ export function EditorToolbar({
                   onCheckedChange={setShowBlockDock}
                 >
                   Show Block Toolbar
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuCheckboxItem
+                  checked={pdfPreviewActive ?? false}
+                  onCheckedChange={() => onTogglePdfPreview?.()}
+                  disabled={!onTogglePdfPreview}
+                >
+                  Show PDF Preview
                 </DropdownMenuCheckboxItem>
                 <DropdownMenuCheckboxItem
                   checked={showBlockIconColors}
