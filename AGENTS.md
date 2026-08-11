@@ -1,6 +1,6 @@
 # AGENTS.md — Underleaf / talex
 
-AI document editor using block composition (cover, section, code, image, math, chart, etc.) → PDF via in-browser Typst WASM.
+AI document editor using block composition (cover, section, code, image, math, chart, etc.) → PDF via in-browser Typst WASM. Product requirements live in `PRD.md` (living doc); `FEATURES.md` is the feature-complete pitch inventory.
 
 ## Stack
 
