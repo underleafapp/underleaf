@@ -8,24 +8,64 @@ vi.mock("../utils/auth", () => ({
 
 import { getSessionUser } from "../utils/auth"
 
-function makeContext(overrides: Record<string, unknown> = {}) {
-  const runMock = vi.fn().mockResolvedValue({ meta: { changes: 5 } })
-  const bindMock = vi.fn().mockReturnValue({ run: runMock })
-  const prepareMock = vi.fn().mockReturnValue({ bind: bindMock })
-  const db = { prepare: prepareMock } as unknown as D1Database
+type DbCall = { sql: string; values: unknown[] }
 
+interface DbConfig {
+  runChanges?: (sql: string) => number | Error
+  allResults?: (sql: string) => unknown[]
+}
+
+function makeDb(config: DbConfig = {}) {
+  const calls: DbCall[] = []
+  const prepare = vi.fn().mockImplementation((sql: string) => {
+    return {
+      bind: (...values: unknown[]) => {
+        calls.push({ sql, values })
+        return {
+          run: vi.fn().mockImplementation(() => {
+            const changes = config.runChanges ? config.runChanges(sql) : 0
+            if (changes instanceof Error) return Promise.reject(changes)
+            return Promise.resolve({ meta: { changes } })
+          }),
+          all: config.allResults
+            ? vi.fn().mockResolvedValue({ results: config.allResults(sql) })
+            : vi.fn().mockRejectedValue(new Error("no such table")),
+        }
+      },
+    }
+  })
+  return { db: { prepare } as unknown as D1Database, calls }
+}
+
+function makeContext(overrides: Record<string, unknown> = {}) {
   return {
     request: new Request("https://example.com/api/sessions/migrate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ anonymousId: "anon-123" }),
     }),
-    env: { DB: db },
+    env: { DB: makeDb().db },
     data: {},
     params: {},
     waitUntil: vi.fn(),
     ...overrides,
   } as any
+}
+
+const DRAFT_IDS = [{ id: "draft-1" }, { id: "draft-2" }]
+
+const noDraftChanges = (sql: string) => {
+  if (sql.includes("UPDATE drafts SET user_id") || sql.includes("UPDATE version_snapshots")) return 1
+  return 0
+}
+
+function makeBucket(overrides: Partial<{ get: ReturnType<typeof vi.fn>; put: ReturnType<typeof vi.fn>; delete: ReturnType<typeof vi.fn> }> = {}) {
+  return {
+    get: vi.fn().mockResolvedValue({ body: new ReadableStream(), httpMetadata: { contentType: "application/json" } }),
+    put: vi.fn().mockResolvedValue(undefined),
+    delete: vi.fn().mockResolvedValue(undefined),
+    ...overrides,
+  } as unknown as R2Bucket
 }
 
 describe("sessions/migrate onRequestPost", () => {
@@ -72,52 +112,198 @@ describe("sessions/migrate onRequestPost", () => {
   })
 
   it("migrates sessions and uploads from anonymous to authenticated user", async () => {
-    const runMock = vi.fn().mockResolvedValue({ meta: { changes: 3 } })
-    const bindMock = vi.fn().mockReturnValue({ run: runMock })
-    const prepareMock = vi.fn().mockReturnValue({ bind: bindMock })
-    const db = { prepare: prepareMock } as unknown as D1Database
-
+    const { db, calls } = makeDb({
+      runChanges: (sql) => (sql.includes("UPDATE chat_sessions") || sql.includes("UPDATE uploads") ? 3 : 0),
+      allResults: () => DRAFT_IDS,
+    })
     const ctx = makeContext({ env: { DB: db } })
     const response = await onRequestPost(ctx)
     expect(response.status).toBe(200)
     const body = await response.json()
     expect(body.migrated).toBe(6)
+    // No DATA_BUCKET means the draft migration must be skipped, not half-done.
+    expect(body.draftsSkipped).toBe(true)
+    expect(body.draftsFailed).toEqual([])
+    expect(body.objectsMoved).toBe(0)
 
-    const sqls = prepareMock.mock.calls.map(c => String(c[0]))
+    const sqls = calls.map(c => c.sql)
     expect(sqls.filter(s => s.includes("UPDATE chat_sessions"))).toHaveLength(1)
     expect(sqls.filter(s => s.includes("UPDATE uploads"))).toHaveLength(1)
+    expect(sqls.some(s => s.includes("UPDATE drafts SET user_id"))).toBe(false)
   })
 
   it("still migrates chat sessions when the uploads table is missing", async () => {
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     try {
-      const runMock = vi.fn()
-        .mockResolvedValueOnce({ meta: { changes: 3 } })
-        .mockRejectedValueOnce(new Error("no such table: uploads"))
-      const bindMock = vi.fn().mockReturnValue({ run: runMock })
-      const prepareMock = vi.fn().mockReturnValue({ bind: bindMock })
-      const db = { prepare: prepareMock } as unknown as D1Database
-
+      const { db, calls } = makeDb({
+        runChanges: (sql) => (sql.includes("UPDATE chat_sessions") ? 3 : new Error("no such table: uploads")),
+      })
       const ctx = makeContext({ env: { DB: db } })
       const response = await onRequestPost(ctx)
       expect(response.status).toBe(200)
       const body = await response.json()
       expect(body.migrated).toBe(3)
-      expect(runMock).toHaveBeenCalledTimes(2)
+      const sqls = calls.map(c => c.sql)
+      expect(sqls.filter(s => s.includes("UPDATE chat_sessions"))).toHaveLength(1)
+      expect(sqls.filter(s => s.includes("UPDATE uploads"))).toHaveLength(1)
     } finally {
       consoleSpy.mockRestore()
     }
   })
 
   it("returns 0 migrated when no sessions match", async () => {
-    const runMock = vi.fn().mockResolvedValue({ meta: { changes: 0 } })
-    const bindMock = vi.fn().mockReturnValue({ run: runMock })
-    const prepareMock = vi.fn().mockReturnValue({ bind: bindMock })
-    const db = { prepare: prepareMock } as unknown as D1Database
-
+    const { db } = makeDb({ runChanges: () => 0 })
     const ctx = makeContext({ env: { DB: db } })
     const response = await onRequestPost(ctx)
     const body = await response.json()
     expect(body.migrated).toBe(0)
+  })
+
+  it("migrates drafts and their R2 objects from anonymous to authenticated user", async () => {
+    const { db, calls } = makeDb({
+      runChanges: noDraftChanges,
+      allResults: () => DRAFT_IDS,
+    })
+    const bucket = makeBucket()
+    const ctx = makeContext({ env: { DB: db, DATA_BUCKET: bucket } })
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    // chat (0) + uploads (0) + draft rows (1) + snapshots (1)
+    expect(body.migrated).toBe(2)
+    expect(body.objectsMoved).toBe(2)
+    expect(body.draftsSkipped).toBe(false)
+    expect(body.draftsFailed).toEqual([])
+
+    const sqls = calls.map(c => c.sql)
+    expect(sqls.filter(s => s.includes("SELECT id FROM drafts"))).toHaveLength(1)
+    const draftUpdate = sqls.filter(s => s.includes("UPDATE drafts SET user_id"))
+    expect(draftUpdate).toHaveLength(1)
+    expect(draftUpdate[0]).toContain("id IN (?, ?)")
+    const draftBindings = calls.find(c => c.sql.includes("UPDATE drafts SET user_id"))!.values
+    expect(draftBindings).toEqual(["auth-user-1", "anon-123", "draft-1", "draft-2"])
+    expect(sqls.filter(s => s.includes("UPDATE version_snapshots"))).toHaveLength(1)
+
+    expect(bucket.get).toHaveBeenCalledTimes(2)
+    expect(bucket.put).toHaveBeenCalledWith(
+      "drafts/auth-user-1/draft-1/draft.json",
+      expect.any(ReadableStream),
+      expect.any(Object),
+    )
+    expect(bucket.put).toHaveBeenCalledWith(
+      "drafts/auth-user-1/draft-2/draft.json",
+      expect.any(ReadableStream),
+      expect.any(Object),
+    )
+    expect(bucket.delete).toHaveBeenCalledTimes(2)
+  })
+
+  it("skips the row flip for a draft whose object move failed", async () => {
+    const { db, calls } = makeDb({
+      runChanges: noDraftChanges,
+      allResults: () => DRAFT_IDS,
+    })
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const bucket = makeBucket({
+        get: vi.fn().mockResolvedValueOnce({ body: new ReadableStream(), httpMetadata: { contentType: "application/json" } })
+          .mockRejectedValueOnce(new Error("network down")),
+      })
+      const ctx = makeContext({ env: { DB: db, DATA_BUCKET: bucket } })
+      const response = await onRequestPost(ctx)
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.migrated).toBe(2)
+      expect(body.objectsMoved).toBe(1)
+      expect(body.draftsSkipped).toBe(false)
+      expect(body.draftsFailed).toEqual(["draft-2"])
+
+      const draftUpdate = calls.find(c => c.sql.includes("UPDATE drafts SET user_id"))!
+      expect(draftUpdate.sql).toContain("id IN (?)")
+      // Only the successfully moved draft is re-owned; the failed one stays
+      // under the anonymous id where it remains readable.
+      expect(draftUpdate.values).toEqual(["auth-user-1", "anon-123", "draft-1"])
+      expect(bucket.delete).toHaveBeenCalledTimes(1)
+      expect(bucket.delete).toHaveBeenCalledWith("drafts/anon-123/draft-1/draft.json")
+    } finally {
+      consoleSpy.mockRestore()
+    }
+  })
+
+  it("flips the row when the draft has no R2 object to move", async () => {
+    const { db, calls } = makeDb({
+      runChanges: noDraftChanges,
+      allResults: () => [{ id: "draft-1" }],
+    })
+    const bucket = makeBucket({ get: vi.fn().mockResolvedValue(null) })
+    const ctx = makeContext({ env: { DB: db, DATA_BUCKET: bucket } })
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.migrated).toBe(2)
+    expect(body.objectsMoved).toBe(0)
+    expect(body.draftsFailed).toEqual([])
+
+    const draftUpdate = calls.find(c => c.sql.includes("UPDATE drafts SET user_id"))!
+    expect(draftUpdate.values).toEqual(["auth-user-1", "anon-123", "draft-1"])
+    expect(bucket.put).not.toHaveBeenCalled()
+    expect(bucket.delete).not.toHaveBeenCalled()
+  })
+
+  it("flips the row when the source delete fails after a successful copy", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      const { db, calls } = makeDb({
+        runChanges: noDraftChanges,
+        allResults: () => [{ id: "draft-1" }],
+      })
+      const bucket = makeBucket({ delete: vi.fn().mockRejectedValue(new Error("delete boom")) })
+      const ctx = makeContext({ env: { DB: db, DATA_BUCKET: bucket } })
+      const response = await onRequestPost(ctx)
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      // The object already lives at the authenticated key, so the migration
+      // still succeeds; the leftover anonymous copy is only garbage.
+      expect(body.migrated).toBe(2)
+      expect(body.objectsMoved).toBe(1)
+      expect(body.draftsFailed).toEqual([])
+      expect(calls.some(c => c.sql.includes("UPDATE drafts SET user_id"))).toBe(true)
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  it("does not re-own drafts when the R2 bucket is unavailable", async () => {
+    const { db, calls } = makeDb({
+      runChanges: (sql) => (sql.includes("UPDATE chat_sessions") || sql.includes("UPDATE uploads") ? 2 : 0),
+      allResults: () => [{ id: "draft-1" }],
+    })
+    const ctx = makeContext({ env: { DB: db } })
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.migrated).toBe(4)
+    expect(body.draftsSkipped).toBe(true)
+    expect(body.draftsFailed).toEqual([])
+    // Rows stay under the anonymous id rather than flipping to a broken owner.
+    expect(calls.some(c => c.sql.includes("UPDATE drafts SET user_id"))).toBe(false)
+  })
+
+  it("keeps migrating when listing anonymous drafts fails", async () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const { db, calls } = makeDb({
+        runChanges: (sql) => (sql.includes("UPDATE chat_sessions") || sql.includes("UPDATE uploads") ? 2 : 0),
+      })
+      const ctx = makeContext({ env: { DB: db, DATA_BUCKET: makeBucket() } })
+      const response = await onRequestPost(ctx)
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.migrated).toBe(4)
+      expect(body.draftsSkipped).toBe(true)
+      expect(calls.some(c => c.sql.includes("UPDATE drafts SET user_id"))).toBe(false)
+    } finally {
+      consoleSpy.mockRestore()
+    }
   })
 })
