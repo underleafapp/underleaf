@@ -22,6 +22,7 @@ import {
   identifyUser,
   initAnalytics,
   capturePageView,
+  capturePageLeave,
   startSessionRecording,
   stopSessionRecording,
   trackEvent,
@@ -72,6 +73,25 @@ describe("analytics", () => {
         throw new Error("capture boom")
       })
       expect(() => capturePageView()).not.toThrow()
+    })
+  })
+
+  describe("capturePageLeave", () => {
+    it("captures $pageleave with the url being left", () => {
+      capturePageLeave("https://example.com/editor/doc-1")
+      expect(mockPosthog.capture).toHaveBeenCalledWith("$pageleave", { $current_url: "https://example.com/editor/doc-1" })
+    })
+
+    it("captures $pageleave without an explicit url", () => {
+      capturePageLeave()
+      expect(mockPosthog.capture).toHaveBeenCalledWith("$pageleave", {})
+    })
+
+    it("does not throw when capture fails", () => {
+      mockPosthog.capture.mockImplementationOnce(() => {
+        throw new Error("capture boom")
+      })
+      expect(() => capturePageLeave()).not.toThrow()
     })
   })
 

@@ -49,12 +49,28 @@ async function fetchFullUser(): Promise<MeResponse> {
 
 async function migrateSessions(anonymousId: string): Promise<void> {
   try {
-    await fetch("/api/sessions/migrate", {
+    const res = await fetch("/api/sessions/migrate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ anonymousId }),
       credentials: "same-origin",
     })
+    if (!res.ok) {
+      logger.warn(`[auth] migrateSessions returned ${res.status}`)
+      captureSentryException(new Error(`migrateSessions returned ${res.status}`), { context: "migrateSessions" })
+      return
+    }
+    // A skipped or partially failed draft migration leaves the anonymous
+    // drafts intact but unowned by the signed-in account; surface it so the
+    // failure is detectable and can be retried on the next init.
+    const body = await res.json() as { draftsSkipped?: boolean; draftsFailed?: string[] }
+    if (body.draftsSkipped || (body.draftsFailed && body.draftsFailed.length > 0)) {
+      const detail = body.draftsSkipped
+        ? "drafts migration skipped"
+        : `${body.draftsFailed?.length ?? 0} draft(s) failed to migrate`
+      logger.warn(`[auth] migrateSessions incomplete: ${detail}`, { draftsFailed: body.draftsFailed })
+      captureSentryException(new Error(`migrateSessions incomplete: ${detail}`), { context: "migrateSessions" })
+    }
   } catch (err) {
     logger.warn(`[auth] migrateSessions failed: ${err instanceof Error ? err.message : String(err)}`)
     captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "migrateSessions" })

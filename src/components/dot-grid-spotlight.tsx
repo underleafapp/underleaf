@@ -47,6 +47,9 @@ export function DotGridSpotlight({
     const handleVisibilityChange = () => {
       isVisible = !document.hidden
       if (isVisible && animId === null) {
+        // Restart the ambient clock on resume so the spot does not jump to
+        // where it would have been after minutes of hidden time.
+        startTime = performance.now()
         animId = requestAnimationFrame(draw)
       }
     }

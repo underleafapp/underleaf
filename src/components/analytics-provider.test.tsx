@@ -8,6 +8,7 @@ const { routerState, mockAuth, mockAnalytics, mockSentry, mockConsent } = vi.hoi
     initAnalytics: vi.fn(),
     identifyUser: vi.fn(),
     capturePageView: vi.fn(),
+    capturePageLeave: vi.fn(),
     startSessionRecording: vi.fn(),
     stopSessionRecording: vi.fn(),
   },
@@ -57,7 +58,7 @@ describe("AnalyticsProvider", () => {
     expect(mockAnalytics.startSessionRecording).toHaveBeenCalledTimes(1)
   })
 
-  it("captures a pageview when the route changes", () => {
+  it("captures a pageview and a pageleave when the route changes", () => {
     const { rerender } = renderProvider()
     expect(mockAnalytics.capturePageView).toHaveBeenCalledTimes(1)
 
@@ -68,7 +69,32 @@ describe("AnalyticsProvider", () => {
       </AnalyticsProvider>
     )
 
+    expect(mockAnalytics.capturePageLeave).toHaveBeenCalledTimes(1)
+    expect(mockAnalytics.capturePageLeave).toHaveBeenCalledWith("/")
     expect(mockAnalytics.capturePageView).toHaveBeenCalledTimes(2)
+  })
+
+  it("does not re-capture the current page when consent is toggled back on", () => {
+    const { rerender } = renderProvider()
+    expect(mockAnalytics.capturePageView).toHaveBeenCalledTimes(1)
+
+    mockConsent.isAnalyticsOptedOut.mockReturnValue(true)
+    rerender(
+      <AnalyticsProvider>
+        <div>child</div>
+      </AnalyticsProvider>
+    )
+    mockConsent.isAnalyticsOptedOut.mockReturnValue(false)
+    rerender(
+      <AnalyticsProvider>
+        <div>child</div>
+      </AnalyticsProvider>
+    )
+
+    // The page was already tracked before opting out — flipping consent back
+    // on must not fire a duplicate pageview (or a stray pageleave).
+    expect(mockAnalytics.capturePageView).toHaveBeenCalledTimes(1)
+    expect(mockAnalytics.capturePageLeave).not.toHaveBeenCalled()
   })
 
   it("does not capture a duplicate pageview for an unchanged route", () => {
