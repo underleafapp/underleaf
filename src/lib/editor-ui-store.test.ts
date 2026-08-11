@@ -7,7 +7,7 @@ describe("editor-ui-store", () => {
     expect(s.leftPanelWidth).toBeGreaterThan(0)
     expect(s.rightPanelWidth).toBeGreaterThan(0)
     expect(s.pinnedBlockTypes.length).toBeGreaterThan(0)
-    expect(s.showBlockDock).toBe(true)
+    expect(s.showBlockDock).toBe(false)
     expect(s.showPdfPreview).toBe(true)
     expect(s.leftSidebarTab).toBe("blocks")
     expect(s.rightPanelTab).toBe("preview")

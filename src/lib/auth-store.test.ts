@@ -37,12 +37,20 @@ function resetStore() {
   })
 }
 
+const MIGRATE_REPORT_KINDS = ["status", "incomplete", "exception"] as const
+
 beforeEach(() => {
   resetStore()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
   mockGetUserId.mockImplementation(() => "test-anonymous-id")
   window.history.replaceState({}, "", "/")
+  // The Sentry throttle markers are per-browser and persist across tests;
+  // clear all three kinds so a marker left by one test can't silently
+  // suppress (or flake) a later test's expected Sentry report.
+  for (const kind of MIGRATE_REPORT_KINDS) {
+    localStorage.removeItem(`underleaf:migrate-report:${kind}`)
+  }
 })
 
 describe("auth-store", () => {
@@ -178,7 +186,6 @@ describe("initAuth", () => {
   })
 
   it("throttles repeated Sentry reports for a persistently failing migration", async () => {
-    localStorage.removeItem("underleaf:migrate-report:exception")
     stubFetch((url) => {
       if (url === "/api/sessions/migrate") {
         return Promise.reject(new TypeError("migrate boom"))
@@ -198,7 +205,6 @@ describe("initAuth", () => {
   })
 
   it("reports a new migration failure after a success clears the throttle", async () => {
-    localStorage.removeItem("underleaf:migrate-report:exception")
     stubFetch((url) => {
       if (url === "/api/sessions/migrate") {
         return Promise.reject(new TypeError("migrate boom"))
@@ -226,6 +232,40 @@ describe("initAuth", () => {
       return Promise.resolve({ ok: true, json: () => Promise.resolve({ user: USER }) })
     })
     await useAuthStore.getState().initAuth()
+    expect(mockCaptureSentry).toHaveBeenCalledTimes(2)
+  })
+
+  it("throttles status and incomplete reports under separate markers", async () => {
+    // migrateSessions is fire-and-forget from initAuth's perspective, so
+    // flush pending microtasks before asserting on the reports it fires.
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+    // Boot 1: a non-OK migrate response reports the status kind.
+    stubFetch((url) => {
+      if (url === "/api/sessions/migrate") {
+        return Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({}) })
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ user: USER }) })
+    })
+    await useAuthStore.getState().initAuth()
+    await flush()
+    expect(mockCaptureSentry).toHaveBeenCalledTimes(1)
+
+    // Boot 2: an incomplete (skipped drafts) success reports the incomplete
+    // kind — its marker is separate from the status marker, so it still fires.
+    stubFetch((url) => {
+      if (url === "/api/sessions/migrate") {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ draftsSkipped: true, draftsFailed: [] }) })
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ user: USER }) })
+    })
+    await useAuthStore.getState().initAuth()
+    await flush()
+    expect(mockCaptureSentry).toHaveBeenCalledTimes(2)
+
+    // Boot 3: another incomplete failure inside the window is suppressed.
+    await useAuthStore.getState().initAuth()
+    await flush()
     expect(mockCaptureSentry).toHaveBeenCalledTimes(2)
   })
 })

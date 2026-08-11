@@ -21,10 +21,13 @@ async function reownRows(db: D1Database, table: string, anonymousId: string, d1U
 // Re-own only the rows for drafts whose objects demonstrably reached the
 // authenticated key (or never existed, in which case there was nothing to
 // move). Drafts whose move failed are deliberately left under the anonymous
-// id. Returns the ids whose rows flipped and the ids whose chunk failed:
-// chunks are independent UPDATE statements, and D1 applies each one
+// id. Returns the number of rows actually flipped and the ids whose chunk
+// failed: chunks are independent UPDATE statements, and D1 applies each one
 // atomically, so a failure on one chunk never half-applies that chunk and
-// never prevents later chunks from being attempted.
+// never prevents later chunks from being attempted. The flipped count comes
+// from meta.changes rather than the chunk size because a concurrent sign-in
+// on another tab may already have flipped this chunk's rows (the UPDATE then
+// matches 0 rows); counting the chunk would over-report migrated rows.
 async function reownRowsByDraft(
   db: D1Database,
   table: string,
@@ -32,23 +35,23 @@ async function reownRowsByDraft(
   anonymousId: string,
   d1UserId: string,
   draftIds: string[],
-): Promise<{ flipped: string[]; failed: string[] }> {
-  const flipped: string[] = []
+): Promise<{ count: number; failed: string[] }> {
+  let count = 0
   const failed: string[] = []
   for (let i = 0; i < draftIds.length; i += MAX_BINDINGS) {
     const chunk = draftIds.slice(i, i + MAX_BINDINGS)
     const placeholders = chunk.map(() => "?").join(", ")
     try {
-      await db.prepare(
+      const { meta } = await db.prepare(
         `UPDATE ${table} SET user_id = ? WHERE user_id = ? AND ${draftIdColumn} IN (${placeholders})`
       ).bind(d1UserId, anonymousId, ...chunk).run()
-      flipped.push(...chunk)
+      count += meta.changes ?? 0
     } catch (err) {
       console.error(`[migrate] failed to re-own ${table} rows:`, err instanceof Error ? err.message : err)
       failed.push(...chunk)
     }
   }
-  return { flipped, failed }
+  return { count, failed }
 }
 
 // Version history is keyed to the same user id as the draft (the snapshots
@@ -213,10 +216,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       draftsFailed = failed
       const eligible = [...moved, ...noObject]
       if (eligible.length > 0) {
-        const { flipped, failed: rowFailures } = await reownRowsByDraft(
+        const { count, failed: rowFailures } = await reownRowsByDraft(
           env.DB, "drafts", "id", anonymousId, d1UserId, eligible,
         )
-        draftChanges = flipped.length
+        draftChanges = count
         draftsFailed.push(...rowFailures)
       }
     }
@@ -236,6 +239,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   const migrated = chatChanges + uploadChanges + draftChanges + snapshotChanges
 
+  // Response contract: draftsFailed mixes object-move failures and row-flip
+  // failures indistinguishably. Retry behavior is identical for both (the
+  // client surfaces the count and the next boot retries everything), so the
+  // contract deliberately does not split them; the two kinds differ only in
+  // how far the draft got (object copied or not) before it failed.
   return new Response(JSON.stringify({ ok: true, migrated, objectsMoved, draftsSkipped, draftsFailed }), {
     headers: { "Content-Type": "application/json" },
   })

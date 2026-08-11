@@ -11,7 +11,7 @@ import { getSessionUser } from "../utils/auth"
 type DbCall = { sql: string; values: unknown[] }
 
 interface DbConfig {
-  runChanges?: (sql: string) => number | Error
+  runChanges?: (sql: string, values: unknown[]) => number | Error
   allResults?: (sql: string) => unknown[]
 }
 
@@ -23,7 +23,7 @@ function makeDb(config: DbConfig = {}) {
         calls.push({ sql, values })
         return {
           run: vi.fn().mockImplementation(() => {
-            const changes = config.runChanges ? config.runChanges(sql) : 0
+            const changes = config.runChanges ? config.runChanges(sql, values) : 0
             if (changes instanceof Error) return Promise.reject(changes)
             return Promise.resolve({ meta: { changes } })
           }),
@@ -54,8 +54,11 @@ function makeContext(overrides: Record<string, unknown> = {}) {
 
 const DRAFT_IDS = [{ id: "draft-1" }, { id: "draft-2" }]
 
-const noDraftChanges = (sql: string) => {
-  if (sql.includes("UPDATE drafts SET user_id") || sql.includes("UPDATE version_snapshots")) return 1
+// A successful draft flip changes exactly the rows still bound to the
+// anonymous id — i.e. the draft ids bound to the statement (values[2..]).
+const noDraftChanges = (sql: string, values: unknown[]) => {
+  if (sql.includes("UPDATE drafts SET user_id")) return values.length - 2
+  if (sql.includes("UPDATE version_snapshots")) return 1
   return 0
 }
 
@@ -321,7 +324,7 @@ describe("sessions/migrate onRequestPost", () => {
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     try {
       const { db, calls } = makeDb({
-        runChanges: (sql) => sql.includes("UPDATE chat_sessions") ? new Error("no such table: chat_sessions") : noDraftChanges(sql),
+        runChanges: (sql, values) => sql.includes("UPDATE chat_sessions") ? new Error("no such table: chat_sessions") : noDraftChanges(sql, values),
         allResults: () => DRAFT_IDS,
       })
       const ctx = makeContext({ env: { DB: db, DATA_BUCKET: makeBucket() } })
@@ -366,5 +369,23 @@ describe("sessions/migrate onRequestPost", () => {
     } finally {
       consoleSpy.mockRestore()
     }
+  })
+
+  it("does not count drafts as flipped when a concurrent sign-in already migrated them", async () => {
+    // Every UPDATE succeeds but matches 0 rows (a second tab signed in
+    // first and flipped the rows), so this boot must not be credited with
+    // any migrated rows.
+    const { db, calls } = makeDb({ allResults: () => DRAFT_IDS })
+    const bucket = makeBucket()
+    const ctx = makeContext({ env: { DB: db, DATA_BUCKET: bucket } })
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.migrated).toBe(0)
+    expect(body.draftsFailed).toEqual([])
+    expect(body.draftsSkipped).toBe(false)
+    // The overlap is harmless: the UPDATE still ran against all eligible ids.
+    const draftUpdate = calls.find(c => c.sql.includes("UPDATE drafts SET user_id"))!
+    expect(draftUpdate.values).toEqual(["auth-user-1", "anon-123", "draft-1", "draft-2"])
   })
 })

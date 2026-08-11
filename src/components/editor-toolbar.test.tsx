@@ -336,6 +336,22 @@ describe("EditorToolbar", () => {
     expect(callbacks.onTogglePdfPreview).toHaveBeenCalledTimes(1)
   })
 
+  it("toggles the PDF preview from the View submenu", () => {
+    const callbacks = setup({ onTogglePdfPreview: vi.fn(), pdfPreviewActive: true })
+    openMoreMenu()
+    fireEvent.click(screen.getByText("View"))
+    fireEvent.click(screen.getByText("Show PDF Preview"))
+    expect(callbacks.onTogglePdfPreview).toHaveBeenCalledTimes(1)
+  })
+
+  it("disables the Show PDF Preview item when the panel toggle is unavailable", () => {
+    setup()
+    openMoreMenu()
+    fireEvent.click(screen.getByText("View"))
+    const item = screen.getByText("Show PDF Preview").closest('[data-slot="dropdown-menu-checkbox-item"]')
+    expect(item).toHaveAttribute("data-disabled")
+  })
+
   it("shows the active state and unviewed compile dot for the PDF preview toggle", () => {
     setup({ pdfPreviewActive: true, hasUnviewedCompile: true, onTogglePdfPreview: vi.fn() })
     expect(screen.getByRole("button", { name: "Toggle PDF Preview" })).toBeDefined()

@@ -238,6 +238,7 @@ function NewAssignment() {
 
   const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, pushUndo, pushUndoDebounced, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan, fallbackTemplate)
   const isDesktop = useBreakpoint("desktop")
+  const isWide = useBreakpoint("wide")
 
   const leftPanelWidth = useEditorUIStore((s) => s.leftPanelWidth)
   const setLeftPanelWidth = useEditorUIStore((s) => s.setLeftPanelWidth)
@@ -253,6 +254,7 @@ function NewAssignment() {
   const [renameInput, setRenameInput] = useState("")
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null)
   const showBlockDock = useEditorUIStore((s) => s.showBlockDock)
+  const setShowBlockDock = useEditorUIStore((s) => s.setShowBlockDock)
   const showPdfPreview = useEditorUIStore((s) => s.showPdfPreview)
   const setShowPdfPreview = useEditorUIStore((s) => s.setShowPdfPreview)
 
@@ -1392,7 +1394,7 @@ function NewAssignment() {
       await compilePdf(undefined, effectiveTitle)
       pendingUserCompileRef.current = useCompileStore.getState().pdfUrl
       Analytics.compileSucceeded(performance.now() - start)
-      if (!previewOpen && (!isDesktop || !showPdfPreview)) {
+      if (!previewOpen && (!(isDesktop || isWide) || !showPdfPreview)) {
         setHasUnviewedCompile(true)
       }
     } catch (err: any) {
@@ -1555,9 +1557,12 @@ function NewAssignment() {
   const handleTourStepActive = useCallback((stepId: string) => {
     if (stepId === "agent" && pdfOptions.showAgentTab) setCenterTab("agent")
     // The pdf step anchors to the preview panel, which can be toggled away —
-    // reveal it when the step becomes active so the anchor is visible.
+    // reveal it when the step becomes active so the anchor is visible. The
+    // dock anchors the add-blocks step and is hidden by default on new
+    // accounts, so reveal it too.
     if (stepId === "pdf" && !showPdfPreview) setShowPdfPreview(true)
-  }, [pdfOptions.showAgentTab, showPdfPreview])
+    if (stepId === "dock" && !showBlockDock) setShowBlockDock(true)
+  }, [pdfOptions.showAgentTab, showBlockDock, showPdfPreview])
 
   const handleTogglePdfPreview = () => {
     const store = useEditorUIStore.getState()
@@ -2560,7 +2565,7 @@ function NewAssignment() {
         checkedCount={selectedIds.length}
         onToggleTerminal={() => setShowTerminal((v) => !v)}
         terminalActive={showTerminal}
-        onTogglePdfPreview={isDesktop ? handleTogglePdfPreview : undefined}
+        onTogglePdfPreview={isDesktop || isWide ? handleTogglePdfPreview : undefined}
         pdfPreviewActive={showPdfPreview}
         onReplayTour={isDesktop ? () => setTourOpen(true) : undefined}
         onOpenMobileBlocks={() => { setMobileBlocksOpen(true); setHasUnviewedBlocks(false) }}
@@ -2999,7 +3004,7 @@ function NewAssignment() {
           </div>
         )}
 
-        <main ref={mainRef} className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background md:rounded-2xl md:mb-3 md:pt-8 touch-pan-y mac:bg-transparent mac:dark:bg-transparent mac:md:rounded-none mac:md:mb-0">
+        <main ref={mainRef} className={cn("flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background md:rounded-2xl md:mb-3 md:pt-8 touch-pan-y mac:bg-transparent mac:dark:bg-transparent mac:md:rounded-none mac:md:mb-0", !showPdfPreview && "md:mr-3 mac:md:mr-0")}>
 
         {/* Mobile toolbar */}
         <div className="flex md:hidden items-center justify-between px-3 py-2 border-none shrink-0 relative min-h-[44px]">
@@ -3461,13 +3466,13 @@ function NewAssignment() {
         {showPdfPreview && (
           <>
             <div
-              className="hidden xl:flex shrink-0 w-[6px] cursor-col-resize transition-colors duration-200 bg-transparent hover:bg-border/40 group items-center justify-center"
+              className="hidden min-[1200px]:flex shrink-0 w-[6px] cursor-col-resize transition-colors duration-200 bg-transparent hover:bg-border/40 group items-center justify-center"
               onMouseDown={handleRightResizeStart}
             >
               <div className="size-1 rounded-full bg-transparent group-hover:bg-border/60 transition-colors duration-200" />
             </div>
 
-            <div className={cn("flex-col mb-3 mac:mb-0", isDesktop ? "flex" : "hidden xl:flex shrink-0 w-[480px]")} style={isDesktop ? { width: rightPanelWidth, flexShrink: 0 } : undefined} data-tour="pdf-panel">
+            <div className={cn("flex-col mb-3 mac:mb-0", isDesktop ? "flex" : "hidden min-[1200px]:flex shrink-0 w-[480px]")} style={isDesktop || isWide ? { width: rightPanelWidth, flexShrink: 0 } : undefined} data-tour="pdf-panel">
               <div className="flex flex-col flex-1 min-h-0 bg-muted dark:bg-card rounded-2xl overflow-hidden mac:bg-transparent mac:dark:bg-transparent mac:rounded-none mac:border-l mac:border-border/60">
                 <PdfPreview
                   onCompile={handleCompile}

@@ -388,11 +388,16 @@ vi.mock("@/components/agent-chat", () => ({
 }))
 
 vi.mock("@/components/editor-toolbar", () => ({
-  EditorToolbar: ({ onSave, onUndo, onRedo, onStartSelection, onDeselectAll, onDeleteSelected, onDuplicateSelected, selectionMode, checkedCount }: any) => (
+  EditorToolbar: ({ onSave, onUndo, onRedo, onStartSelection, onDeselectAll, onDeleteSelected, onDuplicateSelected, selectionMode, checkedCount, onTogglePdfPreview, pdfPreviewActive }: any) => (
     <div data-testid="editor-menubar">
       <button onClick={onSave} data-testid="save-btn">Save</button>
       <button onClick={onUndo} data-testid="undo-btn">Undo</button>
       <button onClick={onRedo} data-testid="redo-btn">Redo</button>
+      {onTogglePdfPreview && (
+        <button onClick={onTogglePdfPreview} data-testid="toggle-pdf-preview-btn" data-active={pdfPreviewActive}>
+          Toggle PDF Preview
+        </button>
+      )}
       {!selectionMode && checkedCount <= 1 ? (
         <button onClick={onStartSelection} data-testid="select-blocks">Select Blocks</button>
       ) : (
@@ -793,6 +798,30 @@ describe("/new route", () => {
       } finally {
         mockUseBreakpoint.mockReturnValue(true)
       }
+    })
+
+    it("hides the PDF preview panel toggle on narrow web viewports", async () => {
+      mockUseBreakpoint.mockReturnValue(false)
+      try {
+        await renderNewRoute()
+        await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+        expect(screen.queryByTestId("toggle-pdf-preview-btn")).toBeNull()
+      } finally {
+        mockUseBreakpoint.mockReturnValue(true)
+      }
+    })
+
+    it("toggles the PDF preview panel from the toolbar on wide web viewports", async () => {
+      await renderNewRoute()
+      await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+      expect(screen.getByTestId("toggle-pdf-preview-btn")).toBeInTheDocument()
+      expect(screen.getByTestId("pdf-preview")).toBeInTheDocument()
+
+      fireEvent.click(screen.getByTestId("toggle-pdf-preview-btn"))
+      await waitFor(() => expect(screen.queryByTestId("pdf-preview")).not.toBeInTheDocument())
+
+      fireEvent.click(screen.getByTestId("toggle-pdf-preview-btn"))
+      await waitFor(() => expect(screen.getByTestId("pdf-preview")).toBeInTheDocument())
     })
 
     it("renders editor layout elements", async () => {
@@ -1653,7 +1682,7 @@ describe("/new route", () => {
         await waitFor(() => {
           expect(mockDesktopInvoke).toHaveBeenCalledWith("set_menu_state", {
             state: expect.objectContaining({
-              "show-blocks-toolbar": true,
+              "show-blocks-toolbar": false,
               "show-source-tab": false,
               "show-agent-tab": true,
               "page-numbers": true,

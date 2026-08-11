@@ -41,6 +41,11 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
 // boot is desirable (the migration heals when storage does), but reporting
 // every attempt to Sentry would burn quota with one event per user per boot —
 // so reporting is throttled per failure kind, while logging still fires.
+// The throttle markers live in localStorage, so they are per-browser, not
+// per-user: on a shared device, one user's failure inside another user's
+// window suppresses that user's Sentry event. Accepted tradeoff — logging
+// still fires for every failure, and localStorage has no per-user keying at
+// this layer.
 const MIGRATE_REPORT_PREFIX = "underleaf:migrate-report"
 const MIGRATE_REPORT_THROTTLE_MS = 6 * 60 * 60 * 1000
 const MIGRATE_FAILURE_KINDS = ["status", "incomplete", "exception"] as const

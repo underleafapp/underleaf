@@ -50,7 +50,7 @@ export const useEditorUIStore = create<EditorUIState>()(
       leftPanelWidth: getInitialPanelWidth("panel-left-width", 320, 240, 0.35),
       rightPanelWidth: getInitialPanelWidth("panel-right-width", 480, 360, 0.45),
       pinnedBlockTypes: DEFAULT_PINNED_TYPES,
-      showBlockDock: true,
+      showBlockDock: false,
       showPdfPreview: true,
       leftSidebarTab: "blocks",
       rightPanelTab: "preview",
