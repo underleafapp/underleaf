@@ -184,8 +184,15 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
     }
     setIsBlurred(true)
     setLoadFailed(false)
+    setLoadError(null)
     setDocLoaded(false)
     setRenderReady(false)
+    // The document remounts under the new file; virtualization state from the
+    // previous document (page count, render window, spacers) must not leak
+    // into the interim renders or the gap between load and re-layout.
+    setNumPages(undefined)
+    setWindowRange(null)
+    setSpacerHeights({ top: 0, bottom: 0 })
     documentReadyFiredRef.current = false
     return () => {
       if (el) el.removeEventListener("scroll", handleScroll)

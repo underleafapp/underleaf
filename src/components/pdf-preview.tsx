@@ -242,7 +242,7 @@ export function PdfPreview({
           ) : pdfUrl ? (
             <div className="absolute inset-0">
               <Suspense fallback={null}>
-                <PdfViewer key={pdfUrl} pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} enablePinchToResize={pinchToResize ?? true} onDocumentReady={onPreviewReady} />
+                <PdfViewer pdfUrl={pdfUrl} scale={zoom} onScaleChange={setZoom} enablePinchToResize={pinchToResize ?? true} onDocumentReady={onPreviewReady} />
               </Suspense>
             </div>
           ) : null}
