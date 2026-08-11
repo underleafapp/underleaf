@@ -39,7 +39,7 @@ export default defineConfig({
           // the "pdf" chunk (its heavy importer), which would force the entry
           // to statically import the pdf chunk just to get React.
           if (/node_modules[\\/](react|react\/jsx-runtime|scheduler|clsx|tailwind-merge|js-tokens|loose-envify|object-assign|prop-types)[\\/]/.test(id)) return "react"
-          if (/node_modules\/(react-pdf|pdfjs-dist)\//.test(id)) return "pdf"
+          if (/node_modules[\\/](react-pdf|pdfjs-dist)[\\/]/.test(id)) return "pdf"
         },
       },
     },
