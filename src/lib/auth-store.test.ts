@@ -176,6 +176,58 @@ describe("initAuth", () => {
     expect(mockLogger.warn).toHaveBeenCalled()
     expect(mockCaptureSentry).toHaveBeenCalled()
   })
+
+  it("throttles repeated Sentry reports for a persistently failing migration", async () => {
+    localStorage.removeItem("underleaf:migrate-report:exception")
+    stubFetch((url) => {
+      if (url === "/api/sessions/migrate") {
+        return Promise.reject(new TypeError("migrate boom"))
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ user: USER }) })
+    })
+
+    await useAuthStore.getState().initAuth()
+    expect(mockCaptureSentry).toHaveBeenCalledTimes(1)
+
+    // The migration is still retried (and still logged) on the next boot, but
+    // the second failure inside the throttle window must not raise another
+    // Sentry event.
+    await useAuthStore.getState().initAuth()
+    expect(mockLogger.warn).toHaveBeenCalled()
+    expect(mockCaptureSentry).toHaveBeenCalledTimes(1)
+  })
+
+  it("reports a new migration failure after a success clears the throttle", async () => {
+    localStorage.removeItem("underleaf:migrate-report:exception")
+    stubFetch((url) => {
+      if (url === "/api/sessions/migrate") {
+        return Promise.reject(new TypeError("migrate boom"))
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ user: USER }) })
+    })
+
+    await useAuthStore.getState().initAuth()
+    expect(mockCaptureSentry).toHaveBeenCalledTimes(1)
+
+    // A full success resets the throttle markers.
+    stubFetch((url) => {
+      if (url === "/api/sessions/migrate") {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ draftsSkipped: false, draftsFailed: [] }) })
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ user: USER }) })
+    })
+    await useAuthStore.getState().initAuth()
+
+    // A fresh failure right after a success must be reported promptly.
+    stubFetch((url) => {
+      if (url === "/api/sessions/migrate") {
+        return Promise.reject(new TypeError("migrate boom again"))
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ user: USER }) })
+    })
+    await useAuthStore.getState().initAuth()
+    expect(mockCaptureSentry).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe("signOut", () => {

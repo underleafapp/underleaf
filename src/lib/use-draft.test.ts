@@ -928,6 +928,33 @@ describe("useDraft", () => {
     expect(result.current.blocks).toHaveLength(1)
   })
 
+  it("strips the one-shot template param when the probe finds an existing draft", async () => {
+    window.history.replaceState({}, "", "/new?draft=existing-id&template=blank")
+    const saved = {
+      id: "existing-id",
+      title: "My Saved Draft",
+      template: "academic-report",
+      blocks: [],
+      selectedId: null,
+      pdfOptions: {},
+      agentSessionId: null,
+      updatedAt: Date.now(),
+    }
+    mockStorage.load.mockResolvedValue(saved as any)
+
+    const { result } = renderHook(() => useDraft("existing-id", "anonymous", "blank"), { wrapper })
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    // Once the editor settles on the persisted draft, the one-shot template
+    // param must go: a reload then loads the saved draft (no re-probe, and no
+    // template regeneration if the draft is later deleted).
+    const url = new URL(window.location.href)
+    expect(url.searchParams.get("draft")).toBe("existing-id")
+    expect(url.searchParams.has("template")).toBe(false)
+    expect(result.current.title).toBe("My Saved Draft")
+    expect(mockStorage.save).not.toHaveBeenCalled()
+  })
+
   it("falls back to a fresh id when the template probe load fails", async () => {
     mockStorage.load.mockRejectedValue(new Error("network down"))
     const { result } = renderHook(() => useDraft("maybe-owned", "anonymous", "blank"), { wrapper })
