@@ -1757,7 +1757,12 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
           setCompileError(err instanceof Error ? err.message : "Equation preview failed")
         })
     }, 600)
-    return () => { if (previewTimerRef.current) clearTimeout(previewTimerRef.current) }
+    return () => {
+      // Invalidate the sequence so a queued compile that resolves after
+      // unmount can never setState on the unmounted editor.
+      compileSeqRef.current++
+      if (previewTimerRef.current) clearTimeout(previewTimerRef.current)
+    }
   }, [d.equation, d.isBlock])
 
   return (
