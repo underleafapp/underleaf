@@ -20,6 +20,31 @@ import { getApiUrl } from "@/lib/api-url"
 
 const MAX_UNDO = 50
 
+// The ?draft= param is the draft's identity across reloads: it must always
+// point at the id the store actually settled on, or a reload probes a dead id
+// and the draft (plus its version history) regenerates under a new key. The
+// ?template= param is one-shot — once the editor has persisted the draft it is
+// stripped so a reload loads the saved draft instead of re-initializing from
+// the template. Only writes params that already exist: a bare /new visit has
+// no search params and stays bare.
+function syncDraftUrl(draftId: string, opts: { stripTemplate?: boolean } = {}): void {
+  if (typeof window === "undefined") return
+  const url = new URL(window.location.href)
+  const hasDraft = url.searchParams.has("draft")
+  const hasTemplate = url.searchParams.has("template")
+  if (!hasDraft && !(opts.stripTemplate && hasTemplate)) return
+  let changed = false
+  if (hasDraft && url.searchParams.get("draft") !== draftId) {
+    url.searchParams.set("draft", draftId)
+    changed = true
+  }
+  if (opts.stripTemplate && hasTemplate) {
+    url.searchParams.delete("template")
+    changed = true
+  }
+  if (changed) window.history.replaceState(window.history.state, "", url)
+}
+
 export function useDraft(requestedDraftId?: string, plan: string = "anonymous", fallbackTemplate?: string) {
   const maxDrafts = getMaxDrafts(plan)
   const queryClient = useQueryClient()
@@ -93,71 +118,97 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
           })
       }
 
-      if (requestedDraftId && fallbackTemplate) {
-        // A template param means home.tsx is creating a brand-new draft: the
-        // id is a fresh UUID and home navigates WITHOUT saving so the editor
-        // is the single writer (no double-write, no lost-update race). Skip
-        // the speculative load — it would only 404 — and initialize from the
-        // template in memory, persisting immediately. The id is kept so
-        // version history and the eventual row all live under it.
-        const def = getStartingTemplate(fallbackTemplate)
-        const defaultBlocks = createDefaultBlocks(def)
-        const newSelectedId = defaultBlocks[0]?.id ?? null
-        const mergedOptions = def.pdfDefaults
-          ? { ...defaultPdfOptions, ...def.pdfDefaults }
-          : defaultPdfOptions
-        const newTitle = def.id === "blank" ? "Untitled Document" : def.name
-        lastLoadedIdRef.current = requestedDraftId
+      const hydrateDraft = (draft: NonNullable<Awaited<ReturnType<typeof storage.load>>>) => {
+        lastLoadedIdRef.current = draft.id
         useDraftStore.getState().replaceDraftState({
-          draftId: requestedDraftId,
-          title: newTitle,
-          template: def.id,
-          blocks: defaultBlocks,
-          selectedId: newSelectedId,
-          pdfOptions: mergedOptions,
-          variables: getDefaultVariables(),
+          draftId: draft.id,
+          title: draft.title,
+          template: draft.template || "blank",
+          blocks: draft.blocks,
+          selectedId: draft.selectedId ?? draft.blocks[0]?.id ?? null,
+          pdfOptions: draft.pdfOptions,
+          variables: draft.variables || getDefaultVariables(),
           agentSessionId: null,
         })
+        syncDirtyTracking()
+      }
+
+      if (requestedDraftId && fallbackTemplate) {
+        // A template param means home.tsx created the id and navigated
+        // WITHOUT saving so the editor is the single writer (no double-write,
+        // no lost-update race). The template only initializes content when the
+        // requested id is genuinely unclaimed: ?draft=<existing>&template=<t>
+        // (a bookmark, shared link, or restored history entry) must never
+        // clobber the saved draft, so probe storage first. The id is kept so
+        // version history and the eventual row all live under it.
+        let existing: Awaited<ReturnType<typeof storage.load>> = null
+        let loadFailed = false
         try {
-          await storage.save(requestedDraftId, newTitle, mergedOptions, defaultBlocks, newSelectedId, def.id, undefined, maxDrafts, getDefaultVariables())
-          syncDirtyTracking()
-          Analytics.draftCreated(def.id)
-          if (!isDesktop()) {
-            const metas = await storage.list().catch(() => [])
-            useDraftStore.getState().setRecentDrafts(metas)
-          }
-          invalidateMetas()
-          // Strip the one-shot template param so a reload loads the saved
-          // draft instead of re-initializing from the template.
-          const url = new URL(window.location.href)
-          url.searchParams.delete("template")
-          window.history.replaceState(window.history.state, "", url)
+          existing = await storage.load(requestedDraftId)
         } catch (err) {
-          const msg = err instanceof Error ? err.message : "Failed to create document"
-          logger.warn(`[useDraft] template draft creation failed: ${msg}`)
-          captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "createDraftFromTemplate" })
+          // The id's existence is unknown — refuse to initialize from the
+          // template over a possibly-saved draft; fall back to a fresh id.
+          // The template param is kept: on reload it re-probes the fresh id
+          // and, if storage has recovered, re-initializes from the template
+          // so the user never loses the promised starting content.
+          loadFailed = true
+          const msg = err instanceof Error ? err.message : "Failed to load drafts"
           toast.error(msg)
+          const newId = genDraftId()
+          lastLoadedIdRef.current = newId
+          useDraftStore.getState().setDraftId(newId)
+          syncDraftUrl(newId)
+        }
+        if (existing) {
+          hydrateDraft(existing)
+        } else if (!loadFailed) {
+          const def = getStartingTemplate(fallbackTemplate)
+          const defaultBlocks = createDefaultBlocks(def)
+          const newSelectedId = defaultBlocks[0]?.id ?? null
+          const mergedOptions = def.pdfDefaults
+            ? { ...defaultPdfOptions, ...def.pdfDefaults }
+            : defaultPdfOptions
+          const newTitle = def.id === "blank" ? "Untitled Document" : def.name
+          lastLoadedIdRef.current = requestedDraftId
+          useDraftStore.getState().replaceDraftState({
+            draftId: requestedDraftId,
+            title: newTitle,
+            template: def.id,
+            blocks: defaultBlocks,
+            selectedId: newSelectedId,
+            pdfOptions: mergedOptions,
+            variables: getDefaultVariables(),
+            agentSessionId: null,
+          })
+          try {
+            await storage.save(requestedDraftId, newTitle, mergedOptions, defaultBlocks, newSelectedId, def.id, undefined, maxDrafts, getDefaultVariables())
+            syncDirtyTracking()
+            Analytics.draftCreated(def.id)
+            if (!isDesktop()) {
+              const metas = await storage.list().catch(() => [])
+              useDraftStore.getState().setRecentDrafts(metas)
+            }
+            invalidateMetas()
+            // Strip the one-shot template param so a reload loads the saved
+            // draft instead of re-initializing from the template.
+            syncDraftUrl(requestedDraftId, { stripTemplate: true })
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : "Failed to create document"
+            logger.warn(`[useDraft] template draft creation failed: ${msg}`)
+            captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "createDraftFromTemplate" })
+            toast.error(msg)
+          }
         }
       } else {
         try {
           const draft = requestedDraftId ? await storage.load(requestedDraftId) : null
           if (draft) {
-            lastLoadedIdRef.current = draft.id
-            useDraftStore.getState().replaceDraftState({
-              draftId: draft.id,
-              title: draft.title,
-              template: draft.template || "blank",
-              blocks: draft.blocks,
-              selectedId: draft.selectedId ?? draft.blocks[0]?.id ?? null,
-              pdfOptions: draft.pdfOptions,
-              variables: draft.variables || getDefaultVariables(),
-              agentSessionId: null,
-            })
-            syncDirtyTracking()
+            hydrateDraft(draft)
           } else {
             const newId = genDraftId()
             lastLoadedIdRef.current = newId
             useDraftStore.getState().setDraftId(newId)
+            syncDraftUrl(newId)
           }
         } catch (err: any) {
           const msg = err?.message || "Failed to load drafts"
@@ -165,6 +216,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
           const newId = genDraftId()
           lastLoadedIdRef.current = newId
           useDraftStore.getState().setDraftId(newId)
+          syncDraftUrl(newId)
         }
       }
       useDraftStore.getState().setIsLoaded(true)

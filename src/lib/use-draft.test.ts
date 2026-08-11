@@ -47,6 +47,8 @@ beforeEach(() => {
   vi.useRealTimers()
   queryClient.clear()
   useDraftStore.getState().resetDraftStore()
+  mockStorage.load.mockResolvedValue(null)
+  window.history.replaceState({}, "", "/")
 })
 
 describe("useDraft", () => {
@@ -886,8 +888,11 @@ describe("useDraft", () => {
     const { result } = renderHook(() => useDraft("new-id-1", "anonymous", "blank"), { wrapper })
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
-    // No speculative load — the draft is brand new and would only 404.
-    expect(mockStorage.load).not.toHaveBeenCalled()
+    // The prospective id is probed first (404 → null) so an existing draft
+    // can never be clobbered — then the brand-new draft is created from the
+    // template without waiting for a speculative save elsewhere.
+    expect(mockStorage.load).toHaveBeenCalledTimes(1)
+    expect(mockStorage.load).toHaveBeenCalledWith("new-id-1")
     expect(mockStorage.save).toHaveBeenCalledTimes(1)
     const saveArgs = mockStorage.save.mock.calls[0]
     expect(saveArgs[0]).toBe("new-id-1")
@@ -899,11 +904,100 @@ describe("useDraft", () => {
     expect(result.current.draftId).toBe("new-id-1")
   })
 
+  it("loads an existing draft instead of re-initializing from the template", async () => {
+    const saved = {
+      id: "existing-id",
+      title: "My Saved Draft",
+      template: "academic-report",
+      blocks: [{ id: "b1", type: "section", name: "Section", data: { heading: "Saved heading" } }],
+      selectedId: "b1",
+      pdfOptions: { paperSize: "a4" },
+      agentSessionId: null,
+      updatedAt: Date.now(),
+    }
+    mockStorage.load.mockResolvedValue(saved as any)
+
+    const { result } = renderHook(() => useDraft("existing-id", "anonymous", "blank"), { wrapper })
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    expect(mockStorage.load).toHaveBeenCalledWith("existing-id")
+    expect(mockStorage.save).not.toHaveBeenCalled()
+    expect(result.current.draftId).toBe("existing-id")
+    expect(result.current.title).toBe("My Saved Draft")
+    expect(result.current.template).toBe("academic-report")
+    expect(result.current.blocks).toHaveLength(1)
+  })
+
+  it("falls back to a fresh id when the template probe load fails", async () => {
+    mockStorage.load.mockRejectedValue(new Error("network down"))
+    const { result } = renderHook(() => useDraft("maybe-owned", "anonymous", "blank"), { wrapper })
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    expect(mockStorage.save).not.toHaveBeenCalled()
+    expect(result.current.draftId).not.toBe("maybe-owned")
+    expect(toast.error).toHaveBeenCalledTimes(1)
+  })
+
+  it("strips the one-shot template param from the URL after template creation", async () => {
+    window.history.replaceState({}, "", "/new?draft=new-id-1&template=blank")
+    const { result } = renderHook(() => useDraft("new-id-1", "anonymous", "blank"), { wrapper })
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    const url = new URL(window.location.href)
+    expect(url.searchParams.get("draft")).toBe("new-id-1")
+    expect(url.searchParams.has("template")).toBe(false)
+    expect(result.current.draftId).toBe("new-id-1")
+  })
+
+  it("keeps the template param and points the URL at the fresh fallback id when the probe fails", async () => {
+    window.history.replaceState({}, "", "/new?draft=maybe-owned&template=blank")
+    mockStorage.load.mockRejectedValue(new Error("network down"))
+    const { result } = renderHook(() => useDraft("maybe-owned", "anonymous", "blank"), { wrapper })
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    const url = new URL(window.location.href)
+    const urlDraft = url.searchParams.get("draft")
+    expect(urlDraft).toBeTruthy()
+    expect(urlDraft).not.toBe("maybe-owned")
+    expect(url.searchParams.get("template")).toBe("blank")
+    // The store and the URL must agree so a reload probes the live id.
+    expect(result.current.draftId).toBe(urlDraft)
+  })
+
+  it("points the URL at the fresh id when a plain draft load fails", async () => {
+    window.history.replaceState({}, "", "/new?draft=dead-id")
+    mockStorage.load.mockRejectedValue(new Error("network down"))
+    const { result } = renderHook(() => useDraft("dead-id"), { wrapper })
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    const url = new URL(window.location.href)
+    expect(url.searchParams.get("draft")).not.toBe("dead-id")
+    expect(result.current.draftId).toBe(url.searchParams.get("draft"))
+  })
+
+  it("leaves a bare /new URL untouched when no draft id was requested", async () => {
+    window.history.replaceState({}, "", "/new")
+    const { result } = renderHook(() => useDraft(), { wrapper })
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    expect(window.location.search).toBe("")
+  })
+
+  it("keeps the URL in sync when a plain draft id is not found", async () => {
+    window.history.replaceState({}, "", "/new?draft=not-found-id")
+    const { result } = renderHook(() => useDraft("not-found-id"), { wrapper })
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    const url = new URL(window.location.href)
+    expect(url.searchParams.get("draft")).not.toBe("not-found-id")
+    expect(result.current.draftId).toBe(url.searchParams.get("draft"))
+  })
+
   it("initializes a real template's content with its pdf defaults", async () => {
     const { result } = renderHook(() => useDraft("missing-id", "anonymous", "academic-report"), { wrapper })
     await waitFor(() => expect(result.current.isLoaded).toBe(true))
 
-    expect(mockStorage.load).not.toHaveBeenCalled()
+    expect(mockStorage.load).toHaveBeenCalledTimes(1)
     expect(mockStorage.save).toHaveBeenCalledTimes(1)
     expect(result.current.title).toBe("Academic Report")
     expect(result.current.template).toBe("academic-report")
