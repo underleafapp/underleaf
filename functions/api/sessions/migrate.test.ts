@@ -169,20 +169,24 @@ describe("sessions/migrate onRequestPost", () => {
     const response = await onRequestPost(ctx)
     expect(response.status).toBe(200)
     const body = await response.json()
-    // chat (0) + uploads (0) + draft rows (1) + snapshots (1)
-    expect(body.migrated).toBe(2)
+    // chat (0) + uploads (0) + draft rows (2) + snapshots (1)
+    expect(body.migrated).toBe(3)
     expect(body.objectsMoved).toBe(2)
     expect(body.draftsSkipped).toBe(false)
     expect(body.draftsFailed).toEqual([])
 
     const sqls = calls.map(c => c.sql)
-    expect(sqls.filter(s => s.includes("SELECT id FROM drafts"))).toHaveLength(1)
+    expect(sqls.filter(s => s === "SELECT id FROM drafts WHERE user_id = ?")).toHaveLength(1)
     const draftUpdate = sqls.filter(s => s.includes("UPDATE drafts SET user_id"))
     expect(draftUpdate).toHaveLength(1)
     expect(draftUpdate[0]).toContain("id IN (?, ?)")
     const draftBindings = calls.find(c => c.sql.includes("UPDATE drafts SET user_id"))!.values
     expect(draftBindings).toEqual(["auth-user-1", "anon-123", "draft-1", "draft-2"])
-    expect(sqls.filter(s => s.includes("UPDATE version_snapshots"))).toHaveLength(1)
+    // Snapshot rows are re-owned only for drafts the authenticated user owns,
+    // derived from the drafts table — the statement binds no draft ids.
+    const snapshotUpdate = calls.find(c => c.sql.includes("UPDATE version_snapshots"))!
+    expect(snapshotUpdate.sql).toContain("draft_id IN (SELECT id FROM drafts WHERE user_id = ?)")
+    expect(snapshotUpdate.values).toEqual(["auth-user-1", "anon-123", "auth-user-1"])
 
     expect(bucket.get).toHaveBeenCalledTimes(2)
     expect(bucket.put).toHaveBeenCalledWith(
@@ -223,6 +227,12 @@ describe("sessions/migrate onRequestPost", () => {
       // Only the successfully moved draft is re-owned; the failed one stays
       // under the anonymous id where it remains readable.
       expect(draftUpdate.values).toEqual(["auth-user-1", "anon-123", "draft-1"])
+      // The failed draft's snapshots must stay with it: the snapshot re-own
+      // derives its draft set from the drafts table, so a draft whose row
+      // never flipped cannot have its history flipped either.
+      const snapshotUpdate = calls.find(c => c.sql.includes("UPDATE version_snapshots"))!
+      expect(snapshotUpdate.sql).toContain("draft_id IN (SELECT id FROM drafts WHERE user_id = ?)")
+      expect(snapshotUpdate.values).toEqual(["auth-user-1", "anon-123", "auth-user-1"])
       expect(bucket.delete).toHaveBeenCalledTimes(1)
       expect(bucket.delete).toHaveBeenCalledWith("drafts/anon-123/draft-1/draft.json")
     } finally {
@@ -302,6 +312,57 @@ describe("sessions/migrate onRequestPost", () => {
       expect(body.migrated).toBe(4)
       expect(body.draftsSkipped).toBe(true)
       expect(calls.some(c => c.sql.includes("UPDATE drafts SET user_id"))).toBe(false)
+    } finally {
+      consoleSpy.mockRestore()
+    }
+  })
+
+  it("still migrates uploads and drafts when the chat_sessions table is missing", async () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const { db, calls } = makeDb({
+        runChanges: (sql) => sql.includes("UPDATE chat_sessions") ? new Error("no such table: chat_sessions") : noDraftChanges(sql),
+        allResults: () => DRAFT_IDS,
+      })
+      const ctx = makeContext({ env: { DB: db, DATA_BUCKET: makeBucket() } })
+      const response = await onRequestPost(ctx)
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      // uploads (0) + draft rows (2) + snapshots (1); the chat re-own failure
+      // is tolerated so the draft migration still runs.
+      expect(body.migrated).toBe(3)
+      expect(body.draftsSkipped).toBe(false)
+      expect(body.draftsFailed).toEqual([])
+      expect(calls.some(c => c.sql.includes("UPDATE chat_sessions"))).toBe(true)
+    } finally {
+      consoleSpy.mockRestore()
+    }
+  })
+
+  it("surfaces a failed draft row flip as draftsFailed and keeps the migration running", async () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const { db, calls } = makeDb({
+        runChanges: (sql) => sql.includes("UPDATE drafts SET user_id") ? new Error("D1 down") : noDraftChanges(sql),
+        allResults: () => DRAFT_IDS,
+      })
+      const ctx = makeContext({ env: { DB: db, DATA_BUCKET: makeBucket() } })
+      const response = await onRequestPost(ctx)
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.draftsSkipped).toBe(false)
+      // Neither row flipped; both are reported so the client surfaces and
+      // retries (on retry the copied objects are found missing at the source
+      // key, so the rows flip without touching R2 again).
+      expect(body.draftsFailed).toEqual(["draft-1", "draft-2"])
+      // The objects were moved; only the snapshot re-own counted rows.
+      expect(body.objectsMoved).toBe(2)
+      expect(body.migrated).toBe(1)
+      // Snapshot rows must not flip for unflipped drafts — the snapshot
+      // statement derives its draft set from the drafts table.
+      const snapshotUpdate = calls.find(c => c.sql.includes("UPDATE version_snapshots"))!
+      expect(snapshotUpdate.sql).toContain("draft_id IN (SELECT id FROM drafts WHERE user_id = ?)")
+      expect(snapshotUpdate.values).toEqual(["auth-user-1", "anon-123", "auth-user-1"])
     } finally {
       consoleSpy.mockRestore()
     }

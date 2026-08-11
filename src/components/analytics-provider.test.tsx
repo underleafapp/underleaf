@@ -97,6 +97,41 @@ describe("AnalyticsProvider", () => {
     expect(mockAnalytics.capturePageLeave).not.toHaveBeenCalled()
   })
 
+  it("does not fire a pageleave for a page left while opted out", () => {
+    const { rerender } = renderProvider()
+    expect(mockAnalytics.capturePageView).toHaveBeenCalledTimes(1)
+
+    // Opt out on "/", then navigate away — the navigation is invisible to the
+    // tracker because capture is gated on consent.
+    mockConsent.isAnalyticsOptedOut.mockReturnValue(true)
+    rerender(
+      <AnalyticsProvider>
+        <div>child</div>
+      </AnalyticsProvider>
+    )
+    routerState.href = "/editor/doc-1"
+    rerender(
+      <AnalyticsProvider>
+        <div>child</div>
+      </AnalyticsProvider>
+    )
+
+    mockConsent.isAnalyticsOptedOut.mockReturnValue(false)
+    rerender(
+      <AnalyticsProvider>
+        <div>child</div>
+      </AnalyticsProvider>
+    )
+
+    // No $pageleave for "/" — the user left it without consent, and pairing
+    // a pageleave with the old pageview would pollute the funnel. The page
+    // the user is on now was never tracked under consent, so it gets one
+    // fresh $pageview.
+    expect(mockAnalytics.capturePageLeave).not.toHaveBeenCalled()
+    expect(mockAnalytics.capturePageView).toHaveBeenCalledTimes(2)
+    expect(mockAnalytics.capturePageView).toHaveBeenLastCalledWith()
+  })
+
   it("does not capture a duplicate pageview for an unchanged route", () => {
     const { rerender } = renderProvider()
     expect(mockAnalytics.capturePageView).toHaveBeenCalledTimes(1)
