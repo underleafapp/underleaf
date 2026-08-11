@@ -161,6 +161,12 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
         }
         if (existing) {
           hydrateDraft(existing)
+          // The editor has settled on the persisted draft, so the one-shot
+          // template param has served its purpose: strip it so a reload loads
+          // the saved draft instead of re-probing storage (and, if the draft
+          // is later deleted, falls back to a fresh id like any other dead
+          // ?draft= instead of regenerating content from the template).
+          syncDraftUrl(requestedDraftId, { stripTemplate: true })
         } else if (!loadFailed) {
           const def = getStartingTemplate(fallbackTemplate)
           const defaultBlocks = createDefaultBlocks(def)

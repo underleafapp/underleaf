@@ -1,4 +1,4 @@
-import { memo, useState, useRef, useEffect, useCallback } from "react"
+import { memo, useState, useRef, useEffect, useLayoutEffect, useCallback } from "react"
 import { pdfjs, Document, Page } from "react-pdf"
 import { WarningCircleIcon, ArrowCounterClockwiseIcon, SpinnerGapIcon } from "@phosphor-icons/react"
 import { motion } from "motion/react"
@@ -176,7 +176,14 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
     scheduleLayout()
   }, [scheduleLayout])
 
-  useEffect(() => {
+  // Reset before the browser paints the commit that swaps in the new
+  // document: the <Document> remounts under the new file in the same commit,
+  // and virtualization state from the previous document (page count, render
+  // window, spacers) must not render against it — stale page indexes would
+  // make react-pdf attempt pages that don't exist in the new document.
+  // useLayoutEffect guarantees the reset lands before paint; a passive effect
+  // would leave one stale frame.
+  useLayoutEffect(() => {
     const el = containerRef.current
     if (el) {
       scrollPositionRef.current = el.scrollTop
@@ -187,9 +194,6 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
     setLoadError(null)
     setDocLoaded(false)
     setRenderReady(false)
-    // The document remounts under the new file; virtualization state from the
-    // previous document (page count, render window, spacers) must not leak
-    // into the interim renders or the gap between load and re-layout.
     setNumPages(undefined)
     setWindowRange(null)
     setSpacerHeights({ top: 0, bottom: 0 })

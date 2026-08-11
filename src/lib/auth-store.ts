@@ -37,6 +37,41 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   provider: "Sign-in failed. Please try again.",
 }
 
+// A persistently failing session migration runs on every boot. Retrying every
+// boot is desirable (the migration heals when storage does), but reporting
+// every attempt to Sentry would burn quota with one event per user per boot —
+// so reporting is throttled per failure kind, while logging still fires.
+const MIGRATE_REPORT_PREFIX = "underleaf:migrate-report"
+const MIGRATE_REPORT_THROTTLE_MS = 6 * 60 * 60 * 1000
+const MIGRATE_FAILURE_KINDS = ["status", "incomplete", "exception"] as const
+
+function reportMigrateFailure(kind: (typeof MIGRATE_FAILURE_KINDS)[number], error: Error): void {
+  if (!shouldReportMigrateFailure(kind)) return
+  captureSentryException(error, { context: "migrateSessions" })
+}
+
+function shouldReportMigrateFailure(kind: string): boolean {
+  try {
+    const key = `${MIGRATE_REPORT_PREFIX}:${kind}`
+    const last = Number(localStorage.getItem(key))
+    const now = Date.now()
+    if (last && now - last < MIGRATE_REPORT_THROTTLE_MS) return false
+    localStorage.setItem(key, String(now))
+    return true
+  } catch {
+    // localStorage unavailable: don't throttle (and don't crash).
+    return true
+  }
+}
+
+function clearMigrateFailureReports(): void {
+  try {
+    for (const kind of MIGRATE_FAILURE_KINDS) {
+      localStorage.removeItem(`${MIGRATE_REPORT_PREFIX}:${kind}`)
+    }
+  } catch {}
+}
+
 async function fetchFullUser(): Promise<MeResponse> {
   try {
     const res = await fetch("/api/auth/me", { credentials: "same-origin" })
@@ -57,7 +92,7 @@ async function migrateSessions(anonymousId: string): Promise<void> {
     })
     if (!res.ok) {
       logger.warn(`[auth] migrateSessions returned ${res.status}`)
-      captureSentryException(new Error(`migrateSessions returned ${res.status}`), { context: "migrateSessions" })
+      reportMigrateFailure("status", new Error(`migrateSessions returned ${res.status}`))
       return
     }
     // A skipped or partially failed draft migration leaves the anonymous
@@ -69,11 +104,15 @@ async function migrateSessions(anonymousId: string): Promise<void> {
         ? "drafts migration skipped"
         : `${body.draftsFailed?.length ?? 0} draft(s) failed to migrate`
       logger.warn(`[auth] migrateSessions incomplete: ${detail}`, { draftsFailed: body.draftsFailed })
-      captureSentryException(new Error(`migrateSessions incomplete: ${detail}`), { context: "migrateSessions" })
+      reportMigrateFailure("incomplete", new Error(`migrateSessions incomplete: ${detail}`))
+      return
     }
+    // A full success means any previous failure was transient: reset the
+    // throttle so a new, distinct failure is reported promptly.
+    clearMigrateFailureReports()
   } catch (err) {
     logger.warn(`[auth] migrateSessions failed: ${err instanceof Error ? err.message : String(err)}`)
-    captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "migrateSessions" })
+    reportMigrateFailure("exception", err instanceof Error ? err : new Error(String(err)))
   }
 }
 
@@ -125,7 +164,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     if (data.user && anonymousId !== data.user.id) {
       migrateSessions(anonymousId).catch((err) => {
         logger.warn("[auth] migrateSessions unhandled rejection", { error: err instanceof Error ? err.message : String(err) })
-        captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "migrateSessions" })
+        reportMigrateFailure("exception", err instanceof Error ? err : new Error(String(err)))
       })
     }
 

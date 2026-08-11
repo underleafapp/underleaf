@@ -7,7 +7,7 @@ interface Env {
 }
 
 // D1 allows a limited number of bound parameters per query; keep each
-// UPDATE drafts ... IN (...) statement comfortably under that limit.
+// UPDATE ... IN (...) statement comfortably under that limit.
 const MAX_BINDINGS = 90
 const MOVE_CONCURRENCY = 8
 
@@ -15,6 +15,56 @@ async function reownRows(db: D1Database, table: string, anonymousId: string, d1U
   const { meta } = await db.prepare(
     `UPDATE ${table} SET user_id = ? WHERE user_id = ?`
   ).bind(d1UserId, anonymousId).run()
+  return meta.changes ?? 0
+}
+
+// Re-own only the rows for drafts whose objects demonstrably reached the
+// authenticated key (or never existed, in which case there was nothing to
+// move). Drafts whose move failed are deliberately left under the anonymous
+// id. Returns the ids whose rows flipped and the ids whose chunk failed:
+// chunks are independent UPDATE statements, and D1 applies each one
+// atomically, so a failure on one chunk never half-applies that chunk and
+// never prevents later chunks from being attempted.
+async function reownRowsByDraft(
+  db: D1Database,
+  table: string,
+  draftIdColumn: string,
+  anonymousId: string,
+  d1UserId: string,
+  draftIds: string[],
+): Promise<{ flipped: string[]; failed: string[] }> {
+  const flipped: string[] = []
+  const failed: string[] = []
+  for (let i = 0; i < draftIds.length; i += MAX_BINDINGS) {
+    const chunk = draftIds.slice(i, i + MAX_BINDINGS)
+    const placeholders = chunk.map(() => "?").join(", ")
+    try {
+      await db.prepare(
+        `UPDATE ${table} SET user_id = ? WHERE user_id = ? AND ${draftIdColumn} IN (${placeholders})`
+      ).bind(d1UserId, anonymousId, ...chunk).run()
+      flipped.push(...chunk)
+    } catch (err) {
+      console.error(`[migrate] failed to re-own ${table} rows:`, err instanceof Error ? err.message : err)
+      failed.push(...chunk)
+    }
+  }
+  return { flipped, failed }
+}
+
+// Version history is keyed to the same user id as the draft (the snapshots
+// read path gates on user_id AND draft_id), so snapshot rows must follow the
+// draft rows — but only for drafts the authenticated user now owns: a draft
+// whose move failed stays under the anonymous id, and its history must stay
+// with it or the draft's snapshots become unreadable and misattributed.
+// Deriving the draft set from the drafts table (rather than this boot's
+// eligible list) also heals a previous boot whose snapshot flip failed after
+// its draft rows flipped — those rows would otherwise be orphaned under the
+// anonymous id forever, unreadable by either owner.
+async function reownSnapshotRows(db: D1Database, anonymousId: string, d1UserId: string): Promise<number> {
+  const { meta } = await db.prepare(
+    `UPDATE version_snapshots SET user_id = ?
+     WHERE user_id = ? AND draft_id IN (SELECT id FROM drafts WHERE user_id = ?)`
+  ).bind(d1UserId, anonymousId, d1UserId).run()
   return meta.changes ?? 0
 }
 
@@ -85,22 +135,6 @@ async function moveDraftObjects(
   return { moved, noObject, failed }
 }
 
-// Re-own only the drafts whose objects demonstrably reached the authenticated
-// key (or never existed, in which case there was nothing to move). Drafts
-// whose move failed are deliberately left under the anonymous id.
-async function reownDraftRows(db: D1Database, anonymousId: string, d1UserId: string, draftIds: string[]): Promise<number> {
-  let total = 0
-  for (let i = 0; i < draftIds.length; i += MAX_BINDINGS) {
-    const chunk = draftIds.slice(i, i + MAX_BINDINGS)
-    const placeholders = chunk.map(() => "?").join(", ")
-    const { meta } = await db.prepare(
-      `UPDATE drafts SET user_id = ? WHERE user_id = ? AND id IN (${placeholders})`
-    ).bind(d1UserId, anonymousId, ...chunk).run()
-    total += meta.changes ?? 0
-  }
-  return total
-}
-
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { env, request } = context
 
@@ -128,9 +162,19 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     })
   }
 
-  const { meta: chatChanges } = await env.DB.prepare(
-    "UPDATE chat_sessions SET user_id = ? WHERE user_id = ?"
-  ).bind(d1UserId, anonymousId).run()
+  // Re-own chat sessions created while anonymous. Like every re-own below,
+  // this must never block signup, so a D1 hiccup or a missing table is
+  // logged and skipped rather than failing the whole migration — the drafts
+  // and uploads re-owns must still run.
+  let chatChanges = 0
+  try {
+    const { meta } = await env.DB.prepare(
+      "UPDATE chat_sessions SET user_id = ? WHERE user_id = ?"
+    ).bind(d1UserId, anonymousId).run()
+    chatChanges = meta.changes ?? 0
+  } catch (err) {
+    console.error("[migrate] failed to re-own chat session rows:", err instanceof Error ? err.message : err)
+  }
 
   // Re-own images uploaded while anonymous so authenticated reads keep working
   // after signup (uploads are only served to their owner when a session exists).
@@ -156,7 +200,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   let draftsFailed: string[] = []
   let objectsMoved = 0
   let draftChanges = 0
-  let snapshotChanges = 0
 
   const draftIds = await listAnonymousDraftIds(env.DB, anonymousId)
   if (draftIds === null) {
@@ -170,19 +213,28 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       draftsFailed = failed
       const eligible = [...moved, ...noObject]
       if (eligible.length > 0) {
-        draftChanges = await reownDraftRows(env.DB, anonymousId, d1UserId, eligible)
-        // Version history is keyed to the same user id (the snapshots read
-        // path gates on it), so it must follow the draft rows.
-        try {
-          snapshotChanges = await reownRows(env.DB, "version_snapshots", anonymousId, d1UserId)
-        } catch (err) {
-          console.error("[migrate] failed to re-own version snapshot rows:", err instanceof Error ? err.message : err)
-        }
+        const { flipped, failed: rowFailures } = await reownRowsByDraft(
+          env.DB, "drafts", "id", anonymousId, d1UserId, eligible,
+        )
+        draftChanges = flipped.length
+        draftsFailed.push(...rowFailures)
       }
     }
   }
 
-  const migrated = (chatChanges.changes ?? 0) + uploadChanges + draftChanges + snapshotChanges
+  // Version history is keyed to the same user id as the draft (the snapshots
+  // read path gates on user_id AND draft_id), so snapshot rows must follow
+  // the draft rows — see reownSnapshotRows. Safe to run even when this boot
+  // skipped the draft migration: snapshots only ever move for drafts the
+  // authenticated user owns.
+  let snapshotChanges = 0
+  try {
+    snapshotChanges = await reownSnapshotRows(env.DB, anonymousId, d1UserId)
+  } catch (err) {
+    console.error("[migrate] failed to re-own version snapshot rows:", err instanceof Error ? err.message : err)
+  }
+
+  const migrated = chatChanges + uploadChanges + draftChanges + snapshotChanges
 
   return new Response(JSON.stringify({ ok: true, migrated, objectsMoved, draftsSkipped, draftsFailed }), {
     headers: { "Content-Type": "application/json" },

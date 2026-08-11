@@ -21,6 +21,7 @@ export function AnalyticsProvider({ children }: { children: ReactNode }) {
   const initRef = useRef(false)
   const identifiedRef = useRef<string | null>(null)
   const lastTrackedLocationRef = useRef<string | null>(null)
+  const consentDroppedAtRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (!canTrack || !effectiveUserId) return
@@ -46,10 +47,29 @@ export function AnalyticsProvider({ children }: { children: ReactNode }) {
 
   // Capture $pageview once per route actually viewed under consent, and fire
   // $pageleave for the route being left. Re-capturing the page the user is
-  // already on (e.g. after toggling consent back on) would inflate counts.
+  // already on (e.g. after toggling consent back on without navigating) would
+  // inflate counts. A page left while opted out is never $pageleave'd when
+  // consent returns — the user navigated away without consent, so pairing a
+  // $pageleave with that page's earlier $pageview (from a previous consent
+  // epoch) would pollute the funnel. A page the user navigated to while
+  // opted out was never tracked, so it gets a fresh $pageview instead.
   useEffect(() => {
-    if (!canTrack) return
-    if (lastTrackedLocationRef.current !== null && lastTrackedLocationRef.current !== locationKey) {
+    if (!canTrack) {
+      // Remember the page where consent was dropped. Navigation while opted
+      // out is otherwise invisible: when consent returns, the location will
+      // differ from this page, revealing that the page being left was left
+      // without consent.
+      consentDroppedAtRef.current = lastTrackedLocationRef.current
+      return
+    }
+    const leftWhileOptedOut =
+      consentDroppedAtRef.current !== null && locationKey !== consentDroppedAtRef.current
+    consentDroppedAtRef.current = null
+    if (
+      !leftWhileOptedOut &&
+      lastTrackedLocationRef.current !== null &&
+      lastTrackedLocationRef.current !== locationKey
+    ) {
       capturePageLeave(lastTrackedLocationRef.current)
     }
     if (lastTrackedLocationRef.current !== locationKey) {
