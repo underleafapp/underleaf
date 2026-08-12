@@ -18,7 +18,7 @@ Here is an exhaustive list of everything you can do with Underleaf:
 - **Premium Aesthetics:** Work comfortably late into the night with a beautifully crafted Dark Mode (or sync with your system), fluid micro-animations, and stunning Geist variable typography.
 - **Mobile-Ready Viewing:** Need to review on the go? Underleaf's PDF viewer supports touch, pinch-to-zoom, and slide-in panels optimized for phone screens.
 
-## 🧱 24 Smart Building Blocks & Customizations
+## 🧱 19 Smart Building Blocks & Customizations
 Every element in Underleaf is a specialized block with unique abilities and visual variants. Say goodbye to fighting with margins:
 1. **Professional Cover Pages:** Add titles, authors, dates, university details, registration numbers, and custom lines. Instantly switch between *Centered*, *Minimal*, or *Academic* layouts.
 2. **Rich Sections:** Standard text blocks with H1-H6 heading controls, left/center/right alignment, and *Plain* or *Decorative* styling.
@@ -38,6 +38,7 @@ Every element in Underleaf is a specialized block with unique abilities and visu
 16. **Lists:** Full bullet and numbered lists with custom start numbers.
 17. **Footnotes, Cross-References & Bibliography:** Add numbered footnotes, link to figures/tables/sections with automatic numbering, and cite sources with auto-formatted entries.
 18. **Shapes:** Rectangles, circles, and lines to decorate or annotate.
+19. **Mermaid Diagrams:** Paste Mermaid DSL and get an instant live preview. Pick a theme, caption the diagram, and it renders crisply in the PDF — labels become native SVG text, and diagram types that rely on HTML labels (e.g. venn) are automatically rasterized to keep them intact in the PDF.
 
 ## 🤖 Meet Your AI Co-Pilot
 Why write alone when you have an expert assistant built right into your workspace?
@@ -49,6 +50,7 @@ Why write alone when you have an expert assistant built right into your workspac
 - **Smart Templating:** The AI can analyze your content and automatically apply the best overarching visual template and PDF settings for your specific assignment type.
 - **Document Settings Management:** Let the AI come up with a catchy title or adjust the metadata for you.
 - **Transparent Action Markers:** Never guess what the AI changed. Every action it takes on your canvas is logged in the chat as a clear, visual marker.
+- **Inline AI on Diagrams:** Inside any Mermaid block, one-click *Simplify*, *Expand*, or *Fix Syntax* presets plus a custom prompt box. Generated diagrams are rendered and validated before you see them — the diff review shows a live preview of the diagram, so you approve an actual picture, not raw source.
 
 ## 📄 Instant, Zero-Server PDF Generation
 - **Local Millisecond Rendering:** Your PDFs are generated entirely on your own device in the blink of an eye. No loading bars, no waiting in queues.

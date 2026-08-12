@@ -440,3 +440,10 @@ span[data-dynamic-variable] {
 [data-drag-region] [role="button"] {
   -webkit-app-region: no-drag;
 }
+
+/* Mermaid renders SVGs with fixed pixel sizes; stretch them to the container. */
+.svg-fit svg {
+  width: 100% !important;
+  height: auto !important;
+  max-width: none !important;
+}

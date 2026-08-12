@@ -45,4 +45,24 @@ describe("real mermaid render config", { timeout: 60_000 }, () => {
     expect(svg).toContain("<text")
     expect(svg.toLowerCase()).not.toContain("<foreignobject")
   })
+
+  it("keeps multi-line <br> labels as separate text lines with htmlLabels: false", async () => {
+    patchSvgTextMeasurement()
+    const mermaid = (await import("mermaid")).default
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: "strict",
+      theme: "default",
+      htmlLabels: false,
+    })
+    const { svg } = await mermaid.render(
+      "mermaid-br-labels",
+      "flowchart LR\n  A[Line one<br/>Line two] --> B[End]",
+    )
+    expect(svg.toLowerCase()).not.toContain("foreignobject")
+    expect(svg).not.toMatch(/<br[^>]*>/i)
+    const labelText = [...svg.matchAll(/<text[\s\S]*?<\/text>/g)].find((m) => m[0].includes(" two"))
+    expect(labelText).toBeDefined()
+    expect(labelText![0].match(/class="text-outer-tspan row"/g) ?? []).toHaveLength(2)
+  })
 })
