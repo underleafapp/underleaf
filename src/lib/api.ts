@@ -4,7 +4,7 @@ import { compileToPdf, warmTypst, CompileError, type CompileResult } from "./typ
 import { blocksToDocxBlob } from "./export-docx"
 import { validateBlocks } from "./validation"
 import { compressImage, getTargetWidth, qualityFromLevel, applyImageCrop } from "./image-compression"
-import { renderMermaid, mermaidSvgToFile, svgToPngBlob } from "./mermaid"
+import { renderMermaid, mermaidSvgToFile, svgToPngBlob, containsForeignObject } from "./mermaid"
 import { logger } from "@/lib/client-logger"
 
 interface ImageCacheEntry {
@@ -59,6 +59,22 @@ async function resolveMermaidRender(b: Block): Promise<{ svg: string; viewBox: {
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e)
     throw new CompileError(`Mermaid block "${b.id}" failed to render: ${message}`)
+  }
+}
+
+// Some diagram types (e.g. venn) and user init directives emit labels as HTML
+// inside <foreignObject>, which Typst's SVG renderer silently drops. Rasterize
+// those to a transparent PNG so the labels survive. On failure we degrade to
+// the raw SVG (the previous behavior) instead of failing the whole compile.
+async function rasterizeMermaidFallback(svg: string, blockId: string): Promise<File | null> {
+  try {
+    const png = await svgToPngBlob(svg, { whiteBackground: false })
+    return new File([png], "diagram.png", { type: "image/png" })
+  } catch (e) {
+    logger.warn(
+      `[api] mermaid block ${blockId} uses HTML labels and rasterization failed, embedding raw svg: ${e instanceof Error ? e.message : String(e)}`
+    )
+    return null
   }
 }
 
@@ -227,14 +243,18 @@ export async function submitCompile(
       const rendered = await resolveMermaidRender(b)
       if (rendered) {
         const imgId = crypto.randomUUID()
-        images.push({ id: imgId, file: mermaidSvgToFile(rendered.svg) })
+        const png = containsForeignObject(rendered.svg)
+          ? await rasterizeMermaidFallback(rendered.svg, b.id)
+          : null
+        const file = png ?? mermaidSvgToFile(rendered.svg)
+        images.push({ id: imgId, file })
         result = {
           id: b.id,
           type: b.type,
           data: {
             ...sanitizeData(b),
             _imageId: imgId,
-            _ext: "svg",
+            _ext: png ? "png" : "svg",
             naturalWidth: rendered.viewBox?.width,
             naturalHeight: rendered.viewBox?.height,
           },

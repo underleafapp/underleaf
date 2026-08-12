@@ -189,14 +189,14 @@ function renderImage(data: any, opts?: PdfOptions): string {
 }
 
 function renderMermaidBlock(data: any, opts?: PdfOptions): string {
-  const { _imageId, width, naturalWidth, naturalHeight, source } = data
+  const { _imageId, _ext, width, naturalWidth, naturalHeight, source } = data
   if (!_imageId) {
     const src = typeof source === "string" ? source.trim() : ""
     if (!src) return ""
     const lines = src.split("\n").map((line) => `// ${line}`).join("\n")
     return `/* Mermaid diagram source (not rendered in this view): */\n${lines}`
   }
-  const path = `/images/${_imageId}.svg`
+  const path = `/images/${_imageId}.${_ext || "svg"}`
   let imgWidth = width || "100%"
 
   if (typeof naturalWidth === "number" && typeof naturalHeight === "number" && naturalWidth > 0 && naturalHeight > 0) {

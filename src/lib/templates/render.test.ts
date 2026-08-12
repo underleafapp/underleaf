@@ -442,6 +442,11 @@ describe("renderMermaidBlock", () => {
     expect(result).toContain("supplement: [Figure]")
   })
 
+  it("honours a rasterized png fallback via _ext", () => {
+    const result = renderTemplate("T", [{ type: "mermaid", id: "1", data: { _imageId: "d1", _ext: "png", caption: "", width: "100%", naturalWidth: 100, naturalHeight: 50 } }]).source
+    expect(result).toContain('image("/images/d1.png"')
+  })
+
   it("omits figure numbering when figureLabels are disabled", () => {
     const result = renderTemplate("T", [{ type: "mermaid", id: "1", data: { _imageId: "d1", caption: "Flow", width: "100%" } }], { figureLabels: false }).source
     expect(result).toContain("numbering: none")

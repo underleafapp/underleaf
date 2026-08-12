@@ -1,4 +1,5 @@
 import { describe, it, expect, afterAll } from "vitest"
+import { inflateSync } from "node:zlib"
 import { renderTemplate, type PdfOptions } from "@/lib/templates/render"
 import { diagnoseCompilationErrors } from "@/lib/compile-diagnostics"
 import { compileWithRealTypst, stopWasmServer, TINY_PNG, pdfHasMagic } from "@/test/typst-wasm-server"
@@ -12,6 +13,23 @@ const LONG_TIMEOUT = { timeout: 120_000 }
 
 function render(blocks: unknown[], opts?: Partial<PdfOptions>, title = "Golden Doc") {
   return renderTemplate(title, blocks as Block[], opts)
+}
+
+// Counts text-showing operators across all decompressed PDF streams, proving
+// whether svg text labels were actually drawn into the output.
+function countTextOperators(pdf: Uint8Array): number {
+  const decoder = new TextDecoder()
+  let content = ""
+  for (let i = 0; i < pdf.length - 1; i++) {
+    if (pdf[i] === 0x78 && (pdf[i + 1] === 0x01 || pdf[i + 1] === 0x9c || pdf[i + 1] === 0xda)) {
+      try {
+        content += decoder.decode(inflateSync(pdf.slice(i)))
+      } catch {
+        // Not a zlib stream after all; keep scanning.
+      }
+    }
+  }
+  return (content.match(/Tj\b|TJ\b/g) ?? []).length
 }
 
 async function expectCompiles(blocks: unknown[], opts?: Partial<PdfOptions>, images?: Array<{ path: string; data: Uint8Array }>) {
@@ -106,13 +124,27 @@ describe("real WASM golden compilation", LONG_TIMEOUT, () => {
   })
 
   it("compiles a mermaid block with an embedded svg", async () => {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect x="10" y="10" width="40" height="20" rx="4" fill="#f3f4f6" stroke="#374151"/><text x="30" y="24" text-anchor="middle" font-size="10" fill="#111827">Start</text><line x1="50" y1="20" x2="90" y2="20" stroke="#374151" stroke-width="1.5"/><polygon points="90,15 100,20 90,25" fill="#374151"/><rect x="100" y="10" width="60" height="20" rx="4" fill="#ffffff" stroke="#374151"/><text x="130" y="24" text-anchor="middle" font-size="10" fill="#111827">End</text></svg>`
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><style>.nodeLabel{font-family:'trebuchet ms',verdana,arial;}</style><rect x="10" y="10" width="40" height="20" rx="4" fill="#f3f4f6" stroke="#374151"/><text x="30" y="24" text-anchor="middle" font-size="10" fill="#111827">Start</text><line x1="50" y1="20" x2="90" y2="20" stroke="#374151" stroke-width="1.5"/><polygon points="90,15 100,20 90,25" fill="#374151"/><rect x="100" y="10" width="60" height="20" rx="4" fill="#ffffff" stroke="#374151"/><text x="130" y="24" text-anchor="middle" font-size="10" fill="#111827">End</text></svg>`
     const image = { path: "/images/mermaid1.svg", data: new TextEncoder().encode(svg) }
-    await expectCompiles(
+    const { outcome } = await expectCompiles(
       [{ id: "m", type: "mermaid", data: { _imageId: "mermaid1", caption: "A flow", width: "100%", naturalWidth: 200, naturalHeight: 100 } }],
-      undefined,
+      { pageNumbers: false },
       [image],
     )
+    // Mermaid's htmlLabels: false output uses <text>; those labels must
+    // actually be drawn into the pdf (this is what was missing before).
+    expect(countTextOperators(outcome.pdf!)).toBeGreaterThan(0)
+  })
+
+  it("drops foreign-object labels, which is why they are rasterized before embedding", async () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect width="200" height="100" fill="#fff"/><foreignObject><div>label</div></foreignObject></svg>`
+    const image = { path: "/images/mermaid1.svg", data: new TextEncoder().encode(svg) }
+    const { outcome } = await expectCompiles(
+      [{ id: "m", type: "mermaid", data: { _imageId: "mermaid1", caption: "", width: "100%", naturalWidth: 200, naturalHeight: 100 } }],
+      { pageNumbers: false },
+      [image],
+    )
+    expect(countTextOperators(outcome.pdf!)).toBe(0)
   })
 
   it("skips mermaid blocks without an embedded image", async () => {

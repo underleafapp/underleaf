@@ -13,6 +13,7 @@ import {
   MermaidRenderError,
   renderMermaid,
   getSvgViewBox,
+  containsForeignObject,
   mermaidSvgToFile,
   svgToPngBlob,
   isMermaidTheme,
@@ -38,7 +39,14 @@ describe("renderMermaid", () => {
     expect(result.svg).toBe(SVG_SAMPLE)
     expect(result.viewBox).toEqual({ width: 320, height: 200 })
     expect(mermaidMock.initialize).toHaveBeenCalledWith(
-      expect.objectContaining({ theme: "neutral", startOnLoad: false, securityLevel: "strict" })
+      expect.objectContaining({
+        theme: "neutral",
+        startOnLoad: false,
+        securityLevel: "strict",
+        // Labels must be native SVG text: Typst's SVG renderer (usvg) drops
+        // HTML labels inside <foreignObject> from the PDF.
+        htmlLabels: false,
+      })
     )
   })
 
@@ -105,6 +113,23 @@ describe("getSvgViewBox", () => {
     expect(getSvgViewBox('<svg viewBox="0 0 0 0"></svg>')).toBeNull()
     expect(getSvgViewBox('<svg viewBox="0 0 -5 -5"></svg>')).toBeNull()
     expect(getSvgViewBox("not an svg")).toBeNull()
+  })
+})
+
+describe("containsForeignObject", () => {
+  it("detects html labels that Typst's svg renderer cannot draw", () => {
+    const htmlLabels = '<svg><g><foreignObject><div>label</div></foreignObject></g></svg>'
+    expect(containsForeignObject(htmlLabels)).toBe(true)
+  })
+
+  it("is case-insensitive", () => {
+    expect(containsForeignObject("<foreignobject/>")).toBe(true)
+    expect(containsForeignObject("<FOREIGNOBJECT/>")).toBe(true)
+  })
+
+  it("returns false for plain text-based svgs", () => {
+    expect(containsForeignObject('<svg><text x="10">label</text></svg>')).toBe(false)
+    expect(containsForeignObject("<svg></svg>")).toBe(false)
   })
 })
 

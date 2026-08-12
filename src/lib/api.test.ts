@@ -57,6 +57,7 @@ vi.mock("./mermaid", () => ({
   renderMermaid: mockRenderMermaid,
   mermaidSvgToFile: mockSvgToFile,
   svgToPngBlob: mockSvgToPngBlob,
+  containsForeignObject: (svg: string) => svg.toLowerCase().includes("<foreignobject"),
 }))
 
 beforeEach(() => {
@@ -829,6 +830,37 @@ describe("mermaid blocks", () => {
       expect(mockRenderMermaid).not.toHaveBeenCalled()
       const [, images] = mockCompileToPdf.mock.lastCall!
       expect(images).toHaveLength(0)
+    })
+
+    it("rasterizes diagrams whose labels remain html foreign objects", async () => {
+      mockRenderMermaid.mockResolvedValue({
+        svg: '<svg viewBox="0 0 100 50"><foreignObject><div>label</div></foreignObject></svg>',
+        viewBox: { width: 100, height: 50 },
+      })
+      await submitCompile("T", [mermaidBlock()] as any)
+      expect(mockSvgToPngBlob).toHaveBeenCalledWith(
+        '<svg viewBox="0 0 100 50"><foreignObject><div>label</div></foreignObject></svg>',
+        { whiteBackground: false }
+      )
+      expect(mockSvgToFile).not.toHaveBeenCalled()
+      const [source, images] = mockCompileToPdf.mock.lastCall!
+      expect(source).toContain(".png")
+      expect(images).toHaveLength(1)
+      const file = (images as Array<{ file: File }>)[0].file
+      expect(file.type).toBe("image/png")
+      expect(file.name).toBe("diagram.png")
+    })
+
+    it("degrades to the raw svg when html-label rasterization fails", async () => {
+      mockRenderMermaid.mockResolvedValue({
+        svg: '<svg viewBox="0 0 100 50"><foreignObject><div>label</div></foreignObject></svg>',
+        viewBox: { width: 100, height: 50 },
+      })
+      mockSvgToPngBlob.mockRejectedValue(new Error("no canvas"))
+      await submitCompile("T", [mermaidBlock()] as any)
+      expect(mockSvgToFile).toHaveBeenCalledTimes(1)
+      const [, images] = mockCompileToPdf.mock.lastCall!
+      expect((images as Array<{ file: File }>)[0].file.type).toBe("image/svg+xml")
     })
   })
 
