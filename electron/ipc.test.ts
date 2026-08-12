@@ -142,4 +142,16 @@ describe("registerIpcHandlers", () => {
       "Access denied",
     )
   })
+
+  it("wraps a non-Error command rejection into an Error", async () => {
+    const { ipc, invoke } = makeIpc()
+    const ctx = makeCtx()
+    ctx.menu.setChecked = vi.fn().mockImplementation(() => {
+      throw "boom"
+    })
+    registerIpcHandlers(ipc, ctx, () => trustedSender)
+    await expect(
+      invoke({ sender: trustedSender }, "set_menu_state", { state: { "menu.edit.undo": true } }),
+    ).rejects.toThrow("boom")
+  })
 })

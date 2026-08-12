@@ -1,0 +1,112 @@
+import { describe, it, expect, vi } from "vitest"
+import { render, screen } from "@testing-library/react"
+import { LandingHero } from "./landing-hero"
+import { LandingNav } from "./landing-nav"
+import { LandingFooter } from "./landing-footer"
+import { LandingFaq } from "./landing-faq"
+import { HowItWorks } from "./how-it-works"
+import { LandingFeatures } from "./landing-features"
+import { LandingTestimonials } from "./landing-testimonials"
+import { SectionHeading } from "./section-heading"
+import { StartCta } from "./start-cta"
+import { LogoStrip } from "./logo-strip"
+import { LandingScreenshot } from "./landing-screenshot"
+import { AiAgent } from "./ai-agent"
+import { BlockLibrary } from "./block-library"
+
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children, ...props }: { children?: React.ReactNode; to?: string }) => (
+    <a href={props.to}>{children}</a>
+  ),
+}))
+
+vi.mock("@/lib/auth", () => ({
+  useAuth: () => ({ user: null }),
+}))
+
+describe("landing components", () => {
+  it("LandingHero renders the headline and renders children", () => {
+    render(<LandingHero><span data-testid="hero-child">CTA</span></LandingHero>)
+    expect(screen.getByText(/turn your work into/i)).toBeInTheDocument()
+    expect(screen.getByTestId("hero-child")).toBeInTheDocument()
+  })
+
+  it("LandingNav shows the brand and calls onSignIn", async () => {
+    const onSignIn = vi.fn()
+    const userEvent = (await import("@testing-library/user-event")).default
+    const user = userEvent.setup()
+    render(<LandingNav onSignIn={onSignIn} />)
+    expect(screen.getByText("Underleaf")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: /sign in/i }))
+    expect(onSignIn).toHaveBeenCalledTimes(1)
+  })
+
+  it("LandingFooter renders contact and product links", () => {
+    render(<LandingFooter />)
+    expect(screen.getAllByText(/underleaf/i).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole("link").length).toBeGreaterThan(0)
+  })
+
+  it("LandingFaq renders the section heading and questions", () => {
+    render(<LandingFaq />)
+    expect(screen.getByText("What is Underleaf?")).toBeInTheDocument()
+    expect(screen.getByText(/how does pdf compilation work/i)).toBeInTheDocument()
+  })
+
+  it("HowItWorks renders the section title and steps", () => {
+    render(<HowItWorks />)
+    expect(screen.getByText("Write once, export anywhere")).toBeInTheDocument()
+  })
+
+  it("LandingFeatures renders the section heading", () => {
+    render(<LandingFeatures />)
+    expect(screen.getByText("Bring work in, send it out")).toBeInTheDocument()
+  })
+
+  it("LandingTestimonials renders testimonials", () => {
+    render(<LandingTestimonials />)
+    expect(screen.getAllByRole("blockquote").length).toBeGreaterThan(0)
+  })
+
+  it("SectionHeading renders title and description", () => {
+    render(<SectionHeading title="My Title" description="My description." />)
+    expect(screen.getByText("My Title")).toBeInTheDocument()
+    expect(screen.getByText("My description.")).toBeInTheDocument()
+  })
+
+  it("StartCta calls onSignIn when the sign-in button is clicked", async () => {
+    const onSignIn = vi.fn()
+    const userEvent = (await import("@testing-library/user-event")).default
+    const user = userEvent.setup()
+    render(<StartCta onSignIn={onSignIn} />)
+    await user.click(screen.getByRole("button", { name: /sign in/i }))
+    expect(onSignIn).toHaveBeenCalledTimes(1)
+  })
+
+  it("StartCta hides the sign-in button when showSignIn is false", () => {
+    render(<StartCta onSignIn={vi.fn()} showSignIn={false} />)
+    expect(screen.queryByRole("button", { name: /sign in/i })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /start writing/i })).toBeInTheDocument()
+  })
+
+  it("LogoStrip renders the sponsor strip", () => {
+    const { container } = render(<LogoStrip />)
+    expect(container.firstChild).toBeInTheDocument()
+  })
+
+  it("LandingScreenshot renders without error", () => {
+    const { container } = render(<LandingScreenshot />)
+    expect(container.firstChild).toBeInTheDocument()
+  })
+
+  it("AiAgent renders without error", () => {
+    const { container } = render(<AiAgent />)
+    expect(container.firstChild).toBeInTheDocument()
+  })
+
+  it("BlockLibrary renders the block grid", () => {
+    const { container } = render(<BlockLibrary />)
+    expect(container.firstChild).toBeInTheDocument()
+    expect(screen.getByText("Every block you need")).toBeInTheDocument()
+  })
+})

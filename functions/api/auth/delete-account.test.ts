@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { onRequestPost } from "./delete-account"
+import { onRequestPost, onRequestOptions } from "./delete-account"
 
 vi.mock("../utils/auth", () => ({
   getSessionUser: vi.fn(),
@@ -100,5 +100,11 @@ describe("delete-account onRequestPost", () => {
     const response = await onRequestPost(ctx)
     const setCookie = response.headers.get("Set-Cookie")
     expect(setCookie).toContain("Max-Age=0")
+  })
+
+  it("answers OPTIONS with CORS headers", async () => {
+    const response = await onRequestOptions()
+    expect(response.status).toBe(200)
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*")
   })
 })
