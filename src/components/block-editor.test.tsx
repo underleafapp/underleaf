@@ -779,7 +779,7 @@ describe("BlockEditor", () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(500) })
         expect(vi.mocked(renderMermaid)).toHaveBeenCalledWith("flowchart LR\nA-->B", "default")
         await act(async () => { await Promise.resolve() })
-        expect(document.querySelector(".mermaid-preview svg")).not.toBeNull()
+        expect(document.querySelector(".svg-fit svg")).not.toBeNull()
       } finally {
         vi.useRealTimers()
       }
@@ -791,9 +791,9 @@ describe("BlockEditor", () => {
         const { rerender } = render(<BlockEditor block={makeBlock("mermaid", { data: { source: "flowchart LR\nA-->B", caption: "" } } as any)} onUpdate={onUpdate} />)
         await act(async () => { await vi.advanceTimersByTimeAsync(500) })
         await act(async () => { await Promise.resolve() })
-        expect(document.querySelector(".mermaid-preview svg")).not.toBeNull()
+        expect(document.querySelector(".svg-fit svg")).not.toBeNull()
         rerender(<BlockEditor block={makeBlock("mermaid", { data: { source: "flowchart LR\nA-->C", caption: "" } } as any)} onUpdate={onUpdate} />)
-        expect(document.querySelector(".mermaid-preview svg")).not.toBeNull()
+        expect(document.querySelector(".svg-fit svg")).not.toBeNull()
         expect(screen.queryByText("Rendering…")).not.toBeNull()
         await act(async () => { await vi.advanceTimersByTimeAsync(500) })
         expect(vi.mocked(renderMermaid)).toHaveBeenCalledWith("flowchart LR\nA-->C", undefined)
@@ -808,7 +808,7 @@ describe("BlockEditor", () => {
         render(<BlockEditor block={makeBlock("mermaid", { data: { source: "", caption: "" } } as any)} onUpdate={onUpdate} />)
         await act(async () => { await vi.advanceTimersByTimeAsync(500) })
         expect(vi.mocked(renderMermaid)).not.toHaveBeenCalled()
-        expect(document.querySelector(".mermaid-preview svg")).toBeNull()
+        expect(document.querySelector(".svg-fit svg")).toBeNull()
       } finally {
         vi.useRealTimers()
       }
@@ -943,6 +943,157 @@ describe("BlockEditor", () => {
       await waitFor(() => expect(buttonByText(document.body, "Keep")).toBeInTheDocument())
       fireEvent.click(buttonByText(document.body, "Keep"))
       expect(onUpdate).toHaveBeenCalledWith("test-id", { description: "Improved performance" })
+    })
+  })
+
+  describe("inline AI on mermaid blocks", () => {
+    const MOCK_SVG = '<svg viewBox="0 0 100 50"></svg>'
+    const mockPreview = { svg: MOCK_SVG, viewBox: { width: 100, height: 50 } }
+
+    // The mermaid editor schedules a 500 ms preview render on mount. Flush it
+    // under fake timers before the AI interaction so the preview call can
+    // never consume mock chains meant for the AI validation renders.
+    async function flushMermaidPreview() {
+      await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+      await act(async () => { await Promise.resolve() })
+    }
+
+    function renderMermaidEditor(data: Record<string, unknown>) {
+      vi.mocked(renderMermaid).mockResolvedValue(mockPreview)
+      render(<BlockEditor block={makeBlock("mermaid", { data } as any)} onUpdate={onUpdate} />)
+    }
+
+    it("shows diagram presets and the custom prompt for a mermaid block with source", async () => {
+      vi.useFakeTimers()
+      try {
+        renderMermaidEditor({ source: "flowchart LR\nA-->B", caption: "" })
+        await flushMermaidPreview()
+        expect(screen.getByText("Simplify")).toBeInTheDocument()
+        expect(screen.getByText("Expand")).toBeInTheDocument()
+        expect(screen.getByText("Fix Syntax")).toBeInTheDocument()
+        expect(screen.getByPlaceholderText("Describe how to change the diagram...")).toBeInTheDocument()
+        expect(buttonByText(document.body, "Go")).toBeInTheDocument()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("hides presets and acts as a generator for an empty mermaid block", async () => {
+      vi.useFakeTimers()
+      try {
+        renderMermaidEditor({ source: "", caption: "" })
+        await flushMermaidPreview()
+        expect(screen.queryByText("Simplify")).toBeNull()
+        expect(screen.queryByText("Expand")).toBeNull()
+        expect(screen.queryByText("Fix Syntax")).toBeNull()
+        expect(screen.getByPlaceholderText("Describe the diagram you want... e.g. signup flow")).toBeInTheDocument()
+        expect(buttonByText(document.body, "Generate")).toBeInTheDocument()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("validates the proposal by rendering it and applies it on accept", async () => {
+      vi.useFakeTimers()
+      try {
+        renderMermaidEditor({ source: "flowchart LR\nA-->B", theme: "dark", caption: "" })
+        await flushMermaidPreview()
+        vi.useRealTimers()
+        globalThis.fetch = vi.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({ result: "flowchart LR\nA-->C" }),
+        })
+        fireEvent.click(buttonByText(document.body, "Fix Syntax"))
+        await waitFor(() => expect(buttonByText(document.body, "Keep")).toBeInTheDocument())
+        expect(vi.mocked(renderMermaid)).toHaveBeenCalledWith("flowchart LR\nA-->C", "dark")
+        expect(document.querySelector(".svg-fit svg")).not.toBeNull()
+        fireEvent.click(buttonByText(document.body, "Keep"))
+        expect(onUpdate).toHaveBeenCalledWith("test-id", { source: "flowchart LR\nA-->C" })
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("retries with the render error appended when the proposal is invalid", async () => {
+      vi.useFakeTimers()
+      try {
+        renderMermaidEditor({ source: "flowchart LR\nA-->B", caption: "" })
+        await flushMermaidPreview()
+        vi.useRealTimers()
+        globalThis.fetch = vi.fn()
+          .mockResolvedValueOnce({ ok: true, json: async () => ({ result: "bad syntax" }) })
+          .mockResolvedValueOnce({ ok: true, json: async () => ({ result: "flowchart LR\nA-->C" }) })
+        vi.mocked(renderMermaid)
+          .mockRejectedValueOnce(new Error("Parse error on line 1"))
+          .mockResolvedValueOnce(mockPreview)
+        fireEvent.click(buttonByText(document.body, "Fix Syntax"))
+        await waitFor(() => expect(buttonByText(document.body, "Keep")).toBeInTheDocument())
+        expect(globalThis.fetch).toHaveBeenCalledTimes(2)
+        const retryPrompt = JSON.parse((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[1][1].body).prompt
+        expect(retryPrompt).toContain("Parse error on line 1")
+        fireEvent.click(buttonByText(document.body, "Keep"))
+        expect(onUpdate).toHaveBeenCalledWith("test-id", { source: "flowchart LR\nA-->C" })
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("gives up and toasts after repeated invalid proposals", async () => {
+      vi.useFakeTimers()
+      try {
+        renderMermaidEditor({ source: "flowchart LR\nA-->B", caption: "" })
+        await flushMermaidPreview()
+        vi.useRealTimers()
+        globalThis.fetch = vi.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({ result: "bad syntax" }),
+        })
+        vi.mocked(renderMermaid).mockRejectedValue(new Error("Parse error"))
+        fireEvent.click(buttonByText(document.body, "Fix Syntax"))
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith("The AI produced an invalid diagram"))
+        expect(globalThis.fetch).toHaveBeenCalledTimes(3)
+        expect(screen.queryByText("Keep")).toBeNull()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("reports a no-op echo without rendering or showing a diff", async () => {
+      vi.useFakeTimers()
+      try {
+        renderMermaidEditor({ source: "flowchart LR\nA-->B", caption: "" })
+        await flushMermaidPreview()
+        vi.useRealTimers()
+        globalThis.fetch = vi.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({ result: "flowchart LR\nA-->B" }),
+        })
+        fireEvent.click(buttonByText(document.body, "Fix Syntax"))
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith("No changes suggested"))
+        expect(vi.mocked(renderMermaid)).toHaveBeenCalledTimes(1)
+        expect(screen.queryByText("Keep")).toBeNull()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("surfaces request failures without retrying", async () => {
+      vi.useFakeTimers()
+      try {
+        renderMermaidEditor({ source: "flowchart LR\nA-->B", caption: "" })
+        await flushMermaidPreview()
+        vi.useRealTimers()
+        globalThis.fetch = vi.fn().mockResolvedValue({
+          ok: false,
+          json: async () => ({ error: "AI request failed" }),
+        })
+        fireEvent.click(buttonByText(document.body, "Fix Syntax"))
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith("AI request failed"))
+        expect(globalThis.fetch).toHaveBeenCalledTimes(1)
+        expect(screen.queryByText("Keep")).toBeNull()
+      } finally {
+        vi.useRealTimers()
+      }
     })
   })
 })

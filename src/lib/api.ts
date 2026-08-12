@@ -20,6 +20,8 @@ interface MermaidCacheEntry {
   hash: string
   svg: string
   viewBox: { width: number; height: number } | null
+  /** Transparent PNG rasterization, only for foreignObject SVGs; null otherwise. */
+  png: File | null
 }
 
 const mermaidCompileCache = new Map<string, MermaidCacheEntry>()
@@ -39,23 +41,27 @@ export function clearImageCompileCache() {
   mermaidCompileCache.clear()
 }
 
-async function resolveMermaidRender(b: Block): Promise<{ svg: string; viewBox: { width: number; height: number } | null } | null> {
+async function resolveMermaidRender(b: Block): Promise<{ svg: string; viewBox: { width: number; height: number } | null; png: File | null } | null> {
   const md = b.data as { source?: unknown; theme?: unknown }
   const source = typeof md?.source === "string" ? md.source.trim() : ""
   if (!source) return null
 
   const hash = `${source}|${md?.theme ?? "default"}`
   const cached = mermaidCompileCache.get(b.id)
-  if (cached && cached.hash === hash) return { svg: cached.svg, viewBox: cached.viewBox }
+  if (cached && cached.hash === hash) return { svg: cached.svg, viewBox: cached.viewBox, png: cached.png }
 
   try {
     const rendered = await renderMermaid(source, md?.theme)
-    mermaidCompileCache.set(b.id, { hash, svg: rendered.svg, viewBox: rendered.viewBox })
+    const png = containsForeignObject(rendered.svg)
+      ? await rasterizeMermaidToPng(rendered.svg, b.id)
+      : null
+    const entry: MermaidCacheEntry = { hash, svg: rendered.svg, viewBox: rendered.viewBox, png }
+    mermaidCompileCache.set(b.id, entry)
     if (mermaidCompileCache.size > MERMAID_CACHE_MAX) {
       const firstKey = mermaidCompileCache.keys().next().value
       if (firstKey) mermaidCompileCache.delete(firstKey)
     }
-    return rendered
+    return { svg: rendered.svg, viewBox: rendered.viewBox, png }
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e)
     throw new CompileError(`Mermaid block "${b.id}" failed to render: ${message}`)
@@ -66,7 +72,7 @@ async function resolveMermaidRender(b: Block): Promise<{ svg: string; viewBox: {
 // inside <foreignObject>, which Typst's SVG renderer silently drops. Rasterize
 // those to a transparent PNG so the labels survive. On failure we degrade to
 // the raw SVG (the previous behavior) instead of failing the whole compile.
-async function rasterizeMermaidFallback(svg: string, blockId: string): Promise<File | null> {
+async function rasterizeMermaidToPng(svg: string, blockId: string): Promise<File | null> {
   try {
     const png = await svgToPngBlob(svg, { whiteBackground: false })
     return new File([png], "diagram.png", { type: "image/png" })
@@ -243,9 +249,7 @@ export async function submitCompile(
       const rendered = await resolveMermaidRender(b)
       if (rendered) {
         const imgId = crypto.randomUUID()
-        const png = containsForeignObject(rendered.svg)
-          ? await rasterizeMermaidFallback(rendered.svg, b.id)
-          : null
+        const png = rendered.png
         const file = png ?? mermaidSvgToFile(rendered.svg)
         images.push({ id: imgId, file })
         result = {

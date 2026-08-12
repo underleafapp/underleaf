@@ -53,7 +53,7 @@ import { isDesktop } from "@/lib/desktop-env"
 import { getDefaultBlockName } from "@/types/block"
 import { renderMermaid } from "@/lib/mermaid"
 import { serializeTableForAi, serializeChartForAi, displayTable, displayChart, bulletsToText, textToBullets } from "@/lib/inline-ai-format"
-import { InlineAiActions, MathInlineAi, InlineStructuredAi } from "@/components/inline-ai"
+import { InlineAiActions, MathInlineAi, InlineStructuredAi, MermaidInlineAi } from "@/components/inline-ai"
 import { ColorPicker } from "@/components/ui/color-picker"
 
 const EquationPdfPreview = lazy(() => import("@/components/equation-pdf-preview").then((m) => ({ default: m.EquationPdfPreview })))
@@ -1626,6 +1626,11 @@ function MermaidEditor({ block, onUpdate }: BlockEditorProps) {
       <Field>
         <FieldLabel>Diagram source (Mermaid)</FieldLabel>
         <FieldContent>
+          <MermaidInlineAi
+            source={d.source ?? ""}
+            theme={d.theme}
+            onResult={(src) => onUpdate(block.id, { source: src })}
+          />
           <TextareaBorderless
             value={d.source ?? ""}
             onChange={(e) => onUpdate(block.id, { source: e.target.value })}
@@ -1640,10 +1645,9 @@ function MermaidEditor({ block, onUpdate }: BlockEditorProps) {
         <FieldLabel>Preview</FieldLabel>
         <FieldContent>
           <div className="w-full min-h-[80px] rounded-lg border bg-white overflow-hidden p-3 relative">
-            <style>{".mermaid-preview svg { width: 100% !important; height: auto !important; max-width: none !important; }"}</style>
             {svg ? (
               <>
-                <div className="mermaid-preview" dangerouslySetInnerHTML={{ __html: svg }} />
+                <div className="svg-fit" dangerouslySetInnerHTML={{ __html: svg }} />
                 {rendering && (
                   <div className="absolute top-1 right-1 text-[10px] text-muted-foreground bg-background/80 rounded px-1.5 py-0.5">
                     Rendering…

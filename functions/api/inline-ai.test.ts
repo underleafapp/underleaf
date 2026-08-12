@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { onRequest, sanitizeMathResult } from "./inline-ai"
+import { onRequest, sanitizeMathResult, sanitizeMermaidResult } from "./inline-ai"
 
 const { runAiChainMock } = vi.hoisted(() => ({
   runAiChainMock: vi.fn(),
@@ -188,6 +188,53 @@ describe("inline-ai", () => {
     })
   })
 
+  describe("sanitizeMermaidResult", () => {
+    it("passes clean mermaid through unchanged", () => {
+      expect(sanitizeMermaidResult("flowchart LR\n  A --> B")).toBe("flowchart LR\n  A --> B")
+    })
+
+    it("strips mermaid code fences with a language tag", () => {
+      expect(sanitizeMermaidResult("```mermaid\nflowchart LR\n  A --> B\n```")).toBe("flowchart LR\n  A --> B")
+    })
+
+    it("strips bare code fences", () => {
+      expect(sanitizeMermaidResult("```\nflowchart LR\n  A --> B\n```")).toBe("flowchart LR\n  A --> B")
+    })
+
+    it("strips code fences without a trailing newline", () => {
+      expect(sanitizeMermaidResult("```mermaid\nflowchart LR\n  A --> B```")).toBe("flowchart LR\n  A --> B")
+    })
+
+    it("drops prose appended after the closing fence", () => {
+      expect(sanitizeMermaidResult("```mermaid\nflowchart LR\n  A --> B\n```\nHere is your diagram!")).toBe("flowchart LR\n  A --> B")
+    })
+
+    it("strips tilde fences", () => {
+      expect(sanitizeMermaidResult("~~~mermaid\nflowchart LR\n  A --> B\n~~~")).toBe("flowchart LR\n  A --> B")
+    })
+
+    it("strips single-backtick fences", () => {
+      expect(sanitizeMermaidResult("`mermaid\nflowchart LR\n  A --> B\n`")).toBe("flowchart LR\n  A --> B")
+    })
+
+    it("strips single-backtick fences glued to the last line", () => {
+      expect(sanitizeMermaidResult("`mermaid\nflowchart LR\n  A --> B`")).toBe("flowchart LR\n  A --> B")
+    })
+
+    it("strips fences with leading whitespace after trimming", () => {
+      expect(sanitizeMermaidResult("  ```mermaid\nflowchart LR\n  A --> B\n```  ")).toBe("flowchart LR\n  A --> B")
+    })
+
+    it("leaves interior backticks untouched", () => {
+      const source = "flowchart LR\n  A --> B\n  B -->|`x`| C"
+      expect(sanitizeMermaidResult(source)).toBe(source)
+    })
+
+    it("returns an empty string for an empty diagram", () => {
+      expect(sanitizeMermaidResult("```mermaid\n```")).toBe("")
+    })
+  })
+
   describe("AI completion", () => {
     beforeEach(() => {
       vi.mocked(getSessionUser).mockResolvedValue(AUTHENTICATED)
@@ -230,6 +277,42 @@ describe("inline-ai", () => {
       expect(opts.systemPrompt).toContain("make it punchier")
       expect(opts.systemPrompt).toContain("source code")
       expect(opts.userContent).toBe("some text")
+    })
+
+    it("passes mermaid context instructions through for custom prompts", async () => {
+      await onRequest(makeContext({
+        request: makePostRequest({ text: "flowchart LR\n  A --> B", action: "custom", prompt: "add error handling", context: "mermaid" }),
+      }))
+      const opts = runAiChainMock.mock.calls[0][1]
+      expect(opts.systemPrompt).toContain("add error handling")
+      expect(opts.systemPrompt).toContain("Mermaid DSL")
+      expect(opts.userContent).toBe("flowchart LR\n  A --> B")
+    })
+
+    it("generates a diagram from a prompt when text is empty", async () => {
+      runAiChainMock.mockResolvedValue({ text: "flowchart LR\n  A[Start] --> B[End]", provider: "groq" })
+      const response = await onRequest(makeContext({
+        request: makePostRequest({ text: "", action: "custom", prompt: "signup flow", context: "mermaid" }),
+      }))
+      expect(response.status).toBe(200)
+      const opts = runAiChainMock.mock.calls[0][1]
+      expect(opts.systemPrompt).toContain("Mermaid DSL")
+      expect(opts.userContent).toBe("signup flow")
+      const body = await response.json()
+      expect(body.result).toBe("flowchart LR\n  A[Start] --> B[End]")
+    })
+
+    it("strips mermaid code fences from output", async () => {
+      runAiChainMock.mockResolvedValue({
+        text: "```mermaid\nflowchart LR\n  A --> B\n```",
+        provider: "groq",
+      })
+      const response = await onRequest(makeContext({
+        request: makePostRequest({ text: "flowchart LR\n  A --> B", action: "custom", prompt: "simplify", context: "mermaid" }),
+      }))
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.result).toBe("flowchart LR\n  A --> B")
     })
 
     it("generates math from a prompt when text is empty", async () => {
