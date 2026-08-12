@@ -6,6 +6,8 @@ import { getApiUrl } from "@/lib/api-url"
 import { captureSentryException } from "@/lib/sentry"
 import { deepEqual } from "@/lib/diff-utils"
 import { normalizeStructuredData } from "@/lib/inline-ai-format"
+import { renderMermaid } from "@/lib/mermaid"
+import type { MermaidTheme } from "@/types/block"
 import { Button } from "@/components/ui/button"
 import { InputBorderless } from "@/components/ui/input-borderless"
 
@@ -247,6 +249,134 @@ export function MathInlineAi({ text, onResult }: { text: string; onResult: (newT
   )
 }
 
+const MERMAID_PRESETS = [
+  { id: "simplify", label: "Simplify", prompt: "Simplify this mermaid diagram: remove non-essential nodes, edges, or branches while preserving its core structure and meaning." },
+  { id: "expand", label: "Expand", prompt: "Expand this mermaid diagram with additional relevant detail, nodes, edges, or branches while preserving its existing structure and meaning." },
+  { id: "fix", label: "Fix Syntax", prompt: "Fix the syntax errors in this mermaid diagram so it renders without errors, preserving the intended structure and meaning." },
+] as const
+
+const MAX_MERMAID_AI_RETRIES = 2
+
+/**
+ * Inline AI for mermaid blocks. Unlike the text/structured variants, a
+ * proposal is only shown once it renders successfully — the model output is
+ * validated locally with renderMermaid, retrying with the render error
+ * appended to the prompt when it fails. The rendered SVG preview is shown in
+ * the diff review, so the user reviews an actual diagram, not just source.
+ */
+export function MermaidInlineAi({ source, theme, onResult }: {
+  source: string
+  theme?: MermaidTheme
+  onResult: (newSource: string) => void
+}) {
+  const { run } = useInlineAiRun({
+    context: "mermaid",
+    analyticsId: "mermaid-ai",
+    sentryContext: "inlineAiMermaid",
+  })
+  const [pending, setPending] = useState(false)
+  const [prompt, setPrompt] = useState("")
+  const [proposedChange, setProposedChange] = useState<(InlineAiProposal & { preview: string }) | null>(null)
+  const hasSource = source.trim().length > 0
+
+  const handleSubmit = async (userPrompt: string) => {
+    const trimmedPrompt = userPrompt.trim()
+    if (!trimmedPrompt || pending || proposedChange) return
+    setPending(true)
+    let lastPrompt: string | undefined = trimmedPrompt
+    let lastError = ""
+    try {
+      for (let attempt = 0; attempt <= MAX_MERMAID_AI_RETRIES; attempt++) {
+        const data = await run("custom", { text: source, prompt: lastPrompt })
+        if (!data) return
+        const result = data.result
+        if (typeof result !== "string" || !result.trim()) {
+          lastError = "the AI returned an empty diagram"
+        } else if (result.trim() === source.trim()) {
+          toast.success("No changes suggested")
+          return
+        } else {
+          try {
+            const rendered = await renderMermaid(result, theme)
+            setProposedChange({ original: source, proposed: result, preview: rendered.svg })
+            return
+          } catch (err) {
+            lastError = err instanceof Error ? err.message : "the diagram failed to render"
+          }
+        }
+        lastPrompt = [
+          trimmedPrompt,
+          `Your previous attempt failed: ${lastError}. Return ONLY valid Mermaid DSL source code.`,
+        ].join("\n\n")
+      }
+      toast.error("The AI produced an invalid diagram")
+    } finally {
+      setPending(false)
+    }
+  }
+
+  const submitCustom = () => {
+    const trimmed = prompt.trim()
+    if (!trimmed || pending || proposedChange !== null) return
+    setPrompt("")
+    void handleSubmit(trimmed)
+  }
+
+  return (
+    <div className="space-y-2 mb-2">
+      {hasSource && (
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {MERMAID_PRESETS.map((preset) => (
+            <Button
+              key={preset.id}
+              variant="outline"
+              size="xs"
+              onClick={() => void handleSubmit(preset.prompt)}
+              disabled={pending || proposedChange !== null}
+              className="text-xs"
+            >
+              {pending ? <SpinnerGapIcon className="size-3 animate-spin" data-icon="inline-start" /> : null}
+              {preset.label}
+            </Button>
+          ))}
+        </div>
+      )}
+      <div className="flex items-center gap-2">
+        <InputBorderless
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") submitCustom()
+          }}
+          placeholder={hasSource ? "Describe how to change the diagram..." : "Describe the diagram you want... e.g. signup flow"}
+          className="flex-1 h-8 px-2 text-xs font-mono"
+        />
+        <Button
+          variant="default"
+          size="sm"
+          onClick={submitCustom}
+          disabled={pending || !prompt.trim() || proposedChange !== null}
+        >
+          {pending ? <SpinnerGapIcon className="size-3 animate-spin" /> : <CursorIcon className="size-3" />}
+          {hasSource ? "Go" : "Generate"}
+        </Button>
+      </div>
+      {proposedChange && (
+        <InlineAiDiffReview
+          original={proposedChange.original}
+          proposed={proposedChange.proposed}
+          preview={proposedChange.preview}
+          onAccept={() => {
+            onResult(proposedChange.proposed)
+            setProposedChange(null)
+          }}
+          onReject={() => setProposedChange(null)}
+        />
+      )}
+    </div>
+  )
+}
+
 export function InlineStructuredAi({
   context,
   text,
@@ -310,11 +440,14 @@ export function InlineStructuredAi({
 export function InlineAiDiffReview({
   original,
   proposed,
+  preview,
   onAccept,
   onReject,
 }: {
   original: string
   proposed: string
+  /** Optional rendered SVG markup shown below the source diff (e.g. a mermaid preview). */
+  preview?: string
   onAccept: () => void
   onReject: () => void
 }) {
@@ -362,6 +495,12 @@ export function InlineAiDiffReview({
           {proposed && (
             <div className="text-xs font-mono bg-green-500/10 rounded-md p-2 border border-green-500/20 text-green-700 dark:text-green-300 whitespace-pre-wrap">
               {proposed}
+            </div>
+          )}
+          {preview && (
+            <div className="rounded-lg border bg-white overflow-hidden p-3">
+              <style>{".ai-diff-preview svg { width: 100% !important; height: auto !important; max-width: none !important; }"}</style>
+              <div className="ai-diff-preview" dangerouslySetInnerHTML={{ __html: preview }} />
             </div>
           )}
         </div>
