@@ -53,4 +53,27 @@ describe("searchHelpContent", () => {
       expect(r).toHaveProperty("snippet")
     }
   })
+
+  it("keeps the full heading as the snippet for a heading match", () => {
+    const results = searchHelpContent("What is Underleaf")
+    const exact = results.find((r) => r.sectionHeading.toLowerCase().includes("what is underleaf"))
+    expect(exact).toBeDefined()
+    expect(exact!.snippet).toBe(exact!.sectionHeading)
+  })
+
+  it("truncates the snippet around a deep content match with ellipses", () => {
+    const results = searchHelpContent("import")
+    const deep = results.find((r) => r.snippet.includes("…"))
+    expect(deep).toBeDefined()
+    expect(deep!.snippet).not.toContain("undefined")
+    expect(deep!.snippet.length).toBeLessThanOrEqual(121)
+  })
+
+  it("keeps snippets short for content matches", () => {
+    const results = searchHelpContent("URL")
+    for (const r of results) {
+      expect(r.snippet.length).toBeGreaterThan(0)
+      expect(r.snippet.length).toBeLessThanOrEqual(121)
+    }
+  })
 })

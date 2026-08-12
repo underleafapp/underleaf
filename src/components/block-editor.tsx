@@ -12,7 +12,6 @@ import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { logger } from "@/lib/client-logger"
 import { captureSentryException } from "@/lib/sentry"
-import { Analytics } from "@/lib/analytics"
 import "prismjs/components/prism-cpp"
 import "prismjs/components/prism-csharp"
 import "prismjs/components/prism-go"
@@ -23,7 +22,7 @@ import "prismjs/components/prism-json"
 import "prismjs/components/prism-yaml"
 import "prismjs/components/prism-markdown"
 import { Icon } from "@iconify/react"
-import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, CursorIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, CaretUpIcon, BookmarkIcon, ArrowClockwiseIcon, ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon, ListBulletsIcon, ListNumbersIcon, TextIndentIcon, TextOutdentIcon, TrashIcon } from "@phosphor-icons/react"
+import { PlusIcon, XIcon, WarningCircleIcon, WarningIcon, InfoIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, SpinnerGapIcon, PlayIcon, CopyIcon, CheckIcon, CaretDownIcon, BookmarkIcon, ArrowClockwiseIcon, ListBulletsIcon, ListNumbersIcon, TextIndentIcon, TextOutdentIcon, TrashIcon } from "@phosphor-icons/react"
 
 import { MarkdownEditor } from "@/components/markdown-editor"
 import { Field, FieldGroup, FieldLabel, FieldContent } from "@/components/ui/field"
@@ -48,11 +47,13 @@ import ReactCrop, { type Crop } from "react-image-crop"
 import "react-image-crop/dist/ReactCrop.css"
 
 import { useAuth } from "@/lib/auth"
-import type { Block, BlockType, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, ShapeBlockData, ListBlockData, FootnoteBlockData, RefBlockData, BibliographyBlockData, Alignment, HeadingLevel } from "@/types/block"
+import type { Block, BlockType, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, MermaidBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, ShapeBlockData, ListBlockData, FootnoteBlockData, RefBlockData, BibliographyBlockData, Alignment, HeadingLevel } from "@/types/block"
 import { getRunner } from "@/lib/code-runners"
 import { isDesktop } from "@/lib/desktop-env"
-import { getApiUrl } from "@/lib/api-url"
 import { getDefaultBlockName } from "@/types/block"
+import { renderMermaid } from "@/lib/mermaid"
+import { serializeTableForAi, serializeChartForAi, displayTable, displayChart, bulletsToText, textToBullets } from "@/lib/inline-ai-format"
+import { InlineAiActions, MathInlineAi, InlineStructuredAi } from "@/components/inline-ai"
 import { ColorPicker } from "@/components/ui/color-picker"
 
 const EquationPdfPreview = lazy(() => import("@/components/equation-pdf-preview").then((m) => ({ default: m.EquationPdfPreview })))
@@ -117,6 +118,7 @@ function BlockEditorInner(props: BlockEditorProps) {
     case "pagebreak": return <PageBreakEditor />
     case "math": return <MathEditor {...props} />
     case "barchart": return <BarChartEditor {...props} />
+    case "mermaid": return <MermaidEditor {...props} />
     case "contact": return <ContactEditor {...props} />
     case "experience": return <ExperienceEditor {...props} />
     case "education": return <EducationEditor {...props} />
@@ -592,265 +594,6 @@ function AlignmentPicker({ value, onChange, disabled }: { value?: Alignment; onC
            <opt.icon className="size-4" />
         </button>
       ))}
-    </div>
-  )
-}
-
-const INLINE_AI_ACTIONS = [
-  { id: "rewrite", label: "Rewrite", icon: ArrowsClockwiseIcon },
-  { id: "grammar", label: "Fix Grammar", icon: CheckCircleIcon },
-  { id: "summarize", label: "Summarize", icon: ListDashesIcon },
-  { id: "formal", label: "Make Formal", icon: GraduationCapIcon },
-] as const
-
-function InlineAiActions({ text, onResult, context }: { text: string; onResult: (newText: string) => void; context?: string }) {
-  const [loading, setLoading] = useState<string | null>(null)
-  const [proposedChange, setProposedChange] = useState<{ original: string; proposed: string } | null>(null)
-  const [customPrompt, setCustomPrompt] = useState("")
-  const hasText = text.trim().length > 0
-
-  const handleAction = async (action: string, prompt?: string) => {
-    if (!hasText && action !== "custom") return
-    Analytics.inlineAiAction(action)
-    setLoading(action)
-    try {
-      const body: Record<string, string> = { text, action, context: context || "text" }
-      if (action === "custom" && prompt) body.prompt = prompt
-      const res = await fetch(getApiUrl("/api/inline-ai"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      })
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: "AI request failed" }))
-        throw new Error(err.error || "AI request failed")
-      }
-      const data = await res.json()
-      if (data.result) {
-        if (data.result !== text) {
-          setProposedChange({ original: text, proposed: data.result })
-        } else {
-          toast.success("No changes suggested")
-        }
-      }
-    } catch (err: any) {
-      const msg = err?.message || "AI request failed"
-      toast.error(msg)
-      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "inlineAi" })
-    } finally {
-      setLoading(null)
-    }
-  }
-
-  const handleAccept = () => {
-    if (proposedChange) {
-      onResult(proposedChange.proposed)
-      setProposedChange(null)
-    }
-  }
-
-  const handleReject = () => {
-    setProposedChange(null)
-  }
-
-  return (
-    <div className="space-y-2 mb-2">
-      <div className="flex items-center gap-1.5 flex-wrap">
-        {hasText && INLINE_AI_ACTIONS.map((action) => {
-          const Icon = action.icon
-          return (
-            <Button
-              key={action.id}
-              variant="outline"
-              size="xs"
-              onClick={() => handleAction(action.id)}
-              disabled={loading !== null || proposedChange !== null}
-              className="text-xs"
-            >
-              {loading === action.id ? (
-                <SpinnerGapIcon className="size-3 animate-spin" data-icon="inline-start" />
-              ) : (
-                <Icon className="size-3" data-icon="inline-start" />
-              )}
-              {action.label}
-            </Button>
-          )
-        })}
-      </div>
-      <div className="flex items-center gap-2">
-        <InputBorderless
-          value={customPrompt}
-          onChange={(e) => setCustomPrompt(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && customPrompt.trim()) {
-              handleAction("custom", customPrompt.trim())
-              setCustomPrompt("")
-            }
-          }}
-          placeholder="Describe what you want..."
-          className="flex-1 h-8 px-2 text-xs font-mono"
-        />
-        <Button
-          variant="default"
-          size="sm"
-          onClick={() => {
-            if (customPrompt.trim()) {
-              handleAction("custom", customPrompt.trim())
-              setCustomPrompt("")
-            }
-          }}
-          disabled={loading !== null || !customPrompt.trim()}
-        >
-          {loading === "custom" ? <SpinnerGapIcon className="size-3 animate-spin" /> : <CursorIcon className="size-3" />}
-          Go
-        </Button>
-      </div>
-      {proposedChange && (
-        <InlineAiDiffReview
-          original={proposedChange.original}
-          proposed={proposedChange.proposed}
-          onAccept={handleAccept}
-          onReject={handleReject}
-        />
-      )}
-    </div>
-  )
-}
-
-function InlineAiDiffReview({
-  original,
-  proposed,
-  onAccept,
-  onReject,
-}: {
-  original: string
-  proposed: string
-  onAccept: () => void
-  onReject: () => void
-}) {
-  const [expanded, setExpanded] = useState(true)
-
-  return (
-    <div className="rounded-lg border bg-card text-card-foreground shadow-xs">
-      <div className="flex items-center justify-between gap-2 px-3 py-2">
-        <button type="button"
-          onClick={() => setExpanded(!expanded)}
-          className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-        >
-          {expanded ? <CaretUpIcon className="size-3" /> : <CaretDownIcon className="size-3" />}
-          AI suggested edit
-        </button>
-        <div className="flex items-center">
-          <Button
-            variant="outline"
-            size="xs"
-            onClick={onReject}
-            className="rounded-r-none border-r-0"
-          >
-            <XIcon weight="regular" className="size-3" />
-            Undo
-          </Button>
-          <div className="w-px self-stretch bg-border" />
-          <Button
-            variant="outline"
-            size="xs"
-            onClick={onAccept}
-            className="rounded-l-none bg-green-500/10 text-green-600 hover:bg-green-500/20 dark:bg-green-500/20 dark:text-green-400 dark:hover:bg-green-500/30 border-green-500/20"
-          >
-            <CheckIcon weight="regular" className="size-3" />
-            Keep
-          </Button>
-        </div>
-      </div>
-      {expanded && (original || proposed) && (
-        <div className="px-3 pb-2 space-y-1.5">
-          {original && (
-            <div className="text-xs font-mono bg-red-500/10 rounded-md p-2 border border-red-500/20 text-red-700 dark:text-red-300 line-through whitespace-pre-wrap">
-              {original}
-            </div>
-          )}
-          {proposed && (
-            <div className="text-xs font-mono bg-green-500/10 rounded-md p-2 border border-green-500/20 text-green-700 dark:text-green-300 whitespace-pre-wrap">
-              {proposed}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function MathInlineAi({ text, onResult }: { text: string; onResult: (newText: string) => void }) {
-  const [loading, setLoading] = useState(false)
-  const [prompt, setPrompt] = useState("")
-  const [proposedChange, setProposedChange] = useState<{ original: string; proposed: string } | null>(null)
-  const isEmpty = !text.trim()
-
-  const handleSubmit = async () => {
-    const trimmed = prompt.trim()
-    if (!trimmed || loading || proposedChange) return
-    Analytics.inlineAiAction("math-ai")
-    setLoading(true)
-    try {
-      const res = await fetch(getApiUrl("/api/inline-ai"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, action: "custom", prompt: trimmed, context: "math" }),
-      })
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: "AI request failed" }))
-        throw new Error(err.error || "AI request failed")
-      }
-      const data = await res.json()
-      if (data.result) {
-        if (data.result !== text) {
-          setProposedChange({ original: text, proposed: data.result })
-        } else {
-          toast.success("No changes suggested")
-        }
-      }
-    } catch (err: any) {
-      const msg = err?.message || "AI request failed"
-      toast.error(msg)
-      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "inlineAiMath" })
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  return (
-    <div className="space-y-2 mb-2">
-      <div className="flex items-center gap-2">
-        <InputBorderless
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") handleSubmit()
-          }}
-          placeholder={isEmpty ? "Describe the equation you want... e.g. quadratic formula" : "Describe how to change the equation..."}
-          className="flex-1 h-8 px-2 text-xs font-mono"
-        />
-        <Button
-          variant="default"
-          size="sm"
-          onClick={handleSubmit}
-          disabled={loading || !prompt.trim() || proposedChange !== null}
-        >
-          {loading ? <SpinnerGapIcon className="size-3 animate-spin" /> : <CursorIcon className="size-3" />}
-          {isEmpty ? "Generate" : "Go"}
-        </Button>
-      </div>
-      {proposedChange && (
-        <InlineAiDiffReview
-          original={proposedChange.original}
-          proposed={proposedChange.proposed}
-          onAccept={() => {
-            onResult(proposedChange.proposed)
-            setProposedChange(null)
-          }}
-          onReject={() => setProposedChange(null)}
-        />
-      )}
     </div>
   )
 }
@@ -1420,6 +1163,7 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
   const headers = d.headers || []
   const rows = d.rows || []
   const numCols = Math.max(headers.length, 1)
+  const hasTableData = headers.some((h) => h.trim()) || rows.some((r) => r.some((c) => c.trim()))
 
   const setCell = (ri: number, ci: number, value: string) => {
     if (ri === 0) {
@@ -1485,6 +1229,21 @@ function TableEditor({ block, onUpdate }: BlockEditorProps) {
           </div>
         </FieldLabel>
         <FieldContent>
+          <InlineStructuredAi
+            context="table"
+            text={serializeTableForAi({ headers, rows })}
+            display={displayTable({ headers, rows })}
+            hasData={hasTableData}
+            current={{ headers, rows }}
+            displayProposed={(data) => displayTable({
+              headers: (data.headers ?? []) as string[],
+              rows: (data.rows ?? []) as string[][],
+            })}
+            onApply={(data) => onUpdate(block.id, {
+              headers: (data.headers ?? []) as string[],
+              rows: (data.rows ?? []) as string[][],
+            })}
+          />
           <div className="overflow-x-auto">
             <div className="flex gap-1 items-start">
               <div className="border rounded-lg flex-1 min-w-0 overflow-hidden">
@@ -1817,6 +1576,124 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
   )
 }
 
+function MermaidEditor({ block, onUpdate }: BlockEditorProps) {
+  const d = block.data as MermaidBlockData
+  const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const renderSeqRef = useRef(0)
+  const [svg, setSvg] = useState<string | null>(null)
+  const [renderError, setRenderError] = useState<string | null>(null)
+  const [rendering, setRendering] = useState(false)
+
+  useEffect(() => {
+    if (previewTimerRef.current) clearTimeout(previewTimerRef.current)
+    const seq = ++renderSeqRef.current
+    setSvg(null)
+    setRenderError(null)
+    setRendering(true)
+    previewTimerRef.current = setTimeout(() => {
+      const source = d.source?.trim()
+      if (!source) {
+        setRendering(false)
+        return
+      }
+      renderMermaid(source, d.theme)
+        .then((result) => {
+          if (seq !== renderSeqRef.current) return
+          setSvg(result.svg)
+          setRenderError(null)
+          setRendering(false)
+        })
+        .catch((err) => {
+          if (seq !== renderSeqRef.current) return
+          setSvg(null)
+          setRenderError(err instanceof Error ? err.message : "Diagram render failed")
+          setRendering(false)
+        })
+    }, 500)
+    return () => {
+      // Invalidate the sequence so a render that resolves after unmount or a
+      // source change can never setState on the wrong editor state.
+      renderSeqRef.current++
+      if (previewTimerRef.current) clearTimeout(previewTimerRef.current)
+    }
+  }, [d.source, d.theme])
+
+  return (
+    <FieldGroup>
+      <Field>
+        <FieldLabel>Diagram source (Mermaid)</FieldLabel>
+        <FieldContent>
+          <TextareaBorderless
+            value={d.source ?? ""}
+            onChange={(e) => onUpdate(block.id, { source: e.target.value })}
+            placeholder={"flowchart LR\n  A[Start] --> B{Decision}\n  B -->|Yes| C[Continue]"}
+            className="min-h-[140px] font-mono text-sm"
+            onKeyDown={handleTabKey}
+            spellCheck={false}
+          />
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Preview</FieldLabel>
+        <FieldContent>
+          <div className="w-full min-h-[80px] rounded-lg border bg-white overflow-hidden p-3">
+            <style>{".mermaid-preview svg { width: 100% !important; height: auto !important; max-width: none !important; }"}</style>
+            {svg ? (
+              <div className="mermaid-preview" dangerouslySetInnerHTML={{ __html: svg }} />
+            ) : (
+              <div className="text-sm text-muted-foreground flex items-center justify-center min-h-[80px]">
+                {rendering ? "Rendering…" : renderError ? <span className="text-destructive">{renderError}</span> : "Enter Mermaid source to preview"}
+              </div>
+            )}
+          </div>
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Theme</FieldLabel>
+        <FieldContent>
+          <select
+            value={d.theme || "default"}
+            onChange={(e) => onUpdate(block.id, { theme: e.target.value })}
+            className="h-8 rounded-lg border-none bg-muted shadow-none dark:bg-neutral-800/50 px-2 text-sm"
+          >
+            <option value="default">Default</option>
+            <option value="neutral">Neutral</option>
+            <option value="forest">Forest</option>
+            <option value="dark">Dark</option>
+          </select>
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Width</FieldLabel>
+        <FieldContent>
+          <select
+            value={d.width || "100%"}
+            onChange={(e) => onUpdate(block.id, { width: e.target.value })}
+            className="h-8 rounded-lg border-none bg-muted shadow-none dark:bg-neutral-800/50 px-2 text-sm"
+          >
+            <option value="100%">Full width</option>
+            <option value="85%">85%</option>
+            <option value="70%">70%</option>
+            <option value="50%">50%</option>
+          </select>
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Alignment</FieldLabel>
+        <FieldContent>
+          <AlignmentPicker value={d.alignment} onChange={(v) => onUpdate(block.id, { alignment: v })} />
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Caption</FieldLabel>
+        <FieldContent>
+          <InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Diagram caption (optional)" />
+        </FieldContent>
+      </Field>
+    </FieldGroup>
+  )
+}
+
 const defaultChartColors = [
   "#3B82F6",
   "#EF4444",
@@ -1987,12 +1864,20 @@ function ExperienceEditor({ block, onUpdate }: BlockEditorProps) {
       <Field>
         <FieldLabel>Description (Markdown)</FieldLabel>
         <FieldContent>
+          <InlineAiActions
+            text={d.description}
+            onResult={(v) => onUpdate(block.id, { description: v })}
+          />
           <MarkdownEditor value={d.description} onChange={(v) => onUpdate(block.id, { description: v })} placeholder="Describe your role..." />
         </FieldContent>
       </Field>
       <Field>
         <FieldLabel>Bullet Points</FieldLabel>
         <FieldContent>
+          <InlineAiActions
+            text={bulletsToText(d.bullets)}
+            onResult={(v) => onUpdate(block.id, { bullets: textToBullets(v) })}
+          />
           <BulletListEditor bullets={d.bullets} onChange={(v) => onUpdate(block.id, { bullets: v })} />
         </FieldContent>
       </Field>
@@ -2073,12 +1958,20 @@ function ProjectEditor({ block, onUpdate }: BlockEditorProps) {
       <Field>
         <FieldLabel>Description (Markdown)</FieldLabel>
         <FieldContent>
+          <InlineAiActions
+            text={d.description}
+            onResult={(v) => onUpdate(block.id, { description: v })}
+          />
           <MarkdownEditor value={d.description} onChange={(v) => onUpdate(block.id, { description: v })} placeholder="Describe the project..." />
         </FieldContent>
       </Field>
       <Field>
         <FieldLabel>Bullet Points</FieldLabel>
         <FieldContent>
+          <InlineAiActions
+            text={bulletsToText(d.bullets)}
+            onResult={(v) => onUpdate(block.id, { bullets: textToBullets(v) })}
+          />
           <BulletListEditor bullets={d.bullets} onChange={(v) => onUpdate(block.id, { bullets: v })} />
         </FieldContent>
       </Field>
@@ -2099,6 +1992,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
   const [chartValidationError, setChartValidationError] = useState<string | null>(null)
 
   const colors = d.colors?.length ? d.colors : defaultChartColors
+  const hasChartData = d.labels.some((l) => l.trim()) || d.datasets.some((ds) => ds.data.some((v) => v !== 0))
 
   const renderChart = () => {
     const canvas = canvasRef.current
@@ -2274,6 +2168,23 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
           </div>
         </FieldLabel>
         <FieldContent>
+          <InlineStructuredAi
+            context="chart"
+            text={serializeChartForAi({ title: d.title, labels: d.labels, datasets: d.datasets })}
+            display={displayChart({ title: d.title, labels: d.labels, datasets: d.datasets })}
+            hasData={hasChartData}
+            current={{ title: d.title, labels: d.labels, datasets: d.datasets }}
+            displayProposed={(data) => displayChart({
+              title: (data.title ?? "") as string,
+              labels: (data.labels ?? []) as string[],
+              datasets: (data.datasets ?? []) as { label: string; data: number[] }[],
+            })}
+            onApply={(data) => onUpdate(block.id, {
+              title: (data.title ?? "") as string,
+              labels: (data.labels ?? []) as string[],
+              datasets: (data.datasets ?? []) as { label: string; data: number[] }[],
+            })}
+          />
           <div className="overflow-x-auto">
             <table className="w-full text-xs border-collapse">
               <thead>

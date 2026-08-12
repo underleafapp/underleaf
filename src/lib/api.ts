@@ -4,6 +4,7 @@ import { compileToPdf, warmTypst, CompileError, type CompileResult } from "./typ
 import { blocksToDocxBlob } from "./export-docx"
 import { validateBlocks } from "./validation"
 import { compressImage, getTargetWidth, qualityFromLevel, applyImageCrop } from "./image-compression"
+import { renderMermaid, mermaidSvgToFile, svgToPngBlob } from "./mermaid"
 import { logger } from "@/lib/client-logger"
 
 interface ImageCacheEntry {
@@ -14,6 +15,15 @@ interface ImageCacheEntry {
 
 const imageCompileCache = new Map<string, ImageCacheEntry>()
 const IMAGE_CACHE_MAX = 30
+
+interface MermaidCacheEntry {
+  hash: string
+  svg: string
+  viewBox: { width: number; height: number } | null
+}
+
+const mermaidCompileCache = new Map<string, MermaidCacheEntry>()
+const MERMAID_CACHE_MAX = 30
 
 function computeImageBlockHash(block: Block, pdfOptions?: PdfOptions): string {
   const d = block.data as Record<string, unknown>
@@ -26,6 +36,30 @@ function computeImageBlockHash(block: Block, pdfOptions?: PdfOptions): string {
 
 export function clearImageCompileCache() {
   imageCompileCache.clear()
+  mermaidCompileCache.clear()
+}
+
+async function resolveMermaidRender(b: Block): Promise<{ svg: string; viewBox: { width: number; height: number } | null } | null> {
+  const md = b.data as { source?: unknown; theme?: unknown }
+  const source = typeof md?.source === "string" ? md.source.trim() : ""
+  if (!source) return null
+
+  const hash = `${source}|${md?.theme ?? "default"}`
+  const cached = mermaidCompileCache.get(b.id)
+  if (cached && cached.hash === hash) return { svg: cached.svg, viewBox: cached.viewBox }
+
+  try {
+    const rendered = await renderMermaid(source, md?.theme)
+    mermaidCompileCache.set(b.id, { hash, svg: rendered.svg, viewBox: rendered.viewBox })
+    if (mermaidCompileCache.size > MERMAID_CACHE_MAX) {
+      const firstKey = mermaidCompileCache.keys().next().value
+      if (firstKey) mermaidCompileCache.delete(firstKey)
+    }
+    return rendered
+  } catch (e) {
+    logger.warn(`[api] mermaid block ${b.id} failed to render, skipping in export: ${e instanceof Error ? e.message : String(e)}`)
+    return null
+  }
 }
 
 export type { PdfOptions, SourceMapEntry }
@@ -63,6 +97,8 @@ export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfO
       }
     } else if (b.type === "barchart") {
       result = { id: b.id, type: b.type, data: sanitizeData(b) }
+    } else if (b.type === "mermaid") {
+      result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
     } else {
       result = { id: b.id, type: b.type, data: sanitizeData(b) }
     }
@@ -187,6 +223,25 @@ export async function submitCompile(
       }
     } else if (b.type === "barchart") {
       result = { id: b.id, type: b.type, data: sanitizeData(b) }
+    } else if (b.type === "mermaid") {
+      const rendered = await resolveMermaidRender(b)
+      if (rendered) {
+        const imgId = crypto.randomUUID()
+        images.push({ id: imgId, file: mermaidSvgToFile(rendered.svg) })
+        result = {
+          id: b.id,
+          type: b.type,
+          data: {
+            ...sanitizeData(b),
+            _imageId: imgId,
+            _ext: "svg",
+            naturalWidth: rendered.viewBox?.width,
+            naturalHeight: rendered.viewBox?.height,
+          },
+        }
+      } else {
+        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
+      }
     } else {
       result = { id: b.id, type: b.type, data: sanitizeData(b) }
     }
@@ -231,6 +286,32 @@ export async function submitDocxExport(
         result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: file.name.split(".").pop() || "png" } }
       } else {
         logger.warn(`[api] DOCX image block ${b.id} has no file, skipping in export`)
+        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
+      }
+    } else if (b.type === "mermaid") {
+      const rendered = await resolveMermaidRender(b)
+      if (rendered) {
+        try {
+          const png = await svgToPngBlob(rendered.svg)
+          const imgId = crypto.randomUUID()
+          const file = new File([png], "diagram.png", { type: "image/png" })
+          images.push({ id: imgId, file })
+          result = {
+            id: b.id,
+            type: b.type,
+            data: {
+              ...sanitizeData(b),
+              _imageId: imgId,
+              _ext: "png",
+              naturalWidth: rendered.viewBox?.width,
+              naturalHeight: rendered.viewBox?.height,
+            },
+          }
+        } catch (e) {
+          logger.warn(`[api] mermaid block ${b.id} PNG export failed, skipping in DOCX: ${e instanceof Error ? e.message : String(e)}`)
+          result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
+        }
+      } else {
         result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
       }
     } else {

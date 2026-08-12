@@ -105,6 +105,23 @@ describe("real WASM golden compilation", LONG_TIMEOUT, () => {
     )
   })
 
+  it("compiles a mermaid block with an embedded svg", async () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect x="10" y="10" width="40" height="20" rx="4" fill="#f3f4f6" stroke="#374151"/><text x="30" y="24" text-anchor="middle" font-size="10" fill="#111827">Start</text><line x1="50" y1="20" x2="90" y2="20" stroke="#374151" stroke-width="1.5"/><polygon points="90,15 100,20 90,25" fill="#374151"/><rect x="100" y="10" width="60" height="20" rx="4" fill="#ffffff" stroke="#374151"/><text x="130" y="24" text-anchor="middle" font-size="10" fill="#111827">End</text></svg>`
+    const image = { path: "/images/mermaid1.svg", data: new TextEncoder().encode(svg) }
+    await expectCompiles(
+      [{ id: "m", type: "mermaid", data: { _imageId: "mermaid1", caption: "A flow", width: "100%", naturalWidth: 200, naturalHeight: 100 } }],
+      undefined,
+      [image],
+    )
+  })
+
+  it("skips mermaid blocks without an embedded image", async () => {
+    const { source } = render([{ id: "m", type: "mermaid", data: { source: "flowchart LR\nA-->B", caption: "" } }])
+    expect(source).not.toContain("image(")
+    const outcome = await compileWithRealTypst(source)
+    expect(outcome.hasError).toBe(false)
+  })
+
   it("compiles content with special characters", async () => {
     await expectCompiles([
       { id: "s", type: "section", data: { heading: "H#ed with [brackets] and $dollar$", content: "Text with #, $, [, ], @, <, >, *, _, \\ and _em_ and **bold**" } },

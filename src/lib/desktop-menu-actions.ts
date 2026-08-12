@@ -46,6 +46,7 @@ export const MENU_INSERT_BLOCK_TYPES = [
   "table",
   "math",
   "barchart",
+  "mermaid",
   "problem",
 ] as const
 

@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { loadBlockDefaults, saveBlockDefaults, clearAllBlockDefaults } from "./user-defaults"
+import { act, renderHook } from "@testing-library/react"
+import {
+  loadBlockDefaults,
+  saveBlockDefaults,
+  clearAllBlockDefaults,
+  useUserDefaults,
+} from "./user-defaults"
 
 const STORAGE_KEY = "underleaf-block-defaults:v1"
 
@@ -25,7 +31,7 @@ describe("user-defaults", () => {
     })
 
     it("returns empty object when localStorage throws", () => {
-      vi.spyOn(Storage.prototype, "getItem").mockImplementationOnce(() => { throw new Error("Storage error") })
+      vi.spyOn(localStorage, "getItem").mockImplementationOnce(() => { throw new Error("Storage error") })
       expect(loadBlockDefaults()).toEqual({})
     })
   })
@@ -44,7 +50,7 @@ describe("user-defaults", () => {
     })
 
     it("does not throw on localStorage error", () => {
-      vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => { throw new Error("Quota exceeded") })
+      vi.spyOn(localStorage, "setItem").mockImplementationOnce(() => { throw new Error("Quota exceeded") })
       expect(() => saveBlockDefaults({ section: {} })).not.toThrow()
     })
   })
@@ -61,8 +67,66 @@ describe("user-defaults", () => {
     })
 
     it("does not throw on localStorage error", () => {
-      vi.spyOn(Storage.prototype, "removeItem").mockImplementationOnce(() => { throw new Error("Error") })
+      vi.spyOn(localStorage, "removeItem").mockImplementationOnce(() => { throw new Error("Error") })
       expect(() => clearAllBlockDefaults()).not.toThrow()
+    })
+  })
+
+  describe("useUserDefaults", () => {
+    it("starts with stored block defaults", () => {
+      saveBlockDefaults({ section: { heading: "Stored" } })
+      const { result } = renderHook(() => useUserDefaults())
+      expect(result.current.blockDefaults).toEqual({ section: { heading: "Stored" } })
+    })
+
+    it("saveBlockDefault merges data into an existing per-type entry", () => {
+      saveBlockDefaults({ section: { heading: "A" } })
+      const { result } = renderHook(() => useUserDefaults())
+      act(() => result.current.saveBlockDefault("section", { numbering: true }))
+      expect(result.current.blockDefaults).toEqual({
+        section: { heading: "A", numbering: true },
+      })
+    })
+
+    it("saveBlockDefault creates a new per-type entry when none exists", () => {
+      const { result } = renderHook(() => useUserDefaults())
+      act(() => result.current.saveBlockDefault("code", { language: "python" }))
+      expect(result.current.blockDefaults).toEqual({ code: { language: "python" } })
+    })
+
+    it("saveBlockDefault persists changes to localStorage", () => {
+      const { result } = renderHook(() => useUserDefaults())
+      act(() => result.current.saveBlockDefault("code", { language: "rust" }))
+      expect(loadBlockDefaults()).toEqual({ code: { language: "rust" } })
+    })
+
+    it("clearBlockDefault removes only the given type", () => {
+      saveBlockDefaults({ section: { heading: "A" }, code: { language: "py" } })
+      const { result } = renderHook(() => useUserDefaults())
+      act(() => result.current.clearBlockDefault("section"))
+      expect(result.current.blockDefaults).toEqual({ code: { language: "py" } })
+    })
+
+    it("clearBlockDefault leaves other types intact in localStorage", () => {
+      saveBlockDefaults({ section: { heading: "A" }, code: { language: "py" } })
+      const { result } = renderHook(() => useUserDefaults())
+      act(() => result.current.clearBlockDefault("section"))
+      expect(loadBlockDefaults()).toEqual({ code: { language: "py" } })
+    })
+
+    it("mergeDefaults overlays stored defaults onto the defaults argument", () => {
+      saveBlockDefaults({ section: { heading: "Stored" } })
+      const { result } = renderHook(() => useUserDefaults())
+      expect(result.current.mergeDefaults("section", { heading: "Default", color: "blue" })).toEqual({
+        heading: "Stored",
+        color: "blue",
+      })
+    })
+
+    it("mergeDefaults returns the defaults argument when no stored defaults exist", () => {
+      const { result } = renderHook(() => useUserDefaults())
+      const defaults = { heading: "Default" }
+      expect(result.current.mergeDefaults("section", defaults)).toBe(defaults)
     })
   })
 })

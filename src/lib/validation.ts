@@ -113,6 +113,17 @@ export const BarChartBlockSchema = z.object({
   showValues: z.coerce.boolean().optional().default(false),
 }).passthrough()
 
+export const MermaidThemeEnum = z.enum(["default", "neutral", "forest", "dark"])
+
+export const MermaidBlockSchema = z.object({
+  source: z.string().default(""),
+  caption: z.string().default(""),
+  alignment: z.enum(["left", "center", "right"]).optional().default("center"),
+  width: z.string().default("100%"),
+  theme: MermaidThemeEnum.optional(),
+  label: z.string().optional(),
+}).passthrough()
+
 export const CalloutVariantEnum = z.enum(["info", "warning", "tip", "danger", "note"])
 
 export const CalloutBlockSchema = z.object({
@@ -249,6 +260,7 @@ export const StoredBlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ ...commonBlockFields, type: z.literal("pagebreak"), data: PageBreakBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("math"), data: MathBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("barchart"), data: BarChartBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("mermaid"), data: MermaidBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("callout"), data: CalloutBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("blockquote"), data: BlockquoteBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("definition"), data: DefinitionBlockSchema }),
@@ -266,7 +278,7 @@ export const StoredBlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
 export const BlockTypeEnum = z.enum([
   "cover", "section", "code", "image", "problem", "table",
   "toc", "appendix", "hr", "pagebreak", "math",
-  "barchart", "callout", "blockquote", "definition",
+  "barchart", "mermaid", "callout", "blockquote", "definition",
   "contact", "experience", "education", "project",
   "shape", "list", "footnote", "ref", "bibliography",
 ])
@@ -284,6 +296,7 @@ export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ ...commonBlockFields, type: z.literal("pagebreak"), data: PageBreakBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("math"), data: MathBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("barchart"), data: BarChartBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("mermaid"), data: MermaidBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("callout"), data: CalloutBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("blockquote"), data: BlockquoteBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("definition"), data: DefinitionBlockSchema }),
@@ -417,7 +430,7 @@ type ValidationResult = {
   titleError?: string
 }
 
-const KNOWN_TYPES = new Set(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "callout", "blockquote", "definition", "contact", "experience", "education", "project", "shape", "list", "footnote", "ref", "bibliography"])
+const KNOWN_TYPES = new Set(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "mermaid", "callout", "blockquote", "definition", "contact", "experience", "education", "project", "shape", "list", "footnote", "ref", "bibliography"])
 
 export function validateBlocks(blocks: Block[], enforceMandatory: boolean): ValidationResult {
   const errors: Record<string, string> = {}

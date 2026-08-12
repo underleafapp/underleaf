@@ -1129,6 +1129,7 @@ const docxRenderers: DocxRendererMap = {
   pagebreak: () => [new Paragraph({ children: [new PageBreak()] })],
   math: (data, _imageMap, labels) => renderMathBlock(data, labels),
   barchart: (data) => renderBarChartBlock(data),
+  mermaid: (data, _imageMap, labels) => renderImageBlock(data, _imageMap as Map<string, ArrayBuffer>, labels),
   callout: (data) => renderCalloutBlock(data),
   blockquote: (data) => renderBlockquoteBlock(data),
   definition: (data) => renderDefinitionBlock(data),

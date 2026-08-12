@@ -808,7 +808,7 @@ function NewAssignment() {
     setFileDropIndex(null)
 
     const blockTypeFromDock = e.dataTransfer.getData("text/plain")
-    const allBlockTypes: BlockType[] = ["cover","section","code","image","problem","table","toc","appendix","hr","pagebreak","math","barchart","callout","blockquote","definition","contact","experience","education","project","shape","list","footnote","ref","bibliography"]
+    const allBlockTypes: BlockType[] = ["cover","section","code","image","problem","table","toc","appendix","hr","pagebreak","math","barchart","mermaid","callout","blockquote","definition","contact","experience","education","project","shape","list","footnote","ref","bibliography"]
     if (blockTypeFromDock && allBlockTypes.includes(blockTypeFromDock as BlockType)) {
       const type = blockTypeFromDock as BlockType
       if (!canAddBlocks(blocks, 1)) return

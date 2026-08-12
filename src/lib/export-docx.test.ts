@@ -121,6 +121,20 @@ describe("blocksToDocxBlob", () => {
     expect(blob).toBeInstanceOf(Blob)
   })
 
+  it("renders mermaid block through the image pipeline", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      { id: "1", type: "mermaid", data: { _imageId: "m1", _ext: "png", caption: "Diagram", width: "100%", alignment: "center", naturalWidth: 100, naturalHeight: 50 } },
+    ] as any[], [{ id: "m1", file: new File(["data"], "diagram.png") }], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders mermaid block without an image as no-op", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      { id: "1", type: "mermaid", data: { source: "flowchart LR", caption: "" } },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
   it("handles empty data for all resume block types", async () => {
     const blocks = [
       { id: "1", type: "contact", data: {} },

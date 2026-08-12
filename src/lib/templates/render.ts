@@ -138,8 +138,24 @@ export function getContentArea(opts?: PdfOptions): { width: number; height: numb
   }
 }
 
+function wrapFigure(img: string, data: any, opts?: PdfOptions): string {
+  const { caption, alignment } = data
+  let result: string
+  if (caption) {
+    if (opts?.figureLabels !== false) {
+      const prefix = opts?.figureLabelPrefix || "Figure"
+      result = `#figure(\n  ${img},\n  caption: [${escapeTypst(caption)}],\n  supplement: [${escapeTypst(prefix)}],\n)`
+    } else {
+      result = `#figure(\n  ${img},\n  caption: [${escapeTypst(caption)}],\n  supplement: none,\n  numbering: none,\n)`
+    }
+  } else {
+    result = `#${img}`
+  }
+  return alignContent(result, alignment)
+}
+
 function renderImage(data: any, opts?: PdfOptions): string {
-  const { _imageId, _ext, caption, width, alignment, borderRadius, borderColor, borderWidth, naturalWidth, naturalHeight } = data
+  const { _imageId, _ext, width, borderRadius, borderColor, borderWidth, naturalWidth, naturalHeight } = data
   if (!_imageId) return ""
   const path = `/images/${_imageId}.${_ext || "png"}`
   let imgWidth = width || "100%"
@@ -169,18 +185,30 @@ function renderImage(data: any, opts?: PdfOptions): string {
   } else {
     img = `image("${path}", width: ${imgWidth})`
   }
-  let result: string
-  if (caption) {
-    if (opts?.figureLabels !== false) {
-      const prefix = opts?.figureLabelPrefix || "Figure"
-      result = `#figure(\n  ${img},\n  caption: [${escapeTypst(caption)}],\n  supplement: [${escapeTypst(prefix)}],\n)`
-    } else {
-      result = `#figure(\n  ${img},\n  caption: [${escapeTypst(caption)}],\n  supplement: none,\n  numbering: none,\n)`
+  return wrapFigure(img, data, opts)
+}
+
+function renderMermaidBlock(data: any, opts?: PdfOptions): string {
+  const { _imageId, width, naturalWidth, naturalHeight } = data
+  if (!_imageId) return ""
+  const path = `/images/${_imageId}.svg`
+  let imgWidth = width || "100%"
+
+  if (typeof naturalWidth === "number" && typeof naturalHeight === "number" && naturalWidth > 0 && naturalHeight > 0) {
+    const content = getContentArea(opts)
+    const pctStr = String(imgWidth).replace("%", "").trim()
+    const isPercent = String(imgWidth).includes("%")
+    const pct = parseFloat(pctStr)
+    if (Number.isFinite(pct) && pct > 0 && isPercent) {
+      const renderedH = content.width * (pct / 100) * (naturalHeight / naturalWidth)
+      if (renderedH > content.height) {
+        const maxPct = (content.height / content.width) * (naturalWidth / naturalHeight) * 100
+        imgWidth = `${Math.min(pct, maxPct).toFixed(1)}%`
+      }
     }
-  } else {
-    result = `#${img}`
   }
-  return alignContent(result, alignment)
+
+  return wrapFigure(`image("${path}", width: ${imgWidth})`, data, opts)
 }
 
 function renderToc(data: any): string {
@@ -344,6 +372,7 @@ const renderers: TypstRendererMap = {
   pagebreak: () => renderPageBreak(),
   math: (data, opts) => wrapLabel(renderMath(data, opts), data.label),
   barchart: (data, opts) => renderBarChartBlock(data, opts),
+  mermaid: (data, opts) => wrapLabel(renderMermaidBlock(data, opts), data.label),
   callout: (data, opts) => renderCallout({ ...data, variant: data.variant ?? opts?.styleDefaults?.callout }),
   blockquote: (data, opts) => renderBlockquote({ ...data, variant: data.variant ?? opts?.styleDefaults?.blockquote }),
   definition: (data, opts) => renderDefinition({ ...data, variant: data.variant ?? opts?.styleDefaults?.definition }),

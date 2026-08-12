@@ -4,8 +4,13 @@ import userEvent from "@testing-library/user-event"
 import type { Block } from "@/types/block"
 import { useUploadStore } from "@/lib/upload-store"
 import { compileEquationPreview } from "@/lib/typst"
+import { renderMermaid } from "@/lib/mermaid"
 import { validateImageFile, validateChartData } from "@/lib/validation"
 import { toast } from "sonner"
+
+vi.mock("@/lib/mermaid", () => ({
+  renderMermaid: vi.fn(),
+}))
 
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: { id: "user1" }, effectiveUserId: "user1" }),
@@ -736,6 +741,164 @@ describe("BlockEditor", () => {
       render(<BlockEditor block={makeBlock("code", { data: { language: "python", code: "print(1)" } } as any)} onUpdate={onUpdate} />)
       fireEvent.change(screen.getByTestId("select"), { target: { value: "rust" } })
       expect(onUpdate).toHaveBeenCalledWith("test-id", { language: "rust" })
+    })
+  })
+
+  describe("mermaid editor updates", () => {
+    beforeEach(() => {
+      vi.mocked(renderMermaid).mockResolvedValue({ svg: '<svg viewBox="0 0 100 50"></svg>', viewBox: { width: 100, height: 50 } })
+    })
+
+    it("renders the source textarea for a mermaid block", () => {
+      render(<BlockEditor block={makeBlock("mermaid", { data: { source: "flowchart LR\nA-->B", caption: "" } } as any)} onUpdate={onUpdate} />)
+      expect(screen.getByPlaceholderText(/flowchart LR/)).toBeInTheDocument()
+    })
+
+    it("calls onUpdate when the source changes", () => {
+      render(<BlockEditor block={makeBlock("mermaid", { data: { source: "flowchart LR\nA-->B", caption: "" } } as any)} onUpdate={onUpdate} />)
+      fireEvent.change(screen.getByPlaceholderText(/flowchart LR/), { target: { value: "flowchart LR\nA-->C" } })
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { source: "flowchart LR\nA-->C" })
+    })
+
+    it("calls onUpdate when the caption changes", () => {
+      render(<BlockEditor block={makeBlock("mermaid", { data: { source: "x", caption: "" } } as any)} onUpdate={onUpdate} />)
+      fireEvent.change(screen.getByPlaceholderText("Diagram caption (optional)"), { target: { value: "Flow" } })
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { caption: "Flow" })
+    })
+
+    it("calls onUpdate when the theme changes", () => {
+      render(<BlockEditor block={makeBlock("mermaid", { data: { source: "x", theme: "default" } } as any)} onUpdate={onUpdate} />)
+      fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "dark" } })
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { theme: "dark" })
+    })
+
+    it("renders the diagram preview after the debounce", async () => {
+      vi.useFakeTimers()
+      try {
+        render(<BlockEditor block={makeBlock("mermaid", { data: { source: "flowchart LR\nA-->B", caption: "" } } as any)} onUpdate={onUpdate} />)
+        await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+        expect(vi.mocked(renderMermaid)).toHaveBeenCalledWith("flowchart LR\nA-->B", undefined)
+        await act(async () => { await Promise.resolve() })
+        expect(document.querySelector(".mermaid-preview svg")).not.toBeNull()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("does not render when the source is empty", async () => {
+      vi.useFakeTimers()
+      try {
+        render(<BlockEditor block={makeBlock("mermaid", { data: { source: "", caption: "" } } as any)} onUpdate={onUpdate} />)
+        await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+        expect(vi.mocked(renderMermaid)).not.toHaveBeenCalled()
+        expect(document.querySelector(".mermaid-preview svg")).toBeNull()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("shows a render error message", async () => {
+      vi.useFakeTimers()
+      try {
+        vi.mocked(renderMermaid).mockRejectedValueOnce(new Error("Parse error on line 1"))
+        render(<BlockEditor block={makeBlock("mermaid", { data: { source: "bad syntax", caption: "" } } as any)} onUpdate={onUpdate} />)
+        await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+        expect(screen.getByText("Parse error on line 1")).toBeInTheDocument()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+
+  describe("inline AI on structured blocks", () => {
+    function mockInlineAiSuccess(data: unknown) {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ result: JSON.stringify(data), data }),
+      })
+    }
+
+    it("shows preset and custom AI actions for a table with data", () => {
+      render(<BlockEditor block={makeBlock("table", { data: { caption: "", headers: ["A"], rows: [["1"]], variant: "default" } } as any)} onUpdate={onUpdate} />)
+      expect(screen.getByText("Rewrite")).toBeInTheDocument()
+      expect(screen.getByPlaceholderText("Describe what you want...")).toBeInTheDocument()
+    })
+
+    it("hides presets but keeps the custom prompt for an empty table", () => {
+      render(<BlockEditor block={makeBlock("table", { data: { caption: "", headers: [""], rows: [[""]], variant: "default" } } as any)} onUpdate={onUpdate} />)
+      expect(screen.queryByText("Rewrite")).toBeNull()
+      expect(screen.getByPlaceholderText("Describe what you want...")).toBeInTheDocument()
+    })
+
+    it("applies an accepted table suggestion", async () => {
+      mockInlineAiSuccess({ headers: ["A", "B"], rows: [["1", "2"]] })
+      render(<BlockEditor block={makeBlock("table", { data: { caption: "", headers: ["A"], rows: [["1"]], variant: "default" } } as any)} onUpdate={onUpdate} />)
+      fireEvent.click(buttonByText(document.body, "Rewrite"))
+      await waitFor(() => expect(buttonByText(document.body, "Keep")).toBeInTheDocument())
+      fireEvent.click(buttonByText(document.body, "Keep"))
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { headers: ["A", "B"], rows: [["1", "2"]] })
+    })
+
+    it("applies an accepted chart suggestion", async () => {
+      mockInlineAiSuccess({ title: "Sales", labels: ["A", "B"], datasets: [{ label: "S", data: [1, 2] }] })
+      render(<BlockEditor block={makeBlock("barchart", { data: { title: "", labels: ["A"], datasets: [{ label: "S", data: [1] }], caption: "", colors: [], alignment: "center" } } as any)} onUpdate={onUpdate} />)
+      fireEvent.click(buttonByText(document.body, "Rewrite"))
+      await waitFor(() => expect(buttonByText(document.body, "Keep")).toBeInTheDocument())
+      fireEvent.click(buttonByText(document.body, "Keep"))
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { title: "Sales", labels: ["A", "B"], datasets: [{ label: "S", data: [1, 2] }] })
+    })
+
+    it("generates a table from a custom prompt when the table is empty", async () => {
+      mockInlineAiSuccess({ headers: ["A"], rows: [["1"]] })
+      render(<BlockEditor block={makeBlock("table", { data: { caption: "", headers: [""], rows: [[""]], variant: "default" } } as any)} onUpdate={onUpdate} />)
+      fireEvent.change(screen.getByPlaceholderText("Describe what you want..."), { target: { value: "a table of fruit prices" } })
+      fireEvent.click(buttonByText(document.body, "Go"))
+      await waitFor(() => expect(buttonByText(document.body, "Keep")).toBeInTheDocument())
+      fireEvent.click(buttonByText(document.body, "Keep"))
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { headers: ["A"], rows: [["1"]] })
+    })
+
+    it("reports a no-op suggestion without showing a diff", async () => {
+      mockInlineAiSuccess({ headers: ["A"], rows: [["1"]] })
+      render(<BlockEditor block={makeBlock("table", { data: { caption: "", headers: ["A"], rows: [["1"]], variant: "default" } } as any)} onUpdate={onUpdate} />)
+      fireEvent.click(buttonByText(document.body, "Rewrite"))
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith("No changes suggested"))
+      expect(screen.queryByText("Keep")).toBeNull()
+    })
+
+    it("toasts server error detail for invalid structured output", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: false,
+        json: async () => ({ error: "The AI returned invalid table data", detail: "row 1 has 3 columns but expected 2" }),
+      })
+      render(<BlockEditor block={makeBlock("table", { data: { caption: "", headers: ["A"], rows: [["1"]], variant: "default" } } as any)} onUpdate={onUpdate} />)
+      fireEvent.click(buttonByText(document.body, "Rewrite"))
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith("The AI returned invalid table data: row 1 has 3 columns but expected 2"))
+      expect(screen.queryByText("Keep")).toBeNull()
+    })
+
+    it("applies accepted bullet suggestions for experience blocks", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ result: "Led team\nShipped product" }),
+      })
+      render(<BlockEditor block={makeBlock("experience", { data: { company: "C", role: "R", bullets: ["old bullet"], description: "", technologies: [] } } as any)} onUpdate={onUpdate} />)
+      fireEvent.click(buttonByText(document.body, "Rewrite"))
+      await waitFor(() => expect(buttonByText(document.body, "Keep")).toBeInTheDocument())
+      fireEvent.click(buttonByText(document.body, "Keep"))
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { bullets: ["Led team", "Shipped product"] })
+    })
+
+    it("applies accepted description suggestions for project blocks", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ result: "Improved performance" }),
+      })
+      render(<BlockEditor block={makeBlock("project", { data: { name: "P", description: "old desc", bullets: [""], technologies: [] } } as any)} onUpdate={onUpdate} />)
+      fireEvent.click(buttonByText(document.body, "Rewrite"))
+      await waitFor(() => expect(buttonByText(document.body, "Keep")).toBeInTheDocument())
+      fireEvent.click(buttonByText(document.body, "Keep"))
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { description: "Improved performance" })
     })
   })
 })

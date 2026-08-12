@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest"
-import { defaultPdfOptions, getTypstSource, submitCompile, submitDocxExport } from "./api"
+import { defaultPdfOptions, getTypstSource, submitCompile, submitDocxExport, clearImageCompileCache } from "./api"
 import { CompileError } from "./typst"
 
 beforeAll(() => {
@@ -35,17 +35,42 @@ vi.mock("./typst", async () => {
 const { mockCompressImage } = vi.hoisted(() => ({
   mockCompressImage: vi.fn<(file: File, opts: unknown) => Promise<File>>(),
 }))
+const { mockApplyImageCrop } = vi.hoisted(() => ({
+  mockApplyImageCrop: vi.fn<(file: File, crop: unknown) => Promise<File>>(),
+}))
 vi.mock("./image-compression", async () => {
   const actual = await vi.importActual("./image-compression")
   return {
     ...(actual as any),
     compressImage: mockCompressImage,
+    applyImageCrop: mockApplyImageCrop,
   }
 })
+
+const { mockRenderMermaid, mockSvgToFile, mockSvgToPngBlob } = vi.hoisted(() => ({
+  mockRenderMermaid: vi.fn(),
+  mockSvgToFile: vi.fn(),
+  mockSvgToPngBlob: vi.fn(),
+}))
+
+vi.mock("./mermaid", () => ({
+  renderMermaid: mockRenderMermaid,
+  mermaidSvgToFile: mockSvgToFile,
+  svgToPngBlob: mockSvgToPngBlob,
+}))
 
 beforeEach(() => {
   mockCompileToPdf.mockReset()
   mockCompressImage.mockReset()
+  mockApplyImageCrop.mockReset()
+  mockRenderMermaid.mockReset()
+  mockSvgToFile.mockReset()
+  mockSvgToPngBlob.mockReset()
+  mockApplyImageCrop.mockImplementation((file: File) => Promise.resolve(file))
+  mockRenderMermaid.mockResolvedValue({ svg: "<svg viewBox=\"0 0 100 50\"></svg>", viewBox: { width: 100, height: 50 } })
+  mockSvgToFile.mockImplementation((svg: string, name?: string) => new File([svg], name || "diagram.svg", { type: "image/svg+xml" }))
+  mockSvgToPngBlob.mockResolvedValue(new Blob(["png"], { type: "image/png" }))
+  clearImageCompileCache()
 })
 
 describe("defaultPdfOptions", () => {
@@ -163,6 +188,17 @@ describe("getTypstSource", () => {
     }] as any
     const result = getTypstSource("T", blocks).source
     expect(result).toContain(".webp")
+  })
+
+  it("falls back to .png when the image file has an empty extension", () => {
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File([""], "photo.", { type: "image/png" }),
+        preview: "", caption: "",
+      },
+    }] as any
+    const result = getTypstSource("T", blocks).source
+    expect(result).toContain("/images/image1.png")
   })
 
   it("handles empty blocks array without error", () => {
@@ -363,6 +399,457 @@ describe("submitCompile", () => {
     } as any)
     expect(result.pdf).toBeInstanceOf(Uint8Array)
   })
+
+  it("handles compression failure when naturalWidth is missing", async () => {
+    mockCompressImage.mockRejectedValue(new Error("compress failed"))
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File(["data"], "img.png", { type: "image/png" }),
+        caption: "", width: "100%",
+      },
+    }] as any
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const result = await submitCompile("Test", blocks, {
+      imageCompression: { enabled: true, level: 50 },
+    } as any)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining("image compression failed (no width)"),
+    )
+    warnSpy.mockRestore()
+  })
+
+  it("resolves an image from imageUrl via fetch", async () => {
+    const blob = new Blob(["img"], { type: "image/png" })
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      blob: async () => blob,
+    }))
+    const blocks = [{
+      id: "1", type: "image", data: {
+        imageUrl: "https://example.com/photo.png",
+        caption: "Remote", width: "100%",
+      },
+    }] as any
+    const result = await submitCompile("Test", blocks)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+    expect(globalThis.fetch).toHaveBeenCalledWith("https://example.com/photo.png")
+    vi.unstubAllGlobals()
+  })
+
+  it("skips an image when the fetched imageUrl is not ok", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, blob: async () => new Blob() }))
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const blocks = [{
+      id: "1", type: "image", data: {
+        imageUrl: "https://example.com/missing.png",
+        caption: "", width: "100%",
+      },
+    }] as any
+    const result = await submitCompile("Test", blocks)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining("image block 1 has no file, skipping in PDF"),
+    )
+    warnSpy.mockRestore()
+    vi.unstubAllGlobals()
+  })
+
+  it("skips an image when fetching the imageUrl rejects", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("network down"))))
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const blocks = [{
+      id: "1", type: "image", data: {
+        imageUrl: "https://example.com/photo.png",
+        caption: "", width: "100%",
+      },
+    }] as any
+    const result = await submitCompile("Test", blocks)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining("image block 1 has no file, skipping in PDF"),
+    )
+    warnSpy.mockRestore()
+    vi.unstubAllGlobals()
+  })
+
+  it("reuses the cached compiled image across identical submissions", async () => {
+    mockCompressImage.mockResolvedValue(new File(["smaller"], "compressed.png", { type: "image/png" }))
+    const file = new File(["data"], "cached.png", { type: "image/png" })
+    Object.defineProperty(file, "size", { value: 10 })
+    const block = {
+      id: "c1", type: "image", data: {
+        file,
+        caption: "", width: "100%", naturalWidth: 800, naturalHeight: 600,
+      },
+    } as any
+    const options = { imageCompression: { enabled: true, level: 70 } } as any
+
+    await submitCompile("Test", [block], options)
+    await submitCompile("Test", [block], options)
+
+    expect(mockCompressImage).toHaveBeenCalledTimes(1)
+  })
+
+  it("maps a cached image with an empty extension to .png", async () => {
+    const file = new File(["data"], "photo.", { type: "image/png" })
+    Object.defineProperty(file, "size", { value: 10 })
+    const block = {
+      id: "c2", type: "image", data: {
+        file,
+        caption: "", width: "100%",
+      },
+    } as any
+
+    await submitCompile("Test", [block])
+    await submitCompile("Test", [block])
+
+    expect(mockCompileToPdf).toHaveBeenCalledTimes(2)
+  })
+
+  it("re-processes an image when its cached hash changes", async () => {
+    mockCompressImage.mockResolvedValue(new File(["smaller"], "compressed.png", { type: "image/png" }))
+    const options = { imageCompression: { enabled: true, level: 70 } } as any
+    const makeBlock = (name: string) => ({
+      id: "ch", type: "image", data: {
+        file: new File(["data"], name, { type: "image/png" }),
+        caption: "", width: "100%", naturalWidth: 800, naturalHeight: 600,
+      },
+    }) as any
+
+    await submitCompile("Test", [makeBlock("a.png")], options)
+    await submitCompile("Test", [makeBlock("b.png")], options)
+
+    expect(mockCompressImage).toHaveBeenCalledTimes(2)
+  })
+
+  it("uses the default compression level when none is configured", async () => {
+    mockCompressImage.mockResolvedValue(new File(["smaller"], "compressed.png", { type: "image/png" }))
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File(["data"], "img.png", { type: "image/png" }),
+        caption: "", width: "100%", naturalWidth: 800, naturalHeight: 600,
+      },
+    }] as any
+    await submitCompile("Test", blocks, { imageCompression: { enabled: true } } as any)
+    expect(mockCompressImage).toHaveBeenCalled()
+  })
+
+  it("treats a non-parseable width as 100 percent", async () => {
+    mockCompressImage.mockResolvedValue(new File(["smaller"], "compressed.png", { type: "image/png" }))
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File(["data"], "img.png", { type: "image/png" }),
+        caption: "", width: "0%", naturalWidth: 800, naturalHeight: 600,
+      },
+    }] as any
+    await submitCompile("Test", blocks, { imageCompression: { enabled: true, level: 70 } } as any)
+    expect(mockCompressImage).toHaveBeenCalled()
+  })
+
+  it("compresses by quality alone when naturalHeight is missing", async () => {
+    mockCompressImage.mockResolvedValue(new File(["smaller"], "compressed.png", { type: "image/png" }))
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File(["data"], "img.png", { type: "image/png" }),
+        caption: "", width: "100%", naturalWidth: 800,
+      },
+    }] as any
+    await submitCompile("Test", blocks, { imageCompression: { enabled: true, level: 70 } } as any)
+    expect(mockCompressImage).toHaveBeenCalledWith(
+      expect.any(File),
+      expect.not.objectContaining({ maxWidth: expect.any(Number) }),
+    )
+  })
+
+  it("uses the default level in the no-width compression path", async () => {
+    mockCompressImage.mockResolvedValue(new File(["smaller"], "compressed.png", { type: "image/png" }))
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File(["data"], "img.png", { type: "image/png" }),
+        caption: "", width: "100%",
+      },
+    }] as any
+    await submitCompile("Test", blocks, { imageCompression: { enabled: true } } as any)
+    expect(mockCompressImage).toHaveBeenCalledWith(
+      expect.any(File),
+      expect.objectContaining({ quality: expect.any(Number) }),
+    )
+  })
+
+  it("sanitizes image blocks with missing caption and width", async () => {
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File(["data"], "img.png", { type: "image/png" }),
+      },
+    }] as any
+    const result = await submitCompile("Test", blocks)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+  })
+
+  it("compresses with a default width when the block width is missing", async () => {
+    mockCompressImage.mockResolvedValue(new File(["smaller"], "compressed.png", { type: "image/png" }))
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File(["data"], "img.png", { type: "image/png" }),
+        naturalWidth: 800, naturalHeight: 600,
+      },
+    }] as any
+    await submitCompile("Test", blocks, { imageCompression: { enabled: true, level: 70 } } as any)
+    expect(mockCompressImage).toHaveBeenCalledWith(
+      expect.any(File),
+      expect.objectContaining({ maxWidth: expect.any(Number) }),
+    )
+  })
+
+  it("skips compression entirely when compression is disabled", async () => {
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File(["data"], "img.png", { type: "image/png" }),
+        caption: "", width: "100%", naturalWidth: 800, naturalHeight: 600,
+      },
+    }] as any
+    const result = await submitCompile("Test", blocks, {
+      imageCompression: { enabled: false, level: 70 },
+    } as any)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+    expect(mockCompressImage).not.toHaveBeenCalled()
+  })
+
+  it("uses a default extension when the fetched blob has no mime type", async () => {
+    const blob = new Blob(["img"], { type: "" })
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      blob: async () => blob,
+    }))
+    const blocks = [{
+      id: "1", type: "image", data: {
+        imageUrl: "https://example.com/photo",
+        caption: "", width: "100%",
+      },
+    }] as any
+    const result = await submitCompile("Test", blocks)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+    vi.unstubAllGlobals()
+  })
+
+  it("evicts the oldest cache entry beyond the cap", async () => {
+    mockCompressImage.mockResolvedValue(new File(["smaller"], "compressed.png", { type: "image/png" }))
+    const options = { imageCompression: { enabled: true, level: 70 } } as any
+    const blocks = Array.from({ length: 31 }, (_, i) => ({
+      id: `img${i}`, type: "image", data: {
+        file: new File(["data"], `img${i}.png`, { type: "image/png" }),
+        caption: "", width: "100%", naturalWidth: 800, naturalHeight: 600,
+      },
+    })) as any
+
+    await submitCompile("Test", blocks, options)
+    const callsAfterFirstBatch = mockCompressImage.mock.calls.length
+
+    const firstBlock = blocks[0]
+    const file = firstBlock.data.file
+    Object.defineProperty(file, "lastModified", { value: 1 })
+    await submitCompile("Test", [{ ...firstBlock, id: "img0" }], options)
+
+    expect(mockCompressImage.mock.calls.length).toBe(callsAfterFirstBatch + 1)
+  })
+
+  it("replaces the image with the cropped file when crop returns a new file", async () => {
+    const cropped = new File(["cropped"], "cropped.png", { type: "image/png" })
+    mockApplyImageCrop.mockResolvedValue(cropped)
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File(["data"], "img.png", { type: "image/png" }),
+        crop: { x: 0, y: 0, width: 0.5, height: 0.5 },
+        caption: "", width: "100%",
+      },
+    }] as any
+    const result = await submitCompile("Test", blocks)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+  })
+
+  it("falls back to the original image when cropping throws", async () => {
+    mockApplyImageCrop.mockRejectedValue(new Error("crop failed"))
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File(["data"], "img.png", { type: "image/png" }),
+        crop: { x: 0, y: 0, width: 0.5, height: 0.5 },
+        caption: "", width: "100%",
+      },
+    }] as any
+    const result = await submitCompile("Test", blocks)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining("image crop failed, using original"),
+    )
+    warnSpy.mockRestore()
+  })
+
+  it("coerces a non-Error crop rejection when warning", async () => {
+    mockApplyImageCrop.mockRejectedValue("crop failed")
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File(["data"], "img.png", { type: "image/png" }),
+        crop: { x: 0, y: 0, width: 0.5, height: 0.5 },
+        caption: "", width: "100%",
+      },
+    }] as any
+    const result = await submitCompile("Test", blocks)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("crop failed"))
+    warnSpy.mockRestore()
+  })
+
+  it("coerces a non-Error compression rejection when warning", async () => {
+    mockCompressImage.mockRejectedValue("compress failed")
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File(["data"], "img.png", { type: "image/png" }),
+        caption: "", width: "100%", naturalWidth: 800, naturalHeight: 600,
+      },
+    }] as any
+    const result = await submitCompile("Test", blocks, {
+      imageCompression: { enabled: true, level: 70 },
+    } as any)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("compress failed"))
+    warnSpy.mockRestore()
+  })
+
+  it("coerces a non-Error compression rejection without width", async () => {
+    mockCompressImage.mockRejectedValue("compress failed")
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File(["data"], "img.png", { type: "image/png" }),
+        caption: "", width: "100%",
+      },
+    }] as any
+    const result = await submitCompile("Test", blocks, {
+      imageCompression: { enabled: true, level: 50 },
+    } as any)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("compress failed"))
+    warnSpy.mockRestore()
+  })
+
+  it("passes barchart blocks through in the compile path", async () => {
+    const blocks = [{
+      id: "1", type: "barchart", data: {
+        title: "Chart", labels: ["A"], datasets: [{ label: "S", data: [1] }],
+      },
+    }] as any
+    const result = await submitCompile("Test", blocks)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+  })
+
+  it("defaults to .png for a compile image with an empty extension", async () => {
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File(["data"], "photo.", { type: "image/png" }),
+        caption: "", width: "100%",
+      },
+    }] as any
+    const result = await submitCompile("Test", blocks)
+    expect(result.pdf).toBeInstanceOf(Uint8Array)
+  })
+})
+
+describe("mermaid blocks", () => {
+  const mermaidBlock = (overrides: Record<string, unknown> = {}) => ({
+    id: "m1",
+    type: "mermaid",
+    data: { source: "flowchart LR\n  A --> B", caption: "Flow", width: "100%", ...overrides },
+  })
+
+  beforeEach(() => {
+    mockCompileToPdf.mockResolvedValue({
+      pdf: new Uint8Array([1, 2, 3]),
+      diagnostics: [],
+      elapsedMs: 100,
+      sourceMap: [],
+    })
+  })
+
+  describe("getTypstSource", () => {
+    it("passes mermaid blocks through without an image id", () => {
+      const source = getTypstSource("T", [mermaidBlock()] as any).source
+      expect(source).not.toContain('image("')
+      expect(source).not.toContain("_imageId")
+    })
+  })
+
+  describe("submitCompile", () => {
+    it("renders mermaid blocks to svg files and passes them to the compiler", async () => {
+      await submitCompile("T", [mermaidBlock()] as any)
+      expect(mockRenderMermaid).toHaveBeenCalledWith("flowchart LR\n  A --> B", undefined)
+      const [source, images] = mockCompileToPdf.mock.lastCall!
+      expect(source).toContain('image("/images/')
+      expect(source).toContain(".svg")
+      expect(source).toContain("Flow")
+      expect(images).toHaveLength(1)
+      expect((images as Array<{ file: File }>)[0].file.type).toBe("image/svg+xml")
+      expect(mockSvgToFile).toHaveBeenCalledTimes(1)
+    })
+
+    it("reuses cached renders across identical submissions", async () => {
+      await submitCompile("T", [mermaidBlock()] as any)
+      await submitCompile("T", [mermaidBlock()] as any)
+      expect(mockRenderMermaid).toHaveBeenCalledTimes(1)
+    })
+
+    it("re-renders when the source changes", async () => {
+      await submitCompile("T", [mermaidBlock()] as any)
+      await submitCompile("T", [mermaidBlock({ source: "flowchart LR\n  X --> Y" })] as any)
+      expect(mockRenderMermaid).toHaveBeenCalledTimes(2)
+    })
+
+    it("re-renders when the theme changes", async () => {
+      await submitCompile("T", [mermaidBlock()] as any)
+      await submitCompile("T", [mermaidBlock({ theme: "dark" })] as any)
+      expect(mockRenderMermaid).toHaveBeenLastCalledWith(expect.any(String), "dark")
+      expect(mockRenderMermaid).toHaveBeenCalledTimes(2)
+    })
+
+    it("skips blocks that fail to render without failing the compile", async () => {
+      mockRenderMermaid.mockRejectedValueOnce(new Error("Syntax error on line 2"))
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+      const result = await submitCompile("T", [mermaidBlock()] as any)
+      expect(result.pdf).toBeInstanceOf(Uint8Array)
+      const [source, images] = mockCompileToPdf.mock.lastCall!
+      expect(images).toHaveLength(0)
+      expect(source).not.toContain('image("')
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("mermaid block m1 failed to render"))
+      warnSpy.mockRestore()
+    })
+
+    it("skips blocks with empty source without rendering", async () => {
+      await submitCompile("T", [mermaidBlock({ source: "   " })] as any)
+      expect(mockRenderMermaid).not.toHaveBeenCalled()
+      const [, images] = mockCompileToPdf.mock.lastCall!
+      expect(images).toHaveLength(0)
+    })
+  })
+
+  describe("submitDocxExport", () => {
+    it("rasterizes mermaid blocks to png for word export", async () => {
+      const blob = await submitDocxExport("T", [mermaidBlock()] as any)
+      expect(blob).toBeInstanceOf(Blob)
+      expect(mockSvgToPngBlob).toHaveBeenCalledTimes(1)
+    })
+
+    it("skips the block when png rasterization fails", async () => {
+      mockSvgToPngBlob.mockRejectedValueOnce(new Error("no canvas"))
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+      const blob = await submitDocxExport("T", [mermaidBlock()] as any)
+      expect(blob).toBeInstanceOf(Blob)
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("PNG export failed"))
+      warnSpy.mockRestore()
+    })
+  })
 })
 
 describe("submitDocxExport", () => {
@@ -399,5 +886,78 @@ describe("submitDocxExport", () => {
     }] as any
     const blob = await submitDocxExport("Test", blocks)
     expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("uses the cropped image when DOCX crop returns a new file", async () => {
+    mockApplyImageCrop.mockResolvedValue(new File(["cropped"], "cropped.png", { type: "image/png" }))
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File(["data"], "img.png", { type: "image/png" }),
+        crop: { x: 0, y: 0, width: 50, height: 50 },
+        caption: "", width: "100%",
+      },
+    }] as any
+    const blob = await submitDocxExport("Test", blocks)
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("falls back to the original image when DOCX crop throws", async () => {
+    mockApplyImageCrop.mockRejectedValue(new Error("crop failed"))
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File(["data"], "img.png", { type: "image/png" }),
+        crop: { x: 0, y: 0, width: 50, height: 50 },
+        caption: "", width: "100%",
+      },
+    }] as any
+    const blob = await submitDocxExport("Test", blocks)
+    expect(blob).toBeInstanceOf(Blob)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining("DOCX image crop failed, using original"),
+    )
+    warnSpy.mockRestore()
+  })
+
+  it("coerces a non-Error DOCX crop rejection when warning", async () => {
+    mockApplyImageCrop.mockRejectedValue("crop failed")
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File(["data"], "img.png", { type: "image/png" }),
+        crop: { x: 0, y: 0, width: 50, height: 50 },
+        caption: "", width: "100%",
+      },
+    }] as any
+    const blob = await submitDocxExport("Test", blocks)
+    expect(blob).toBeInstanceOf(Blob)
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("crop failed"))
+    warnSpy.mockRestore()
+  })
+
+  it("defaults to .png for a DOCX image with an empty extension", async () => {
+    const blocks = [{
+      id: "1", type: "image", data: {
+        file: new File(["data"], "photo.", { type: "image/png" }),
+        caption: "", width: "100%",
+      },
+    }] as any
+    const blob = await submitDocxExport("Test", blocks)
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("skips images without a file in DOCX export with a warning", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const blocks = [{
+      id: "1", type: "image", data: {
+        caption: "Missing", width: "100%",
+      },
+    }] as any
+    const blob = await submitDocxExport("Test", blocks)
+    expect(blob).toBeInstanceOf(Blob)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining("DOCX image block 1 has no file, skipping in export"),
+    )
+    warnSpy.mockRestore()
   })
 })
