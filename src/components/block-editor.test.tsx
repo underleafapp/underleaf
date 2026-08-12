@@ -768,18 +768,35 @@ describe("BlockEditor", () => {
 
     it("calls onUpdate when the theme changes", () => {
       render(<BlockEditor block={makeBlock("mermaid", { data: { source: "x", theme: "default" } } as any)} onUpdate={onUpdate} />)
-      fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "dark" } })
+      fireEvent.change(screen.getByRole("combobox", { name: "Mermaid theme" }), { target: { value: "dark" } })
       expect(onUpdate).toHaveBeenCalledWith("test-id", { theme: "dark" })
     })
 
     it("renders the diagram preview after the debounce", async () => {
       vi.useFakeTimers()
       try {
-        render(<BlockEditor block={makeBlock("mermaid", { data: { source: "flowchart LR\nA-->B", caption: "" } } as any)} onUpdate={onUpdate} />)
+        render(<BlockEditor block={makeBlock("mermaid", { data: { source: "flowchart LR\nA-->B", theme: "default", caption: "" } } as any)} onUpdate={onUpdate} />)
         await act(async () => { await vi.advanceTimersByTimeAsync(500) })
-        expect(vi.mocked(renderMermaid)).toHaveBeenCalledWith("flowchart LR\nA-->B", undefined)
+        expect(vi.mocked(renderMermaid)).toHaveBeenCalledWith("flowchart LR\nA-->B", "default")
         await act(async () => { await Promise.resolve() })
         expect(document.querySelector(".mermaid-preview svg")).not.toBeNull()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("keeps the previous diagram on screen while a new render is pending", async () => {
+      vi.useFakeTimers()
+      try {
+        const { rerender } = render(<BlockEditor block={makeBlock("mermaid", { data: { source: "flowchart LR\nA-->B", caption: "" } } as any)} onUpdate={onUpdate} />)
+        await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+        await act(async () => { await Promise.resolve() })
+        expect(document.querySelector(".mermaid-preview svg")).not.toBeNull()
+        rerender(<BlockEditor block={makeBlock("mermaid", { data: { source: "flowchart LR\nA-->C", caption: "" } } as any)} onUpdate={onUpdate} />)
+        expect(document.querySelector(".mermaid-preview svg")).not.toBeNull()
+        expect(screen.queryByText("Rendering…")).not.toBeNull()
+        await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+        expect(vi.mocked(renderMermaid)).toHaveBeenCalledWith("flowchart LR\nA-->C", undefined)
       } finally {
         vi.useRealTimers()
       }
@@ -830,6 +847,17 @@ describe("BlockEditor", () => {
       expect(screen.getByPlaceholderText("Describe what you want...")).toBeInTheDocument()
     })
 
+    it("hides presets for a blank chart so the custom prompt acts as a generator", () => {
+      render(<BlockEditor block={makeBlock("barchart", { data: { title: "", caption: "", labels: ["", "", ""], datasets: [{ label: "", data: [0, 0, 0] }], colors: [] } } as any)} onUpdate={onUpdate} />)
+      expect(screen.queryByText("Rewrite")).toBeNull()
+      expect(screen.getByPlaceholderText("Describe what you want...")).toBeInTheDocument()
+    })
+
+    it("shows presets for a chart with labels but all-zero values", () => {
+      render(<BlockEditor block={makeBlock("barchart", { data: { title: "", caption: "", labels: ["Jan", "Feb"], datasets: [{ label: "S", data: [0, 0] }], colors: [] } } as any)} onUpdate={onUpdate} />)
+      expect(screen.getByText("Rewrite")).toBeInTheDocument()
+    })
+
     it("applies an accepted table suggestion", async () => {
       mockInlineAiSuccess({ headers: ["A", "B"], rows: [["1", "2"]] })
       render(<BlockEditor block={makeBlock("table", { data: { caption: "", headers: ["A"], rows: [["1"]], variant: "default" } } as any)} onUpdate={onUpdate} />)
@@ -861,6 +889,22 @@ describe("BlockEditor", () => {
     it("reports a no-op suggestion without showing a diff", async () => {
       mockInlineAiSuccess({ headers: ["A"], rows: [["1"]] })
       render(<BlockEditor block={makeBlock("table", { data: { caption: "", headers: ["A"], rows: [["1"]], variant: "default" } } as any)} onUpdate={onUpdate} />)
+      fireEvent.click(buttonByText(document.body, "Rewrite"))
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith("No changes suggested"))
+      expect(screen.queryByText("Keep")).toBeNull()
+    })
+
+    it("treats a server-trimmed echo of untrimmed data as a no-op", async () => {
+      mockInlineAiSuccess({ headers: ["A"], rows: [["1"]] })
+      render(<BlockEditor block={makeBlock("table", { data: { caption: "", headers: [" A "], rows: [[" 1 "]], variant: "default" } } as any)} onUpdate={onUpdate} />)
+      fireEvent.click(buttonByText(document.body, "Rewrite"))
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith("No changes suggested"))
+      expect(screen.queryByText("Keep")).toBeNull()
+    })
+
+    it("treats a trimmed chart echo as a no-op", async () => {
+      mockInlineAiSuccess({ title: "Sales", labels: ["Jan"], datasets: [{ label: "2024", data: [1] }] })
+      render(<BlockEditor block={makeBlock("barchart", { data: { title: "  Sales  ", caption: "", labels: [" Jan "], datasets: [{ label: " 2024 ", data: [1] }], colors: [] } } as any)} onUpdate={onUpdate} />)
       fireEvent.click(buttonByText(document.body, "Rewrite"))
       await waitFor(() => expect(toast.success).toHaveBeenCalledWith("No changes suggested"))
       expect(screen.queryByText("Keep")).toBeNull()

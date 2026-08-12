@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest"
 import {
   serializeTableForAi,
   serializeChartForAi,
+  normalizeStructuredData,
   displayTable,
   displayChart,
   bulletsToText,
@@ -81,6 +82,53 @@ describe("displayChart", () => {
     expect(displayChart({ title: "", labels: ["A"], datasets: [{ label: "", data: [1] }] })).toBe(
       "Labels: A\nSeries: 1",
     )
+  })
+})
+
+describe("normalizeStructuredData", () => {
+  it("trims table headers and cells", () => {
+    expect(
+      normalizeStructuredData("table", { headers: [" A ", "B"], rows: [[" 1 ", " x "]] }),
+    ).toEqual({ headers: ["A", "B"], rows: [["1", "x"]] })
+  })
+
+  it("trims chart title, labels, and dataset labels", () => {
+    expect(
+      normalizeStructuredData("chart", {
+        title: " Sales ",
+        labels: [" Jan ", "Feb"],
+        datasets: [{ label: " 2024 ", data: [1, 2] }],
+      }),
+    ).toEqual({
+      title: "Sales",
+      labels: ["Jan", "Feb"],
+      datasets: [{ label: "2024", data: [1, 2] }],
+    })
+  })
+
+  it("keeps numeric data untouched", () => {
+    expect(
+      normalizeStructuredData("chart", { title: "", labels: ["a"], datasets: [{ label: "s", data: [0, -1.5] }] }),
+    ).toEqual({ title: "", labels: ["a"], datasets: [{ label: "s", data: [0, -1.5] }] })
+  })
+
+  it("passes through missing or malformed fields unchanged", () => {
+    expect(normalizeStructuredData("table", {})).toEqual({ headers: undefined, rows: undefined })
+    expect(normalizeStructuredData("table", { headers: "nope", rows: [["a"]] })).toEqual({
+      headers: "nope",
+      rows: [["a"]],
+    })
+    expect(normalizeStructuredData("chart", { title: 42, labels: null, datasets: "nope" })).toEqual({
+      title: 42,
+      labels: null,
+      datasets: "nope",
+    })
+  })
+
+  it("ignores non-string entries inside arrays", () => {
+    expect(
+      normalizeStructuredData("chart", { title: "", labels: ["a", 1 as unknown as string], datasets: [{ label: "s", data: [1] }] }),
+    ).toEqual({ title: "", labels: ["a", 1], datasets: [{ label: "s", data: [1] }] })
   })
 })
 

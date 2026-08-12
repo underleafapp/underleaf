@@ -1,15 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest"
-import {
-  extractJson,
-  parseStructuredOutput,
-  MAX_TABLE_ROWS,
-  MAX_TABLE_COLS,
-  MAX_CELL_CHARS,
-  MAX_CHART_LABELS,
-  MAX_CHART_DATASETS,
-  MAX_CHART_MAGNITUDE,
-} from "./utils/structured-ai"
+import { extractJson, parseStructuredOutput } from "./utils/structured-ai"
 
 describe("extractJson", () => {
   it("parses a bare JSON object", () => {
@@ -130,23 +121,20 @@ describe("parseStructuredOutput — table", () => {
   })
 
   it("rejects too many columns", () => {
-    const headers = Array.from({ length: MAX_TABLE_COLS + 1 }, (_, i) => `h${i}`)
+    const headers = Array.from({ length: 31 }, (_, i) => `h${i}`)
     const result = ok(JSON.stringify({ headers, rows: [] }))
-    expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.error).toContain(`maximum is ${MAX_TABLE_COLS}`)
+    expect(result).toEqual({ ok: false, error: "'headers' has 31 columns; maximum is 30" })
   })
 
   it("rejects too many rows", () => {
-    const rows = Array.from({ length: MAX_TABLE_ROWS + 1 }, () => ["a"])
+    const rows = Array.from({ length: 201 }, () => ["a"])
     const result = ok(JSON.stringify({ headers: ["a"], rows }))
-    expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.error).toContain(`maximum is ${MAX_TABLE_ROWS}`)
+    expect(result).toEqual({ ok: false, error: "table has 201 rows; maximum is 200" })
   })
 
   it("rejects oversized cells", () => {
-    const result = ok(JSON.stringify({ headers: ["h"], rows: [["x".repeat(MAX_CELL_CHARS + 1)]] }))
-    expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.error).toContain(`${MAX_CELL_CHARS} characters`)
+    const result = ok(JSON.stringify({ headers: ["h"], rows: [["x".repeat(501)]] }))
+    expect(result).toEqual({ ok: false, error: "row 1 has a cell exceeding 500 characters" })
   })
 })
 
@@ -177,6 +165,18 @@ describe("parseStructuredOutput — chart", () => {
     if (result.ok) expect(result.data.labels).toEqual(["Jan"])
   })
 
+  it("trims the title", () => {
+    const result = ok('{"title": "  Sales  ", "labels": ["a"], "datasets": [{"label": "s", "data": [1]}]}')
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.data.title).toBe("Sales")
+  })
+
+  it("trims dataset labels", () => {
+    const result = ok('{"title": "", "labels": ["a"], "datasets": [{"label": "  2024  ", "data": [1]}]}')
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.data.datasets).toEqual([{ label: "2024", data: [1] }])
+  })
+
   it("rejects non-JSON output", () => {
     expect(ok("nope").ok).toBe(false)
   })
@@ -203,23 +203,20 @@ describe("parseStructuredOutput — chart", () => {
   })
 
   it("rejects too many labels", () => {
-    const labels = Array.from({ length: MAX_CHART_LABELS + 1 }, (_, i) => `l${i}`)
+    const labels = Array.from({ length: 51 }, (_, i) => `l${i}`)
     const result = ok(JSON.stringify({ title: "", labels, datasets: [{ label: "s", data: labels.map(() => 1) }] }))
-    expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.error).toContain(`maximum is ${MAX_CHART_LABELS}`)
+    expect(result).toEqual({ ok: false, error: "'labels' has 51 entries; maximum is 50" })
   })
 
   it("rejects too many datasets", () => {
-    const datasets = Array.from({ length: MAX_CHART_DATASETS + 1 }, () => ({ label: "s", data: [1] }))
+    const datasets = Array.from({ length: 11 }, () => ({ label: "s", data: [1] }))
     const result = ok(JSON.stringify({ title: "", labels: ["a"], datasets }))
-    expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.error).toContain(`maximum is ${MAX_CHART_DATASETS}`)
+    expect(result).toEqual({ ok: false, error: "'datasets' has 11 entries; maximum is 10" })
   })
 
   it("rejects values beyond the magnitude cap", () => {
-    const result = ok(JSON.stringify({ title: "", labels: ["a"], datasets: [{ label: "s", data: [MAX_CHART_MAGNITUDE + 1] }] }))
-    expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.error).toContain("exceeding")
+    const result = ok(JSON.stringify({ title: "", labels: ["a"], datasets: [{ label: "s", data: [1000000001] }] }))
+    expect(result).toEqual({ ok: false, error: 'dataset "s" contains a value exceeding ±1000000000' })
   })
 
   it("rejects a non-string title", () => {

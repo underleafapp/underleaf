@@ -57,8 +57,8 @@ async function resolveMermaidRender(b: Block): Promise<{ svg: string; viewBox: {
     }
     return rendered
   } catch (e) {
-    logger.warn(`[api] mermaid block ${b.id} failed to render, skipping in export: ${e instanceof Error ? e.message : String(e)}`)
-    return null
+    const message = e instanceof Error ? e.message : String(e)
+    throw new CompileError(`Mermaid block "${b.id}" failed to render: ${message}`)
   }
 }
 
@@ -253,6 +253,8 @@ export async function submitCompile(
   for (const r of results) {
     if (r.status === "fulfilled") {
       sanitized.push(r.value)
+    } else if (r.reason instanceof CompileError) {
+      throw r.reason
     }
   }
 
@@ -308,8 +310,8 @@ export async function submitDocxExport(
             },
           }
         } catch (e) {
-          logger.warn(`[api] mermaid block ${b.id} PNG export failed, skipping in DOCX: ${e instanceof Error ? e.message : String(e)}`)
-          result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
+          const message = e instanceof Error ? e.message : String(e)
+          throw new CompileError(`Mermaid block "${b.id}" PNG export failed: ${message}`)
         }
       } else {
         result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
@@ -325,6 +327,8 @@ export async function submitDocxExport(
   for (const r of results) {
     if (r.status === "fulfilled") {
       sanitized.push(r.value)
+    } else if (r.reason instanceof CompileError) {
+      throw r.reason
     }
   }
 

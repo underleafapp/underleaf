@@ -19,6 +19,44 @@ export function serializeChartForAi(
   return JSON.stringify({ title: data.title, labels: data.labels, datasets: data.datasets })
 }
 
+/**
+ * Normalize AI-owned structured fields exactly as the server does before
+ * validation (trims string cells/labels/title). Used to compare a validated
+ * AI response against the current block state so an echo of the user's
+ * data reports as a no-op instead of a spurious diff.
+ */
+export function normalizeStructuredData(
+  context: "table" | "chart",
+  data: Record<string, unknown>,
+): Record<string, unknown> {
+  if (context === "table") {
+    const headers = Array.isArray(data.headers)
+      ? data.headers.map((h) => (typeof h === "string" ? h.trim() : h))
+      : data.headers
+    const rows = Array.isArray(data.rows)
+      ? data.rows.map((row) =>
+          Array.isArray(row) ? row.map((cell) => (typeof cell === "string" ? cell.trim() : cell)) : row
+        )
+      : data.rows
+    return { headers, rows }
+  }
+  const title = typeof data.title === "string" ? data.title.trim() : data.title
+  const labels = Array.isArray(data.labels)
+    ? data.labels.map((l) => (typeof l === "string" ? l.trim() : l))
+    : data.labels
+  const datasets = Array.isArray(data.datasets)
+    ? data.datasets.map((ds) => {
+        if (typeof ds !== "object" || ds === null || Array.isArray(ds)) return ds
+        const record = ds as Record<string, unknown>
+        return {
+          ...record,
+          label: typeof record.label === "string" ? record.label.trim() : record.label,
+        }
+      })
+    : data.datasets
+  return { title, labels, datasets }
+}
+
 function escapeTableCell(value: string): string {
   return value.replace(/\|/g, "\\|").replace(/\r?\n/g, "<br>")
 }

@@ -448,9 +448,18 @@ describe("renderMermaidBlock", () => {
     expect(result).not.toContain("supplement: [Figure]")
   })
 
-  it("returns empty when _imageId is missing", () => {
-    const result = renderTemplate("T", [{ type: "mermaid", id: "1", data: { source: "flowchart LR", caption: "" } }]).source
+  it("preserves the source as a comment when _imageId is missing", () => {
+    const result = renderTemplate("T", [{ type: "mermaid", id: "1", data: { source: "flowchart LR\n  A --> B", caption: "" } }]).source
     expect(result).not.toContain('image("')
+    expect(result).toContain("/* Mermaid diagram source (not rendered in this view): */")
+    expect(result).toContain("// flowchart LR")
+    expect(result).toContain("//   A --> B")
+  })
+
+  it("returns empty when the source is also missing", () => {
+    const result = renderTemplate("T", [{ type: "mermaid", id: "1", data: { source: "   ", caption: "" } }]).source
+    expect(result).not.toContain('image("')
+    expect(result).not.toContain("Mermaid diagram source")
   })
 
   it("wraps the diagram in the requested alignment", () => {

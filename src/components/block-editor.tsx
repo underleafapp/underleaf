@@ -1587,15 +1587,18 @@ function MermaidEditor({ block, onUpdate }: BlockEditorProps) {
   useEffect(() => {
     if (previewTimerRef.current) clearTimeout(previewTimerRef.current)
     const seq = ++renderSeqRef.current
-    setSvg(null)
+    const source = d.source?.trim()
     setRenderError(null)
+    if (!source) {
+      setSvg(null)
+      setRendering(false)
+      return
+    }
+    // Keep the last good SVG on screen during the debounce so the preview
+    // doesn't flash "Rendering…" on every keystroke; only clear it once a
+    // new render actually fails (or the source becomes empty).
     setRendering(true)
     previewTimerRef.current = setTimeout(() => {
-      const source = d.source?.trim()
-      if (!source) {
-        setRendering(false)
-        return
-      }
       renderMermaid(source, d.theme)
         .then((result) => {
           if (seq !== renderSeqRef.current) return
@@ -1636,10 +1639,17 @@ function MermaidEditor({ block, onUpdate }: BlockEditorProps) {
       <Field>
         <FieldLabel>Preview</FieldLabel>
         <FieldContent>
-          <div className="w-full min-h-[80px] rounded-lg border bg-white overflow-hidden p-3">
+          <div className="w-full min-h-[80px] rounded-lg border bg-white overflow-hidden p-3 relative">
             <style>{".mermaid-preview svg { width: 100% !important; height: auto !important; max-width: none !important; }"}</style>
             {svg ? (
-              <div className="mermaid-preview" dangerouslySetInnerHTML={{ __html: svg }} />
+              <>
+                <div className="mermaid-preview" dangerouslySetInnerHTML={{ __html: svg }} />
+                {rendering && (
+                  <div className="absolute top-1 right-1 text-[10px] text-muted-foreground bg-background/80 rounded px-1.5 py-0.5">
+                    Rendering…
+                  </div>
+                )}
+              </>
             ) : (
               <div className="text-sm text-muted-foreground flex items-center justify-center min-h-[80px]">
                 {rendering ? "Rendering…" : renderError ? <span className="text-destructive">{renderError}</span> : "Enter Mermaid source to preview"}
@@ -1652,6 +1662,7 @@ function MermaidEditor({ block, onUpdate }: BlockEditorProps) {
         <FieldLabel>Theme</FieldLabel>
         <FieldContent>
           <select
+            aria-label="Mermaid theme"
             value={d.theme || "default"}
             onChange={(e) => onUpdate(block.id, { theme: e.target.value })}
             className="h-8 rounded-lg border-none bg-muted shadow-none dark:bg-neutral-800/50 px-2 text-sm"
@@ -1667,6 +1678,7 @@ function MermaidEditor({ block, onUpdate }: BlockEditorProps) {
         <FieldLabel>Width</FieldLabel>
         <FieldContent>
           <select
+            aria-label="Mermaid width"
             value={d.width || "100%"}
             onChange={(e) => onUpdate(block.id, { width: e.target.value })}
             className="h-8 rounded-lg border-none bg-muted shadow-none dark:bg-neutral-800/50 px-2 text-sm"
@@ -1992,7 +2004,7 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
   const [chartValidationError, setChartValidationError] = useState<string | null>(null)
 
   const colors = d.colors?.length ? d.colors : defaultChartColors
-  const hasChartData = d.labels.some((l) => l.trim()) || d.datasets.some((ds) => ds.data.some((v) => v !== 0))
+  const hasChartData = d.labels.some((l) => l.trim()) || d.datasets.some((ds) => ds.label.trim() || ds.data.some((v) => v !== 0))
 
   const renderChart = () => {
     const canvas = canvasRef.current

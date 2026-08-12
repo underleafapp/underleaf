@@ -174,7 +174,7 @@ function parseChart(value: unknown): StructuredResult {
   if (value.title !== undefined && typeof value.title !== "string") {
     return fail("'title' must be a string")
   }
-  const title = typeof value.title === "string" ? value.title : ""
+  const title = typeof value.title === "string" ? value.title.trim() : ""
   if (title.length > 500) return fail("'title' exceeds 500 characters")
 
   if (!isStringArray(value.labels)) return fail("'labels' must be an array of strings")
@@ -211,7 +211,7 @@ function parseChart(value: unknown): StructuredResult {
         return fail(`dataset "${ds.label}" contains a value exceeding ±${MAX_CHART_MAGNITUDE}`)
       }
     }
-    datasets.push({ label: ds.label, data })
+    datasets.push({ label: ds.label.trim(), data })
   }
 
   const data = { title, labels, datasets }

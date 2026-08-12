@@ -775,10 +775,12 @@ describe("mermaid blocks", () => {
   })
 
   describe("getTypstSource", () => {
-    it("passes mermaid blocks through without an image id", () => {
+    it("preserves the mermaid source as a comment when there is no image id", () => {
       const source = getTypstSource("T", [mermaidBlock()] as any).source
       expect(source).not.toContain('image("')
       expect(source).not.toContain("_imageId")
+      expect(source).toContain("Mermaid diagram source")
+      expect(source).toContain("// flowchart LR")
     })
   })
 
@@ -814,16 +816,12 @@ describe("mermaid blocks", () => {
       expect(mockRenderMermaid).toHaveBeenCalledTimes(2)
     })
 
-    it("skips blocks that fail to render without failing the compile", async () => {
-      mockRenderMermaid.mockRejectedValueOnce(new Error("Syntax error on line 2"))
-      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
-      const result = await submitCompile("T", [mermaidBlock()] as any)
-      expect(result.pdf).toBeInstanceOf(Uint8Array)
-      const [source, images] = mockCompileToPdf.mock.lastCall!
-      expect(images).toHaveLength(0)
-      expect(source).not.toContain('image("')
-      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("mermaid block m1 failed to render"))
-      warnSpy.mockRestore()
+    it("fails the compile with the block id when a diagram fails to render", async () => {
+      mockRenderMermaid.mockRejectedValue(new Error("Syntax error on line 2"))
+      const err = await submitCompile("T", [mermaidBlock()] as any).catch((e) => e)
+      expect(err).toBeInstanceOf(CompileError)
+      expect((err as Error).message).toBe('Mermaid block "m1" failed to render: Syntax error on line 2')
+      expect(mockCompileToPdf).not.toHaveBeenCalled()
     })
 
     it("skips blocks with empty source without rendering", async () => {
@@ -841,13 +839,11 @@ describe("mermaid blocks", () => {
       expect(mockSvgToPngBlob).toHaveBeenCalledTimes(1)
     })
 
-    it("skips the block when png rasterization fails", async () => {
-      mockSvgToPngBlob.mockRejectedValueOnce(new Error("no canvas"))
-      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
-      const blob = await submitDocxExport("T", [mermaidBlock()] as any)
-      expect(blob).toBeInstanceOf(Blob)
-      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("PNG export failed"))
-      warnSpy.mockRestore()
+    it("fails the export when png rasterization fails", async () => {
+      mockSvgToPngBlob.mockRejectedValue(new Error("no canvas"))
+      const err = await submitDocxExport("T", [mermaidBlock()] as any).catch((e) => e)
+      expect(err).toBeInstanceOf(CompileError)
+      expect((err as Error).message).toContain('Mermaid block "m1" PNG export failed: no canvas')
     })
   })
 })
