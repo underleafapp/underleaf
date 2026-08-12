@@ -13,6 +13,7 @@ import {
   PageBreakBlockSchema,
   MathBlockSchema,
   BarChartBlockSchema,
+  MermaidBlockSchema,
   CalloutBlockSchema,
   BlockquoteBlockSchema,
   DefinitionBlockSchema,
@@ -29,7 +30,7 @@ import {
 
 describe("BlockTypeEnum", () => {
   it("accepts all valid block types", () => {
-    const types = ["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "definition"]
+    const types = ["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "mermaid", "definition"]
     for (const t of types) {
       expect(BlockTypeEnum.parse(t)).toBe(t)
     }
@@ -198,11 +199,41 @@ describe("BlockSchema", () => {
     expect(BlockSchema.parse({ id: "10", type: "pagebreak", data: {} })).toBeDefined()
     expect(BlockSchema.parse({ id: "11", type: "math", data: { equation: "", isBlock: false, caption: "" } })).toBeDefined()
     expect(BlockSchema.parse({ id: "12", type: "barchart", data: { title: "", labels: [], datasets: [], caption: "" } })).toBeDefined()
-    expect(BlockSchema.parse({ id: "13", type: "definition", data: { term: "", definition: "", variant: "inline" } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "13", type: "mermaid", data: { source: "flowchart LR\nA-->B", caption: "" } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "14", type: "definition", data: { term: "", definition: "", variant: "inline" } })).toBeDefined()
+  })
+
+  it("accepts mermaid via StoredBlockSchema", () => {
+    expect(StoredBlockSchema.parse({ id: "1", type: "mermaid", data: { source: "sequenceDiagram\nA->>B: hi", theme: "neutral" } })).toBeDefined()
   })
 
   it("rejects unknown block type", () => {
     expect(() => BlockSchema.parse({ id: "1", type: "unknown", data: {} })).toThrow()
+  })
+})
+
+describe("MermaidBlockSchema", () => {
+  it("applies defaults for missing fields", () => {
+    const result = MermaidBlockSchema.parse({ source: "flowchart LR" })
+    expect(result.caption).toBe("")
+    expect(result.alignment).toBe("center")
+    expect(result.width).toBe("100%")
+  })
+
+  it("accepts an optional theme", () => {
+    expect(MermaidBlockSchema.parse({ source: "x", theme: "dark" }).theme).toBe("dark")
+  })
+
+  it("rejects an invalid theme", () => {
+    expect(() => MermaidBlockSchema.parse({ source: "x", theme: "banana" })).toThrow()
+  })
+
+  it("rejects invalid alignment", () => {
+    expect(() => MermaidBlockSchema.parse({ source: "x", alignment: "middle" })).toThrow()
+  })
+
+  it("rejects non-string source", () => {
+    expect(() => MermaidBlockSchema.parse({ source: 42 })).toThrow()
   })
 })
 

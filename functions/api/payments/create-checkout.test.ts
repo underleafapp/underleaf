@@ -184,4 +184,64 @@ describe("create-checkout onRequestPost", () => {
     const body = await res.json()
     expect(body.error).toContain("not configured")
   })
+
+  it("retries with a fresh customer when the stored one is stale", async () => {
+    const runMock = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
+    const bindMock = vi.fn().mockReturnValue({ run: runMock })
+    const prepareMock = vi.fn().mockReturnValue({ bind: bindMock })
+    const db = { prepare: prepareMock } as unknown as D1Database
+
+    vi.mocked(getSessionUser).mockResolvedValueOnce({
+      user: { id: "u1", email: "a@b.com", name: "A", dodo_customer_id: "stale_cust" },
+      session: { id: "s1" },
+    })
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+        text: () => Promise.resolve(JSON.stringify({ code: "NOT_FOUND", message: "Customer not found" })),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ checkout_url: "https://dodo.test/checkout/retry", session_id: "sess_retry" }),
+      })
+
+    const res = await onRequestPost(mockContext({ env: { DB: db, DODO_API_KEY: "k", DODO_MONTHLY_PRODUCT_ID: "p" } }))
+    expect(res.status).toBe(200)
+    expect(prepareMock).toHaveBeenCalledWith(expect.stringContaining("SET dodo_customer_id = NULL"))
+    const firstCall = JSON.parse(mockFetch.mock.calls[0][1].body)
+    const secondCall = JSON.parse(mockFetch.mock.calls[1][1].body)
+    expect(firstCall.customer.customer_id).toBe("stale_cust")
+    expect(secondCall.customer.customer_id).toBeUndefined()
+    expect(secondCall.customer.email).toBe("a@b.com")
+  })
+
+  it("does not retry when the failure is not a stale customer", async () => {
+    vi.mocked(getSessionUser).mockResolvedValueOnce({
+      user: { id: "u1", email: "a@b.com", name: "A", dodo_customer_id: "cust" },
+      session: { id: "s1" },
+    })
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+      text: () => Promise.resolve(JSON.stringify({ code: "INTERNAL", message: "server error" })),
+    })
+
+    const res = await onRequestPost(mockContext())
+    expect(res.status).toBe(502)
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it("returns 500 when the Dodo API call throws", async () => {
+    vi.mocked(getSessionUser).mockResolvedValueOnce({
+      user: { id: "u1", email: "a@b.com", name: "A", dodo_customer_id: null },
+      session: { id: "s1" },
+    })
+    mockFetch.mockRejectedValueOnce(new Error("network down"))
+
+    const res = await onRequestPost(mockContext())
+    expect(res.status).toBe(500)
+    const body = await res.json()
+    expect(body.error).toBe("Internal server error")
+  })
 })

@@ -17,7 +17,7 @@ const categories: { label: string; types: BlockType[] }[] = [
   },
   {
     label: "Content",
-    types: ["code", "image", "table", "math", "barchart", "problem", "callout", "blockquote", "definition", "list", "footnote"],
+    types: ["code", "image", "table", "math", "barchart", "mermaid", "problem", "callout", "blockquote", "definition", "list", "footnote"],
   },
   {
     label: "Layout",

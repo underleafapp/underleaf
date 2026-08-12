@@ -741,7 +741,7 @@ function renderCalloutBlock(data: any): Paragraph[] {
     items.push(new Paragraph({
       children: [new TextRun({ text: md, font: BODY_FONT, size: BODY_SIZE })],
       spacing: { before: 60, after: 60 },
-      shading: { type: ShadingType.CLEAR, fill: `${hexColor}15`, color: "auto" },
+      shading: { type: ShadingType.CLEAR, fill: `${hexColor}`, color: "auto" },
       indent: { left: convertInchesToTwip(0.25) },
       border: { left: { style: BorderStyle.SINGLE, size: 12, color: hexColor, space: 4 } },
     }))
@@ -1129,6 +1129,7 @@ const docxRenderers: DocxRendererMap = {
   pagebreak: () => [new Paragraph({ children: [new PageBreak()] })],
   math: (data, _imageMap, labels) => renderMathBlock(data, labels),
   barchart: (data) => renderBarChartBlock(data),
+  mermaid: (data, _imageMap, labels) => renderImageBlock(data, _imageMap as Map<string, ArrayBuffer>, labels),
   callout: (data) => renderCalloutBlock(data),
   blockquote: (data) => renderBlockquoteBlock(data),
   definition: (data) => renderDefinitionBlock(data),

@@ -1,94 +1,253 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 
-// Test the rating logic by reimplementing it (same logic as source)
-function ratingFor(name: string, value: number): "good" | "needs-improvement" | "poor" {
-  switch (name) {
-    case "CLS":
-      return value <= 0.1 ? "good" : value <= 0.25 ? "needs-improvement" : "poor"
-    case "FCP":
-    case "LCP":
-      return value <= 2500 ? "good" : value <= 4000 ? "needs-improvement" : "poor"
-    case "FID":
-      return value <= 100 ? "good" : value <= 300 ? "needs-improvement" : "poor"
-    case "INP":
-      return value <= 200 ? "good" : value <= 500 ? "needs-improvement" : "poor"
-    case "TTFB":
-      return value <= 800 ? "good" : value <= 1800 ? "needs-improvement" : "poor"
-    default:
-      return "poor"
+interface MetricInput {
+  value: number
+  delta?: number
+  id?: string
+}
+
+type MetricCallback = (metric: MetricInput) => void
+
+const metricHandlers: Record<string, MetricCallback | undefined> = {}
+const beaconSpy = vi.fn((_url: string, _body?: string) => true)
+
+vi.doMock("web-vitals", () => ({
+  onCLS: (cb: MetricCallback) => {
+    metricHandlers.CLS = cb
+  },
+  onFCP: (cb: MetricCallback) => {
+    metricHandlers.FCP = cb
+  },
+  onFID: (cb: MetricCallback) => {
+    metricHandlers.FID = cb
+  },
+  onINP: (cb: MetricCallback) => {
+    metricHandlers.INP = cb
+  },
+  onLCP: (cb: MetricCallback) => {
+    metricHandlers.LCP = cb
+  },
+  onTTFB: (cb: MetricCallback) => {
+    metricHandlers.TTFB = cb
+  },
+}))
+
+async function loadReportWebVitals() {
+  vi.doMock("@/lib/sentry", () => ({ captureSentryException: vi.fn() }))
+  vi.resetModules()
+  const { reportWebVitals } = await import("@/lib/web-vitals")
+  const { captureSentryException } = await import("@/lib/sentry")
+  return { reportWebVitals, captureSentryException }
+}
+
+function stubSendBeacon() {
+  Object.defineProperty(navigator, "sendBeacon", {
+    value: beaconSpy,
+    configurable: true,
+    writable: true,
+  })
+  beaconSpy.mockClear()
+}
+
+function removeSendBeacon() {
+  try {
+    delete (navigator as { sendBeacon?: unknown }).sendBeacon
+  } catch {
+    Object.defineProperty(navigator, "sendBeacon", { value: undefined, configurable: true })
   }
 }
 
-describe("web-vitals rating logic", () => {
-  describe("CLS", () => {
-    it("rates <= 0.1 as good", () => {
-      expect(ratingFor("CLS", 0.05)).toBe("good")
-      expect(ratingFor("CLS", 0.1)).toBe("good")
-    })
-    it("rates 0.11-0.25 as needs-improvement", () => {
-      expect(ratingFor("CLS", 0.11)).toBe("needs-improvement")
-      expect(ratingFor("CLS", 0.25)).toBe("needs-improvement")
-    })
-    it("rates > 0.25 as poor", () => {
-      expect(ratingFor("CLS", 0.26)).toBe("poor")
-      expect(ratingFor("CLS", 1.0)).toBe("poor")
-    })
+function lastBeaconPayload(name: string) {
+  const call = [...beaconSpy.mock.calls].reverse().find(([url]) => url === "/api/log-vitals")
+  expect(call).toBeDefined()
+  const [url, body] = call!
+  expect(url).toBe("/api/log-vitals")
+  const parsed = JSON.parse(String(body))
+  expect(parsed.name).toBe(name)
+  return parsed
+}
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true } as Response)))
+})
+
+afterEach(() => {
+  removeSendBeacon()
+  vi.unstubAllGlobals()
+  for (const key of Object.keys(metricHandlers)) {
+    delete metricHandlers[key]
+  }
+})
+
+describe("reportWebVitals", () => {
+  it("registers a handler for every supported metric", async () => {
+    const { reportWebVitals } = await loadReportWebVitals()
+    await reportWebVitals()
+    for (const name of ["CLS", "FCP", "FID", "INP", "LCP", "TTFB"]) {
+      expect(typeof metricHandlers[name]).toBe("function")
+    }
   })
 
-  describe("FCP / LCP", () => {
-    it("rates <= 2500 as good", () => {
-      expect(ratingFor("FCP", 1000)).toBe("good")
-      expect(ratingFor("LCP", 2500)).toBe("good")
-    })
-    it("rates 2501-4000 as needs-improvement", () => {
-      expect(ratingFor("FCP", 3000)).toBe("needs-improvement")
-      expect(ratingFor("LCP", 4000)).toBe("needs-improvement")
-    })
-    it("rates > 4000 as poor", () => {
-      expect(ratingFor("FCP", 4001)).toBe("poor")
-      expect(ratingFor("LCP", 5000)).toBe("poor")
-    })
+  it("CLS: good <= 0.1, needs-improvement <= 0.25, poor above", async () => {
+    const { reportWebVitals } = await loadReportWebVitals()
+    stubSendBeacon()
+    await reportWebVitals()
+    metricHandlers.CLS!({ value: 0.1 })
+    expect(lastBeaconPayload("CLS").rating).toBe("good")
+    metricHandlers.CLS!({ value: 0.25 })
+    expect(lastBeaconPayload("CLS").rating).toBe("needs-improvement")
+    metricHandlers.CLS!({ value: 0.26 })
+    expect(lastBeaconPayload("CLS").rating).toBe("poor")
   })
 
-  describe("FID", () => {
-    it("rates <= 100 as good", () => {
-      expect(ratingFor("FID", 50)).toBe("good")
-      expect(ratingFor("FID", 100)).toBe("good")
-    })
-    it("rates 101-300 as needs-improvement", () => {
-      expect(ratingFor("FID", 200)).toBe("needs-improvement")
-      expect(ratingFor("FID", 300)).toBe("needs-improvement")
-    })
-    it("rates > 300 as poor", () => {
-      expect(ratingFor("FID", 301)).toBe("poor")
-    })
+  it("FCP/LCP: good <= 2500, needs-improvement <= 4000, poor above", async () => {
+    const { reportWebVitals } = await loadReportWebVitals()
+    stubSendBeacon()
+    await reportWebVitals()
+    for (const name of ["FCP", "LCP"]) {
+      metricHandlers[name]!({ value: 2500 })
+      expect(lastBeaconPayload(name).rating).toBe("good")
+      metricHandlers[name]!({ value: 4000 })
+      expect(lastBeaconPayload(name).rating).toBe("needs-improvement")
+      metricHandlers[name]!({ value: 4001 })
+      expect(lastBeaconPayload(name).rating).toBe("poor")
+    }
   })
 
-  describe("INP", () => {
-    it("rates <= 200 as good", () => {
-      expect(ratingFor("INP", 100)).toBe("good")
-      expect(ratingFor("INP", 200)).toBe("good")
-    })
-    it("rates 201-500 as needs-improvement", () => {
-      expect(ratingFor("INP", 250)).toBe("needs-improvement")
-      expect(ratingFor("INP", 500)).toBe("needs-improvement")
-    })
-    it("rates > 500 as poor", () => {
-      expect(ratingFor("INP", 501)).toBe("poor")
-    })
+  it("FID: good <= 100, needs-improvement <= 300, poor above", async () => {
+    const { reportWebVitals } = await loadReportWebVitals()
+    stubSendBeacon()
+    await reportWebVitals()
+    metricHandlers.FID!({ value: 100 })
+    expect(lastBeaconPayload("FID").rating).toBe("good")
+    metricHandlers.FID!({ value: 300 })
+    expect(lastBeaconPayload("FID").rating).toBe("needs-improvement")
+    metricHandlers.FID!({ value: 301 })
+    expect(lastBeaconPayload("FID").rating).toBe("poor")
   })
 
-  describe("TTFB", () => {
-    it("rates <= 800 as good", () => {
-      expect(ratingFor("TTFB", 500)).toBe("good")
-      expect(ratingFor("TTFB", 800)).toBe("good")
+  it("INP: good <= 200, needs-improvement <= 500, poor above", async () => {
+    const { reportWebVitals } = await loadReportWebVitals()
+    stubSendBeacon()
+    await reportWebVitals()
+    metricHandlers.INP!({ value: 200 })
+    expect(lastBeaconPayload("INP").rating).toBe("good")
+    metricHandlers.INP!({ value: 500 })
+    expect(lastBeaconPayload("INP").rating).toBe("needs-improvement")
+    metricHandlers.INP!({ value: 501 })
+    expect(lastBeaconPayload("INP").rating).toBe("poor")
+  })
+
+  it("TTFB: good <= 800, needs-improvement <= 1800, poor above", async () => {
+    const { reportWebVitals } = await loadReportWebVitals()
+    stubSendBeacon()
+    await reportWebVitals()
+    metricHandlers.TTFB!({ value: 800 })
+    expect(lastBeaconPayload("TTFB").rating).toBe("good")
+    metricHandlers.TTFB!({ value: 1800 })
+    expect(lastBeaconPayload("TTFB").rating).toBe("needs-improvement")
+    metricHandlers.TTFB!({ value: 1801 })
+    expect(lastBeaconPayload("TTFB").rating).toBe("poor")
+  })
+
+  it("forwards delta, id, url, and userAgent in the beacon payload", async () => {
+    const { reportWebVitals } = await loadReportWebVitals()
+    stubSendBeacon()
+    await reportWebVitals()
+    metricHandlers.LCP!({ value: 1234, delta: 500, id: "v1-abc" })
+    const payload = lastBeaconPayload("LCP")
+    expect(payload.value).toBe(1234)
+    expect(payload.delta).toBe(500)
+    expect(payload.id).toBe("v1-abc")
+    expect(payload.rating).toBe("good")
+    expect(payload.url).toBe(window.location.href)
+    expect(payload.userAgent).toBe(navigator.userAgent)
+  })
+
+  it("falls back to a keepalive fetch when sendBeacon is unavailable", async () => {
+    const { reportWebVitals } = await loadReportWebVitals()
+    const fetchMock = vi.mocked(globalThis.fetch)
+    await reportWebVitals()
+    metricHandlers.FCP!({ value: 1000 })
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/log-vitals",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        keepalive: true,
+      }),
+    )
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body))
+    expect(body.name).toBe("FCP")
+    expect(body.value).toBe(1000)
+    expect(body.rating).toBe("good")
+  })
+
+  it("logs a warning and reports to sentry when the fetch beacon fails", async () => {
+    const { reportWebVitals, captureSentryException } = await loadReportWebVitals()
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("network down"))))
+    await reportWebVitals()
+    metricHandlers.FCP!({ value: 1000 })
+    await vi.waitFor(() => {
+      expect(console.warn).toHaveBeenCalledWith(
+        expect.stringContaining("[web-vitals] fetch beacon failed"),
+      )
     })
-    it("rates 801-1800 as needs-improvement", () => {
-      expect(ratingFor("TTFB", 1000)).toBe("needs-improvement")
-      expect(ratingFor("TTFB", 1800)).toBe("needs-improvement")
+    expect(captureSentryException).toHaveBeenCalledWith(
+      expect.any(Error),
+      { context: "webVitalsFetch" },
+    )
+    warnSpy.mockRestore()
+  })
+
+  it("coerces a non-Error fetch rejection into a string", async () => {
+    const { reportWebVitals, captureSentryException } = await loadReportWebVitals()
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject("network down")))
+    await reportWebVitals()
+    metricHandlers.FCP!({ value: 1000 })
+    await vi.waitFor(() => {
+      expect(console.warn).toHaveBeenCalledWith(
+        expect.stringContaining("[web-vitals] fetch beacon failed"),
+      )
     })
-    it("rates > 1800 as poor", () => {
-      expect(ratingFor("TTFB", 1801)).toBe("poor")
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("network down"))
+    expect(captureSentryException).toHaveBeenCalledWith(expect.any(Error), {
+      context: "webVitalsFetch",
     })
+    warnSpy.mockRestore()
+  })
+
+  it("handles a failure to load the web-vitals module gracefully", async () => {
+    vi.doMock("web-vitals", () => {
+      throw new Error("load failed")
+    })
+    const { reportWebVitals, captureSentryException } = await loadReportWebVitals()
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    await reportWebVitals()
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining("Failed to load web-vitals"),
+    )
+    expect(captureSentryException).toHaveBeenCalledWith(expect.any(Error), {
+      context: "webVitalsLoad",
+    })
+    warnSpy.mockRestore()
+  })
+
+  it("wraps a non-Error module load failure into an Error", async () => {
+    vi.doMock("web-vitals", () => {
+      throw "load failed"
+    })
+    const { reportWebVitals, captureSentryException } = await loadReportWebVitals()
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    await reportWebVitals()
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining("Failed to load web-vitals"),
+    )
+    expect(captureSentryException).toHaveBeenCalledWith(expect.any(Error), {
+      context: "webVitalsLoad",
+    })
+    warnSpy.mockRestore()
   })
 })

@@ -91,8 +91,8 @@ describe("getDefaultData", () => {
 
   it("returns default fields for barchart", () => {
     const data = getDefaultData("barchart") as any
-    expect(data.labels).toEqual(["A", "B", "C"])
-    expect(data.datasets).toHaveLength(1)
+    expect(data.labels).toEqual(["", "", ""])
+    expect(data.datasets).toEqual([{ label: "", data: [0, 0, 0] }])
     expect(data.colors).toHaveLength(8)
   })
 

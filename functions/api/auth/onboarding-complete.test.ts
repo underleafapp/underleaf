@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { onRequestPost } from "./onboarding-complete"
+import { onRequestPost, onRequestOptions } from "./onboarding-complete"
 
 vi.mock("../utils/auth", () => ({
   getSessionUser: vi.fn(),
@@ -71,5 +71,26 @@ describe("onRequestPost (onboarding-complete)", () => {
     const update = db.prepare._calls.find((c: string) => c.includes("UPDATE users SET onboarding_completed_at"))
     expect(update).toBeDefined()
     expect(update).toContain("COALESCE(onboarding_completed_at, ?)")
+  })
+
+  it("returns 500 when the database update fails", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue({
+      user: { id: "u1", email: "test@example.com", name: "Test", avatar_url: null, plan: "free", whitelisted: 1, onboarding_completed_at: null } as any,
+    })
+    const failingDb = {
+      prepare: () => { throw new Error("db down") },
+    }
+    const logger = { error: vi.fn() }
+    const response = await onRequestPost(makeContext({ env: { DB: failingDb }, data: { logger } }))
+    expect(response.status).toBe(500)
+    const body = await response.json()
+    expect(body.error).toBe("Internal server error")
+    expect(logger.error).toHaveBeenCalled()
+  })
+
+  it("answers OPTIONS with CORS headers", async () => {
+    const response = await onRequestOptions()
+    expect(response.status).toBe(200)
+    expect(response.headers.get("Access-Control-Allow-Methods")).toContain("POST")
   })
 })

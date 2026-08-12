@@ -1073,4 +1073,103 @@ describe("useDraft", () => {
     expect(mockStorage.getVersionSnapshots).toHaveBeenCalledWith("missing-id")
     expect(result.current.versions).toEqual(snapshots)
   })
+
+  it("deletes a non-current draft without switching away", async () => {
+    const draft1 = { id: "d1", title: "Active", template: "blank", blocks: [], selectedId: null, pdfOptions: {} as any, agentSessionId: null, updatedAt: 100 }
+    mockStorage.load.mockResolvedValue(draft1)
+    mockStorage.list.mockResolvedValue([
+      { id: "d1", title: "Active", updatedAt: 100, blockCount: 0 },
+      { id: "d2", title: "Other", updatedAt: 200, blockCount: 0 },
+    ])
+    const { result } = renderDraft("d1")
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    mockStorage.list.mockClear()
+    mockStorage.list.mockResolvedValue([
+      { id: "d1", title: "Active", updatedAt: 100, blockCount: 0 },
+    ])
+    await act(async () => { await result.current.deleteDraft("d2") })
+    expect(mockStorage.delete).toHaveBeenCalledWith("d2")
+    expect(result.current.draftId).toBe("d1")
+    expect(mockStorage.list).toHaveBeenCalled()
+  })
+
+  it("createNewDraft accepts a template id string", async () => {
+    mockStorage.list.mockResolvedValue([])
+    const { result } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    await act(async () => { await result.current.createNewDraft("academic-report") })
+    expect(result.current.template).toBe("academic-report")
+  })
+
+  it("createNewDraft falls back to the starting template for an invalid object", async () => {
+    mockStorage.list.mockResolvedValue([])
+    const { result } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    await act(async () => { await result.current.createNewDraft({ id: "bogus" } as any) })
+    expect(result.current.template).toBeDefined()
+  })
+
+  it("warns and reports when the visibility-change save fails", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("network down"))))
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true })
+
+    const { result } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+    act(() => { result.current.setTitle("Edited") })
+    act(() => { document.dispatchEvent(new Event("visibilitychange")) })
+
+    await vi.waitFor(() => {
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("visibility change save failed"))
+    })
+    delete (document as any).hidden
+    warnSpy.mockRestore()
+    vi.unstubAllGlobals()
+  })
+
+  it("warns when the beforeunload save fails", async () => {
+    mockStorage.save.mockRejectedValueOnce(new Error("denied"))
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    const { result } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+    act(() => { result.current.setTitle("Leaving") })
+    act(() => { window.dispatchEvent(new Event("beforeunload")) })
+
+    await vi.waitFor(() => {
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("beforeunload save failed"))
+    })
+    warnSpy.mockRestore()
+  })
+
+  it("reuses recent drafts from a fresh query cache without re-listing", async () => {
+    const metas = [
+      { id: "c1", title: "Cached", updatedAt: Date.now(), blockCount: 0 },
+    ]
+    queryClient.setQueryData(["draft-metas"], metas, { updatedAt: Date.now() })
+    mockStorage.list.mockClear()
+
+    renderDraft("c1")
+
+    await vi.waitFor(() => {
+      expect(useDraftStore.getState().recentDrafts).toEqual(metas)
+    })
+    expect(mockStorage.list).not.toHaveBeenCalled()
+  })
+
+  it("skips the load effect when the same draft id is requested again", async () => {
+    const draft1 = { id: "same", title: "Same", template: "blank", blocks: [], selectedId: null, pdfOptions: {} as any, agentSessionId: null, updatedAt: 100 }
+    mockStorage.load.mockResolvedValue(draft1)
+    const { result, rerender } = renderHook(() => useDraft("same"), { wrapper })
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+    mockStorage.load.mockClear()
+
+    act(() => { result.current.setTitle("Renamed") })
+    rerender()
+    await waitFor(() => expect(result.current.title).toBe("Renamed"))
+    expect(mockStorage.load).not.toHaveBeenCalled()
+  })
 })

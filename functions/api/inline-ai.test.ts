@@ -287,4 +287,103 @@ describe("inline-ai", () => {
       expect(response.status).toBe(500)
     })
   })
+
+  describe("structured contexts", () => {
+    beforeEach(() => {
+      vi.mocked(getSessionUser).mockResolvedValue(AUTHENTICATED)
+    })
+
+    const makeTableRequest = () => makePostRequest({
+      text: '{"headers": ["A"], "rows": [["1"]]}',
+      action: "grammar",
+      context: "table",
+    })
+
+    it("returns validated table data", async () => {
+      runAiChainMock.mockResolvedValue({ text: '{"headers": ["A", "B"], "rows": [["1", "2"]]}', provider: "groq" })
+      const response = await onRequest(makeContext({ request: makeTableRequest() }))
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.data).toEqual({ headers: ["A", "B"], rows: [["1", "2"]] })
+      expect(body.result).toBe(JSON.stringify(body.data))
+    })
+
+    it("uses an accept predicate and a higher token budget for structured output", async () => {
+      runAiChainMock.mockResolvedValue({ text: '{"headers": ["A"], "rows": [["1"]]}', provider: "groq" })
+      await onRequest(makeContext({ request: makeTableRequest() }))
+      const opts = runAiChainMock.mock.calls[0][1]
+      expect(opts.maxTokens).toBe(8000)
+      expect(typeof opts.accept).toBe("function")
+      expect(opts.accept('{"a": 1}')).toBe(true)
+      expect(opts.accept("not json")).toBe(false)
+    })
+
+    it("retries once when the first structured response is invalid", async () => {
+      runAiChainMock
+        .mockResolvedValueOnce({ text: "not json", provider: "groq" })
+        .mockResolvedValueOnce({ text: '{"headers": ["A", "B"], "rows": [["1", "2"]]}', provider: "groq" })
+      const response = await onRequest(makeContext({ request: makeTableRequest() }))
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.data).toEqual({ headers: ["A", "B"], rows: [["1", "2"]] })
+      expect(runAiChainMock).toHaveBeenCalledTimes(2)
+      const retryOpts = runAiChainMock.mock.calls[1][1]
+      expect(retryOpts.userContent).toContain("invalid")
+    })
+
+    it("returns 422 when structured output stays invalid after retry", async () => {
+      runAiChainMock.mockResolvedValue({ text: "not json", provider: "groq" })
+      const response = await onRequest(makeContext({ request: makeTableRequest() }))
+      expect(response.status).toBe(422)
+      expect(runAiChainMock).toHaveBeenCalledTimes(2)
+      const body = await response.json()
+      expect(body.error).toContain("invalid table data")
+      expect(body.detail).toBeTruthy()
+    })
+
+    it("returns 422 when the chain returns no usable text", async () => {
+      runAiChainMock.mockResolvedValue(null)
+      const response = await onRequest(makeContext({ request: makeTableRequest() }))
+      expect(response.status).toBe(422)
+      const body = await response.json()
+      expect(body.detail).toContain("empty response")
+    })
+
+    it("returns 422 when chart data fails validation", async () => {
+      runAiChainMock.mockResolvedValue({
+        text: '{"title": "", "labels": ["a", "b"], "datasets": [{"label": "s", "data": [1]}]}',
+        provider: "groq",
+      })
+      const response = await onRequest(makeContext({
+        request: makePostRequest({
+          text: '{"title": "", "labels": ["a"], "datasets": [{"label": "s", "data": [1]}]}',
+          action: "custom",
+          prompt: "add a month",
+          context: "chart",
+        }),
+      }))
+      expect(response.status).toBe(422)
+      const body = await response.json()
+      expect(body.detail).toContain("1 data points but expected 2")
+    })
+
+    it("strips code fences from structured output", async () => {
+      runAiChainMock.mockResolvedValue({
+        text: '```json\n{"headers": ["A"], "rows": [["1"]]}\n```',
+        provider: "groq",
+      })
+      const response = await onRequest(makeContext({ request: makeTableRequest() }))
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.data).toEqual({ headers: ["A"], rows: [["1"]] })
+    })
+
+    it("returns 400 for structured context with malformed input JSON", async () => {
+      const response = await onRequest(makeContext({
+        request: makePostRequest({ text: "{not json", action: "grammar", context: "table" }),
+      }))
+      expect(response.status).toBe(400)
+      expect(runAiChainMock).not.toHaveBeenCalled()
+    })
+  })
 })

@@ -240,6 +240,8 @@ function getDefaultData(type: string): Record<string, unknown> {
       return { equation: "", isBlock: true, caption: "" }
     case "barchart":
       return { title: "", labels: ["A", "B", "C"], datasets: [{ label: "Dataset", data: [1, 2, 3] }], caption: "", colors: ["#3B82F6", "#EF4444", "#22C55E"], alignment: "center", barBorderRadius: 1, showValues: false }
+    case "mermaid":
+      return { source: "flowchart LR\n  A[Start] --> B{Decision}\n  B -->|Yes| C[Continue]", caption: "", alignment: "center", width: "100%", theme: "default" }
     case "callout":
       return { content: "", variant: "info" }
     case "blockquote":
@@ -340,6 +342,16 @@ function validateBlockContentDeep(type: string, data: Record<string, unknown>, n
       const equation = data.equation as string | undefined
       if (equation && equation.length > 5000) {
         return `${label}: Math equation is ${equation.length.toLocaleString()} characters. Maximum is 5,000.`
+      }
+      break
+    }
+    case "mermaid": {
+      const source = data.source as string | undefined
+      if (source === undefined || !String(source).trim()) {
+        return `${label}: Mermaid diagram source is empty. Provide valid Mermaid syntax.`
+      }
+      if (String(source).length > 10000) {
+        return `${label}: Mermaid diagram source is ${String(source).length.toLocaleString()} characters. Maximum is 10,000.`
       }
       break
     }
@@ -605,6 +617,16 @@ function normalizeBlockData(type: string, data?: Record<string, unknown>): Recor
   } else if (type === "footnote") {
     if (!norm.content && norm.text) norm.content = String(norm.text)
     delete norm.text
+  } else if (type === "mermaid") {
+    if (!norm.source) {
+      const s = norm.code || norm.definition || norm.diagram || norm.text || norm.content
+      if (s) norm.source = String(s)
+    }
+    delete norm.code; delete norm.definition; delete norm.diagram; delete norm.text; delete norm.content
+    if (norm.theme !== undefined) {
+      const validThemes = ["default", "neutral", "forest", "dark"]
+      if (!validThemes.includes(String(norm.theme))) delete norm.theme
+    }
   } else if (type === "ref") {
     if (!norm.target && norm.id) norm.target = String(norm.id)
     delete norm.id

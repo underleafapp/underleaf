@@ -3,6 +3,12 @@ import { isRateLimited } from "./utils/rate-limit"
 import { getCorsHeaders } from "./utils/cors"
 import { readJsonBody, MAX_AI_TEXT } from "./utils/limits"
 import { runAiChain, NoAiServiceConfiguredError } from "./utils/ai-chain"
+import {
+  extractJson,
+  parseStructuredOutput,
+  MAX_STRUCTURED_ATTEMPTS,
+  type StructuredContext,
+} from "./utils/structured-ai"
 import type { Logger } from "./utils/logger"
 
 interface Env {
@@ -26,9 +32,13 @@ const CONTEXT_INSTRUCTIONS: Record<string, string> = {
   code: "The content is source code. Respond with ONLY the raw code — no markdown fences, no explanations, no backticks, no labels.",
   math: "The content is a math equation. Respond with ONLY a valid Typst math expression — no $ or $$ delimiters, no LaTeX backslash commands (e.g. \\frac, \\sqrt, \\sum, \\begin{}), no markdown code fences, no explanations, prefixes, or labels.",
   text: "",
+  table: 'The content is a table serialized as JSON with shape {"headers": ["string"], "rows": [["string"]]}. Respond with ONLY a valid JSON object matching exactly that shape — no markdown code fences, no backticks, no labels, no explanations. Every row must have exactly as many cells as the headers array. Use plain text in cells, not markdown.',
+  chart: 'The content is a bar chart serialized as JSON with shape {"title": "string", "labels": ["string"], "datasets": [{"label": "string", "data": [number]}]}. Respond with ONLY a valid JSON object matching exactly that shape — no markdown code fences, no backticks, no labels, no explanations. Every dataset\'s "data" array must have exactly the same number of numeric values as "labels". Do not quote numeric values.',
 }
 
 const MATH_LABEL_PREFIX = /^(?:typst|result|equation|math|answer|solution)\s*:\s*/i
+
+const STRUCTURED_CONTEXTS: ReadonlySet<string> = new Set(["table", "chart"])
 
 export function sanitizeMathResult(raw: string): string {
   let out = raw.trim()
@@ -63,6 +73,40 @@ export function sanitizeMathResult(raw: string): string {
   }
 
   return out.replace(MATH_LABEL_PREFIX, "").trim()
+}
+
+async function runStructuredAi(
+  env: Env,
+  logger: Logger,
+  opts: { context: StructuredContext; systemPrompt: string; userContent: string },
+): Promise<{ ok: true; result: string; data: Record<string, unknown> } | { ok: false; error: string; detail?: string }> {
+  let content = opts.userContent
+  let lastError = ""
+  for (let attempt = 1; attempt <= MAX_STRUCTURED_ATTEMPTS; attempt++) {
+    const result = await runAiChain(
+      env,
+      {
+        systemPrompt: opts.systemPrompt,
+        userContent: content,
+        maxTokens: 8000,
+        temperature: 0.3,
+        accept: (t) => extractJson(t) !== null,
+      },
+      logger,
+    )
+    if (!result) {
+      lastError = "the AI returned an empty response"
+      content += "\n\nYour previous response was empty. Return ONLY valid JSON matching the required shape."
+      continue
+    }
+    const parsed = parseStructuredOutput(opts.context, result.text)
+    if (parsed.ok) {
+      return { ok: true, result: JSON.stringify(parsed.data), data: parsed.data }
+    }
+    lastError = parsed.error
+    content += `\n\nYour previous response was invalid: ${parsed.error}. Return ONLY valid JSON matching the required shape.`
+  }
+  return { ok: false, error: `The AI returned invalid ${opts.context} data`, detail: lastError }
 }
 
 export const onRequest: PagesFunction<Env> = async (context) => {
@@ -135,6 +179,18 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       })
     }
 
+    const isStructured = ctx ? STRUCTURED_CONTEXTS.has(ctx) : false
+    if (isStructured && typeof text === "string" && text.trim() !== "") {
+      try {
+        JSON.parse(text)
+      } catch {
+        return new Response(JSON.stringify({ error: `Invalid ${ctx} data` }), {
+          status: 400,
+          headers: { "Content-Type": "application/json", ...cors },
+        })
+      }
+    }
+
     const ctxInstruction = CONTEXT_INSTRUCTIONS[ctx || "text"] || ""
     let systemPrompt: string
     if (action === "custom" && customPrompt) {
@@ -144,6 +200,24 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     }
 
     const userContent = text?.trim() || customPrompt?.trim() || ""
+
+    if (isStructured) {
+      const attempt = await runStructuredAi(context.env, logger, {
+        context: ctx as StructuredContext,
+        systemPrompt,
+        userContent,
+      })
+      if (!attempt.ok) {
+        return new Response(JSON.stringify({ error: attempt.error, detail: attempt.detail }), {
+          status: 422,
+          headers: { "Content-Type": "application/json", ...cors },
+        })
+      }
+      return new Response(
+        JSON.stringify({ result: attempt.result, data: attempt.data }),
+        { headers: { "Content-Type": "application/json", ...cors } },
+      )
+    }
 
     const result = await runAiChain(context.env, {
       systemPrompt,

@@ -75,6 +75,7 @@
     "lowlight": "^3.3.0",
     "mammoth": "^1.12.0",
     "marked": "12",
+    "mermaid": "^11.16.1",
     "motion": "^12.42.2",
     "nanoid": "^6.0.0",
     "node-pty": "^1.1.0",
