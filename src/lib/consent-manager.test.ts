@@ -36,7 +36,7 @@ describe("consent-manager", () => {
     })
 
     it("handles localStorage being unavailable", () => {
-      const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      const getItem = vi.spyOn(localStorage, "getItem").mockImplementation(() => {
         throw new Error("localStorage unavailable")
       })
       expect(isAnalyticsOptedOut()).toBe(false)
@@ -44,7 +44,7 @@ describe("consent-manager", () => {
     })
 
     it("handles localStorage setItem failure gracefully", () => {
-      const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      const setItem = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
         throw new Error("Quota exceeded")
       })
       expect(() => setAnalyticsOptOut(true)).not.toThrow()
@@ -65,6 +65,14 @@ describe("consent-manager", () => {
     it("persists the dismissal", () => {
       dismissNotice()
       expect(localStorage.getItem("underleaf:cookie-notice-dismissed")).toBe("true")
+    })
+
+    it("handles localStorage being unavailable", () => {
+      const getItem = vi.spyOn(localStorage, "getItem").mockImplementation(() => {
+        throw new Error("localStorage unavailable")
+      })
+      expect(isNoticeDismissed()).toBe(false)
+      getItem.mockRestore()
     })
   })
 })

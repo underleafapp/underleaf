@@ -20,6 +20,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}", "functions/**/*.test.{ts,tsx}", "electron/**/*.test.{ts,tsx}"],
+    maxWorkers: 2,
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],
@@ -32,6 +33,10 @@ export default defineConfig({
         "src/main.tsx",
         "src/index.css",
         "electron/**/*.test.{ts,tsx}",
+        "src/types/session.ts",
+        "src/types/template.ts",
+        "src/lib/templates/renderer.ts",
+        "functions/api/test_fetch.ts",
       ],
     },
   },

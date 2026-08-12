@@ -236,4 +236,45 @@ describe("onRequestPatch", () => {
     expect(body.title).toBe("New Title")
     expect(runMock).toHaveBeenCalled()
   })
+
+  it("returns 429 when rate limited on patch", async () => {
+    vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: true, retryAfter: 10 })
+    const ctx = makeContext({ request: makePatchRequest({ title: "X" }) })
+    const response = await onRequestPatch(ctx)
+    expect(response.status).toBe(429)
+    expect(response.headers.get("Retry-After")).toBe("10")
+  })
+
+  it("returns 400 when unauthenticated and missing x-user-id on patch", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValue(null)
+    const ctx = makeContext({ request: makePatchRequest({ title: "X" }) })
+    const response = await onRequestPatch(ctx)
+    expect(response.status).toBe(400)
+    const body = await response.json()
+    expect(body.error).toBe("Missing x-user-id header")
+  })
+
+  it("returns 404 when the session does not exist on patch", async () => {
+    const { db, firstMock } = chainableDb()
+    firstMock.mockResolvedValue(null)
+    const ctx = makeContext({
+      env: { DB: db },
+      request: makePatchRequest({ title: "X" }),
+    })
+    const response = await onRequestPatch(ctx)
+    expect(response.status).toBe(404)
+    const body = await response.json()
+    expect(body.error).toBe("Session not found")
+  })
+
+  it("returns 500 when the database update fails on patch", async () => {
+    const { db } = chainableDb()
+    db.prepare = vi.fn().mockImplementation(() => { throw new Error("DB error") })
+    const ctx = makeContext({
+      env: { DB: db },
+      request: makePatchRequest({ title: "X" }),
+    })
+    const response = await onRequestPatch(ctx)
+    expect(response.status).toBe(500)
+  })
 })

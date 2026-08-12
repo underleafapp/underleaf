@@ -18,6 +18,7 @@ const INSERT_LABELS: Record<MenuInsertBlockType, string> = {
   table: "Table",
   math: "Math",
   barchart: "Bar Chart",
+  mermaid: "Mermaid Diagram",
   problem: "Problem",
 }
 

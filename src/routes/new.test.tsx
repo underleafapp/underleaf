@@ -652,6 +652,7 @@ vi.mock("@phosphor-icons/react", () => {
     MinusIcon: createIcon("minus"),
     SigmaIcon: createIcon("sigma"),
     ChartBarHorizontalIcon: createIcon("chart"),
+    FlowArrowIcon: createIcon("flow-arrow"),
     QuotesIcon: createIcon("quotes"),
     BookOpenIcon: createIcon("book-open"),
     UserIcon: createIcon("user"),

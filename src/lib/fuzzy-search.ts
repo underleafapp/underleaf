@@ -3,7 +3,7 @@ import Fuse from "fuse.js"
 export type FuzzyKey = string | { name: string; weight: number }
 
 export function createFuzzyIndex<T>(list: T[], keys: Array<FuzzyKey>, threshold = 0.4): Fuse<T> {
-  return new Fuse(list, { keys, threshold, minMatchCharLength: 2 })
+  return new Fuse(list, { keys, threshold, minMatchCharLength: 2, includeMatches: true })
 }
 
 export function searchFuzzy<T>(index: Fuse<T>, query: string): T[] {

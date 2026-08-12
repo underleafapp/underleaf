@@ -284,6 +284,31 @@ describe("desktop storage backend", () => {
     expect(openExternalMock).toHaveBeenCalledWith("https://example.com")
   })
 
+  it("desktopSaveAs keeps the current path when the dialog is cancelled", async () => {
+    invokeMock.mockResolvedValue(null)
+    setCurrentFilePath("/keep/me.underleaf")
+    const path = await desktopSaveAs("My Doc!")
+    expect(path).toBeNull()
+    expect(getCurrentFilePath()).toBe("/keep/me.underleaf")
+  })
+
+  it("desktopSaveAs returns null and warns when the dialog fails", async () => {
+    invokeMock.mockRejectedValue(new Error("dialog error"))
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const path = await desktopSaveAs("My Doc!")
+    expect(path).toBeNull()
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("desktop save as failed"))
+    warnSpy.mockRestore()
+  })
+
+  it("openInBrowser warns when the bridge call fails", async () => {
+    openExternalMock.mockRejectedValue(new Error("no browser"))
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    await openInBrowser("https://example.com")
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("open in browser failed"))
+    warnSpy.mockRestore()
+  })
+
   it("save serializes image blocks as base64 in the images map", async () => {
     const file = new File(["img"], "pic.png", { type: "image/png" })
     const imgBlock = { id: "img1", type: "image", name: "Pic", data: { file, preview: "blob:x", caption: "Cap" } }

@@ -433,6 +433,56 @@ describe("renderImage", () => {
   })
 })
 
+describe("renderMermaidBlock", () => {
+  it("renders an svg image with a figure caption", () => {
+    const result = renderTemplate("T", [{ type: "mermaid", id: "1", data: { _imageId: "d1", caption: "Flow", width: "100%", naturalWidth: 100, naturalHeight: 50 } }]).source
+    expect(result).toContain('image("/images/d1.svg"')
+    expect(result).toContain("width: 100%")
+    expect(result).toContain("Flow")
+    expect(result).toContain("supplement: [Figure]")
+  })
+
+  it("honours a rasterized png fallback via _ext", () => {
+    const result = renderTemplate("T", [{ type: "mermaid", id: "1", data: { _imageId: "d1", _ext: "png", caption: "", width: "100%", naturalWidth: 100, naturalHeight: 50 } }]).source
+    expect(result).toContain('image("/images/d1.png"')
+  })
+
+  it("omits figure numbering when figureLabels are disabled", () => {
+    const result = renderTemplate("T", [{ type: "mermaid", id: "1", data: { _imageId: "d1", caption: "Flow", width: "100%" } }], { figureLabels: false }).source
+    expect(result).toContain("numbering: none")
+    expect(result).not.toContain("supplement: [Figure]")
+  })
+
+  it("preserves the source as a comment when _imageId is missing", () => {
+    const result = renderTemplate("T", [{ type: "mermaid", id: "1", data: { source: "flowchart LR\n  A --> B", caption: "" } }]).source
+    expect(result).not.toContain('image("')
+    expect(result).toContain("/* Mermaid diagram source (not rendered in this view): */")
+    expect(result).toContain("// flowchart LR")
+    expect(result).toContain("//   A --> B")
+  })
+
+  it("returns empty when the source is also missing", () => {
+    const result = renderTemplate("T", [{ type: "mermaid", id: "1", data: { source: "   ", caption: "" } }]).source
+    expect(result).not.toContain('image("')
+    expect(result).not.toContain("Mermaid diagram source")
+  })
+
+  it("wraps the diagram in the requested alignment", () => {
+    const result = renderTemplate("T", [{ type: "mermaid", id: "1", data: { _imageId: "d1", caption: "", width: "100%", alignment: "center" } }]).source
+    expect(result).toContain("#align(center)")
+  })
+
+  it("constrains diagrams taller than the content area", () => {
+    const result = renderTemplate("T", [{ type: "mermaid", id: "1", data: { _imageId: "d1", caption: "", width: "100%", naturalWidth: 100, naturalHeight: 500 } }]).source
+    expect(result).toContain("width: 30.9%")
+  })
+
+  it("honours an explicit pt width without auto-fitting", () => {
+    const result = renderTemplate("T", [{ type: "mermaid", id: "1", data: { _imageId: "d1", caption: "", width: "300pt", naturalWidth: 100, naturalHeight: 500 } }]).source
+    expect(result).toContain("width: 300pt")
+  })
+})
+
 describe("renderTemplate - source map", () => {
   it("returns sourceMap with correct block entries", () => {
     const blocks = [

@@ -29,7 +29,7 @@ describe("onboarding", () => {
     })
 
     it("handles localStorage being unavailable", () => {
-      const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      const getItem = vi.spyOn(localStorage, "getItem").mockImplementation(() => {
         throw new Error("localStorage unavailable")
       })
       expect(isTourCompleted()).toBe(false)
@@ -37,7 +37,7 @@ describe("onboarding", () => {
     })
 
     it("handles localStorage setItem failure gracefully", () => {
-      const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      const setItem = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
         throw new Error("Quota exceeded")
       })
       expect(() => markTourCompleted()).not.toThrow()
@@ -45,7 +45,7 @@ describe("onboarding", () => {
     })
 
     it("handles localStorage removeItem failure gracefully", () => {
-      const removeItem = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      const removeItem = vi.spyOn(localStorage, "removeItem").mockImplementation(() => {
         throw new Error("Quota exceeded")
       })
       expect(() => resetTourCompleted()).not.toThrow()

@@ -107,7 +107,7 @@ export interface StreamChunk {
 
 export const BLOCK_TYPES = [
   "cover", "section", "code", "image", "problem", "table", "toc",
-  "appendix", "hr", "pagebreak", "math", "barchart", "callout",
+  "appendix", "hr", "pagebreak", "math", "barchart", "mermaid", "callout",
   "blockquote", "definition", "contact", "experience", "education",
   "project", "shape", "list", "footnote", "ref", "bibliography",
 ] as const
@@ -125,6 +125,7 @@ export const BLOCK_DATA_FIELDS: Record<string, Set<string>> = {
   pagebreak: new Set([]),
   math: new Set(["equation", "isBlock", "caption", "label"]),
   barchart: new Set(["title", "labels", "datasets", "caption", "alignment", "colors", "barBorderRadius", "showValues"]),
+  mermaid: new Set(["source", "theme", "caption", "alignment", "width", "label"]),
   callout: new Set(["content", "variant"]),
   blockquote: new Set(["quote", "citation", "variant", "accentColor"]),
   definition: new Set(["term", "definition", "variant", "cardBackground"]),

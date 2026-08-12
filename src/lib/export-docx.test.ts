@@ -121,6 +121,20 @@ describe("blocksToDocxBlob", () => {
     expect(blob).toBeInstanceOf(Blob)
   })
 
+  it("renders mermaid block through the image pipeline", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      { id: "1", type: "mermaid", data: { _imageId: "m1", _ext: "png", caption: "Diagram", width: "100%", alignment: "center", naturalWidth: 100, naturalHeight: 50 } },
+    ] as any[], [{ id: "m1", file: new File(["data"], "diagram.png") }], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders mermaid block without an image as no-op", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      { id: "1", type: "mermaid", data: { source: "flowchart LR", caption: "" } },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
   it("handles empty data for all resume block types", async () => {
     const blocks = [
       { id: "1", type: "contact", data: {} },
@@ -223,5 +237,290 @@ describe("blocksToDocxBlob", () => {
     ] as any[], [], { tableLabels: false })
     expect(withLabel).toBeInstanceOf(Blob)
     expect(withoutLabel).toBeInstanceOf(Blob)
+  })
+
+  it("renders rich markdown formatting inside a section", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      {
+        id: "1", type: "section", data: {
+          heading: "Formats",
+          content: [
+            "# Big heading",
+            "",
+            "**bold**, *italic*, `inline code`, [a link](https://example.com), ~~struck~~",
+            "",
+            "- unordered one",
+            "- unordered two",
+            "",
+            "1. ordered one",
+            "2. ordered two",
+            "",
+            "> a blockquote line",
+            "",
+            "---",
+            "",
+            "```",
+            "const x = 1",
+            "```",
+          ].join("\n"),
+        },
+      },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders callout blocks with headings and lists inside", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      {
+        id: "1", type: "callout", data: {
+          variant: "warning",
+          content: "# Heads up\n\n**Important:** back up your work.\n\n- item one\n- item two",
+        },
+      },
+      { id: "2", type: "callout", data: { variant: "unknown-variant", content: "" } },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders blockquote blocks with a citation", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      {
+        id: "1", type: "blockquote", data: {
+          quote: "To be or not to be.\n\nA second paragraph with *emphasis*.",
+          citation: "Hamlet",
+        },
+      },
+      { id: "2", type: "blockquote", data: { quote: "" } },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders definition blocks", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      { id: "1", type: "definition", data: { term: "Typst", definition: "A typesetting language." } },
+      { id: "2", type: "definition", data: {} },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders experience with a markdown description and current role", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      {
+        id: "1", type: "experience", data: {
+          company: "Acme",
+          role: "Lead",
+          isCurrent: true,
+          startDate: "2021",
+          description: "Owned the **platform** and mentored juniors.",
+        },
+      },
+      { id: "2", type: "experience", data: {} },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders education with degree, GPA, honors, and coursework", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      {
+        id: "1", type: "education", data: {
+          school: "State University",
+          degree: "BSc",
+          field: "Computer Science",
+          startDate: "2015",
+          endDate: "2019",
+          gpa: "3.9",
+          honors: "Summa Cum Laude",
+          relevantCoursework: ["Algorithms", "Databases"],
+        },
+      },
+      { id: "2", type: "education", data: { school: "" } },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders contact with title, phone, location, and links", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      {
+        id: "1", type: "contact", data: {
+          name: "Jane",
+          title: "Engineer",
+          email: "jane@example.com",
+          phone: "+1-555-0100",
+          location: "NYC",
+          links: [{ url: "https://github.com/jane" }],
+          layout: "horizontal",
+        },
+      },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders ordered list, footnote, and appendix blocks", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      { id: "1", type: "list", data: { ordered: true, items: ["first", "second"] } },
+      { id: "2", type: "list", data: { ordered: false, items: ["a", "b"] } },
+      { id: "3", type: "footnote", data: { content: "A side note." } },
+      { id: "4", type: "appendix", data: { heading: "Extra", content: "Details." } },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders a table of contents block", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      { id: "1", type: "toc", data: { title: "Contents" } },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders bar chart blocks with title and caption", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      { id: "1", type: "barchart", data: { title: "Sales", caption: "Quarterly" } },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders project with dates, bullets, and links", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      {
+        id: "1", type: "project", data: {
+          name: "MyApp",
+          startDate: "2022",
+          endDate: "2023",
+          description: "Built with **care**.",
+          bullets: ["Feature A"],
+          links: [{ label: "Repo", url: "https://github.com/x" }],
+          technologies: ["React", "Go"],
+        },
+      },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders image blocks with figure labels enabled", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      { id: "1", type: "image", data: { _imageId: "img1", caption: "A diagram", width: "100%" } },
+    ] as any[], [{ id: "img1", file: new File([new Uint8Array([137, 80, 78, 71])], "d.png", { type: "image/png" }) }], { figureLabels: true, figureLabelPrefix: "Figure" })
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders math blocks inline and block, with labels on and off", async () => {
+    const withLabel = await blocksToDocxBlob("T", [
+      { id: "1", type: "math", data: { equation: "E = mc^2", caption: "Energy", isBlock: true } },
+      { id: "2", type: "math", data: { equation: "a + b", isBlock: false } },
+      { id: "3", type: "math", data: { equation: "  ", isBlock: true } },
+    ] as any[], [], { mathLabels: true, mathLabelPrefix: "Equation" })
+    const withoutLabel = await blocksToDocxBlob("T", [
+      { id: "1", type: "math", data: { equation: "E = mc^2", caption: "Energy", isBlock: true } },
+    ] as any[], [], { mathLabels: false })
+    expect(withLabel).toBeInstanceOf(Blob)
+    expect(withoutLabel).toBeInstanceOf(Blob)
+  })
+
+  it("applies custom margins", async () => {
+    const blob = await blocksToDocxBlob("T", [{ id: "1", type: "section", data: { heading: "H", content: "C" } }] as any[], [], {
+      customMargins: { top: "2cm", bottom: "1cm" },
+    })
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders formatted links inside bold, italic, and strikethrough", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      {
+        id: "1", type: "section", data: {
+          heading: "H",
+          content: "**[bold link](https://a.com)** *[italic link](https://b.com)* ~~[struck link](https://c.com)~~",
+        },
+      },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders markdown images and hard line breaks inline", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      {
+        id: "1", type: "section", data: {
+          heading: "H",
+          content: "Before the image ![alt text](https://example.com/pic.png) and after.\n\nLine one  \nline two.",
+        },
+      },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders image width in points and as a number, and figure labels off", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      { id: "1", type: "image", data: { _imageId: "pt", caption: "In points", width: "300pt" } },
+      { id: "2", type: "image", data: { _imageId: "num", width: 200 } },
+      { id: "3", type: "image", data: { _imageId: "nofig", caption: "Plain", width: "50%" } },
+    ] as any[], [
+      { id: "pt", file: new File([new Uint8Array([137, 80, 78, 71])], "pt.png", { type: "image/png" }) },
+      { id: "num", file: new File([new Uint8Array([137, 80, 78, 71])], "num.png", { type: "image/png" }) },
+      { id: "nofig", file: new File([new Uint8Array([137, 80, 78, 71])], "nofig.png", { type: "image/png" }) },
+    ], { figureLabels: false })
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders a blockquote containing a heading and list", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      {
+        id: "1", type: "blockquote", data: {
+          quote: "# Deep quote\n\n- item one\n- item two",
+        },
+      },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders a stacked contact layout with links", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      {
+        id: "1", type: "contact", data: {
+          name: "Jane",
+          title: "Designer",
+          email: "j@t.com",
+          layout: "stacked",
+          links: [{ label: "Portfolio", url: "https://jane.dev" }],
+        },
+      },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders a project with a role", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      {
+        id: "1", type: "project", data: {
+          name: "MyApp",
+          role: "Creator",
+          url: "https://myapp.com",
+        },
+      },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("tolerates raw HTML inside section markdown", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      {
+        id: "1", type: "section", data: {
+          heading: "H",
+          content: "Before.\n\n<div>raw html block</div>\n\nAfter.",
+        },
+      },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("handles heading-style bullets in experience via inline markdown", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      {
+        id: "1", type: "experience", data: {
+          company: "Acme",
+          role: "Dev",
+          bullets: ["## A heading-style bullet", "plain bullet"],
+        },
+      },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
   })
 })

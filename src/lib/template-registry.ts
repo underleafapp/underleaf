@@ -29,6 +29,7 @@ const BUILT_IN_TEMPLATES: TemplateDefinition[] = [
       { type: "section", name: "How this document works", overrides: { heading: "How this document works", content: "Everything you see is made of blocks: text, images, charts, code, and more. Click any block to edit it, drag to reorder, and watch the PDF update on the right.", level: 1 } },
       { type: "section", name: "Add blocks from the dock", overrides: { heading: "Add blocks from the dock", content: "The dock on the left holds every block type. Click one to append it to your document, or ask the AI Agent to build it for you.", level: 1 } },
       { type: "barchart", overrides: { title: "Blocks you can add", labels: ["Text", "Math", "Chart", "Code", "Image"], datasets: [{ label: "Example", data: [5, 4, 3, 4, 5] }], caption: "Your document can mix any of these" } },
+      { type: "mermaid", overrides: { source: "flowchart LR\n  A[Add a block] --> B[Edit its content]\n  B --> C[Export the PDF]", caption: "Diagrams render in the PDF preview" } },
       { type: "callout", overrides: { content: "**Tip:** open the command palette to jump between documents, commands, and settings from anywhere.", variant: "tip" } },
       { type: "section", name: "Ready to start?", overrides: { heading: "Ready to start?", content: "Delete these blocks and start writing your own document, or open the template picker for a head start.", level: 1 } },
     ],

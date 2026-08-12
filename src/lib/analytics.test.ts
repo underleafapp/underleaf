@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 vi.hoisted(() => {
   process.env.VITE_APP_ENV = "development"
@@ -100,12 +100,26 @@ describe("analytics", () => {
       startSessionRecording()
       expect(mockPosthog.startSessionRecording).toHaveBeenCalled()
     })
+
+    it("does not throw when startSessionRecording fails", () => {
+      mockPosthog.startSessionRecording.mockImplementationOnce(() => {
+        throw new Error("start boom")
+      })
+      expect(() => startSessionRecording()).not.toThrow()
+    })
   })
 
   describe("stopSessionRecording", () => {
     it("calls stopSessionRecording on posthog", () => {
       stopSessionRecording()
       expect(mockPosthog.stopSessionRecording).toHaveBeenCalled()
+    })
+
+    it("does not throw when stopSessionRecording fails", () => {
+      mockPosthog.stopSessionRecording.mockImplementationOnce(() => {
+        throw new Error("stop boom")
+      })
+      expect(() => stopSessionRecording()).not.toThrow()
     })
   })
 
@@ -119,6 +133,13 @@ describe("analytics", () => {
       identifyUser("u1")
       expect(mockPosthog.identify).toHaveBeenCalledWith("u1", ENV)
     })
+
+    it("does not throw when identify fails", () => {
+      mockPosthog.identify.mockImplementationOnce(() => {
+        throw new Error("identify boom")
+      })
+      expect(() => identifyUser("u1")).not.toThrow()
+    })
   })
 
   describe("trackEvent", () => {
@@ -130,6 +151,13 @@ describe("analytics", () => {
     it("captures event without properties", () => {
       trackEvent("test_event")
       expect(mockPosthog.capture).toHaveBeenCalledWith("test_event", ENV)
+    })
+
+    it("does not throw when capture fails", () => {
+      mockPosthog.capture.mockImplementationOnce(() => {
+        throw new Error("capture boom")
+      })
+      expect(() => trackEvent("test_event")).not.toThrow()
     })
   })
 
@@ -297,6 +325,216 @@ describe("analytics", () => {
     it("draftLimitHit captures correct event", () => {
       Analytics.draftLimitHit()
       expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "draft_limit_hit", ENV)
+    })
+
+    it("blockContentEdited captures correct event", () => {
+      Analytics.blockContentEdited("code", 42)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "block_content_edited", { block_type: "code", char_count: 42, ...ENV })
+    })
+
+    it("blockToggled captures correct event", () => {
+      Analytics.blockToggled("section", false)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "block_toggled", { block_type: "section", enabled: false, ...ENV })
+    })
+
+    it("manualSave captures correct event", () => {
+      Analytics.manualSave(5)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "manual_save", { block_count: 5, ...ENV })
+    })
+
+    it("draftRenamed captures correct event", () => {
+      Analytics.draftRenamed()
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "draft_renamed", ENV)
+    })
+
+    it("agentTabOpened captures correct event", () => {
+      Analytics.agentTabOpened()
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "agent_tab_opened", ENV)
+    })
+
+    it("agentTabClosed captures correct event", () => {
+      Analytics.agentTabClosed()
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "agent_tab_closed", ENV)
+    })
+
+    it("agentChangesAccepted captures correct event", () => {
+      Analytics.agentChangesAccepted(3)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "agent_changes_accepted", { block_count: 3, ...ENV })
+    })
+
+    it("agentChangesRejected captures correct event", () => {
+      Analytics.agentChangesRejected(3)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "agent_changes_rejected", { block_count: 3, ...ENV })
+    })
+
+    it("inlineAiAction captures correct event", () => {
+      Analytics.inlineAiAction("complete")
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "inline_ai_action", { action: "complete", ...ENV })
+    })
+
+    it("templatePickerOpened captures correct event", () => {
+      Analytics.templatePickerOpened()
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "template_picker_opened", ENV)
+    })
+
+    it("previewFullSizeOpened captures correct event", () => {
+      Analytics.previewFullSizeOpened()
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "preview_full_size_opened", ENV)
+    })
+
+    it("previewFullSizeDownloaded captures correct event", () => {
+      Analytics.previewFullSizeDownloaded()
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "preview_full_size_downloaded", ENV)
+    })
+
+    it("userSignedIn captures correct event", () => {
+      Analytics.userSignedIn("google")
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "user_signed_in", { method: "google", ...ENV })
+    })
+
+    it("userSignedOut captures correct event", () => {
+      Analytics.userSignedOut()
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "user_signed_out", ENV)
+    })
+
+    it("accountDeleted captures correct event", () => {
+      Analytics.accountDeleted()
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "account_deleted", ENV)
+    })
+
+    it("marketplaceOpened captures correct event", () => {
+      Analytics.marketplaceOpened()
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "marketplace_opened", ENV)
+    })
+
+    it("marketplaceSearched captures correct event", () => {
+      Analytics.marketplaceSearched("resume")
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "marketplace_searched", { query: "resume", ...ENV })
+    })
+
+    it("templateUpvoted captures correct event", () => {
+      Analytics.templateUpvoted("tpl-1")
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "template_upvoted", { template_id: "tpl-1", ...ENV })
+    })
+
+    it("helpChatOpened captures correct event", () => {
+      Analytics.helpChatOpened()
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "help_chat_opened", ENV)
+    })
+
+    it("helpChatSent captures correct event", () => {
+      Analytics.helpChatSent(12)
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "help_chat_sent", { char_count: 12, ...ENV })
+    })
+
+    it("codeBlockExecuted captures correct event", () => {
+      Analytics.codeBlockExecuted("python")
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "code_block_executed", { language: "python", ...ENV })
+    })
+
+    it("offlineDetected captures correct event", () => {
+      Analytics.offlineDetected()
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "offline_detected", ENV)
+    })
+
+    it("rateLimited captures correct event", () => {
+      Analytics.rateLimited("agent")
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "rate_limited", { action_type: "agent", ...ENV })
+    })
+
+    it("saveConflict captures correct event", () => {
+      Analytics.saveConflict()
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "save_conflict", ENV)
+    })
+
+    it("errorSeenByUser captures correct event", () => {
+      Analytics.errorSeenByUser("compile")
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "error_seen_by_user", { error_type: "compile", ...ENV })
+    })
+
+    it("autoTitleGenerated captures correct event", () => {
+      Analytics.autoTitleGenerated()
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "auto_title_generated", ENV)
+    })
+
+    it("tourStarted captures correct event", () => {
+      Analytics.tourStarted()
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "tour_started", ENV)
+    })
+
+    it("tourCompleted captures correct event", () => {
+      Analytics.tourCompleted()
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "tour_completed", ENV)
+    })
+
+    it("tourSkipped captures correct event", () => {
+      Analytics.tourSkipped()
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "tour_skipped", ENV)
+    })
+  })
+
+  describe("without a PostHog key", () => {
+    beforeEach(() => {
+      vi.stubEnv("VITE_POSTHOG_KEY", "")
+    })
+
+    afterEach(() => {
+      vi.unstubAllEnvs()
+    })
+
+    async function loadWithoutKey() {
+      vi.resetModules()
+      const mod = await import("./analytics")
+      return mod
+    }
+
+    it("initAnalytics does nothing without a key", async () => {
+      const { initAnalytics } = await loadWithoutKey()
+      initAnalytics()
+      expect(mockPosthog.init).not.toHaveBeenCalled()
+    })
+
+    it("capturePageView does nothing without a key", async () => {
+      const { capturePageView } = await loadWithoutKey()
+      capturePageView()
+      expect(mockPosthog.capture).not.toHaveBeenCalled()
+    })
+
+    it("capturePageLeave does nothing without a key", async () => {
+      const { capturePageLeave } = await loadWithoutKey()
+      capturePageLeave("https://example.com")
+      expect(mockPosthog.capture).not.toHaveBeenCalled()
+    })
+
+    it("session recording calls are no-ops without a key", async () => {
+      const { startSessionRecording, stopSessionRecording } = await loadWithoutKey()
+      startSessionRecording()
+      stopSessionRecording()
+      expect(mockPosthog.startSessionRecording).not.toHaveBeenCalled()
+      expect(mockPosthog.stopSessionRecording).not.toHaveBeenCalled()
+    })
+
+    it("identifyUser does nothing without a key", async () => {
+      const { identifyUser } = await loadWithoutKey()
+      identifyUser("u1")
+      expect(mockPosthog.identify).not.toHaveBeenCalled()
+    })
+
+    it("trackEvent and Analytics methods are no-ops without a key", async () => {
+      const { trackEvent, Analytics: NoKeyAnalytics } = await loadWithoutKey()
+      trackEvent("test_event")
+      NoKeyAnalytics.draftCreated("blank")
+      NoKeyAnalytics.tourCompleted()
+      expect(mockPosthog.capture).not.toHaveBeenCalled()
+    })
+
+    it("falls back to development as the environment label", async () => {
+      vi.stubEnv("VITE_APP_ENV", "")
+      vi.stubEnv("VITE_POSTHOG_KEY", "pk_test")
+      vi.resetModules()
+      const { identifyUser } = await import("./analytics")
+      identifyUser("u1", { plan: "free" })
+      expect(mockPosthog.identify).toHaveBeenCalledWith("u1", { plan: "free", environment: "development" })
     })
   })
 })
