@@ -39,8 +39,6 @@ const CONTEXT_INSTRUCTIONS: Record<string, string> = {
 
 const MATH_LABEL_PREFIX = /^(?:typst|result|equation|math|answer|solution)\s*:\s*/i
 
-const MERMAID_FENCE = /^```(?:mermaid)?[^\n]*\n([\s\S]*?)\n?```$/i
-
 const STRUCTURED_CONTEXTS: ReadonlySet<string> = new Set(["table", "chart"])
 
 export function sanitizeMathResult(raw: string): string {
@@ -78,22 +76,37 @@ export function sanitizeMathResult(raw: string): string {
   return out.replace(MATH_LABEL_PREFIX, "").trim()
 }
 
+// A response that starts on a fence line (```, ```mermaid, ~~~, or a single
+// backtick) is treated as a fenced block: the opening fence line is dropped
+// and everything from the first closing-fence line onward (including any
+// trailing prose the model appended) is discarded.
+const MERMAID_FENCE_OPEN = /^(`{3,}|~{3,}|`)[^\n]*\n/
+const MERMAID_FENCE_CLOSE = /^\s*(`{3,}|~{3,}|`)\s*$/m
+
 /**
- * Strip markdown code fences around a Mermaid response. Only fences are
- * removed — Mermaid DSL can never legally contain ``` markers, so this is
- * lossless, unlike label/prose stripping.
+ * Strip markdown code fences around a Mermaid response. Non-fenced responses
+ * pass through untouched (the model is told to return raw DSL). Fenced
+ * responses lose only the fence markers, plus any prose after the closing
+ * fence — the diagram body itself is returned verbatim.
  */
 export function sanitizeMermaidResult(raw: string): string {
-  let out = raw.trim()
+  const out = raw.trim()
 
-  const fence = out.match(MERMAID_FENCE)
-  if (fence) {
-    out = fence[1].trim()
-  } else if (out.startsWith("```") && out.endsWith("```")) {
-    out = out.slice(3, -3).trim()
+  const open = out.match(MERMAID_FENCE_OPEN)
+  if (!open) return out
+
+  let body = out.slice(open[0].length)
+  const closeLine = body.search(MERMAID_FENCE_CLOSE)
+  if (closeLine !== -1) {
+    body = body.slice(0, closeLine)
+  } else {
+    // Closing fence glued to the last content line (e.g. "```mermaid\nA-->B```").
+    const char = open[1][0]
+    const minRun = open[1].length > 1 ? 2 : 1
+    body = body.replace(new RegExp(`${char}{${minRun},}\\s*$`), "")
   }
 
-  return out
+  return body.trim()
 }
 
 async function runStructuredAi(

@@ -53,12 +53,15 @@ const { mockRenderMermaid, mockSvgToFile, mockSvgToPngBlob } = vi.hoisted(() => 
   mockSvgToPngBlob: vi.fn(),
 }))
 
-vi.mock("./mermaid", () => ({
-  renderMermaid: mockRenderMermaid,
-  mermaidSvgToFile: mockSvgToFile,
-  svgToPngBlob: mockSvgToPngBlob,
-  containsForeignObject: (svg: string) => svg.toLowerCase().includes("<foreignobject"),
-}))
+vi.mock("./mermaid", async () => {
+  const actual = await vi.importActual("./mermaid")
+  return {
+    ...(actual as any),
+    renderMermaid: mockRenderMermaid,
+    mermaidSvgToFile: mockSvgToFile,
+    svgToPngBlob: mockSvgToPngBlob,
+  }
+})
 
 beforeEach(() => {
   mockCompileToPdf.mockReset()
@@ -861,6 +864,17 @@ describe("mermaid blocks", () => {
       expect(mockSvgToFile).toHaveBeenCalledTimes(1)
       const [, images] = mockCompileToPdf.mock.lastCall!
       expect((images as Array<{ file: File }>)[0].file.type).toBe("image/svg+xml")
+    })
+
+    it("caches the rasterized png across identical submissions", async () => {
+      mockRenderMermaid.mockResolvedValue({
+        svg: '<svg viewBox="0 0 100 50"><foreignObject><div>label</div></foreignObject></svg>',
+        viewBox: { width: 100, height: 50 },
+      })
+      await submitCompile("T", [mermaidBlock()] as any)
+      await submitCompile("T", [mermaidBlock()] as any)
+      expect(mockRenderMermaid).toHaveBeenCalledTimes(1)
+      expect(mockSvgToPngBlob).toHaveBeenCalledTimes(1)
     })
   })
 

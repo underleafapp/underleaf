@@ -23,6 +23,11 @@ interface InlineAiProposal {
   proposed: string
 }
 
+interface MermaidAiProposal extends InlineAiProposal {
+  /** Rendered SVG of the proposed diagram, shown in the diff review. */
+  preview: string
+}
+
 /**
  * Shared fetch/error pipeline for all inline AI variants (text, math,
  * structured). Posts to /api/inline-ai, toasts + reports failures, and
@@ -276,7 +281,7 @@ export function MermaidInlineAi({ source, theme, onResult }: {
   })
   const [pending, setPending] = useState(false)
   const [prompt, setPrompt] = useState("")
-  const [proposedChange, setProposedChange] = useState<(InlineAiProposal & { preview: string }) | null>(null)
+  const [proposedChange, setProposedChange] = useState<MermaidAiProposal | null>(null)
   const hasSource = source.trim().length > 0
 
   const handleSubmit = async (userPrompt: string) => {
@@ -284,6 +289,7 @@ export function MermaidInlineAi({ source, theme, onResult }: {
     if (!trimmedPrompt || pending || proposedChange) return
     setPending(true)
     let lastPrompt: string | undefined = trimmedPrompt
+    let lastAttempt = ""
     let lastError = ""
     try {
       for (let attempt = 0; attempt <= MAX_MERMAID_AI_RETRIES; attempt++) {
@@ -291,6 +297,7 @@ export function MermaidInlineAi({ source, theme, onResult }: {
         if (!data) return
         const result = data.result
         if (typeof result !== "string" || !result.trim()) {
+          lastAttempt = ""
           lastError = "the AI returned an empty diagram"
         } else if (result.trim() === source.trim()) {
           toast.success("No changes suggested")
@@ -301,12 +308,17 @@ export function MermaidInlineAi({ source, theme, onResult }: {
             setProposedChange({ original: source, proposed: result, preview: rendered.svg })
             return
           } catch (err) {
+            lastAttempt = result
             lastError = err instanceof Error ? err.message : "the diagram failed to render"
           }
         }
+        // Retrying blind makes the model re-guess from scratch; feed it the
+        // rejected output so it can see what broke.
         lastPrompt = [
           trimmedPrompt,
-          `Your previous attempt failed: ${lastError}. Return ONLY valid Mermaid DSL source code.`,
+          `Your previous attempt failed (${lastError}) and was rejected:\n\n${
+            lastAttempt.length > 1500 ? `${lastAttempt.slice(0, 1500)}…` : lastAttempt
+          }\n\nReturn ONLY valid Mermaid DSL source code.`,
         ].join("\n\n")
       }
       toast.error("The AI produced an invalid diagram")
@@ -499,8 +511,7 @@ export function InlineAiDiffReview({
           )}
           {preview && (
             <div className="rounded-lg border bg-white overflow-hidden p-3">
-              <style>{".ai-diff-preview svg { width: 100% !important; height: auto !important; max-width: none !important; }"}</style>
-              <div className="ai-diff-preview" dangerouslySetInnerHTML={{ __html: preview }} />
+              <div className="svg-fit" dangerouslySetInnerHTML={{ __html: preview }} />
             </div>
           )}
         </div>

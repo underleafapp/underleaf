@@ -1645,10 +1645,9 @@ function MermaidEditor({ block, onUpdate }: BlockEditorProps) {
         <FieldLabel>Preview</FieldLabel>
         <FieldContent>
           <div className="w-full min-h-[80px] rounded-lg border bg-white overflow-hidden p-3 relative">
-            <style>{".mermaid-preview svg { width: 100% !important; height: auto !important; max-width: none !important; }"}</style>
             {svg ? (
               <>
-                <div className="mermaid-preview" dangerouslySetInnerHTML={{ __html: svg }} />
+                <div className="svg-fit" dangerouslySetInnerHTML={{ __html: svg }} />
                 {rendering && (
                   <div className="absolute top-1 right-1 text-[10px] text-muted-foreground bg-background/80 rounded px-1.5 py-0.5">
                     Rendering…

@@ -779,7 +779,7 @@ describe("BlockEditor", () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(500) })
         expect(vi.mocked(renderMermaid)).toHaveBeenCalledWith("flowchart LR\nA-->B", "default")
         await act(async () => { await Promise.resolve() })
-        expect(document.querySelector(".mermaid-preview svg")).not.toBeNull()
+        expect(document.querySelector(".svg-fit svg")).not.toBeNull()
       } finally {
         vi.useRealTimers()
       }
@@ -791,9 +791,9 @@ describe("BlockEditor", () => {
         const { rerender } = render(<BlockEditor block={makeBlock("mermaid", { data: { source: "flowchart LR\nA-->B", caption: "" } } as any)} onUpdate={onUpdate} />)
         await act(async () => { await vi.advanceTimersByTimeAsync(500) })
         await act(async () => { await Promise.resolve() })
-        expect(document.querySelector(".mermaid-preview svg")).not.toBeNull()
+        expect(document.querySelector(".svg-fit svg")).not.toBeNull()
         rerender(<BlockEditor block={makeBlock("mermaid", { data: { source: "flowchart LR\nA-->C", caption: "" } } as any)} onUpdate={onUpdate} />)
-        expect(document.querySelector(".mermaid-preview svg")).not.toBeNull()
+        expect(document.querySelector(".svg-fit svg")).not.toBeNull()
         expect(screen.queryByText("Rendering…")).not.toBeNull()
         await act(async () => { await vi.advanceTimersByTimeAsync(500) })
         expect(vi.mocked(renderMermaid)).toHaveBeenCalledWith("flowchart LR\nA-->C", undefined)
@@ -808,7 +808,7 @@ describe("BlockEditor", () => {
         render(<BlockEditor block={makeBlock("mermaid", { data: { source: "", caption: "" } } as any)} onUpdate={onUpdate} />)
         await act(async () => { await vi.advanceTimersByTimeAsync(500) })
         expect(vi.mocked(renderMermaid)).not.toHaveBeenCalled()
-        expect(document.querySelector(".mermaid-preview svg")).toBeNull()
+        expect(document.querySelector(".svg-fit svg")).toBeNull()
       } finally {
         vi.useRealTimers()
       }
@@ -1006,7 +1006,7 @@ describe("BlockEditor", () => {
         fireEvent.click(buttonByText(document.body, "Fix Syntax"))
         await waitFor(() => expect(buttonByText(document.body, "Keep")).toBeInTheDocument())
         expect(vi.mocked(renderMermaid)).toHaveBeenCalledWith("flowchart LR\nA-->C", "dark")
-        expect(document.querySelector(".ai-diff-preview svg")).not.toBeNull()
+        expect(document.querySelector(".svg-fit svg")).not.toBeNull()
         fireEvent.click(buttonByText(document.body, "Keep"))
         expect(onUpdate).toHaveBeenCalledWith("test-id", { source: "flowchart LR\nA-->C" })
       } finally {

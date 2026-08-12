@@ -205,6 +205,26 @@ describe("inline-ai", () => {
       expect(sanitizeMermaidResult("```mermaid\nflowchart LR\n  A --> B```")).toBe("flowchart LR\n  A --> B")
     })
 
+    it("drops prose appended after the closing fence", () => {
+      expect(sanitizeMermaidResult("```mermaid\nflowchart LR\n  A --> B\n```\nHere is your diagram!")).toBe("flowchart LR\n  A --> B")
+    })
+
+    it("strips tilde fences", () => {
+      expect(sanitizeMermaidResult("~~~mermaid\nflowchart LR\n  A --> B\n~~~")).toBe("flowchart LR\n  A --> B")
+    })
+
+    it("strips single-backtick fences", () => {
+      expect(sanitizeMermaidResult("`mermaid\nflowchart LR\n  A --> B\n`")).toBe("flowchart LR\n  A --> B")
+    })
+
+    it("strips single-backtick fences glued to the last line", () => {
+      expect(sanitizeMermaidResult("`mermaid\nflowchart LR\n  A --> B`")).toBe("flowchart LR\n  A --> B")
+    })
+
+    it("strips fences with leading whitespace after trimming", () => {
+      expect(sanitizeMermaidResult("  ```mermaid\nflowchart LR\n  A --> B\n```  ")).toBe("flowchart LR\n  A --> B")
+    })
+
     it("leaves interior backticks untouched", () => {
       const source = "flowchart LR\n  A --> B\n  B -->|`x`| C"
       expect(sanitizeMermaidResult(source)).toBe(source)
