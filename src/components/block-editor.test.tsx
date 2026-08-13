@@ -12,6 +12,47 @@ vi.mock("@/lib/mermaid", () => ({
   renderMermaid: vi.fn(),
 }))
 
+const { mockSetStrokes, mockNextId } = vi.hoisted(() => ({
+  mockSetStrokes: vi.fn(),
+  mockNextId: vi.fn(() => 1),
+}))
+
+// Faithful Draw mock: like the real component it holds strokes in internal
+// state, fires onChange on mount (with the exact initialStrokes reference)
+// and after every internal change, and exposes setStrokes that commits and
+// echoes back through onChange. Tests asserting echo suppression only pass if
+// the real guard logic is sound.
+vi.mock("drawesome", () => {
+  const React = require("react")
+  return {
+    Draw: React.forwardRef(({ initialStrokes, onChange, ...rest }: any, ref: any) => {
+      const [strokes, setStrokes] = React.useState(initialStrokes ?? [])
+      React.useEffect(() => {
+        onChange?.(strokes)
+      }, [strokes])
+      React.useImperativeHandle(ref, () => ({
+        setStrokes: (next: unknown[]) => {
+          mockSetStrokes(next)
+          setStrokes(next)
+        },
+      }), [])
+      return React.createElement("button", {
+        "data-testid": "draw-canvas",
+        "data-board": JSON.stringify(rest.board),
+        "data-controls": JSON.stringify(rest.controls),
+        "data-shortcuts": String(rest.shortcuts),
+        onClick: () => {
+          const next = [...strokes, { id: 99, pen: "pen", color: "#111111", size: 6, opacity: 1, points: [[0, 0, 0.5], [1, 1, 0.5]] }]
+          setStrokes(next)
+        },
+      })
+    }),
+    nextId: mockNextId,
+    toSvg: vi.fn(),
+    toPng: vi.fn(),
+  }
+})
+
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: { id: "user1" }, effectiveUserId: "user1" }),
 }))
@@ -824,6 +865,163 @@ describe("BlockEditor", () => {
       } finally {
         vi.useRealTimers()
       }
+    })
+  })
+
+  describe("drawing editor", () => {
+    const strokes = [
+      { id: 1, pen: "pen", color: "#111111", size: 6, opacity: 1, points: [[0, 0, 0.5], [10, 10, 0.5]] },
+    ]
+
+    function renderDrawing(blockData: Record<string, unknown>) {
+      return render(<BlockEditor block={makeBlock("drawing", { data: blockData } as any)} onUpdate={onUpdate} />)
+    }
+
+    function drawOneStroke() {
+      fireEvent.click(screen.getByTestId("draw-canvas"))
+    }
+
+    function flushDrawingWrites() {
+      act(() => { vi.advanceTimersByTime(200) })
+    }
+
+    it("renders the canvas with the fixed board and initial strokes", () => {
+      renderDrawing({ strokes, caption: "", width: "100%" })
+      const canvas = screen.getByTestId("draw-canvas")
+      expect(canvas).toBeInTheDocument()
+      expect(canvas.getAttribute("data-board")).toBe(JSON.stringify({ w: 800, h: 600 }))
+    })
+
+    it("hides drawesome's internal undo/clear controls and keyboard shortcuts", () => {
+      renderDrawing({ strokes, caption: "" })
+      const canvas = screen.getByTestId("draw-canvas")
+      expect(canvas.getAttribute("data-controls")).toBe(JSON.stringify({ undo: false, clear: false, minimize: false }))
+      expect(canvas.getAttribute("data-shortcuts")).toBe("false")
+    })
+
+    it("does not push strokes on mount even though Draw fires onChange on mount", () => {
+      // The mock fires onChange on mount with the exact initialStrokes
+      // reference, like the real component. The editor must treat that as its
+      // own state and write nothing to the document.
+      vi.useFakeTimers()
+      try {
+        renderDrawing({ strokes, caption: "" })
+        expect(onUpdate).not.toHaveBeenCalled()
+        expect(mockSetStrokes).not.toHaveBeenCalled()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("coalesces stroke changes into a single debounced document write", () => {
+      vi.useFakeTimers()
+      try {
+        renderDrawing({ strokes, caption: "" })
+        drawOneStroke()
+        drawOneStroke()
+        expect(onUpdate).not.toHaveBeenCalled()
+        flushDrawingWrites()
+        expect(onUpdate).toHaveBeenCalledTimes(1)
+        const args = onUpdate.mock.lastCall as unknown[]
+        expect(args[0]).toBe("test-id")
+        expect((args[1] as { strokes: unknown[] }).strokes).toHaveLength(3)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("does not write a stroke twice when the document echoes it back", () => {
+      vi.useFakeTimers()
+      try {
+        const { rerender } = renderDrawing({ strokes, caption: "" })
+        drawOneStroke()
+        flushDrawingWrites()
+        expect(onUpdate).toHaveBeenCalledTimes(1)
+        const emitted = (onUpdate.mock.lastCall![1] as { strokes: unknown[] }).strokes
+        // The parent re-renders with the very array that was written; the
+        // editor must not push it back into the canvas.
+        rerender(<BlockEditor block={makeBlock("drawing", { data: { strokes: emitted, caption: "" } } as any)} onUpdate={onUpdate} />)
+        expect(mockSetStrokes).not.toHaveBeenCalled()
+        expect(onUpdate).toHaveBeenCalledTimes(1)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("pushes externally restored strokes into the canvas", () => {
+      const restored = [
+        { id: 1, pen: "pen", color: "#111111", size: 6, opacity: 1, points: [[0, 0, 0.5], [10, 10, 0.5]] },
+        { id: 2, pen: "marker", color: "#ffd43b", size: 12, opacity: 0.6, points: [[5, 5, 0.5], [6, 6, 0.5]] },
+      ]
+      const { rerender } = render(<BlockEditor block={makeBlock("drawing", { data: { strokes, caption: "" } } as any)} onUpdate={onUpdate} />)
+      expect(mockSetStrokes).not.toHaveBeenCalled()
+      rerender(<BlockEditor block={makeBlock("drawing", { data: { strokes: restored, caption: "" } } as any)} onUpdate={onUpdate} />)
+      expect(mockSetStrokes).toHaveBeenCalledTimes(1)
+      expect(mockSetStrokes).toHaveBeenCalledWith(restored)
+    })
+
+    it("drops a pending local write when the document restores externally", () => {
+      vi.useFakeTimers()
+      try {
+        const restored = [{ ...strokes[0], color: "#ff0000" }]
+        const { rerender } = render(<BlockEditor block={makeBlock("drawing", { data: { strokes, caption: "" } } as any)} onUpdate={onUpdate} />)
+        drawOneStroke()
+        // An external restore arrives before the debounce fires.
+        rerender(<BlockEditor block={makeBlock("drawing", { data: { strokes: restored, caption: "" } } as any)} onUpdate={onUpdate} />)
+        expect(mockSetStrokes).toHaveBeenCalledWith(restored)
+        flushDrawingWrites()
+        expect(onUpdate).not.toHaveBeenCalled()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("seeds the stroke id counter past the stored max id on mount", () => {
+      const withIds = [
+        { ...strokes[0], id: 1 },
+        { ...strokes[0], id: 7 },
+      ]
+      renderDrawing({ strokes: withIds, caption: "" })
+      // One call per stored id, so fresh strokes can't collide.
+      expect(mockNextId).toHaveBeenCalledTimes(7)
+    })
+
+    it("does not seed the counter for a blank drawing", () => {
+      renderDrawing({ strokes: [], caption: "" })
+      expect(mockNextId).not.toHaveBeenCalled()
+    })
+
+    it("flushes pending strokes when the editor unmounts", () => {
+      vi.useFakeTimers()
+      try {
+        const { unmount } = renderDrawing({ strokes, caption: "" })
+        drawOneStroke()
+        expect(onUpdate).not.toHaveBeenCalled()
+        unmount()
+        expect(onUpdate).toHaveBeenCalledTimes(1)
+        const args = onUpdate.mock.lastCall as unknown[]
+        expect((args[1] as { strokes: unknown[] }).strokes).toHaveLength(2)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("calls onUpdate when the width changes", () => {
+      renderDrawing({ strokes, caption: "", width: "100%" })
+      fireEvent.change(screen.getByRole("combobox", { name: "Drawing width" }), { target: { value: "50%" } })
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { width: "50%" })
+    })
+
+    it("calls onUpdate when the caption changes", () => {
+      renderDrawing({ strokes, caption: "" })
+      fireEvent.change(screen.getByPlaceholderText("Drawing caption (optional)"), { target: { value: "Sketch" } })
+      expect(onUpdate).toHaveBeenCalledWith("test-id", { caption: "Sketch" })
+    })
+
+    it("survives corrupt strokes data", () => {
+      renderDrawing({ strokes: "garbage", caption: "" })
+      expect(screen.getByTestId("draw-canvas")).toBeInTheDocument()
+      expect(onUpdate).not.toHaveBeenCalled()
     })
   })
 
