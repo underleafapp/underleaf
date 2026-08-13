@@ -5,6 +5,7 @@ import { blocksToDocxBlob } from "./export-docx"
 import { validateBlocks } from "./validation"
 import { compressImage, getTargetWidth, qualityFromLevel, applyImageCrop } from "./image-compression"
 import { renderMermaid, mermaidSvgToFile, svgToPngBlob, containsForeignObject } from "./mermaid"
+import { renderDrawingSvg, drawingSvgToFile, rasterizeDrawingToPng, hasEraseStrokes, DRAWING_BOARD } from "./drawing"
 import { logger } from "@/lib/client-logger"
 
 interface ImageCacheEntry {
@@ -27,6 +28,19 @@ interface MermaidCacheEntry {
 const mermaidCompileCache = new Map<string, MermaidCacheEntry>()
 const MERMAID_CACHE_MAX = 30
 
+interface DrawingCacheEntry {
+  hash: string
+  svg: string | null
+  png: File | null
+}
+
+const drawingCompileCache = new Map<string, DrawingCacheEntry>()
+const DRAWING_CACHE_MAX = 30
+
+// The board is a fixed constant, so the logical size never needs rendering to
+// be known — it drives the width-fit math in the template renderers.
+const drawingViewBox = { width: DRAWING_BOARD.w, height: DRAWING_BOARD.h }
+
 function computeImageBlockHash(block: Block, pdfOptions?: PdfOptions): string {
   const d = block.data as Record<string, unknown>
   const file = d.file as File | null
@@ -39,6 +53,7 @@ function computeImageBlockHash(block: Block, pdfOptions?: PdfOptions): string {
 export function clearImageCompileCache() {
   imageCompileCache.clear()
   mermaidCompileCache.clear()
+  drawingCompileCache.clear()
 }
 
 async function resolveMermaidRender(b: Block): Promise<{ svg: string; viewBox: { width: number; height: number } | null; png: File | null } | null> {
@@ -84,6 +99,88 @@ async function rasterizeMermaidToPng(svg: string, blockId: string): Promise<File
   }
 }
 
+interface ResolvedDrawing {
+  file: File
+  ext: "svg" | "png"
+  viewBox: { width: number; height: number }
+}
+
+function evictDrawingCacheEntry() {
+  if (drawingCompileCache.size <= DRAWING_CACHE_MAX) return
+  const firstKey = drawingCompileCache.keys().next().value
+  if (firstKey) drawingCompileCache.delete(firstKey)
+}
+
+// Vector render for the PDF path. Eraser passes serialize as SVG <mask>s,
+// which Typst's SVG backend does not fully support, so erase-containing
+// drawings are rasterized to PNG instead (mirrors the mermaid foreignObject
+// fallback).
+async function resolveDrawingRender(b: Block): Promise<ResolvedDrawing | null> {
+  const strokes = (b.data as { strokes?: unknown }).strokes
+  if (!Array.isArray(strokes) || strokes.length === 0) return null
+
+  const hash = JSON.stringify(strokes)
+  let cached = drawingCompileCache.get(b.id)
+  if (cached?.hash === hash && cached.svg !== null) {
+    return { file: drawingSvgToFile(cached.svg), ext: "svg", viewBox: drawingViewBox }
+  }
+
+  try {
+    if (hasEraseStrokes(strokes)) {
+      const file = await rasterizeDrawingToPng(strokes)
+      if (cached?.hash === hash) {
+        cached.png = file
+      } else {
+        cached = { hash, svg: null, png: file }
+        drawingCompileCache.set(b.id, cached)
+      }
+      evictDrawingCacheEntry()
+      return { file, ext: "png", viewBox: drawingViewBox }
+    }
+    const rendered = renderDrawingSvg(strokes)
+    const file = drawingSvgToFile(rendered.svg)
+    if (cached?.hash === hash) {
+      cached.svg = rendered.svg
+    } else {
+      cached = { hash, svg: rendered.svg, png: null }
+      drawingCompileCache.set(b.id, cached)
+    }
+    evictDrawingCacheEntry()
+    return { file, ext: "svg", viewBox: drawingViewBox }
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e)
+    throw new CompileError(`Drawing block "${b.id}" failed to render: ${message}`)
+  }
+}
+
+// Rasterized render for the DOCX path. The PNG is cached alongside the SVG so
+// repeated exports of unchanged strokes don't re-render.
+async function resolveDrawingPng(b: Block): Promise<ResolvedDrawing | null> {
+  const strokes = (b.data as { strokes?: unknown }).strokes
+  if (!Array.isArray(strokes) || strokes.length === 0) return null
+
+  const hash = JSON.stringify(strokes)
+  let cached = drawingCompileCache.get(b.id)
+  if (cached?.hash === hash && cached.png !== null) {
+    return { file: cached.png, ext: "png", viewBox: drawingViewBox }
+  }
+
+  try {
+    const file = await rasterizeDrawingToPng(strokes)
+    if (cached?.hash === hash) {
+      cached.png = file
+    } else {
+      cached = { hash, svg: null, png: file }
+      drawingCompileCache.set(b.id, cached)
+    }
+    evictDrawingCacheEntry()
+    return { file, ext: "png", viewBox: drawingViewBox }
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e)
+    throw new CompileError(`Drawing block "${b.id}" PNG export failed: ${message}`)
+  }
+}
+
 export type { PdfOptions, SourceMapEntry }
 
 export { defaultPdfOptions } from "@/lib/pdf-options"
@@ -120,6 +217,8 @@ export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfO
     } else if (b.type === "barchart") {
       result = { id: b.id, type: b.type, data: sanitizeData(b) }
     } else if (b.type === "mermaid") {
+      result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
+    } else if (b.type === "drawing") {
       result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
     } else {
       result = { id: b.id, type: b.type, data: sanitizeData(b) }
@@ -266,6 +365,25 @@ export async function submitCompile(
       } else {
         result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
       }
+    } else if (b.type === "drawing") {
+      const rendered = await resolveDrawingRender(b)
+      if (rendered) {
+        const imgId = crypto.randomUUID()
+        images.push({ id: imgId, file: rendered.file })
+        result = {
+          id: b.id,
+          type: b.type,
+          data: {
+            ...sanitizeData(b),
+            _imageId: imgId,
+            _ext: rendered.ext,
+            naturalWidth: rendered.viewBox.width,
+            naturalHeight: rendered.viewBox.height,
+          },
+        }
+      } else {
+        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
+      }
     } else {
       result = { id: b.id, type: b.type, data: sanitizeData(b) }
     }
@@ -336,6 +454,25 @@ export async function submitDocxExport(
         } catch (e) {
           const message = e instanceof Error ? e.message : String(e)
           throw new CompileError(`Mermaid block "${b.id}" PNG export failed: ${message}`)
+        }
+      } else {
+        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
+      }
+    } else if (b.type === "drawing") {
+      const rendered = await resolveDrawingPng(b)
+      if (rendered) {
+        const imgId = crypto.randomUUID()
+        images.push({ id: imgId, file: rendered.file })
+        result = {
+          id: b.id,
+          type: b.type,
+          data: {
+            ...sanitizeData(b),
+            _imageId: imgId,
+            _ext: "png",
+            naturalWidth: rendered.viewBox.width,
+            naturalHeight: rendered.viewBox.height,
+          },
         }
       } else {
         result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }

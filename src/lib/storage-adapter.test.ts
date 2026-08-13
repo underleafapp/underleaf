@@ -207,7 +207,7 @@ describe("exportToUnderleafBlob", () => {
     })
     const parsed = JSON.parse(text)
     expect(parsed.title).toBe("Export Test")
-    expect(parsed.version).toBe(3)
+    expect(parsed.version).toBe(4)
     expect(parsed.format).toBe("underleaf")
     expect(parsed.blocks).toHaveLength(2)
     expect(parsed.metadata.template).toBe("blank")
@@ -247,7 +247,7 @@ describe("buildUnderleafDraftData", () => {
     const blocks = [makeBlock("1")]
     const data = await buildUnderleafDraftData(blocks, "Test", {} as any, "blank")
     expect(data.format).toBe("underleaf")
-    expect(data.version).toBe(3)
+    expect(data.version).toBe(4)
     expect(data.title).toBe("Test")
     expect(data.images).toEqual({})
     expect(data.metadata.template).toBe("blank")

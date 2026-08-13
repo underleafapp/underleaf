@@ -63,6 +63,22 @@ vi.mock("./mermaid", async () => {
   }
 })
 
+const { mockRenderDrawingSvg, mockDrawingSvgToFile, mockRasterizeDrawingToPng } = vi.hoisted(() => ({
+  mockRenderDrawingSvg: vi.fn(),
+  mockDrawingSvgToFile: vi.fn(),
+  mockRasterizeDrawingToPng: vi.fn(),
+}))
+
+vi.mock("./drawing", async () => {
+  const actual = await vi.importActual("./drawing")
+  return {
+    ...(actual as any),
+    renderDrawingSvg: mockRenderDrawingSvg,
+    drawingSvgToFile: mockDrawingSvgToFile,
+    rasterizeDrawingToPng: mockRasterizeDrawingToPng,
+  }
+})
+
 beforeEach(() => {
   mockCompileToPdf.mockReset()
   mockCompressImage.mockReset()
@@ -70,10 +86,16 @@ beforeEach(() => {
   mockRenderMermaid.mockReset()
   mockSvgToFile.mockReset()
   mockSvgToPngBlob.mockReset()
+  mockRenderDrawingSvg.mockReset()
+  mockDrawingSvgToFile.mockReset()
+  mockRasterizeDrawingToPng.mockReset()
   mockApplyImageCrop.mockImplementation((file: File) => Promise.resolve(file))
   mockRenderMermaid.mockResolvedValue({ svg: "<svg viewBox=\"0 0 100 50\"></svg>", viewBox: { width: 100, height: 50 } })
   mockSvgToFile.mockImplementation((svg: string, name?: string) => new File([svg], name || "diagram.svg", { type: "image/svg+xml" }))
   mockSvgToPngBlob.mockResolvedValue(new Blob(["png"], { type: "image/png" }))
+  mockRenderDrawingSvg.mockReturnValue({ svg: "<svg viewBox=\"0 0 800 600\"></svg>", viewBox: { width: 800, height: 600 } })
+  mockDrawingSvgToFile.mockImplementation((svg: string, name?: string) => new File([svg], name || "drawing.svg", { type: "image/svg+xml" }))
+  mockRasterizeDrawingToPng.mockResolvedValue(new File(["png"], "drawing.png", { type: "image/png" }))
   clearImageCompileCache()
 })
 
@@ -890,6 +912,116 @@ describe("mermaid blocks", () => {
       const err = await submitDocxExport("T", [mermaidBlock()] as any).catch((e) => e)
       expect(err).toBeInstanceOf(CompileError)
       expect((err as Error).message).toContain('Mermaid block "m1" PNG export failed: no canvas')
+    })
+  })
+})
+
+describe("drawing blocks", () => {
+  const stroke = (id: number, overrides: Record<string, unknown> = {}) => ({
+    id,
+    pen: "pen",
+    color: "#111111",
+    size: 6,
+    opacity: 1,
+    points: [[0, 0, 0.5], [10, 10, 0.5]],
+    ...overrides,
+  })
+  const drawingBlock = (overrides: Record<string, unknown> = {}) => ({
+    id: "d1",
+    type: "drawing",
+    data: { strokes: [stroke(1), stroke(2)], caption: "Sketch", width: "100%", ...overrides },
+  })
+
+  describe("getTypstSource", () => {
+    it("does not embed an image when there is no image id", () => {
+      const source = getTypstSource("T", [drawingBlock()] as any).source
+      expect(source).not.toContain('image("')
+      expect(source).not.toContain("_imageId")
+      expect(source).toContain("Drawing block")
+    })
+  })
+
+  describe("submitCompile", () => {
+    it("renders drawing blocks to svg files and passes them to the compiler", async () => {
+      await submitCompile("T", [drawingBlock()] as any)
+      expect(mockRenderDrawingSvg).toHaveBeenCalledWith(drawingBlock().data.strokes)
+      const [source, images] = mockCompileToPdf.mock.lastCall!
+      expect(source).toContain('image("/images/')
+      expect(source).toContain(".svg")
+      expect(source).toContain("Sketch")
+      expect(images).toHaveLength(1)
+      expect((images as Array<{ file: File }>)[0].file.type).toBe("image/svg+xml")
+      expect(mockDrawingSvgToFile).toHaveBeenCalledTimes(1)
+    })
+
+    it("rasterizes erase strokes to png instead of svg", async () => {
+      await submitCompile("T", [drawingBlock({ strokes: [stroke(1, { erase: true }), stroke(2)] })] as any)
+      expect(mockRenderDrawingSvg).not.toHaveBeenCalled()
+      expect(mockRasterizeDrawingToPng).toHaveBeenCalledTimes(1)
+      const [source, images] = mockCompileToPdf.mock.lastCall!
+      expect(source).toContain('image("/images/')
+      expect(source).toContain(".png")
+      expect((images as Array<{ file: File }>)[0].file.type).toBe("image/png")
+    })
+
+    it("reuses cached renders across identical submissions", async () => {
+      await submitCompile("T", [drawingBlock()] as any)
+      await submitCompile("T", [drawingBlock()] as any)
+      expect(mockRenderDrawingSvg).toHaveBeenCalledTimes(1)
+    })
+
+    it("re-renders when the strokes change", async () => {
+      await submitCompile("T", [drawingBlock()] as any)
+      await submitCompile("T", [drawingBlock({ strokes: [stroke(1, { color: "#ff0000" })] })] as any)
+      expect(mockRenderDrawingSvg).toHaveBeenCalledTimes(2)
+    })
+
+    it("fails the compile with the block id when rendering fails", async () => {
+      mockRenderDrawingSvg.mockImplementation(() => {
+        throw new Error("board exploded")
+      })
+      const err = await submitCompile("T", [drawingBlock()] as any).catch((e) => e)
+      expect(err).toBeInstanceOf(CompileError)
+      expect((err as Error).message).toBe('Drawing block "d1" failed to render: board exploded')
+      expect(mockCompileToPdf).not.toHaveBeenCalled()
+    })
+
+    it("fails the compile with the block id when erase png rasterization fails", async () => {
+      mockRasterizeDrawingToPng.mockRejectedValue(new Error("no canvas"))
+      const err = await submitCompile("T", [drawingBlock({ strokes: [stroke(1, { erase: true })] })] as any).catch((e) => e)
+      expect(err).toBeInstanceOf(CompileError)
+      expect((err as Error).message).toBe('Drawing block "d1" failed to render: no canvas')
+      expect(mockCompileToPdf).not.toHaveBeenCalled()
+    })
+
+    it("skips drawing blocks with no strokes", async () => {
+      await submitCompile("T", [drawingBlock({ strokes: [] })] as any)
+      expect(mockRenderDrawingSvg).not.toHaveBeenCalled()
+      const [, images] = mockCompileToPdf.mock.lastCall!
+      expect(images).toHaveLength(0)
+    })
+  })
+
+  describe("submitDocxExport", () => {
+    it("rasterizes drawing blocks to png for word export", async () => {
+      const blob = await submitDocxExport("T", [drawingBlock()] as any)
+      expect(blob).toBeInstanceOf(Blob)
+      expect(mockRasterizeDrawingToPng).toHaveBeenCalledTimes(1)
+      // The DOCX path never renders the vector form.
+      expect(mockRenderDrawingSvg).not.toHaveBeenCalled()
+    })
+
+    it("reuses the cached png across repeated exports", async () => {
+      await submitDocxExport("T", [drawingBlock()] as any)
+      await submitDocxExport("T", [drawingBlock()] as any)
+      expect(mockRasterizeDrawingToPng).toHaveBeenCalledTimes(1)
+    })
+
+    it("fails the export when png rasterization fails", async () => {
+      mockRasterizeDrawingToPng.mockRejectedValue(new Error("no canvas"))
+      const err = await submitDocxExport("T", [drawingBlock()] as any).catch((e) => e)
+      expect(err).toBeInstanceOf(CompileError)
+      expect((err as Error).message).toContain('Drawing block "d1" PNG export failed: no canvas')
     })
   })
 })

@@ -14,6 +14,7 @@ import {
   MathBlockSchema,
   BarChartBlockSchema,
   MermaidBlockSchema,
+  DrawingBlockSchema,
   CalloutBlockSchema,
   BlockquoteBlockSchema,
   DefinitionBlockSchema,
@@ -30,7 +31,7 @@ import {
 
 describe("BlockTypeEnum", () => {
   it("accepts all valid block types", () => {
-    const types = ["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "mermaid", "definition"]
+    const types = ["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "mermaid", "drawing", "definition"]
     for (const t of types) {
       expect(BlockTypeEnum.parse(t)).toBe(t)
     }
@@ -201,10 +202,15 @@ describe("BlockSchema", () => {
     expect(BlockSchema.parse({ id: "12", type: "barchart", data: { title: "", labels: [], datasets: [], caption: "" } })).toBeDefined()
     expect(BlockSchema.parse({ id: "13", type: "mermaid", data: { source: "flowchart LR\nA-->B", caption: "" } })).toBeDefined()
     expect(BlockSchema.parse({ id: "14", type: "definition", data: { term: "", definition: "", variant: "inline" } })).toBeDefined()
+    expect(BlockSchema.parse({ id: "15", type: "drawing", data: { strokes: [], caption: "" } })).toBeDefined()
   })
 
   it("accepts mermaid via StoredBlockSchema", () => {
     expect(StoredBlockSchema.parse({ id: "1", type: "mermaid", data: { source: "sequenceDiagram\nA->>B: hi", theme: "neutral" } })).toBeDefined()
+  })
+
+  it("accepts drawing via StoredBlockSchema", () => {
+    expect(StoredBlockSchema.parse({ id: "1", type: "drawing", data: { strokes: [{ id: 1, pen: "pen", color: "#111111", size: 6, opacity: 1, points: [[0, 0, 0.5]] }] } })).toBeDefined()
   })
 
   it("rejects unknown block type", () => {
@@ -234,6 +240,66 @@ describe("MermaidBlockSchema", () => {
 
   it("rejects non-string source", () => {
     expect(() => MermaidBlockSchema.parse({ source: 42 })).toThrow()
+  })
+})
+
+describe("DrawingBlockSchema", () => {
+  const validStrokes = [
+    { id: 1, pen: "pen", color: "#111111", size: 6, opacity: 1, points: [[0, 0, 0.5], [10, 10, 0.5]] },
+  ]
+
+  it("applies defaults for missing fields", () => {
+    const result = DrawingBlockSchema.parse({})
+    expect(result.strokes).toEqual([])
+    expect(result.caption).toBe("")
+    expect(result.alignment).toBe("center")
+    expect(result.width).toBe("100%")
+  })
+
+  it("accepts valid stroke data", () => {
+    expect(DrawingBlockSchema.parse({ strokes: validStrokes })).toBeDefined()
+  })
+
+  it("accepts an optional label and alignment", () => {
+    const result = DrawingBlockSchema.parse({ strokes: [], alignment: "left", width: "50%", label: "fig:sketch" })
+    expect(result.alignment).toBe("left")
+    expect(result.width).toBe("50%")
+    expect(result.label).toBe("fig:sketch")
+  })
+
+  it("rejects invalid alignment", () => {
+    expect(() => DrawingBlockSchema.parse({ strokes: [], alignment: "middle" })).toThrow()
+  })
+
+  it("rejects non-array strokes", () => {
+    expect(() => DrawingBlockSchema.parse({ strokes: "garbage" })).toThrow()
+  })
+
+  it("accepts any numeric id, matching the renderer's tolerance", () => {
+    expect(DrawingBlockSchema.parse({ strokes: [{ ...validStrokes[0], id: 0 }] })).toBeDefined()
+    expect(DrawingBlockSchema.parse({ strokes: [{ ...validStrokes[0], id: -3 }] })).toBeDefined()
+  })
+
+  it("accepts two-coordinate points and extra coordinates, matching the renderer", () => {
+    expect(DrawingBlockSchema.parse({ strokes: [{ ...validStrokes[0], points: [[0, 0], [10, 10]] }] })).toBeDefined()
+    expect(DrawingBlockSchema.parse({ strokes: [{ ...validStrokes[0], points: [[0, 0, 0.5, 0.1]] }] })).toBeDefined()
+  })
+
+  it("rejects a stroke with malformed points", () => {
+    expect(() => DrawingBlockSchema.parse({ strokes: [{ ...validStrokes[0], points: [] }] })).toThrow()
+    expect(() => DrawingBlockSchema.parse({ strokes: [{ ...validStrokes[0], points: [[0]] }] })).toThrow()
+    expect(() => DrawingBlockSchema.parse({ strokes: [{ ...validStrokes[0], points: [["x", 0, 0.5]] }] })).toThrow()
+    expect(() => DrawingBlockSchema.parse({ strokes: [{ ...validStrokes[0], points: [[0, Number.NaN, 0.5]] }] })).toThrow()
+  })
+
+  it("rejects a stroke with a non-finite size or opacity", () => {
+    expect(() => DrawingBlockSchema.parse({ strokes: [{ ...validStrokes[0], size: Number.NaN }] })).toThrow()
+    expect(() => DrawingBlockSchema.parse({ strokes: [{ ...validStrokes[0], opacity: Number.POSITIVE_INFINITY }] })).toThrow()
+  })
+
+  it("preserves unknown stroke fields for forward compatibility", () => {
+    const result = DrawingBlockSchema.parse({ strokes: [{ ...validStrokes[0], pressure: 0.4, tilt: 10 }] })
+    expect((result.strokes[0] as any).pressure).toBe(0.4)
   })
 })
 
@@ -413,6 +479,18 @@ describe("validateUnderleafFile", () => {
     const result = validateUnderleafFile({ ...minimalFile, version: 99 })
     expect(result.valid).toBe(false)
     if (!result.valid) expect(result.error).toContain("version")
+  })
+
+  it("migrates v3 files to the current version", () => {
+    const result = validateUnderleafFile({ ...minimalFile, version: 3 })
+    expect(result.valid).toBe(true)
+    if (result.valid) expect(result.data.version).toBe(4)
+  })
+
+  it("accepts files already at the current version", () => {
+    const result = validateUnderleafFile({ ...minimalFile, version: 4 })
+    expect(result.valid).toBe(true)
+    if (result.valid) expect(result.data.version).toBe(4)
   })
 
   it("rejects non-object input", () => {
@@ -644,5 +722,10 @@ describe("passthrough forward compatibility", () => {
       data: { heading: "H", content: "C", futureData: 123 },
     })
     expect((result.data as any).futureData).toBe(123)
+  })
+
+  it("DrawingBlockSchema preserves unknown fields", () => {
+    const result = DrawingBlockSchema.parse({ strokes: [], futureFlag: true })
+    expect((result as any).futureFlag).toBe(true)
   })
 })

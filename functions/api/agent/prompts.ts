@@ -12,6 +12,7 @@ const BLOCK_TYPES_DOC = `Block types:
 - math: {equation(Typst math format — NOT LaTeX!),isBlock,caption?,label?}
 - barchart: {title,labels[],datasets[{label,data[]}],caption?,colors?,alignment?(left|center|right),barBorderRadius?,showValues?}
 - mermaid: {source(Mermaid diagram syntax — flowchart/sequence/class/state/ER/gantt/pie),theme?(default|neutral|forest|dark),caption?,alignment?(left|center|right),width?(100%|85%|70%|50%),label?}
+- drawing: {strokes[](leave empty — a blank canvas the user fills in),caption?,alignment?(left|center|right),width?(100%|85%|70%|50%),label?}
 - callout: {content(markdown),variant?(info|warning|tip|danger|note)}
 - blockquote: {quote(markdown),citation?,variant?(bordered|minimal),accentColor?}
 - definition: {term,definition(markdown),variant?(inline|card),cardBackground?}

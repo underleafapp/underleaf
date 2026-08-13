@@ -76,7 +76,7 @@ import {
   ContextMenuSeparator,
 } from "@/components/ui/context-menu"
 import type { Block, BlockType, ImageBlockData, BarChartBlockData } from "@/types/block"
-import { getDefaultBlockName, getDefaultData } from "@/types/block"
+import { getDefaultBlockName, getDefaultData, ALL_BLOCK_TYPES } from "@/types/block"
 import { useUserDefaults } from "@/lib/user-defaults"
 import type { BlockDefaultsMap } from "@/lib/user-defaults"
 import { DropIndicator } from "@/components/drop-indicator"
@@ -808,8 +808,7 @@ function NewAssignment() {
     setFileDropIndex(null)
 
     const blockTypeFromDock = e.dataTransfer.getData("text/plain")
-    const allBlockTypes: BlockType[] = ["cover","section","code","image","problem","table","toc","appendix","hr","pagebreak","math","barchart","mermaid","callout","blockquote","definition","contact","experience","education","project","shape","list","footnote","ref","bibliography"]
-    if (blockTypeFromDock && allBlockTypes.includes(blockTypeFromDock as BlockType)) {
+    if (blockTypeFromDock && ALL_BLOCK_TYPES.includes(blockTypeFromDock as BlockType)) {
       const type = blockTypeFromDock as BlockType
       if (!canAddBlocks(blocks, 1)) return
       if (type === "image" && !canAddImages(blocks, 1)) return

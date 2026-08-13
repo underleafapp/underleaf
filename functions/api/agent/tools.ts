@@ -242,6 +242,8 @@ function getDefaultData(type: string): Record<string, unknown> {
       return { title: "", labels: ["A", "B", "C"], datasets: [{ label: "Dataset", data: [1, 2, 3] }], caption: "", colors: ["#3B82F6", "#EF4444", "#22C55E"], alignment: "center", barBorderRadius: 1, showValues: false }
     case "mermaid":
       return { source: "flowchart LR\n  A[Start] --> B{Decision}\n  B -->|Yes| C[Continue]", caption: "", alignment: "center", width: "100%", theme: "default" }
+    case "drawing":
+      return { strokes: [], caption: "", alignment: "center", width: "100%" }
     case "callout":
       return { content: "", variant: "info" }
     case "blockquote":
@@ -352,6 +354,52 @@ function validateBlockContentDeep(type: string, data: Record<string, unknown>, n
       }
       if (String(source).length > 10000) {
         return `${label}: Mermaid diagram source is ${String(source).length.toLocaleString()} characters. Maximum is 10,000.`
+      }
+      break
+    }
+    case "drawing": {
+      const strokes = data.strokes
+      // Omitted strokes mean a blank canvas the user fills in — valid.
+      if (strokes === undefined) break
+      if (!Array.isArray(strokes)) {
+        return `${label}: Drawing strokes must be an array.`
+      }
+      if (strokes.length > 2000) {
+        return `${label}: Drawing has ${strokes.length.toLocaleString()} strokes. Maximum is 2,000.`
+      }
+      // Structural checks mirror the client schema (lib/drawing.ts and
+      // validation.ts) so an agent-emitted drawing can never fail the
+      // document's own validation at compile time.
+      let totalPoints = 0
+      for (const s of strokes) {
+        if (typeof s !== "object" || s === null) {
+          return `${label}: Every stroke must be an object.`
+        }
+        const stroke = s as Record<string, unknown>
+        if (typeof stroke.id !== "number" || !Number.isFinite(stroke.id)) {
+          return `${label}: Every stroke needs a numeric id.`
+        }
+        if (typeof stroke.pen !== "string" || typeof stroke.color !== "string") {
+          return `${label}: Every stroke needs pen and color strings.`
+        }
+        if (typeof stroke.size !== "number" || !Number.isFinite(stroke.size) || typeof stroke.opacity !== "number" || !Number.isFinite(stroke.opacity)) {
+          return `${label}: Every stroke needs numeric size and opacity.`
+        }
+        if (!Array.isArray(stroke.points) || stroke.points.length === 0) {
+          return `${label}: Every stroke needs at least one point.`
+        }
+        for (const pt of stroke.points) {
+          if (!Array.isArray(pt) || pt.length < 2 || typeof pt[0] !== "number" || !Number.isFinite(pt[0]) || typeof pt[1] !== "number" || !Number.isFinite(pt[1])) {
+            return `${label}: Stroke points must be [x, y] number pairs.`
+          }
+          if (pt.length > 2 && (typeof pt[2] !== "number" || !Number.isFinite(pt[2]))) {
+            return `${label}: Stroke point pressure must be a number.`
+          }
+          totalPoints++
+        }
+        if (totalPoints > 200000) {
+          return `${label}: Drawing has too many points total. Maximum is 200,000.`
+        }
       }
       break
     }
