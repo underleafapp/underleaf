@@ -1,6 +1,7 @@
 import { MoonIcon, SunIcon, MonitorIcon } from "@phosphor-icons/react"
 import { useTheme } from "@/lib/theme-provider"
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 
 const icons = {
   light: SunIcon,
@@ -20,7 +21,7 @@ const next: Record<string, "light" | "dark" | "system"> = {
   system: "light",
 }
 
-export function ModeToggle() {
+export function ModeToggle({ className }: { className?: string }) {
   const { theme, setTheme } = useTheme()
   const Icon = icons[theme]
 
@@ -30,6 +31,7 @@ export function ModeToggle() {
       size="icon-sm"
       onClick={() => setTheme(next[theme])}
       title={`${labels[theme]} mode`}
+      className={cn("rounded-lg", className)}
     >
       <Icon className="size-4" />
     </Button>
