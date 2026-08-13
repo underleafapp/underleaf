@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback, memo, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, ImageIcon, FileTextIcon, QuestionIcon, TableIcon, BookIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, FlowArrowIcon, SquareIcon, CheckSquareIcon, EyeSlashIcon, EyeIcon, TerminalIcon, InfoIcon, WarningIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitForkIcon, RowsIcon, ListBulletsIcon, NumberCircleOneIcon, LinkIcon, BookOpenTextIcon, PencilIcon, ArrowFatLineUpIcon, ArrowFatLineDownIcon, ArrowUpIcon, ArrowDownIcon } from "@phosphor-icons/react"
+import { DotsSixVerticalIcon, CopyIcon, TrashIcon, DotsThreeIcon, CodeIcon, ImageIcon, FileTextIcon, QuestionIcon, TableIcon, BookIcon, ListIcon, BookmarkIcon, MinusIcon, ArrowLineDownIcon, SigmaIcon, ChartBarHorizontalIcon, FlowArrowIcon, ScribbleLoopIcon, SquareIcon, CheckSquareIcon, EyeSlashIcon, EyeIcon, TerminalIcon, InfoIcon, WarningIcon, XCircleIcon, LightbulbIcon, NotePencilIcon, QuotesIcon, BookOpenIcon, UserIcon, BriefcaseIcon, GraduationCapIcon, GitForkIcon, RowsIcon, ListBulletsIcon, NumberCircleOneIcon, LinkIcon, BookOpenTextIcon, PencilIcon, ArrowFatLineUpIcon, ArrowFatLineDownIcon, ArrowUpIcon, ArrowDownIcon } from "@phosphor-icons/react"
 import { useDrag } from "@use-gesture/react"
 import { motion, useMotionValue, useSpring } from "motion/react"
 import { cn } from "@/lib/utils"
@@ -32,6 +32,7 @@ export const icons: Record<BlockType, typeof FileTextIcon> = {
   math: SigmaIcon,
   barchart: ChartBarHorizontalIcon,
   mermaid: FlowArrowIcon,
+  drawing: ScribbleLoopIcon,
   callout: WarningIcon,
   blockquote: QuotesIcon,
   definition: BookOpenIcon,
@@ -60,6 +61,7 @@ export const labels: Record<BlockType, string> = {
   math: "Math Equation",
   barchart: "Bar Chart",
   mermaid: "Mermaid Diagram",
+  drawing: "Drawing",
   callout: "Callout",
   blockquote: "Block Quote",
   definition: "Definition",
@@ -88,6 +90,7 @@ export const blockColors: Record<BlockType, string> = {
   math: "text-red-500",
   barchart: "text-cyan-500",
   mermaid: "text-fuchsia-500",
+  drawing: "text-pink-400",
   callout: "text-rose-500",
   blockquote: "text-emerald-500",
   definition: "text-sky-500",
@@ -573,6 +576,11 @@ export function getPreview(block: Block): string {
       const c = block.data as any
       const firstLine = c.source?.trim()?.split("\n")?.[0]
       return firstLine || "New diagram"
+    }
+    case "drawing": {
+      const c = block.data as any
+      const count = Array.isArray(c.strokes) ? c.strokes.length : 0
+      return count > 0 ? `${count} stroke${count === 1 ? "" : "s"}` : "Blank drawing"
     }
     case "callout": {
       const c = block.data as any

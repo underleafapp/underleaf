@@ -1,29 +1,35 @@
-export type BlockType =
-  | "cover"
-  | "section"
-  | "code"
-  | "image"
-  | "problem"
-  | "table"
-  | "toc"
-  | "appendix"
-  | "hr"
-  | "pagebreak"
-  |   "math"
-  | "barchart"
-  | "mermaid"
-  | "callout"
-  | "blockquote"
-  | "definition"
-  | "contact"
-  | "experience"
-  | "education"
-  | "project"
-  | "shape"
-  | "list"
-  | "footnote"
-  | "ref"
-  | "bibliography"
+// Single source of truth for the block-type list. BlockType is derived from
+// it, so the union and the array cannot drift apart.
+export const ALL_BLOCK_TYPES = [
+  "cover",
+  "section",
+  "code",
+  "image",
+  "problem",
+  "table",
+  "toc",
+  "appendix",
+  "hr",
+  "pagebreak",
+  "math",
+  "barchart",
+  "mermaid",
+  "drawing",
+  "callout",
+  "blockquote",
+  "definition",
+  "contact",
+  "experience",
+  "education",
+  "project",
+  "shape",
+  "list",
+  "footnote",
+  "ref",
+  "bibliography",
+] as const
+
+export type BlockType = (typeof ALL_BLOCK_TYPES)[number]
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6
 
@@ -163,6 +169,27 @@ export interface MermaidBlockData extends WithCaption, WithAlignment {
   label?: string
 }
 
+// The persisted shape of a drawing stroke. Structural rather than imported
+// from drawesome so the model layer doesn't depend on a 0.x UI library's
+// types. It is a superset-compatible description of what drawesome produces.
+export interface DrawingStroke {
+  id: number
+  pen: string
+  color: string
+  size: number
+  opacity: number
+  points: number[][]
+  erase?: boolean
+  shape?: unknown
+}
+
+export interface DrawingBlockData extends WithCaption, WithAlignment {
+  /** Committed strokes in board units; the source of truth for rendering. */
+  strokes: DrawingStroke[]
+  width?: string
+  label?: string
+}
+
 export type CalloutVariant = "info" | "warning" | "tip" | "danger" | "note"
 
 export interface CalloutBlockData {
@@ -294,6 +321,7 @@ export type BlockData =
   | MathBlockData
   | BarChartBlockData
   | MermaidBlockData
+  | DrawingBlockData
   | CalloutBlockData
   | BlockquoteBlockData
   | DefinitionBlockData
@@ -335,6 +363,7 @@ export function getDefaultBlockName(type: BlockType): string {
     math: "Math Equation",
     barchart: "Bar Chart",
     mermaid: "Mermaid Diagram",
+    drawing: "Drawing",
     callout: "Callout",
     blockquote: "Block Quote",
     definition: "Definition",
@@ -385,6 +414,8 @@ export function getDefaultData(type: BlockType): Block["data"] {
         width: "100%",
         theme: "default",
       }
+    case "drawing":
+      return { strokes: [], caption: "", alignment: "center", width: "100%" }
     case "callout":
       return { content: "", variant: "info" }
     case "blockquote":
