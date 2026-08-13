@@ -1,5 +1,6 @@
 import { z } from "zod"
 import type { Block } from "@/types/block"
+import { ALL_BLOCK_TYPES } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 
 const hexColor = z.string().regex(/^(#[0-9a-fA-F]{3,6}|)$/, "Must be a valid hex color")
@@ -121,6 +122,30 @@ export const MermaidBlockSchema = z.object({
   alignment: z.enum(["left", "center", "right"]).optional().default("center"),
   width: z.string().default("100%"),
   theme: MermaidThemeEnum.optional(),
+  label: z.string().optional(),
+}).passthrough()
+
+// The core of a drawesome Stroke is validated structurally; unknown future
+// fields pass through so a newer client's drawings keep round-tripping.
+// The checks mirror isUsableStroke in lib/drawing.ts so anything the renderer
+// accepts is persistable and vice versa (z.number() rejects NaN/Infinity in
+// Zod 4, matching the renderer's finiteness requirement).
+export const DrawingStrokeSchema = z.object({
+  id: z.number(),
+  pen: z.string(),
+  color: z.string(),
+  size: z.number(),
+  opacity: z.number(),
+  points: z.array(z.tuple([z.number(), z.number()]).rest(z.number())).min(1),
+  shape: z.unknown().optional(),
+  erase: z.boolean().optional(),
+}).passthrough()
+
+export const DrawingBlockSchema = z.object({
+  strokes: z.array(DrawingStrokeSchema).default([]),
+  caption: z.string().default(""),
+  alignment: z.enum(["left", "center", "right"]).optional().default("center"),
+  width: z.string().default("100%"),
   label: z.string().optional(),
 }).passthrough()
 
@@ -261,6 +286,7 @@ export const StoredBlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ ...commonBlockFields, type: z.literal("math"), data: MathBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("barchart"), data: BarChartBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("mermaid"), data: MermaidBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("drawing"), data: DrawingBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("callout"), data: CalloutBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("blockquote"), data: BlockquoteBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("definition"), data: DefinitionBlockSchema }),
@@ -275,13 +301,7 @@ export const StoredBlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ ...commonBlockFields, type: z.literal("bibliography"), data: BibliographyBlockSchema }),
 ])
 
-export const BlockTypeEnum = z.enum([
-  "cover", "section", "code", "image", "problem", "table",
-  "toc", "appendix", "hr", "pagebreak", "math",
-  "barchart", "mermaid", "callout", "blockquote", "definition",
-  "contact", "experience", "education", "project",
-  "shape", "list", "footnote", "ref", "bibliography",
-])
+export const BlockTypeEnum = z.enum(ALL_BLOCK_TYPES)
 
 export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ ...commonBlockFields, type: z.literal("cover"), data: CoverBlockSchema }),
@@ -297,6 +317,7 @@ export const BlockSchema: z.ZodType<any> = z.discriminatedUnion("type", [
   z.object({ ...commonBlockFields, type: z.literal("math"), data: MathBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("barchart"), data: BarChartBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("mermaid"), data: MermaidBlockSchema }),
+  z.object({ ...commonBlockFields, type: z.literal("drawing"), data: DrawingBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("callout"), data: CalloutBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("blockquote"), data: BlockquoteBlockSchema }),
   z.object({ ...commonBlockFields, type: z.literal("definition"), data: DefinitionBlockSchema }),
@@ -356,9 +377,9 @@ export const VariableDefinitionSchema = z.object({
 // ── .underleaf file format versioning ─────────────────────────
 
 export const UNDERLEAF_FORMAT = "underleaf" as const
-export const CURRENT_FORMAT_VERSION = 3
+export const CURRENT_FORMAT_VERSION = 4
 export const MIN_SUPPORTED_VERSION = 1
-export const MAX_SUPPORTED_VERSION = 3
+export const MAX_SUPPORTED_VERSION = 4
 
 export const UnderleafFileSchema = z.object({
   format: z.literal(UNDERLEAF_FORMAT).optional(),
@@ -401,6 +422,10 @@ function migrateUnderleafFile(data: Record<string, unknown>): Record<string, unk
     migrated.version = 3
   }
 
+  // v3 → v4: new block type (drawing) and its optional fields were added.
+  // All new fields are optional with defaults — no transform needed.
+  if (version === 3) migrated.version = 4
+
   return migrated
 }
 
@@ -430,7 +455,7 @@ type ValidationResult = {
   titleError?: string
 }
 
-const KNOWN_TYPES = new Set(["cover", "section", "code", "image", "problem", "table", "toc", "appendix", "hr", "pagebreak", "math", "barchart", "mermaid", "callout", "blockquote", "definition", "contact", "experience", "education", "project", "shape", "list", "footnote", "ref", "bibliography"])
+const KNOWN_TYPES = new Set<string>(ALL_BLOCK_TYPES)
 
 export function validateBlocks(blocks: Block[], enforceMandatory: boolean): ValidationResult {
   const errors: Record<string, string> = {}

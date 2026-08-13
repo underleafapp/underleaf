@@ -154,25 +154,30 @@ function wrapFigure(img: string, data: any, opts?: PdfOptions): string {
   return alignContent(result, alignment)
 }
 
+// Clamp a percentage image width so a tall image never overflows the content
+// area; pt/other widths are passed through untouched.
+function fitPercentWidth(imgWidth: string, naturalWidth: unknown, naturalHeight: unknown, opts?: PdfOptions): string {
+  if (typeof naturalWidth !== "number" || typeof naturalHeight !== "number" || naturalWidth <= 0 || naturalHeight <= 0) {
+    return imgWidth
+  }
+  const pctStr = String(imgWidth).replace("%", "").trim()
+  const isPercent = String(imgWidth).includes("%")
+  const pct = parseFloat(pctStr)
+  if (!Number.isFinite(pct) || pct <= 0 || !isPercent) return imgWidth
+  const content = getContentArea(opts)
+  const renderedH = content.width * (pct / 100) * (naturalHeight / naturalWidth)
+  if (renderedH > content.height) {
+    const maxPct = (content.height / content.width) * (naturalWidth / naturalHeight) * 100
+    return `${Math.min(pct, maxPct).toFixed(1)}%`
+  }
+  return imgWidth
+}
+
 function renderImage(data: any, opts?: PdfOptions): string {
   const { _imageId, _ext, width, borderRadius, borderColor, borderWidth, naturalWidth, naturalHeight } = data
   if (!_imageId) return ""
   const path = `/images/${_imageId}.${_ext || "png"}`
-  let imgWidth = width || "100%"
-
-  if (typeof naturalWidth === "number" && typeof naturalHeight === "number" && naturalWidth > 0 && naturalHeight > 0) {
-    const content = getContentArea(opts)
-    const pctStr = String(imgWidth).replace("%", "").trim()
-    const isPercent = String(imgWidth).includes("%")
-    const pct = parseFloat(pctStr)
-    if (Number.isFinite(pct) && pct > 0 && isPercent) {
-      const renderedH = content.width * (pct / 100) * (naturalHeight / naturalWidth)
-      if (renderedH > content.height) {
-        const maxPct = (content.height / content.width) * (naturalWidth / naturalHeight) * 100
-        imgWidth = `${Math.min(pct, maxPct).toFixed(1)}%`
-      }
-    }
-  }
+  const imgWidth = fitPercentWidth(width || "100%", naturalWidth, naturalHeight, opts)
 
   const border = normalizeColor(borderColor)
   const hasBorder = border && borderWidth && borderWidth > 0
@@ -197,22 +202,20 @@ function renderMermaidBlock(data: any, opts?: PdfOptions): string {
     return `/* Mermaid diagram source (not rendered in this view): */\n${lines}`
   }
   const path = `/images/${_imageId}.${_ext || "svg"}`
-  let imgWidth = width || "100%"
+  const imgWidth = fitPercentWidth(width || "100%", naturalWidth, naturalHeight, opts)
+  return wrapFigure(`image("${path}", width: ${imgWidth})`, data, opts)
+}
 
-  if (typeof naturalWidth === "number" && typeof naturalHeight === "number" && naturalWidth > 0 && naturalHeight > 0) {
-    const content = getContentArea(opts)
-    const pctStr = String(imgWidth).replace("%", "").trim()
-    const isPercent = String(imgWidth).includes("%")
-    const pct = parseFloat(pctStr)
-    if (Number.isFinite(pct) && pct > 0 && isPercent) {
-      const renderedH = content.width * (pct / 100) * (naturalHeight / naturalWidth)
-      if (renderedH > content.height) {
-        const maxPct = (content.height / content.width) * (naturalWidth / naturalHeight) * 100
-        imgWidth = `${Math.min(pct, maxPct).toFixed(1)}%`
-      }
-    }
+function renderDrawingBlock(data: any, opts?: PdfOptions): string {
+  const { _imageId, _ext, width, naturalWidth, naturalHeight, strokes } = data
+  if (!_imageId) {
+    const count = Array.isArray(strokes) ? strokes.length : 0
+    return count > 0
+      ? `/* Drawing block (${count} strokes, not rendered in this view): */`
+      : ""
   }
-
+  const path = `/images/${_imageId}.${_ext || "svg"}`
+  const imgWidth = fitPercentWidth(width || "100%", naturalWidth, naturalHeight, opts)
   return wrapFigure(`image("${path}", width: ${imgWidth})`, data, opts)
 }
 
@@ -378,6 +381,7 @@ const renderers: TypstRendererMap = {
   math: (data, opts) => wrapLabel(renderMath(data, opts), data.label),
   barchart: (data, opts) => renderBarChartBlock(data, opts),
   mermaid: (data, opts) => wrapLabel(renderMermaidBlock(data, opts), data.label),
+  drawing: (data, opts) => wrapLabel(renderDrawingBlock(data, opts), data.label),
   callout: (data, opts) => renderCallout({ ...data, variant: data.variant ?? opts?.styleDefaults?.callout }),
   blockquote: (data, opts) => renderBlockquote({ ...data, variant: data.variant ?? opts?.styleDefaults?.blockquote }),
   definition: (data, opts) => renderDefinition({ ...data, variant: data.variant ?? opts?.styleDefaults?.definition }),

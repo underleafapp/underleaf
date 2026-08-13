@@ -135,6 +135,20 @@ describe("blocksToDocxBlob", () => {
     expect(blob).toBeInstanceOf(Blob)
   })
 
+  it("renders drawing block through the image pipeline", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      { id: "1", type: "drawing", data: { _imageId: "d1", _ext: "png", caption: "Sketch", width: "100%", alignment: "center", naturalWidth: 800, naturalHeight: 600 } },
+    ] as any[], [{ id: "d1", file: new File(["data"], "drawing.png") }], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
+  it("renders drawing block without an image as no-op", async () => {
+    const blob = await blocksToDocxBlob("T", [
+      { id: "1", type: "drawing", data: { strokes: [], caption: "" } },
+    ] as any[], [], {})
+    expect(blob).toBeInstanceOf(Blob)
+  })
+
   it("handles empty data for all resume block types", async () => {
     const blocks = [
       { id: "1", type: "contact", data: {} },

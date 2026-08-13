@@ -483,6 +483,54 @@ describe("renderMermaidBlock", () => {
   })
 })
 
+describe("renderDrawingBlock", () => {
+  it("renders an svg image with a figure caption", () => {
+    const result = renderTemplate("T", [{ type: "drawing", id: "1", data: { _imageId: "d1", caption: "Sketch", width: "100%", naturalWidth: 800, naturalHeight: 600 } }]).source
+    expect(result).toContain('image("/images/d1.svg"')
+    expect(result).toContain("width: 100%")
+    expect(result).toContain("Sketch")
+    expect(result).toContain("supplement: [Figure]")
+  })
+
+  it("omits figure numbering when figureLabels are disabled", () => {
+    const result = renderTemplate("T", [{ type: "drawing", id: "1", data: { _imageId: "d1", caption: "Sketch", width: "100%" } }], { figureLabels: false }).source
+    expect(result).toContain("numbering: none")
+    expect(result).not.toContain("supplement: [Figure]")
+  })
+
+  it("notes the stroke count as a comment when _imageId is missing", () => {
+    const result = renderTemplate("T", [{ type: "drawing", id: "1", data: { strokes: [{}, {}, {}], caption: "" } }]).source
+    expect(result).not.toContain('image("')
+    expect(result).toContain("/* Drawing block (3 strokes, not rendered in this view): */")
+  })
+
+  it("returns empty when _imageId is missing and there are no strokes", () => {
+    const result = renderTemplate("T", [{ type: "drawing", id: "1", data: { strokes: [], caption: "" } }]).source
+    expect(result).not.toContain('image("')
+    expect(result).not.toContain("Drawing block")
+  })
+
+  it("wraps the drawing in the requested alignment", () => {
+    const result = renderTemplate("T", [{ type: "drawing", id: "1", data: { _imageId: "d1", caption: "", width: "100%", alignment: "center" } }]).source
+    expect(result).toContain("#align(center)")
+  })
+
+  it("constrains drawings taller than the content area", () => {
+    const result = renderTemplate("T", [{ type: "drawing", id: "1", data: { _imageId: "d1", caption: "", width: "100%", naturalWidth: 100, naturalHeight: 500 } }]).source
+    expect(result).toContain("width: 30.9%")
+  })
+
+  it("honours an explicit pt width without auto-fitting", () => {
+    const result = renderTemplate("T", [{ type: "drawing", id: "1", data: { _imageId: "d1", caption: "", width: "300pt", naturalWidth: 100, naturalHeight: 500 } }]).source
+    expect(result).toContain("width: 300pt")
+  })
+
+  it("applies a label as a cross-reference wrapper", () => {
+    const result = renderTemplate("T", [{ type: "drawing", id: "1", data: { _imageId: "d1", caption: "", width: "100%", label: "fig:sketch" } }]).source
+    expect(result).toContain("<fig:sketch>")
+  })
+})
+
 describe("renderTemplate - source map", () => {
   it("returns sourceMap with correct block entries", () => {
     const blocks = [

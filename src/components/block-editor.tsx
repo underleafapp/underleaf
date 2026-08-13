@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useRef, useEffect } from "react"
+import { lazy, Suspense, useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback } from "react"
 import { compileEquationPreview } from "@/lib/typst"
 import Editor from "react-simple-code-editor"
 import Prism from "prismjs"
@@ -47,11 +47,15 @@ import ReactCrop, { type Crop } from "react-image-crop"
 import "react-image-crop/dist/ReactCrop.css"
 
 import { useAuth } from "@/lib/auth"
-import type { Block, BlockType, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, MermaidBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, ShapeBlockData, ListBlockData, FootnoteBlockData, RefBlockData, BibliographyBlockData, Alignment, HeadingLevel } from "@/types/block"
+import type { Block, BlockType, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, MermaidBlockData, DrawingBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, ShapeBlockData, ListBlockData, FootnoteBlockData, RefBlockData, BibliographyBlockData, Alignment, HeadingLevel } from "@/types/block"
 import { getRunner } from "@/lib/code-runners"
 import { isDesktop } from "@/lib/desktop-env"
 import { getDefaultBlockName } from "@/types/block"
 import { renderMermaid } from "@/lib/mermaid"
+import { DRAWING_BOARD, advanceStrokeIdCounter } from "@/lib/drawing"
+import { useThemeStore } from "@/lib/theme-store"
+import { Draw, type DrawHandle, type Stroke } from "drawesome"
+import "drawesome/styles.css"
 import { serializeTableForAi, serializeChartForAi, displayTable, displayChart, bulletsToText, textToBullets } from "@/lib/inline-ai-format"
 import { InlineAiActions, MathInlineAi, InlineStructuredAi, MermaidInlineAi } from "@/components/inline-ai"
 import { ColorPicker } from "@/components/ui/color-picker"
@@ -119,6 +123,7 @@ function BlockEditorInner(props: BlockEditorProps) {
     case "math": return <MathEditor {...props} />
     case "barchart": return <BarChartEditor {...props} />
     case "mermaid": return <MermaidEditor {...props} />
+    case "drawing": return <DrawingEditor {...props} />
     case "contact": return <ContactEditor {...props} />
     case "experience": return <ExperienceEditor {...props} />
     case "education": return <EducationEditor {...props} />
@@ -1704,6 +1709,161 @@ function MermaidEditor({ block, onUpdate }: BlockEditorProps) {
         <FieldLabel>Caption</FieldLabel>
         <FieldContent>
           <InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Diagram caption (optional)" />
+        </FieldContent>
+      </Field>
+    </FieldGroup>
+  )
+}
+
+// Stroke input streams at pointer-move rate; document writes are coalesced to
+// this trailing delay so a long stroke doesn't churn the undo stack or
+// re-render the editor on every point.
+const DRAWING_FLUSH_DELAY = 80
+
+function DrawingEditor({ block, onUpdate }: BlockEditorProps) {
+  const d = block.data as DrawingBlockData
+  // Corrupt or legacy data may carry a non-array value; treat it as blank
+  // rather than crashing (the renderer sanitizes at compile time).
+  const strokes = useMemo(() => (Array.isArray(d.strokes) ? d.strokes : []) as Stroke[], [d.strokes])
+  const drawRef = useRef<DrawHandle>(null)
+
+  // The exact stroke array the canvas and the document currently agree on.
+  // Draw echoes every change — including its own mount — back through
+  // onChange with the same array reference, so reference equality tells us a
+  // change originated from our side and must not be written back.
+  const lastPushedRef = useRef<Stroke[] | null>(null)
+  // Strokes waiting for the trailing flush, and its timer.
+  const pendingRef = useRef<Stroke[] | null>(null)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // The flush reads these via refs because onUpdate is a fresh function on
+  // every parent render; recreating the callbacks to track it would re-run
+  // the unmount cleanup (and its trailing flush) on every render.
+  const onUpdateRef = useRef(onUpdate)
+  const blockIdRef = useRef(block.id)
+  useEffect(() => {
+    onUpdateRef.current = onUpdate
+    blockIdRef.current = block.id
+  })
+
+  const flush = useCallback(() => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    const pending = pendingRef.current
+    if (pending === null) return
+    pendingRef.current = null
+    lastPushedRef.current = pending
+    onUpdateRef.current(blockIdRef.current, { strokes: pending })
+  }, [])
+
+  const handleChange = useCallback((next: Stroke[]) => {
+    if (next === lastPushedRef.current) return
+    pendingRef.current = next
+    if (timerRef.current === null) {
+      timerRef.current = setTimeout(() => flush(), DRAWING_FLUSH_DELAY)
+    }
+  }, [flush])
+
+  // External writes (document undo/redo, version restore, agent edits) arrive
+  // through data.strokes. Push them into the canvas — but not on mount, where
+  // Draw already initialised from initialStrokes. This is a layout effect so
+  // the mount guard is in place before Draw's own (passive) mount onChange
+  // fires; otherwise every mount would write a spurious entry.
+  useLayoutEffect(() => {
+    if (lastPushedRef.current === null) {
+      lastPushedRef.current = strokes
+      // Stored strokes keep ids from earlier sessions, while drawesome's id
+      // counter restarts at 1 on every page load. Seed it past the stored ids
+      // so a fresh stroke cannot collide (ids are React keys inside Draw).
+      advanceStrokeIdCounter(strokes)
+      return
+    }
+    if (strokes === lastPushedRef.current) return
+    // A genuine external restore: drop any pending local strokes so a stale
+    // flush cannot fight the restore.
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    pendingRef.current = null
+    lastPushedRef.current = strokes
+    drawRef.current?.setStrokes(strokes)
+  }, [strokes])
+
+  // Flush trailing strokes when the editor goes away so the last moments of
+  // drawing are not lost. If the block was deleted, updateBlockData is a
+  // no-op for unknown ids, so the write cannot resurrect it.
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      const pending = pendingRef.current
+      pendingRef.current = null
+      if (pending !== null) {
+        lastPushedRef.current = pending
+        onUpdateRef.current(blockIdRef.current, { strokes: pending })
+      }
+    }
+  }, [])
+
+  const resolvedTheme = useThemeStore((s) => s.resolvedTheme)
+
+  return (
+    <FieldGroup>
+      <Field>
+        <FieldLabel>Canvas</FieldLabel>
+        <FieldContent>
+          {/* The board is 4:3, so the wrapper keeps that ratio at any width and
+              the fixed-board surface fills it without letterboxing. */}
+          <div className="w-full rounded-lg border overflow-hidden" style={{ aspectRatio: "4 / 3" }}>
+            <Draw
+              ref={drawRef}
+              board={DRAWING_BOARD}
+              background="transparent"
+              theme={resolvedTheme}
+              initialStrokes={strokes}
+              onChange={handleChange}
+              // Undo/redo live in the document's history, not drawesome's
+              // internal stacks (its Ctrl+Z/Y would drift apart from the
+              // document, and document-level restore would leave dead entries
+              // in the canvas's own history). Hiding the controls and the
+              // shortcuts makes the canvas a pure input surface.
+              controls={{ undo: false, clear: false, minimize: false }}
+              shortcuts={false}
+            />
+          </div>
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Width</FieldLabel>
+        <FieldContent>
+          <select
+            aria-label="Drawing width"
+            value={d.width || "100%"}
+            onChange={(e) => onUpdate(block.id, { width: e.target.value })}
+            className="h-8 rounded-lg border-none bg-muted shadow-none dark:bg-neutral-800/50 px-2 text-sm"
+          >
+            <option value="100%">Full width</option>
+            <option value="85%">85%</option>
+            <option value="70%">70%</option>
+            <option value="50%">50%</option>
+          </select>
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Alignment</FieldLabel>
+        <FieldContent>
+          <AlignmentPicker value={d.alignment} onChange={(v) => onUpdate(block.id, { alignment: v })} />
+        </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Caption</FieldLabel>
+        <FieldContent>
+          <InputBorderless value={d.caption} onChange={(e) => onUpdate(block.id, { caption: e.target.value })} placeholder="Drawing caption (optional)" />
         </FieldContent>
       </Field>
     </FieldGroup>
