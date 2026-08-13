@@ -4,6 +4,20 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/underleaf-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <script>
+      (function () {
+        try {
+          var theme = "system"
+          try {
+            var stored = localStorage.getItem("theme")
+            if (stored === "light" || stored === "dark" || stored === "system") theme = stored
+          } catch (e) {}
+          var dark = theme === "dark" ||
+            (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
+          document.documentElement.classList.toggle("dark", dark)
+        } catch (e) {}
+      })()
+    </script>
     <title>Underleaf · Beautiful Documents</title>
     
     <meta name="description" content="An AI-powered document editor for writing documents beautifully." />

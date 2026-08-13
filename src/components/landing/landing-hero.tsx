@@ -1,10 +1,28 @@
-import type { ReactNode } from "react"
+import { useTheme } from "@/lib/theme-provider"
+import { useEffect, type ReactNode } from "react"
 
 interface LandingHeroProps {
   children?: ReactNode
 }
 
 export function LandingHero({ children }: LandingHeroProps) {
+  const { resolvedTheme } = useTheme()
+  const logo = resolvedTheme === "dark" ? "/logo-embossed-dark.webp" : "/logo-embossed-light.webp"
+
+  // Preload the variant actually shown. This lives on the landing route (not
+  // in index.html) so the logo isn't fetched on every page of the SPA.
+  useEffect(() => {
+    const link = document.createElement("link")
+    link.rel = "preload"
+    link.as = "image"
+    link.type = "image/webp"
+    link.href = logo
+    document.head.appendChild(link)
+    return () => {
+      document.head.removeChild(link)
+    }
+  }, [logo])
+
   return (
     <section className="relative w-full overflow-hidden">
       <div className="absolute inset-0 -z-10 pointer-events-none">
@@ -13,15 +31,9 @@ export function LandingHero({ children }: LandingHeroProps) {
 
       <div className="flex flex-col items-center text-center px-4 sm:px-6 pt-8 md:pt-14 pb-16 md:pb-24 gap-5 md:gap-7">
         <img
-          src="/logo-embossed-light.png"
+          src={logo}
           alt="Underleaf"
-          className="w-40 h-40 sm:w-48 sm:h-48 md:w-56 md:h-56 object-contain dark:hidden [mask-image:radial-gradient(ellipse_85%_85%_at_50%_50%,black_60%,transparent_92%)]"
-          draggable={false}
-        />
-        <img
-          src="/logo-embossed-dark.png"
-          alt="Underleaf"
-          className="w-40 h-40 sm:w-48 sm:h-48 md:w-56 md:h-56 object-contain hidden dark:block [mask-image:radial-gradient(ellipse_85%_85%_at_50%_50%,black_60%,transparent_92%)]"
+          className="w-40 h-40 sm:w-48 sm:h-48 md:w-56 md:h-56 object-contain [mask-image:radial-gradient(ellipse_85%_85%_at_50%_50%,black_60%,transparent_92%)]"
           draggable={false}
         />
 
