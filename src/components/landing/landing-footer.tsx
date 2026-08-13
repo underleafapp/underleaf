@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router"
 import { TwitterLogo, GithubLogo, InstagramLogo } from "@phosphor-icons/react"
 import { FluidGradientText } from "@/components/fluid-gradient-text"
+import { ModeToggle } from "@/components/mode-toggle"
 
 const FOOTER_COLUMNS = [
   {
@@ -68,6 +69,7 @@ export function LandingFooter() {
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-8 border-t border-border/50">
         <div className="flex items-center gap-4 text-xs text-foreground/40">
           <span>&copy; {new Date().getFullYear()} Underleaf. All rights reserved.</span>
+          <ModeToggle />
         </div>
         <div className="flex items-center gap-2">
           <a href="https://x.com/underleafapp" className="size-7 flex items-center justify-center rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors">
