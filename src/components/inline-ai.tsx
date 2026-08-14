@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon, CursorIcon, SpinnerGapIcon, XIcon, CheckIcon, CaretUpIcon, CaretDownIcon } from "@phosphor-icons/react"
+import { ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon, LightningIcon, SparkleIcon, ChatCircleTextIcon, EraserIcon, CursorIcon, SpinnerGapIcon, XIcon, CheckIcon, CaretUpIcon, CaretDownIcon } from "@phosphor-icons/react"
 import { toast } from "sonner"
 import { Analytics } from "@/lib/analytics"
 import { getApiUrl } from "@/lib/api-url"
@@ -17,6 +17,15 @@ const INLINE_AI_ACTIONS = [
   { id: "summarize", label: "Summarize", icon: ListDashesIcon },
   { id: "formal", label: "Make Formal", icon: GraduationCapIcon },
 ] as const
+
+const CODE_AI_ACTIONS = [
+  { id: "optimize", label: "Optimize", icon: LightningIcon },
+  { id: "simplify", label: "Simplify", icon: SparkleIcon },
+  { id: "comment", label: "Add Comments", icon: ChatCircleTextIcon },
+  { id: "decomment", label: "Remove Comments", icon: EraserIcon },
+] as const
+
+type AiPreset = { id: string; label: string; icon: typeof ArrowsClockwiseIcon }
 
 interface InlineAiProposal {
   original: string
@@ -82,6 +91,7 @@ function InlineAiPanel({
   hasData,
   loading,
   proposedChange,
+  presets = INLINE_AI_ACTIONS,
   onAction,
   onAccept,
   onReject,
@@ -92,6 +102,8 @@ function InlineAiPanel({
   loading: string | null
   /** Pending proposal for the diff review, or null. */
   proposedChange: InlineAiProposal | null
+  /** Preset actions shown when the block has data. */
+  presets?: readonly AiPreset[]
   onAction: (action: string, prompt?: string) => void
   onAccept: () => void
   onReject: () => void
@@ -107,7 +119,7 @@ function InlineAiPanel({
   return (
     <div className="space-y-2 mb-2">
       <div className="flex items-center gap-1.5 flex-wrap">
-        {hasData && INLINE_AI_ACTIONS.map((action) => {
+        {hasData && presets.map((action) => {
           const Icon = action.icon
           return (
             <Button
@@ -184,6 +196,7 @@ export function InlineAiActions({ text, onResult, context }: { text: string; onR
       hasData={hasText}
       loading={loading}
       proposedChange={proposedChange}
+      presets={context === "code" ? CODE_AI_ACTIONS : INLINE_AI_ACTIONS}
       onAction={handleAction}
       onAccept={() => {
         if (proposedChange) {
