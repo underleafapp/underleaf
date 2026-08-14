@@ -41,6 +41,11 @@ vi.mock("drawesome", () => {
         "data-board": JSON.stringify(rest.board),
         "data-controls": JSON.stringify(rest.controls),
         "data-shortcuts": String(rest.shortcuts),
+        "data-background": rest.background,
+        "data-theme": rest.theme,
+        "data-tooltips": String(rest.tooltips),
+        "data-settings": rest.settings,
+        "data-swatches": Array.isArray(rest.swatches) ? rest.swatches.join(",") : null,
         onClick: () => {
           const next = [...strokes, { id: 99, pen: "pen", color: "#111111", size: 6, opacity: 1, points: [[0, 0, 0.5], [1, 1, 0.5]] }]
           setStrokes(next)
@@ -50,6 +55,7 @@ vi.mock("drawesome", () => {
     nextId: mockNextId,
     toSvg: vi.fn(),
     toPng: vi.fn(),
+    SWATCHES_COMPACT: ["#111111", "#888888", "#ff0000"],
   }
 })
 
@@ -909,8 +915,43 @@ describe("BlockEditor", () => {
     it("hides drawesome's internal undo/clear controls and keyboard shortcuts", () => {
       renderDrawing({ strokes, caption: "" })
       const canvas = screen.getByTestId("draw-canvas")
-      expect(canvas.getAttribute("data-controls")).toBe(JSON.stringify({ undo: false, clear: false, minimize: false }))
+      expect(canvas.getAttribute("data-controls")).toBe(JSON.stringify({ undo: false, clear: false, minimize: false, custom: true }))
       expect(canvas.getAttribute("data-shortcuts")).toBe("false")
+      expect(canvas.getAttribute("data-tooltips")).toBe("true")
+      expect(canvas.getAttribute("data-settings")).toBe("bar")
+    })
+
+    it("renders the canvas always white regardless of the app theme", () => {
+      renderDrawing({ strokes, caption: "" })
+      const canvas = screen.getByTestId("draw-canvas")
+      expect(canvas.getAttribute("data-background")).toBe("white")
+      expect(canvas.getAttribute("data-theme")).toBe("light")
+    })
+
+    it("switches to the compact touch toolbar on mobile", () => {
+      const originalMatchMedia = window.matchMedia
+      Object.defineProperty(window, "matchMedia", {
+        value: vi.fn().mockImplementation((query: string) => ({
+          matches: true,
+          media: query,
+          onchange: null,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        })),
+        writable: true,
+        configurable: true,
+      })
+      try {
+        renderDrawing({ strokes, caption: "" })
+        const canvas = screen.getByTestId("draw-canvas")
+        expect(canvas.getAttribute("data-tooltips")).toBe("false")
+        expect(canvas.getAttribute("data-settings")).toBe("tool")
+        expect(canvas.getAttribute("data-controls")).toBe(JSON.stringify({ undo: false, clear: false, minimize: false, custom: false }))
+        expect(canvas.getAttribute("data-swatches")).toBe("#111111,#888888,#ff0000")
+      } finally {
+        Object.defineProperty(window, "matchMedia", { value: originalMatchMedia, writable: true, configurable: true })
+      }
     })
 
     it("does not push strokes on mount even though Draw fires onChange on mount", () => {
