@@ -149,7 +149,6 @@ export function EditorToolbar({
   const setShowBlockIconColors = useEditorUIStore((s) => s.setShowBlockIconColors)
   const leftPanelWidth = useEditorUIStore((s) => s.leftPanelWidth)
   const rightPanelWidth = useEditorUIStore((s) => s.rightPanelWidth)
-  const showPdfPreview = useEditorUIStore((s) => s.showPdfPreview)
   const isDesktopEnv = isDesktop()
   const isMac = isMacOS()
 
@@ -164,10 +163,10 @@ export function EditorToolbar({
     const toolbarWidth = toolbarRef.current.offsetWidth
     const leftWidth = leftGroupRef.current.offsetWidth
     const rightWidth = rightGroupRef.current.offsetWidth
-    const editorCenter = leftPanelWidth + (toolbarWidth - leftPanelWidth - (showPdfPreview ? rightPanelWidth + 6 : 0)) / 2
+    const editorCenter = leftPanelWidth + (toolbarWidth - leftPanelWidth - (pdfPreviewActive ? rightPanelWidth + 6 : 0)) / 2
     const flexCenter = leftWidth + (toolbarWidth - leftWidth - rightWidth) / 2
     setTitleMarginLeft(editorCenter - flexCenter)
-  }, [leftPanelWidth, rightPanelWidth, showPdfPreview])
+  }, [leftPanelWidth, pdfPreviewActive, rightPanelWidth])
 
   return (
     <IconContext.Provider value={{ weight: isMac ? "regular" : "duotone" }}>

@@ -57,7 +57,7 @@ const DRAFT_IDS = [{ id: "draft-1" }, { id: "draft-2" }]
 // A successful draft flip changes exactly the rows still bound to the
 // anonymous id — i.e. the draft ids bound to the statement (values[2..]).
 const noDraftChanges = (sql: string, values: unknown[]) => {
-  if (sql.includes("UPDATE drafts SET user_id")) return values.length - 2
+  if (sql.includes("UPDATE drafts SET user_id")) return values.slice(2).length
   if (sql.includes("UPDATE version_snapshots")) return 1
   return 0
 }

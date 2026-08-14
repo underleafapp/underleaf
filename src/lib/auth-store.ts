@@ -69,7 +69,7 @@ function shouldReportMigrateFailure(kind: string): boolean {
   }
 }
 
-function clearMigrateFailureReports(): void {
+export function clearMigrateFailureReports(): void {
   try {
     for (const kind of MIGRATE_FAILURE_KINDS) {
       localStorage.removeItem(`${MIGRATE_REPORT_PREFIX}:${kind}`)
