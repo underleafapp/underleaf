@@ -924,6 +924,7 @@ describe("BlockEditor", () => {
     it("renders the canvas always white regardless of the app theme", () => {
       renderDrawing({ strokes, caption: "" })
       const canvas = screen.getByTestId("draw-canvas")
+      expect(canvas.closest("[data-drawing-canvas]")).not.toBeNull()
       expect(canvas.getAttribute("data-background")).toBe("white")
       expect(canvas.getAttribute("data-theme")).toBe("light")
     })

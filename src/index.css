@@ -450,24 +450,32 @@ span[data-dynamic-variable] {
 }
 
 /* Drawesome's drawing toolbar is a fixed-width pill that is wider than a phone
-   canvas and gets clipped at the right edge. On small screens let the pill
-   grow and wrap its contents into rows instead. Panels are absolutely
-   positioned overlays by default; stacking them statically would double the
-   bar height, so hide the inactive one. */
+   canvas and gets clipped at the right edge. On small screens give the bar a
+   definite width (its default inline width is measured from the panel's
+   scrollWidth, which shrink-wraps to a single tool once the panel is in
+   flow), let the panel wrap, and make the clip/panels static so the pill
+   grows to fit instead of clipping. The inactive panel is display:none —
+   otherwise both absolutely-overlaid panels would stack in flow. */
 @media (max-width: 767px) {
+  .sd .Draw_toolbar {
+    width: 100%;
+  }
   .sd .MorphBar_bar {
+    width: 100% !important;
     height: auto;
     min-height: 60px;
     border-radius: 22px;
   }
+  .sd .MorphBar_clip {
+    position: static;
+  }
   .sd .MorphBar_panel {
     position: static;
     width: 100%;
-    padding: 0.5rem 0.75rem;
+    padding: 0.5rem 0.625rem;
     flex-wrap: wrap;
     justify-content: center;
     align-items: center;
-    gap: 0.375rem;
   }
   .sd .MorphBar_panel:not([data-active]) {
     display: none;
@@ -478,26 +486,27 @@ span[data-dynamic-variable] {
     height: auto;
   }
   .sd .Toolbar_tool {
-    width: 30px;
+    width: 28px;
     margin-bottom: 0;
     transform: none;
   }
   .sd .Toolbar_tool[data-active] {
     transform: none;
   }
+  .sd .Toolbar_tool svg {
+    width: 28px;
+    height: auto;
+  }
   .sd .Toolbar_round {
     width: 34px;
     height: 34px;
   }
   .sd .Toolbar_divider {
-    margin: 0 0.4rem;
+    display: none;
   }
   .sd .Toolbar_chip,
   .sd .Toolbar_custom {
     width: 26px;
     height: 26px;
-  }
-  .sd .Toolbar_swatches {
-    gap: 0.25rem;
   }
 }

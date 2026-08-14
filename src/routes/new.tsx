@@ -600,7 +600,7 @@ function NewAssignment() {
 
       if (state.first) {
         const el = state.event?.target as HTMLElement | null
-        if (el?.closest("[data-block-id], button, input, textarea, [contenteditable], select, [role=\"button\"]")) {
+        if (el?.closest("[data-block-id], [data-drawing-canvas], button, input, textarea, [contenteditable], select, [role=\"button\"]")) {
           state.cancel()
           return
         }
