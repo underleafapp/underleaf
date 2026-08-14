@@ -453,9 +453,11 @@ span[data-dynamic-variable] {
    canvas and gets clipped at the right edge. On small screens give the bar a
    definite width (its default inline width is measured from the panel's
    scrollWidth, which shrink-wraps to a single tool once the panel is in
-   flow), let the panel wrap, and make the clip/panels static so the pill
-   grows to fit instead of clipping. The inactive panel is display:none —
-   otherwise both absolutely-overlaid panels would stack in flow. */
+   flow), shrink the tools so the whole row (7 pens + eraser + colour wheel)
+   stays on one line down to ~280px viewports, and make the clip/panels
+   static so the pill grows to fit instead of clipping. Wrapping remains as a
+   fallback only for split-screen widths. The inactive panel is display:none
+   — otherwise both absolutely-overlaid panels would stack in flow. */
 @media (max-width: 767px) {
   .sd .Draw_toolbar {
     width: 100%;
@@ -487,7 +489,7 @@ span[data-dynamic-variable] {
     height: auto;
   }
   .sd .Toolbar_tool {
-    width: 26px;
+    width: 20px;
     margin-bottom: 0;
     transform: none;
   }
@@ -495,19 +497,19 @@ span[data-dynamic-variable] {
     transform: none;
   }
   .sd .Toolbar_tool svg {
-    width: 26px;
+    width: 20px;
     height: auto;
   }
   .sd .Toolbar_round {
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
   }
   .sd .Toolbar_divider {
     display: none;
   }
   .sd .Toolbar_chip,
   .sd .Toolbar_custom {
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
   }
 }
