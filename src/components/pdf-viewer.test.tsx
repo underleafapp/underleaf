@@ -273,30 +273,29 @@ describe("PdfViewer", () => {
       expect(container.querySelectorAll('[class*="animate-pulse"]')).toHaveLength(0)
     })
 
-    it("shows a rendering indicator while the PDF is loading", () => {
+    it("shows a spinner while the PDF is loading", () => {
       render(<PdfViewer pdfUrl="blob:test" />)
       expect(screen.getByTestId("spinner")).toBeInTheDocument()
       expect(screen.getByRole("status")).toBeInTheDocument()
-      expect(screen.getByText("Rendering preview…")).toBeInTheDocument()
     })
 
-    it("keeps the rendering indicator after the document loads until the first page renders", () => {
+    it("keeps the spinner after the document loads until the first page renders", () => {
       render(<PdfViewer pdfUrl="blob:test" />)
       triggerLoadSuccess(1)
-      expect(screen.getByText("Rendering preview…")).toBeInTheDocument()
+      expect(screen.getByTestId("spinner")).toBeInTheDocument()
     })
 
-    it("hides the rendering indicator after the first page renders", () => {
+    it("hides the spinner after the first page renders", () => {
       render(<PdfViewer pdfUrl="blob:test" />)
       triggerLoadSuccess(1)
       triggerPageRender()
-      expect(screen.queryByText("Rendering preview…")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("spinner")).not.toBeInTheDocument()
     })
 
-    it("hides the rendering indicator when loading fails", () => {
+    it("hides the spinner when loading fails", () => {
       render(<PdfViewer pdfUrl="blob:test" />)
       triggerLoadError()
-      expect(screen.queryByText("Rendering preview…")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("spinner")).not.toBeInTheDocument()
     })
   })
 
@@ -379,7 +378,7 @@ describe("PdfViewer", () => {
 
       expect(onDocumentReady).toHaveBeenCalledOnce()
       expect(screen.getByTestId("motion-div")).toHaveAttribute("data-blurred", "false")
-      expect(screen.queryByText("Rendering preview…")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("spinner")).not.toBeInTheDocument()
       vi.useRealTimers()
     })
 

@@ -330,12 +330,6 @@ describe("EditorToolbar", () => {
     expect(screen.queryByRole("button", { name: "Toggle Terminal" })).toBeNull()
   })
 
-  it("toggles the PDF preview panel", () => {
-    const callbacks = setup({ onTogglePdfPreview: vi.fn() })
-    fireEvent.click(screen.getByRole("button", { name: "Toggle PDF Preview" }))
-    expect(callbacks.onTogglePdfPreview).toHaveBeenCalledTimes(1)
-  })
-
   it("toggles the PDF preview from the View submenu", () => {
     const callbacks = setup({ onTogglePdfPreview: vi.fn(), pdfPreviewActive: true })
     openMoreMenu()
@@ -350,16 +344,6 @@ describe("EditorToolbar", () => {
     fireEvent.click(screen.getByText("View"))
     const item = screen.getByText("Show PDF Preview").closest('[data-slot="dropdown-menu-checkbox-item"]')
     expect(item).toHaveAttribute("data-disabled")
-  })
-
-  it("shows the active state and unviewed compile dot for the PDF preview toggle", () => {
-    setup({ pdfPreviewActive: true, hasUnviewedCompile: true, onTogglePdfPreview: vi.fn() })
-    expect(screen.getByRole("button", { name: "Toggle PDF Preview" })).toBeDefined()
-  })
-
-  it("hides the PDF preview toggle when unavailable", () => {
-    setup()
-    expect(screen.queryByRole("button", { name: "Toggle PDF Preview" })).toBeNull()
   })
 
   it("hides the Home button on desktop builds", () => {

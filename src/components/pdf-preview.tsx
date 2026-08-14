@@ -141,13 +141,13 @@ export function PdfPreview({
         </div>
         )}
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon-sm" onClick={zoomOut} disabled={zoom <= ZOOM_STEPS[0]} title="Zoom out">
+          <Button variant="ghost" size="icon" onClick={zoomOut} disabled={zoom <= ZOOM_STEPS[0]} title="Zoom out">
             <MagnifyingGlassMinusIcon className="size-3.5" />
           </Button>
-          <Button variant="ghost" size="sm" onClick={zoomReset} className="min-w-[44px] px-1.5 text-[11px] font-medium" title="Reset zoom">
+          <Button variant="ghost" size="default" onClick={zoomReset} className="min-w-[44px] px-1.5 text-[11px] font-medium" title="Reset zoom">
             {Math.round(zoom * 100)}%
           </Button>
-          <Button variant="ghost" size="icon-sm" onClick={zoomIn} disabled={zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]} title="Zoom in">
+          <Button variant="ghost" size="icon" onClick={zoomIn} disabled={zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]} title="Zoom in">
             <MagnifyingGlassPlusIcon className="size-3.5" />
           </Button>
         </div>
@@ -156,7 +156,7 @@ export function PdfPreview({
             <div className="mx-1 h-5 w-px bg-border shrink-0" />
             <Button
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               onClick={onOpenFullSize}
               title="Open full-size preview in a new tab"
               aria-label="Open full-size preview in a new tab"

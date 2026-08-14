@@ -53,8 +53,8 @@ import { isDesktop } from "@/lib/desktop-env"
 import { getDefaultBlockName } from "@/types/block"
 import { renderMermaid } from "@/lib/mermaid"
 import { DRAWING_BOARD, advanceStrokeIdCounter } from "@/lib/drawing"
-import { useThemeStore } from "@/lib/theme-store"
-import { Draw, type DrawHandle, type Stroke } from "drawesome"
+import { useBreakpoint } from "@/lib/use-media-query"
+import { Draw, SWATCHES_COMPACT, type DrawHandle, type Stroke } from "drawesome"
 import "drawesome/styles.css"
 import { serializeTableForAi, serializeChartForAi, displayTable, displayChart, bulletsToText, textToBullets } from "@/lib/inline-ai-format"
 import { InlineAiActions, MathInlineAi, InlineStructuredAi, MermaidInlineAi } from "@/components/inline-ai"
@@ -1810,7 +1810,7 @@ function DrawingEditor({ block, onUpdate }: BlockEditorProps) {
     }
   }, [])
 
-  const resolvedTheme = useThemeStore((s) => s.resolvedTheme)
+  const isMobile = useBreakpoint("mobile")
 
   return (
     <FieldGroup>
@@ -1818,13 +1818,22 @@ function DrawingEditor({ block, onUpdate }: BlockEditorProps) {
         <FieldLabel>Canvas</FieldLabel>
         <FieldContent>
           {/* The board is 4:3, so the wrapper keeps that ratio at any width and
-              the fixed-board surface fills it without letterboxing. */}
-          <div className="w-full rounded-lg border overflow-hidden" style={{ aspectRatio: "4 / 3" }}>
+              the fixed-board surface fills it without letterboxing. The canvas
+              is always white (theme pinned to light) because the PDF page it
+              lands on is white too. The background is hex, not the "white"
+              keyword: drawesome's cursor luminance check only understands hex
+              colours, and a named colour would paint the brush cursor
+              white-on-white (invisible on the canvas). The swipe-to-reveal
+              block gesture must not hijack strokes: horizontal pointer
+              movement on the canvas (or its toolbar) is drawing, not a
+              swipe, so the wrapper opts out via the same data-no-swipe guard
+              the drag handle uses. */}
+          <div data-no-swipe className="w-full bg-white rounded-lg border overflow-hidden" style={{ aspectRatio: "4 / 3" }}>
             <Draw
               ref={drawRef}
               board={DRAWING_BOARD}
-              background="transparent"
-              theme={resolvedTheme}
+              background="#ffffff"
+              theme="light"
               initialStrokes={strokes}
               onChange={handleChange}
               // Undo/redo live in the document's history, not drawesome's
@@ -1832,8 +1841,15 @@ function DrawingEditor({ block, onUpdate }: BlockEditorProps) {
               // document, and document-level restore would leave dead entries
               // in the canvas's own history). Hiding the controls and the
               // shortcuts makes the canvas a pure input surface.
-              controls={{ undo: false, clear: false, minimize: false }}
+              controls={{ undo: false, clear: false, minimize: false, custom: !isMobile }}
               shortcuts={false}
+              // On phones the full bar is wider than the canvas and gets
+              // clipped, so shed the fixed-position hover tooltips, fold size
+              // and opacity into the per-tool popover, offer the short
+              // palette, and drop the hex/spectrum picker.
+              tooltips={!isMobile}
+              settings={isMobile ? "tool" : "bar"}
+              swatches={isMobile ? SWATCHES_COMPACT : undefined}
             />
           </div>
         </FieldContent>

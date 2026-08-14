@@ -41,6 +41,11 @@ vi.mock("drawesome", () => {
         "data-board": JSON.stringify(rest.board),
         "data-controls": JSON.stringify(rest.controls),
         "data-shortcuts": String(rest.shortcuts),
+        "data-background": rest.background,
+        "data-theme": rest.theme,
+        "data-tooltips": String(rest.tooltips),
+        "data-settings": rest.settings,
+        "data-swatches": Array.isArray(rest.swatches) ? rest.swatches.join(",") : null,
         onClick: () => {
           const next = [...strokes, { id: 99, pen: "pen", color: "#111111", size: 6, opacity: 1, points: [[0, 0, 0.5], [1, 1, 0.5]] }]
           setStrokes(next)
@@ -50,6 +55,7 @@ vi.mock("drawesome", () => {
     nextId: mockNextId,
     toSvg: vi.fn(),
     toPng: vi.fn(),
+    SWATCHES_COMPACT: ["#111111", "#888888", "#ff0000"],
   }
 })
 
@@ -201,6 +207,10 @@ vi.mock("@phosphor-icons/react", () => ({
   CheckCircleIcon: () => <svg />,
   ListDashesIcon: () => <svg />,
   GraduationCapIcon: () => <svg />,
+  LightningIcon: () => <svg />,
+  SparkleIcon: () => <svg />,
+  ChatCircleTextIcon: () => <svg />,
+  EraserIcon: () => <svg />,
   ListBulletsIcon: () => <svg />,
   ListNumbersIcon: () => <svg />,
   TextIndentIcon: () => <svg />,
@@ -286,6 +296,16 @@ describe("BlockEditor", () => {
   it("renders code editor for code block", () => {
     render(<BlockEditor block={makeBlock("code", { data: { language: "python", code: "print(1)" } } as any)} onUpdate={onUpdate} />)
     expect(screen.getByTestId("code-editor")).toBeInTheDocument()
+  })
+
+  it("shows code-specific AI presets for a code block", () => {
+    render(<BlockEditor block={makeBlock("code", { data: { language: "python", code: "print(1)" } } as any)} onUpdate={onUpdate} />)
+    expect(screen.getByText("Optimize")).toBeInTheDocument()
+    expect(screen.getByText("Simplify")).toBeInTheDocument()
+    expect(screen.getByText("Add Comments")).toBeInTheDocument()
+    expect(screen.getByText("Remove Comments")).toBeInTheDocument()
+    expect(screen.queryByText("Fix Grammar")).toBeNull()
+    expect(screen.queryByText("Make Formal")).toBeNull()
   })
 
   it("debounces code block updates and merges rapid typing", async () => {
@@ -892,11 +912,58 @@ describe("BlockEditor", () => {
       expect(canvas.getAttribute("data-board")).toBe(JSON.stringify({ w: 800, h: 600 }))
     })
 
+    it("opts the canvas out of the swipe-to-reveal block gesture", () => {
+      // Horizontal movement on the canvas is drawing, not a swipe: the block
+      // list's swipe wrapper bails on [data-no-swipe], so a stroke can never
+      // slide the card (and its delete buttons) out from under the finger.
+      renderDrawing({ strokes, caption: "" })
+      const canvas = screen.getByTestId("draw-canvas")
+      expect(canvas.closest("[data-no-swipe]")).not.toBeNull()
+    })
+
     it("hides drawesome's internal undo/clear controls and keyboard shortcuts", () => {
       renderDrawing({ strokes, caption: "" })
       const canvas = screen.getByTestId("draw-canvas")
-      expect(canvas.getAttribute("data-controls")).toBe(JSON.stringify({ undo: false, clear: false, minimize: false }))
+      expect(canvas.getAttribute("data-controls")).toBe(JSON.stringify({ undo: false, clear: false, minimize: false, custom: true }))
       expect(canvas.getAttribute("data-shortcuts")).toBe("false")
+      expect(canvas.getAttribute("data-tooltips")).toBe("true")
+      expect(canvas.getAttribute("data-settings")).toBe("bar")
+    })
+
+    it("renders the canvas always white regardless of the app theme", () => {
+      renderDrawing({ strokes, caption: "" })
+      const canvas = screen.getByTestId("draw-canvas")
+      // Hex, not the "white" keyword: drawesome's brush-cursor luminance
+      // check only parses hex, so a named colour would render the cursor
+      // white-on-white and invisible.
+      expect(canvas.getAttribute("data-background")).toBe("#ffffff")
+      expect(canvas.getAttribute("data-theme")).toBe("light")
+    })
+
+    it("switches to the compact touch toolbar on mobile", () => {
+      const originalMatchMedia = window.matchMedia
+      Object.defineProperty(window, "matchMedia", {
+        value: vi.fn().mockImplementation((query: string) => ({
+          matches: true,
+          media: query,
+          onchange: null,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        })),
+        writable: true,
+        configurable: true,
+      })
+      try {
+        renderDrawing({ strokes, caption: "" })
+        const canvas = screen.getByTestId("draw-canvas")
+        expect(canvas.getAttribute("data-tooltips")).toBe("false")
+        expect(canvas.getAttribute("data-settings")).toBe("tool")
+        expect(canvas.getAttribute("data-controls")).toBe(JSON.stringify({ undo: false, clear: false, minimize: false, custom: false }))
+        expect(canvas.getAttribute("data-swatches")).toBe("#111111,#888888,#ff0000")
+      } finally {
+        Object.defineProperty(window, "matchMedia", { value: originalMatchMedia, writable: true, configurable: true })
+      }
     })
 
     it("does not push strokes on mount even though Draw fires onChange on mount", () => {

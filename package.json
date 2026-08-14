@@ -19,7 +19,8 @@
     "typecheck": "tsc --noEmit && tsc -p electron/tsconfig.json --noEmit",
     "test": "vitest",
     "test:run": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "postinstall": "node scripts/patch-drawesome.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

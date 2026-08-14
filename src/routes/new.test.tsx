@@ -388,16 +388,11 @@ vi.mock("@/components/agent-chat", () => ({
 }))
 
 vi.mock("@/components/editor-toolbar", () => ({
-  EditorToolbar: ({ onSave, onUndo, onRedo, onStartSelection, onDeselectAll, onDeleteSelected, onDuplicateSelected, selectionMode, checkedCount, onTogglePdfPreview, pdfPreviewActive }: any) => (
+  EditorToolbar: ({ onSave, onUndo, onRedo, onStartSelection, onDeselectAll, onDeleteSelected, onDuplicateSelected, selectionMode, checkedCount }: any) => (
     <div data-testid="editor-menubar">
       <button onClick={onSave} data-testid="save-btn">Save</button>
       <button onClick={onUndo} data-testid="undo-btn">Undo</button>
       <button onClick={onRedo} data-testid="redo-btn">Redo</button>
-      {onTogglePdfPreview && (
-        <button onClick={onTogglePdfPreview} data-testid="toggle-pdf-preview-btn" data-active={pdfPreviewActive}>
-          Toggle PDF Preview
-        </button>
-      )}
       {!selectionMode && checkedCount <= 1 ? (
         <button onClick={onStartSelection} data-testid="select-blocks">Select Blocks</button>
       ) : (
@@ -575,10 +570,6 @@ vi.mock("motion/react", () => ({
     div: ({ children, ...props }: any) => <div {...props}>{children}</div>,
   },
   AnimatePresence: ({ children }: any) => <>{children}</>,
-}))
-
-vi.mock("@use-gesture/react", () => ({
-  useDrag: () => vi.fn(),
 }))
 
 vi.mock("sonner", () => ({
@@ -803,27 +794,28 @@ describe("/new route", () => {
       }
     })
 
-    it("hides the PDF preview panel toggle on narrow web viewports", async () => {
+    it("hides the PDF preview panel on narrow web viewports", async () => {
+      useEditorUIStore.setState({ showPdfPreview: true })
       mockUseBreakpoint.mockReturnValue(false)
       try {
         await renderNewRoute()
         await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
-        expect(screen.queryByTestId("toggle-pdf-preview-btn")).toBeNull()
+        expect(screen.queryByTestId("pdf-preview")).toBeNull()
       } finally {
         mockUseBreakpoint.mockReturnValue(true)
+        useEditorUIStore.setState({ showPdfPreview: true })
       }
     })
 
-    it("toggles the PDF preview panel from the toolbar on wide web viewports", async () => {
+    it("renders the PDF preview panel on wide web viewports", async () => {
       await renderNewRoute()
       await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
-      expect(screen.getByTestId("toggle-pdf-preview-btn")).toBeInTheDocument()
       expect(screen.getByTestId("pdf-preview")).toBeInTheDocument()
 
-      fireEvent.click(screen.getByTestId("toggle-pdf-preview-btn"))
+      useEditorUIStore.setState({ showPdfPreview: false })
       await waitFor(() => expect(screen.queryByTestId("pdf-preview")).not.toBeInTheDocument())
 
-      fireEvent.click(screen.getByTestId("toggle-pdf-preview-btn"))
+      useEditorUIStore.setState({ showPdfPreview: true })
       await waitFor(() => expect(screen.getByTestId("pdf-preview")).toBeInTheDocument())
     })
 
@@ -834,7 +826,6 @@ describe("/new route", () => {
         await renderNewRoute()
         await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
         expect(screen.queryByTestId("pdf-preview")).toBeNull()
-        expect(screen.queryByTestId("toggle-pdf-preview-btn")).toBeNull()
       } finally {
         mockUseBreakpoint.mockReturnValue(true)
         useEditorUIStore.setState({ showPdfPreview: true })

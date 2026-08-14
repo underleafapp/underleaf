@@ -260,6 +260,16 @@ describe("inline-ai", () => {
       expect(runAiChainMock.mock.calls[0][0]).toEqual(expect.objectContaining({ GROQ_API_KEY: "groq-key" }))
     })
 
+    it("passes code action prompts with the code context instruction", async () => {
+      await onRequest(makeContext({
+        request: makePostRequest({ text: "def f():\n  return 1", action: "optimize", context: "code" }),
+      }))
+      const opts = runAiChainMock.mock.calls[0][1]
+      expect(opts.systemPrompt).toContain("Optimize the following code")
+      expect(opts.systemPrompt).toContain("ONLY the raw code")
+      expect(opts.userContent).toBe("def f():\n  return 1")
+    })
+
     it("passes custom prompts and context instructions through", async () => {
       await onRequest(makeContext({
         request: makePostRequest({ text: "", action: "custom", prompt: "make it punchier", context: "text" }),

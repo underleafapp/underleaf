@@ -399,7 +399,8 @@ export function EditorToolbar({
                   size="default"
                   onClick={onToggleTerminal}
                   aria-label="Toggle Terminal"
-                  className={cn("gap-1.5", terminalActive && "bg-accent")}
+                  aria-pressed={terminalActive}
+                  className={cn("gap-1.5", terminalActive && "bg-secondary shadow-inner ring-1 ring-inset ring-border")}
                 >
                   <TerminalIcon className="size-4" />
                   <span className="text-xs">Terminal</span>
@@ -407,31 +408,6 @@ export function EditorToolbar({
               }
             />
             <TooltipContent side="bottom">{terminalActive ? "Hide Terminal" : "Terminal"}</TooltipContent>
-          </Tooltip>
-        )}
-
-        {/* Preview (desktop panel toggle) */}
-        {onTogglePdfPreview && (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant="secondary"
-                  size="default"
-                  onClick={onTogglePdfPreview}
-                  aria-label="Toggle PDF Preview"
-                  className={cn("gap-1.5 relative", pdfPreviewActive && "bg-accent")}
-                  data-cuelume-press
-                >
-                  <FileTextIcon className="size-4" />
-                  <span className="text-xs">Preview</span>
-                  {hasUnviewedCompile && (
-                    <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-yellow-400 ring-2 ring-background animate-pulse" />
-                  )}
-                </Button>
-              }
-            />
-            <TooltipContent side="bottom">{pdfPreviewActive ? "Hide PDF Preview" : "Show PDF Preview"}</TooltipContent>
           </Tooltip>
         )}
 

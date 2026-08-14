@@ -395,6 +395,7 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
           onLoadSuccess={onDocumentLoadSuccess}
           onLoadError={onDocumentLoadError}
           externalLinkTarget="_blank"
+          loading={null}
           className={cn("flex flex-col items-center py-4", !windowed && "gap-4")}
           error={
             <div className="flex-1 flex flex-col items-center justify-center p-8 gap-3 text-destructive text-center h-full min-h-[50vh]">
@@ -454,10 +455,7 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
       </motion.div>
       {!renderReady && !loadFailed && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10" role="status" aria-live="polite">
-          <div className="flex flex-col items-center gap-3 text-muted-foreground">
-            <SpinnerGapIcon className="size-6 animate-spin" aria-hidden="true" />
-            <p className="text-sm">Rendering preview…</p>
-          </div>
+          <SpinnerGapIcon className="size-6 animate-spin text-muted-foreground" aria-hidden="true" />
         </div>
       )}
     </div>
