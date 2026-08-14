@@ -25,6 +25,10 @@ const SYSTEM_PROMPTS: Record<string, string> = {
   grammar: "Fix all grammar, spelling, punctuation, and syntax errors in the following text. Preserve the original meaning, tone, and style. Return ONLY the corrected text without any explanation, prefixes, or labels.",
   summarize: "Summarize the following text concisely while preserving all key information and main points. Return ONLY the summary without any explanation, prefixes, or labels.",
   formal: "Rewrite the following text in a formal academic style using appropriate vocabulary, precise language, and professional tone. Return ONLY the rewritten text without any explanation, prefixes, or labels.",
+  optimize: "Optimize the following code for performance and efficiency while preserving its exact behavior and output. Avoid micro-optimizations that reduce readability. Return ONLY the optimized code without any explanation, prefixes, or labels.",
+  simplify: "Simplify the following code by removing unnecessary complexity, duplication, and verbosity while preserving its exact behavior and output. Return ONLY the simplified code without any explanation, prefixes, or labels.",
+  comment: "Add helpful comments, docstrings, and JSDoc to the following code to make it easier to understand, while preserving its exact behavior and output. Avoid trivial or redundant comments. Return ONLY the code with comments without any explanation, prefixes, or labels.",
+  decomment: "Remove all comments and docstrings from the following code while preserving its exact behavior and output. Return ONLY the code without any explanation, prefixes, or labels.",
   custom: "",
 }
 
@@ -193,7 +197,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     }
 
     if (!action || !(action in SYSTEM_PROMPTS)) {
-      return new Response(JSON.stringify({ error: "Invalid action. Must be one of: rewrite, grammar, summarize, formal, custom" }), {
+      return new Response(JSON.stringify({ error: "Invalid action. Must be one of: rewrite, grammar, summarize, formal, optimize, simplify, comment, decomment, custom" }), {
         status: 400,
         headers: { "Content-Type": "application/json", ...cors },
       })

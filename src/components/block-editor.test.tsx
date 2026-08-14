@@ -201,6 +201,10 @@ vi.mock("@phosphor-icons/react", () => ({
   CheckCircleIcon: () => <svg />,
   ListDashesIcon: () => <svg />,
   GraduationCapIcon: () => <svg />,
+  LightningIcon: () => <svg />,
+  SparkleIcon: () => <svg />,
+  ChatCircleTextIcon: () => <svg />,
+  EraserIcon: () => <svg />,
   ListBulletsIcon: () => <svg />,
   ListNumbersIcon: () => <svg />,
   TextIndentIcon: () => <svg />,
@@ -286,6 +290,16 @@ describe("BlockEditor", () => {
   it("renders code editor for code block", () => {
     render(<BlockEditor block={makeBlock("code", { data: { language: "python", code: "print(1)" } } as any)} onUpdate={onUpdate} />)
     expect(screen.getByTestId("code-editor")).toBeInTheDocument()
+  })
+
+  it("shows code-specific AI presets for a code block", () => {
+    render(<BlockEditor block={makeBlock("code", { data: { language: "python", code: "print(1)" } } as any)} onUpdate={onUpdate} />)
+    expect(screen.getByText("Optimize")).toBeInTheDocument()
+    expect(screen.getByText("Simplify")).toBeInTheDocument()
+    expect(screen.getByText("Add Comments")).toBeInTheDocument()
+    expect(screen.getByText("Remove Comments")).toBeInTheDocument()
+    expect(screen.queryByText("Fix Grammar")).toBeNull()
+    expect(screen.queryByText("Make Formal")).toBeNull()
   })
 
   it("debounces code block updates and merges rapid typing", async () => {
