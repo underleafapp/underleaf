@@ -1820,8 +1820,11 @@ function DrawingEditor({ block, onUpdate }: BlockEditorProps) {
           {/* The board is 4:3, so the wrapper keeps that ratio at any width and
               the fixed-board surface fills it without letterboxing. The canvas
               is always white (theme pinned to light) because the PDF page it
-              lands on is white too. */}
-          <div className="w-full bg-white rounded-lg border overflow-hidden" style={{ aspectRatio: "4 / 3" }}>
+              lands on is white too. The swipe-to-reveal block gesture must
+              not hijack strokes: horizontal pointer movement on the canvas
+              (or its toolbar) is drawing, not a swipe, so the wrapper opts
+              out via the same data-no-swipe guard the drag handle uses. */}
+          <div data-no-swipe className="w-full bg-white rounded-lg border overflow-hidden" style={{ aspectRatio: "4 / 3" }}>
             <Draw
               ref={drawRef}
               board={DRAWING_BOARD}

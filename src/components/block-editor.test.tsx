@@ -912,6 +912,15 @@ describe("BlockEditor", () => {
       expect(canvas.getAttribute("data-board")).toBe(JSON.stringify({ w: 800, h: 600 }))
     })
 
+    it("opts the canvas out of the swipe-to-reveal block gesture", () => {
+      // Horizontal movement on the canvas is drawing, not a swipe: the block
+      // list's swipe wrapper bails on [data-no-swipe], so a stroke can never
+      // slide the card (and its delete buttons) out from under the finger.
+      renderDrawing({ strokes, caption: "" })
+      const canvas = screen.getByTestId("draw-canvas")
+      expect(canvas.closest("[data-no-swipe]")).not.toBeNull()
+    })
+
     it("hides drawesome's internal undo/clear controls and keyboard shortcuts", () => {
       renderDrawing({ strokes, caption: "" })
       const canvas = screen.getByTestId("draw-canvas")
