@@ -933,7 +933,10 @@ describe("BlockEditor", () => {
     it("renders the canvas always white regardless of the app theme", () => {
       renderDrawing({ strokes, caption: "" })
       const canvas = screen.getByTestId("draw-canvas")
-      expect(canvas.getAttribute("data-background")).toBe("white")
+      // Hex, not the "white" keyword: drawesome's brush-cursor luminance
+      // check only parses hex, so a named colour would render the cursor
+      // white-on-white and invisible.
+      expect(canvas.getAttribute("data-background")).toBe("#ffffff")
       expect(canvas.getAttribute("data-theme")).toBe("light")
     })
 
