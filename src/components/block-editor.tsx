@@ -1821,7 +1821,7 @@ function DrawingEditor({ block, onUpdate }: BlockEditorProps) {
               the fixed-board surface fills it without letterboxing. The canvas
               is always white (theme pinned to light) because the PDF page it
               lands on is white too. */}
-          <div data-drawing-canvas className="w-full bg-white rounded-lg border overflow-hidden" style={{ aspectRatio: "4 / 3" }}>
+          <div className="w-full bg-white rounded-lg border overflow-hidden" style={{ aspectRatio: "4 / 3" }}>
             <Draw
               ref={drawRef}
               board={DRAWING_BOARD}
