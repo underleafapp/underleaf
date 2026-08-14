@@ -25,6 +25,7 @@
     --font-display: 'EB Garamond Variable', Georgia, serif;
     --font-geist-mono: 'Geist Mono Variable', monospace;
     --font-pixel: 'Geist Pixel Circle', monospace;
+    --breakpoint-wide: 75rem;
     --animate-accordion-down: accordion-down 300ms ease-out;
     --animate-accordion-up: accordion-up 300ms ease-in;
     --animate-fade-in-up: fade-in-up 0.5s ease-out forwards;

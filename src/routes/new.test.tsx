@@ -687,6 +687,7 @@ import { serverPdfOcr } from "@/lib/ocr"
 import { useRegisterCommands } from "@/components/command-menu"
 import { desktopOpenFile, desktopSaveAs } from "@/lib/storage-adapter"
 import { useCompileStore } from "@/lib/compile-store"
+import { useEditorUIStore } from "@/lib/editor-ui-store"
 import { toast } from "sonner"
 
 const mockExtractTextFromPdf = vi.mocked(extractTextFromPdf)
@@ -824,6 +825,20 @@ describe("/new route", () => {
 
       fireEvent.click(screen.getByTestId("toggle-pdf-preview-btn"))
       await waitFor(() => expect(screen.getByTestId("pdf-preview")).toBeInTheDocument())
+    })
+
+    it("does not render the PDF preview panel below the wide breakpoint even when enabled", async () => {
+      useEditorUIStore.setState({ showPdfPreview: true })
+      mockUseBreakpoint.mockReturnValue(false)
+      try {
+        await renderNewRoute()
+        await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+        expect(screen.queryByTestId("pdf-preview")).toBeNull()
+        expect(screen.queryByTestId("toggle-pdf-preview-btn")).toBeNull()
+      } finally {
+        mockUseBreakpoint.mockReturnValue(true)
+        useEditorUIStore.setState({ showPdfPreview: true })
+      }
     })
 
     it("renders editor layout elements", async () => {
@@ -1557,6 +1572,24 @@ describe("/new route", () => {
 
         act(() => menuAction("toggle-preview")())
         await waitFor(() => expect(screen.getByTestId("pdf-preview")).toBeInTheDocument())
+      })
+
+      it("does not toggle the PDF preview from the menu on narrow viewports", async () => {
+        mockUseBreakpoint.mockReturnValue(false)
+        try {
+          await renderNewRoute()
+          await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
+          expect(screen.queryByTestId("pdf-preview")).toBeNull()
+
+          act(() => menuAction("toggle-preview")())
+
+          expect(screen.queryByTestId("pdf-preview")).toBeNull()
+          expect(useEditorUIStore.getState().showPdfPreview).toBe(true)
+          expect(mockAnalytics.previewClosed).not.toHaveBeenCalled()
+          expect(mockAnalytics.previewOpened).not.toHaveBeenCalled()
+        } finally {
+          mockUseBreakpoint.mockReturnValue(true)
+        }
       })
 
       it("opens the native file dialog on open-file menu action", async () => {

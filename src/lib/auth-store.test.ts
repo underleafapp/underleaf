@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { useAuthStore } from "./auth-store"
+import { clearMigrateFailureReports, useAuthStore } from "./auth-store"
 
 const { mockToast, mockApplyOnboardingState, mockGetUserId, mockCaptureSentry, mockLogger } = vi.hoisted(() => ({
   mockToast: { error: vi.fn(), success: vi.fn() },
@@ -37,8 +37,6 @@ function resetStore() {
   })
 }
 
-const MIGRATE_REPORT_KINDS = ["status", "incomplete", "exception"] as const
-
 beforeEach(() => {
   resetStore()
   vi.unstubAllGlobals()
@@ -46,11 +44,9 @@ beforeEach(() => {
   mockGetUserId.mockImplementation(() => "test-anonymous-id")
   window.history.replaceState({}, "", "/")
   // The Sentry throttle markers are per-browser and persist across tests;
-  // clear all three kinds so a marker left by one test can't silently
-  // suppress (or flake) a later test's expected Sentry report.
-  for (const kind of MIGRATE_REPORT_KINDS) {
-    localStorage.removeItem(`underleaf:migrate-report:${kind}`)
-  }
+  // clear them so a marker left by one test can't silently suppress (or
+  // flake) a later test's expected Sentry report.
+  clearMigrateFailureReports()
 })
 
 describe("auth-store", () => {
