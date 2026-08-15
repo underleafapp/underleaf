@@ -1,9 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
+const mockScope = {
+  setExtras: vi.fn(),
+  setFingerprint: vi.fn(),
+}
+
 const mockSentry = {
   init: vi.fn(),
   setUser: vi.fn(),
-  withScope: vi.fn((cb: any) => cb({ setExtras: vi.fn() })),
+  withScope: vi.fn((cb: any) => cb(mockScope)),
   captureException: vi.fn(),
   browserTracingIntegration: vi.fn(() => ({ name: "browserTracing" })),
   replayIntegration: vi.fn(() => ({ name: "replay" })),
@@ -20,6 +25,8 @@ describe("sentry", () => {
     mockSentry.setUser.mockClear()
     mockSentry.withScope.mockClear()
     mockSentry.captureException.mockClear()
+    mockScope.setExtras.mockClear()
+    mockScope.setFingerprint.mockClear()
   })
 
   describe("initSentry", () => {
@@ -111,6 +118,28 @@ describe("sentry", () => {
 
       expect(mockSentry.withScope).toHaveBeenCalled()
       expect(mockSentry.captureException).toHaveBeenCalledWith(error)
+    })
+
+    it("sets fingerprint on the scope when provided", async () => {
+      import.meta.env.VITE_SENTRY_DSN = "https://key@sentry.io/project"
+      const { captureSentryException } = await import("./sentry")
+      const error = new Error("test error")
+      const fingerprint = ["compile-error", "timeout", "timed out"]
+
+      captureSentryException(error, { context: "compile" }, fingerprint)
+
+      expect(mockScope.setExtras).toHaveBeenCalledWith({ context: "compile" })
+      expect(mockScope.setFingerprint).toHaveBeenCalledWith(fingerprint)
+      expect(mockSentry.captureException).toHaveBeenCalledWith(error)
+    })
+
+    it("does not set fingerprint when omitted", async () => {
+      import.meta.env.VITE_SENTRY_DSN = "https://key@sentry.io/project"
+      const { captureSentryException } = await import("./sentry")
+
+      captureSentryException(new Error("test error"))
+
+      expect(mockScope.setFingerprint).not.toHaveBeenCalled()
     })
 
     it("is no-op when DSN is missing", async () => {

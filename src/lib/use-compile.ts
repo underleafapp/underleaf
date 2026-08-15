@@ -3,6 +3,7 @@ import { submitCompile, submitDocxExport, warmTypst } from "./api"
 import type { Block, VariableDefinition } from "@/types/block"
 import type { PdfOptions } from "./api"
 import { CompileError, type CompileResult } from "./typst"
+import { reportCompileError } from "./report-compile"
 
 warmTypst()
 
@@ -25,15 +26,19 @@ export function useCompile() {
         return await submitCompile(title, blocks, pdfOptions, variables, signal)
       } catch (err) {
         if (err instanceof CompileError) {
+          reportCompileError(err)
           throw err
         }
         if (err instanceof DOMException && err.name === "AbortError") {
           throw err
         }
         const message = err instanceof Error ? err.message : "Unknown compilation error"
-        throw new CompileError(message, {
+        const wrapped = new CompileError(message, {
           details: err instanceof Error ? err.stack : String(err),
+          kind: "internal",
         })
+        reportCompileError(wrapped)
+        throw wrapped
       }
     },
   })

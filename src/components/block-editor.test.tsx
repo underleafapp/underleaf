@@ -555,6 +555,17 @@ describe("BlockEditor", () => {
     expect(onUpdate).toHaveBeenCalledWith("test-id", { target: "sec:intro" })
   })
 
+  it("uses the none sentinel as the controlled value when the target is empty", () => {
+    render(
+      <BlockEditor
+        block={makeBlock("ref", { data: { target: "" } } as any)}
+        onUpdate={onUpdate}
+        availableLabels={[{ label: "sec:intro", type: "section", description: "Intro" }]}
+      />,
+    )
+    expect(screen.getByTestId("select")).toHaveValue("\uE000none")
+  })
+
   it("clears the ref target via the no-target option", () => {
     render(
       <BlockEditor
@@ -577,6 +588,7 @@ describe("BlockEditor", () => {
     )
     expect(screen.getByTestId("select")).toHaveValue("sec:gone")
     expect(screen.getByText(/label not found/)).toBeInTheDocument()
+    expect(screen.getByTestId("dangling-target-warning")).toHaveTextContent(/does not exist in this document/)
   })
 
   it("shows a hint instead of a picker when the document has no labels", () => {

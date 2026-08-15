@@ -12,6 +12,8 @@ import { TOUR_CHAT_SENT_EVENT } from "@/lib/onboarding"
 import { Skeleton } from "@/components/ui/skeleton"
 import { logger } from "@/lib/client-logger"
 import { captureSentryException } from "@/lib/sentry"
+import { CompileError } from "@/lib/typst"
+import { reportCompileError } from "@/lib/report-compile"
 
 import { TextFlip } from "@/components/text-flip"
 import { AnimatePresence, motion } from "motion/react"
@@ -1466,13 +1468,9 @@ export function AgentChat({
           if (wasAbortedRef.current) return
           const errorMessage = err instanceof Error ? err.message : "Unknown compilation error"
           let fullError = errorMessage
-          try {
-            const { CompileError } = await import("@/lib/typst")
-            if (err instanceof CompileError) {
-              fullError = (err as any).details || errorMessage
-            }
-          } catch (compileErr) {
-            logger.warn(`[agent-chat] failed to import CompileError: ${compileErr instanceof Error ? compileErr.message : String(compileErr)}`)
+          if (err instanceof CompileError) {
+            reportCompileError(err)
+            fullError = err.details || errorMessage
           }
           // Show diff even on compilation error
           applyPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))

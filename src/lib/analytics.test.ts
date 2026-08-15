@@ -197,9 +197,20 @@ describe("analytics", () => {
       expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "compile_succeeded", { duration_ms: 1500, ...ENV })
     })
 
-    it("compileFailed captures correct event", () => {
-      Analytics.compileFailed("syntax_error", 500)
-      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "compile_failed", { error_type: "syntax_error", duration_ms: 500, ...ENV })
+    it("compileFailed captures error type and details", () => {
+      Analytics.compileFailed("typst", { durationMs: 500, message: "expected semicolon", errorCount: 2 })
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "compile_failed", {
+        error_type: "typst",
+        duration_ms: 500,
+        error_message: "expected semicolon",
+        error_count: 2,
+        ...ENV,
+      })
+    })
+
+    it("compileFailed omits missing details", () => {
+      Analytics.compileFailed("Unknown")
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "compile_failed", { error_type: "Unknown", ...ENV })
     })
 
     it("exportPdf captures correct event", () => {

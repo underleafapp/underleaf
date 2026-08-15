@@ -11,15 +11,15 @@ describe("collectBlockLabels", () => {
     expect(collectBlockLabels([])).toEqual([])
   })
 
-  it("collects labels from every label-supporting block type", () => {
+  it("collects labels from every label-emitting block type", () => {
     const blocks = [
       block("section", { heading: "Intro", label: "sec:intro" }),
       block("code", { code: "x", label: "code:x" }),
-      block("image", { caption: "Chart", label: "fig:chart" }),
+      block("image", { caption: "Chart", label: "fig:chart", _imageId: "img1" }),
       block("table", { caption: "Data", label: "tab:data" }),
-      block("math", { equation: "x", label: "eq:x" }),
-      block("mermaid", { caption: "Flow", label: "diag:flow" }),
-      block("drawing", { caption: "Sketch", label: "fig:sketch" }),
+      block("math", { equation: "x", isBlock: true, label: "eq:x" }),
+      block("mermaid", { caption: "Flow", label: "diag:flow", _imageId: "img2" }),
+      block("drawing", { caption: "Sketch", label: "fig:sketch", _imageId: "img3" }),
     ]
     const labels = collectBlockLabels(blocks)
     expect(labels).toHaveLength(7)
@@ -34,14 +34,14 @@ describe("collectBlockLabels", () => {
   })
 
   it("uses the caption as description for figure-like blocks", () => {
-    const labels = collectBlockLabels([block("image", { caption: "Chart", label: "fig:chart" })])
+    const labels = collectBlockLabels([block("image", { caption: "Chart", label: "fig:chart", _imageId: "img1" })])
     expect(labels[0].description).toBe("Chart")
   })
 
   it("omits the description when heading or caption is missing", () => {
     const labels = collectBlockLabels([
-      block("section", { heading: "", label: "sec:a" }),
-      block("image", { caption: "", label: "fig:b" }),
+      block("section", { heading: "", content: "x", label: "sec:a" }),
+      block("image", { caption: "", label: "fig:b", _imageId: "img1" }),
       block("code", { code: "x", label: "code:x" }),
     ])
     expect(labels.map((l) => l.description)).toEqual([undefined, undefined, undefined])
@@ -90,5 +90,58 @@ describe("collectBlockLabels", () => {
       block("section", { heading: "M", label: "m:sec" }),
     ])
     expect(labels.map((l) => l.label)).toEqual(["a:sec", "m:sec", "z:sec"])
+  })
+
+  it("excludes empty sections whose label is never emitted", () => {
+    const labels = collectBlockLabels([block("section", { heading: "", content: "", label: "sec:empty" })])
+    expect(labels).toEqual([])
+  })
+
+  it("includes sections with content-only bodies", () => {
+    const labels = collectBlockLabels([block("section", { heading: "", content: "Body text", label: "sec:body" })])
+    expect(labels.map((l) => l.label)).toEqual(["sec:body"])
+  })
+
+  it("includes sections with a background color and no content", () => {
+    const labels = collectBlockLabels([block("section", { heading: "", content: "", backgroundColor: "#f0f0f0", label: "sec:bg" })])
+    expect(labels.map((l) => l.label)).toEqual(["sec:bg"])
+  })
+
+  it("excludes decorative sections that plain blocks cannot be referenced", () => {
+    const labels = collectBlockLabels([
+      block("section", { heading: "Deco", variant: "decorative", content: "", label: "sec:deco" }),
+    ])
+    expect(labels).toEqual([])
+  })
+
+  it("excludes images without an uploaded file", () => {
+    const labels = collectBlockLabels([block("image", { caption: "", label: "fig:nowhere" })])
+    expect(labels).toEqual([])
+  })
+
+  it("excludes mermaid and drawing blocks without an uploaded file", () => {
+    const labels = collectBlockLabels([
+      block("mermaid", { caption: "", label: "diag:nowhere" }),
+      block("drawing", { caption: "", label: "fig:nowhere" }),
+    ])
+    expect(labels).toEqual([])
+  })
+
+  it("excludes inline math equations from references", () => {
+    const labels = collectBlockLabels([block("math", { equation: "x", isBlock: false, label: "eq:inline" })])
+    expect(labels).toEqual([])
+  })
+
+  it("excludes math blocks with an empty equation", () => {
+    const labels = collectBlockLabels([block("math", { equation: "", isBlock: true, label: "eq:none" })])
+    expect(labels).toEqual([])
+  })
+
+  it("still offers code and table labels even when empty", () => {
+    const labels = collectBlockLabels([
+      block("code", { code: "", label: "code:empty" }),
+      block("table", { caption: "", headers: [], rows: [], label: "tab:empty" }),
+    ])
+    expect(labels.map((l) => l.label)).toEqual(["code:empty", "tab:empty"])
   })
 })

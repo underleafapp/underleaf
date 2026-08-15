@@ -71,6 +71,16 @@ describe("CompileError", () => {
     const err = new CompileErrorCls("simple error")
     expect(err.details).toBeUndefined()
   })
+
+  it("defaults kind to internal", () => {
+    const err = new CompileErrorCls("simple error")
+    expect(err.kind).toBe("internal")
+  })
+
+  it("accepts an explicit kind", () => {
+    const err = new CompileErrorCls("simple error", { kind: "timeout" })
+    expect(err.kind).toBe("timeout")
+  })
 })
 
 describe("compileToPdf", () => {
@@ -143,6 +153,7 @@ describe("compileToPdf", () => {
       expect(err.message).toBe("Typst compilation failed")
       expect(err.details).toContain("expected semicolon")
       expect(err.details).toContain("(3:5-3:10)")
+      expect(err.kind).toBe("typst")
     })
 
     it("attaches diagnostics and elapsedMs to the error", async () => {
@@ -236,6 +247,7 @@ describe("compileToPdf", () => {
       const err = await promise.catch((e) => e)
       expect(err).toBeInstanceOf(CompileErrorCls)
       expect(err.message).toMatch(/timed out/i)
+      expect(err.kind).toBe("timeout")
     })
   })
 
@@ -277,6 +289,7 @@ describe("compileToPdf", () => {
 
       expect(err).toBeInstanceOf(CompileErrorCls)
       expect(err.message).toBe("Compilation produced no output")
+      expect(err.kind).toBe("no-output")
     })
 
     it("throws CompileError when result.result is empty Uint8Array", async () => {
@@ -288,6 +301,7 @@ describe("compileToPdf", () => {
 
       expect(err).toBeInstanceOf(CompileErrorCls)
       expect(err.message).toBe("Compilation produced no output")
+      expect(err.kind).toBe("no-output")
     })
   })
 
@@ -300,6 +314,7 @@ describe("compileToPdf", () => {
       expect(err).toBeInstanceOf(CompileErrorCls)
       expect(err.message).toBe("internal compiler error")
       expect(err.details).toBeDefined()
+      expect(err.kind).toBe("internal")
     })
 
     it("wraps non-Error thrown value in CompileError", async () => {

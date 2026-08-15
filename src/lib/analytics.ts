@@ -83,6 +83,12 @@ export function trackEvent(event: string, properties?: Record<string, unknown>):
   }
 }
 
+export interface CompileFailureInfo {
+  durationMs?: number
+  message?: string
+  errorCount?: number
+}
+
 export const Analytics = {
   blockAdded(type: BlockType, blockCount: number): void {
     trackEvent("block_added", { block_type: type, block_count: blockCount })
@@ -128,8 +134,12 @@ export const Analytics = {
     trackEvent("compile_succeeded", { duration_ms: durationMs })
   },
 
-  compileFailed(errorType: string, durationMs?: number): void {
-    trackEvent("compile_failed", { error_type: errorType, duration_ms: durationMs })
+  compileFailed(errorType: string, info?: CompileFailureInfo): void {
+    const properties: Record<string, unknown> = { error_type: errorType }
+    if (info?.durationMs !== undefined) properties.duration_ms = info.durationMs
+    if (info?.message !== undefined) properties.error_message = info.message
+    if (info?.errorCount !== undefined) properties.error_count = info.errorCount
+    trackEvent("compile_failed", properties)
   },
 
   exportPdf(): void {

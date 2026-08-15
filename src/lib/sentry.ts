@@ -29,10 +29,11 @@ export function setSentryUser(userId: string | null) {
   }
 }
 
-export function captureSentryException(error: Error, context?: Record<string, unknown>) {
+export function captureSentryException(error: Error, context?: Record<string, unknown>, fingerprint?: string[]) {
   if (!SENTRY_DSN) return
   Sentry.withScope((scope) => {
     if (context) scope.setExtras(context)
+    if (fingerprint && fingerprint.length > 0) scope.setFingerprint(fingerprint)
     Sentry.captureException(error)
   })
 }

@@ -75,7 +75,15 @@ export interface CompileResult {
   sourceMap?: SourceMapEntry[]
 }
 
+/**
+ * Why a compilation failed. `typst` and `validation` are expected failures
+ * caused by document/template content (logged to Axiom + PostHog only), while
+ * the remaining kinds indicate bugs on our side (also reported to Sentry).
+ */
+export type CompileErrorKind = "typst" | "validation" | "timeout" | "no-output" | "internal"
+
 export class CompileError extends Error {
+  public readonly kind: CompileErrorKind
   public readonly diagnostics: TypstDiagnostic[]
   public readonly elapsedMs: number
   public readonly sourceMap?: SourceMapEntry[]
@@ -88,10 +96,12 @@ export class CompileError extends Error {
       diagnostics?: TypstDiagnostic[]
       elapsedMs?: number
       sourceMap?: SourceMapEntry[]
+      kind?: CompileErrorKind
     }
   ) {
     super(message)
     this.name = "CompileError"
+    this.kind = opts?.kind ?? "internal"
     this.details = opts?.details
     this.diagnostics = opts?.diagnostics ?? []
     this.elapsedMs = opts?.elapsedMs ?? 0
@@ -141,7 +151,7 @@ export async function compileToPdf(
 
   let timeoutId: ReturnType<typeof setTimeout> | null = null
   const timeoutPromise = new Promise<never>((_, reject) => {
-    timeoutId = setTimeout(() => reject(new CompileError("Compilation timed out after 30 seconds")), COMPILE_TIMEOUT)
+    timeoutId = setTimeout(() => reject(new CompileError("Compilation timed out after 30 seconds", { kind: "timeout" })), COMPILE_TIMEOUT)
   })
 
   const abortPromise = new Promise<never>((_, reject) => {
@@ -178,11 +188,12 @@ export async function compileToPdf(
         diagnostics: rawDiagnostics,
         elapsedMs,
         sourceMap,
+        kind: "typst",
       })
     }
 
     if (!result || !result.result || (result.result as Uint8Array).length === 0) {
-      throw new CompileError("Compilation produced no output", { elapsedMs, sourceMap })
+      throw new CompileError("Compilation produced no output", { elapsedMs, sourceMap, kind: "no-output" })
     }
 
     return {
@@ -204,6 +215,7 @@ export async function compileToPdf(
       details: e instanceof Error ? e.stack : String(e),
       elapsedMs: Math.round(performance.now() - startTime),
       sourceMap,
+      kind: "internal",
     })
   } finally {
     if (timeoutId) clearTimeout(timeoutId)
