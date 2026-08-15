@@ -16,7 +16,12 @@ vi.mock("./typst", () => ({
   },
 }))
 
+vi.mock("./report-compile", () => ({
+  reportCompileError: vi.fn(),
+}))
+
 const { submitCompile, submitDocxExport } = await import("./api")
+const { reportCompileError } = await import("./report-compile")
 
 const MOCK_RESULT = {
   pdf: new Uint8Array([1, 2, 3]),
@@ -73,6 +78,7 @@ describe("useCompile", () => {
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(result.current.error).toBeDefined()
     expect((result.current.error as Error).message).toBe("compile failed")
+    expect(reportCompileError).toHaveBeenCalledWith(expect.objectContaining({ message: "compile failed" }))
   })
 
   it("preserves CompileError without re-wrapping", async () => {
@@ -84,6 +90,7 @@ describe("useCompile", () => {
     result.current.mutate({ title: "T", blocks: [] })
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(result.current.error).toBe(compileErr)
+    expect(reportCompileError).toHaveBeenCalledWith(compileErr)
   })
 
   it("propagates AbortError without wrapping", async () => {
@@ -93,6 +100,7 @@ describe("useCompile", () => {
     result.current.mutate({ title: "T", blocks: [] })
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect((result.current.error as DOMException).name).toBe("AbortError")
+    expect(reportCompileError).not.toHaveBeenCalled()
   })
 
   it("handles unknown error type", async () => {
@@ -102,6 +110,7 @@ describe("useCompile", () => {
     result.current.mutate({ title: "T", blocks: [] })
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect((result.current.error as Error).message).toBe("Unknown compilation error")
+    expect(reportCompileError).toHaveBeenCalledWith(expect.objectContaining({ message: "Unknown compilation error" }))
   })
 
   it("handles null error", async () => {
@@ -111,6 +120,7 @@ describe("useCompile", () => {
     result.current.mutate({ title: "T", blocks: [] })
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect((result.current.error as Error).message).toBe("Unknown compilation error")
+    expect(reportCompileError).toHaveBeenCalledWith(expect.objectContaining({ message: "Unknown compilation error" }))
   })
 })
 

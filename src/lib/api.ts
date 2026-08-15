@@ -200,7 +200,7 @@ export function getTypstSource(title: string, blocks: Block[], pdfOptions?: PdfO
     const errorMessages = Object.entries(validation.errors)
       .map(([id, msg]) => `${id}: ${msg}`)
       .join("; ")
-    throw new CompileError(`Block validation failed: ${errorMessages}`)
+    throw new CompileError(`Block validation failed: ${errorMessages}`, { kind: "validation" })
   }
 
   let imgCounter = 1
@@ -259,7 +259,7 @@ export async function submitCompile(
     const errorMessages = Object.entries(validation.errors)
       .map(([id, msg]) => `${id}: ${msg}`)
       .join("; ")
-    throw new CompileError(`Block validation failed: ${errorMessages}`)
+    throw new CompileError(`Block validation failed: ${errorMessages}`, { kind: "validation" })
   }
 
   const images: Array<{ id: string; file: File }> = []
