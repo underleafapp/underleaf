@@ -246,8 +246,11 @@ vi.mock("@/components/ui/slider", () => ({
 }))
 
 vi.mock("@/components/ui/select", () => ({
-  Select: ({ value, onValueChange }: any) => (
-    <input data-testid="select" value={value ?? ""} onChange={(e) => onValueChange?.(e.target.value)} />
+  Select: ({ value, onValueChange, children }: any) => (
+    <div>
+      <input data-testid="select" value={value ?? ""} onChange={(e) => onValueChange?.(e.target.value)} />
+      {children}
+    </div>
   ),
   SelectContent: ({ children }: any) => <div>{children}</div>,
   SelectGroup: ({ children }: any) => <div>{children}</div>,
@@ -521,6 +524,65 @@ describe("BlockEditor", () => {
   it("renders pagebreak editor", () => {
     render(<BlockEditor block={makeBlock("pagebreak", { data: {} } as any)} onUpdate={onUpdate} />)
     expect(screen.getByText(/page break/i)).toBeInTheDocument()
+  })
+
+  it("renders a ref editor with a target picker when labels exist", () => {
+    render(
+      <BlockEditor
+        block={makeBlock("ref", { data: { target: "sec:intro" } } as any)}
+        onUpdate={onUpdate}
+        availableLabels={[
+          { label: "sec:intro", type: "section", description: "Intro" },
+          { label: "fig:chart", type: "image", description: "Chart" },
+        ]}
+      />,
+    )
+    expect(screen.getByTestId("select")).toHaveValue("sec:intro")
+    expect(screen.getByText("sec:intro")).toBeInTheDocument()
+    expect(screen.getByText("fig:chart")).toBeInTheDocument()
+    expect(screen.getByText(/Intro/)).toBeInTheDocument()
+  })
+
+  it("updates the ref target from the picker", () => {
+    render(
+      <BlockEditor
+        block={makeBlock("ref", { data: { target: "" } } as any)}
+        onUpdate={onUpdate}
+        availableLabels={[{ label: "sec:intro", type: "section", description: "Intro" }]}
+      />,
+    )
+    fireEvent.change(screen.getByTestId("select"), { target: { value: "sec:intro" } })
+    expect(onUpdate).toHaveBeenCalledWith("test-id", { target: "sec:intro" })
+  })
+
+  it("clears the ref target via the no-target option", () => {
+    render(
+      <BlockEditor
+        block={makeBlock("ref", { data: { target: "sec:intro" } } as any)}
+        onUpdate={onUpdate}
+        availableLabels={[{ label: "sec:intro", type: "section" }]}
+      />,
+    )
+    fireEvent.change(screen.getByTestId("select"), { target: { value: "\uE000none" } })
+    expect(onUpdate).toHaveBeenCalledWith("test-id", { target: "" })
+  })
+
+  it("shows a not-found entry for a dangling target", () => {
+    render(
+      <BlockEditor
+        block={makeBlock("ref", { data: { target: "sec:gone" } } as any)}
+        onUpdate={onUpdate}
+        availableLabels={[{ label: "sec:intro", type: "section" }]}
+      />,
+    )
+    expect(screen.getByTestId("select")).toHaveValue("sec:gone")
+    expect(screen.getByText(/label not found/)).toBeInTheDocument()
+  })
+
+  it("shows a hint instead of a picker when the document has no labels", () => {
+    render(<BlockEditor block={makeBlock("ref", { data: { target: "" } } as any)} onUpdate={onUpdate} availableLabels={[]} />)
+    expect(screen.getByText(/No labeled blocks/)).toBeInTheDocument()
+    expect(screen.queryByTestId("select")).not.toBeInTheDocument()
   })
 
   it("renders toc editor", () => {

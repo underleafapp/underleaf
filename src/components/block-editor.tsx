@@ -1,5 +1,7 @@
 import { lazy, Suspense, useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback } from "react"
 import { compileEquationPreview } from "@/lib/typst"
+import { sanitizeLabel } from "@/lib/templates/escape-typst"
+import type { BlockLabel } from "@/lib/block-labels"
 import Editor from "react-simple-code-editor"
 import Prism from "prismjs"
 import "prismjs/themes/prism.css"
@@ -95,12 +97,13 @@ interface BlockEditorProps {
   onSaveBlockDefaults?: (type: BlockType, data: Record<string, unknown>) => void
   onClearBlockDefaults?: (type: BlockType) => void
   blockDefaultsExist?: boolean
+  availableLabels?: BlockLabel[]
 }
 
-export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory, syntaxHighlighting, onRunCodeBlock, onSaveBlockDefaults, onClearBlockDefaults, blockDefaultsExist }: BlockEditorProps) {
+export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory, syntaxHighlighting, onRunCodeBlock, onSaveBlockDefaults, onClearBlockDefaults, blockDefaultsExist, availableLabels }: BlockEditorProps) {
   return (
     <div className="space-y-4">
-      <BlockEditorInner block={block} onUpdate={onUpdate} onNameChange={onNameChange} enforceMandatory={enforceMandatory} syntaxHighlighting={syntaxHighlighting} onRunCodeBlock={onRunCodeBlock} onSaveBlockDefaults={onSaveBlockDefaults} onClearBlockDefaults={onClearBlockDefaults} blockDefaultsExist={blockDefaultsExist} />
+      <BlockEditorInner block={block} onUpdate={onUpdate} onNameChange={onNameChange} enforceMandatory={enforceMandatory} syntaxHighlighting={syntaxHighlighting} onRunCodeBlock={onRunCodeBlock} onSaveBlockDefaults={onSaveBlockDefaults} onClearBlockDefaults={onClearBlockDefaults} blockDefaultsExist={blockDefaultsExist} availableLabels={availableLabels} />
     </div>
   )
 }
@@ -2821,13 +2824,57 @@ function FootnoteEditor({ block, onUpdate }: BlockEditorProps) {
   )
 }
 
-function RefEditor({ block, onUpdate }: BlockEditorProps) {
+const NONE_TARGET = "\uE000none"
+
+function RefEditor({ block, onUpdate, availableLabels = [] }: BlockEditorProps) {
   const d = block.data as RefBlockData
+  const labels = availableLabels || []
+  const rawTarget = (d.target || "").trim()
+  const normTarget = sanitizeLabel(rawTarget)
+  const listed = labels.find((l) => l.label === normTarget)
+  const value = !normTarget ? NONE_TARGET : (listed ? listed.label : normTarget)
+
+  if (labels.length === 0 && !rawTarget) {
+    return (
+      <FieldGroup>
+        <Field>
+          <FieldLabel>Target Label</FieldLabel>
+          <FieldContent>
+            <p className="text-xs text-muted-foreground">No labeled blocks in this document yet — add a label to a section or figure to make it referenceable.</p>
+          </FieldContent>
+        </Field>
+      </FieldGroup>
+    )
+  }
+
   return (
     <FieldGroup>
       <Field>
         <FieldLabel>Target Label</FieldLabel>
-        <FieldContent><InputBorderless value={d.target} onChange={(e) => onUpdate(block.id, { target: e.target.value })} placeholder="fig:my-image" className="text-xs font-mono" /></FieldContent>
+        <FieldContent>
+          <Select value={value} onValueChange={(v) => onUpdate(block.id, { target: v === NONE_TARGET ? "" : v })}>
+            <SelectTrigger className="w-full h-8" aria-label="Select target label">
+              <SelectValue placeholder="Select a target label" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value={NONE_TARGET}>No target</SelectItem>
+                {labels.map((l) => (
+                  <SelectItem key={l.label} value={l.label}>
+                    <span className="font-mono">{l.label}</span>
+                    {l.description ? <span className="text-muted-foreground"> — {l.description}</span> : null}
+                  </SelectItem>
+                ))}
+                {rawTarget && !listed ? (
+                  <SelectItem value={normTarget}>
+                    <span className="font-mono line-through decoration-muted-foreground/60">{rawTarget}</span>
+                    <span className="text-destructive"> — label not found</span>
+                  </SelectItem>
+                ) : null}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </FieldContent>
       </Field>
     </FieldGroup>
   )

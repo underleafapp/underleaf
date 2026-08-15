@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useState, useRef, useEffect, useCallback, useMemo } from "react"
 import { useDraft } from "@/lib/use-draft"
+import { collectBlockLabels } from "@/lib/block-labels"
 import { useBreakpoint } from "@/lib/use-media-query"
 import { getMaxDrafts, deleteCachedChatSession } from "@/lib/draft-storage"
 import { useDraftStore } from "@/lib/draft-store"
@@ -105,6 +106,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { validateBlocks, validatePdfOptions, validateImageFile, validatePdfFile, validateDocxFile, isImageFile } from "@/lib/validation"
 import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { CompileError } from "@/lib/typst"
+import { compileErrorCount, firstCompileErrorMessage } from "@/lib/report-compile"
 import { useCompileStore } from "@/lib/compile-store"
 import { isDefaultTitle, maybeAutoTitle } from "@/lib/auto-title"
 import { logger } from "@/lib/client-logger"
@@ -1345,8 +1347,8 @@ function NewAssignment() {
     }
     Analytics.compileStarted()
     window.dispatchEvent(new Event(TOUR_COMPILE_EVENT))
+    const start = performance.now()
     try {
-      const start = performance.now()
       await compilePdf(undefined, effectiveTitle)
       pendingUserCompileRef.current = useCompileStore.getState().pdfUrl
       Analytics.compileSucceeded(performance.now() - start)
@@ -1361,7 +1363,11 @@ function NewAssignment() {
       const message = err instanceof CompileError ? err.message : (err?.message || "Compilation failed")
       const details = err instanceof CompileError && err.details ? err.details : undefined
 
-      Analytics.compileFailed(err instanceof CompileError ? err.constructor.name : "Unknown")
+      Analytics.compileFailed(err instanceof CompileError ? err.kind : "Unknown", {
+        durationMs: Math.round(performance.now() - start),
+        message: err instanceof CompileError ? firstCompileErrorMessage(err) : undefined,
+        errorCount: err instanceof CompileError ? compileErrorCount(err) : undefined,
+      })
 
       try {
         const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
@@ -1589,13 +1595,13 @@ function NewAssignment() {
     }
     Analytics.compileStarted()
     window.dispatchEvent(new Event(TOUR_COMPILE_EVENT))
+    const start = performance.now()
     if (isDesktopEnv()) {
       void invoke("set_export_progress", { active: true }).catch((err: unknown) => {
         logger.warn(`[new] export progress sync failed: ${err instanceof Error ? err.message : String(err)}`)
       })
     }
     try {
-      const start = performance.now()
       const pdfBytes = await compilePdf(effectivePdfOptions, effectiveTitle)
       Analytics.compileSucceeded(performance.now() - start)
       Analytics.exportPdf()
@@ -1622,7 +1628,11 @@ function NewAssignment() {
       const message = err instanceof CompileError ? err.message : (err?.message || "Compilation failed")
       const details = err instanceof CompileError && err.details ? err.details : undefined
 
-      Analytics.compileFailed(err instanceof CompileError ? err.constructor.name : "Unknown")
+      Analytics.compileFailed(err instanceof CompileError ? err.kind : "Unknown", {
+        durationMs: Math.round(performance.now() - start),
+        message: err instanceof CompileError ? firstCompileErrorMessage(err) : undefined,
+        errorCount: err instanceof CompileError ? compileErrorCount(err) : undefined,
+      })
 
       try {
         const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
@@ -3338,6 +3348,7 @@ function NewAssignment() {
                   onSaveBlockDefaults={saveBlockDefault}
                   onClearBlockDefaults={clearBlockDefault}
                   blockDefaultsExist={!!blockDefaults[selected.type as keyof BlockDefaultsMap]}
+                  availableLabels={collectBlockLabels(blocks)}
                 />
               </div>
             ) : (
