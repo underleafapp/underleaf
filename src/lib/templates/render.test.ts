@@ -528,6 +528,75 @@ describe("renderDrawingBlock", () => {
   it("applies a label as a cross-reference wrapper", () => {
     const result = renderTemplate("T", [{ type: "drawing", id: "1", data: { _imageId: "d1", caption: "", width: "100%", label: "fig:sketch" } }]).source
     expect(result).toContain("<fig:sketch>")
+    expect(result.indexOf("<fig:sketch>")).toBeGreaterThan(result.indexOf("image("))
+  })
+})
+
+describe("renderTemplate - cross-references", () => {
+  it("attaches a section label to its heading even when preceded by a pagebreak", () => {
+    const blocks = [
+      { id: "pb", type: "pagebreak", data: {} },
+      { id: "s1", type: "section", data: { heading: "Intro", content: "Hello", label: "sec:intro" } },
+      { id: "r1", type: "ref", data: { target: "sec:intro" } },
+    ] as any
+    const result = renderTemplate("T", blocks)
+    expect(result.source).toContain("#pagebreak()")
+    expect(result.source).toContain("= Intro <sec:intro>")
+    expect(result.source).toContain("#ref(<sec:intro>)")
+    expect(result.source.indexOf("<sec:intro>")).toBeGreaterThan(result.source.indexOf("#pagebreak()"))
+  })
+
+  it("wraps a labeled code block in a figure so it is referenceable", () => {
+    const result = renderTemplate("T", [{ id: "c1", type: "code", data: { language: "ts", code: "const x = 1", label: "code:x" } }] as any).source
+    expect(result).toContain("#figure(\n  ```ts")
+    expect(result).toContain("caption: none")
+    expect(result).toContain(")\n<code:x>")
+  })
+
+  it("wraps a labeled table in a figure so it is referenceable", () => {
+    const result = renderTemplate("T", [{ id: "t1", type: "table", data: { caption: "", headers: ["A"], rows: [["1"]], label: "tab:x" } }] as any).source
+    expect(result).toContain("#figure(")
+    expect(result).toContain("caption: none")
+    expect(result).toContain(")\n<tab:x>")
+  })
+
+  it("wraps a labeled block equation in a figure so it is referenceable", () => {
+    const result = renderTemplate("T", [{ id: "m1", type: "math", data: { equation: "x^2", isBlock: true, caption: "", label: "eq:x" } }] as any).source
+    expect(result).toContain("#figure(")
+    expect(result).toContain("supplement: [Equation]")
+    expect(result).toContain(")\n<eq:x>")
+  })
+
+  it("attaches a figure label to the figure element", () => {
+    const result = renderTemplate("T", [{ id: "i1", type: "image", data: { _imageId: "img1", caption: "A cat", label: "fig:cat" } }] as any).source
+    expect(result).toContain(") <fig:cat>")
+  })
+
+  it("wraps a labeled image without caption in a figure so it is referenceable", () => {
+    const result = renderTemplate("T", [{ id: "i1", type: "image", data: { _imageId: "img1", caption: "", label: "fig:dog" } }] as any).source
+    expect(result).toContain("#figure(")
+    expect(result).toContain("caption: none")
+    expect(result).toContain(") <fig:dog>")
+  })
+
+  it("keeps the label attached to the figure inside the alignment box", () => {
+    const result = renderTemplate("T", [{ id: "i1", type: "image", data: { _imageId: "img1", caption: "", label: "fig:dog", alignment: "center" } }] as any).source
+    expect(result).toContain("#align(center)")
+    expect(result).toContain(") <fig:dog>")
+    expect(result).toContain(") <fig:dog>\n]")
+  })
+
+  it("drops figure numbering for labeled blocks when figureLabels are disabled", () => {
+    const result = renderTemplate("T", [{ id: "i1", type: "image", data: { _imageId: "img1", caption: "", label: "fig:dog" } }], { figureLabels: false } as any).source
+    expect(result).toContain("numbering: none")
+    expect(result).not.toContain("supplement: [Figure]")
+  })
+
+  it("drops the label when the block renders no real content", () => {
+    const mermaid = renderTemplate("T", [{ id: "m1", type: "mermaid", data: { source: "graph LR\nA-->B", label: "diag:src" } }] as any).source
+    expect(mermaid).not.toContain("<diag:src>")
+    const image = renderTemplate("T", [{ id: "i1", type: "image", data: { label: "fig:none" } }] as any).source
+    expect(image).not.toContain("<fig:none>")
   })
 })
 

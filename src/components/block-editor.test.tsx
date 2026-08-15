@@ -795,6 +795,26 @@ describe("BlockEditor", () => {
         vi.mocked(validateChartData).mockReturnValue(null)
       }
     })
+
+    it("clears the validation error once the data becomes valid", async () => {
+      const error = "All datasets must have a label"
+      const defaultImpl = vi.mocked(validateChartData).getMockImplementation()!
+      const invalid = { title: "", caption: "", labels: ["A"], datasets: [{ label: "", data: [1] }] }
+      const valid = { title: "", caption: "", labels: ["A"], datasets: [{ label: "S1", data: [1] }] }
+      vi.mocked(validateChartData).mockImplementation((_labels, datasets) =>
+        datasets.some((ds) => !ds.label.trim()) ? error : null
+      )
+      try {
+        const { container, rerender } = render(<BlockEditor block={makeBlock("barchart", { data: invalid } as any)} onUpdate={onUpdate} />)
+        expect(await screen.findByText(error)).toBeInTheDocument()
+        expect(container.querySelector("canvas")).not.toBeInTheDocument()
+        rerender(<BlockEditor block={makeBlock("barchart", { data: valid } as any)} onUpdate={onUpdate} />)
+        await waitFor(() => expect(screen.queryByText(error)).not.toBeInTheDocument())
+        await waitFor(() => expect(container.querySelector("canvas")).toBeInTheDocument())
+      } finally {
+        vi.mocked(validateChartData).mockImplementation(defaultImpl)
+      }
+    })
   })
 
   describe("code editor language selector", () => {

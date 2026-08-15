@@ -62,6 +62,44 @@ describe("renderSection", () => {
     const result = renderSection({ heading: "$pecial", content: "" })
     expect(result).toContain("\\$pecial")
   })
+
+  it("attaches label to the heading", () => {
+    const result = renderSection({ heading: "Intro", content: "Hello world", label: "sec:intro" })
+    expect(result).toContain("= Intro <sec:intro>")
+  })
+
+  it("attaches label to the heading at the requested level", () => {
+    const result = renderSection({ heading: "H", content: "", level: 2, label: "sec:sub" })
+    expect(result).toContain("== H <sec:sub>")
+  })
+
+  it("attaches label after decorative heading block", () => {
+    const result = renderSection({ heading: "Deco", content: "Content", label: "sec:deco" }, "decorative")
+    expect(result).toContain("}) <sec:deco>")
+  })
+
+  it("keeps label attached to the heading inside a backgrounded section", () => {
+    const result = renderSection({ heading: "Intro", content: "Hello world", label: "sec:intro", backgroundColor: "#ff0000" })
+    expect(result).toContain("= Intro <sec:intro>")
+  })
+
+  it("attaches label after content when heading is missing", () => {
+    const result = renderSection({ heading: "", content: "Body only", label: "sec:body" })
+    expect(result).toBe("#align(left)[\n  Body only\n]\n<sec:body>")
+  })
+
+  it("omits label when section renders nothing", () => {
+    expect(renderSection({ heading: "", content: "", label: "sec:empty" })).toBe("")
+  })
+
+  it("sanitizes label names", () => {
+    const result = renderSection({ heading: "Intro", content: "", label: "My Section!" })
+    expect(result).toContain("= Intro <My-Section>")
+  })
+
+  it("omits whitespace-only labels", () => {
+    expect(renderSection({ heading: "Intro", content: "" })).not.toContain("<")
+  })
 })
 
 describe("renderCode", () => {
@@ -90,6 +128,20 @@ describe("renderCode", () => {
   it("renders code block without wrapping figure", () => {
     const result = renderCode({ language: "js", code: "a" })
     expect(result).toBe("```js\na\n```")
+  })
+
+  it("wraps labeled code in a referenceable figure", () => {
+    const result = renderCode({ language: "ts", code: "const x = 1", label: "code:x" })
+    expect(result).toContain("#figure(")
+    expect(result).toContain("const x = 1")
+    expect(result).toContain("caption: none")
+  })
+
+  it("omits figure numbering for labeled code when figureLabels are disabled", () => {
+    const result = renderCode({ language: "js", code: "a", label: "code:x" }, undefined, { figureLabels: false })
+    expect(result).toContain("#figure(")
+    expect(result).toContain("numbering: none")
+    expect(result).not.toContain("supplement: [Figure]")
   })
 
   it("uses 4-tick delimiters when code contains a 3-tick run", () => {
@@ -146,6 +198,12 @@ describe("renderTable", () => {
   it("handles empty rows", () => {
     const result = renderTable({ caption: "", headers: [], rows: [] })
     expect(result).toContain("columns: (auto)")
+  })
+
+  it("wraps a labeled table without caption in a referenceable figure", () => {
+    const result = renderTable({ caption: "", headers: ["A"], rows: [["1"]], label: "tab:x" })
+    expect(result).toContain("#figure(")
+    expect(result).toContain("caption: none")
   })
 })
 
@@ -424,6 +482,15 @@ describe("renderRef", () => {
 
   it("returns empty string for empty target", () => {
     expect(renderRef({ target: "" })).toBe("")
+  })
+
+  it("sanitizes target label", () => {
+    expect(renderRef({ target: "fig chart" })).toBe("#ref(<fig-chart>)")
+    expect(renderRef({ target: "  fig:chart  " })).toBe("#ref(<fig:chart>)")
+  })
+
+  it("returns empty string when target is not a valid label", () => {
+    expect(renderRef({ target: "!!!" })).toBe("")
   })
 })
 
