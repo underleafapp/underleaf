@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, type CSSProperties } from "react"
 import { useEditor, EditorContent, type Editor } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
 import { DOMParser as ProseMirrorDOMParser } from "prosemirror-model"
@@ -93,6 +93,8 @@ interface RichTextEditorProps {
   onChange: (value: string) => void
   placeholder?: string
   minHeight?: string
+  /** Optional CSS style for the ProseMirror surface. */
+  style?: CSSProperties
 }
 
 function MenuBar({ editor }: { editor: Editor | null }) {
@@ -144,7 +146,7 @@ function Quote1(props: { className?: string }) {
   )
 }
 
-export function RichTextEditor({ value, onChange, placeholder, minHeight = "200px" }: RichTextEditorProps) {
+export function RichTextEditor({ value, onChange, placeholder, minHeight = "200px", style }: RichTextEditorProps) {
   const lastEmittedValueRef = useRef<string | null>(null)
   const editor = useEditor({
     extensions: [
@@ -238,7 +240,7 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
       }}
     >
       <MenuBar editor={editor} />
-      <EditorContent editor={editor} className="flex-1 [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[200px] [&_.ProseMirror]:h-full [&_.ProseMirror]:cursor-text [&_.ProseMirror]:caret-foreground" />
+      <EditorContent editor={editor} className="flex-1 [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[200px] [&_.ProseMirror]:h-full [&_.ProseMirror]:cursor-text [&_.ProseMirror]:caret-foreground" style={style} />
     </div>
   )
 }

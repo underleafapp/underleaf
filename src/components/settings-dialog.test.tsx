@@ -168,6 +168,23 @@ describe("DocumentSettingsSheet — Typography tab", () => {
     expect(useDraftStore.getState().pdfOptions.lineSpacing).toBe(10)
   })
 
+  it("shows the stored legacy family name instead of the default placeholder", () => {
+    // Legacy drafts store family names ("Source Serif 4"), while Select
+    // items are keyed by catalog id — the trigger must still display the
+    // selected family (and the right item highlighted in the dropdown).
+    seedPdfOptions({ fontFamily: "Source Serif 4" })
+    renderDialog()
+    expect(screen.getByText("Source Serif 4")).toBeDefined()
+  })
+
+  it("shows the default label for stored fonts that do not resolve", () => {
+    // An unresolvable value renders as the document default, so the trigger
+    // honestly shows "Default" rather than a stale family name.
+    seedPdfOptions({ fontFamily: "Times New Roman" })
+    renderDialog()
+    expect(screen.getByText(`Default (${"Latin Modern Roman"})`)).toBeDefined()
+  })
+
   it("toggles justify text", async () => {
     renderDialog()
     await userEvent.click(switchFor("s-dialog-justify"))

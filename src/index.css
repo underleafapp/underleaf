@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "./typeset.css";
+@import "./fonts.css";
 @import "react-pdf/dist/Page/AnnotationLayer.css";
 @import "react-pdf/dist/Page/TextLayer.css";
 @plugin "@tailwindcss/typography";
@@ -513,3 +514,4 @@ span[data-dynamic-variable] {
     height: 24px;
   }
 }
+

@@ -43,6 +43,43 @@ export interface WithAlignment {
   alignment?: Alignment
 }
 
+/**
+ * Opt-in per-block font override for text-bearing blocks. Stores a catalog
+ * id (or a legacy family-name string); render-time resolution in
+ * `resolveFontFamily` maps it to the Typst family. Unresolvable values
+ * inherit the document font — never a wrong font.
+ */
+export interface WithTextFont {
+  fontFamily?: string
+}
+
+/**
+ * Block types whose data can carry a per-block `fontFamily` override —
+ * the single runtime source of truth. Consumed by the renderer (which
+ * applies the scoped `#set text` wrapper), the validation schemas and the
+ * editor's font pickers; tests pin all three against this list so a new
+ * text block can never be added in one place and silently ignored by the
+ * others. Deliberately excludes media blocks (image, chart, mermaid,
+ * drawing, math), structural blocks (hr, pagebreak, shape), and blocks
+ * whose text is auto-generated document structure (toc, bibliography,
+ * ref, table).
+ */
+export const TEXT_FONT_BLOCK_TYPES: readonly BlockType[] = [
+  "cover",
+  "section",
+  "problem",
+  "appendix",
+  "callout",
+  "blockquote",
+  "definition",
+  "contact",
+  "experience",
+  "education",
+  "project",
+  "list",
+  "footnote",
+]
+
 export interface CropRect {
   x: number
   y: number
@@ -69,7 +106,7 @@ export type StyleDefaults = {
   definition?: DefinitionVariant
 }
 
-export interface CoverBlockData {
+export interface CoverBlockData extends WithTextFont {
   title: string
   author: string
   subject: string
@@ -80,7 +117,7 @@ export interface CoverBlockData {
   variant?: CoverVariant
 }
 
-export interface SectionBlockData extends WithAlignment {
+export interface SectionBlockData extends WithAlignment, WithTextFont {
   heading: string
   content: string
   level?: HeadingLevel
@@ -116,7 +153,7 @@ export interface ImageBlockData extends WithCaption, WithAlignment {
   crop?: CropRect
 }
 
-export interface ProblemBlockData {
+export interface ProblemBlockData extends WithTextFont {
   number: number
   question: string
   solution: string
@@ -134,7 +171,7 @@ export interface TocBlockData {
   title: string
 }
 
-export interface AppendixBlockData {
+export interface AppendixBlockData extends WithTextFont {
   title: string
   content: string
 }
@@ -192,7 +229,7 @@ export interface DrawingBlockData extends WithCaption, WithAlignment {
 
 export type CalloutVariant = "info" | "warning" | "tip" | "danger" | "note"
 
-export interface CalloutBlockData {
+export interface CalloutBlockData extends WithTextFont {
   content: string
   variant?: CalloutVariant
 }
@@ -201,14 +238,14 @@ export type BlockquoteVariant = "bordered" | "minimal"
 
 export type DefinitionVariant = "inline" | "card"
 
-export interface DefinitionBlockData {
+export interface DefinitionBlockData extends WithTextFont {
   term: string
   definition: string
   variant?: DefinitionVariant
   cardBackground?: string
 }
 
-export interface BlockquoteBlockData {
+export interface BlockquoteBlockData extends WithTextFont {
   quote: string
   citation?: string
   variant?: BlockquoteVariant
@@ -217,7 +254,7 @@ export interface BlockquoteBlockData {
 
 export type ContactLayout = "horizontal" | "stacked"
 
-export interface ContactBlockData {
+export interface ContactBlockData extends WithTextFont {
   name: string
   title: string
   email: string
@@ -227,7 +264,7 @@ export interface ContactBlockData {
   layout?: ContactLayout
 }
 
-export interface ExperienceBlockData {
+export interface ExperienceBlockData extends WithTextFont {
   company: string
   location: string
   role: string
@@ -239,7 +276,7 @@ export interface ExperienceBlockData {
   technologies: string[]
 }
 
-export interface EducationBlockData {
+export interface EducationBlockData extends WithTextFont {
   school: string
   degree: string
   field: string
@@ -250,7 +287,7 @@ export interface EducationBlockData {
   relevantCoursework: string
 }
 
-export interface ProjectBlockData {
+export interface ProjectBlockData extends WithTextFont {
   name: string
   role: string
   url: string
@@ -272,13 +309,13 @@ export interface ShapeBlockData {
   strokeWidth: number
 }
 
-export interface ListBlockData {
+export interface ListBlockData extends WithTextFont {
   ordered: boolean
   items: string[]
   start?: number
 }
 
-export interface FootnoteBlockData {
+export interface FootnoteBlockData extends WithTextFont {
   content: string
   label?: string
 }

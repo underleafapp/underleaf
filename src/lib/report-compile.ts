@@ -1,6 +1,7 @@
 import { CompileError, type CompileErrorKind } from "./typst"
 import { logger } from "./client-logger"
 import { captureSentryException } from "./sentry"
+import { Analytics } from "./analytics"
 
 const MAX_FIRST_ERROR = 500
 const MAX_DETAILS = 4_000
@@ -11,14 +12,14 @@ const MAX_FINGERPRINT_SEGMENT = 80
  * unexpected exception) rather than expected document/template content errors.
  * Only these are reported to Sentry; all kinds go to Axiom + PostHog.
  */
-const SENTRY_KINDS: ReadonlySet<string> = new Set(["timeout", "no-output", "internal"])
+const SENTRY_KINDS: ReadonlySet<CompileErrorKind> = new Set(["timeout", "no-output", "internal"])
 
 export function compileErrorCount(err: CompileError): number {
-  return err.diagnostics.filter((d) => d.severity === "error").length
+  return (err.diagnostics ?? []).filter((d) => d.severity === "error").length
 }
 
 export function firstCompileErrorMessage(err: CompileError): string | undefined {
-  return err.diagnostics.find((d) => d.severity === "error")?.message
+  return (err.diagnostics ?? []).find((d) => d.severity === "error")?.message
 }
 
 function truncate(value: string | undefined, max: number): string | undefined {
@@ -27,14 +28,19 @@ function truncate(value: string | undefined, max: number): string | undefined {
 }
 
 /**
- * Central reporter for document compilation failures. Called exactly once per
- * failed compile from the mutation funnel (`use-compile`) and the agent's
- * direct `submitCompile` path. Never logs aborts — callers screen those out.
+ * Central reporter for document compilation failures — the single funnel for
+ * every failed compile: the editor mutation funnel (`use-compile`), the
+ * agent's direct `submitCompile` path, and the preview route. All kinds are
+ * logged to Axiom and PostHog (`compile_failed`); only bug-like kinds are
+ * also reported to Sentry. Never logs aborts — callers screen those out.
  */
 export function reportCompileError(err: CompileError): void {
+  // The funnel runs inside catch blocks, so it must never throw — tolerate
+  // structurally partial errors (e.g. mocks, future refactors) gracefully.
   const kind: CompileErrorKind = err.kind ?? "internal"
-  const errors = err.diagnostics.filter((d) => d.severity === "error")
-  const warnings = err.diagnostics.filter((d) => d.severity === "warning")
+  const diagnostics = err.diagnostics ?? []
+  const errors = diagnostics.filter((d) => d.severity === "error")
+  const warnings = diagnostics.filter((d) => d.severity === "warning")
   const firstError = truncate(firstCompileErrorMessage(err) ?? err.message, MAX_FIRST_ERROR)
 
   logger.error(err.message, {
@@ -42,10 +48,16 @@ export function reportCompileError(err: CompileError): void {
     kind,
     error_count: errors.length,
     warning_count: warnings.length,
-    diagnostic_count: err.diagnostics.length,
+    diagnostic_count: diagnostics.length,
     elapsed_ms: err.elapsedMs,
     first_error: firstError,
     details: truncate(err.details, MAX_DETAILS),
+  })
+
+  Analytics.compileFailed(kind, {
+    durationMs: err.elapsedMs > 0 ? err.elapsedMs : undefined,
+    message: firstError,
+    errorCount: errors.length,
   })
 
   if (SENTRY_KINDS.has(kind)) {

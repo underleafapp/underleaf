@@ -17,3 +17,6 @@ package-lock.json
 
 # Coverage reports
 coverage/
+
+# Font acquisition working directory (scripts/fonts/)
+.fonts-work/

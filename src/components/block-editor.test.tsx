@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen, fireEvent, act, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import type { Block } from "@/types/block"
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+import { ALL_BLOCK_TYPES, TEXT_FONT_BLOCK_TYPES, type Block } from "@/types/block"
 import { useUploadStore } from "@/lib/upload-store"
 import { compileEquationPreview } from "@/lib/typst"
 import { renderMermaid } from "@/lib/mermaid"
@@ -563,7 +565,7 @@ describe("BlockEditor", () => {
         availableLabels={[{ label: "sec:intro", type: "section", description: "Intro" }]}
       />,
     )
-    expect(screen.getByTestId("select")).toHaveValue("\uE000none")
+    expect(screen.getByTestId("select")).toHaveValue("\uE000no-target")
   })
 
   it("clears the ref target via the no-target option", () => {
@@ -574,7 +576,7 @@ describe("BlockEditor", () => {
         availableLabels={[{ label: "sec:intro", type: "section" }]}
       />,
     )
-    fireEvent.change(screen.getByTestId("select"), { target: { value: "\uE000none" } })
+    fireEvent.change(screen.getByTestId("select"), { target: { value: "\uE000no-target" } })
     expect(onUpdate).toHaveBeenCalledWith("test-id", { target: "" })
   })
 
@@ -1454,5 +1456,22 @@ describe("BlockEditor", () => {
         vi.useRealTimers()
       }
     })
+  })
+})
+
+describe("text-font block editor registry pin", () => {
+  it("renders a FontFamilyPicker in exactly the text-font block editors", () => {
+    // Pins block-editor.tsx against TEXT_FONT_BLOCK_TYPES (types/block.ts):
+    // a new text block that gets a font in its schema/renderer but no
+    // picker in its editor fails here.
+    const source = readFileSync(resolve(import.meta.dirname, "./block-editor.tsx"), "utf8")
+    const pickers = (source.match(/<FontFamilyPicker[ >]/g) ?? []).length
+    expect(pickers).toBe(TEXT_FONT_BLOCK_TYPES.length)
+  })
+
+  it("declares a text-font block type for every block type", () => {
+    for (const type of TEXT_FONT_BLOCK_TYPES) {
+      expect(ALL_BLOCK_TYPES).toContain(type)
+    }
   })
 })

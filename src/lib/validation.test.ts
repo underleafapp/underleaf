@@ -28,6 +28,7 @@ import {
   validateUnderleafFile,
   StoredBlockSchema,
 } from "./validation"
+import { TEXT_FONT_BLOCK_TYPES } from "@/types/block"
 
 describe("BlockTypeEnum", () => {
   it("accepts all valid block types", () => {
@@ -727,5 +728,35 @@ describe("passthrough forward compatibility", () => {
   it("DrawingBlockSchema preserves unknown fields", () => {
     const result = DrawingBlockSchema.parse({ strokes: [], futureFlag: true })
     expect((result as any).futureFlag).toBe(true)
+  })
+})
+
+describe("text-font block registry pin", () => {
+  // TEXT_FONT_BLOCK_TYPES (types/block.ts) is the single runtime source of
+  // truth for which blocks carry a per-block font. These tests pin the Zod
+  // schemas to it: adding fontFamily to one place without the other fails.
+  function schemaByType(schema: typeof StoredBlockSchema): Record<string, unknown> {
+    const byType: Record<string, unknown> = {}
+    for (const option of (schema as any).options as Array<{ shape: any }>) {
+      byType[option.shape.type.value as string] = option.shape.data.shape
+    }
+    return byType
+  }
+
+  it.each([StoredBlockSchema, BlockSchema])("declares fontFamily in exactly the text-font data schemas", (schema) => {
+    const shapes = schemaByType(schema)
+    for (const type of TEXT_FONT_BLOCK_TYPES) {
+      expect("fontFamily" in (shapes[type] as object), `${type} must declare fontFamily`).toBe(true)
+    }
+    for (const type of Object.keys(shapes)) {
+      if (TEXT_FONT_BLOCK_TYPES.includes(type as never)) continue
+      expect("fontFamily" in (shapes[type] as object), `${type} must not declare fontFamily`).toBe(false)
+    }
+  })
+
+  it("covers every declared fontFamily schema key with a text-font block type", () => {
+    const shapes = schemaByType(StoredBlockSchema)
+    const withFont = Object.keys(shapes).filter((t) => "fontFamily" in (shapes[t] as object))
+    expect(withFont.sort()).toEqual([...TEXT_FONT_BLOCK_TYPES].sort())
   })
 })

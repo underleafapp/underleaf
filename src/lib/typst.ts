@@ -3,20 +3,15 @@ import { CompileFormatEnum } from "@myriaddreamin/typst.ts/compiler"
 import { convertLatexToTypstMath } from "./templates/markdown"
 import { logger } from "@/lib/client-logger"
 import type { SourceMapEntry } from "@/lib/templates/render"
+import { catalogFontUrls } from "@/lib/fonts"
 
 const WASM_URL =
   "https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-ts-web-compiler@0.7.0/pkg/typst_ts_web_compiler_bg.wasm"
 
-const LM_FONTS = [
-  "/fonts/lmroman10-regular.otf",
-  "/fonts/lmroman10-bold.otf",
-  "/fonts/lmroman10-italic.otf",
-  "/fonts/lmroman10-bolditalic.otf",
-  "/fonts/lmromancaps10-regular.otf",
-  "/fonts/lmromanslant10-regular.otf",
-  "/fonts/lmromandemi10-regular.otf",
-  "/fonts/lmromandunh10-regular.otf",
-]
+// Latin Modern Roman (the document default) plus every bundled catalog
+// family. Files live in public/fonts; the compiler only knows fonts that
+// are preloaded here — anything else silently falls back.
+const FONT_URLS = ["/fonts/lmroman10-regular.otf", "/fonts/lmroman10-bold.otf", "/fonts/lmroman10-italic.otf", "/fonts/lmroman10-bolditalic.otf", "/fonts/lmromancaps10-regular.otf", "/fonts/lmromanslant10-regular.otf", "/fonts/lmromandemi10-regular.otf", "/fonts/lmromandunh10-regular.otf", ...catalogFontUrls()]
 
 let ready: Promise<void> | null = null
 let initializing: Promise<void> | null = null
@@ -29,7 +24,7 @@ function init(): Promise<void> {
       $typst.setCompilerInitOptions({
         getModule: () => WASM_URL,
       })
-      $typst.use(TypstSnippet.preloadFonts(LM_FONTS))
+      $typst.use(TypstSnippet.preloadFonts(FONT_URLS))
       await $typst.getCompiler()
       ready = Promise.resolve()
     } catch (e) {
@@ -150,8 +145,14 @@ export async function compileToPdf(
   }
 
   let timeoutId: ReturnType<typeof setTimeout> | null = null
+  const startTime = performance.now()
   const timeoutPromise = new Promise<never>((_, reject) => {
-    timeoutId = setTimeout(() => reject(new CompileError("Compilation timed out after 30 seconds", { kind: "timeout" })), COMPILE_TIMEOUT)
+    timeoutId = setTimeout(() =>
+      reject(new CompileError("Compilation timed out after 30 seconds", {
+        kind: "timeout",
+        elapsedMs: Math.round(performance.now() - startTime),
+      })),
+    COMPILE_TIMEOUT)
   })
 
   const abortPromise = new Promise<never>((_, reject) => {
@@ -159,8 +160,6 @@ export async function compileToPdf(
       reject(new DOMException("Compilation aborted", "AbortError"))
     })
   })
-
-  const startTime = performance.now()
 
   try {
     const result = await Promise.race([

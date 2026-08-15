@@ -3,8 +3,9 @@ import { renderCover } from "./cover-styles"
 import { renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote, renderDefinition, renderContact, renderExperience, renderEducation, renderProject, renderShape, renderList, renderFootnote, renderRef, renderBibliography } from "./block-variants"
 import { escapeTypst, typstStr, normalizeColor, sanitizeLabel } from "./escape-typst"
 import type { TypstRendererMap } from "./renderer"
-import type { StyleDefaults, VariableDefinition } from "@/types/block"
+import { TEXT_FONT_BLOCK_TYPES, type StyleDefaults, type VariableDefinition } from "@/types/block"
 import { buildVariableContext, resolveBlockData, resolveVariables } from "./variables"
+import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
 
 export interface SourceMapEntry {
   blockId: string
@@ -96,6 +97,19 @@ const defaultOptions: PdfOptions = {
 function alignContent(content: string, alignment?: string): string {
   if (!alignment) return content
   return `#align(${alignment})[\n  ${content.replace(/\n/g, "\n  ")}\n]`
+}
+
+/**
+ * Wrap a block's rendered output in a scoped font override. Typst set rules
+ * apply only to subsequent content in the same scope, so the `#set text`
+ * emitted first inside the `#block` wrapper applies to the whole block and
+ * never leaks into the next block. Unset/unresolvable values return the
+ * output untouched (byte-identical to today).
+ */
+export function applyBlockFont(output: string, fontFamily?: string): string {
+  const family = resolveFontFamily(fontFamily)
+  if (!family) return output
+  return `#block[\n  #set text(font: "${escapeTypst(family)}")\n  ${output.replace(/\n/g, "\n  ")}\n]`
 }
 
 const PAPER_SIZES: Record<string, { width: number; height: number }> = {
@@ -471,7 +485,7 @@ function renderPageSetup(title: string, opts: PdfOptions): string {
   }
   settings.push(`)`)
 
-  const font = fontFamily?.trim() || "Latin Modern Roman"
+  const font = resolveFontFamily(fontFamily) ?? DEFAULT_FONT_FAMILY
   const textSettings: string[] = [`font: "${escapeTypst(font)}"`]
   if (fontSize && fontSize > 0) textSettings.push(`size: ${fontSize}pt`)
   settings.push(`#set text(${textSettings.join(", ")})`)
@@ -529,6 +543,9 @@ export function renderTemplate(
     const render = (renderers as any)[block.type]
     if (!render) continue
     let out = render(block.data, opts)
+    if (TEXT_FONT_BLOCK_TYPES.includes(block.type)) {
+      out = applyBlockFont(out, block.data?.fontFamily)
+    }
     blockOutputs.push({ blockId: block.id, output: out })
     parts.push(out)
   }

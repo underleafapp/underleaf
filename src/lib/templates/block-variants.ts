@@ -13,6 +13,36 @@ function wrapInColumns(content: string, columns?: number): string {
   return `#columns(${columns})[\n  ${content.replace(/\n/g, "\n  ")}\n]`
 }
 
+/**
+ * True when the section renderer emits real content (and therefore any
+ * label). Shared with the editor's ref-target picker (block-labels.ts) so
+ * emission rules can never drift from the renderer. Mirrors the heading-less
+ * branch of renderSection exactly: content is expected pre-markdown-rendered,
+ * the same string the renderer checks.
+ */
+export function sectionEmitsOutput(data: { heading?: string; content?: string; backgroundColor?: string }): boolean {
+  const rawHeading = (data.heading ?? "").trim()
+  const rawContent = (data.content ?? "").trim()
+  const bg = normalizeColor(data.backgroundColor)
+  if (!rawHeading) return !!(rawContent || bg)
+  return true
+}
+
+/**
+ * True when a section's label lands on an element Typst can reference
+ * (verified in src/lib/integration/ref-labels-wasm.test.ts). A label
+ * attaches to the closest preceding element: with a heading it lands on the
+ * heading (referenceable — also when nested inside a bg-block); decorative
+ * variants emit a `#block`, and heading-less sections emit the label after a
+ * `#block` (bg), `#align` (alignment) or the last content element (a
+ * paragraph) — Typst refuses all three. Picker-only: the renderer still
+ * emits these labels, so hand-written refs behave as before.
+ */
+export function sectionLabelIsReferenceable(data: { heading?: string; variant?: string }): boolean {
+  if (data.variant === "decorative") return false
+  return !!(data.heading ?? "").trim()
+}
+
 export function renderSection(
   data: { heading: string; content: string; alignment?: string; level?: number; columns?: number; backgroundColor?: string; accentColor?: string; label?: string },
   variant?: SectionVariant,
@@ -27,12 +57,12 @@ export function renderSection(
   const level = data.level || 1
   const headingPrefix = "=".repeat(level)
   const rawHeading = (heading || "").trim()
-  const rawContent = (content || "").trim()
   const label = sanitizeLabel(rawLabel || "")
   const bg = normalizeColor(backgroundColor)
 
+  if (!sectionEmitsOutput({ heading, content, backgroundColor })) return ""
+
   if (!rawHeading) {
-    if (!rawContent && !bg) return ""
     const output = bg
       ? `#block(fill: rgb("${bg}"), inset: 8pt, radius: 4pt)[\n  ${body.replace(/\n/g, "\n  ")}\n]`
       : body

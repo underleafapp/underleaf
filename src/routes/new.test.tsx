@@ -167,7 +167,6 @@ const { mockAnalytics } = vi.hoisted(() => ({
     autoTitleGenerated: vi.fn(),
     blockReordered: vi.fn(),
     codeBlockExecuted: vi.fn(),
-    compileFailed: vi.fn(),
     compileStarted: vi.fn(),
     compileSucceeded: vi.fn(),
     downloadSignInRequired: vi.fn(),

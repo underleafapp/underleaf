@@ -10,7 +10,7 @@ const { mockLoadFn, mockDownloadBlob, mockUseAuth, mockSignInDialog, mockAnalyti
   mockDownloadBlob: vi.fn(),
   mockUseAuth: vi.fn(),
   mockSignInDialog: vi.fn(),
-  mockAnalytics: { previewFullSizeDownloaded: vi.fn(), downloadSignInRequired: vi.fn() },
+  mockAnalytics: { previewFullSizeDownloaded: vi.fn(), downloadSignInRequired: vi.fn(), compileFailed: vi.fn() },
 }))
 
 vi.mock("@tanstack/react-router", () => ({
@@ -130,6 +130,11 @@ describe("PreviewPage", () => {
     expect(await screen.findByText("Compilation failed")).toBeInTheDocument()
     expect(screen.getByText("Typst compilation failed")).toBeInTheDocument()
     expect(screen.getByText("line 3: expected '}'")).toBeInTheDocument()
+    expect(mockAnalytics.compileFailed).toHaveBeenCalledWith("internal", {
+      durationMs: undefined,
+      message: "Typst compilation failed",
+      errorCount: 0,
+    })
   })
 
   it("shows a generic error when loading fails", async () => {
