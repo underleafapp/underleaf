@@ -2187,9 +2187,6 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
   const hasChartData = d.labels.some((l) => l.trim()) || d.datasets.some((ds) => ds.label.trim() || ds.data.some((v) => v !== 0))
 
   const renderChart = () => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-
     const validationError = validateChartData(d.labels, d.datasets)
     setChartValidationError(validationError)
     if (validationError) {
@@ -2199,6 +2196,9 @@ function BarChartEditor({ block, onUpdate }: BlockEditorProps) {
       }
       return
     }
+
+    const canvas = canvasRef.current
+    if (!canvas) return
 
     try {
       const ns = d.datasets.length

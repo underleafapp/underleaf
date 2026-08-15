@@ -1,7 +1,7 @@
 import { renderMarkdown, convertLatexToTypstMath } from "./markdown"
 import { renderCover } from "./cover-styles"
 import { renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote, renderDefinition, renderContact, renderExperience, renderEducation, renderProject, renderShape, renderList, renderFootnote, renderRef, renderBibliography } from "./block-variants"
-import { escapeTypst, typstStr, normalizeColor } from "./escape-typst"
+import { escapeTypst, typstStr, normalizeColor, sanitizeLabel } from "./escape-typst"
 import type { TypstRendererMap } from "./renderer"
 import type { StyleDefaults, VariableDefinition } from "@/types/block"
 import { buildVariableContext, resolveBlockData, resolveVariables } from "./variables"
@@ -140,18 +140,26 @@ export function getContentArea(opts?: PdfOptions): { width: number; height: numb
 
 function wrapFigure(img: string, data: any, opts?: PdfOptions): string {
   const { caption, alignment } = data
-  let result: string
+  const label = sanitizeLabel(data.label || "")
+  let inner: string
   if (caption) {
     if (opts?.figureLabels !== false) {
       const prefix = opts?.figureLabelPrefix || "Figure"
-      result = `#figure(\n  ${img},\n  caption: [${escapeTypst(caption)}],\n  supplement: [${escapeTypst(prefix)}],\n)`
+      inner = `#figure(\n  ${img},\n  caption: [${escapeTypst(caption)}],\n  supplement: [${escapeTypst(prefix)}],\n)`
     } else {
-      result = `#figure(\n  ${img},\n  caption: [${escapeTypst(caption)}],\n  supplement: none,\n  numbering: none,\n)`
+      inner = `#figure(\n  ${img},\n  caption: [${escapeTypst(caption)}],\n  supplement: none,\n  numbering: none,\n)`
+    }
+  } else if (label) {
+    if (opts?.figureLabels !== false) {
+      inner = `#figure(\n  ${img},\n  caption: none,\n)`
+    } else {
+      inner = `#figure(\n  ${img},\n  caption: none,\n  numbering: none,\n)`
     }
   } else {
-    result = `#${img}`
+    inner = `#${img}`
   }
-  return alignContent(result, alignment)
+  if (label) inner += ` <${label}>`
+  return alignContent(inner, alignment)
 }
 
 // Clamp a percentage image width so a tall image never overflows the content
@@ -245,6 +253,13 @@ function renderMath(data: any, opts?: PdfOptions): string {
       result = `#figure(\n  $ ${convertedEq} $,\n  caption: [${escapeTypst(caption)}],\n  supplement: [${escapeTypst(prefix)}],\n)`
     } else {
       result = `#figure(\n  $ ${convertedEq} $,\n  caption: [${escapeTypst(caption)}],\n  supplement: none,\n  numbering: none,\n)`
+    }
+  } else if (isBlock && sanitizeLabel(data.label || "")) {
+    if (opts?.mathLabels !== false) {
+      const prefix = opts?.mathLabelPrefix || "Equation"
+      result = `#figure(\n  $ ${convertedEq} $,\n  caption: none,\n  supplement: [${escapeTypst(prefix)}],\n)`
+    } else {
+      result = `#figure(\n  $ ${convertedEq} $,\n  caption: none,\n  supplement: none,\n  numbering: none,\n)`
     }
   }
   return result
@@ -360,18 +375,20 @@ function renderBarChartBlock(data: any, opts?: PdfOptions): string {
 }
 
 function wrapLabel(output: string, label?: string): string {
-  if (!label?.trim()) return output
-  return `<${label.trim()}>\n${output}`
+  const clean = sanitizeLabel(label || "")
+  if (!clean) return output
+  if (!output.trim() || output.trim().startsWith("/*")) return output
+  return `${output}\n<${clean}>`
 }
 
 const renderers: TypstRendererMap = {
   cover: (data, opts) => renderCover(data, data.variant ?? opts?.styleDefaults?.cover),
   section: (data, opts) => {
     const variant = data.variant ?? opts?.styleDefaults?.section
-    return wrapLabel(renderSection({ ...data, content: renderMarkdown(data.content || "") }, variant, opts), data.label)
+    return renderSection({ ...data, content: renderMarkdown(data.content || "") }, variant, opts)
   },
   code: (data, opts) => wrapLabel(renderCode(data, data.variant ?? opts?.styleDefaults?.code, opts), data.label),
-  image: (data, opts) => wrapLabel(renderImage(data, opts), data.label),
+  image: (data, opts) => renderImage(data, opts),
   problem: (data, opts) => renderProblem(data, data.variant ?? opts?.styleDefaults?.problem),
   table: (data, opts) => wrapLabel(renderTable(data, data.variant ?? opts?.styleDefaults?.table, opts), data.label),
   toc: (data) => renderToc(data),
@@ -380,8 +397,8 @@ const renderers: TypstRendererMap = {
   pagebreak: () => renderPageBreak(),
   math: (data, opts) => wrapLabel(renderMath(data, opts), data.label),
   barchart: (data, opts) => renderBarChartBlock(data, opts),
-  mermaid: (data, opts) => wrapLabel(renderMermaidBlock(data, opts), data.label),
-  drawing: (data, opts) => wrapLabel(renderDrawingBlock(data, opts), data.label),
+  mermaid: (data, opts) => renderMermaidBlock(data, opts),
+  drawing: (data, opts) => renderDrawingBlock(data, opts),
   callout: (data, opts) => renderCallout({ ...data, variant: data.variant ?? opts?.styleDefaults?.callout }),
   blockquote: (data, opts) => renderBlockquote({ ...data, variant: data.variant ?? opts?.styleDefaults?.blockquote }),
   definition: (data, opts) => renderDefinition({ ...data, variant: data.variant ?? opts?.styleDefaults?.definition }),

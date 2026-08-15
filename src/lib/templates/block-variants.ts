@@ -1,4 +1,4 @@
-import { escapeTypst, normalizeColor } from "./escape-typst"
+import { escapeTypst, normalizeColor, sanitizeLabel } from "./escape-typst"
 import type { SectionVariant, CodeVariant, TableVariant, HrVariant, ProblemVariant, CalloutVariant, BlockquoteVariant, DefinitionVariant } from "@/types/block"
 import { renderMarkdown } from "./markdown"
 import type { PdfOptions } from "./render"
@@ -14,11 +14,11 @@ function wrapInColumns(content: string, columns?: number): string {
 }
 
 export function renderSection(
-  data: { heading: string; content: string; alignment?: string; level?: number; columns?: number; backgroundColor?: string; accentColor?: string },
+  data: { heading: string; content: string; alignment?: string; level?: number; columns?: number; backgroundColor?: string; accentColor?: string; label?: string },
   variant?: SectionVariant,
   opts?: { accentColor?: string },
 ): string {
-  const { heading, content, alignment, columns, backgroundColor, accentColor } = data
+  const { heading, content, alignment, columns, backgroundColor, accentColor, label: rawLabel } = data
   let body = content
 
   body = alignContent(body, alignment)
@@ -27,13 +27,16 @@ export function renderSection(
   const level = data.level || 1
   const headingPrefix = "=".repeat(level)
   const rawHeading = (heading || "").trim()
+  const rawContent = (content || "").trim()
+  const label = sanitizeLabel(rawLabel || "")
   const bg = normalizeColor(backgroundColor)
 
   if (!rawHeading) {
-    if (bg) {
-      return `#block(fill: rgb("${bg}"), inset: 8pt, radius: 4pt)[\n  ${body.replace(/\n/g, "\n  ")}\n]`
-    }
-    return body
+    if (!rawContent && !bg) return ""
+    const output = bg
+      ? `#block(fill: rgb("${bg}"), inset: 8pt, radius: 4pt)[\n  ${body.replace(/\n/g, "\n  ")}\n]`
+      : body
+    return label ? `${output}\n<${label}>` : output
   }
 
   const cleanHeading = rawHeading
@@ -46,10 +49,12 @@ export function renderSection(
     case "decorative": {
       const barColor = normalizeColor(accentColor?.trim() || opts?.accentColor?.trim()) || "#4f46e5"
       headingOut = `#block({\n  align(left)[\n    #box(rect(width: 3pt, height: 1em, fill: rgb("${barColor}")))\n    #h(5pt)\n    #text(weight: "bold", size: 14pt)[${escapeTypst(cleanHeading)}]\n  ]\n})`
+      if (label) headingOut += ` <${label}>`
       break
     }
     default:
       headingOut = `${headingPrefix} ${escapeTypst(cleanHeading)}`
+      if (label) headingOut += ` <${label}>`
   }
 
   const sectionBody = `${headingOut}\n\n${body}`
@@ -66,20 +71,26 @@ function rawDelimiter(code: string): string {
 }
 
 export function renderCode(
-  data: { language: string; code: string; backgroundColor?: string },
+  data: { language: string; code: string; backgroundColor?: string; label?: string },
   _variant?: CodeVariant,
   opts?: Partial<PdfOptions>,
 ): string {
-  const { language, code, backgroundColor } = data
+  const { language, code, backgroundColor, label: rawLabel } = data
   const lang = opts?.syntaxHighlighting !== false ? (language || "text") : ""
   const numberedCode = opts?.lineNumbers ? addLineNumbers(code) : code
   const ticks = rawDelimiter(numberedCode)
   const codeBlock = lang ? `${ticks}${lang}\n${numberedCode}\n${ticks}` : `${ticks}\n${numberedCode}\n${ticks}`
   const bg = normalizeColor(backgroundColor)
-  if (bg) {
-    return `#block(fill: rgb("${bg}"), inset: 8pt, radius: 4pt)[\n  ${codeBlock.replace(/\n/g, "\n  ")}\n]`
+  const label = sanitizeLabel(rawLabel || "")
+  let result = bg
+    ? `#block(fill: rgb("${bg}"), inset: 8pt, radius: 4pt)[\n  ${codeBlock.replace(/\n/g, "\n  ")}\n]`
+    : codeBlock
+  if (label) {
+    result = opts?.figureLabels !== false
+      ? `#figure(\n  ${result},\n  caption: none,\n)`
+      : `#figure(\n  ${result},\n  caption: none,\n  numbering: none,\n)`
   }
-  return codeBlock
+  return result
 }
 
 function addLineNumbers(code: string): string {
@@ -93,11 +104,12 @@ function addLineNumbers(code: string): string {
 }
 
 export function renderTable(
-  data: { caption: string; headers: string[]; rows: string[][]; showHeader?: boolean },
+  data: { caption: string; headers: string[]; rows: string[][]; showHeader?: boolean; label?: string },
   variant?: TableVariant,
   opts?: PdfOptions,
 ): string {
-  const { caption, headers, rows, showHeader } = data
+  const { caption, headers, rows, showHeader, label: rawLabel } = data
+  const label = sanitizeLabel(rawLabel || "")
   const cols = Math.max(headers?.length || 1, 1)
   const colSpec = Array.from({ length: cols }, () => "auto").join(", ")
 
@@ -131,6 +143,12 @@ export function renderTable(
       return `#figure(\n  ${tableContent.replace(/^#table/, "table")},\n  caption: [${escapeTypst(caption)}],\n  supplement: [${escapeTypst(prefix)}],\n)`
     }
     return `#figure(\n  ${tableContent.replace(/^#table/, "table")},\n  caption: [${escapeTypst(caption)}],\n  supplement: none,\n  numbering: none,\n)`
+  }
+  if (label) {
+    if (opts?.tableLabels !== false) {
+      return `#figure(\n  ${tableContent.replace(/^#table/, "table")},\n  caption: none,\n)`
+    }
+    return `#figure(\n  ${tableContent.replace(/^#table/, "table")},\n  caption: none,\n  numbering: none,\n)`
   }
   return tableContent
 }
@@ -394,7 +412,7 @@ export function renderFootnote(data: { content?: string }): string {
 }
 
 export function renderRef(data: { target?: string }): string {
-  const { target } = data
+  const target = sanitizeLabel(data.target || "")
   if (!target) return ""
   return `#ref(<${target}>)`
 }

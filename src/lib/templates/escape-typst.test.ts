@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { escapeTypst, esc, typstStr, normalizeColor } from "./escape-typst"
+import { escapeTypst, esc, typstStr, normalizeColor, sanitizeLabel } from "./escape-typst"
 
 describe("escapeTypst", () => {
   it("escapes backslash", () => {
@@ -102,5 +102,32 @@ describe("normalizeColor", () => {
     expect(normalizeColor("")).toBeUndefined()
     expect(normalizeColor(null)).toBeUndefined()
     expect(normalizeColor(undefined)).toBeUndefined()
+  })
+})
+
+describe("sanitizeLabel", () => {
+  it("passes through valid label names", () => {
+    expect(sanitizeLabel("sec:intro")).toBe("sec:intro")
+    expect(sanitizeLabel("fig.1-a_b")).toBe("fig.1-a_b")
+  })
+
+  it("replaces invalid characters with dashes", () => {
+    expect(sanitizeLabel("My Section!")).toBe("My-Section")
+  })
+
+  it("collapses and trims dashes", () => {
+    expect(sanitizeLabel("a  b")).toBe("a-b")
+    expect(sanitizeLabel("-a-b-")).toBe("a-b")
+  })
+
+  it("trims surrounding whitespace", () => {
+    expect(sanitizeLabel("  sec:intro  ")).toBe("sec:intro")
+  })
+
+  it("returns empty string when nothing valid remains", () => {
+    expect(sanitizeLabel("!!!")).toBe("")
+    expect(sanitizeLabel("")).toBe("")
+    expect(sanitizeLabel("   ")).toBe("")
+    expect(sanitizeLabel(undefined as unknown as string)).toBe("")
   })
 })
