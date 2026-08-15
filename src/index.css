@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "./typeset.css";
+@import "./fonts.css";
 @import "react-pdf/dist/Page/AnnotationLayer.css";
 @import "react-pdf/dist/Page/TextLayer.css";
 @plugin "@tailwindcss/typography";
@@ -512,4 +513,10 @@ span[data-dynamic-variable] {
     width: 24px;
     height: 24px;
   }
+}
+
+/* Mirrors the document font in the editor UI. The font-family is set
+   inline from the catalog; this class only guarantees fallback order. */
+.mirror-doc-font {
+  font-family: inherit;
 }

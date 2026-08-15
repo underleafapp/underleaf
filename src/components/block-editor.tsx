@@ -37,6 +37,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
+import { FONT_CATALOG, FONT_CATEGORIES, DEFAULT_FONT_FAMILY, resolveFontFamily, cssFontStack } from "@/lib/fonts"
 import { useDraftImageUpload } from "@/hooks/use-draft-image-upload"
 import { useDraftStore } from "@/lib/draft-store"
 import { useUploadStore } from "@/lib/upload-store"
@@ -180,6 +181,37 @@ function VariantPicker({ options, value, onChange }: { options: { value: string;
   )
 }
 
+function FontFamilyPicker({ value, onChange }: { value?: string; onChange: (v: string) => void }) {
+  const display = resolveFontFamily(value) ? value : ""
+  return (
+    <Select value={display || ""} onValueChange={(v) => onChange(v ?? "")}>
+      <SelectTrigger className="h-8 text-xs bg-muted dark:bg-neutral-800/50 border-none shadow-none w-44">
+        <SelectValue placeholder="Document default" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          <SelectItem value="">Document default ({DEFAULT_FONT_FAMILY})</SelectItem>
+        </SelectGroup>
+        {FONT_CATEGORIES.map((category) => (
+          <SelectGroup key={category}>
+            {FONT_CATALOG.filter((f) => f.category === category).map((f) => (
+              <SelectItem key={f.id} value={f.id} style={{ fontFamily: f.family }}>
+                {f.family}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+/** Inline style mirroring a block's chosen font in the editor UI. */
+function fontStyle(value?: string): React.CSSProperties | undefined {
+  const family = cssFontStack(value)
+  return family ? { fontFamily: family } : undefined
+}
+
 function CoverEditor({ block, onUpdate, enforceMandatory, onSaveBlockDefaults, onClearBlockDefaults, blockDefaultsExist }: BlockEditorProps) {
   const d = block.data as CoverBlockData
   const [lines, setLines] = useState(d.lines || [])
@@ -276,6 +308,10 @@ function CoverEditor({ block, onUpdate, enforceMandatory, onSaveBlockDefaults, o
           <Button variant="outline" size="xs" onClick={addLine} className="mt-1"><PlusIcon weight="regular" /> Add line</Button>
         </FieldContent>
       </Field>
+      <Field>
+        <FieldLabel>Font Family</FieldLabel>
+        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
+      </Field>
     </FieldGroup>
   )
 }
@@ -322,7 +358,7 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
       )}
       <Field>
         <FieldLabel>Heading</FieldLabel>
-        <FieldContent><InputBorderless value={d.heading} onChange={(e) => onUpdate(block.id, { heading: e.target.value })} placeholder="Section heading" /></FieldContent>
+        <FieldContent><InputBorderless value={d.heading} onChange={(e) => onUpdate(block.id, { heading: e.target.value })} placeholder="Section heading" style={fontStyle(d.fontFamily)} /></FieldContent>
       </Field>
       <Field>
         <FieldLabel>Level</FieldLabel>
@@ -373,6 +409,10 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
         <FieldContent><AlignmentPicker value={d.alignment} onChange={(v) => onUpdate(block.id, { alignment: v })} /></FieldContent>
       </Field>
       <Field>
+        <FieldLabel>Font Family</FieldLabel>
+        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
+      </Field>
+      <Field>
         <FieldLabel>Label (for cross-ref)</FieldLabel>
         <FieldContent><InputBorderless value={d.label || ""} onChange={(e) => onUpdate(block.id, { label: e.target.value })} placeholder="sec:intro" className="text-xs font-mono" /></FieldContent>
       </Field>
@@ -396,6 +436,7 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
             value={d.content}
             onChange={(v) => onUpdate(block.id, { content: v })}
             placeholder="Write in Markdown..."
+            style={fontStyle(d.fontFamily)}
           />
         </FieldContent>
       </Field>
@@ -1114,14 +1155,18 @@ function ProblemEditor({ block, onUpdate }: BlockEditorProps) {
       <Field>
         <FieldLabel>Question</FieldLabel>
         <FieldContent>
-          <MarkdownEditor value={d.question} onChange={(v) => onUpdate(block.id, { question: v })} placeholder="Question" />
+          <MarkdownEditor value={d.question} onChange={(v) => onUpdate(block.id, { question: v })} placeholder="Question" style={fontStyle(d.fontFamily)} />
         </FieldContent>
       </Field>
       <Field>
         <FieldLabel>Solution</FieldLabel>
         <FieldContent>
-          <MarkdownEditor value={d.solution} onChange={(v) => onUpdate(block.id, { solution: v })} placeholder="Solution" />
+          <MarkdownEditor value={d.solution} onChange={(v) => onUpdate(block.id, { solution: v })} placeholder="Solution" style={fontStyle(d.fontFamily)} />
         </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Font Family</FieldLabel>
+        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
       </Field>
     </FieldGroup>
   )
@@ -1159,8 +1204,13 @@ function AppendixEditor({ block, onUpdate }: BlockEditorProps) {
             value={d.content}
             onChange={(v) => onUpdate(block.id, { content: v })}
             placeholder="Appendix content..."
+            style={fontStyle(d.fontFamily)}
           />
         </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Font Family</FieldLabel>
+        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
       </Field>
     </FieldGroup>
   )
@@ -1390,8 +1440,13 @@ function CalloutEditor({ block, onUpdate }: BlockEditorProps) {
             value={d.content}
             onChange={(v) => onUpdate(block.id, { content: v })}
             placeholder="Write callout content in Markdown..."
+            style={fontStyle(d.fontFamily)}
           />
         </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Font Family</FieldLabel>
+        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
       </Field>
     </FieldGroup>
   )
@@ -1425,6 +1480,7 @@ function BlockquoteEditor({ block, onUpdate }: BlockEditorProps) {
             value={d.quote}
             onChange={(v) => onUpdate(block.id, { quote: v })}
             placeholder="Write the quoted text in Markdown..."
+            style={fontStyle(d.fontFamily)}
           />
         </FieldContent>
       </Field>
@@ -1442,6 +1498,10 @@ function BlockquoteEditor({ block, onUpdate }: BlockEditorProps) {
             onChange={(v) => onUpdate(block.id, { accentColor: v || undefined })}
           />
         </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Font Family</FieldLabel>
+        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
       </Field>
     </FieldGroup>
   )
@@ -1473,7 +1533,7 @@ function DefinitionEditor({ block, onUpdate }: BlockEditorProps) {
       <Field>
         <FieldLabel>Definition</FieldLabel>
         <FieldContent>
-          <MarkdownEditor value={d.definition} onChange={(v) => onUpdate(block.id, { definition: v })} placeholder="Definition in Markdown..." />
+          <MarkdownEditor value={d.definition} onChange={(v) => onUpdate(block.id, { definition: v })} placeholder="Definition in Markdown..." style={fontStyle(d.fontFamily)} />
         </FieldContent>
       </Field>
       {d.variant === "card" && (
@@ -1487,6 +1547,10 @@ function DefinitionEditor({ block, onUpdate }: BlockEditorProps) {
           </FieldContent>
         </Field>
       )}
+      <Field>
+        <FieldLabel>Font Family</FieldLabel>
+        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
+      </Field>
     </FieldGroup>
   )
 }
@@ -2020,6 +2084,10 @@ function ContactEditor({ block, onUpdate }: BlockEditorProps) {
           <Button variant="outline" size="xs" onClick={addLink}><PlusIcon weight="regular" /> Add link</Button>
         </FieldContent>
       </Field>
+      <Field>
+        <FieldLabel>Font Family</FieldLabel>
+        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
+      </Field>
     </FieldGroup>
   )
 }
@@ -2063,7 +2131,7 @@ function ExperienceEditor({ block, onUpdate }: BlockEditorProps) {
             text={d.description}
             onResult={(v) => onUpdate(block.id, { description: v })}
           />
-          <MarkdownEditor value={d.description} onChange={(v) => onUpdate(block.id, { description: v })} placeholder="Describe your role..." />
+          <MarkdownEditor value={d.description} onChange={(v) => onUpdate(block.id, { description: v })} placeholder="Describe your role..." style={fontStyle(d.fontFamily)} />
         </FieldContent>
       </Field>
       <Field>
@@ -2081,6 +2149,10 @@ function ExperienceEditor({ block, onUpdate }: BlockEditorProps) {
         <FieldContent>
           <TagsEditor tags={d.technologies} onChange={(v) => onUpdate(block.id, { technologies: v })} placeholder="React, TypeScript..." />
         </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Font Family</FieldLabel>
+        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
       </Field>
     </FieldGroup>
   )
@@ -2122,6 +2194,10 @@ function EducationEditor({ block, onUpdate }: BlockEditorProps) {
         <FieldLabel>Relevant Coursework</FieldLabel>
         <FieldContent><TextareaBorderless value={d.relevantCoursework} onChange={(e) => onUpdate(block.id, { relevantCoursework: e.target.value })} placeholder="Algorithms, Data Structures, OS..." className="min-h-[60px]" onKeyDown={handleTabKey} /></FieldContent>
       </Field>
+      <Field>
+        <FieldLabel>Font Family</FieldLabel>
+        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
+      </Field>
     </FieldGroup>
   )
 }
@@ -2157,7 +2233,7 @@ function ProjectEditor({ block, onUpdate }: BlockEditorProps) {
             text={d.description}
             onResult={(v) => onUpdate(block.id, { description: v })}
           />
-          <MarkdownEditor value={d.description} onChange={(v) => onUpdate(block.id, { description: v })} placeholder="Describe the project..." />
+          <MarkdownEditor value={d.description} onChange={(v) => onUpdate(block.id, { description: v })} placeholder="Describe the project..." style={fontStyle(d.fontFamily)} />
         </FieldContent>
       </Field>
       <Field>
@@ -2175,6 +2251,10 @@ function ProjectEditor({ block, onUpdate }: BlockEditorProps) {
         <FieldContent>
           <TagsEditor tags={d.technologies} onChange={(v) => onUpdate(block.id, { technologies: v })} placeholder="React, Node.js..." />
         </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Font Family</FieldLabel>
+        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
       </Field>
     </FieldGroup>
   )
@@ -2802,6 +2882,10 @@ function ListEditor({ block, onUpdate }: BlockEditorProps) {
           <Button variant="outline" size="xs" onClick={addItem} className="mt-1"><PlusIcon weight="regular" /> Add item</Button>
         </FieldContent>
       </Field>
+      <Field>
+        <FieldLabel>Font Family</FieldLabel>
+        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
+      </Field>
     </FieldGroup>
   )
 }
@@ -2817,8 +2901,13 @@ function FootnoteEditor({ block, onUpdate }: BlockEditorProps) {
             value={d.content}
             onChange={(v) => onUpdate(block.id, { content: v })}
             placeholder="Footnote text..."
+            style={fontStyle(d.fontFamily)}
           />
         </FieldContent>
+      </Field>
+      <Field>
+        <FieldLabel>Font Family</FieldLabel>
+        <FieldContent><FontFamilyPicker value={d.fontFamily} onChange={(v) => onUpdate(block.id, { fontFamily: v })} /></FieldContent>
       </Field>
     </FieldGroup>
   )

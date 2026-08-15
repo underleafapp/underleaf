@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/select"
 import { useDraftStore } from "@/lib/draft-store"
 import { useEditorUIStore } from "@/lib/editor-ui-store"
+import { FONT_CATALOG, FONT_CATEGORIES, DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
 import type { PdfOptions } from "@/lib/api"
 import type { Block } from "@/types/block"
 
@@ -201,7 +202,7 @@ function TypographyTab({
       <div className="flex items-center justify-between">
         <Label htmlFor="s-dialog-font-family">Font Family</Label>
         <Select
-          value={pdfOptions.fontFamily || ""}
+          value={resolveFontFamily(pdfOptions.fontFamily) ? pdfOptions.fontFamily : ""}
           onValueChange={(v) => setPdfOptions((p) => ({ ...p, fontFamily: v ?? "" }))}
         >
           <SelectTrigger className="w-36 h-8 text-xs bg-muted dark:bg-neutral-800/50 border-none shadow-none" id="s-dialog-font-family">
@@ -209,23 +210,17 @@ function TypographyTab({
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
-              <SelectItem value="">Default (Latin Modern Roman)</SelectItem>
-              <SelectItem value="Latin Modern Sans">Latin Modern Sans</SelectItem>
-              <SelectItem value="Latin Modern Mono">Latin Modern Mono</SelectItem>
-              <SelectItem value="Times New Roman">Times New Roman</SelectItem>
-              <SelectItem value="Arial">Arial</SelectItem>
-              <SelectItem value="Helvetica">Helvetica</SelectItem>
-              <SelectItem value="Palatino">Palatino</SelectItem>
-              <SelectItem value="New Computer Modern">New Computer Modern</SelectItem>
-              <SelectItem value="DejaVu Serif">DejaVu Serif</SelectItem>
-              <SelectItem value="DejaVu Sans">DejaVu Sans</SelectItem>
-              <SelectItem value="DejaVu Sans Mono">DejaVu Sans Mono</SelectItem>
-              <SelectItem value="Noto Serif">Noto Serif</SelectItem>
-              <SelectItem value="Noto Sans">Noto Sans</SelectItem>
-              <SelectItem value="Source Serif 4">Source Serif 4</SelectItem>
-              <SelectItem value="Source Sans 3">Source Sans 3</SelectItem>
-              <SelectItem value="Georgia">Georgia</SelectItem>
+              <SelectItem value="">Default ({DEFAULT_FONT_FAMILY})</SelectItem>
             </SelectGroup>
+            {FONT_CATEGORIES.map((category) => (
+              <SelectGroup key={category}>
+                {FONT_CATALOG.filter((f) => f.category === category).map((f) => (
+                  <SelectItem key={f.id} value={f.id} style={{ fontFamily: f.family }}>
+                    {f.family}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            ))}
           </SelectContent>
         </Select>
       </div>
