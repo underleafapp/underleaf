@@ -577,6 +577,7 @@ describe("BlockEditor", () => {
     )
     expect(screen.getByTestId("select")).toHaveValue("sec:gone")
     expect(screen.getByText(/label not found/)).toBeInTheDocument()
+    expect(screen.getByTestId("dangling-target-warning")).toHaveTextContent(/does not exist in this document/)
   })
 
   it("shows a hint instead of a picker when the document has no labels", () => {

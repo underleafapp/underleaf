@@ -2874,6 +2874,11 @@ function RefEditor({ block, onUpdate, availableLabels = [] }: BlockEditorProps) 
               </SelectGroup>
             </SelectContent>
           </Select>
+          {rawTarget && !listed ? (
+            <p className="text-xs text-destructive mt-1.5" data-testid="dangling-target-warning">
+              Label &ldquo;{rawTarget}&rdquo; does not exist in this document — the PDF will fail to compile. Pick a label below or choose &ldquo;No target&rdquo;.
+            </p>
+          ) : null}
         </FieldContent>
       </Field>
     </FieldGroup>
