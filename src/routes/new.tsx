@@ -106,7 +106,6 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { validateBlocks, validatePdfOptions, validateImageFile, validatePdfFile, validateDocxFile, isImageFile } from "@/lib/validation"
 import { isCodeFile, EXTENSION_TO_LANGUAGE } from "@/lib/language-map"
 import { CompileError } from "@/lib/typst"
-import { compileErrorCount, firstCompileErrorMessage } from "@/lib/report-compile"
 import { useCompileStore } from "@/lib/compile-store"
 import { isDefaultTitle, maybeAutoTitle } from "@/lib/auto-title"
 import { logger } from "@/lib/client-logger"
@@ -1363,12 +1362,6 @@ function NewAssignment() {
       const message = err instanceof CompileError ? err.message : (err?.message || "Compilation failed")
       const details = err instanceof CompileError && err.details ? err.details : undefined
 
-      Analytics.compileFailed(err instanceof CompileError ? err.kind : "Unknown", {
-        durationMs: Math.round(performance.now() - start),
-        message: err instanceof CompileError ? firstCompileErrorMessage(err) : undefined,
-        errorCount: err instanceof CompileError ? compileErrorCount(err) : undefined,
-      })
-
       try {
         const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
         const sourceMap = err instanceof CompileError ? err.sourceMap : undefined
@@ -1627,12 +1620,6 @@ function NewAssignment() {
       }
       const message = err instanceof CompileError ? err.message : (err?.message || "Compilation failed")
       const details = err instanceof CompileError && err.details ? err.details : undefined
-
-      Analytics.compileFailed(err instanceof CompileError ? err.kind : "Unknown", {
-        durationMs: Math.round(performance.now() - start),
-        message: err instanceof CompileError ? firstCompileErrorMessage(err) : undefined,
-        errorCount: err instanceof CompileError ? compileErrorCount(err) : undefined,
-      })
 
       try {
         const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
@@ -3348,7 +3335,11 @@ function NewAssignment() {
                   onSaveBlockDefaults={saveBlockDefault}
                   onClearBlockDefaults={clearBlockDefault}
                   blockDefaultsExist={!!blockDefaults[selected.type as keyof BlockDefaultsMap]}
-                  availableLabels={collectBlockLabels(blocks)}
+                  availableLabels={collectBlockLabels(blocks, {
+                    figureLabels: pdfOptions.figureLabels,
+                    tableLabels: pdfOptions.tableLabels,
+                    mathLabels: pdfOptions.mathLabels,
+                  })}
                 />
               </div>
             ) : (

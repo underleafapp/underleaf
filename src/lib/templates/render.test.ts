@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { renderTemplate, getContentArea } from "./render"
+import { ALL_BLOCK_TYPES, TEXT_FONT_BLOCK_TYPES } from "@/types/block"
 
 describe("getContentArea", () => {
   it("returns A4 content area with default margins", () => {
@@ -149,6 +150,93 @@ describe("renderTemplate - block types", () => {
   it("skips unknown block types", () => {
     const result = renderTemplate("T", [{ type: "unknown" as any, id: "99", data: {} }]).source
     expect(result).toContain("#set page(")
+  })
+})
+
+describe("renderTemplate - fonts", () => {
+  it("emits the document font from a catalog id", () => {
+    const result = renderTemplate("T", [], { fontFamily: "lora" }).source
+    expect(result).toContain('#set text(font: "Lora")')
+  })
+
+  it("emits the document font from a legacy family name", () => {
+    const result = renderTemplate("T", [], { fontFamily: "Source Serif 4" }).source
+    expect(result).toContain('#set text(font: "Source Serif 4")')
+  })
+
+  it("defaults to Latin Modern Roman when font is unset", () => {
+    const result = renderTemplate("T", []).source
+    expect(result).toContain('#set text(font: "Latin Modern Roman")')
+  })
+
+  it("falls back to Latin Modern Roman for unknown stored fonts", () => {
+    const result = renderTemplate("T", [], { fontFamily: "Comic Sans MS" }).source
+    expect(result).toContain('#set text(font: "Latin Modern Roman")')
+  })
+
+  it("wraps a text block with a scoped font override", () => {
+    const result = renderTemplate("T", [{ type: "section", id: "1", data: { heading: "Intro", content: "Text", fontFamily: "lora" } }]).source
+    expect(result).toContain("#block[\n  #set text(font: \"Lora\")\n  = Intro")
+  })
+
+  it("applies the scoped font wrapper to every text-font block type", () => {
+    // Pins renderTemplate against TEXT_FONT_BLOCK_TYPES (types/block.ts):
+    // adding a new text block to the constant without wiring the renderer
+    // fails here.
+    for (const type of TEXT_FONT_BLOCK_TYPES) {
+      const result = renderTemplate("T", [{ type, id: `b-${type}`, data: { fontFamily: "lora" } }]).source
+      expect(result, type).toContain('#set text(font: "Lora")')
+      expect(result, type).toContain("#block[\n  #set text(font: \"Lora\")")
+    }
+  })
+
+  it("never applies the scoped font wrapper to non-text blocks", () => {
+    for (const type of ALL_BLOCK_TYPES) {
+      if (TEXT_FONT_BLOCK_TYPES.includes(type)) continue
+      // renderCode reads `data.code` unguarded; every other renderer safely
+      // emits nothing for empty data.
+      const data = type === "code" ? { fontFamily: "lora", code: "" } : { fontFamily: "lora" }
+      const result = renderTemplate("T", [{ type, id: `b-${type}`, data }]).source
+      expect(result, type).not.toContain('#set text(font: "Lora")')
+    }
+  })
+
+  it("wraps the whole block output (heading included), not just body", () => {
+    const result = renderTemplate("T", [{ type: "section", id: "1", data: { heading: "Intro", content: "Text", fontFamily: "playfair-display" } }]).source
+    const blockStart = result.indexOf("#block[")
+    const headingIdx = result.indexOf("= Intro")
+    expect(blockStart).toBeGreaterThan(-1)
+    expect(headingIdx).toBeGreaterThan(blockStart)
+  })
+
+  it("leaves blocks without a font untouched (no block wrapper)", () => {
+    const result = renderTemplate("T", [{ type: "section", id: "1", data: { heading: "Intro", content: "Text" } }]).source
+    expect(result).toContain("= Intro")
+    expect(result).not.toContain("#block[")
+  })
+
+  it("does not wrap media/structural blocks even with a font value", () => {
+    const result = renderTemplate("T", [
+      { type: "code", id: "1", data: { language: "ts", code: "x", fontFamily: "lora" } },
+      { type: "image", id: "2", data: { _imageId: "img", _ext: "png", caption: "", width: "100%", fontFamily: "lora" } },
+      { type: "pagebreak", id: "3", data: { fontFamily: "lora" } },
+    ]).source
+    expect(result).not.toContain("#block[")
+  })
+
+  it("keeps the source map aligned when wrapping", () => {
+    const blocks = [
+      { type: "section", id: "a", data: { heading: "One", content: "Text", fontFamily: "lora" } },
+      { type: "section", id: "b", data: { heading: "Two", content: "More" } },
+    ]
+    const { source, sourceMap } = renderTemplate("T", blocks as any)
+    expect(sourceMap).toHaveLength(2)
+    for (const entry of sourceMap) {
+      const lines = source.split("\n").slice(entry.startLine - 1, entry.endLine)
+      expect(lines.join("\n").length).toBeGreaterThan(0)
+    }
+    expect(sourceMap[0].startLine).toBeGreaterThanOrEqual(1)
+    expect(sourceMap[1].startLine).toBeGreaterThan(sourceMap[0].endLine)
   })
 })
 

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, type CSSProperties } from "react"
 import { RichTextEditor } from "@/components/rich-text-editor"
 import { TextareaBorderless } from "@/components/ui/textarea-borderless"
 import { cn } from "@/lib/utils"
@@ -7,6 +7,8 @@ interface MarkdownEditorProps {
   value: string
   onChange: (value: string) => void
   placeholder?: string
+  /** Optional font stack mirroring the block's PDF font in the editor. */
+  style?: CSSProperties
 }
 
 function handleTabKey(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -23,7 +25,7 @@ function handleTabKey(e: React.KeyboardEvent<HTMLTextAreaElement>) {
   }
 }
 
-export function MarkdownEditor({ value, onChange, placeholder }: MarkdownEditorProps) {
+export function MarkdownEditor({ value, onChange, placeholder, style }: MarkdownEditorProps) {
   const [mode, setMode] = useState<"rich" | "source">("rich")
 
   return (
@@ -60,6 +62,7 @@ export function MarkdownEditor({ value, onChange, placeholder }: MarkdownEditorP
           value={value}
           onChange={onChange}
           placeholder={placeholder}
+          style={style}
         />
       ) : (
         <TextareaBorderless
@@ -68,6 +71,7 @@ export function MarkdownEditor({ value, onChange, placeholder }: MarkdownEditorP
           placeholder={placeholder}
           className="min-h-[100px]"
           onKeyDown={handleTabKey}
+          style={style}
         />
       )}
     </div>

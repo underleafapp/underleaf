@@ -5,6 +5,11 @@ import type { PdfOptions } from "@/lib/api"
 
 const hexColor = z.string().regex(/^(#[0-9a-fA-F]{3,6}|)$/, "Must be a valid hex color")
 
+// Deliberately permissive: an unknown font value must never fail a block's
+// schema and drop user data. Render-time resolution (resolveFontFamily)
+// falls back to the document font for anything unresolvable.
+const fontFamilyField = z.string().max(64).optional()
+
 export const CoverBlockSchema = z.object({
   title: z.string().default(""),
   author: z.string().default(""),
@@ -14,6 +19,7 @@ export const CoverBlockSchema = z.object({
   registrationNumber: z.string().default(""),
   lines: z.array(z.object({ label: z.string().default(""), value: z.string().default("") })).default([]),
   variant: z.string().optional(),
+  fontFamily: fontFamilyField,
 }).passthrough()
 
 export const SectionBlockSchema = z.object({
@@ -26,6 +32,7 @@ export const SectionBlockSchema = z.object({
   label: z.string().optional(),
   backgroundColor: z.string().optional(),
   accentColor: z.string().optional(),
+  fontFamily: fontFamilyField,
 }).passthrough()
 
 export const CodeBlockSchema = z.object({
@@ -71,6 +78,7 @@ export const ProblemBlockSchema = z.object({
   question: z.string().default(""),
   solution: z.string().default(""),
   variant: z.string().optional(),
+  fontFamily: fontFamilyField,
 }).passthrough()
 
 export const TableBlockSchema = z.object({
@@ -88,6 +96,7 @@ export const TocBlockSchema = z.object({
 export const AppendixBlockSchema = z.object({
   title: z.string().default(""),
   content: z.string().default(""),
+  fontFamily: fontFamilyField,
 }).passthrough()
 
 export const HrBlockSchema = z.object({
@@ -154,6 +163,7 @@ export const CalloutVariantEnum = z.enum(["info", "warning", "tip", "danger", "n
 export const CalloutBlockSchema = z.object({
   content: z.string().default(""),
   variant: CalloutVariantEnum.default("info"),
+  fontFamily: fontFamilyField,
 }).passthrough()
 
 export const BlockquoteVariantEnum = z.enum(["bordered", "minimal"])
@@ -163,6 +173,7 @@ export const BlockquoteBlockSchema = z.object({
   citation: z.string().optional().default(""),
   variant: BlockquoteVariantEnum.default("bordered"),
   accentColor: z.string().optional(),
+  fontFamily: fontFamilyField,
 }).passthrough()
 
 export const DefinitionVariantEnum = z.enum(["inline", "card"])
@@ -172,6 +183,7 @@ export const DefinitionBlockSchema = z.object({
   definition: z.string().default(""),
   variant: DefinitionVariantEnum.default("inline"),
   cardBackground: z.string().optional(),
+  fontFamily: fontFamilyField,
 }).passthrough()
 
 export const ContactLayoutEnum = z.enum(["horizontal", "stacked"])
@@ -184,6 +196,7 @@ export const ContactBlockSchema = z.object({
   location: z.string().default(""),
   links: z.array(z.object({ label: z.string().default(""), url: z.string().default("") })).default([]),
   layout: ContactLayoutEnum.default("horizontal"),
+  fontFamily: fontFamilyField,
 }).passthrough()
 
 export const ExperienceBlockSchema = z.object({
@@ -196,6 +209,7 @@ export const ExperienceBlockSchema = z.object({
   description: z.string().default(""),
   bullets: z.array(z.string()).default([""]),
   technologies: z.array(z.string()).default([]),
+  fontFamily: fontFamilyField,
 }).passthrough()
 
 export const EducationBlockSchema = z.object({
@@ -207,6 +221,7 @@ export const EducationBlockSchema = z.object({
   gpa: z.string().default(""),
   honors: z.string().default(""),
   relevantCoursework: z.string().default(""),
+  fontFamily: fontFamilyField,
 }).passthrough()
 
 export const ProjectBlockSchema = z.object({
@@ -218,6 +233,7 @@ export const ProjectBlockSchema = z.object({
   bullets: z.array(z.string()).default([""]),
   startDate: z.string().default(""),
   endDate: z.string().default(""),
+  fontFamily: fontFamilyField,
 }).passthrough()
 
 export const ShapeTypeEnum = z.enum(["rect", "circle", "line"])
@@ -235,11 +251,13 @@ export const ListBlockSchema = z.object({
   ordered: z.boolean().default(false),
   items: z.array(z.string()).default([""]),
   start: z.coerce.number().optional().default(1),
+  fontFamily: fontFamilyField,
 }).passthrough()
 
 export const FootnoteBlockSchema = z.object({
   content: z.string().default(""),
   label: z.string().optional(),
+  fontFamily: fontFamilyField,
 }).passthrough()
 
 export const RefBlockSchema = z.object({

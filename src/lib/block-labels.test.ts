@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { collectBlockLabels } from "./block-labels"
+import { renderTemplate } from "@/lib/templates/render"
 import type { Block } from "@/types/block"
 
 function block(type: Block["type"], data: Record<string, unknown>, overrides: Record<string, unknown> = {}): Block {
@@ -38,13 +39,16 @@ describe("collectBlockLabels", () => {
     expect(labels[0].description).toBe("Chart")
   })
 
-  it("omits the description when heading or caption is missing", () => {
+  it("omits the description when caption is missing", () => {
+    // Offered sections always carry a heading (heading-less sections are
+    // excluded — their labels land on un-referenceable elements), so the
+    // only offered labels without a description are caption-less figures
+    // and code blocks.
     const labels = collectBlockLabels([
-      block("section", { heading: "", content: "x", label: "sec:a" }),
       block("image", { caption: "", label: "fig:b", _imageId: "img1" }),
       block("code", { code: "x", label: "code:x" }),
     ])
-    expect(labels.map((l) => l.description)).toEqual([undefined, undefined, undefined])
+    expect(labels.map((l) => l.description)).toEqual([undefined, undefined])
   })
 
   it("ignores blocks without a label", () => {
@@ -97,19 +101,36 @@ describe("collectBlockLabels", () => {
     expect(labels).toEqual([])
   })
 
-  it("includes sections with content-only bodies", () => {
-    const labels = collectBlockLabels([block("section", { heading: "", content: "Body text", label: "sec:body" })])
-    expect(labels.map((l) => l.label)).toEqual(["sec:body"])
+  it("excludes heading-less sections: the label would land on a paragraph, block or align", () => {
+    // Verified against the compiler in ref-labels-wasm.test.ts: Typst
+    // refuses references to paragraphs, plain blocks and align-wrapped
+    // elements, so heading-less sections can never be safe ref targets.
+    const labels = collectBlockLabels([
+      block("section", { heading: "", content: "Body text", label: "sec:body" }),
+      block("section", { heading: "", content: "", backgroundColor: "#f0f0f0", label: "sec:bg" }),
+      block("section", { heading: "", content: "Body", alignment: "center", label: "sec:align" }),
+    ])
+    expect(labels).toEqual([])
   })
 
-  it("includes sections with a background color and no content", () => {
-    const labels = collectBlockLabels([block("section", { heading: "", content: "", backgroundColor: "#f0f0f0", label: "sec:bg" })])
-    expect(labels.map((l) => l.label)).toEqual(["sec:bg"])
+  it("excludes heading-less sections whose background color is invalid", () => {
+    // normalizeColor() rejects "notacolor", so the renderer emits nothing
+    // (no label at all) — offering it would promise a label that never
+    // appears in the PDF.
+    const labels = collectBlockLabels([block("section", { heading: "", content: "", backgroundColor: "notacolor", label: "sec:bogus" })])
+    expect(labels).toEqual([])
   })
 
   it("excludes decorative sections that plain blocks cannot be referenced", () => {
     const labels = collectBlockLabels([
       block("section", { heading: "Deco", variant: "decorative", content: "", label: "sec:deco" }),
+    ])
+    expect(labels).toEqual([])
+  })
+
+  it("excludes decorative sections even when they carry a background color", () => {
+    const labels = collectBlockLabels([
+      block("section", { heading: "Deco", variant: "decorative", backgroundColor: "#f0f0f0", label: "sec:decobg" }),
     ])
     expect(labels).toEqual([])
   })
@@ -132,6 +153,13 @@ describe("collectBlockLabels", () => {
     expect(labels).toEqual([])
   })
 
+  it("excludes math blocks whose isBlock is not truthy (mirrors the renderer)", () => {
+    // renderMath treats missing/non-boolean isBlock as inline math, whose
+    // label is un-referenceable.
+    const labels = collectBlockLabels([block("math", { equation: "x", label: "eq:undef" })])
+    expect(labels).toEqual([])
+  })
+
   it("excludes math blocks with an empty equation", () => {
     const labels = collectBlockLabels([block("math", { equation: "", isBlock: true, label: "eq:none" })])
     expect(labels).toEqual([])
@@ -143,5 +171,64 @@ describe("collectBlockLabels", () => {
       block("table", { caption: "", headers: [], rows: [], label: "tab:empty" }),
     ])
     expect(labels.map((l) => l.label)).toEqual(["code:empty", "tab:empty"])
+  })
+
+  it("drops figure and code labels when figure labels are disabled", () => {
+    // Disabled label families emit `numbering: none` figures, which the
+    // compiler refuses to reference ("cannot reference figure without
+    // numbering" — ref-labels-wasm.test.ts).
+    const blocks = [
+      block("section", { heading: "Intro", label: "sec:intro" }),
+      block("image", { caption: "", label: "fig:a", _imageId: "img1" }),
+      block("mermaid", { caption: "", label: "diag:a", _imageId: "img2" }),
+      block("drawing", { caption: "", label: "fig:d", _imageId: "img3" }),
+      block("code", { code: "x", label: "code:x" }),
+    ]
+    const labels = collectBlockLabels(blocks, { figureLabels: false })
+    expect(labels.map((l) => l.label)).toEqual(["sec:intro"])
+  })
+
+  it("drops table labels when table labels are disabled", () => {
+    const labels = collectBlockLabels(
+      [block("table", { caption: "", label: "tab:t" })],
+      { tableLabels: false },
+    )
+    expect(labels).toEqual([])
+  })
+
+  it("drops math labels when math labels are disabled", () => {
+    const labels = collectBlockLabels(
+      [block("math", { equation: "x", isBlock: true, label: "eq:x" })],
+      { mathLabels: false },
+    )
+    expect(labels).toEqual([])
+  })
+
+  it("keeps section labels when every label family is disabled", () => {
+    const blocks = [
+      block("section", { heading: "Intro", label: "sec:intro" }),
+      block("math", { equation: "x", isBlock: true, label: "eq:x" }),
+      block("image", { caption: "", label: "fig:a", _imageId: "img1" }),
+    ]
+    const labels = collectBlockLabels(blocks, { figureLabels: false, tableLabels: false, mathLabels: false })
+    expect(labels.map((l) => l.label)).toEqual(["sec:intro"])
+  })
+})
+
+describe("emission alignment with renderTemplate", () => {
+  it("offers exactly the labels the rendered Typst source emits", () => {
+    const blocks = [
+      block("section", { heading: "Intro", label: "sec:intro" }),
+      block("code", { code: "let x = 1", label: "code:x" }),
+      block("image", { caption: "Chart", label: "fig:chart", _imageId: "img1" }),
+      block("table", { caption: "Data", label: "tab:data" }),
+      block("math", { equation: "x", isBlock: true, label: "eq:x" }),
+      block("mermaid", { caption: "Flow", label: "diag:flow", _imageId: "img2" }),
+      block("drawing", { caption: "Sketch", label: "fig:sketch", _imageId: "img3" }),
+    ]
+    const offered = collectBlockLabels(blocks).map((l) => l.label).sort()
+    const { source } = renderTemplate("Pin", blocks)
+    const emitted = [...source.matchAll(/<([A-Za-z0-9_.:-]+)>/g)].map((m) => m[1]).sort()
+    expect(offered).toEqual(emitted)
   })
 })
