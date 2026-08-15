@@ -276,7 +276,9 @@ describe("submitCompile", () => {
 
   it("throws CompileError when enforceMandatory validation fails", async () => {
     const blocks = [{ id: "1", type: "cover", data: { title: "", author: "" } }] as any
-    await expect(submitCompile("T", blocks, { enforceMandatory: true } as any)).rejects.toThrow(CompileError)
+    const err = await submitCompile("T", blocks, { enforceMandatory: true } as any).catch((e) => e)
+    expect(err).toBeInstanceOf(CompileError)
+    expect(err.kind).toBe("validation")
   })
 
   it("accepts AbortSignal and passes it to compileToPdf", async () => {
