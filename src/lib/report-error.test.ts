@@ -188,6 +188,87 @@ describe("error transport", () => {
   })
 })
 
+describe("benign error filtering", () => {
+  beforeEach(() => {
+    stubSendBeacon()
+    vi.spyOn(console, "error").mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("isBenignBrowserError flags ResizeObserver loop messages", async () => {
+    const { isBenignBrowserError } = await import("@/lib/report-error")
+    expect(isBenignBrowserError("ResizeObserver loop completed with undelivered notifications.")).toBe(true)
+    expect(isBenignBrowserError("ResizeObserver loop completed with undelivered notifications")).toBe(true)
+    expect(isBenignBrowserError("ResizeObserver loop limit exceeded")).toBe(true)
+    expect(isBenignBrowserError("  ResizeObserver loop limit exceeded.  ")).toBe(true)
+  })
+
+  it("isBenignBrowserError flags chrome and moz extension stacks", async () => {
+    const { isBenignBrowserError } = await import("@/lib/report-error")
+    expect(isBenignBrowserError("Cannot read properties of undefined", "    at F (chrome-extension://eppiocemhmnlbhjplcgkofciiegomcon/executors/200.js:1:761)")).toBe(true)
+    expect(isBenignBrowserError("nope", "    at foo (moz-extension://abc/script.js:1:1)")).toBe(true)
+    expect(isBenignBrowserError("nope", "TypeError: nope\nfoo@chrome-extension://abc/script.js:1:1")).toBe(true)
+  })
+
+  it("isBenignBrowserError keeps real errors", async () => {
+    const { isBenignBrowserError } = await import("@/lib/report-error")
+    expect(isBenignBrowserError("window boom", "    at app.js:1:1")).toBe(false)
+    expect(isBenignBrowserError("")).toBe(false)
+    expect(isBenignBrowserError("ResizeObserver loop limit exceeded is not the whole story", "    at app.js:1:1")).toBe(false)
+  })
+
+  it("isBenignBrowserError keeps errors whose stack only contains an extension frame later on", async () => {
+    const { isBenignBrowserError } = await import("@/lib/report-error")
+    const stack = [
+      "TypeError: window boom",
+      "    at handleClick (app.js:12:3)",
+      "    at chrome-extension://eppiocemhmnlbhjplcgkofciiegomcon/injected.js:4:1",
+    ].join("\n")
+    expect(isBenignBrowserError("window boom", stack)).toBe(false)
+  })
+
+  it("skips beaconing ResizeObserver loop errors", async () => {
+    const { reportError } = await import("@/lib/report-error")
+    reportError(new Error("ResizeObserver loop completed with undelivered notifications."))
+    expect(beacon).not.toHaveBeenCalled()
+  })
+
+  it("still beacons an app error that embeds a benign message", async () => {
+    const { reportError } = await import("@/lib/report-error")
+    reportError(new Error("Compile crashed: ResizeObserver loop limit exceeded while rendering"))
+    expect(beacon).toHaveBeenCalledTimes(1)
+    const payload = JSON.parse(String(beacon.mock.calls[0][1]))
+    expect(payload.message).toContain("ResizeObserver loop limit exceeded")
+  })
+
+  it("skips beaconing chrome extension errors", async () => {
+    const { reportError } = await import("@/lib/report-error")
+    const err = new Error("Cannot read properties of undefined (reading 'M_ID')")
+    err.stack = "TypeError: Cannot read properties of undefined (reading 'M_ID')\n    at F (chrome-extension://eppiocemhmnlbhjplcgkofciiegomcon/executors/200.js:1:761)"
+
+    reportError(err)
+
+    expect(beacon).not.toHaveBeenCalled()
+  })
+
+  it("beacons an app error whose stack mentions an extension frame further down", async () => {
+    const { reportError } = await import("@/lib/report-error")
+    const err = new Error("app boom")
+    err.stack = [
+      "Error: app boom",
+      "    at handler (app.js:12:3)",
+      "    at chrome-extension://eppiocemhmnlbhjplcgkofciiegomcon/injected.js:4:1",
+    ].join("\n")
+
+    reportError(err)
+
+    expect(beacon).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe("installGlobalErrorHandlers", () => {
   beforeAll(() => {
     expect(() => import("@/lib/report-error").then((m) => m.installGlobalErrorHandlers())).not.toThrow()

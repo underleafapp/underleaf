@@ -29,6 +29,45 @@ export function formatCause(cause: unknown): string | undefined {
   }
 }
 
+const BENIGN_MESSAGES = [
+  "ResizeObserver loop completed with undelivered notifications",
+  "ResizeObserver loop completed with undelivered notifications.",
+  "ResizeObserver loop limit exceeded",
+  "ResizeObserver loop limit exceeded.",
+] as const
+
+/**
+ * True when the first real stack frame belongs to a browser extension. The
+ * extension schemes appear verbatim in both major stack formats:
+ * v8 `at fn (chrome-extension://…)`, Firefox `fn@moz-extension://…`. Only
+ * the FIRST frame counts: an app error whose stack merely contains an
+ * extension frame somewhere (e.g. an interceptor) is still our error.
+ */
+function isExtensionStack(stack?: string): boolean {
+  if (!stack) return false
+  for (const raw of stack.split("\n")) {
+    const line = raw.trim()
+    if (!line) continue
+    if (/^[A-Za-z]*Error:/.test(line)) continue
+    return (
+      (line.startsWith("at ") || line.includes("@")) &&
+      (line.includes("chrome-extension://") || line.includes("moz-extension://"))
+    )
+  }
+  return false
+}
+
+/**
+ * Errors the browser itself or third-party extensions dispatch on `window` —
+ * never actionable, always noise. Filter before it reaches logs/Sentry.
+ * Matching is exact on the trimmed message: an app error that merely
+ * embeds one of these strings is still reported.
+ */
+export function isBenignBrowserError(message: string, stack?: string): boolean {
+  if (BENIGN_MESSAGES.some((m) => message.trim() === m)) return true
+  return isExtensionStack(stack)
+}
+
 function toError(body: { message: string; stack?: string }): Error {
   const err = new Error(body.message)
   if (body.stack) err.stack = body.stack
@@ -36,6 +75,7 @@ function toError(body: { message: string; stack?: string }): Error {
 }
 
 function sendError(body: Omit<ErrorReport, "url" | "userAgent" | "timestamp">) {
+  if (isBenignBrowserError(body.message, body.stack)) return
   const payload: ErrorReport = {
     ...body,
     url: window.location.href,
