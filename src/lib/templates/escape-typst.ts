@@ -20,6 +20,14 @@ export function typstStr(s: string): string {
   return `[${esc(s)}]`
 }
 
+export function sanitizeLabel(name: string): string {
+  return (name || "")
+    .trim()
+    .replace(/[^A-Za-z0-9_.:-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "")
+}
+
 export function normalizeColor(c?: string | null): string | undefined {
   if (!c || typeof c !== "string") return undefined
   const hex = c.trim().replace(/^#/, "")
