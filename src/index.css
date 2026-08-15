@@ -515,8 +515,3 @@ span[data-dynamic-variable] {
   }
 }
 
-/* Mirrors the document font in the editor UI. The font-family is set
-   inline from the catalog; this class only guarantees fallback order. */
-.mirror-doc-font {
-  font-family: inherit;
-}

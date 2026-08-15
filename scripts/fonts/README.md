@@ -12,8 +12,8 @@ compiler at page load.
 - the compiler preload list (`catalogFontUrls()` in `src/lib/typst.ts`),
 - the doc-level and per-block font pickers,
 - render-time resolution (`resolveFontFamily`),
-- the editor mirroring `@font-face` declarations (generated into
-  `src/fonts.css`, guarded by a test).
+- the editor mirroring `@font-face` declarations (declared in
+  `src/fonts.css`, kept in sync by a test).
 
 ## Adding a family
 
@@ -23,8 +23,10 @@ compiler at page load.
 2. Add the google/fonts repo dir to `source` (e.g.
    `https://github.com/google/fonts/tree/main/ofl/lora`).
 3. Run the pipeline below to fetch, build and verify the files.
-4. Re-generate `src/fonts.css` (`node scripts/fonts/gen-css.mjs` — see note
-   below; currently the file is generated once and committed).
+4. Re-generate `src/fonts.css` from `FONT_CATALOG` (one @font-face block per
+   face, family names exactly as declared in `fonts.ts` — the editor UI
+   mirrors the PDF fonts through it). There is no generator script: update
+   it by hand and let `src/lib/fonts.test.ts` enforce the sync.
 5. `bun run test:run src/lib/fonts.test.ts` + `src/lib/fonts-wasm.test.ts`
    must pass (the wasm test proves the family actually renders).
 

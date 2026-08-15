@@ -53,6 +53,33 @@ export interface WithTextFont {
   fontFamily?: string
 }
 
+/**
+ * Block types whose data can carry a per-block `fontFamily` override —
+ * the single runtime source of truth. Consumed by the renderer (which
+ * applies the scoped `#set text` wrapper), the validation schemas and the
+ * editor's font pickers; tests pin all three against this list so a new
+ * text block can never be added in one place and silently ignored by the
+ * others. Deliberately excludes media blocks (image, chart, mermaid,
+ * drawing, math), structural blocks (hr, pagebreak, shape), and blocks
+ * whose text is auto-generated document structure (toc, bibliography,
+ * ref, table).
+ */
+export const TEXT_FONT_BLOCK_TYPES: readonly BlockType[] = [
+  "cover",
+  "section",
+  "problem",
+  "appendix",
+  "callout",
+  "blockquote",
+  "definition",
+  "contact",
+  "experience",
+  "education",
+  "project",
+  "list",
+  "footnote",
+]
+
 export interface CropRect {
   x: number
   y: number

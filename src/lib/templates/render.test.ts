@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { renderTemplate, getContentArea } from "./render"
+import { ALL_BLOCK_TYPES, TEXT_FONT_BLOCK_TYPES } from "@/types/block"
 
 describe("getContentArea", () => {
   it("returns A4 content area with default margins", () => {
@@ -176,6 +177,28 @@ describe("renderTemplate - fonts", () => {
   it("wraps a text block with a scoped font override", () => {
     const result = renderTemplate("T", [{ type: "section", id: "1", data: { heading: "Intro", content: "Text", fontFamily: "lora" } }]).source
     expect(result).toContain("#block[\n  #set text(font: \"Lora\")\n  = Intro")
+  })
+
+  it("applies the scoped font wrapper to every text-font block type", () => {
+    // Pins renderTemplate against TEXT_FONT_BLOCK_TYPES (types/block.ts):
+    // adding a new text block to the constant without wiring the renderer
+    // fails here.
+    for (const type of TEXT_FONT_BLOCK_TYPES) {
+      const result = renderTemplate("T", [{ type, id: `b-${type}`, data: { fontFamily: "lora" } }]).source
+      expect(result, type).toContain('#set text(font: "Lora")')
+      expect(result, type).toContain("#block[\n  #set text(font: \"Lora\")")
+    }
+  })
+
+  it("never applies the scoped font wrapper to non-text blocks", () => {
+    for (const type of ALL_BLOCK_TYPES) {
+      if (TEXT_FONT_BLOCK_TYPES.includes(type)) continue
+      // renderCode reads `data.code` unguarded; every other renderer safely
+      // emits nothing for empty data.
+      const data = type === "code" ? { fontFamily: "lora", code: "" } : { fontFamily: "lora" }
+      const result = renderTemplate("T", [{ type, id: `b-${type}`, data }]).source
+      expect(result, type).not.toContain('#set text(font: "Lora")')
+    }
   })
 
   it("wraps the whole block output (heading included), not just body", () => {

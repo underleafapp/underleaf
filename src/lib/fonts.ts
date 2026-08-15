@@ -29,7 +29,8 @@ export interface FontFamily {
   family: string
   category: FontCategory
   files: FontFaceFiles
-  license: "OFL-1.1" | "Apache-2.0"
+  /** Every bundled family is OFL-licensed; each ships `public/fonts/catalog/<id>/OFL.txt`. */
+  license: "OFL-1.1"
   /** Provenance of the bundled binaries, for reproducibility. */
   source?: string
 }
@@ -187,15 +188,40 @@ const byFamily = new Map<string, FontFamily>(FONT_CATALOG.map((f) => [f.family, 
  * when the value must inherit/fall back.
  *
  * Accepts both catalog ids (what new selections persist) and legacy raw
- * family names (what old drafts stored, e.g. "Latin Modern Sans", "Times New
- * Roman"). Unresolvable values render as the document default rather than a
- * wrong font.
+ * family names (what old drafts stored, e.g. "Lora", "IBM Plex Mono").
+ * Unresolvable values render as the document default rather than a wrong
+ * font.
  */
 export function resolveFontFamily(value?: string | null): string | undefined {
   if (!value) return undefined
   const v = value.trim()
   if (!v) return undefined
   return byId.get(v)?.family ?? byFamily.get(v)?.family
+}
+
+/**
+ * The catalog id behind any stored value, or `undefined` when the value does
+ * not resolve. Select components key their items by id, so a stored legacy
+ * family name must be normalized back to its id to display (and highlight)
+ * the right item.
+ */
+export function fontIdForStoredValue(value?: string | null): string | undefined {
+  if (!value) return undefined
+  const v = value.trim()
+  if (!v) return undefined
+  return byId.get(v)?.id ?? byFamily.get(v)?.id
+}
+
+/**
+ * Pretty family name for a stored font value, or `""` when the value is
+ * unset/unresolvable. Select items are keyed by id but the trigger must show
+ * the human family name ("Source Serif 4", not "source-serif-4") — Base UI's
+ * SelectValue renders the raw value string by default, so pickers pass this
+ * through a custom value renderer.
+ */
+export function fontDisplayLabel(value?: string | null): string {
+  const id = fontIdForStoredValue(value)
+  return id ? byId.get(id)!.family : ""
 }
 
 /** True when the stored value resolves to a bundled family. */

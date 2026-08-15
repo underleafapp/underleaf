@@ -1,6 +1,6 @@
-/* Generated from src/lib/fonts.ts — keep in sync with FONT_CATALOG.
-   @font-face declarations so the editor UI can mirror the PDF fonts.
-   Same subsetted files the Typst WASM preloads. */
+/* Derived from src/lib/fonts.ts — keep in sync with FONT_CATALOG (enforced
+   by src/lib/fonts.test.ts). @font-face declarations so the editor UI can
+   mirror the PDF fonts. Same subsetted files the Typst WASM preloads. */
 
 @font-face {
   font-family: "Source Serif 4";

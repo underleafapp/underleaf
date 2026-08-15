@@ -7,6 +7,8 @@ import {
   DEFAULT_FONT_FAMILY,
   catalogFontUrls,
   cssFontStack,
+  fontDisplayLabel,
+  fontIdForStoredValue,
   isKnownFont,
   resolveFontFamily,
 } from "@/lib/fonts"
@@ -32,7 +34,7 @@ describe("font catalog integrity", () => {
     for (const f of FONT_CATALOG) {
       expect(f.id).toMatch(/^[a-z0-9-]+$/)
       expect(f.family).not.toMatch(/["\\]/)
-      expect(f.license).toMatch(/^(OFL-1\.1|Apache-2\.0)$/)
+      expect(f.license).toMatch(/^OFL-1\.1$/)
     }
   })
 
@@ -141,6 +143,28 @@ describe("resolveFontFamily", () => {
     expect(cssFontStack("")).toBeUndefined()
     expect(cssFontStack(undefined)).toBeUndefined()
     expect(cssFontStack("Helvetica")).toBeUndefined()
+  })
+
+  it("fontIdForStoredValue maps ids and legacy family names to catalog ids", () => {
+    expect(fontIdForStoredValue("lora")).toBe("lora")
+    expect(fontIdForStoredValue("Lora")).toBe("lora")
+    expect(fontIdForStoredValue("Source Serif 4")).toBe("source-serif-4")
+    expect(fontIdForStoredValue("  IBM Plex Mono  ")).toBe("ibm-plex-mono")
+  })
+
+  it("fontIdForStoredValue returns undefined for unset and unknown values", () => {
+    expect(fontIdForStoredValue(undefined)).toBeUndefined()
+    expect(fontIdForStoredValue(null)).toBeUndefined()
+    expect(fontIdForStoredValue("")).toBeUndefined()
+    expect(fontIdForStoredValue("   ")).toBeUndefined()
+    expect(fontIdForStoredValue("Times New Roman")).toBeUndefined()
+  })
+
+  it("fontDisplayLabel renders pretty family names for pickers", () => {
+    expect(fontDisplayLabel("lora")).toBe("Lora")
+    expect(fontDisplayLabel("Source Serif 4")).toBe("Source Serif 4")
+    expect(fontDisplayLabel(undefined)).toBe("")
+    expect(fontDisplayLabel("Times New Roman")).toBe("")
   })
 })
 

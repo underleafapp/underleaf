@@ -33,6 +33,10 @@ vi.mock("./sentry", () => ({
   captureSentryException: vi.fn(),
 }))
 
+const mockAnalytics = vi.hoisted(() => ({ compileFailed: vi.fn() }))
+
+vi.mock("./analytics", () => ({ Analytics: mockAnalytics }))
+
 const { CompileError } = await import("./typst")
 const { reportCompileError, compileErrorCount, firstCompileErrorMessage } = await import("./report-compile")
 const { logger } = await import("./client-logger")
@@ -40,6 +44,7 @@ const { captureSentryException } = await import("./sentry")
 
 const loggerError = vi.mocked(logger.error)
 const sentryCapture = vi.mocked(captureSentryException)
+const compileFailed = vi.mocked(mockAnalytics.compileFailed)
 
 function makeError(overrides: Partial<ConstructorParameters<typeof CompileError>[1]> = {}) {
   return new CompileError(overrides.details ? "Typst compilation failed" : "Compilation failed", overrides)
@@ -86,6 +91,7 @@ describe("reportCompileError", () => {
   beforeEach(() => {
     loggerError.mockClear()
     sentryCapture.mockClear()
+    compileFailed.mockClear()
   })
 
   it("logs typst failures with structured context and skips Sentry", () => {
@@ -112,13 +118,22 @@ describe("reportCompileError", () => {
       first_error: "expected semicolon",
       details: "expected semicolon (3:5-3:10)\ntype mismatch",
     })
+    expect(compileFailed).toHaveBeenCalledWith("typst", {
+      durationMs: 42,
+      message: "expected semicolon",
+      errorCount: 2,
+    })
     expect(sentryCapture).not.toHaveBeenCalled()
   })
 
-  it("logs validation failures without Sentry", () => {
+  it("reports every kind to PostHog, omitting duration when unknown", () => {
     reportCompileError(makeError({ kind: "validation" }))
 
-    expect(loggerError).toHaveBeenCalledWith("Compilation failed", expect.objectContaining({ kind: "validation" }))
+    expect(compileFailed).toHaveBeenCalledWith("validation", {
+      durationMs: undefined,
+      message: "Compilation failed",
+      errorCount: 0,
+    })
     expect(sentryCapture).not.toHaveBeenCalled()
   })
 
@@ -129,6 +144,11 @@ describe("reportCompileError", () => {
 
       reportCompileError(err)
 
+      expect(compileFailed).toHaveBeenCalledWith(kind, {
+        durationMs: undefined,
+        message: "Compilation failed",
+        errorCount: 0,
+      })
       expect(sentryCapture).toHaveBeenCalledWith(
         err,
         { context: "compile" },
@@ -185,6 +205,11 @@ describe("reportCompileError", () => {
     reportCompileError(err)
 
     expect(loggerError).toHaveBeenCalledWith("bare error", expect.objectContaining({ kind: "internal", first_error: "bare error" }))
+    expect(compileFailed).toHaveBeenCalledWith("internal", {
+      durationMs: undefined,
+      message: "bare error",
+      errorCount: 0,
+    })
     expect(sentryCapture).toHaveBeenCalledWith(
       expect.objectContaining({ message: "bare error" }),
       { context: "compile" },

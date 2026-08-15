@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/select"
 import { useDraftStore } from "@/lib/draft-store"
 import { useEditorUIStore } from "@/lib/editor-ui-store"
-import { FONT_CATALOG, FONT_CATEGORIES, DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
+import { FONT_CATALOG, FONT_CATEGORIES, DEFAULT_FONT_FAMILY, fontDisplayLabel, fontIdForStoredValue } from "@/lib/fonts"
 import type { PdfOptions } from "@/lib/api"
 import type { Block } from "@/types/block"
 
@@ -202,11 +202,17 @@ function TypographyTab({
       <div className="flex items-center justify-between">
         <Label htmlFor="s-dialog-font-family">Font Family</Label>
         <Select
-          value={resolveFontFamily(pdfOptions.fontFamily) ? pdfOptions.fontFamily : ""}
+          value={fontIdForStoredValue(pdfOptions.fontFamily) ?? ""}
           onValueChange={(v) => setPdfOptions((p) => ({ ...p, fontFamily: v ?? "" }))}
         >
           <SelectTrigger className="w-36 h-8 text-xs bg-muted dark:bg-neutral-800/50 border-none shadow-none" id="s-dialog-font-family">
-            <SelectValue placeholder="Default" />
+            <SelectValue placeholder="Default">
+              {(v: string | null) =>
+                v
+                  ? fontDisplayLabel(v) || v
+                  : `Default (${DEFAULT_FONT_FAMILY})`
+              }
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>

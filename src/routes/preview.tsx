@@ -13,6 +13,7 @@ import { SignInDialog } from "@/components/sign-in-dialog"
 import { submitCompile, warmTypst } from "@/lib/api"
 import { getStorage, downloadBlob } from "@/lib/storage-adapter"
 import { CompileError } from "@/lib/typst"
+import { reportCompileError } from "@/lib/report-compile"
 import { Analytics } from "@/lib/analytics"
 import { useAuth } from "@/lib/auth"
 import { logger } from "@/lib/client-logger"
@@ -124,8 +125,10 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
         setBusy(null)
       } catch (err) {
         if (cancelled) return
-        logger.error("[preview] failed to load or compile draft", { error: err instanceof Error ? err.message : String(err) })
-        if (!(err instanceof CompileError)) {
+        if (err instanceof CompileError) {
+          reportCompileError(err)
+        } else {
+          logger.error("[preview] failed to load or compile draft", { error: err instanceof Error ? err.message : String(err) })
           captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "preview" })
         }
         setBusy(null)

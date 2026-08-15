@@ -3,7 +3,7 @@ import { renderCover } from "./cover-styles"
 import { renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote, renderDefinition, renderContact, renderExperience, renderEducation, renderProject, renderShape, renderList, renderFootnote, renderRef, renderBibliography } from "./block-variants"
 import { escapeTypst, typstStr, normalizeColor, sanitizeLabel } from "./escape-typst"
 import type { TypstRendererMap } from "./renderer"
-import type { StyleDefaults, VariableDefinition } from "@/types/block"
+import { TEXT_FONT_BLOCK_TYPES, type StyleDefaults, type VariableDefinition } from "@/types/block"
 import { buildVariableContext, resolveBlockData, resolveVariables } from "./variables"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
 
@@ -98,28 +98,6 @@ function alignContent(content: string, alignment?: string): string {
   if (!alignment) return content
   return `#align(${alignment})[\n  ${content.replace(/\n/g, "\n  ")}\n]`
 }
-
-/**
- * Block types whose data can carry a per-block `fontFamily` override.
- * Deliberately excludes media blocks (image, chart, mermaid, drawing,
- * math), structural blocks (hr, pagebreak, shape), and blocks whose text is
- * auto-generated document structure (toc, bibliography, ref, table).
- */
-export const TEXT_FONT_TYPES: ReadonlySet<string> = new Set([
-  "cover",
-  "section",
-  "problem",
-  "appendix",
-  "callout",
-  "blockquote",
-  "definition",
-  "contact",
-  "experience",
-  "education",
-  "project",
-  "list",
-  "footnote",
-])
 
 /**
  * Wrap a block's rendered output in a scoped font override. Typst set rules
@@ -565,7 +543,7 @@ export function renderTemplate(
     const render = (renderers as any)[block.type]
     if (!render) continue
     let out = render(block.data, opts)
-    if (TEXT_FONT_TYPES.has(block.type)) {
+    if (TEXT_FONT_BLOCK_TYPES.includes(block.type)) {
       out = applyBlockFont(out, block.data?.fontFamily)
     }
     blockOutputs.push({ blockId: block.id, output: out })
