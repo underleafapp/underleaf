@@ -14,6 +14,7 @@ import { getStorage } from "./storage-adapter"
 import { isDesktop } from "./desktop-env"
 import type { DraftMeta, VersionSnapshot } from "./draft-storage"
 import { getMaxDrafts, restoreBlocksFromSnapshot, apiHeaders } from "./draft-storage"
+import { serializeBlocks } from "./block-serialization"
 import { createDefaultBlocks, getTemplate, getStartingTemplate, isTemplateDefinition } from "./template-registry"
 import { useDraftStore, type DraftSnapshot } from "./draft-store"
 import { getApiUrl } from "@/lib/api-url"
@@ -319,13 +320,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
         const payload = {
           title: s.title,
           pdfOptions: s.pdfOptions,
-          blocks: s.blocks.map((b) => {
-            if (b.type === "image") {
-              const { file, preview, ...rest } = b.data as Record<string, unknown> & { file: File | null; preview: string }
-              return { id: b.id, type: b.type, name: b.name, data: rest }
-            }
-            return { id: b.id, type: b.type, name: b.name, data: { ...b.data as Record<string, unknown> } }
-          }),
+          blocks: serializeBlocks(s.blocks),
           selectedId: s.selectedId,
           updatedAt: Date.now(),
         }

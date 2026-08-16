@@ -1,9 +1,10 @@
 import { getApiUrl } from "@/lib/api-url"
 import { useAuthStore } from "@/lib/auth-store"
 import { logger } from "@/lib/client-logger"
-import type { Block, BlockType, VariableDefinition } from "@/types/block"
+import type { Block, VariableDefinition } from "@/types/block"
 import type { PdfOptions } from "@/lib/api"
 import { uploadWithRetry } from "@/lib/upload-service"
+import { serializeBlocks as serializeBlocksForSave, deserializeBlock, type SerializedBlock } from "@/lib/block-serialization"
 
 export class StorageError extends Error {
   constructor(message: string, public readonly cause?: unknown) {
@@ -65,37 +66,13 @@ export interface DraftOutput {
   cloudVersion?: number
 }
 
-interface StoredBlock {
-  id: string
-  type: BlockType
-  data: Record<string, unknown>
-  name?: string
-  disabled?: boolean
-}
+export interface StoredBlock extends SerializedBlock {}
 
 export function apiHeaders(): Record<string, string> {
   return {
     "Content-Type": "application/json",
     "x-user-id": useAuthStore.getState().effectiveUserId,
   }
-}
-
-function serializeBlocksForSave(blocks: Block[]): StoredBlock[] {
-  return blocks.map((b) => {
-    if (b.type === "image") {
-      const { file, preview, ...rest } = b.data as Record<string, unknown> & { file: File | null; preview: string }
-      return { id: b.id, type: "image", name: b.name, disabled: b.disabled, data: rest }
-    }
-    return { id: b.id, type: b.type, name: b.name, disabled: b.disabled, data: { ...b.data as Record<string, unknown> } }
-  })
-}
-
-function deserializeBlock(r: StoredBlock): Block {
-  if (r.type === "image") {
-    const data = { ...r.data, file: null, preview: "" }
-    return { id: r.id, type: "image", name: r.name, disabled: r.disabled, data } as unknown as Block
-  }
-  return { id: r.id, type: r.type, name: r.name, disabled: r.disabled, data: r.data } as unknown as Block
 }
 
 export async function uploadImage(draftId: string, blockId: string, file: File): Promise<string> {
@@ -228,6 +205,7 @@ export async function loadDraft(id: string): Promise<DraftOutput | null> {
         selectedId: string | null
         template?: string
         agentSessionId?: string
+        variables?: VariableDefinition[]
         updatedAt: number
         _version?: number
       }
@@ -247,7 +225,7 @@ export async function loadDraft(id: string): Promise<DraftOutput | null> {
         updatedAt: data.updatedAt,
         template: data.template,
         agentSessionId: data.agentSessionId,
-        variables: undefined,
+        variables: data.variables,
         cloudVersion: data._version,
       }
     } catch (err) {

@@ -4,6 +4,7 @@ import { isDesktop } from "@/lib/desktop-env"
 import { invoke, openExternal } from "@/lib/desktop-bridge"
 import { logger } from "@/lib/client-logger"
 import { validateUnderleafFile, UNDERLEAF_FORMAT, CURRENT_FORMAT_VERSION } from "@/lib/validation"
+import { serializeBlock, serializeBlocks } from "@/lib/block-serialization"
 import {
   saveDraft,
   loadDraft,
@@ -26,6 +27,7 @@ export interface BlockData {
   id: string
   type: BlockType
   name?: string
+  disabled?: boolean
   data: Record<string, unknown>
 }
 
@@ -64,19 +66,7 @@ interface UnderleafFile {
 }
 
 function serializeBlocksForFile(blocks: Block[]): { blocks: BlockData[]; images: Record<string, string> } {
-  const blockData: BlockData[] = []
-  const images: Record<string, string> = {}
-
-  for (const b of blocks) {
-    if (b.type === "image") {
-      const { file, preview, ...rest } = b.data as { file: File | null; preview: string; [key: string]: unknown }
-      blockData.push({ id: b.id, type: b.type, name: b.name, data: rest as Record<string, unknown> })
-    } else {
-      blockData.push({ id: b.id, type: b.type, name: b.name, data: { ...b.data as Record<string, unknown> } })
-    }
-  }
-
-  return { blocks: blockData, images }
+  return { blocks: serializeBlocks(blocks), images: {} }
 }
 
 export async function fileToBase64(file: File): Promise<string> {
@@ -111,15 +101,15 @@ function deserializeBlocksFromData(blockData: BlockData[], images: Record<string
           const fileName = (b.data as { name?: string }).name || `image.${mime.split("/")[1] || "png"}`
           const file = new File([blob], fileName, { type: mime })
           const preview = URL.createObjectURL(file)
-          return { id: b.id, type: b.type, name: b.name, data: { ...b.data, file, preview } } as unknown as Block
+          return { id: b.id, type: b.type, name: b.name, disabled: b.disabled, data: { ...b.data, file, preview } } as unknown as Block
         } catch {
           logger.warn(`[storage-adapter] failed to decode image block ${b.id}`)
-          return { id: b.id, type: b.type, name: b.name, data: { ...b.data, file: null, preview: "" } } as unknown as Block
+          return { id: b.id, type: b.type, name: b.name, disabled: b.disabled, data: { ...b.data, file: null, preview: "" } } as unknown as Block
         }
       }
-      return { id: b.id, type: b.type, name: b.name, data: { ...b.data, file: null, preview: "" } } as unknown as Block
+      return { id: b.id, type: b.type, name: b.name, disabled: b.disabled, data: { ...b.data, file: null, preview: "" } } as unknown as Block
     }
-    return { id: b.id, type: b.type, name: b.name, data: b.data } as unknown as Block
+    return { id: b.id, type: b.type, name: b.name, disabled: b.disabled, data: b.data } as unknown as Block
   })
 }
 
@@ -317,11 +307,11 @@ const desktopStorage = {
       const existing: VersionSnapshot[] = JSON.parse(raw)
 
       const serializedBlocks = _blocks.map(b => {
+        const serialized = serializeBlock(b)
         if (b.type === "image") {
-          const { file, preview, ...rest } = b.data as Record<string, unknown> & { file: File | null; preview: string }
-          return { id: b.id, type: b.type, name: b.name, disabled: b.disabled, data: rest, _hasImage: !!file }
+          return { ...serialized, _hasImage: !!((b.data as Record<string, unknown>).file) }
         }
-        return { id: b.id, type: b.type, name: b.name, disabled: b.disabled, data: { ...b.data as Record<string, unknown> } }
+        return serialized
       })
 
       const snapshotId = crypto.randomUUID()
