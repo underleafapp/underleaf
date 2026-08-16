@@ -22,6 +22,21 @@ function findBlockInfo(blocks: Block[], id: string): { type: string; name?: stri
   return { type: b.type, name: b.name }
 }
 
+const MESSAGE_TRANSLATIONS: Array<{ pattern: RegExp; hint: string }> = [
+  {
+    pattern: /label `<(.+?)>` does not exist in the document/,
+    hint: "references label `$1`, which no longer exists — the labeled block was deleted, renamed, or disabled. Re-point this reference to an existing label.",
+  },
+]
+
+function translateDiagnosticMessage(message: string): string {
+  for (const { pattern, hint } of MESSAGE_TRANSLATIONS) {
+    const match = message.match(pattern)
+    if (match) return hint.replace(/\$(\d+)/g, (_, i) => match[Number(i)] ?? "")
+  }
+  return message
+}
+
 function parseDiagnosticLine(range: string | undefined): number | null {
   if (!range) return null
 
@@ -51,10 +66,11 @@ function findCulpritBlocks(
   const culpritMap = new Map<string, string[]>()
 
   for (const diag of errorDiagnostics) {
+    const message = translateDiagnosticMessage(diag.message)
     const line = parseDiagnosticLine(diag.range)
     if (line === null) {
       const existing = culpritMap.get("__non_block__") || []
-      existing.push(diag.message)
+      existing.push(message)
       culpritMap.set("__non_block__", existing)
       continue
     }
@@ -63,7 +79,7 @@ function findCulpritBlocks(
     for (const entry of sourceMap) {
       if (line >= entry.startLine && line <= entry.endLine) {
         const existing = culpritMap.get(entry.blockId) || []
-        existing.push(diag.message)
+        existing.push(message)
         culpritMap.set(entry.blockId, existing)
         matched = true
         break
@@ -72,7 +88,7 @@ function findCulpritBlocks(
 
     if (!matched) {
       const existing = culpritMap.get("__non_block__") || []
-      existing.push(diag.message)
+      existing.push(message)
       culpritMap.set("__non_block__", existing)
     }
   }

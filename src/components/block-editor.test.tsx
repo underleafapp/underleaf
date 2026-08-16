@@ -677,6 +677,42 @@ describe("BlockEditor", () => {
     expect(screen.getByText("Entries")).toBeInTheDocument()
   })
 
+  it("generates a non-colliding key when adding a bibliography entry", async () => {
+    const user = userEvent.setup()
+    render(
+      <BlockEditor
+        block={makeBlock("bibliography", { data: { entries: [{ key: "ref1" }, { key: "ref3" }] } } as any)}
+        onUpdate={onUpdate}
+      />,
+    )
+    await user.click(screen.getByRole("button", { name: /add entry/i }))
+    const lastCall = onUpdate.mock.calls[onUpdate.mock.calls.length - 1]
+    const entries = lastCall[1].entries
+    expect(entries[2].key).toBe("ref4")
+  })
+
+  it("flags duplicate bibliography keys with a hint", () => {
+    render(
+      <BlockEditor
+        block={makeBlock("bibliography", { data: { entries: [{ key: "k1", author: "A", title: "T", year: 2024 }, { key: "k1", author: "B", title: "U", year: 2025 }] } } as any)}
+        onUpdate={onUpdate}
+      />,
+    )
+    const hints = screen.getAllByTestId("duplicate-key-hint")
+    expect(hints).toHaveLength(2)
+    expect(hints[0]).toHaveTextContent("k1-2")
+  })
+
+  it("does not flag unique bibliography keys", () => {
+    render(
+      <BlockEditor
+        block={makeBlock("bibliography", { data: { entries: [{ key: "k1", author: "A", title: "T", year: 2024 }, { key: "k2", author: "B", title: "U", year: 2025 }] } } as any)}
+        onUpdate={onUpdate}
+      />,
+    )
+    expect(screen.queryAllByTestId("duplicate-key-hint")).toHaveLength(0)
+  })
+
   it("renders appendix editor", () => {
     render(<BlockEditor block={makeBlock("appendix", { data: { content: "Appendix content" } } as any)} onUpdate={onUpdate} />)
     expect(screen.getByText("Appendix content")).toBeInTheDocument()

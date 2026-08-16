@@ -24,7 +24,7 @@ const BLOCK_TYPES_DOC = `Block types:
 - list: {ordered(bool),items[],start?}
 - footnote: {content(markdown),label?}
 - ref: {target,supplement?}
-- bibliography: {title,entries[{key,title,author,year,publisher?,journal?,volume?,issue?,pages?,url?,doi?}]}
+- bibliography: {title,entries[{key,title,author,year,publisher?,journal?,volume?,issue?,pages?,url?,doi?}]} (entry keys must be unique, e.g. authorYear, authorYear2)
 
 AVAILABLE TEMPLATES (use selectTemplate first for new docs):
 - lab-report: Lab Report — cover, objective, methodology, code, results

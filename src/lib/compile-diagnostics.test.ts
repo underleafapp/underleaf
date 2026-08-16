@@ -170,6 +170,33 @@ describe("findCulpritBlocks with sourceMap", () => {
     expect(result.culprits[0].blockId).toBe("missing-block")
     expect(result.culprits[0].blockType).toBe("unknown")
   })
+
+  it("translates dangling label errors into an actionable message", async () => {
+    const blocks = [makeBlock("b1", "ref", "Ref block")]
+    const sourceMap: SourceMapEntry[] = [{ blockId: "b1", startLine: 1, endLine: 10 }]
+    const diagnostics: TypstDiagnostic[] = [
+      { severity: "error", message: "label `<fig:x>` does not exist in the document", range: "2:1" },
+    ]
+
+    const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
+    const result = await diagnose(blocks, "test", {}, sourceMap, diagnostics)
+
+    expect(result.culprits[0].error).toContain("references label `fig:x`")
+    expect(result.culprits[0].error).toContain("deleted, renamed, or disabled")
+  })
+
+  it("passes through unrecognized diagnostics untouched", async () => {
+    const blocks = [makeBlock("b1", "section")]
+    const sourceMap: SourceMapEntry[] = [{ blockId: "b1", startLine: 1, endLine: 10 }]
+    const diagnostics: TypstDiagnostic[] = [
+      { severity: "error", message: "some other error", range: "2:1" },
+    ]
+
+    const { diagnoseCompilationErrors: diagnose } = await import("./compile-diagnostics")
+    const result = await diagnose(blocks, "test", {}, sourceMap, diagnostics)
+
+    expect(result.culprits[0].error).toBe("some other error")
+  })
 })
 
 describe("diagnoseCompilationErrors with tryCompile", () => {

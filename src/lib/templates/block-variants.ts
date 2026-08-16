@@ -451,11 +451,17 @@ function bibValue(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/\{/g, "\\{").replace(/\}/g, "\\}").replace(/"/g, '\\"')
 }
 
+export function sanitizeBibKey(key: string): string {
+  return key.replace(/[^A-Za-z0-9_:./+-]/g, "-")
+}
+
 export function renderBibliography(data: { title?: string; entries?: Array<{ key: string; title: string; author: string; year: string; publisher?: string; journal?: string; volume?: string; issue?: string; pages?: string; url?: string; doi?: string }> }): string {
   const { title, entries } = data
   if (!entries?.length) return ""
   const parts: string[] = []
   if (title) parts.push(`= ${escapeTypst(title)}`)
+  const usedKeys = new Set<string>()
+  const bibs: string[] = []
   for (const e of entries) {
     if (!e.key) continue
     const fields: string[] = []
@@ -470,10 +476,18 @@ export function renderBibliography(data: { title?: string; entries?: Array<{ key
     if (e.url) fields.push(`url = {${bibValue(e.url)}}`)
     if (e.doi) fields.push(`doi = {${bibValue(e.doi)}}`)
     if (fields.length === 0) continue
-    const bibKey = e.key.replace(/[^A-Za-z0-9_:./+-]/g, "-")
+    let bibKey = sanitizeBibKey(e.key)
+    if (usedKeys.has(bibKey)) {
+      let n = 2
+      while (usedKeys.has(`${bibKey}-${n}`)) n++
+      bibKey = `${bibKey}-${n}`
+    }
+    usedKeys.add(bibKey)
     const bib = [`@article{${bibKey},`, ...fields.map(f => `  ${f},`), "}"].join("\\n") + "\\n"
-    parts.push(`#bibliography(bytes("${bib}"), full: true)`)
+    bibs.push(bib)
   }
+  if (bibs.length === 0) return ""
+  parts.push(`#bibliography(bytes("${bibs.join("\\n")}"), full: true)`)
   return parts.join("\n\n")
 }
 

@@ -229,6 +229,29 @@ describe("real WASM golden compilation", LONG_TIMEOUT, () => {
     ])
   })
 
+  it("compiles multi-entry bibliographies with duplicate keys and non-ASCII authors", async () => {
+    const { source } = await expectCompiles([
+      { id: "s", type: "section", data: { heading: "Sources", content: "Body", label: "sec:src" } },
+      { id: "r", type: "ref", data: { target: "sec:src" } },
+      {
+        id: "b",
+        type: "bibliography",
+        data: {
+          title: "References",
+          entries: [
+            { key: "k1", title: "First", author: "A", year: "2024" },
+            { key: "k1", title: "Duplicate key entry", author: "Åsmund Ødegård", year: "2023" },
+            { key: "k1", title: "Second duplicate", author: "田中太郎", year: "2022" },
+            { key: "k2", title: "Last", author: "B", year: "2021" },
+          ],
+        },
+      },
+    ])
+    expect(source.match(/#bibliography\(/g)?.length).toBe(1)
+    expect(source).toContain("@article{k1-2,")
+    expect(source).toContain("@article{k1-3,")
+  })
+
   it("compiles math with figure labels disabled", async () => {
     await expectCompiles(
       [{ id: "m", type: "math", data: { equation: "E = mc^2", isBlock: true, caption: "Energy" } }],

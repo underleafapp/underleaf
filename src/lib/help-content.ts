@@ -337,13 +337,13 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Cross-Reference",
         content: [
-          { type: "p", text: "Link to a figure, table, or section with automatic numbering. Set the target label (e.g. \"fig:my-image\") on the referenced block and the reference renders the correct number and link in the PDF." },
+          { type: "p", text: "Link to a figure, table, or section with automatic numbering. Set the target label (e.g. \"fig:my-image\") on the referenced block and the reference renders the correct number and link in the PDF. If the labeled block is deleted or renamed, the editor flags the dangling reference and the PDF won't compile until it's re-pointed or cleared." },
         ],
       },
       {
         heading: "Bibliography",
         content: [
-          { type: "p", text: "A reference list with a customizable title and entries containing key, author, title, year, journal/publisher, volume, and URL. Rendered as an auto-formatted bibliography in the PDF." },
+          { type: "p", text: "A reference list with a customizable title and entries containing key, author, title, year, journal/publisher, volume, and URL. Rendered as an auto-formatted bibliography in the PDF. Keys must be unique — duplicate keys are auto-renamed in the PDF so every entry still renders. Author names support any Unicode characters." },
         ],
       },
       {

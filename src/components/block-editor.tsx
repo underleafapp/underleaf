@@ -3008,7 +3008,10 @@ function BibliographyEditor({ block, onUpdate }: BlockEditorProps) {
   }
 
   const addEntry = () => {
-    const next = [...entries, { key: `ref${entries.length + 1}`, title: "", author: "", year: "", publisher: "", journal: "", volume: "", issue: "", pages: "", url: "", doi: "" }]
+    const used = new Set(entries.map((e) => e.key).filter(Boolean))
+    let n = entries.length + 1
+    while (used.has(`ref${n}`)) n++
+    const next = [...entries, { key: `ref${n}`, title: "", author: "", year: "", publisher: "", journal: "", volume: "", issue: "", pages: "", url: "", doi: "" }]
     setEntries(next)
     onUpdate(block.id, { entries: next })
   }
@@ -3018,6 +3021,16 @@ function BibliographyEditor({ block, onUpdate }: BlockEditorProps) {
     setEntries(next)
     onUpdate(block.id, { entries: next })
   }
+
+  const duplicateKeys = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const e of entries) {
+      const k = String(e.key || "").trim()
+      if (!k) continue
+      counts.set(k, (counts.get(k) || 0) + 1)
+    }
+    return new Set([...counts].filter(([, n]) => n > 1).map(([k]) => k))
+  }, [entries])
 
   return (
     <FieldGroup>
@@ -3037,6 +3050,11 @@ function BibliographyEditor({ block, onUpdate }: BlockEditorProps) {
               <div className="grid grid-cols-2 gap-2">
                 <InputBorderless value={e.key} onChange={(v) => updateEntry(i, "key", v.target.value)} placeholder="Key" className="text-xs font-mono" />
                 <InputBorderless value={e.author} onChange={(v) => updateEntry(i, "author", v.target.value)} placeholder="Author" className="text-xs" />
+                {String(e.key || "").trim() && duplicateKeys.has(String(e.key).trim()) ? (
+                  <p className="text-xs text-amber-600 dark:text-amber-500 col-span-2 -mt-1" data-testid="duplicate-key-hint">
+                    Duplicate key — the PDF auto-renames repeats (e.g. <span className="font-mono">{String(e.key).trim()}-2</span>) so every entry still renders.
+                  </p>
+                ) : null}
                 <InputBorderless value={e.title} onChange={(v) => updateEntry(i, "title", v.target.value)} placeholder="Title" className="text-xs col-span-2" />
                 <InputBorderless value={e.year} onChange={(v) => updateEntry(i, "year", v.target.value)} placeholder="Year" className="text-xs" />
                 <InputBorderless value={e.journal || e.publisher || ""} onChange={(v) => updateEntry(i, e.journal !== undefined ? "journal" : "publisher", v.target.value)} placeholder="Journal/Publisher" className="text-xs" />

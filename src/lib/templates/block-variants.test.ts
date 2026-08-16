@@ -529,6 +529,60 @@ describe("renderBibliography", () => {
     const result = renderBibliography({ entries: [{ key: "", title: "NoKey", author: "", year: "" }] })
     expect(result).toBe("")
   })
+
+  it("merges multiple entries into a single bibliography call", () => {
+    const result = renderBibliography({
+      entries: [
+        { key: "k1", title: "First", author: "A", year: "2020" },
+        { key: "k2", title: "Second", author: "B", year: "2021" },
+      ],
+    })
+    expect(result.match(/#bibliography\(/g)?.length).toBe(1)
+    expect(result).toContain("@article{k1,")
+    expect(result).toContain("@article{k2,")
+  })
+
+  it("uniquifies duplicate keys so all entries render", () => {
+    const result = renderBibliography({
+      entries: [
+        { key: "k1", title: "First", author: "A", year: "2020" },
+        { key: "k1", title: "Second", author: "B", year: "2021" },
+        { key: "k1", title: "Third", author: "C", year: "2022" },
+      ],
+    })
+    expect(result).toContain("@article{k1,")
+    expect(result).toContain("@article{k1-2,")
+    expect(result).toContain("@article{k1-3,")
+    expect(result).toContain("title = {Second}")
+    expect(result).toContain("title = {Third}")
+  })
+
+  it("uniquifies keys that collide after sanitization", () => {
+    const result = renderBibliography({
+      entries: [
+        { key: "Å", title: "Alpha", author: "A", year: "2020" },
+        { key: "Ö", title: "Omega", author: "B", year: "2021" },
+      ],
+    })
+    expect(result).toContain("@article{-,")
+    expect(result).toContain("@article{--2,")
+  })
+
+  it("preserves non-ASCII author names verbatim", () => {
+    const result = renderBibliography({
+      entries: [
+        { key: "k1", title: "Paper", author: "Åsmund Ødegård", year: "2020" },
+        { key: "k2", title: "Paper", author: "田中太郎", year: "2021" },
+      ],
+    })
+    expect(result).toContain("author = {Åsmund Ødegård}")
+    expect(result).toContain("author = {田中太郎}")
+  })
+
+  it("returns empty string when all entries have empty fields", () => {
+    const result = renderBibliography({ entries: [{ key: "k1", title: "", author: "", year: "" }] })
+    expect(result).toBe("")
+  })
 })
 
 describe("renderShape", () => {
