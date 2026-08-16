@@ -68,6 +68,7 @@ import { Analytics } from "@/lib/analytics"
 import { getApiUrl } from "@/lib/api-url"
 import { getUserId } from "@/lib/utils"
 import { useAuth } from "@/lib/auth"
+import { getPdfImportLimits } from "@/lib/plan-limits"
 import type { Block } from "@/types/block"
 import type { TemplateDefinition } from "@/types/template"
 
@@ -1122,7 +1123,7 @@ function DocumentsPage() {
         open={pdfImport !== null}
         file={pdfImport?.file as File}
         result={pdfImport?.result as PdfImportResult}
-        limits={user?.plan === "premium" ? undefined : { blockLimit: 50, imageLimit: 10 }}
+        limits={getPdfImportLimits(user?.plan)}
         onCancel={() => setPdfImport(null)}
         onNewDraft={(items) => {
           const source = pdfImport

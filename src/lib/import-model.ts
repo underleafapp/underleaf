@@ -67,6 +67,12 @@ interface ImportItemBase {
   confidence: ImportConfidence
   /** Which engine produced this item. Defaults to "text". */
   engine?: ImportEngine
+  /**
+   * First-line y in page units, set by the text engine for reading-position
+   * ordering (figures interleave with the prose around them). Vision items
+   * omit it and sort to the end of their page's deterministic items.
+   */
+  y?: number
 }
 
 export interface HeadingImportItem extends ImportItemBase {

@@ -9,6 +9,7 @@ import { renderDrawingSvg, hasEraseStrokes } from "@/lib/drawing"
 import { escapeTypst } from "@/lib/templates/escape-typst"
 import { buildVariableContext, resolveBlockData } from "@/lib/templates/variables"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
+import { compressImage } from "@/lib/image-compression"
 import { logger } from "@/lib/client-logger"
 
 // Blocks whose Typst output is self-contained and meaningful on its own.
@@ -122,13 +123,15 @@ export async function exportBlockPng(
   }
 
   if (block.type === "image") {
-    const media = await resolveBlockMedia(block, { pdfOptions, transparentPng: true })
+    // Block export serves the original file; the imageCompileCache hash must
+    // not claim PDF-style compression was applied (see resolveBlockMedia).
+    const media = await resolveBlockMedia(block, { pdfOptions, transparentPng: true, compress: false })
     if (!media) throw new CompileError("This image block has no file to export", { kind: "validation" })
     return { blob: media.file, ext: media.ext, mime: media.file.type || "image/png" }
   }
 
   if (block.type === "mermaid" || block.type === "drawing") {
-    const media = await resolveBlockMedia(block, { pdfOptions, forcePng: true, transparentPng: true })
+    const media = await resolveBlockMedia(block, { pdfOptions, forcePng: true, transparentPng: true, compress: false })
     if (!media) throw new CompileError("This diagram has nothing to export", { kind: "validation" })
     return { blob: media.file, ext: "png", mime: "image/png" }
   }
@@ -194,6 +197,20 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
   })
 }
 
+/** Longest raster edge embedded into Markdown/HTML exports. */
+const EMBED_MAX_WIDTH = 1600
+
+/**
+ * Shrink a raster file for portable-export embedding. A 20 MP photo would
+ * otherwise become a multi-MB base64 data URL inside the .md/.html. PNG
+ * transparency survives (the compressor keeps the input format); if the
+ * resized output is not smaller, the original is returned unchanged.
+ */
+export async function downscaleForEmbedding(file: File): Promise<File> {
+  const resized = await compressImage(file, { maxWidth: EMBED_MAX_WIDTH, quality: 0.85 })
+  return resized.size >= file.size ? file : resized
+}
+
 /**
  * Rasterize a non-text block to a PNG data URL, for embedding into
  * Markdown/HTML exports. Text blocks (section, table, math, …) return
@@ -206,9 +223,10 @@ export async function renderBlockPngDataUrl(
 ): Promise<string | null> {
   try {
     if (block.type === "image" || block.type === "mermaid" || block.type === "drawing") {
-      const media = await resolveBlockMedia(block, { pdfOptions, forcePng: true, transparentPng: true })
+      const media = await resolveBlockMedia(block, { pdfOptions, forcePng: true, transparentPng: true, compress: false })
       if (!media) return null
-      return await blobToDataUrl(media.file)
+      const file = await downscaleForEmbedding(media.file)
+      return await blobToDataUrl(file)
     }
     if (block.type === "barchart" || block.type === "shape") {
       const { blob } = await exportBlockPng(block, pdfOptions, variables)

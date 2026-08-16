@@ -2,7 +2,7 @@
 
 **Status:** Living document (update when features ship or plan changes)
 **Owner:** @electr1fy0
-**Last updated:** 2026-08-11
+**Last updated:** 2026-08-16
 
 ## 1. Overview
 
@@ -46,6 +46,8 @@ before setting targets.
 appendix, hr, pagebreak, math, barchart, callout, blockquote, definition, contact,
 experience, education, project, shape, list, footnote, ref, bibliography. Blocks have
 variants (e.g. cover: centered/minimal/academic) and markdown-flavored rich text via TipTap.
+Per-block PNG/SVG export for most block types, rendered by a separate lazy Typst renderer
+WASM loaded only on demand — never on page load.
 
 ### 4.2 AI co-pilot
 - Side-by-side chat, persisted per draft (`chat_sessions`).
@@ -69,6 +71,8 @@ variants (e.g. cover: centered/minimal/academic) and markdown-flavored rich text
 
 ### 4.5 Exports
 - PDF download, DOCX export (weekly quota: 10 free / 200 premium), image compression on export.
+- Markdown and HTML export (free, unlimited) with downscaled embedded raster media.
+- Per-block PNG/SVG export (free, unlimited) via the lazy Typst renderer.
 
 ### 4.6 Templates & marketplace
 - Built-in template registry (cover styles, PDF defaults, style defaults).
@@ -78,7 +82,11 @@ variants (e.g. cover: centered/minimal/academic) and markdown-flavored rich text
 ### 4.7 Desktop app (Electron)
 - Native menus, macOS sidebar, vibrancy, tray, deep links, notifications, file associations.
 - Integrated terminals via `node-pty` (PTY codec, xterm), code runners.
-- Open-file handling (import DOCX/PDF via mammoth/OCR), filesystem draft storage adapter.
+- Open-file handling (import DOCX via mammoth), filesystem draft storage adapter.
+- Structured PDF reverse-import: deterministic text-layer extraction into blocks (headings,
+  paragraphs, lists, tables, math, code, figures) with a review dialog; scanned/hybrid pages
+  fall back to per-page AI vision reconstruction (authenticated users only, tiered OCR
+  budget). Text-layer pages never leave the browser.
 
 ### 4.8 Accounts & billing
 - Google OAuth sessions; onboarding flow; account deletion.
@@ -95,7 +103,10 @@ variants (e.g. cover: centered/minimal/academic) and markdown-flavored rich text
 | Capability | Free | Premium |
 |---|---|---|
 | Max drafts | 10 | 50 |
+| Blocks / document | 50 | 500 |
+| Images / document | 30 | Unlimited |
 | DOCX exports / week | 10 | 200 |
+| Markdown/HTML & per-block exports | Unlimited | Unlimited |
 | Agent model | OpenAI/Groq (no DeepSeek) | DeepSeek + fallbacks |
 | Marketplace publishing | — | ✅ |
 | OCR | daily user + pool limits | daily user limit + paid fallback pool |
@@ -125,3 +136,5 @@ variants (e.g. cover: centered/minimal/academic) and markdown-flavored rich text
 - TODO: target metric values (see §3) from PostHog/D1 baselines.
 - TODO: roadmap priorities — what ships next (e.g. more block types, template marketplace
   growth, mobile editing UX)?
+- TODO: portable exports (.md/.html) and per-block exports are currently free/unlimited,
+  which bypasses the DOCX weekly quota — revisit monetization alignment.

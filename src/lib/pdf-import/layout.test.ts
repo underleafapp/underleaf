@@ -160,6 +160,34 @@ describe("stripNoise", () => {
     expect(lineText(cleaned[1].lines)).toEqual(["Body 2"])
   })
 
+  it("strips sequential bare digits that read as a page-number run", () => {
+    const pages = [
+      makePage(1, 800, [frag("Body", 20, 400), frag("10", 400, 780)]),
+      makePage(2, 800, [frag("Body 2", 20, 400), frag("11", 400, 780)]),
+      makePage(3, 800, [frag("Body 3", 20, 400), frag("12", 400, 780)]),
+    ]
+    const cleaned = stripNoise(pages)
+    expect(lineText(cleaned[0].lines)).toEqual(["Body"])
+    expect(lineText(cleaned[1].lines)).toEqual(["Body 2"])
+    expect(lineText(cleaned[2].lines)).toEqual(["Body 3"])
+  })
+
+  it("keeps a bare digit in the edge band when it appears on a single page", () => {
+    const pages = [makePage(1, 800, [frag("Body", 20, 400), frag("42", 400, 780)])]
+    const cleaned = stripNoise(pages)
+    expect(lineText(cleaned[0].lines)).toEqual(["Body", "42"])
+  })
+
+  it("keeps non-sequential digits at the page edge (content, not page numbers)", () => {
+    const pages = [
+      makePage(1, 800, [frag("Body", 20, 400), frag("42", 400, 780)]),
+      makePage(2, 800, [frag("Body 2", 20, 400), frag("7", 400, 780)]),
+    ]
+    const cleaned = stripNoise(pages)
+    expect(lineText(cleaned[0].lines)).toEqual(["Body", "42"])
+    expect(lineText(cleaned[1].lines)).toEqual(["Body 2", "7"])
+  })
+
   it("does not strip page numbers in the middle of the page", () => {
     const pages = [makePage(1, 800, [frag("The number 42 is here", 20, 400), frag("7", 400, 600)])]
     const cleaned = stripNoise(pages)

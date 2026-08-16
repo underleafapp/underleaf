@@ -61,10 +61,6 @@ vi.mock("@/lib/api", () => ({
   defaultPdfOptions: {},
 }))
 
-vi.mock("@/lib/pdf-extract", () => ({
-  extractTextFromPdf: vi.fn(),
-}))
-
 vi.mock("@/lib/pdf-import", () => ({
   extractPdfStructure: vi.fn(),
 }))
@@ -73,10 +69,6 @@ vi.mock("react-pdf", () => ({
   Document: ({ children }: any) => <div data-testid="pdf-document">{children}</div>,
   Page: ({ pageNumber }: any) => <div data-testid="pdf-page" data-page={pageNumber} />,
   pdfjs: { GlobalWorkerOptions: { workerSrc: "" } },
-}))
-
-vi.mock("@/lib/ocr", () => ({
-  serverPdfOcr: vi.fn(),
 }))
 
 vi.mock("@/lib/docx-extract", () => ({

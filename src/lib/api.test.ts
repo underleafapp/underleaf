@@ -519,6 +519,32 @@ describe("submitCompile", () => {
     expect(mockCompressImage).toHaveBeenCalledTimes(1)
   })
 
+  it("does not reuse a DOCX export's uncompressed cache entry for the PDF", async () => {
+    mockCompressImage.mockResolvedValue(new File(["smaller"], "compressed.png", { type: "image/png" }))
+    const file = new File(["data"], "shared.png", { type: "image/png" })
+    Object.defineProperty(file, "size", { value: 10 })
+    const block = {
+      id: "shared-cache", type: "image", data: {
+        file,
+        caption: "", width: "100%", naturalWidth: 800, naturalHeight: 600,
+      },
+    } as any
+    const options = { imageCompression: { enabled: true, level: 70 } } as any
+
+    // PDF compile with compression enabled caches under the compressed hash.
+    await submitCompile("Test", [block], options)
+    expect(mockCompressImage).toHaveBeenCalledTimes(1)
+
+    // DOCX never compresses; it must cache under a different hash.
+    await submitDocxExport("Test", [block], options)
+    expect(mockCompressImage).toHaveBeenCalledTimes(1)
+
+    // The next PDF compile must re-compress instead of serving the DOCX's
+    // uncompressed entry.
+    await submitCompile("Test", [block], options)
+    expect(mockCompressImage).toHaveBeenCalledTimes(2)
+  })
+
   it("maps a cached image with an empty extension to .png", async () => {
     const file = new File(["data"], "photo.", { type: "image/png" })
     Object.defineProperty(file, "size", { value: 10 })
@@ -1135,5 +1161,24 @@ describe("submitDocxExport", () => {
       expect.stringContaining("DOCX image block 1 has no file, skipping in export"),
     )
     warnSpy.mockRestore()
+  })
+
+  it("caches DOCX images separately so the next PDF compile still compresses", async () => {
+    mockCompressImage.mockResolvedValue(new File(["smaller"], "compressed.png", { type: "image/png" }))
+    const file = new File(["data"], "docx-first.png", { type: "image/png" })
+    Object.defineProperty(file, "size", { value: 10 })
+    const block = {
+      id: "docx-first", type: "image", data: {
+        file,
+        caption: "", width: "100%", naturalWidth: 800, naturalHeight: 600,
+      },
+    } as any
+    const options = { imageCompression: { enabled: true, level: 70 } } as any
+
+    await submitDocxExport("Test", [block], options)
+    expect(mockCompressImage).not.toHaveBeenCalled()
+
+    await submitCompile("Test", [block], options)
+    expect(mockCompressImage).toHaveBeenCalledTimes(1)
   })
 })

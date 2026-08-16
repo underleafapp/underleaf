@@ -256,11 +256,6 @@ vi.mock("@/lib/validation", () => ({
   isImageFile: vi.fn((f: File) => f.type.startsWith("image/")),
 }))
 
-vi.mock("@/lib/ocr", () => ({
-  enrichImageBlock: vi.fn().mockResolvedValue({}),
-  serverPdfOcr: vi.fn(),
-}))
-
 vi.mock("@/lib/language-map", () => ({
   isCodeFile: vi.fn((f: File) => {
     const ext = f.name.split(".").pop()?.toLowerCase() ?? ""
@@ -307,10 +302,6 @@ vi.mock("@/lib/user-defaults", () => ({
 vi.mock("@/lib/payments", () => ({
   createCheckoutSession: vi.fn(),
   checkDocxExport: vi.fn().mockResolvedValue(true),
-}))
-
-vi.mock("@/lib/pdf-extract", () => ({
-  extractTextFromPdf: vi.fn(),
 }))
 
 vi.mock("@/lib/pdf-import", () => ({

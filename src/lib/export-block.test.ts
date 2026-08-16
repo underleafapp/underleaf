@@ -1,7 +1,13 @@
-import { describe, it, expect } from "vitest"
-import { canExportBlock, canExportBlockSvg, compileBlockSource, cleanTypstSvg } from "./export-block"
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import { canExportBlock, canExportBlockSvg, compileBlockSource, cleanTypstSvg, downscaleForEmbedding } from "./export-block"
 import { defaultPdfOptions } from "./pdf-options"
 import type { Block } from "@/types/block"
+
+const { mockCompressImage } = vi.hoisted(() => ({ mockCompressImage: vi.fn() }))
+
+vi.mock("@/lib/image-compression", () => ({
+  compressImage: mockCompressImage,
+}))
 
 function block(type: Block["type"], data: Record<string, unknown> = {}): Block {
   return { id: "b1", type, data: data as any }
@@ -77,5 +83,28 @@ describe("cleanTypstSvg", () => {
   it("falls back to regex stripping when parsing fails", () => {
     const svg = `not-svg <script>bad()</script>`
     expect(cleanTypstSvg(svg)).not.toContain("<script")
+  })
+})
+
+describe("downscaleForEmbedding", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it("resizes large raster files before embedding", async () => {
+    const file = new File([new Uint8Array(1024)], "photo.png", { type: "image/png" })
+    const resized = new File([new Uint8Array(10)], "resized.png", { type: "image/png" })
+    mockCompressImage.mockResolvedValue(resized)
+    const out = await downscaleForEmbedding(file)
+    expect(mockCompressImage).toHaveBeenCalledWith(file, { maxWidth: 1600, quality: 0.85 })
+    expect(out).toBe(resized)
+  })
+
+  it("keeps the original when resizing does not shrink it", async () => {
+    const file = new File([new Uint8Array(10)], "small.png", { type: "image/png" })
+    const resized = new File([new Uint8Array(10)], "resized.png", { type: "image/png" })
+    mockCompressImage.mockResolvedValue(resized)
+    const out = await downscaleForEmbedding(file)
+    expect(out).toBe(file)
   })
 })

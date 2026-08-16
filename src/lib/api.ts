@@ -441,7 +441,10 @@ export async function submitDocxExport(
   blocks: Block[],
   pdfOptions?: PdfOptions,
 ): Promise<Blob> {
-  const processed = await processAllForExport(blocks, { pdfOptions, forcePng: true, kind: "docx" })
+  // DOCX never compresses: `compress: false` keeps the image cache hash
+  // (`comp:off`) honest, so a DOCX export can't serve its uncompressed file
+  // to a later PDF compile that expects the compressed one (and vice versa).
+  const processed = await processAllForExport(blocks, { pdfOptions, forcePng: true, kind: "docx", compress: false })
   const sanitized = processed.map(({ id, type, data }) => ({ id, type, data }))
   const images = processed
     .filter((p) => p.media)

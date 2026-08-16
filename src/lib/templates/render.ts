@@ -3,7 +3,7 @@ import { renderCover } from "./cover-styles"
 import { renderSection, renderCode, renderTable, renderProblem, renderHr, renderCallout, renderBlockquote, renderDefinition, renderContact, renderExperience, renderEducation, renderProject, renderShape, renderList, renderFootnote, renderRef, renderBibliography } from "./block-variants"
 import { escapeTypst, typstStr, normalizeColor, sanitizeLabel } from "./escape-typst"
 import type { TypstRendererMap } from "./renderer"
-import { TEXT_FONT_BLOCK_TYPES, type StyleDefaults, type VariableDefinition } from "@/types/block"
+import { TEXT_FONT_BLOCK_TYPES, type Block, type StyleDefaults, type VariableDefinition } from "@/types/block"
 import { buildVariableContext, resolveBlockData, resolveVariables } from "./variables"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@/lib/fonts"
 
@@ -574,13 +574,13 @@ export function renderTemplate(
  * font override. Used by block-level exports (PNG/SVG) which build their
  * own page setup around the block.
  */
-export function renderSingleBlockOutput(block: any, options?: Partial<PdfOptions>): string {
+export function renderSingleBlockOutput(block: Block, options?: Partial<PdfOptions>): string {
   const opts = { ...defaultOptions, ...options }
   const render = (renderers as any)[block.type]
   if (!render) return ""
   let out = render(block.data, opts)
   if (TEXT_FONT_BLOCK_TYPES.includes(block.type)) {
-    out = applyBlockFont(out, block.data?.fontFamily)
+    out = applyBlockFont(out, (block.data as { fontFamily?: string }).fontFamily)
   }
   return out
 }

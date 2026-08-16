@@ -138,20 +138,57 @@ describe("extractPdfStructure", () => {
     expect(mockExtractScannedPages).not.toHaveBeenCalled()
   })
 
-  it("rasterizes figures and appends them after the page's text items", async () => {
+  it("rasterizes figures and interleaves them at their vertical reading position", async () => {
     const figureOp = { fn: OPS.paintImageXObject, args: ["img1", 200, 150] }
     mockDoc([mockPage({ text: LONG_TEXT, ops: [figureOp] })])
     const result = await extractPdfStructure(file, { rasterizeFigures: true })
     expect(mockRasterizeRegion).toHaveBeenCalledTimes(1)
     expect(result.items).toHaveLength(2)
-    expect(result.items[1]).toMatchObject({
+    // The figure's region (y = -150..0) sits above the text line (y = 20),
+    // so it must sort before the paragraph.
+    expect(result.items[0]).toMatchObject({
       kind: "image",
       page: 1,
       engine: "text",
       width: 200,
       height: 150,
     })
-    expect(result.items[1].kind === "image" && result.items[1].file?.name).toBe("fig.png")
+    expect(result.items[0].kind === "image" && result.items[0].file?.name).toBe("fig.png")
+    expect(result.items[1]).toMatchObject({ kind: "paragraph", text: LONG_TEXT })
+  })
+
+  it("places a figure between the caption above it and the body below it", async () => {
+    const figureAbove = { fn: OPS.paintImageXObject, args: ["img1", 200, 150] }
+    const shift = { fn: OPS.transform, args: [1, 0, 0, 1, 0, 500] }
+    const figureBelow = { fn: OPS.paintImageXObject, args: ["img2", 200, 150] }
+    mockDoc([mockPage({ text: LONG_TEXT, ops: [figureAbove, shift, figureBelow] })])
+    const result = await extractPdfStructure(file, { rasterizeFigures: true })
+    expect(result.items.map((i) => i.kind)).toEqual(["image", "paragraph", "image"])
+    expect(result.items[1]).toMatchObject({ kind: "paragraph", text: LONG_TEXT })
+  })
+
+  it("treats short real-text pages as usable text (no vision upload)", async () => {
+    mockDoc([mockPage({ text: "See Figure 3" })])
+    const result = await extractPdfStructure(file, {
+      rasterizeFigures: false,
+      useVision: true,
+      isAuthenticated: true,
+    })
+    expect(mockExtractScannedPages).not.toHaveBeenCalled()
+    expect(result.pages).toEqual([{ number: 1, engine: "text" }])
+    expect(result.items).toHaveLength(1)
+    expect(result.items[0]).toMatchObject({ kind: "paragraph", text: "See Figure 3" })
+  })
+
+  it("routes digit-only pages to the vision engine", async () => {
+    mockDoc([mockPage({ text: "1 2 3 4 5" })])
+    const result = await extractPdfStructure(file, {
+      rasterizeFigures: false,
+      useVision: true,
+      isAuthenticated: true,
+    })
+    expect(mockExtractScannedPages).toHaveBeenCalledWith(file, expect.objectContaining({ pageNumbers: [1] }))
+    expect(result.pages).toEqual([{ number: 1, engine: "vision" }])
   })
 
   it("reports progress per page", async () => {

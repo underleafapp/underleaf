@@ -89,6 +89,7 @@ function tryBuildTable(rowGroups: RowGroup[], page: number): ImportItem | null {
     page,
     confidence: firstGroupBold ? "medium" : "low",
     engine: "text",
+    y: rowGroups[0]?.lines[0]?.y ?? 0,
     headers,
     rows: dataRows,
   }
@@ -155,6 +156,7 @@ export function classifyPage(lines: RawLine[], page: number, options?: ClassifyO
         page,
         confidence: "low",
         engine: "text",
+        y: run[0].y,
         expression: joinLines(run),
         display: true,
       })
@@ -167,6 +169,7 @@ export function classifyPage(lines: RawLine[], page: number, options?: ClassifyO
     // the last item.
     if (BULLET_RE.test(line.text) || ORDERED_RE.test(line.text)) {
       const ordered = ORDERED_RE.test(line.text)
+      const listY = line.y
       const listItems: string[] = []
       let j = i
       while (j < lines.length) {
@@ -196,6 +199,7 @@ export function classifyPage(lines: RawLine[], page: number, options?: ClassifyO
           page,
           confidence: "high",
           engine: "text",
+          y: listY,
           ordered,
           items: listItems,
         })
@@ -213,6 +217,7 @@ export function classifyPage(lines: RawLine[], page: number, options?: ClassifyO
         page,
         confidence: "high",
         engine: "text",
+        y: line.y,
         level,
         text: line.text.trim(),
       })
@@ -234,6 +239,7 @@ export function classifyPage(lines: RawLine[], page: number, options?: ClassifyO
           page,
           confidence: "medium",
           engine: "text",
+          y: run[0].y,
           code: run.map((l) => l.text).join("\n"),
         })
         i = j
@@ -284,6 +290,7 @@ export function classifyPage(lines: RawLine[], page: number, options?: ClassifyO
             page,
             confidence: "high",
             engine: "text",
+            y: pendingProse[0].y,
             text,
           })
         }

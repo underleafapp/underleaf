@@ -125,6 +125,7 @@ import { PdfImportReviewDialog } from "@/components/pdf-import-review-dialog"
 import { loadCustomTemplates, deleteCustomTemplate } from "@/lib/template-storage"
 import { importModelToBlocks } from "@/lib/import-model-to-blocks"
 import type { ImportItem, PdfImportResult } from "@/lib/import-model"
+import { getBlockLimit as getBlockLimitForPlan, getImageLimit as getImageLimitForPlan, getPdfImportLimits } from "@/lib/plan-limits"
 
 import type { TemplateDefinition } from "@/types/template"
 import { SignInDialog } from "@/components/sign-in-dialog"
@@ -345,7 +346,7 @@ function NewAssignment() {
 
   function canAddImages(current: Block[], adding: number): boolean {
     if (userPlan === "premium") return true
-    const limit = userPlan === "free" ? 30 : 10
+    const limit = getImageLimitForPlan(userPlan)
     if (countImages(current) + adding > limit) {
       setShowUpgradeDialog("images")
       toast.error(`Image limit reached (${limit}). Upgrade your plan to add more images.`)
@@ -355,8 +356,7 @@ function NewAssignment() {
   }
 
   function getBlockLimit(): number {
-    if (userPlan === "premium") return 500
-    return 50
+    return getBlockLimitForPlan(userPlan)
   }
 
   function canAddBlocks(current: Block[], adding: number): boolean {
@@ -3771,7 +3771,7 @@ function NewAssignment() {
         open={pdfImport !== null}
         file={pdfImport?.file as File}
         result={pdfImport?.result as PdfImportResult}
-        limits={userPlan === "premium" ? undefined : { blockLimit: 50, imageLimit: 10 }}
+        limits={getPdfImportLimits(userPlan)}
         onCancel={() => setPdfImport(null)}
         onNewDraft={(items) => applyPdfImport(items, "new")}
         onAppend={(items) => applyPdfImport(items, "append")}

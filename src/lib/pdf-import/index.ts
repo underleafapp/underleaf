@@ -93,19 +93,24 @@ async function extractPage(page: PdfPageLike): Promise<PageResult> {
   return { lines: merged, pageHeight, figures }
 }
 
-/** Minimum total text chars for a page's text layer to be usable. */
-const MIN_USABLE_TEXT_CHARS = 100
-/** Minimum letter density (letters/characters) — catches jumbled glyph layers. */
-const MIN_LETTER_RATIO = 0.35
+/** Minimum letter density (letters/non-space chars) — catches jumbled glyph
+ * layers and near-empty chrome without imposing a text-length floor, so
+ * legitimate short pages (epigraphs, "See Figure 3") stay on the local
+ * deterministic path instead of being shipped to the vision engine. */
+const MIN_LETTER_RATIO = 0.25
 
 function hasUsableText(lines: RawLine[]): boolean {
-  const text = lines.map((l) => l.text).join(" ")
-  if (text.length < MIN_USABLE_TEXT_CHARS) return false
   let letters = 0
-  for (const ch of text) {
-    if (/[a-zA-Z]/.test(ch)) letters++
+  let nonSpace = 0
+  for (const line of lines) {
+    for (const ch of line.text) {
+      if (ch === " " || ch === "\t") continue
+      nonSpace++
+      if (/[a-zA-Z]/.test(ch)) letters++
+    }
   }
-  return letters / text.length >= MIN_LETTER_RATIO
+  if (nonSpace === 0) return false
+  return letters / nonSpace >= MIN_LETTER_RATIO
 }
 
 /**
@@ -142,6 +147,10 @@ export async function extractPdfStructure(
 
   const cleaned = stripNoise(pages)
 
+  // Text-layer usability drives both the engine labels and the scanned-page
+  // selection; compute it once per page.
+  const usableByPage = new Map(cleaned.map((p) => [p.pageNumber, hasUsableText(p.lines)]))
+
   const items: ImportItem[] = []
   const pageEngines: PdfPageInfo[] = []
 
@@ -151,13 +160,14 @@ export async function extractPdfStructure(
     items.push(...textItems)
 
     // A page with a usable text layer is fully handled deterministically.
-    const usable = hasUsableText(pageLines.lines)
-    if (usable) {
+    if (usableByPage.get(p)) {
       pageEngines.push({ number: p, engine: "text" })
     }
 
-    // Rasterize this page's figures and append them after its text items.
-    // Figures live on text pages too — they are never sent anywhere.
+    // Rasterize this page's figures; they carry the same page and y
+    // coordinates as the text items, so the final sort interleaves them at
+    // their reading position. Figures live on text pages too — they are
+    // never sent anywhere.
     if (rasterizeFigures) {
       for (const region of figuresByPage.get(p) ?? []) {
         const page = await pdf.getPage(p)
@@ -182,7 +192,7 @@ export async function extractPdfStructure(
   // Scanned pages: vision reconstruction with per-page fallbacks.
   if (useVision && isAuthenticated) {
     const scannedPages = cleaned
-      .filter((pageLines) => !hasUsableText(pageLines.lines))
+      .filter((pageLines) => !usableByPage.get(pageLines.pageNumber))
       .map((pageLines) => pageLines.pageNumber)
 
     if (scannedPages.length > 0) {
@@ -203,14 +213,25 @@ export async function extractPdfStructure(
     }
   }
 
-  // Order by page (stable) — vision items land in reading position.
-  items.sort((a, b) => a.page - b.page)
+  // Order by page, then vertical reading position: figures land between the
+  // text items they sit among instead of after all of a page's prose.
+  // Items without a y (vision output) sort to the end of their page. The
+  // sort is stable, so equal-y items keep their extraction order. Note the
+  // heuristic tradeoff: absolute y can misorder two-column layouts, but it
+  // is strictly better than the previous page-only sort for the common
+  // single-column case (figure above its caption stays above it).
+  const xOf = (item: ImportItem): number => (item.kind === "image" ? item.x : 0)
+  items.sort(
+    (a, b) =>
+      a.page - b.page
+      || (a.y ?? Number.MAX_SAFE_INTEGER) - (b.y ?? Number.MAX_SAFE_INTEGER)
+      || xOf(a) - xOf(b),
+  )
 
   // Fill in any pages not classified above: usable-text pages default to
   // "text"; pages with no usable text and no vision result are "failed"
   // (they contributed nothing — the review UI surfaces them for a retry).
   const engineByPage = new Map(pageEngines.map((info) => [info.number, info.engine]))
-  const usableByPage = new Map(cleaned.map((p) => [p.pageNumber, hasUsableText(p.lines)]))
   const pagesInfo: PdfPageInfo[] = []
   for (let p = 1; p <= totalPages; p++) {
     const engine = engineByPage.get(p)
