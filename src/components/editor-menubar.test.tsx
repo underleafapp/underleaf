@@ -42,6 +42,8 @@ function setup(overrides: Record<string, any> = {}) {
     onCompile: vi.fn(),
     onDownload: vi.fn(),
     onExportDocx: vi.fn(),
+    onExportMarkdown: vi.fn(),
+    onExportHtml: vi.fn(),
     onImportUnderleaf: vi.fn(),
     onImportPdf: vi.fn(),
     onImportDocx: vi.fn(),

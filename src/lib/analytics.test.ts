@@ -223,6 +223,21 @@ describe("analytics", () => {
       expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "export_docx", ENV)
     })
 
+    it("exportBlock captures format and block type", () => {
+      Analytics.exportBlock("png", "mermaid")
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "export_block", { format: "png", block_type: "mermaid", ...ENV })
+    })
+
+    it("exportMarkdown captures correct event", () => {
+      Analytics.exportMarkdown()
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "export_markdown", ENV)
+    })
+
+    it("exportHtml captures correct event", () => {
+      Analytics.exportHtml()
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "export_html", ENV)
+    })
+
     it("chatMessageSent captures correct event", () => {
       Analytics.chatMessageSent(120)
       expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "chat_message_sent", { char_count: 120, ...ENV })

@@ -41,12 +41,15 @@ const DRAWING_CACHE_MAX = 30
 // be known — it drives the width-fit math in the template renderers.
 const drawingViewBox = { width: DRAWING_BOARD.w, height: DRAWING_BOARD.h }
 
-function computeImageBlockHash(block: Block, pdfOptions?: PdfOptions): string {
+function computeImageBlockHash(block: Block, pdfOptions?: Partial<PdfOptions>, compress = true): string {
   const d = block.data as Record<string, unknown>
   const file = d.file as File | null
   const fileTag = file ? `${file.name}:${file.size}:${file.lastModified}` : ""
-  const comp = pdfOptions?.imageCompression
-  const compTag = comp?.enabled ? `comp:${comp.level ?? 70}` : "comp:off"
+  let compTag = "comp:off"
+  if (compress) {
+    const comp = pdfOptions?.imageCompression
+    compTag = comp?.enabled ? `comp:${comp.level ?? 70}` : "comp:off"
+  }
   return `${fileTag}|${d.imageUrl ?? ""}|${d.crop ? JSON.stringify(d.crop) : ""}|${String(d.naturalWidth)}|${String(d.naturalHeight)}|${String(d.width)}|${compTag}`
 }
 
@@ -247,6 +250,167 @@ async function resolveImageFile(imgData: any): Promise<File | null> {
   return null
 }
 
+export type MediaExportKind = "pdf" | "docx" | "block"
+
+export interface BlockMediaOptions {
+  pdfOptions?: Partial<PdfOptions>
+  /** Rasterize mermaid/drawing to PNG even when SVG would be fine (DOCX + block-PNG export). */
+  forcePng?: boolean
+  /** Transparent PNG for mermaid rasterization (block export); DOCX wants white. */
+  transparentPng?: boolean
+  /** Apply image compression (PDF compile only). */
+  compress?: boolean
+  /** Export path, used for log wording. */
+  kind?: MediaExportKind
+}
+
+export interface ResolvedBlockMedia {
+  id: string
+  file: File
+  ext: string
+  naturalWidth?: number | null
+  naturalHeight?: number | null
+}
+
+/**
+ * Resolve the file backing a media block (image/mermaid/drawing) for
+ * export, sharing the compile caches across PDF, DOCX and block exports.
+ * Returns null for non-media blocks or when the block has no content to
+ * render; render failures throw {@link CompileError}.
+ */
+export async function resolveBlockMedia(block: Block, opts: BlockMediaOptions = {}): Promise<ResolvedBlockMedia | null> {
+  if (block.type === "image") {
+    const imgData = block.data as any
+    const blockHash = computeImageBlockHash(block, opts.pdfOptions, opts.compress !== false)
+    const cached = imageCompileCache.get(block.id)
+    if (cached && cached.blockHash === blockHash) {
+      return { id: cached.localId, file: cached.file, ext: cached.file.name.split(".").pop() || "png" }
+    }
+
+    let file = await resolveImageFile(imgData)
+    if (!file) return null
+
+    if (imgData.crop && typeof imgData.crop.x === "number") {
+      try {
+        const cropped = await applyImageCrop(file, imgData.crop)
+        if (cropped !== file) file = cropped
+      } catch (e) {
+        const prefix = opts.kind === "docx" ? "DOCX " : ""
+        logger.warn(`[api] ${prefix}image crop failed, using original: ${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
+
+    if (opts.compress && !imgData.imageUrl) {
+      const comp = opts.pdfOptions?.imageCompression
+      const contentArea = getContentArea(opts.pdfOptions)
+      const level = comp?.level ?? 70
+      const quality = qualityFromLevel(level, file.size)
+      const originalFile = file
+      if (comp?.enabled && imgData.naturalWidth && imgData.naturalHeight) {
+        try {
+          const pct = parseFloat(String(imgData.width || "100").replace("%", ""))
+          const targetWidth = getTargetWidth(
+            Number.isFinite(pct) && pct > 0 ? pct : 100,
+            imgData.naturalWidth,
+            contentArea.width,
+          )
+          const compressed = await compressImage(file, { maxWidth: targetWidth, quality })
+          file = compressed.size >= originalFile.size ? originalFile : compressed
+        } catch (e) {
+          logger.warn(`[api] image compression failed (maxWidth), using original: ${e instanceof Error ? e.message : String(e)}`)
+          file = originalFile
+        }
+      } else if (comp?.enabled) {
+        try {
+          const compressed = await compressImage(file, { quality })
+          file = compressed.size >= originalFile.size ? originalFile : compressed
+        } catch (e) {
+          logger.warn(`[api] image compression failed (no width), using original: ${e instanceof Error ? e.message : String(e)}`)
+          file = originalFile
+        }
+      }
+    }
+
+    const imgId = crypto.randomUUID()
+    imageCompileCache.set(block.id, { blockHash, file, localId: imgId })
+    if (imageCompileCache.size > IMAGE_CACHE_MAX) {
+      const firstKey = imageCompileCache.keys().next().value
+      if (firstKey) imageCompileCache.delete(firstKey)
+    }
+    return { id: imgId, file, ext: file.name.split(".").pop() || "png" }
+  }
+
+  if (block.type === "mermaid") {
+    const rendered = await resolveMermaidRender(block)
+    if (!rendered) return null
+    const png = rendered.png
+    let file: File
+    if (opts.forcePng) {
+      try {
+        const blob = await svgToPngBlob(rendered.svg, { whiteBackground: !opts.transparentPng })
+        file = new File([blob], "diagram.png", { type: "image/png" })
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e)
+        throw new CompileError(`Mermaid block "${block.id}" PNG export failed: ${message}`)
+      }
+    } else {
+      file = png ?? mermaidSvgToFile(rendered.svg)
+    }
+    return { id: crypto.randomUUID(), file, ext: opts.forcePng ? "png" : (png ? "png" : "svg"), naturalWidth: rendered.viewBox?.width, naturalHeight: rendered.viewBox?.height }
+  }
+
+  if (block.type === "drawing") {
+    const rendered = opts.forcePng ? await resolveDrawingPng(block) : await resolveDrawingRender(block)
+    if (!rendered) return null
+    return { id: crypto.randomUUID(), file: rendered.file, ext: rendered.ext, naturalWidth: rendered.viewBox.width, naturalHeight: rendered.viewBox.height }
+  }
+
+  return null
+}
+
+interface ProcessedBlock {
+  id: string
+  type: string
+  data: Record<string, unknown>
+  media?: ResolvedBlockMedia
+}
+
+async function processBlockForExport(b: Block, opts: BlockMediaOptions): Promise<ProcessedBlock> {
+  if (b.type === "barchart") {
+    return { id: b.id, type: b.type, data: sanitizeData(b) }
+  }
+  const media = await resolveBlockMedia(b, opts)
+  if (media) {
+    const extra: Record<string, unknown> = { _imageId: media.id, _ext: media.ext }
+    if (media.naturalWidth != null) extra.naturalWidth = media.naturalWidth
+    if (media.naturalHeight != null) extra.naturalHeight = media.naturalHeight
+    return { id: b.id, type: b.type, data: { ...sanitizeData(b), ...extra }, media }
+  }
+  if (b.type === "image") {
+    if (opts.kind === "docx") {
+      logger.warn(`[api] DOCX image block ${b.id} has no file, skipping in export`)
+    } else if (opts.kind === "pdf") {
+      logger.warn(`[api] image block ${b.id} has no file, skipping in PDF`)
+    } else {
+      logger.warn(`[api] image block ${b.id} has no file, skipping in export`)
+    }
+  }
+  return { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
+}
+
+async function processAllForExport(blocks: Block[], opts: BlockMediaOptions): Promise<ProcessedBlock[]> {
+  const results = await Promise.allSettled(blocks.filter(b => !b.disabled).map(b => processBlockForExport(b, opts)))
+  const sanitized: ProcessedBlock[] = []
+  for (const r of results) {
+    if (r.status === "fulfilled") {
+      sanitized.push(r.value)
+    } else if (r.reason instanceof CompileError) {
+      throw r.reason
+    }
+  }
+  return sanitized
+}
+
 export async function submitCompile(
   title: string,
   blocks: Block[],
@@ -262,143 +426,11 @@ export async function submitCompile(
     throw new CompileError(`Block validation failed: ${errorMessages}`, { kind: "validation" })
   }
 
-  const images: Array<{ id: string; file: File }> = []
-  const contentArea = getContentArea(pdfOptions)
-
-  async function process(b: Block): Promise<{ id: string; type: string; data: Record<string, unknown> }> {
-    let result: any
-    if (b.type === "image") {
-      const imgData = b.data as any
-
-      const blockHash = computeImageBlockHash(b, pdfOptions)
-      const cached = imageCompileCache.get(b.id)
-      if (cached && cached.blockHash === blockHash) {
-        images.push({ id: cached.localId, file: cached.file })
-        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: cached.localId, _ext: cached.file.name.split(".").pop() || "png" } }
-      } else {
-        let file = await resolveImageFile(imgData)
-        if (file) {
-          const imgId = crypto.randomUUID()
-          const alreadyUploaded = !!imgData.imageUrl
-
-          if (imgData.crop && typeof imgData.crop.x === "number") {
-            try {
-              const cropped = await applyImageCrop(file, imgData.crop)
-              if (cropped !== file) {
-                file = cropped
-              }
-            } catch (e) {
-              logger.warn(`[api] image crop failed, using original: ${e instanceof Error ? e.message : String(e)}`)
-            }
-          }
-
-          if (!alreadyUploaded) {
-            const comp = pdfOptions?.imageCompression
-            if (comp?.enabled && imgData.naturalWidth && imgData.naturalHeight) {
-              const level = comp.level ?? 70
-              const pct = parseFloat(String(imgData.width || "100").replace("%", ""))
-              const targetWidth = getTargetWidth(
-                Number.isFinite(pct) && pct > 0 ? pct : 100,
-                imgData.naturalWidth,
-                contentArea.width,
-              )
-              const quality = qualityFromLevel(level, file.size)
-              const originalFile = file
-              try {
-                file = await compressImage(file, { maxWidth: targetWidth, quality })
-                if (file.size >= originalFile.size) {
-                  file = originalFile
-                }
-              } catch (e) {
-                logger.warn(`[api] image compression failed (maxWidth), using original: ${e instanceof Error ? e.message : String(e)}`)
-                file = originalFile
-              }
-            } else if (comp?.enabled) {
-              const level = comp.level ?? 70
-              const quality = qualityFromLevel(level, file.size)
-              const originalFile = file
-              try {
-                file = await compressImage(file, { quality })
-                if (file.size >= originalFile.size) {
-                  file = originalFile
-                }
-              } catch (e) {
-                logger.warn(`[api] image compression failed (no width), using original: ${e instanceof Error ? e.message : String(e)}`)
-                file = originalFile
-              }
-            }
-          }
-          images.push({ id: imgId, file })
-
-          imageCompileCache.set(b.id, { blockHash, file, localId: imgId })
-          if (imageCompileCache.size > IMAGE_CACHE_MAX) {
-            const firstKey = imageCompileCache.keys().next().value
-            if (firstKey) imageCompileCache.delete(firstKey)
-          }
-
-          result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: file.name.split(".").pop() || "png" } }
-        } else {
-          logger.warn(`[api] image block ${b.id} has no file, skipping in PDF`)
-          result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
-        }
-      }
-    } else if (b.type === "barchart") {
-      result = { id: b.id, type: b.type, data: sanitizeData(b) }
-    } else if (b.type === "mermaid") {
-      const rendered = await resolveMermaidRender(b)
-      if (rendered) {
-        const imgId = crypto.randomUUID()
-        const png = rendered.png
-        const file = png ?? mermaidSvgToFile(rendered.svg)
-        images.push({ id: imgId, file })
-        result = {
-          id: b.id,
-          type: b.type,
-          data: {
-            ...sanitizeData(b),
-            _imageId: imgId,
-            _ext: png ? "png" : "svg",
-            naturalWidth: rendered.viewBox?.width,
-            naturalHeight: rendered.viewBox?.height,
-          },
-        }
-      } else {
-        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
-      }
-    } else if (b.type === "drawing") {
-      const rendered = await resolveDrawingRender(b)
-      if (rendered) {
-        const imgId = crypto.randomUUID()
-        images.push({ id: imgId, file: rendered.file })
-        result = {
-          id: b.id,
-          type: b.type,
-          data: {
-            ...sanitizeData(b),
-            _imageId: imgId,
-            _ext: rendered.ext,
-            naturalWidth: rendered.viewBox.width,
-            naturalHeight: rendered.viewBox.height,
-          },
-        }
-      } else {
-        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
-      }
-    } else {
-      result = { id: b.id, type: b.type, data: sanitizeData(b) }
-    }
-    return result
-  }
-
-  const results = await Promise.allSettled(blocks.filter(b => !b.disabled).map(process))
-  const sanitized: Array<{ id: string; type: string; data: Record<string, unknown> }> = []
-  for (const r of results) {
-    if (r.status === "fulfilled") {
-      sanitized.push(r.value)
-    } else if (r.reason instanceof CompileError) {
-      throw r.reason
-    }
-  }
+  const processed = await processAllForExport(blocks, { pdfOptions, compress: true, kind: "pdf" })
+  const sanitized = processed.map(({ id, type, data }) => ({ id, type, data }))
+  const images = processed
+    .filter((p) => p.media)
+    .map((p) => ({ id: p.media!.id, file: p.media!.file }))
 
   const { source: typstSource, sourceMap } = renderTemplate(title, sanitized, pdfOptions, variables)
   return compileToPdf(typstSource, images, signal, sourceMap)
@@ -409,89 +441,11 @@ export async function submitDocxExport(
   blocks: Block[],
   pdfOptions?: PdfOptions,
 ): Promise<Blob> {
-  const images: Array<{ id: string; file: File }> = []
-
-  async function sanitize(b: Block): Promise<{ id: string; type: string; data: Record<string, unknown> }> {
-    let result: any
-    if (b.type === "image") {
-      const imgData = b.data as any
-      let file = await resolveImageFile(imgData)
-      if (file) {
-        const imgId = crypto.randomUUID()
-        if (imgData.crop && typeof imgData.crop.x === "number") {
-          try {
-            const cropped = await applyImageCrop(file, imgData.crop)
-            if (cropped !== file) file = cropped
-          } catch (e) {
-            logger.warn(`[api] DOCX image crop failed, using original: ${e instanceof Error ? e.message : String(e)}`)
-          }
-        }
-        images.push({ id: imgId, file })
-        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: imgId, _ext: file.name.split(".").pop() || "png" } }
-      } else {
-        logger.warn(`[api] DOCX image block ${b.id} has no file, skipping in export`)
-        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
-      }
-    } else if (b.type === "mermaid") {
-      const rendered = await resolveMermaidRender(b)
-      if (rendered) {
-        try {
-          const png = await svgToPngBlob(rendered.svg)
-          const imgId = crypto.randomUUID()
-          const file = new File([png], "diagram.png", { type: "image/png" })
-          images.push({ id: imgId, file })
-          result = {
-            id: b.id,
-            type: b.type,
-            data: {
-              ...sanitizeData(b),
-              _imageId: imgId,
-              _ext: "png",
-              naturalWidth: rendered.viewBox?.width,
-              naturalHeight: rendered.viewBox?.height,
-            },
-          }
-        } catch (e) {
-          const message = e instanceof Error ? e.message : String(e)
-          throw new CompileError(`Mermaid block "${b.id}" PNG export failed: ${message}`)
-        }
-      } else {
-        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
-      }
-    } else if (b.type === "drawing") {
-      const rendered = await resolveDrawingPng(b)
-      if (rendered) {
-        const imgId = crypto.randomUUID()
-        images.push({ id: imgId, file: rendered.file })
-        result = {
-          id: b.id,
-          type: b.type,
-          data: {
-            ...sanitizeData(b),
-            _imageId: imgId,
-            _ext: "png",
-            naturalWidth: rendered.viewBox.width,
-            naturalHeight: rendered.viewBox.height,
-          },
-        }
-      } else {
-        result = { id: b.id, type: b.type, data: { ...sanitizeData(b), _imageId: undefined } }
-      }
-    } else {
-      result = { id: b.id, type: b.type, data: sanitizeData(b) }
-    }
-    return result
-  }
-
-  const results = await Promise.allSettled(blocks.filter(b => !b.disabled).map(sanitize))
-  const sanitized: Array<{ id: string; type: string; data: Record<string, unknown> }> = []
-  for (const r of results) {
-    if (r.status === "fulfilled") {
-      sanitized.push(r.value)
-    } else if (r.reason instanceof CompileError) {
-      throw r.reason
-    }
-  }
+  const processed = await processAllForExport(blocks, { pdfOptions, forcePng: true, kind: "docx" })
+  const sanitized = processed.map(({ id, type, data }) => ({ id, type, data }))
+  const images = processed
+    .filter((p) => p.media)
+    .map((p) => ({ id: p.media!.id, file: p.media!.file }))
 
   return blocksToDocxBlob(title, sanitized, images, pdfOptions)
 }

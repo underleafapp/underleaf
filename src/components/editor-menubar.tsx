@@ -179,6 +179,8 @@ interface EditorMenubarProps {
   onCompile: () => void
   onDownload: () => void
   onExportDocx: () => void
+  onExportMarkdown: () => void
+  onExportHtml: () => void
   onImportUnderleaf: () => void
   onImportPdf: () => void
   onImportDocx: () => void
@@ -305,6 +307,8 @@ export function EditorMenubar({
   onCompile,
   onDownload,
   onExportDocx,
+  onExportMarkdown,
+  onExportHtml,
   onImportUnderleaf,
   onImportPdf,
   onImportDocx,
@@ -535,6 +539,15 @@ export function EditorMenubar({
               <MenubarItem onClick={onExportDocx}>
                 <FileTextIcon className="size-4" />
                 Export as Word
+              </MenubarItem>
+              <MenubarSeparator />
+              <MenubarItem onClick={onExportMarkdown}>
+                <FileTextIcon className="size-4" />
+                Export as Markdown
+              </MenubarItem>
+              <MenubarItem onClick={onExportHtml}>
+                <FileTextIcon className="size-4" />
+                Export as HTML
               </MenubarItem>
               <MenubarSeparator />
               <MenubarItem disabled className="text-muted-foreground text-xs">

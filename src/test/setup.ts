@@ -96,7 +96,7 @@ if (typeof window !== "undefined") {
 
   // base-ui's Popover waits for exit animations before unmounting; jsdom has
   // no animation timing, so components close synchronously instead.
-  if (typeof globalThis.BASE_UI_ANIMATIONS_DISABLED === "undefined") {
+  if (typeof (globalThis as any).BASE_UI_ANIMATIONS_DISABLED === "undefined") {
     Object.defineProperty(globalThis, "BASE_UI_ANIMATIONS_DISABLED", {
       value: true,
       configurable: true,

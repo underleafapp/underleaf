@@ -32,6 +32,8 @@ interface PdfPreviewProps {
   onOpenFullSize?: () => void
   onDownload?: () => void
   onExportDocx?: () => void
+  onExportMarkdown?: () => void
+  onExportHtml?: () => void
   onExportUnderleaf?: () => void
   onPreviewReady?: (pdfUrl: string) => void
   sheet?: boolean
@@ -39,7 +41,7 @@ interface PdfPreviewProps {
 }
 
 export function PdfPreview({
-  onCompile, onFixWithAi, onOpenFullSize, onDownload, onExportDocx, onExportUnderleaf, onPreviewReady,
+  onCompile, onFixWithAi, onOpenFullSize, onDownload, onExportDocx, onExportMarkdown, onExportHtml, onExportUnderleaf, onPreviewReady,
   sheet, pinchToResize,
 }: PdfPreviewProps) {
   const { resolvedTheme } = useTheme()
@@ -131,6 +133,14 @@ export function PdfPreview({
               <DropdownMenuItem onClick={onExportDocx}>
                 <FileTextIcon className="size-4" />
                 <span>Export as Word</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={onExportMarkdown}>
+                <FileTextIcon className="size-4" />
+                <span>Export as Markdown</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={onExportHtml}>
+                <FileTextIcon className="size-4" />
+                <span>Export as HTML</span>
               </DropdownMenuItem>
               <DropdownMenuItem onClick={onExportUnderleaf}>
                 <DownloadSimpleIcon className="size-4" />

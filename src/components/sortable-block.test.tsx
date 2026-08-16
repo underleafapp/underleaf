@@ -34,7 +34,7 @@ vi.mock("@/components/ui/dropdown-menu", () => {
     DropdownMenu,
     DropdownMenuTrigger: ({ children }: any) => <button>{children}</button>,
     DropdownMenuContent: ({ children }: any) => <div>{children}</div>,
-    DropdownMenuItem: ({ children, onClick }: any) => <button onClick={onClick}>{children}</button>,
+    DropdownMenuItem: ({ children, onClick, disabled }: any) => <button onClick={onClick} disabled={disabled}>{children}</button>,
     DropdownMenuSeparator: () => <hr />,
   }
 })
@@ -323,6 +323,32 @@ describe("SortableBlock interactions", () => {
     renderBlock({ block: block({ language: "rust", code: "fn main() {}" }, { type: "code" }), onRunCodeBlock })
     fireEvent.click(screen.getByRole("button", { name: /run in terminal/i }))
     expect(onRunCodeBlock).toHaveBeenCalledWith("fn main() {}", "rust")
+  })
+
+  it("exports the block as PNG from the menu", () => {
+    const onExportBlock = vi.fn()
+    renderBlock({ onExportBlock })
+    fireEvent.click(screen.getByRole("button", { name: "Export as PNG" }))
+    expect(onExportBlock).toHaveBeenCalledWith(baseProps.block, "png")
+  })
+
+  it("exports the block as SVG from the menu", () => {
+    const onExportBlock = vi.fn()
+    renderBlock({ onExportBlock })
+    fireEvent.click(screen.getByRole("button", { name: "Export as SVG" }))
+    expect(onExportBlock).toHaveBeenCalledWith(baseProps.block, "svg")
+  })
+
+  it("disables SVG export for image blocks", () => {
+    const onExportBlock = vi.fn()
+    renderBlock({ block: block({ caption: "Photo", width: "100%" }, { type: "image" }), onExportBlock })
+    const svgButton = screen.getByRole("button", { name: "Export as SVG" })
+    expect(svgButton.hasAttribute("disabled")).toBe(true)
+  })
+
+  it("hides export items for document-structural blocks", () => {
+    renderBlock({ block: block({}, { type: "pagebreak" }), onExportBlock: vi.fn() })
+    expect(screen.queryByRole("button", { name: "Export as PNG" })).not.toBeInTheDocument()
   })
 
   it("renames the block via the menu and Enter", () => {

@@ -46,6 +46,8 @@ function setup(overrides: Partial<Parameters<typeof EditorToolbar>[0]> = {}) {
     onCompile: vi.fn(),
     onDownload: vi.fn(),
     onExportDocx: vi.fn(),
+    onExportMarkdown: vi.fn(),
+    onExportHtml: vi.fn(),
     onExportUnderleaf: vi.fn(),
     onOpenVersionHistory: vi.fn(),
     onNewDraft: vi.fn(),

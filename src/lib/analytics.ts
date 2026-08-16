@@ -150,6 +150,18 @@ export const Analytics = {
     trackEvent("export_docx")
   },
 
+  exportBlock(format: "png" | "svg", blockType: string): void {
+    trackEvent("export_block", { format, block_type: blockType })
+  },
+
+  exportMarkdown(): void {
+    trackEvent("export_markdown")
+  },
+
+  exportHtml(): void {
+    trackEvent("export_html")
+  },
+
   chatMessageSent(charCount: number): void {
     trackEvent("chat_message_sent", { char_count: charCount })
   },

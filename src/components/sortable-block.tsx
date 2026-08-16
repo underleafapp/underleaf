@@ -17,6 +17,7 @@ import {
 import type { Block, BlockType } from "@/types/block"
 import { useUploadStore } from "@/lib/upload-store"
 import { useEditorUIStore } from "@/lib/editor-ui-store"
+import { canExportBlock, canExportBlockSvg } from "@/lib/export-block"
 
 export const icons: Record<BlockType, typeof FileTextIcon> = {
   cover: BookIcon,
@@ -181,6 +182,7 @@ interface SortableBlockProps {
   onRename?: (id: string, name: string) => void
   onToggleDisabled?: () => void
   onRunCodeBlock?: (code: string, language: string) => void
+  onExportBlock?: (block: Block, format: "png" | "svg") => void
   showCheckbox?: boolean
   isChecked?: boolean
   onToggleCheck?: () => void
@@ -210,6 +212,9 @@ export const SortableBlock = memo(function SortableBlock(props: SortableBlockPro
   const onRename = useCallback((id: string, name: string) => propsRef.current.onRename?.(id, name), [])
   const onToggleDisabled = useCallback(() => propsRef.current.onToggleDisabled?.(), [])
   const onRunCodeBlock = useCallback((code: string, language: string) => propsRef.current.onRunCodeBlock?.(code, language), [])
+  const onExportBlock = useCallback((format: "png" | "svg") => {
+    propsRef.current.onExportBlock?.(propsRef.current.block, format)
+  }, [])
   const onToggleCheck = useCallback(() => propsRef.current.onToggleCheck?.(), [])
   const onMenuOpen = useCallback(() => propsRef.current.onMenuOpen?.(), [])
   const onMoveToTop = useCallback(() => propsRef.current.onMoveToTop?.(), [])
@@ -390,6 +395,20 @@ export const SortableBlock = memo(function SortableBlock(props: SortableBlockPro
                   <TerminalIcon className="size-4" />
                   Run in Terminal
                 </DropdownMenuItem>
+              )}
+
+              {canExportBlock(block) && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => { onExportBlock("png"); setContextMenuOpen(false) }}>
+                    <ImageIcon className="size-4" />
+                    Export as PNG
+                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={!canExportBlockSvg(block)} onClick={() => { if (canExportBlockSvg(block)) { onExportBlock("svg"); setContextMenuOpen(false) } }}>
+                    <CodeIcon className="size-4" />
+                    Export as SVG
+                  </DropdownMenuItem>
+                </>
               )}
 
               <DropdownMenuSeparator />

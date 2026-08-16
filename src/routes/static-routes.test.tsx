@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest"
+import { describe, it, expect, vi, beforeAll } from "vitest"
 import { render, screen } from "@testing-library/react"
 
 const mockParams: Record<string, string> = { slug: "underleaf-how-it-works", topic: "getting-started" }
@@ -23,6 +23,24 @@ async function renderRoute(path: string) {
   const Component = resolved.component
   return render(<Component />)
 }
+
+const routePaths = [
+  "./blog.index",
+  "./blog.$slug",
+  "./privacy",
+  "./terms",
+  "./compare-07",
+  "./help/index",
+  "./help.$topic",
+]
+
+beforeAll(async () => {
+  for (const path of routePaths) {
+    const mod = await import(path)
+    const lazyComp = mod.Route.options.component as any
+    await lazyComp()
+  }
+})
 
 describe("static routes", () => {
   it("blog index lists blog posts", async () => {

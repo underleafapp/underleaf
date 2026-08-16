@@ -135,7 +135,7 @@ function parseCm(v?: string, fallback: number = 25): number {
   return num * 10
 }
 
-export function getContentArea(opts?: PdfOptions): { width: number; height: number } {
+export function getContentArea(opts?: Partial<PdfOptions>): { width: number; height: number } {
   const paper = PAPER_SIZES[opts?.paperSize || "a4"] ?? PAPER_SIZES.a4
   const marginVal = MARGIN_VALUES[opts?.margin || "normal"] ?? MARGIN_VALUES.normal
 
@@ -567,4 +567,20 @@ export function renderTemplate(
   }
 
   return { source, sourceMap }
+}
+
+/**
+ * Render a single block's Typst output, including its scoped per-block
+ * font override. Used by block-level exports (PNG/SVG) which build their
+ * own page setup around the block.
+ */
+export function renderSingleBlockOutput(block: any, options?: Partial<PdfOptions>): string {
+  const opts = { ...defaultOptions, ...options }
+  const render = (renderers as any)[block.type]
+  if (!render) return ""
+  let out = render(block.data, opts)
+  if (TEXT_FONT_BLOCK_TYPES.includes(block.type)) {
+    out = applyBlockFont(out, block.data?.fontFamily)
+  }
+  return out
 }
