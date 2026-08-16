@@ -350,6 +350,92 @@ describe("onRequestPut", () => {
     const response = await onRequestPut(makeContext({ request: makePutRequest({ title: "T", blocks: [] }) }))
     expect(response.status).toBe(404)
   })
+
+  it("records marketplace template usage on first save", async () => {
+    vi.mocked(permissions.ensureDraftIndexed).mockResolvedValue(null)
+    const { db, firstMock, prepareMock, runMock } = chainableDb()
+    firstMock
+      .mockResolvedValueOnce({ version: 1 })
+      .mockResolvedValueOnce({ author_id: "other-author" })
+    runMock.mockResolvedValue({ meta: { changes: 1 } })
+    const ctx = makeContext({
+      env: { DB: db },
+      request: makePutRequest({ title: "T", blocks: [], template: "market-t1" }),
+    })
+    ctx.env.DATA_BUCKET.put.mockResolvedValue({} as any)
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(200)
+    const sqls = prepareMock.mock.calls.map((c: string[]) => c[0])
+    expect(sqls.some((s) => s.includes("INSERT INTO marketplace_template_usage"))).toBe(true)
+    expect(sqls.some((s) => s.includes("usage_count = usage_count + 1"))).toBe(true)
+  })
+
+  it("does not double count usage when the user already used the template", async () => {
+    vi.mocked(permissions.ensureDraftIndexed).mockResolvedValue(null)
+    const { db, firstMock, prepareMock, runMock } = chainableDb()
+    firstMock
+      .mockResolvedValueOnce({ version: 1 })
+      .mockResolvedValueOnce({ author_id: "other-author" })
+    runMock
+      .mockResolvedValueOnce({ meta: { changes: 1 } })  // draft upsert
+      .mockResolvedValueOnce({ meta: { changes: 0 } })  // usage insert conflicts
+    const ctx = makeContext({
+      env: { DB: db },
+      request: makePutRequest({ title: "T", blocks: [], template: "market-t1" }),
+    })
+    ctx.env.DATA_BUCKET.put.mockResolvedValue({} as any)
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(200)
+    const sqls = prepareMock.mock.calls.map((c: string[]) => c[0])
+    expect(sqls.some((s) => s.includes("INSERT INTO marketplace_template_usage"))).toBe(true)
+    expect(sqls.some((s) => s.includes("usage_count = usage_count + 1"))).toBe(false)
+  })
+
+  it("skips usage when the author uses their own template", async () => {
+    vi.mocked(permissions.ensureDraftIndexed).mockResolvedValue(null)
+    const { db, firstMock, prepareMock } = chainableDb()
+    firstMock
+      .mockResolvedValueOnce({ version: 1 })
+      .mockResolvedValueOnce({ author_id: "u1" })
+    const ctx = makeContext({
+      env: { DB: db },
+      request: makePutRequest({ title: "T", blocks: [], template: "market-t1" }),
+    })
+    ctx.env.DATA_BUCKET.put.mockResolvedValue({} as any)
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(200)
+    const sqls = prepareMock.mock.calls.map((c: string[]) => c[0])
+    expect(sqls.some((s) => s.includes("marketplace_template_usage"))).toBe(false)
+  })
+
+  it("ignores non-marketplace templates", async () => {
+    vi.mocked(permissions.ensureDraftIndexed).mockResolvedValue(null)
+    const { db, firstMock, prepareMock } = chainableDb()
+    firstMock.mockResolvedValueOnce({ version: 1 })
+    const ctx = makeContext({
+      env: { DB: db },
+      request: makePutRequest({ title: "T", blocks: [], template: "blank" }),
+    })
+    ctx.env.DATA_BUCKET.put.mockResolvedValue({} as any)
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(200)
+    const sqls = prepareMock.mock.calls.map((c: string[]) => c[0])
+    expect(sqls.some((s) => s.includes("marketplace_template_usage"))).toBe(false)
+  })
+
+  it("skips usage tracking for existing drafts", async () => {
+    const { db, firstMock, prepareMock } = chainableDb()
+    firstMock.mockResolvedValueOnce({ version: 1 })
+    const ctx = makeContext({
+      env: { DB: db },
+      request: makePutRequest({ title: "T", blocks: [], template: "market-t1" }),
+    })
+    ctx.env.DATA_BUCKET.put.mockResolvedValue({} as any)
+    const response = await onRequestPut(ctx)
+    expect(response.status).toBe(200)
+    const sqls = prepareMock.mock.calls.map((c: string[]) => c[0])
+    expect(sqls.some((s) => s.includes("marketplace_template_usage"))).toBe(false)
+  })
 })
 
 describe("onRequestDelete", () => {

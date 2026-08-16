@@ -12,6 +12,7 @@ import type { PdfOptions } from "@/lib/api"
 import { defaultPdfOptions } from "@/lib/pdf-options"
 import { getStorage } from "./storage-adapter"
 import { isDesktop } from "./desktop-env"
+import { getMarketplaceTemplate } from "./marketplace"
 import type { DraftMeta, VersionSnapshot } from "./draft-storage"
 import { getMaxDrafts, restoreBlocksFromSnapshot, apiHeaders } from "./draft-storage"
 import { serializeBlocks } from "./block-serialization"
@@ -169,7 +170,19 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
           // ?draft= instead of regenerating content from the template).
           syncDraftUrl(requestedDraftId, { stripTemplate: true })
         } else if (!loadFailed) {
-          const def = getStartingTemplate(fallbackTemplate)
+          // Marketplace templates aren't in the built-in registry: resolve
+          // them by id so their blocks (and their id in the draft's template
+          // field, which powers usage tracking) survive the navigation.
+          let def = getStartingTemplate(fallbackTemplate)
+          if (fallbackTemplate.startsWith("market-")) {
+            try {
+              const resolved = await getMarketplaceTemplate(fallbackTemplate)
+              def = resolved.template
+            } catch (err) {
+              logger.warn(`[useDraft] marketplace template resolution failed: ${err instanceof Error ? err.message : String(err)}`)
+              toast.error("Failed to load marketplace template")
+            }
+          }
           const defaultBlocks = createDefaultBlocks(def)
           const newSelectedId = defaultBlocks[0]?.id ?? null
           const mergedOptions = def.pdfDefaults

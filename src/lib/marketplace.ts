@@ -5,7 +5,7 @@ import { getUserId } from "@/lib/utils"
 
 export interface MarketplaceListParams {
   category?: string
-  sort?: "upvotes" | "newest" | "name" | "usage"
+  sort?: "top" | "upvotes" | "newest" | "name" | "usage"
   search?: string
   cursor?: string
   limit?: number
@@ -123,7 +123,9 @@ export async function toggleUpvote(
     credentials: "same-origin",
   })
   if (!res.ok) {
-    throw new Error("Failed to toggle upvote")
+    let body: Record<string, unknown> | undefined
+    try { body = await res.json() as Record<string, unknown> } catch {}
+    throw new Error(body?.error ? String(body.error) : "Failed to toggle upvote")
   }
   return (await res.json()) as { upvoted: boolean; upvotes: number }
 }
@@ -144,6 +146,7 @@ export function normalizeMarketplaceTemplate(raw: Record<string, unknown>): Temp
     tags: parseJsonField<string[]>(raw.tags, []),
     featured: (raw.featured as number) === 1,
     upvotes: (raw.upvotes as number) ?? 0,
+    hasUpvoted: (raw.hasUpvoted as boolean) ?? false,
     usageCount: (raw.usage_count as number) ?? 0,
     author: {
       id: raw.author_id as string,

@@ -2,6 +2,7 @@ import { getSessionUser } from "../../utils/auth"
 import { getCorsHeaders, json } from "../../utils/cors"
 import { isRateLimited } from "../../utils/rate-limit"
 import { sanitizeInt, truncate, serializedSize, MAX_MARKETPLACE_INITIAL_BLOCKS, MAX_MARKETPLACE_PREAMBLE, MAX_MARKETPLACE_TAGS, MAX_MARKETPLACE_TAG_LENGTH, MAX_MARKETPLACE_NAME, MAX_MARKETPLACE_DESCRIPTION } from "../../utils/limits"
+import { topScoreExpression, decodeMarketplaceCursor, encodeMarketplaceCursor } from "./ranking"
 import type { Logger } from "../../utils/logger"
 
 interface Env {
@@ -20,7 +21,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   const url = new URL(request.url)
   const category = url.searchParams.get("category") || ""
-  const sort = url.searchParams.get("sort") || "upvotes"
+  const sort = url.searchParams.get("sort") || "top"
   const search = url.searchParams.get("search") || ""
   const cursor = url.searchParams.get("cursor") || ""
   const limit = Math.min(sanitizeInt(url.searchParams.get("limit"), 20, 50), 50)
@@ -28,7 +29,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   logger.info("marketplace list request", { category, sort, search: search ? search.slice(0, 50) : "", hasCursor: !!cursor, limit })
 
   try {
-    let sql = "SELECT * FROM marketplace_templates WHERE 1=1"
+    const topScore = topScoreExpression()
+    let sql = `SELECT *, ${topScore} AS score FROM marketplace_templates WHERE 1=1`
     const params: unknown[] = []
 
     if (category && category !== "all") {
@@ -43,19 +45,38 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     let orderClause: string
+    let orderCol: string
+    let cursorCol: "score" | "created_at" | "name" | "usage_count" | "upvotes"
     switch (sort) {
+      case "top":
+        orderClause = `${topScore} DESC, id DESC`
+        orderCol = topScore
+        cursorCol = "score"
+        break
       case "newest":
-        orderClause = "created_at DESC"
+        orderClause = "created_at DESC, id DESC"
+        orderCol = "created_at"
+        cursorCol = "created_at"
         break
       case "name":
-        orderClause = "name ASC"
+        orderClause = "name ASC, id DESC"
+        orderCol = "name"
+        cursorCol = "name"
         break
       case "usage":
-        orderClause = "usage_count DESC"
+        orderClause = "usage_count DESC, id DESC"
+        orderCol = "usage_count"
+        cursorCol = "usage_count"
         break
       case "upvotes":
+        orderClause = "upvotes DESC, id DESC"
+        orderCol = "upvotes"
+        cursorCol = "upvotes"
+        break
       default:
-        orderClause = "upvotes DESC"
+        orderClause = `${topScore} DESC, id DESC`
+        orderCol = topScore
+        cursorCol = "score"
         break
     }
 
@@ -63,16 +84,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     params.push(limit + 1)
 
     if (cursor) {
-      let decodedCursor: { id: string; value: number }
-      try {
-        decodedCursor = JSON.parse(atob(cursor))
-      } catch {
-        return json({ error: "Invalid cursor" }, 400, cors)
-      }
-      const orderCol = sort === "newest" ? "created_at" : sort === "usage" ? "usage_count" : "upvotes"
-      sql = sql.replace("WHERE 1=1", `WHERE 1=1 AND (${orderCol} < ? OR (${orderCol} = ? AND id < ?))`)
-      params.unshift(decodedCursor.value, decodedCursor.value, decodedCursor.id)
-      logger.info("marketplace cursor pagination", { orderCol, cursorValue: decodedCursor.value, cursorId: decodedCursor.id })
+      const decoded = decodeMarketplaceCursor(cursor)
+      if (!decoded) return json({ error: "Invalid cursor" }, 400, cors)
+      sql = sql.replace(
+        "WHERE 1=1",
+        `WHERE 1=1 AND (${orderCol} < ? OR (${orderCol} = ? AND id < ?))`
+      )
+      params.unshift(decoded.value, decoded.value, decoded.id)
+      logger.info("marketplace cursor pagination", { sort, cursorValue: decoded.value, cursorId: decoded.id })
     }
 
     logger.info("marketplace SQL", { sql: sql.slice(0, 300), paramCount: params.length })
@@ -88,8 +107,26 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     let nextCursor: string | null = null
     if (hasMore && templates.length > 0) {
       const last = templates[templates.length - 1]
-      const orderCol = sort === "newest" ? "created_at" : sort === "usage" ? "usage_count" : "upvotes"
-      nextCursor = btoa(JSON.stringify({ id: last.id, value: last[orderCol] }))
+      nextCursor = encodeMarketplaceCursor({ id: String(last.id), value: last[cursorCol] as number | string })
+    }
+
+    // Attach the caller's upvote state so cards render correctly on reload.
+    try {
+      const sessionUser = await getSessionUser(request, env).catch(() => null)
+      if (sessionUser && templates.length > 0) {
+        const ids = templates.map((t) => String(t.id))
+        const placeholders = ids.map(() => "?").join(",")
+        const upvotedRows = await env.DB.prepare(
+          `SELECT template_id FROM marketplace_template_upvotes WHERE user_id = ? AND template_id IN (${placeholders})`
+        ).bind(sessionUser.user.id, ...ids).all<{ template_id: string }>()
+
+        const upvoted = new Set((upvotedRows.results ?? []).map((r) => r.template_id))
+        for (const t of templates) {
+          t.hasUpvoted = upvoted.has(String(t.id))
+        }
+      }
+    } catch (err) {
+      logger.warn("Failed to attach upvote state", { error: err instanceof Error ? err.message : String(err) })
     }
 
     return json({ templates, nextCursor }, 200, cors)

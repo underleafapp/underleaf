@@ -144,7 +144,7 @@ function DocumentsPage() {
   const [marketError, setMarketError] = useState<string | null>(null)
   const [marketCursor, setMarketCursor] = useState<string | null>(null)
   const [marketCategory, setMarketCategory] = useState("all")
-  const [marketSort, setMarketSort] = useState<"upvotes" | "newest" | "name" | "usage">("upvotes")
+  const [marketSort, setMarketSort] = useState<"top" | "upvotes" | "usage" | "newest" | "name">("top")
   const [marketSearch, setMarketSearch] = useState("")
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateDefinition | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
@@ -554,8 +554,13 @@ function DocumentsPage() {
     }
   }, [activeTab, marketCategory, marketSort])
 
+  useEffect(() => {
+    if (activeTab === "templates") Analytics.marketplaceOpened()
+  }, [activeTab])
+
   const handleMarketSearch = (e: React.FormEvent) => {
     e.preventDefault()
+    if (marketSearch.trim()) Analytics.marketplaceSearched(marketSearch.trim())
     setMarketCursor(null)
     fetchMarketTemplates(false)
   }
@@ -583,6 +588,7 @@ function DocumentsPage() {
   const handleUpvote = async (template: TemplateDefinition) => {
     try {
       const result = await toggleUpvote(template.id)
+      Analytics.templateUpvoted(template.id)
       setMarketTemplates((prev) =>
         prev.map((t) =>
           t.id === template.id
@@ -597,7 +603,7 @@ function DocumentsPage() {
       }
       } catch (err) {
         logger.warn(`[home] toggleUpvote failed: ${err instanceof Error ? err.message : String(err)}`)
-        toast.error("Failed to toggle upvote")
+        toast.error(err instanceof Error && err.message !== "Failed to toggle upvote" ? err.message : "Failed to toggle upvote")
       }
   }
 
@@ -609,6 +615,14 @@ function DocumentsPage() {
     report: "Report",
     technical: "Technical",
     custom: "Custom",
+  }
+  const marketSortOptions = ["top", "upvotes", "usage", "newest", "name"] as const
+  const marketSortLabels: Record<string, string> = {
+    top: "Top",
+    upvotes: "Most Upvoted",
+    usage: "Most Used",
+    newest: "Newest",
+    name: "Name",
   }
 
   return (
@@ -913,17 +927,17 @@ function DocumentsPage() {
                   <h2 className="text-sm text-muted-foreground">Templates</h2>
                   <DropdownMenu>
                     <DropdownMenuTrigger className="text-xs text-muted-foreground/60 hover:text-foreground flex items-center gap-1 transition-colors focus:outline-none">
-                      {marketSort === "upvotes" ? "Most Upvoted" : marketSort === "newest" ? "Newest" : marketSort === "name" ? "Name" : "Most Used"}
+                      {marketSortLabels[marketSort]}
                       <CaretDownIcon className="size-3" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-36">
-                      {(["upvotes", "newest", "name", "usage"] as const).map((option) => (
+                      {marketSortOptions.map((option) => (
                         <DropdownMenuItem
                           key={option}
                           onClick={() => setMarketSort(option)}
-                          className="text-xs capitalize"
+                          className="text-xs"
                         >
-                          {option === "upvotes" ? "Most Upvoted" : option}
+                          {marketSortLabels[option]}
                           {marketSort === option && <span className="ml-auto text-primary text-xs">&#10003;</span>}
                         </DropdownMenuItem>
                       ))}

@@ -63,7 +63,7 @@ describe("TemplateDetailSheet", () => {
   it("shows the author and usage count", () => {
     renderSheet()
     expect(screen.getByText("by Jane Doe")).toBeDefined()
-    expect(screen.getByText(/Used 42 times/)).toBeDefined()
+    expect(screen.getByText(/Used by 42 users/)).toBeDefined()
   })
 
   it("lists the block names using overrides, labels, and type fallbacks", () => {

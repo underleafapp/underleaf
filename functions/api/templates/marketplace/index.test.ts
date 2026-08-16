@@ -157,11 +157,12 @@ describe("marketplace/index onRequestGet", () => {
     allMock.mockResolvedValue({ results: [] })
 
     const sorts = [
+      { param: "top", expect: "pow(" },
       { param: "newest", expect: "created_at DESC" },
       { param: "name", expect: "name ASC" },
       { param: "usage", expect: "usage_count DESC" },
       { param: "upvotes", expect: "upvotes DESC" },
-      { param: "unknown", expect: "upvotes DESC" },
+      { param: "unknown", expect: "pow(" },
     ]
 
     for (const s of sorts) {
@@ -177,6 +178,113 @@ describe("marketplace/index onRequestGet", () => {
       const sql = prepareMock.mock.calls[0][0] as string
       expect(sql).toContain(s.expect)
     }
+  })
+
+  it("defaults to the top score sort", async () => {
+    const { db, allMock, prepareMock } = chainableDb()
+    allMock.mockResolvedValue({ results: [] })
+
+    const ctx = {
+      request: new Request("https://example.com/api/templates/marketplace"),
+      env: { DB: db, AGENT_SESSIONS: {} as KVNamespace },
+      data: { logger: mockLogger() },
+      params: {},
+      waitUntil: vi.fn(),
+    } as any
+
+    await onRequestGet(ctx)
+    const sql = prepareMock.mock.calls[0][0] as string
+    expect(sql).toContain("pow(")
+    expect(sql).toContain("AS score")
+    expect(sql).toContain("featured DESC")
+  })
+
+  it("applies a top-score keyset cursor", async () => {
+    const { db, allMock, prepareMock, bindMock } = chainableDb()
+    allMock.mockResolvedValue({ results: [] })
+
+    const cursor = btoa(JSON.stringify({ id: "tmpl-5", value: 1.75 }))
+    const ctx = {
+      request: new Request(`https://example.com/api/templates/marketplace?sort=top&cursor=${cursor}`),
+      env: { DB: db, AGENT_SESSIONS: {} as KVNamespace },
+      data: { logger: mockLogger() },
+      params: {},
+      waitUntil: vi.fn(),
+    } as any
+
+    await onRequestGet(ctx)
+    const sql = prepareMock.mock.calls[0][0] as string
+    expect(sql).toContain("AND (")
+    expect(bindMock.mock.calls[0].slice(0, 3)).toEqual([1.75, 1.75, "tmpl-5"])
+  })
+
+  it("returns a score cursor for the top sort when more results exist", async () => {
+    const { db, allMock } = chainableDb()
+    allMock.mockResolvedValue({
+      results: [
+        { id: "tmpl-1", score: 5.5 },
+        { id: "tmpl-2", score: 4.25 },
+      ],
+    })
+
+    const ctx = {
+      request: new Request("https://example.com/api/templates/marketplace?limit=1"),
+      env: { DB: db, AGENT_SESSIONS: {} as KVNamespace },
+      data: { logger: mockLogger() },
+      params: {},
+      waitUntil: vi.fn(),
+    } as any
+
+    const response = await onRequestGet(ctx)
+    const body = await response.json()
+    expect(body.templates).toHaveLength(1)
+    expect(body.nextCursor).not.toBeNull()
+    const decoded = JSON.parse(atob(body.nextCursor)) as { id: string; value: number }
+    expect(decoded).toEqual({ id: "tmpl-1", value: 5.5 })
+  })
+
+  it("attaches hasUpvoted for the signed-in user", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValueOnce({
+      user: { id: "u1", email: "a@b.com", name: "U", plan: "free" },
+    } as any)
+    const { db, allMock } = chainableDb()
+    allMock
+      .mockResolvedValueOnce({
+        results: [{ id: "tmpl-1", name: "T", upvotes: 2, score: 1 }],
+      })
+      .mockResolvedValueOnce({ results: [{ template_id: "tmpl-1" }] })
+
+    const ctx = {
+      request: new Request("https://example.com/api/templates/marketplace"),
+      env: { DB: db, AGENT_SESSIONS: {} as KVNamespace },
+      data: { logger: mockLogger() },
+      params: {},
+      waitUntil: vi.fn(),
+    } as any
+
+    const response = await onRequestGet(ctx)
+    const body = await response.json()
+    expect(body.templates[0].hasUpvoted).toBe(true)
+  })
+
+  it("omits hasUpvoted for anonymous visitors", async () => {
+    vi.mocked(auth.getSessionUser).mockResolvedValueOnce(null)
+    const { db, allMock } = chainableDb()
+    allMock.mockResolvedValueOnce({
+      results: [{ id: "tmpl-1", name: "T", upvotes: 2, score: 1 }],
+    })
+
+    const ctx = {
+      request: new Request("https://example.com/api/templates/marketplace"),
+      env: { DB: db, AGENT_SESSIONS: {} as KVNamespace },
+      data: { logger: mockLogger() },
+      params: {},
+      waitUntil: vi.fn(),
+    } as any
+
+    const response = await onRequestGet(ctx)
+    const body = await response.json()
+    expect(body.templates[0].hasUpvoted).toBeUndefined()
   })
 })
 

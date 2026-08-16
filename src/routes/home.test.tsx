@@ -87,7 +87,14 @@ vi.mock("@/lib/language-map", () => ({
 }))
 
 vi.mock("@/lib/analytics", () => ({
-  Analytics: { draftCreated: vi.fn(), draftDeleted: vi.fn(), fileImported: vi.fn() },
+  Analytics: {
+    draftCreated: vi.fn(),
+    draftDeleted: vi.fn(),
+    fileImported: vi.fn(),
+    marketplaceOpened: vi.fn(),
+    marketplaceSearched: vi.fn(),
+    templateUpvoted: vi.fn(),
+  },
 }))
 
 vi.mock("@/lib/api-url", () => ({

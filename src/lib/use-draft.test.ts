@@ -28,6 +28,12 @@ vi.mock("./desktop-env", () => ({
   isDesktop: () => false,
 }))
 
+vi.mock("./marketplace", () => ({
+  getMarketplaceTemplate: vi.fn(),
+}))
+
+import { getMarketplaceTemplate } from "./marketplace"
+
 vi.mock("./draft-storage", () => ({
   getMaxDrafts: () => 5,
   restoreBlocksFromSnapshot: (snapshot: any) => Promise.resolve(snapshot.data?.blocks || []),
@@ -44,6 +50,7 @@ const renderDraft = (id?: string) => renderHook(() => useDraft(id), { wrapper })
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(getMarketplaceTemplate).mockReset()
   vi.useRealTimers()
   queryClient.clear()
   useDraftStore.getState().resetDraftStore()
@@ -902,6 +909,28 @@ describe("useDraft", () => {
     expect(result.current.title).toBe("Untitled Document")
     expect(result.current.template).toBe("blank")
     expect(result.current.draftId).toBe("new-id-1")
+  })
+
+  it("resolves a marketplace template before creating the draft", async () => {
+    vi.mocked(getMarketplaceTemplate).mockResolvedValue({
+      template: {
+        id: "market-t1",
+        name: "Shared Report",
+        description: "A marketplace report",
+        category: "report",
+        initialBlocks: [{ type: "section", overrides: { heading: "Introduction" } }],
+      },
+      hasUpvoted: false,
+    })
+
+    const { result } = renderHook(() => useDraft("market-draft", "anonymous", "market-t1"), { wrapper })
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    expect(getMarketplaceTemplate).toHaveBeenCalledWith("market-t1")
+    expect(result.current.template).toBe("market-t1")
+    expect(result.current.title).toBe("Shared Report")
+    expect(result.current.blocks[0].type).toBe("section")
+    expect(mockStorage.save.mock.calls[0][5]).toBe("market-t1")
   })
 
   it("loads an existing draft instead of re-initializing from the template", async () => {

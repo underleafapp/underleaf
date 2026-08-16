@@ -104,7 +104,7 @@ export function TemplateDetailSheet({
                 )}
                 <span>by {template.author.name}</span>
                 {template.usageCount !== undefined && template.usageCount > 0 && (
-                  <span className="text-muted-foreground/40">&middot; Used {template.usageCount} times</span>
+                  <span className="text-muted-foreground/40">&middot; Used by {template.usageCount} users</span>
                 )}
               </div>
             )}

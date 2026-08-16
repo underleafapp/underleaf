@@ -173,6 +173,31 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       "SELECT version FROM drafts WHERE id = ?"
     ).bind(draftId).first<{ version: number }>()
 
+    // Record marketplace template usage on the first save of a new draft.
+    // Unique-user dedupe makes autosaves/re-creations unable to farm the
+    // counter. Best-effort: never fail the save because tracking failed.
+    if (!ownerId && typeof body.template === "string" && body.template.startsWith("market-")) {
+      try {
+        const templateRow = await env.DB.prepare(
+          "SELECT author_id FROM marketplace_templates WHERE id = ?"
+        ).bind(body.template).first<{ author_id: string }>()
+
+        if (templateRow && templateRow.author_id !== userId) {
+          const inserted = await env.DB.prepare(
+            "INSERT INTO marketplace_template_usage (template_id, user_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING"
+          ).bind(body.template, userId, Math.floor(now / 1000)).run()
+
+          if (inserted.meta.changes === 1) {
+            await env.DB.prepare(
+              "UPDATE marketplace_templates SET usage_count = usage_count + 1 WHERE id = ?"
+            ).bind(body.template).run()
+          }
+        }
+      } catch (err) {
+        logger.warn("Failed to record template usage", { error: err, templateId: body.template, draftId })
+      }
+    }
+
     return json({ success: true, version: updated?.version ?? 1 }, 200, cors)
   } catch (err) {
     logger.error("Failed to save draft", { error: err, draftId })

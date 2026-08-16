@@ -134,12 +134,22 @@ CREATE TABLE IF NOT EXISTS marketplace_template_upvotes (
   FOREIGN KEY (template_id) REFERENCES marketplace_templates(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS marketplace_template_usage (
+  template_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  PRIMARY KEY (template_id, user_id),
+  FOREIGN KEY (template_id) REFERENCES marketplace_templates(id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS idx_marketplace_templates_category ON marketplace_templates(category);
 CREATE INDEX IF NOT EXISTS idx_marketplace_templates_featured ON marketplace_templates(featured);
 CREATE INDEX IF NOT EXISTS idx_marketplace_templates_upvotes ON marketplace_templates(upvotes DESC);
 CREATE INDEX IF NOT EXISTS idx_marketplace_templates_created ON marketplace_templates(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_marketplace_templates_author ON marketplace_templates(author_id);
+CREATE INDEX IF NOT EXISTS idx_marketplace_templates_usage ON marketplace_templates(usage_count DESC);
 CREATE INDEX IF NOT EXISTS idx_marketplace_upvotes_user ON marketplace_template_upvotes(user_id);
+CREATE INDEX IF NOT EXISTS idx_marketplace_usage_user ON marketplace_template_usage(user_id);
 
 CREATE TABLE IF NOT EXISTS version_snapshots (
   id TEXT NOT NULL,
