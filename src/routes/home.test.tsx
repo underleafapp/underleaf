@@ -65,6 +65,16 @@ vi.mock("@/lib/pdf-extract", () => ({
   extractTextFromPdf: vi.fn(),
 }))
 
+vi.mock("@/lib/pdf-import", () => ({
+  extractPdfStructure: vi.fn(),
+}))
+
+vi.mock("react-pdf", () => ({
+  Document: ({ children }: any) => <div data-testid="pdf-document">{children}</div>,
+  Page: ({ pageNumber }: any) => <div data-testid="pdf-page" data-page={pageNumber} />,
+  pdfjs: { GlobalWorkerOptions: { workerSrc: "" } },
+}))
+
 vi.mock("@/lib/ocr", () => ({
   serverPdfOcr: vi.fn(),
 }))
@@ -131,6 +141,14 @@ vi.mock("@phosphor-icons/react", () => ({
   CheckIcon: () => <svg />,
   SquareIcon: () => <svg />,
   CheckSquareIcon: () => <svg />,
+  TextHIcon: () => <svg />,
+  ParagraphIcon: () => <svg />,
+  ListDashesIcon: () => <svg />,
+  MathOperationsIcon: () => <svg />,
+  ImageSquareIcon: () => <svg />,
+  FrameCornersIcon: () => <svg />,
+  SparkleIcon: () => <svg />,
+  GhostIcon: () => <svg />,
 }))
 
 vi.mock("@/components/ui/button", () => ({
@@ -203,12 +221,11 @@ import { isDesktop } from "@/lib/desktop-env"
 import { loadDraftMetas, deleteDrafts, renameDraft } from "@/lib/draft-storage"
 import { getBuiltInTemplates } from "@/lib/template-registry"
 import { listMarketplaceTemplates } from "@/lib/marketplace"
-import { extractTextFromPdf } from "@/lib/pdf-extract"
-import { serverPdfOcr } from "@/lib/ocr"
+import { extractPdfStructure } from "@/lib/pdf-import"
 import { toast } from "sonner"
+import type { PdfImportResult } from "@/lib/import-model"
 
-const mockExtractTextFromPdf = vi.mocked(extractTextFromPdf)
-const mockServerPdfOcr = vi.mocked(serverPdfOcr)
+const mockExtractPdfStructure = vi.mocked(extractPdfStructure)
 
 const mockUseAuth = vi.mocked(useAuth)
 const mockIsDesktop = vi.mocked(isDesktop)
@@ -521,27 +538,41 @@ describe("DocumentsPage (home route)", () => {
   })
 
   describe("PDF import", () => {
-    it("uses server OCR for scanned PDFs and imports the draft", async () => {
+    function sampleResult(): PdfImportResult {
+      return {
+        items: [
+          { kind: "paragraph", page: 1, confidence: "high", engine: "text", text: "Imported body text" },
+        ],
+        title: "Scanned Doc",
+        totalPages: 2,
+        pages: [
+          { number: 1, engine: "vision" },
+          { number: 2, engine: "vision" },
+        ],
+      }
+    }
+
+    it("extracts structure and imports the draft after review", async () => {
       await renderHome()
       await waitFor(() => {
         expect(screen.getByText(/my documents/i)).toBeInTheDocument()
       })
-      mockExtractTextFromPdf.mockResolvedValue({
-        pages: [{ pageNumber: 1, text: "" }],
-        totalPages: 2,
-        title: "Scanned Doc",
-      })
-      mockServerPdfOcr.mockResolvedValue("server extracted text")
+      mockExtractPdfStructure.mockResolvedValue(sampleResult())
       const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
 
       fireEvent.drop(screen.getAllByTestId("sidebar")[0], { dataTransfer: { files: [pdf] } as any })
 
       await waitFor(() => {
-        expect(mockExtractTextFromPdf).toHaveBeenCalled()
+        expect(mockExtractPdfStructure).toHaveBeenCalledWith(pdf, expect.objectContaining({
+          useVision: true,
+          isAuthenticated: true,
+        }))
       })
       await waitFor(() => {
-        expect(mockServerPdfOcr).toHaveBeenCalledWith(pdf)
+        expect(screen.getByText("Review import · scan.pdf")).toBeInTheDocument()
       })
+      fireEvent.click(screen.getByText("Import as new draft"))
+
       await waitFor(() => {
         expect(vi.mocked(toast.success)).toHaveBeenCalledWith('Imported "Scanned Doc"')
       })
@@ -549,23 +580,23 @@ describe("DocumentsPage (home route)", () => {
       expect(vi.mocked(toast.error)).not.toHaveBeenCalled()
     })
 
-    it("shows an error when server OCR also fails on a scanned PDF", async () => {
+    it("shows an error when nothing could be extracted", async () => {
       await renderHome()
       await waitFor(() => {
         expect(screen.getByText(/my documents/i)).toBeInTheDocument()
       })
-      mockExtractTextFromPdf.mockResolvedValue({
-        pages: [{ pageNumber: 1, text: "" }],
-        totalPages: 1,
+      mockExtractPdfStructure.mockResolvedValue({
+        items: [],
         title: "Scanned Doc",
+        totalPages: 1,
+        pages: [{ number: 1, engine: "failed" }],
       })
-      mockServerPdfOcr.mockResolvedValue(null)
       const pdf = new File(["%PDF-1.4 fake"], "scan.pdf", { type: "application/pdf" })
 
       fireEvent.drop(screen.getAllByTestId("sidebar")[0], { dataTransfer: { files: [pdf] } as any })
 
       await waitFor(() => {
-        expect(vi.mocked(toast.error)).toHaveBeenCalledWith("No text could be extracted from this PDF")
+        expect(vi.mocked(toast.error)).toHaveBeenCalledWith("No content could be extracted from this PDF")
       })
       expect(mockNavigate).not.toHaveBeenCalled()
     })

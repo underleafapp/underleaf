@@ -96,6 +96,8 @@ import { type PdfOptions } from "@/lib/api"
 import { getApiUrl } from "@/lib/api-url"
 import { createCheckoutSession, checkDocxExport } from "@/lib/payments"
 import { getStorage, desktopOpenFile, desktopSaveAs, exportToUnderleafBlob, downloadBlob, importFromUnderleafFile } from "@/lib/storage-adapter"
+import { exportBlockPng, exportBlockSvg } from "@/lib/export-block"
+import { exportToMarkdownBlob, exportToHtmlBlob } from "@/lib/export-markdown"
 import { isDesktop as isDesktopEnv, isMacOS } from "@/lib/desktop-env"
 import { invoke, on } from "@/lib/desktop-bridge"
 import type { MenuAction } from "@/lib/desktop-menu-actions"
@@ -119,7 +121,10 @@ import { TemplatePicker } from "@/components/template-picker"
 import { SaveTemplateDialog } from "@/components/save-template-dialog"
 import { DownloadDialog } from "@/components/download-dialog"
 import { ImportDialog } from "@/components/import-dialog"
+import { PdfImportReviewDialog } from "@/components/pdf-import-review-dialog"
 import { loadCustomTemplates, deleteCustomTemplate } from "@/lib/template-storage"
+import { importModelToBlocks } from "@/lib/import-model-to-blocks"
+import type { ImportItem, PdfImportResult } from "@/lib/import-model"
 
 import type { TemplateDefinition } from "@/types/template"
 import { SignInDialog } from "@/components/sign-in-dialog"
@@ -443,6 +448,7 @@ function NewAssignment() {
     onNewDraft: () => void
     onAppend: () => void
   } | null>(null)
+  const [pdfImport, setPdfImport] = useState<{ file: File; result: PdfImportResult } | null>(null)
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false)
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false)
   const [customTemplates, setCustomTemplates] = useState<TemplateDefinition[]>([])
@@ -1729,6 +1735,77 @@ function NewAssignment() {
     }
   }
 
+  const handleExportBlock = async (block: Block, format: "png" | "svg") => {
+    if (userPlan === "anonymous") {
+      Analytics.downloadSignInRequired()
+      setShowUpgradeSignInDialog(true)
+      return
+    }
+    const loadingToast = toast.loading(`Rendering ${blockLabels[block.type]} as ${format.toUpperCase()}…`)
+    try {
+      const result = format === "png"
+        ? await exportBlockPng(block, pdfOptions, variables)
+        : await exportBlockSvg(block, pdfOptions, variables)
+      toast.dismiss(loadingToast)
+      const blockName = (block.name || blockLabels[block.type]).replace(/\s+/g, "_")
+      downloadBlob(result.blob, `${title.replace(/\s+/g, "_") || "untitled"}-${blockName}.${result.ext}`)
+      Analytics.exportBlock(format, block.type)
+      toast.success(`Exported as ${result.ext.toUpperCase()}`)
+    } catch (err: any) {
+      toast.dismiss(loadingToast)
+      toast.error(err?.message || "Block export failed")
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "blockExport" })
+    }
+  }
+
+  const handleExportMarkdown = async () => {
+    if (userPlan === "anonymous") {
+      Analytics.downloadSignInRequired()
+      setShowUpgradeSignInDialog(true)
+      return
+    }
+    if (!title.trim()) {
+      toast.error("Document title is required")
+      return
+    }
+    const loadingToast = toast.loading("Exporting Markdown…")
+    try {
+      const blob = await exportToMarkdownBlob(title, blocks, { pdfOptions })
+      toast.dismiss(loadingToast)
+      downloadBlob(blob, `${title.replace(/\s+/g, "_")}.md`)
+      Analytics.exportMarkdown()
+      toast.success("Markdown exported")
+    } catch (err: any) {
+      toast.dismiss(loadingToast)
+      toast.error(err?.message || "Markdown export failed")
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "markdownExport" })
+    }
+  }
+
+  const handleExportHtml = async () => {
+    if (userPlan === "anonymous") {
+      Analytics.downloadSignInRequired()
+      setShowUpgradeSignInDialog(true)
+      return
+    }
+    if (!title.trim()) {
+      toast.error("Document title is required")
+      return
+    }
+    const loadingToast = toast.loading("Exporting HTML…")
+    try {
+      const blob = await exportToHtmlBlob(title, blocks, { pdfOptions })
+      toast.dismiss(loadingToast)
+      downloadBlob(blob, `${title.replace(/\s+/g, "_")}.html`)
+      Analytics.exportHtml()
+      toast.success("HTML exported")
+    } catch (err: any) {
+      toast.dismiss(loadingToast)
+      toast.error(err?.message || "HTML export failed")
+      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "htmlExport" })
+    }
+  }
+
   const openImportDialog = (params: {
     fileName: string
     fileType: "underleaf" | "pdf" | "docx"
@@ -1791,74 +1868,72 @@ function NewAssignment() {
       toast.error(validationError)
       return
     }
-    const loadingToast = toast.loading("Extracting text from PDF...")
+    const loadingToast = toast.loading("Extracting structure from PDF...")
     try {
-      const { extractTextFromPdf } = await import("@/lib/pdf-extract")
-      let result = await extractTextFromPdf(file)
-
-      // Scanned (image-only) PDFs have no text layer — try server AI OCR before giving up
-      const isEmpty = result.pages.every((p) => !p.text.trim())
-      if (isEmpty && userRef.current && userRef.current.plan !== "anonymous") {
-        const { serverPdfOcr } = await import("@/lib/ocr")
-        const serverText = await serverPdfOcr(file)
-        if (serverText) {
-          result = {
-            pages: [{ pageNumber: 1, text: serverText }],
-            totalPages: result.totalPages,
-            title: result.title,
+      const { extractPdfStructure } = await import("@/lib/pdf-import")
+      const isAuthenticated = Boolean(userRef.current && userRef.current.plan !== "anonymous")
+      let lastProgress = 0
+      const result = await extractPdfStructure(file, {
+        useVision: true,
+        isAuthenticated,
+        onProgress: (page, total) => {
+          const pct = Math.round((page / total) * 100)
+          if (pct !== lastProgress) {
+            lastProgress = pct
+            toast.loading(`Extracting structure from PDF... ${pct}%`, { id: "pdf-import" })
           }
-        }
-      }
-      toast.dismiss(loadingToast)
-
-      if (result.pages.every((p) => !p.text.trim())) {
-        toast.error("No text could be extracted from this PDF")
-        return
-      }
-      const newBlocks: Block[] = result.pages.map((page) => ({
-        id: crypto.randomUUID(),
-        type: "section" as const,
-        name: `Page ${page.pageNumber}`,
-        data: {
-          heading: page.pageNumber === 1 && result.title ? result.title : `Page ${page.pageNumber}`,
-          content: page.text,
-          level: 1,
-        },
-      }))
-      Analytics.fileImported("pdf", newBlocks.length)
-      const totalWords = result.pages.reduce((sum, p) => sum + p.text.split(/\s+/).filter(Boolean).length, 0)
-      const fileName = file.name
-      const summary = `${result.totalPages} page(s) · ~${totalWords.toLocaleString()} words extracted`
-      openImportDialogRef.current?.({
-        fileName,
-        fileType: "pdf",
-        summary,
-        onNewDraft: async () => {
-          const newId = crypto.randomUUID()
-          const storage = getStorage()
-          await storage.save(newId, result.title, pdfOptions, newBlocks, null, undefined, undefined)
-          await switchDraft(newId)
-          toast.success(`Imported "${result.title}"`)
-        },
-        onAppend: () => {
-          pushUndo()
-          setBlocks((prev) => {
-            if (!canAddBlocks(prev, newBlocks.length)) return prev
-            const imageCount = newBlocks.filter(b => b.type === "image").length
-            if (imageCount > 0 && !canAddImages(prev, imageCount)) return prev
-            return [...prev, ...newBlocks]
-          })
-          setSelectedId(newBlocks[0]?.id)
-          toast.success(`Appended ${newBlocks.length} section(s) from "${fileName}"`)
         },
       })
+      toast.dismiss(loadingToast)
+      toast.dismiss("pdf-import")
+
+      if (result.items.length === 0) {
+        toast.error("No content could be extracted from this PDF")
+        return
+      }
+
+      setPdfImport({ file, result })
+      Analytics.fileImported("pdf", result.items.length)
     } catch (err: any) {
       toast.dismiss(loadingToast)
+      toast.dismiss("pdf-import")
       toast.error(err?.message || "Failed to import PDF")
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "pdfImport" })
     }
   }
   useEffect(() => { handleImportPdfRef.current = handleImportPdf }, [handleImportPdf])
+
+  const applyPdfImport = (items: ImportItem[], mode: "new" | "append") => {
+    const source = pdfImport
+    if (!source) return
+    const newBlocks = importModelToBlocks(items)
+    const fileName = source.file.name
+    setPdfImport(null)
+    if (mode === "new") {
+      void (async () => {
+        try {
+          const newId = crypto.randomUUID()
+          const storage = getStorage()
+          await storage.save(newId, source.result.title, pdfOptions, newBlocks, null, undefined, undefined)
+          await switchDraft(newId)
+          toast.success(`Imported "${source.result.title}"`)
+        } catch (err: any) {
+          toast.error(err?.message || "Failed to create the new draft")
+          captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "pdfImport" })
+        }
+      })()
+    } else {
+      pushUndo()
+      setBlocks((prev) => {
+        if (!canAddBlocks(prev, newBlocks.length)) return prev
+        const imageCount = newBlocks.filter(b => b.type === "image").length
+        if (imageCount > 0 && !canAddImages(prev, imageCount)) return prev
+        return [...prev, ...newBlocks]
+      })
+      setSelectedId(newBlocks[0]?.id)
+      toast.success(`Appended ${newBlocks.length} block(s) from "${fileName}"`)
+    }
+  }
 
   const handleImportDocx = async (file: File) => {
     const validationError = validateDocxFile(file)
@@ -2344,6 +2419,7 @@ function NewAssignment() {
             onRename={renameBlock}
             onToggleDisabled={() => toggleBlocksDisabled(selectionFor(block.id))}
             onRunCodeBlock={isDesktopEnv() ? (code, lang) => handleRunCodeBlock(block.id, code, lang, "") : undefined}
+            onExportBlock={(b, format) => handleExportBlock(b, format)}
             showCheckbox={selectionMode}
             isChecked={selectedIdSet.has(block.id)}
             onToggleCheck={() => toggleCheck(block.id)}
@@ -2500,6 +2576,8 @@ function NewAssignment() {
         onCompile={handleCompile}
         onDownload={handleDownloadClick}
         onExportDocx={handleExportDocx}
+        onExportMarkdown={handleExportMarkdown}
+        onExportHtml={handleExportHtml}
         onExportUnderleaf={handleExportUnderleaf}
         onOpenVersionHistory={handleOpenVersionHistory}
         onNewDraft={handleNewDraft}
@@ -2875,6 +2953,11 @@ function NewAssignment() {
             onCompile={handleCompile}
             onFixWithAi={handleFixWithAi}
             onOpenFullSize={handleOpenFullSizePreview}
+            onDownload={handleDownloadClick}
+            onExportDocx={handleExportDocx}
+            onExportMarkdown={handleExportMarkdown}
+            onExportHtml={handleExportHtml}
+            onExportUnderleaf={handleExportUnderleaf}
             onPreviewReady={handlePreviewReady}
             sheet
           />
@@ -3419,6 +3502,11 @@ function NewAssignment() {
                   onCompile={handleCompile}
                   onFixWithAi={handleFixWithAi}
                   onOpenFullSize={handleOpenFullSizePreview}
+                  onDownload={handleDownloadClick}
+                  onExportDocx={handleExportDocx}
+                  onExportMarkdown={handleExportMarkdown}
+                  onExportHtml={handleExportHtml}
+                  onExportUnderleaf={handleExportUnderleaf}
                   onPreviewReady={handlePreviewReady}
                   pinchToResize={pdfOptions.pinchToResize ?? true}
                 />
@@ -3677,6 +3765,16 @@ function NewAssignment() {
         onCancel={() => {
           setImportDialogOpen(false)
         }}
+      />
+
+      <PdfImportReviewDialog
+        open={pdfImport !== null}
+        file={pdfImport?.file as File}
+        result={pdfImport?.result as PdfImportResult}
+        limits={userPlan === "premium" ? undefined : { blockLimit: 50, imageLimit: 10 }}
+        onCancel={() => setPdfImport(null)}
+        onNewDraft={(items) => applyPdfImport(items, "new")}
+        onAppend={(items) => applyPdfImport(items, "append")}
       />
 
       {userPlan !== "anonymous" && (

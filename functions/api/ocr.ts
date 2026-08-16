@@ -4,6 +4,8 @@ import { getSessionUser } from "./utils/auth"
 import { isRateLimited } from "./utils/rate-limit"
 import { reserveBudget, releaseBudget, settleBudget, getBudgetRetryAfter } from "./utils/budget"
 import type { BudgetReservation } from "./utils/budget"
+import { extractJson } from "./utils/structured-ai"
+import { parseImportItems, type ImportItem } from "@/lib/import-model"
 import type { Logger } from "./utils/logger"
 
 interface Env {
@@ -52,6 +54,29 @@ const PDF_MAX_TOKENS = 8192
 // usage after the call. Estimates carry a small margin over max output tokens.
 const OCR_ESTIMATE_IMAGE = 400
 const OCR_ESTIMATE_PDF = 9_000
+const OCR_ESTIMATE_BLOCKS = 12_000
+
+/**
+ * Blocks mode prompt: reconstruct the page as an import-model JSON array.
+ * The client stamps page numbers and engine; the model only describes kinds.
+ */
+const BLOCKS_PROMPT = `You are a document reconstruction engine. Analyze the page image and return ONLY a JSON array describing its structure. Each element is an object with a "kind" field. Supported kinds:
+
+- {"kind":"heading","level":1,"text":"..."} — a section heading. "level" is 1 for the largest titles, up to 6 for the smallest.
+- {"kind":"paragraph","text":"..."} — normal prose. Plain text, no markdown syntax.
+- {"kind":"list","ordered":true,"items":["...","..."]} — a bullet (ordered:false) or numbered (ordered:true) list. One list block per contiguous run.
+- {"kind":"table","headers":["..."],"rows":[["...","..."]]} — a table. "headers" is optional; when present every row must have exactly the same number of cells. Extract cell text faithfully.
+- {"kind":"math","expression":"...","display":true} — an equation, written as a single-line LaTeX expression (e.g. \\frac{a}{b}, x^2, \\int_0^1 x\\,dx). Never use multi-line environments (align, cases, split) or "\\\\" row breaks.
+- {"kind":"code","code":"...","language":"python"} — a code listing. "language" is optional (omit when unknown).
+- {"kind":"blockquote","text":"..."} — a quoted passage.
+- {"kind":"hr"} — a horizontal rule.
+
+Rules:
+- Extract ALL text faithfully, in reading order, exactly as written.
+- Preserve heading hierarchy using "level".
+- Do not invent content, headings, or rows.
+- A page with no content returns an empty array.
+- Respond with ONLY the JSON array — no markdown fences, no labels, no explanations.`
 
 function splitKeys(value: string | undefined, single: string | undefined): string[] {
   return typeof value === "string"
@@ -134,6 +159,149 @@ async function tryOpenAI(apiKey: string, mimeType: string, imageData: string, pr
   }
 }
 
+const MAX_BLOCKS_ATTEMPTS = 2
+
+/**
+ * Validate a blocks-mode model response. Image/pagebreak kinds are rejected:
+ * the vision engine cannot crop figures, and page breaks are synthesized by
+ * the mapper from page numbers.
+ */
+function parseBlocksOutput(raw: string): { ok: true; items: ImportItem[] } | { ok: false; error: string } {
+  const value = extractJson(raw)
+  if (value === null) {
+    return { ok: false, error: "the AI response was not valid JSON" }
+  }
+  const parsed = parseImportItems(value)
+  if (!parsed.ok) return { ok: false, error: parsed.error }
+  if (parsed.items.some((i) => i.kind === "image" || i.kind === "pagebreak")) {
+    return { ok: false, error: "the AI response contained unsupported block kinds" }
+  }
+  return { ok: true, items: parsed.items }
+}
+
+/**
+ * Blocks mode: per-page structured reconstruction. Mirrors the text-mode
+ * flow — Gemini first, then a budgeted OpenAI fallback — but parses and
+ * validates the response as an import model, retrying once with feedback.
+ */
+async function handleBlocksMode(
+  env: Env,
+  logger: Logger,
+  sessionUser: { user: { id: string; plan?: string } },
+  mimeType: string,
+  imageData: string,
+  cors: Record<string, string>,
+): Promise<Response> {
+  const geminiKeys = splitKeys(env.GEMINI_API_KEYS, env.GEMINI_API_KEY)
+  const openAiKeys = splitKeys(env.OPENAI_API_KEYS, env.OPENAI_API_KEY)
+
+  if (geminiKeys.length === 0 && openAiKeys.length === 0) {
+    return json({ error: "Server configuration error" }, 500, cors)
+  }
+
+  const userId = sessionUser.user.id
+  const userPlan = sessionUser.user.plan || "free"
+
+  let lastError = ""
+  let attemptPrompt = BLOCKS_PROMPT
+  let usedOpenAi = false
+
+  for (let attempt = 1; attempt <= MAX_BLOCKS_ATTEMPTS; attempt++) {
+    let retryable = false
+    let producedText = ""
+    let geminiOk = false
+
+    for (const apiKey of geminiKeys) {
+      const result = await tryGemini(apiKey, mimeType, imageData, attemptPrompt)
+      if (result.text) {
+        producedText = result.text
+        geminiOk = true
+        break
+      }
+      if (result.retryable) retryable = true
+      lastError = result.error ?? ""
+    }
+
+    if (producedText && !usedOpenAi) {
+      const parsed = parseBlocksOutput(producedText)
+      if (parsed.ok) return json({ items: parsed.items }, 200, cors)
+      lastError = parsed.error
+    }
+
+    // OpenAI fallback: no Gemini keys, Gemini failed, or Gemini produced
+    // output that failed validation.
+    if (openAiKeys.length > 0 && (geminiKeys.length === 0 || retryable || (geminiOk && !usedOpenAi))) {
+      let reservation: BudgetReservation
+      try {
+        reservation = await reserveBudget(env, userPlan, userId, OCR_ESTIMATE_BLOCKS)
+      } catch (err) {
+        logger.error("OCR budget reservation failed", { error: err })
+        return json({ error: "OCR service error", detail: err instanceof Error ? err.message : String(err) }, 500, cors)
+      }
+
+      if (reservation.failure) {
+        const premiumPaidFallback = userPlan === "premium"
+          && reservation.failure === "total"
+          && reservation.userReserved
+        if (!premiumPaidFallback) {
+          await releaseBudget(env, reservation, userPlan, userId).catch(() => {})
+          const weekly = reservation.failure === "user-weekly"
+          const retryAfter = getBudgetRetryAfter(userPlan, weekly)
+          const reason = reservation.failure === "user" || weekly
+            ? userPlan === "free" ? "user_limit_free" : "user_limit_premium"
+            : "high_demand"
+          const message = reason === "user_limit_free"
+            ? "You've reached your AI limit. Your daily limit resets at midnight; your weekly limit resets on Monday."
+            : reason === "user_limit_premium"
+              ? "You've reached your AI limit. Daily usage resets at midnight; the weekly limit resets on Monday."
+              : "AI is unavailable for today because of high usage. Please try again later."
+          return json({ error: "BUDGET_EXHAUSTED", reason, message, retryAfter }, 402, {
+            ...cors,
+            "Retry-After": String(retryAfter),
+          })
+        }
+      }
+
+      const skipTotalSettlement = userPlan === "premium"
+        && reservation.failure === "total"
+        && reservation.userReserved
+
+      for (const apiKey of openAiKeys) {
+        const result = await tryOpenAI(apiKey, mimeType, imageData, attemptPrompt)
+        if (result.text) {
+          producedText = result.text
+          usedOpenAi = true
+          break
+        }
+        lastError = result.error ?? ""
+      }
+
+      if (producedText && usedOpenAi) {
+        const parsed = parseBlocksOutput(producedText)
+        if (parsed.ok) {
+          await settleBudget(env, userPlan, userId, OCR_ESTIMATE_BLOCKS, undefined, { skipTotal: skipTotalSettlement })
+            .catch((err: unknown) => {
+              logger.warn("OCR budget settle failed", { error: err })
+            })
+          return json({ items: parsed.items }, 200, cors)
+        }
+        lastError = parsed.error
+        // Release the reservation on invalid output — retried via Gemini.
+        await releaseBudget(env, reservation, userPlan, userId).catch(() => {})
+        usedOpenAi = false
+      } else {
+        await releaseBudget(env, reservation, userPlan, userId).catch(() => {})
+      }
+    }
+
+    if (lastError) {
+      attemptPrompt = `${BLOCKS_PROMPT}\n\nYour previous response was rejected: ${lastError}. Return ONLY a valid JSON array of blocks matching the schema.`
+    }
+  }
+
+  return json({ error: "AI returned invalid block data", detail: lastError }, 422, cors)
+}
+
 export const onRequest: PagesFunction<Env> = async (context) => {
   const logger = context.data.logger as Logger
   const { request, env } = context
@@ -168,6 +336,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
   let imageData: string
   let mimeType: string
+  let mode = "text"
 
   if (contentType.includes("multipart/form-data")) {
     const formData = await request.formData()
@@ -178,6 +347,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     if (file.size > MAX_FILE_SIZE) {
       return json({ error: "File too large (max 10MB)" }, 413, cors)
     }
+    const modeField = formData.get("mode")
+    if (typeof modeField === "string" && modeField === "blocks") mode = "blocks"
     const bytes = await file.arrayBuffer()
     mimeType = file.type
     imageData = arrayBufferToBase64(bytes)
@@ -186,6 +357,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     if (!isSupportedMime(mimeType)) {
       return json({ error: "Content-Type must be an image or PDF" }, 400, cors)
     }
+    const modeHeader = request.headers.get("x-mode")
+    if (modeHeader === "blocks") mode = "blocks"
     const contentLength = Number(request.headers.get("Content-Length") ?? 0)
     if (contentLength > MAX_FILE_SIZE) {
       return json({ error: "File too large (max 10MB)" }, 413, cors)
@@ -199,6 +372,10 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
   if (!isSupportedMime(mimeType)) {
     return json({ error: "Content-Type must be an image or PDF" }, 400, cors)
+  }
+
+  if (mode === "blocks") {
+    return handleBlocksMode(env, logger, session, mimeType, imageData, cors)
   }
 
   const geminiKeys = splitKeys(env.GEMINI_API_KEYS, env.GEMINI_API_KEY)

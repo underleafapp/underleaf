@@ -83,4 +83,23 @@ if (typeof window !== "undefined") {
       configurable: true,
     })
   }
+
+  // base-ui's ScrollArea calls viewport.getAnimations() on a delay; jsdom
+  // has no Web Animations API. Return an empty list so scroll areas don't
+  // throw in tests.
+  if (typeof Element.prototype.getAnimations === "undefined") {
+    Object.defineProperty(Element.prototype, "getAnimations", {
+      value: () => [],
+      configurable: true,
+    })
+  }
+
+  // base-ui's Popover waits for exit animations before unmounting; jsdom has
+  // no animation timing, so components close synchronously instead.
+  if (typeof globalThis.BASE_UI_ANIMATIONS_DISABLED === "undefined") {
+    Object.defineProperty(globalThis, "BASE_UI_ANIMATIONS_DISABLED", {
+      value: true,
+      configurable: true,
+    })
+  }
 }

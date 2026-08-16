@@ -661,4 +661,98 @@ describe("onRequest POST", () => {
       expect(response.status).toBe(502)
     })
   })
+
+  describe("blocks mode", () => {
+    beforeEach(() => {
+      // vi.clearAllMocks keeps implementations; these tests must start with
+      // OpenAI "unavailable" so Gemini behavior is the only variable.
+      openaiCreateMock.mockReset()
+    })
+
+    function blocksRequest() {
+      const file = new File([new Uint8Array([1, 2, 3])], "page.png", { type: "image/png" })
+      const formData = new FormData()
+      formData.set("file", file)
+      formData.set("mode", "blocks")
+      return new Request("https://example.com/api/ocr", {
+        method: "POST",
+        body: formData,
+      })
+    }
+
+    it("returns validated items for a valid blocks response", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(geminiSuccess(JSON.stringify([
+        { kind: "heading", level: 1, text: "Title" },
+        { kind: "paragraph", text: "Body text" },
+        { kind: "table", headers: ["a"], rows: [["1"]] },
+      ])))
+      const ctx = makeContext({ request: blocksRequest() })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.items).toHaveLength(3)
+      expect(body.items[0]).toMatchObject({ kind: "heading", level: 1, text: "Title" })
+      expect(openaiCreateMock).not.toHaveBeenCalled()
+    })
+
+    it("rejects image and pagebreak kinds", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(geminiSuccess(JSON.stringify([
+        { kind: "image", x: 0, y: 0, width: 10, height: 10 },
+      ])))
+      const ctx = makeContext({ request: blocksRequest() })
+      const response = await onRequest(ctx)
+      // Gemini produced an image block (which the vision engine cannot
+      // crop); OpenAI is unavailable, so both attempts are filtered.
+      expect(response.status).toBe(422)
+      const body = await response.json()
+      expect(body.error).toContain("invalid block data")
+    })
+
+    it("rejects invalid item shapes", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(geminiSuccess(JSON.stringify([
+        { kind: "table", headers: "not-an-array" },
+      ])))
+      const ctx = makeContext({ request: blocksRequest() })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(422)
+      const body = await response.json()
+      expect(body.error).toContain("invalid block data")
+    })
+
+    it("retries with feedback when the first response is invalid JSON", async () => {
+      globalThis.fetch = vi.fn()
+        .mockResolvedValueOnce(geminiSuccess("Here is the output: [not json"))
+        .mockResolvedValueOnce(geminiSuccess(JSON.stringify([{ kind: "paragraph", text: "ok" }])))
+      const ctx = makeContext({ request: blocksRequest() })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(200)
+      expect(globalThis.fetch).toHaveBeenCalledTimes(2)
+      const secondPrompt = JSON.parse((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[1][1].body as string)
+        .contents[0].parts[0].text as string
+      expect(secondPrompt).toContain("was rejected")
+    })
+
+    it("falls back to OpenAI and settles the budget on success", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(geminiFailure(503, "overloaded"))
+      openaiCreateMock.mockResolvedValue(openaiSuccess(JSON.stringify([
+        { kind: "paragraph", text: "from openai" },
+      ])))
+      const ctx = makeContext({ request: blocksRequest() })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.items[0]).toMatchObject({ kind: "paragraph", text: "from openai" })
+      expect(openaiCreateMock).toHaveBeenCalledTimes(1)
+      expect(settleBudgetMock).toHaveBeenCalled()
+    })
+
+    it("releases the budget when OpenAI output is invalid", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(geminiFailure(503, "overloaded"))
+      openaiCreateMock.mockResolvedValue(openaiSuccess("not json at all"))
+      const ctx = makeContext({ request: blocksRequest() })
+      const response = await onRequest(ctx)
+      expect(response.status).toBe(422)
+      expect(releaseBudgetMock).toHaveBeenCalled()
+    })
+  })
 })

@@ -37,6 +37,9 @@ import {
 } from "@/lib/draft-storage"
 import { genDraftId, cn } from "@/lib/utils"
 import { getStorage, importFromUnderleafFile } from "@/lib/storage-adapter"
+import { importModelToBlocks } from "@/lib/import-model-to-blocks"
+import type { PdfImportResult } from "@/lib/import-model"
+import { PdfImportReviewDialog } from "@/components/pdf-import-review-dialog"
 import { getBuiltInTemplates, getStartingTemplate } from "@/lib/template-registry"
 import { defaultPdfOptions } from "@/lib/pdf-options"
 import { toast } from "sonner"
@@ -144,6 +147,7 @@ function DocumentsPage() {
   const [marketSearch, setMarketSearch] = useState("")
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateDefinition | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
+  const [pdfImport, setPdfImport] = useState<{ file: File; result: PdfImportResult } | null>(null)
 
   useEffect(() => {
     if (!isError || loadErrorReportedRef.current) return
@@ -310,49 +314,21 @@ function DocumentsPage() {
           toast.error(validationError)
           return
         }
-        const loadingToast = toast.loading("Extracting text from PDF...")
+        const loadingToast = toast.loading("Extracting structure from PDF...")
         try {
-          const { extractTextFromPdf } = await import("@/lib/pdf-extract")
-          let result = await extractTextFromPdf(file)
-
-          // Scanned (image-only) PDFs have no text layer — try server AI OCR before giving up
-          const isEmpty = result.pages.every((p) => !p.text.trim())
-          if (isEmpty && user?.plan !== "anonymous") {
-            const { serverPdfOcr } = await import("@/lib/ocr")
-            const serverText = await serverPdfOcr(file)
-            if (serverText) {
-              result = {
-                pages: [{ pageNumber: 1, text: serverText }],
-                totalPages: result.totalPages,
-                title: result.title,
-              }
-            }
-          }
+          const { extractPdfStructure } = await import("@/lib/pdf-import")
+          const isAuthenticated = Boolean(user && user.plan !== "anonymous")
+          const result = await extractPdfStructure(file, {
+            useVision: true,
+            isAuthenticated,
+          })
           toast.dismiss(loadingToast)
-
-          if (result.pages.every((p) => !p.text.trim())) {
-            toast.error("No text could be extracted from this PDF")
+          if (result.items.length === 0) {
+            toast.error("No content could be extracted from this PDF")
             return
           }
-          const newBlocks: Block[] = result.pages.map((page) => ({
-            id: crypto.randomUUID(),
-            type: "section" as const,
-            name: `Page ${page.pageNumber}`,
-            data: {
-              heading:
-                page.pageNumber === 1 && result.title
-                  ? result.title
-                  : `Page ${page.pageNumber}`,
-              content: page.text,
-              level: 1,
-            },
-          }))
-          const newId = genDraftId()
-          const storage = getStorage()
-          await storage.save(newId, result.title, defaultPdfOptions, newBlocks, null, undefined, undefined)
-          Analytics.fileImported("pdf", newBlocks.length)
-          toast.success(`Imported "${result.title}"`)
-          navigate({ to: "/new", search: { draft: newId } })
+          setPdfImport({ file, result })
+          Analytics.fileImported("pdf", result.items.length)
         } catch (err: any) {
           toast.dismiss(loadingToast)
           toast.error(err?.message || "Failed to import PDF")
@@ -1141,6 +1117,31 @@ function DocumentsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <PdfImportReviewDialog
+        open={pdfImport !== null}
+        file={pdfImport?.file as File}
+        result={pdfImport?.result as PdfImportResult}
+        limits={user?.plan === "premium" ? undefined : { blockLimit: 50, imageLimit: 10 }}
+        onCancel={() => setPdfImport(null)}
+        onNewDraft={(items) => {
+          const source = pdfImport
+          if (!source) return
+          const newBlocks = importModelToBlocks(items)
+          setPdfImport(null)
+          void (async () => {
+            try {
+              const newId = genDraftId()
+              const storage = getStorage()
+              await storage.save(newId, source.result.title, defaultPdfOptions, newBlocks, null, undefined, undefined)
+              toast.success(`Imported "${source.result.title}"`)
+              navigate({ to: "/new", search: { draft: newId } })
+            } catch (err: any) {
+              toast.error(err?.message || "Failed to create the new draft")
+            }
+          })()
+        }}
+      />
     </div>
   )
 }
