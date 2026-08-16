@@ -133,4 +133,46 @@ describe("buildContextMenuTemplate", () => {
       ),
     ).toEqual([])
   })
+
+  it("treats an empty misspelled word as no spelling section", () => {
+    const handlers = makeHandlers()
+    const items = buildContextMenuTemplate(
+      { ...baseParams, misspelledWord: "", dictionarySuggestions: ["hello"] },
+      handlers,
+    )
+    expect(items.map((item) => item.label)).toEqual(["Cut", "Copy", "Paste", "Select All"])
+  })
+
+  it("renders unicode words in the add-to-dictionary label", () => {
+    const handlers = makeHandlers()
+    const items = buildContextMenuTemplate(
+      { ...baseParams, misspelledWord: "café", dictionarySuggestions: [] },
+      handlers,
+    )
+    expect(items[0]?.label).toBe("Add “café” to Dictionary")
+  })
+
+  it("keeps duplicate suggestions as provided by the platform", () => {
+    const handlers = makeHandlers()
+    const items = buildContextMenuTemplate(
+      { ...baseParams, misspelledWord: "helo", dictionarySuggestions: ["hello", "hello"] },
+      handlers,
+    )
+    const labels = items.map((item) => item.label)
+    expect(labels.filter((label) => label === "hello")).toHaveLength(2)
+  })
+
+  it("shows only spelling actions when every edit flag is false", () => {
+    const handlers = makeHandlers()
+    const items = buildContextMenuTemplate(
+      {
+        editFlags: { canCut: false, canCopy: false, canPaste: false, canSelectAll: false },
+        misspelledWord: "helo",
+        dictionarySuggestions: [],
+      },
+      handlers,
+    )
+    expect(items[0]?.label).toBe("Add “helo” to Dictionary")
+    expect(items[1]).toEqual({ type: "separator" })
+  })
 })

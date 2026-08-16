@@ -26,7 +26,7 @@ export function parseDeepLink(raw: unknown): DeepLink | null {
   }
   if (url.host === "open") {
     const path = url.searchParams.get("path")
-    if (typeof path !== "string" || path === "") return null
+    if (typeof path !== "string" || path.trim() === "") return null
     return { kind: "open", path }
   }
   return null

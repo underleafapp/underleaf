@@ -30,6 +30,32 @@ describe("desktop-bridge", () => {
       await expect(invoke("read_underleaf_file", { path: "/x" })).resolves.toBe("payload")
       expect(api.invoke).toHaveBeenCalledWith("read_underleaf_file", { path: "/x" })
     })
+
+    it("propagates rejections from the desktop api", async () => {
+      ;(window as any).underleafDesktop = api
+      api.invoke.mockRejectedValue(new Error("Access denied"))
+      await expect(invoke("read_underleaf_file", { path: "/etc/passwd" })).rejects.toThrow(
+        "Access denied",
+      )
+    })
+
+    it("propagates non-Error rejections", async () => {
+      ;(window as any).underleafDesktop = api
+      api.invoke.mockRejectedValue("boom")
+      await expect(invoke("read_underleaf_file")).rejects.toBe("boom")
+    })
+
+    it("passes args through unchanged, including undefined", async () => {
+      ;(window as any).underleafDesktop = api
+      api.invoke.mockResolvedValue(undefined)
+      await invoke("start_terminal")
+      expect(api.invoke).toHaveBeenCalledWith("start_terminal", undefined)
+    })
+
+    it("throws when the bridge exists but invoke is not a function", async () => {
+      ;(window as any).underleafDesktop = { invoke: "nope" }
+      await expect(invoke("read_underleaf_file")).rejects.toThrow(TypeError)
+    })
   })
 
   describe("on", () => {
@@ -50,6 +76,14 @@ describe("desktop-bridge", () => {
       unsub()
       expect(unsubscribe).toHaveBeenCalled()
     })
+
+    it("propagates bridge errors when subscribing", () => {
+      ;(window as any).underleafDesktop = api
+      api.on.mockImplementation(() => {
+        throw new Error("blocked channel")
+      })
+      expect(() => on("evil-channel", () => {})).toThrow("blocked channel")
+    })
   })
 
   describe("openExternal", () => {
@@ -66,6 +100,17 @@ describe("desktop-bridge", () => {
       api.openExternal.mockResolvedValue(undefined)
       await openExternal("https://example.com")
       expect(api.openExternal).toHaveBeenCalledWith("https://example.com")
+    })
+
+    it("propagates rejections from the desktop api", async () => {
+      ;(window as any).underleafDesktop = api
+      api.openExternal.mockRejectedValue(new Error("no handler"))
+      await expect(openExternal("https://example.com")).rejects.toThrow("no handler")
+    })
+
+    it("rejects when the bridge has no openExternal function", async () => {
+      ;(window as any).underleafDesktop = { invoke: vi.fn(), on: vi.fn() }
+      await expect(openExternal("https://example.com")).rejects.toThrow(TypeError)
     })
   })
 })

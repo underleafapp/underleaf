@@ -145,6 +145,53 @@ describe("open recent submenu", () => {
   })
 })
 
+describe("menu accelerators", () => {
+  it("has no duplicate accelerator bindings", () => {
+    const template = buildMenuTemplate(() => {})
+    const accelerators: string[] = []
+    for (const entry of template) {
+      if (Array.isArray(entry.submenu)) {
+        for (const sub of entry.submenu) {
+          if (typeof sub.accelerator === "string") accelerators.push(sub.accelerator)
+        }
+      }
+    }
+    expect(new Set(accelerators).size).toBe(accelerators.length)
+  })
+
+  it("uses the expected accelerators for core actions", () => {
+    const template = buildMenuTemplate(() => {})
+    expect(findItem(template, "save")?.accelerator).toBe("CmdOrCtrl+S")
+    expect(findItem(template, "export-pdf")?.accelerator).toBe("CmdOrCtrl+Return")
+    expect(findItem(template, "undo")?.accelerator).toBe("CmdOrCtrl+Z")
+  })
+})
+
+describe("recents menu edge cases", () => {
+  it("basenames paths with trailing slashes", () => {
+    const template = buildMenuTemplate(() => {}, {
+      recents: ["/tmp/doc.underleaf/"],
+      onOpenRecent: vi.fn(),
+    })
+    const fileMenu = template.find((entry) => entry.label === "File")
+    const recentEntry = submenuOf(fileMenu).find((sub) => sub.label === "Open Recent")
+    expect(submenuOf(recentEntry)[0].label).toBe("doc.underleaf")
+  })
+
+  it("handles root and relative recent paths", () => {
+    const template = buildMenuTemplate(() => {}, {
+      recents: ["/", "relative.underleaf", ""],
+      onOpenRecent: vi.fn(),
+    })
+    const fileMenu = template.find((entry) => entry.label === "File")
+    const recentEntry = submenuOf(fileMenu).find((sub) => sub.label === "Open Recent")
+    const labels = submenuOf(recentEntry)
+      .filter((item) => typeof item.label === "string" && item.label !== "Clear Recent Documents")
+      .map((item) => item.label)
+    expect(labels).toEqual(["", "relative.underleaf", ""])
+  })
+})
+
 describe("menu ↔ renderer contract", () => {
   const template = buildMenuTemplate(() => {})
   const ids = collectMenuActionIds(template)

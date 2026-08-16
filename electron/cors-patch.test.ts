@@ -109,4 +109,59 @@ describe("patchApiCors", () => {
     })
     expect(result?.["access-control-allow-origin"]).toBeUndefined()
   })
+
+  it("still invokes the callback when webContents.getURL throws", () => {
+    const s = makeSession()
+    patchApiCors(s.session)
+    const result = fire(s, {
+      url: "https://underleaf.xyz/api/agent",
+      responseHeaders: { "content-type": ["application/json"] },
+      webContents: { getURL: () => { throw new Error("teardown") } },
+    })
+    expect(result).toBeUndefined()
+  })
+
+  it("replaces a pre-existing allow-origin header", () => {
+    const s = makeSession()
+    patchApiCors(s.session)
+    const result = fire(s, {
+      url: "https://underleaf.xyz/api/agent",
+      responseHeaders: { "access-control-allow-origin": ["*"] },
+      webContents: { getURL: () => "https://underleaf.xyz/new" },
+    })
+    expect(result?.["access-control-allow-origin"]).toEqual(["https://underleaf.xyz"])
+  })
+
+  it("handles malformed request urls without crashing", () => {
+    const s = makeSession()
+    patchApiCors(s.session)
+    const result = fire(s, {
+      url: "not a url",
+      responseHeaders: {},
+      webContents: { getURL: () => "https://underleaf.xyz/new" },
+    })
+    expect(result).toBeUndefined()
+  })
+
+  it("does not patch hosts with an explicit port suffix", () => {
+    const s = makeSession()
+    patchApiCors(s.session)
+    const result = fire(s, {
+      url: "https://underleaf.xyz:443/api/agent",
+      responseHeaders: {},
+      webContents: { getURL: () => "https://underleaf.xyz:443/new" },
+    })
+    expect(result).toBeUndefined()
+  })
+
+  it("treats host matching as case-sensitive", () => {
+    const s = makeSession()
+    patchApiCors(s.session)
+    const result = fire(s, {
+      url: "https://UNDERLEAF.XYZ/api/agent",
+      responseHeaders: {},
+      webContents: { getURL: () => "https://UNDERLEAF.XYZ/new" },
+    })
+    expect(result).toBeUndefined()
+  })
 })

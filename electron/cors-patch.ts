@@ -26,7 +26,14 @@ export function patchApiCors(session: SessionPort): void {
       callback({})
       return
     }
-    const pageUrl = details.webContents?.getURL()
+    let pageUrl: string | undefined
+    try {
+      pageUrl = details.webContents?.getURL()
+    } catch {
+      // The webContents may be mid-teardown; the request must still proceed.
+      callback({})
+      return
+    }
     if (!pageUrl) {
       callback({})
       return

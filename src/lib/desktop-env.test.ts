@@ -14,6 +14,17 @@ describe("isDesktop", () => {
     ;(window as any).underleafDesktop = {}
     expect(isDesktop()).toBe(true)
   })
+
+  it("returns true even for falsy non-undefined bridge values (typeof pin)", () => {
+    ;(window as any).underleafDesktop = null
+    expect(isDesktop()).toBe(true)
+    ;(window as any).underleafDesktop = 0
+    expect(isDesktop()).toBe(true)
+    ;(window as any).underleafDesktop = ""
+    expect(isDesktop()).toBe(true)
+    ;(window as any).underleafDesktop = false
+    expect(isDesktop()).toBe(true)
+  })
 })
 
 describe("isMacOS", () => {
@@ -35,6 +46,22 @@ describe("isMacOS", () => {
 
   it("returns false when the desktop bridge exposes no platform", () => {
     ;(window as any).underleafDesktop = {}
+    expect(isMacOS()).toBe(false)
+  })
+
+  it("returns false for non-string and uppercase platform values", () => {
+    ;(window as any).underleafDesktop = { platform: "DARWIN" }
+    expect(isMacOS()).toBe(false)
+    ;(window as any).underleafDesktop = { platform: 42 }
+    expect(isMacOS()).toBe(false)
+    ;(window as any).underleafDesktop = { platform: "" }
+    expect(isMacOS()).toBe(false)
+  })
+
+  it("survives null and falsy bridges", () => {
+    ;(window as any).underleafDesktop = null
+    expect(isMacOS()).toBe(false)
+    ;(window as any).underleafDesktop = 0
     expect(isMacOS()).toBe(false)
   })
 })

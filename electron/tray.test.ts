@@ -54,3 +54,30 @@ describe("setupTray", () => {
     expect(result).toBe(tray)
   })
 })
+
+describe("buildTrayMenu structure", () => {
+  it("lays out labels and separators in order", () => {
+    const items = buildTrayMenu(vi.fn(), vi.fn(), vi.fn())
+    expect(items.map((item) => item.label ?? (item.type === "separator" ? "---" : "?"))).toEqual([
+      "Show Underleaf",
+      "---",
+      "New Draft",
+      "Open…",
+      "---",
+      "Quit Underleaf",
+    ])
+  })
+
+  it("every clickable item is wired", () => {
+    const send = vi.fn()
+    const showWindow = vi.fn()
+    const quit = vi.fn()
+    const items = buildTrayMenu(send, showWindow, quit)
+    for (const item of items) {
+      if (typeof item.click === "function") (item.click as () => void)()
+    }
+    expect(showWindow).toHaveBeenCalledTimes(1)
+    expect(quit).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledTimes(2)
+  })
+})

@@ -347,4 +347,172 @@ describe("desktop storage backend", () => {
     const storage = getStorage() as unknown as { snapshotBasePath: (id: string) => string }
     expect(storage.snapshotBasePath("anything")).toBe("/documents/a.underleaf.versions")
   })
+
+  it("snapshotBasePath appends .versions again for an already-suffixed path", () => {
+    setCurrentFilePath("/documents/a.underleaf.versions")
+    const storage = getStorage() as unknown as { snapshotBasePath: (id: string) => string }
+    expect(storage.snapshotBasePath("anything")).toBe("/documents/a.underleaf.versions.underleaf.versions")
+  })
+
+  it("save writes a dotfile path for a title that sanitizes to empty", async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_documents_dir") return "/documents"
+      return undefined
+    })
+    const storage = getStorage()
+    await storage.save("ignored", "", {} as any, [makeBlock("1")], null)
+    expect(invokeMock).toHaveBeenCalledWith(
+      "write_underleaf_file",
+      expect.objectContaining({ path: "/documents/.underleaf" }),
+    )
+  })
+
+  it("save propagates write failures to the caller", async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_documents_dir") return "/documents"
+      if (cmd === "write_underleaf_file") return Promise.reject(new Error("Access denied"))
+      return undefined
+    })
+    const storage = getStorage()
+    await expect(storage.save("ignored", "Doc", {} as any, [makeBlock("1")], null)).rejects.toThrow(
+      "Access denied",
+    )
+  })
+
+  it("load tolerates corrupt image base64 and keeps the block with empty file", async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "read_underleaf_file") {
+        return JSON.stringify({
+          format: "underleaf",
+          version: 3,
+          title: "With Broken Image",
+          blocks: [
+            { id: "img1", type: "image", name: "Pic", data: { type: "image/png", caption: "Cap" } },
+            { id: "b2", type: "section", data: { heading: "H" } },
+          ],
+          pdfOptions: {},
+          images: { img1: "!!!not-base64!!!" },
+          metadata: { createdAt: 1, updatedAt: 2 },
+        })
+      }
+      return undefined
+    })
+    const storage = getStorage()
+    const draft = await storage.load("/path/broken-image.underleaf")
+    expect(draft).not.toBeNull()
+    const imgBlock = draft?.blocks[0]?.data as { file: File | null; preview: string; caption?: string }
+    expect(imgBlock.file).toBeNull()
+    expect(imgBlock.preview).toBe("")
+    expect(imgBlock.caption).toBe("Cap")
+  })
+
+  it("load returns a block with empty file when the image is missing from the map", async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "read_underleaf_file") {
+        return JSON.stringify({
+          format: "underleaf",
+          version: 3,
+          title: "No Image Data",
+          blocks: [{ id: "img1", type: "image", data: { type: "image/png" } }],
+          pdfOptions: {},
+          images: {},
+          metadata: { createdAt: 1, updatedAt: 2 },
+        })
+      }
+      return undefined
+    })
+    const storage = getStorage()
+    const draft = await storage.load("/path/missing-image.underleaf")
+    const imgBlock = draft?.blocks[0]?.data as { file: File | null; preview: string }
+    expect(imgBlock.file).toBeNull()
+    expect(imgBlock.preview).toBe("")
+  })
+
+  it("saveVersionSnapshot returns empty on a corrupt versions file", async () => {
+    setCurrentFilePath("/documents/doc.underleaf")
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "read_underleaf_file") return "{not json"
+      return undefined
+    })
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const storage = getStorage()
+    await expect(storage.saveVersionSnapshot("doc.underleaf", "T", [makeBlock("1")], null, {} as any)).resolves.toBe("")
+    warnSpy.mockRestore()
+  })
+
+  it("saveVersionSnapshot stores manual type and label", async () => {
+    setCurrentFilePath("/documents/doc.underleaf")
+    let written: string | null = null
+    invokeMock.mockImplementation((cmd: string, args?: any) => {
+      if (cmd === "read_underleaf_file") return "[]"
+      if (cmd === "write_underleaf_file") { written = args?.data as string; return undefined }
+      return undefined
+    })
+    const storage = getStorage()
+    const id = await storage.saveVersionSnapshot("doc.underleaf", "T", [makeBlock("1")], null, {} as any, [], {
+      type: "manual_save",
+      label: "My snapshot",
+    })
+    expect(id).toBeTruthy()
+    const parsed = JSON.parse(written!)
+    expect(parsed[0].type).toBe("manual_save")
+    expect(parsed[0].label).toBe("My snapshot")
+  })
+
+  it("getVersionSnapshots breaks timestamp ties by id descending", async () => {
+    setCurrentFilePath("/documents/doc.underleaf")
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "read_underleaf_file") {
+        return JSON.stringify([
+          snapshot("a", undefined, 100),
+          snapshot("c", undefined, 100),
+          snapshot("b", undefined, 100),
+        ])
+      }
+      return undefined
+    })
+    const storage = getStorage()
+    const snaps = await storage.getVersionSnapshots("doc.underleaf")
+    expect(snaps.map((s) => s.id)).toEqual(["c", "b", "a"])
+  })
+
+  it("getVersionSnapshots returns empty on read failures", async () => {
+    setCurrentFilePath("/documents/doc.underleaf")
+    invokeMock.mockRejectedValue(new Error("Access denied"))
+    const storage = getStorage()
+    await expect(storage.getVersionSnapshots("doc.underleaf")).resolves.toEqual([])
+  })
+
+  it("deleteVersionSnapshot skips corrupt versions files and continues", async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_documents_dir") return "/documents"
+      if (cmd === "list_directory") return ["/documents/a.underleaf.versions", "/documents/b.underleaf.versions"]
+      if (cmd === "read_underleaf_file") return "{corrupt"
+      return undefined
+    })
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const storage = getStorage()
+    await storage.deleteVersionSnapshot("s1")
+    expect(invokeMock).not.toHaveBeenCalledWith("write_underleaf_file", expect.anything())
+    warnSpy.mockRestore()
+  })
+
+  it("list skips only the corrupt files and keeps valid ones", async () => {
+    invokeMock.mockImplementation((cmd: string, args?: any) => {
+      if (cmd === "get_documents_dir") return "/documents"
+      if (cmd === "list_directory") return ["/documents/good.underleaf", "/documents/bad.underleaf"]
+      if (cmd === "read_underleaf_file") {
+        if (String(args?.path).includes("bad")) return "{not json"
+        return JSON.stringify({ title: "Good", metadata: { updatedAt: 100 }, blocks: [{ id: "a" }] })
+      }
+      return undefined
+    })
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const storage = getStorage()
+    const metas = await storage.list()
+    expect(metas).toEqual([
+      { id: "/documents/good.underleaf", title: "Good", updatedAt: 100, blockCount: 1 },
+    ])
+    warnSpy.mockRestore()
+  })
 })

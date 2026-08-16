@@ -121,6 +121,50 @@ describe("registerIpcHandlers", () => {
     )
   })
 
+  it("rejects symbol, object, and empty-string commands", async () => {
+    const { ipc, invoke } = makeIpc()
+    registerIpcHandlers(ipc, makeCtx(), () => trustedSender)
+    await expect(invoke({ sender: trustedSender }, Symbol("cmd"), undefined)).rejects.toThrow(
+      "Unknown command: Symbol(cmd)",
+    )
+    await expect(invoke({ sender: trustedSender }, { cmd: "read_underleaf_file" }, undefined)).rejects.toThrow(
+      "Unknown command: [object Object]",
+    )
+    await expect(invoke({ sender: trustedSender }, "", undefined)).rejects.toThrow("Unknown command: ")
+  })
+
+  it("rejects when the trusted-sender getter itself throws", async () => {
+    const { ipc, invoke } = makeIpc()
+    registerIpcHandlers(ipc, makeCtx(), () => {
+      throw new Error("no webContents")
+    })
+    await expect(invoke({ sender: trustedSender }, "get_documents_dir", undefined)).rejects.toThrow(
+      "no webContents",
+    )
+  })
+
+  it("passes array args through and lets commands validate them", async () => {
+    const { ipc, invoke } = makeIpc()
+    registerIpcHandlers(ipc, makeCtx(), () => trustedSender)
+    await expect(
+      invoke({ sender: trustedSender }, "read_underleaf_file", ["/x.underleaf"]),
+    ).rejects.toThrow('Missing or invalid "path" argument')
+  })
+
+  it("wraps non-Error command rejections of any primitive", async () => {
+    for (const thrown of ["boom", 42, undefined, null]) {
+      const { ipc, invoke } = makeIpc()
+      const ctx = makeCtx()
+      ctx.menu.setChecked = vi.fn().mockImplementation(() => {
+        throw thrown
+      })
+      registerIpcHandlers(ipc, ctx, () => trustedSender)
+      await expect(
+        invoke({ sender: trustedSender }, "set_menu_state", { state: { x: true } }),
+      ).rejects.toThrow(String(thrown))
+    }
+  })
+
   it("dispatches whitelisted commands from the trusted sender", async () => {
     const { ipc, invoke } = makeIpc()
     registerIpcHandlers(ipc, makeCtx(), () => trustedSender)

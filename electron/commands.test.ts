@@ -199,6 +199,46 @@ describe("PathAuthorizer", () => {
   })
 })
 
+describe("PathAuthorizer edge cases", () => {
+  const docs = path.join("/home/user/Documents", "Underleaf")
+  const userData = "/home/user/Library/Application Support/Underleaf"
+
+  it("resolves relative paths against the cwd", () => {
+    const auth = new PathAuthorizer(docs, userData)
+    expect(auth.isAuthorized(path.join(docs, "..", "Underleaf"))).toBe(true)
+    expect(auth.isAuthorized(path.join(docs, "sub", "..", "a.underleaf"))).toBe(true)
+  })
+
+  it("handles trailing separators and dot segments", () => {
+    const auth = new PathAuthorizer(docs, userData)
+    expect(auth.isAuthorized(path.join(docs, "a.underleaf", "."))).toBe(true)
+    expect(auth.isAuthorized(path.join(docs, "."))).toBe(true)
+    expect(auth.isAuthorized(path.join(docs, "a", "..", "b.underleaf"))).toBe(true)
+  })
+
+  it("authorizing the same path twice is idempotent", () => {
+    const auth = new PathAuthorizer(docs, userData)
+    auth.authorize("/tmp/same.underleaf")
+    auth.authorize("/tmp/same.underleaf")
+    expect(auth.isAuthorized("/tmp/same.underleaf")).toBe(true)
+  })
+
+  it("require() rejects array and non-object args", () => {
+    const auth = new PathAuthorizer(docs, userData)
+    expect(() => auth.require([] as unknown as Record<string, unknown>, "path")).toThrow(
+      'Missing or invalid "path" argument',
+    )
+    expect(() => auth.require("nope" as unknown as Record<string, unknown>, "path")).toThrow(
+      'Missing or invalid "path" argument',
+    )
+  })
+
+  it("rejects null-byte paths", () => {
+    const auth = new PathAuthorizer(docs, userData)
+    expect(auth.isAuthorized(`${docs}\0evil`)).toBe(false)
+  })
+})
+
 describe("openFileDialog", () => {
   it("returns null when there is no window", async () => {
     const ctx = makeCtx()
@@ -651,6 +691,214 @@ describe("normalizeAccentColor", () => {
     ]) {
       expect(normalizeAccentColor(input)).toBe(DEFAULT_ACCENT)
     }
+  })
+})
+
+describe("saveFileDialog default name hardening", () => {
+  it("strips directory separators from the default name", async () => {
+    const ctx = makeCtx()
+    ctx.dialogs.showSaveDialog.mockResolvedValue("/x/y.underleaf")
+    await saveFileDialog(ctx, { defaultName: "../../evil.underleaf" })
+    expect(ctx.dialogs.showSaveDialog).toHaveBeenCalledWith(
+      path.join("/Documents", "Underleaf", "evil.underleaf"),
+    )
+  })
+
+  it("falls back for traversal-only default names", async () => {
+    for (const bad of ["..", ".", "../..", "a/.."]) {
+      const ctx = makeCtx()
+      ctx.dialogs.showSaveDialog.mockResolvedValue("/x/y.underleaf")
+      await saveFileDialog(ctx, { defaultName: bad })
+      expect(ctx.dialogs.showSaveDialog).toHaveBeenCalledWith(
+        path.join("/Documents", "Underleaf", "Untitled.underleaf"),
+      )
+    }
+  })
+
+  it("falls back for empty and non-string default names", async () => {
+    for (const bad of ["", "   ", 42, null, undefined, ["x"]]) {
+      const ctx = makeCtx()
+      ctx.dialogs.showSaveDialog.mockResolvedValue("/x/y.underleaf")
+      await saveFileDialog(ctx, { defaultName: bad })
+      expect(ctx.dialogs.showSaveDialog).toHaveBeenCalledWith(
+        path.join("/Documents", "Underleaf", "Untitled.underleaf"),
+      )
+    }
+  })
+
+  it("keeps the basename of nested default names", async () => {
+    const ctx = makeCtx()
+    ctx.dialogs.showSaveDialog.mockResolvedValue("/x/y.underleaf")
+    await saveFileDialog(ctx, { defaultName: "reports/Q4 Draft.underleaf" })
+    expect(ctx.dialogs.showSaveDialog).toHaveBeenCalledWith(
+      path.join("/Documents", "Underleaf", "Q4 Draft.underleaf"),
+    )
+  })
+})
+
+describe("resizeTerminal adversarial bounds", () => {
+  it("falls back to defaults for non-finite dimensions", () => {
+    for (const cols of [Infinity, -Infinity, NaN]) {
+      const ctx = makeCtx()
+      resizeTerminal(ctx, { cols, rows: 24 })
+      expect(ctx.pty.resize).toHaveBeenCalledWith(80, 24)
+    }
+    const ctx = makeCtx()
+    resizeTerminal(ctx, { cols: 80, rows: Number.POSITIVE_INFINITY })
+    expect(ctx.pty.resize).toHaveBeenCalledWith(80, 24)
+  })
+
+  it("caps dimensions at the maximum", () => {
+    const ctx = makeCtx()
+    resizeTerminal(ctx, { cols: 1e9, rows: 999999999999 })
+    expect(ctx.pty.resize).toHaveBeenCalledWith(1000, 1000)
+  })
+
+  it("clamps negative dimensions to one", () => {
+    const ctx = makeCtx()
+    resizeTerminal(ctx, { cols: -5, rows: -100 })
+    expect(ctx.pty.resize).toHaveBeenCalledWith(1, 1)
+  })
+
+  it("treats booleans as numbers", () => {
+    const ctx = makeCtx()
+    resizeTerminal(ctx, { cols: true, rows: false })
+    expect(ctx.pty.resize).toHaveBeenCalledWith(1, 24)
+  })
+
+  it("ignores junk strings", () => {
+    const ctx = makeCtx()
+    resizeTerminal(ctx, { cols: "80abc", rows: ["24"] as unknown as number })
+    expect(ctx.pty.resize).toHaveBeenCalledWith(80, 24)
+  })
+})
+
+describe("notify unicode edge cases", () => {
+  it("passes through unicode titles and bodies under the caps", () => {
+    const ctx = makeCtx()
+    notify(ctx, { title: "导出完成 🎉", body: "PDF 已下载" })
+    expect(ctx.notifier.show).toHaveBeenCalledWith("导出完成 🎉", "PDF 已下载")
+  })
+
+  it("trims before capping", () => {
+    const ctx = makeCtx()
+    notify(ctx, { title: `  ${"t".repeat(100)}  `, body: "b" })
+    expect(ctx.notifier.show).toHaveBeenCalledWith("t".repeat(64), "b")
+  })
+})
+
+describe("openExternal adversarial URLs", () => {
+  it("normalizes uppercase protocols", async () => {
+    const ctx = makeCtx()
+    await openExternal(ctx, { url: "HTTPS://example.com/x" })
+    expect(ctx.system.openExternal).toHaveBeenCalledWith("https://example.com/x")
+  })
+
+  it("allows user-info URLs but keeps them intact", async () => {
+    const ctx = makeCtx()
+    await openExternal(ctx, { url: "https://user:pass@example.com/x" })
+    expect(ctx.system.openExternal).toHaveBeenCalledWith("https://user:pass@example.com/x")
+  })
+
+  it("rejects protocol-relative and empty-host URLs", async () => {
+    const ctx = makeCtx()
+    await expect(openExternal(ctx, { url: "//example.com/x" })).rejects.toThrow()
+    await expect(openExternal(ctx, { url: "http://" })).rejects.toThrow()
+    await expect(openExternal(ctx, { url: "http://?" })).rejects.toThrow()
+    expect(ctx.system.openExternal).not.toHaveBeenCalled()
+  })
+
+  it("propagates openExternal failures", async () => {
+    const ctx = makeCtx()
+    ctx.system.openExternal.mockRejectedValue(new Error("no handler"))
+    await expect(openExternal(ctx, { url: "https://example.com" })).rejects.toThrow("no handler")
+  })
+
+  it("keeps fragments intact in the opened URL", async () => {
+    const ctx = makeCtx()
+    await openExternal(ctx, { url: "https://example.com/a?b=1#frag" })
+    expect(ctx.system.openExternal).toHaveBeenCalledWith("https://example.com/a?b=1#frag")
+  })
+})
+
+describe("menu state object pollution", () => {
+  it("treats __proto__ and constructor ids as inert keys", () => {
+    const ctx = makeCtx()
+    expect(() => setMenuState(ctx, { state: { ["__proto__"]: true, ["constructor"]: false } })).not.toThrow()
+    expect(ctx.menu.setChecked).toHaveBeenCalledWith("__proto__", true)
+    expect(ctx.menu.setChecked).toHaveBeenCalledWith("constructor", false)
+  })
+
+  it("accepts exactly the maximum number of entries", () => {
+    const ctx = makeCtx()
+    const state: Record<string, boolean> = {}
+    for (let i = 0; i < 64; i++) state[`item-${i}`] = true
+    expect(() => setMenuState(ctx, { state })).not.toThrow()
+    expect(ctx.menu.setChecked).toHaveBeenCalledTimes(64)
+  })
+
+  it("rejects state with an inherited-only prototype key present", () => {
+    const ctx = makeCtx()
+    const state = Object.create({ "inherited-key": true })
+    state["own"] = true
+    setMenuState(ctx, { state })
+    expect(ctx.menu.setChecked).toHaveBeenCalledTimes(1)
+    expect(ctx.menu.setChecked).toHaveBeenCalledWith("own", true)
+  })
+})
+
+describe("listDirectory adversarial listings", () => {
+  it("ignores non-string directory entries", async () => {
+    const ctx = makeCtx()
+    ctx.fs.listFileNames.mockResolvedValue([
+      "a.underleaf",
+      null,
+      42,
+      { name: "evil.underleaf" },
+      "B.UNDERLEAF",
+    ] as unknown as string[])
+    expect(await listDirectory(ctx, { path: "/Documents/Underleaf" })).toEqual([
+      path.join("/Documents/Underleaf", "a.underleaf"),
+      path.join("/Documents/Underleaf", "B.UNDERLEAF"),
+    ])
+  })
+})
+
+describe("non-Error fs rejections", () => {
+  const docs = path.join("/Documents", "Underleaf")
+
+  it("wraps string rejections into readable messages", async () => {
+    const ctx = makeCtx()
+    ctx.fs.readFileText.mockRejectedValue("ENOENT")
+    await expect(readUnderleafFile(ctx, { path: path.join(docs, "a.underleaf") })).rejects.toThrow(
+      "Failed to read file: ENOENT",
+    )
+  })
+
+  it("wraps number and undefined rejections without crashing", async () => {
+    const ctx = makeCtx()
+    ctx.fs.writeFileText.mockRejectedValue(42)
+    await expect(writeUnderleafFile(ctx, { path: path.join(docs, "a.underleaf"), data: "x" })).rejects.toThrow(
+      "Failed to write file: 42",
+    )
+    ctx.fs.writeFileText.mockRejectedValue(undefined)
+    await expect(writeUnderleafFile(ctx, { path: path.join(docs, "a.underleaf"), data: "x" })).rejects.toThrow(
+      "Failed to write file: undefined",
+    )
+  })
+})
+
+describe("dispatch adversarial inputs", () => {
+  it("coerces array args to undefined behavior", async () => {
+    const ctx = makeCtx()
+    await expect(dispatch(ctx, "read_underleaf_file", ["x"] as unknown as Record<string, unknown>)).rejects.toThrow(
+      'Missing or invalid "path" argument',
+    )
+  })
+
+  it("rejects empty-string commands", async () => {
+    const ctx = makeCtx()
+    await expect(dispatch(ctx, "", undefined)).rejects.toThrow("Unknown command: ")
   })
 })
 

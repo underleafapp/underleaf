@@ -1,6 +1,10 @@
 import path from "node:path"
 import { formatPtyLine, formatRunCommand, sanitizeFileName } from "./runner.ts"
 
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
 export interface FileSystemPort {
   readFileText(filePath: string): Promise<string>
   writeFileText(filePath: string, data: string): Promise<void>
@@ -165,7 +169,10 @@ export async function saveFileDialog(
   args: Record<string, unknown> | undefined,
 ): Promise<string | null> {
   const rawName = args?.defaultName
-  const defaultName = typeof rawName === "string" && rawName !== "" ? rawName : "Untitled.underleaf"
+  const baseName = typeof rawName === "string" ? path.basename(rawName.trim()) : ""
+  const defaultName = baseName !== "" && baseName !== "." && baseName !== ".."
+    ? baseName
+    : "Untitled.underleaf"
   if (!ctx.dialogs.hasWindow()) return null
   const picked = await ctx.dialogs.showSaveDialog(
     path.join(ctx.system.getPath("documents"), "Underleaf", defaultName),
@@ -183,7 +190,7 @@ export async function readUnderleafFile(
   try {
     return await ctx.fs.readFileText(filePath)
   } catch (err) {
-    throw new Error(`Failed to read file: ${(err as Error).message}`)
+    throw new Error(`Failed to read file: ${errorMessage(err)}`)
   }
 }
 
@@ -199,7 +206,7 @@ export async function writeUnderleafFile(
   try {
     await ctx.fs.writeFileText(filePath, data)
   } catch (err) {
-    throw new Error(`Failed to write file: ${(err as Error).message}`)
+    throw new Error(`Failed to write file: ${errorMessage(err)}`)
   }
 }
 
@@ -221,6 +228,7 @@ export async function listDirectory(
     return []
   }
   return names
+    .filter((name): name is string => typeof name === "string")
     .filter((name) => name.toLowerCase().endsWith(".underleaf"))
     .map((name) => path.join(dir, name))
 }
@@ -233,7 +241,7 @@ export async function deleteFile(
   try {
     await ctx.fs.unlink(filePath)
   } catch (err) {
-    throw new Error(`Failed to delete file: ${(err as Error).message}`)
+    throw new Error(`Failed to delete file: ${errorMessage(err)}`)
   }
 }
 
@@ -279,16 +287,26 @@ export function writeTerminal(
   ctx.pty.write(data)
 }
 
+const MAX_TERMINAL_DIMENSION = 1000
+
 export function resizeTerminal(
   ctx: CommandContext,
   args: Record<string, unknown> | undefined,
 ): void {
-  const cols = Math.max(1, Math.floor(Number(args?.cols) || 80))
-  const rows = Math.max(1, Math.floor(Number(args?.rows) || 24))
+  const clamp = (value: unknown): number => {
+    const num = Number(value)
+    if (!num || !Number.isFinite(num)) return NaN
+    return Math.min(MAX_TERMINAL_DIMENSION, Math.max(1, Math.floor(num)))
+  }
+  const cols = clamp(args?.cols)
+  const rows = clamp(args?.rows)
   if (!ctx.pty.isRunning()) {
     throw new Error("Terminal is not running")
   }
-  ctx.pty.resize(cols, rows)
+  ctx.pty.resize(
+    Number.isFinite(cols) ? cols : 80,
+    Number.isFinite(rows) ? rows : 24,
+  )
 }
 
 export function setNativeTheme(
@@ -319,7 +337,7 @@ export function parseMenuState(
   if (entries.length > MAX_MENU_STATE_KEYS) {
     return new Error(`Too many menu state entries (max ${MAX_MENU_STATE_KEYS})`)
   }
-  const state: Record<string, boolean> = {}
+  const state: Record<string, boolean> = Object.create(null)
   for (const [id, checked] of entries) {
     if (id === "") return new Error("Menu state contains an empty item id")
     if (typeof checked !== "boolean") {
@@ -434,7 +452,7 @@ export async function checkForUpdates(
     }
     return { available: true, version: result.version }
   } catch (err) {
-    throw new Error(`Failed to check for updates: ${(err as Error).message}`)
+    throw new Error(`Failed to check for updates: ${errorMessage(err)}`)
   }
 }
 
@@ -442,7 +460,7 @@ export async function installUpdate(ctx: CommandContext): Promise<void> {
   try {
     await ctx.updater.downloadAndInstall()
   } catch (err) {
-    throw new Error(`Failed to install update: ${(err as Error).message}`)
+    throw new Error(`Failed to install update: ${errorMessage(err)}`)
   }
 }
 

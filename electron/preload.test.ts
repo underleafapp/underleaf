@@ -65,6 +65,30 @@ describe("preload bridge", () => {
     expect(ipcRenderer.on).toHaveBeenCalledTimes(4)
   })
 
+  it("rejects non-string channels", () => {
+    const api = exposed[1] as { on: (channel: unknown, cb: (payload: unknown) => void) => () => void }
+    expect(() => api.on(null, () => {})).toThrow("Blocked channel: null")
+    expect(() => api.on(undefined, () => {})).toThrow("Blocked channel: undefined")
+    expect(() => api.on(42, () => {})).toThrow("Blocked channel: 42")
+    expect(() => api.on(Symbol("x"), () => {})).toThrow()
+  })
+
+  it("unsubscribing twice removes the same listener twice", () => {
+    const api = exposed[1] as { on: (channel: string, cb: (payload: unknown) => void) => () => void }
+    const unsubscribe = api.on("pty-output", () => {})
+    unsubscribe()
+    unsubscribe()
+    expect(ipcRenderer.removeListener).toHaveBeenCalledTimes(2)
+  })
+
+  it("forwards invoke rejections to the renderer", async () => {
+    const api = exposed[1] as { invoke: (cmd: string, args?: unknown) => Promise<unknown> }
+    ipcRenderer.invoke.mockRejectedValueOnce(new Error("Access denied"))
+    await expect(api.invoke("read_underleaf_file", { path: "/etc/passwd" })).rejects.toThrow(
+      "Access denied",
+    )
+  })
+
   it("openExternal goes through the desktop:invoke whitelist", async () => {
     const api = exposed[1] as { openExternal: (url: string) => Promise<unknown> }
     await api.openExternal("https://example.com")

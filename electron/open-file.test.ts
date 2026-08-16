@@ -125,4 +125,49 @@ describe("openFilePath", () => {
     expect(ctx.recents.push).toHaveBeenCalledWith(resolved)
     expect(ctx.openFile.send).toHaveBeenCalledWith(resolved)
   })
+
+  it("opens then focuses then sends, in that order", async () => {
+    const ctx = makeCtx()
+    ctx.fs.stat.mockResolvedValue({ isFile: true })
+    const calls: string[] = []
+    ctx.recents.push.mockImplementation(() => calls.push("push"))
+    ctx.window.showAndFocus.mockImplementation(() => calls.push("focus"))
+    ctx.openFile.send.mockImplementation(() => calls.push("send"))
+    await openFilePath(ctx, "/tmp/x.underleaf", { trust: true })
+    expect(calls).toEqual(["push", "focus", "send"])
+  })
+
+  it("does not send when recents.push throws", async () => {
+    const ctx = makeCtx()
+    ctx.fs.stat.mockResolvedValue({ isFile: true })
+    ctx.recents.push.mockImplementation(() => {
+      throw new Error("recents broken")
+    })
+    await expect(openFilePath(ctx, "/tmp/x.underleaf", { trust: true })).rejects.toThrow(
+      "recents broken",
+    )
+    expect(ctx.window.showAndFocus).not.toHaveBeenCalled()
+    expect(ctx.openFile.send).not.toHaveBeenCalled()
+  })
+
+  it("rejects directories that end in .underleaf", async () => {
+    const ctx = makeCtx()
+    ctx.fs.stat.mockResolvedValue({ isFile: false })
+    expect(await openFilePath(ctx, "/tmp/folder.underleaf", { trust: true })).toBe(false)
+    expect(ctx.openFile.send).not.toHaveBeenCalled()
+  })
+
+  it("accepts untrusted paths inside the user-data directory", async () => {
+    const ctx = makeCtx()
+    ctx.fs.stat.mockResolvedValue({ isFile: true })
+    const target = path.join("/UserData", "code-blocks", "x.underleaf")
+    expect(await openFilePath(ctx, target, { trust: false })).toBe(true)
+    expect(ctx.openFile.send).toHaveBeenCalledWith(target)
+  })
+
+  it("rejects stat results that are not files even when trusted", async () => {
+    const ctx = makeCtx()
+    ctx.fs.stat.mockResolvedValue({ isFile: false } as any)
+    expect(await openFilePath(ctx, "/tmp/x.underleaf", { trust: true })).toBe(false)
+  })
 })

@@ -119,4 +119,47 @@ describe("createPtyPort", () => {
     expect(() => port.write("x")).not.toThrow()
     expect(() => port.resize(80, 24)).not.toThrow()
   })
+
+  it("propagates spawn failures without leaving stale state", () => {
+    const { spawn, port } = makePort()
+    spawn.mockImplementation(() => {
+      throw new Error("no shell")
+    })
+    expect(() => port.start()).toThrow("no shell")
+    expect(port.isRunning()).toBe(false)
+  })
+
+  it("sends pty-close again if the exit event fires after stop", () => {
+    const { spawn, send, port } = makePort()
+    const pty = makePty()
+    spawn.mockReturnValue(pty)
+    port.start()
+    port.stop()
+    const exitHandler = pty.onExit.mock.calls[0][0]
+    exitHandler()
+    expect(send).toHaveBeenCalledWith("pty-close")
+  })
+
+  it("base64-encodes empty and unicode output", () => {
+    const { spawn, send, port } = makePort()
+    const pty = makePty()
+    spawn.mockReturnValue(pty)
+    port.start()
+    const dataHandler = pty.onData.mock.calls[0][0]
+    dataHandler("")
+    expect(send).toHaveBeenCalledWith("pty-output", "")
+    dataHandler("héllo ✓")
+    expect(send).toHaveBeenCalledWith("pty-output", Buffer.from("héllo ✓", "utf8").toString("base64"))
+  })
+
+  it("ignores writes after the process exits", () => {
+    const { spawn, port } = makePort()
+    const pty = makePty()
+    spawn.mockReturnValue(pty)
+    port.start()
+    const exitHandler = pty.onExit.mock.calls[0][0]
+    exitHandler()
+    expect(() => port.write("late")).not.toThrow()
+    expect(pty.write).not.toHaveBeenCalledWith("late")
+  })
 })
