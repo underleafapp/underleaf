@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
-type MockKind = "typst" | "validation" | "timeout" | "no-output" | "internal"
+type MockKind = "typst" | "validation" | "timeout" | "no-output" | "internal" | "engine"
 type MockDiagnostic = { severity: "error" | "warning" | "info"; message: string; range?: string; package?: string }
 
 vi.mock("./typst", () => {
@@ -9,10 +9,19 @@ vi.mock("./typst", () => {
     diagnostics: MockDiagnostic[]
     elapsedMs: number
     details?: string
+    initWaitMs?: number
+    engineWasReady?: boolean
 
     constructor(
       message: string,
-      opts: { kind?: MockKind; diagnostics?: MockDiagnostic[]; elapsedMs?: number; details?: string } = {},
+      opts: {
+        kind?: MockKind
+        diagnostics?: MockDiagnostic[]
+        elapsedMs?: number
+        details?: string
+        initWaitMs?: number
+        engineWasReady?: boolean
+      } = {},
     ) {
       super(message)
       this.name = "CompileError"
@@ -20,6 +29,8 @@ vi.mock("./typst", () => {
       this.diagnostics = opts.diagnostics ?? []
       this.elapsedMs = opts.elapsedMs ?? 0
       this.details = opts.details
+      this.initWaitMs = opts.initWaitMs
+      this.engineWasReady = opts.engineWasReady
     }
   }
   return { CompileError }
@@ -156,6 +167,36 @@ describe("reportCompileError", () => {
       )
     },
   )
+
+  it("reports engine failures to telemetry but skips Sentry", () => {
+    const err = makeError({ kind: "engine", details: "Failed to fetch" })
+
+    reportCompileError(err)
+
+    expect(compileFailed).toHaveBeenCalledWith("engine", {
+      durationMs: undefined,
+      message: "Typst compilation failed",
+      errorCount: 0,
+    })
+    expect(sentryCapture).not.toHaveBeenCalled()
+  })
+
+  it("forwards init wait and engine readiness to telemetry when present", () => {
+    const err = makeError({ kind: "engine", initWaitMs: 12_345, engineWasReady: false })
+
+    reportCompileError(err)
+
+    expect(compileFailed).toHaveBeenCalledWith("engine", {
+      durationMs: undefined,
+      message: "Compilation failed",
+      errorCount: 0,
+      initWaitMs: 12_345,
+      engineWasReady: false,
+    })
+    const context = loggerError.mock.calls[0][1] as Record<string, unknown>
+    expect(context.init_wait_ms).toBe(12_345)
+    expect(context.engine_was_ready).toBe(false)
+  })
 
   it("uses the first error message for the Sentry fingerprint", () => {
     const err = makeError({

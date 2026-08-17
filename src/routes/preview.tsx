@@ -18,6 +18,7 @@ import { Analytics } from "@/lib/analytics"
 import { useAuth } from "@/lib/auth"
 import { logger } from "@/lib/client-logger"
 import { captureSentryException } from "@/lib/sentry"
+import { useCompileStore } from "@/lib/compile-store"
 
 const PdfViewer = lazy(() => import("@/components/pdf-viewer").then((m) => ({ default: m.PdfViewer })))
 
@@ -67,6 +68,15 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
 
   const { user } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
+  const engineStatus = useCompileStore((s) => s.engineStatus)
+  const engineProgress = useCompileStore((s) => s.engineProgress)
+  const preparingEngine = busy === "compiling" && engineStatus === "loading"
+  const enginePercent = engineProgress !== null ? ` ${Math.round(engineProgress * 100)}%` : ""
+  const statusLabel = preparingEngine
+    ? `Preparing PDF engine…${enginePercent}`
+    : busy === "compiling"
+      ? "Compiling…"
+      : "Loading…"
 
   const urlRef = useRef<string | null>(null)
   const pdfBytesRef = useRef<Uint8Array<ArrayBuffer> | null>(null)
@@ -224,7 +234,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
           title="Recompile preview"
         >
           {busy === "compiling" ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <ArrowCounterClockwiseIcon className="size-3.5" />}
-          {busy === "compiling" ? "Compiling…" : "Recompile"}
+          {busy === "compiling" ? (preparingEngine ? "Preparing…" : "Compiling…") : "Recompile"}
         </Button>
         <Button
           variant="ghost"
@@ -279,6 +289,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
             aria-label={busy === "compiling" ? "Compiling preview" : "Loading document"}
           >
             <SpinnerGapIcon className="size-8 animate-spin" />
+            <p className="text-sm">{statusLabel}</p>
           </div>
         )}
       </main>

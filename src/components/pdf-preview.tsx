@@ -54,6 +54,11 @@ export function PdfPreview({
   const culprits = useCompileStore((s) => s.culprits)
   const diagnostics = useCompileStore((s) => s.compileDiagnostics)
   const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads))
+  const engineStatus = useCompileStore((s) => s.engineStatus)
+  const engineProgress = useCompileStore((s) => s.engineProgress)
+
+  const enginePercent = engineProgress !== null ? ` ${Math.round(engineProgress * 100)}%` : ""
+  const preparingEngine = isCompiling && engineStatus === "loading"
 
   const toolbarRef = useRef<HTMLDivElement>(null)
   const [showOverlay, setShowOverlay] = useState(false)
@@ -108,7 +113,7 @@ export function PdfPreview({
             className="h-8 px-4 text-xs font-normal gap-1.5 rounded-r-none shadow-sm shrink-0 cursor-pointer disabled:opacity-50 active:scale-[0.98]"
           >
             {(isUploadingImages || isCompiling) ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <PlayIcon weight="regular" className="size-3.5 fill-current" />}
-            {isUploadingImages ? "Uploading images..." : isCompiling ? "Compiling..." : "Compile"}
+            {isUploadingImages ? "Uploading images..." : preparingEngine ? "Preparing…" : isCompiling ? "Compiling..." : "Compile"}
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -274,6 +279,14 @@ export function PdfPreview({
                   interactionRadius={160}
                   ambient
                 />
+                {preparingEngine && (
+                  <div className="absolute inset-x-0 bottom-8 flex justify-center pointer-events-none">
+                    <div className="flex items-center gap-2 rounded-full border border-border/60 bg-background/85 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur">
+                      <SpinnerGapIcon className="size-3.5 animate-spin" />
+                      <span>Preparing PDF engine…{enginePercent}</span>
+                    </div>
+                  </div>
+                )}
               </motion.div>
             )}
           </AnimatePresence>

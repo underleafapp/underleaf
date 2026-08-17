@@ -64,6 +64,8 @@ function resetCompileStore(overrides: Record<string, unknown> = {}) {
     isAiFixing: false,
     proposedFixes: null,
     globalFixError: null,
+    engineStatus: "idle",
+    engineProgress: null,
     ...overrides,
   })
 }
@@ -96,6 +98,13 @@ describe("PdfPreview", () => {
     resetCompileStore({ isCompiling: true })
     render(<PdfPreview {...defaultProps} sheet />)
     expect(screen.getByText("Compiling...")).toBeInTheDocument()
+  })
+
+  it("shows engine download progress when the engine is still loading", () => {
+    resetCompileStore({ isCompiling: true, engineStatus: "loading", engineProgress: 0.42 })
+    render(<PdfPreview {...defaultProps} sheet />)
+    expect(screen.getByText("Preparing…")).toBeInTheDocument()
+    expect(screen.getByText(/Preparing PDF engine… 42%/)).toBeInTheDocument()
   })
 
   it("disables compile button while compiling", () => {

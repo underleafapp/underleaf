@@ -27,6 +27,8 @@ const MOCK_RESULT = {
   pdf: new Uint8Array([1, 2, 3]),
   diagnostics: [],
   elapsedMs: 0,
+  initWaitMs: 0,
+  engineWasReady: true,
 }
 
 function createWrapper() {

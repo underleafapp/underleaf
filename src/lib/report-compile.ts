@@ -9,8 +9,9 @@ const MAX_FINGERPRINT_SEGMENT = 80
 
 /**
  * Failure kinds that indicate a bug on our side (compiler crash, timeout,
- * unexpected exception) rather than expected document/template content errors.
- * Only these are reported to Sentry; all kinds go to Axiom + PostHog.
+ * unexpected exception) rather than expected document/template content errors
+ * or engine/network availability problems. Only these are reported to Sentry;
+ * all kinds go to Axiom + PostHog.
  */
 const SENTRY_KINDS: ReadonlySet<CompileErrorKind> = new Set(["timeout", "no-output", "internal"])
 
@@ -43,7 +44,7 @@ export function reportCompileError(err: CompileError): void {
   const warnings = diagnostics.filter((d) => d.severity === "warning")
   const firstError = truncate(firstCompileErrorMessage(err) ?? err.message, MAX_FIRST_ERROR)
 
-  logger.error(err.message, {
+  const context: Record<string, unknown> = {
     event: "compile_error",
     kind,
     error_count: errors.length,
@@ -52,12 +53,17 @@ export function reportCompileError(err: CompileError): void {
     elapsed_ms: err.elapsedMs,
     first_error: firstError,
     details: truncate(err.details, MAX_DETAILS),
-  })
+  }
+  if (err.initWaitMs !== undefined) context.init_wait_ms = err.initWaitMs
+  if (err.engineWasReady !== undefined) context.engine_was_ready = err.engineWasReady
+  logger.error(err.message, context)
 
   Analytics.compileFailed(kind, {
     durationMs: err.elapsedMs > 0 ? err.elapsedMs : undefined,
     message: firstError,
     errorCount: errors.length,
+    ...(err.initWaitMs !== undefined ? { initWaitMs: err.initWaitMs } : {}),
+    ...(err.engineWasReady !== undefined ? { engineWasReady: err.engineWasReady } : {}),
   })
 
   if (SENTRY_KINDS.has(kind)) {

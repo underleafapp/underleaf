@@ -38,6 +38,33 @@ if (typeof URL !== "undefined") {
   URL.revokeObjectURL = vi.fn()
 }
 
+// jsdom has no Cache Storage API. Entries are shared across `open()` calls
+// (as in real browsers, where the same named cache persists).
+if (typeof globalThis.caches === "undefined") {
+  const cacheEntries = new Map<string, unknown>()
+  class CacheMock {
+    async match(request: string | { url?: string }) {
+      const key = typeof request === "string" ? request : request.url ?? String(request)
+      return (cacheEntries.get(key) as Response | undefined) ?? undefined
+    }
+    async put(request: string | { url?: string }, response: unknown) {
+      const key = typeof request === "string" ? request : request.url ?? String(request)
+      cacheEntries.set(key, response)
+    }
+  }
+  Object.defineProperty(globalThis, "caches", {
+    value: {
+      open: vi.fn(async () => new CacheMock()),
+      delete: vi.fn(async () => {
+        cacheEntries.clear()
+        return true
+      }),
+    },
+    configurable: true,
+    writable: true,
+  })
+}
+
 const store: Record<string, string> = {}
 const localStorageMock: Storage = {
   getItem: (key: string) => store[key] ?? null,

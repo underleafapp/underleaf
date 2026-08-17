@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { pdfjs, Document, Page } from "react-pdf"
+import { useCompileStore } from "@/lib/compile-store"
 
 pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs"
 
@@ -11,6 +12,8 @@ interface EquationPdfPreviewProps {
 export function EquationPdfPreview({ pdfBytes, width = 500 }: EquationPdfPreviewProps) {
   const [blobUrl, setBlobUrl] = useState<string | null>(null)
   const urlRef = useRef<string | null>(null)
+  const engineStatus = useCompileStore((s) => s.engineStatus)
+  const engineProgress = useCompileStore((s) => s.engineProgress)
 
   useEffect(() => {
     if (urlRef.current) {
@@ -34,9 +37,13 @@ export function EquationPdfPreview({ pdfBytes, width = 500 }: EquationPdfPreview
   }, [pdfBytes])
 
   if (!blobUrl) {
+    const loadingEngine = engineStatus === "loading"
+    const label = loadingEngine
+      ? `Loading PDF engine…${engineProgress !== null ? ` ${Math.round(engineProgress * 100)}%` : ""}`
+      : "Compiling preview..."
     return (
       <div className="flex items-center justify-center h-[60px] text-xs text-muted-foreground">
-        Compiling preview...
+        {label}
       </div>
     )
   }

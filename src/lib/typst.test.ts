@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 const { mockCompiler, mockTypst } = vi.hoisted(() => {
   const mc = {
     reset: vi.fn().mockResolvedValue(undefined),
+    resetShadow: vi.fn().mockResolvedValue(undefined),
     addSource: vi.fn().mockResolvedValue(undefined),
     mapShadow: vi.fn().mockResolvedValue(undefined),
     compile: vi.fn(),
@@ -34,28 +35,57 @@ vi.mock("@/lib/client-logger", () => ({
   logger: { error: vi.fn(), warn: vi.fn() },
 }))
 
+const { mockAnalytics } = vi.hoisted(() => ({
+  mockAnalytics: { typstEngineReady: vi.fn(), firstCompile: vi.fn() },
+}))
+
+vi.mock("@/lib/analytics", () => ({
+  Analytics: mockAnalytics,
+}))
+
 const SUCCESS_RESULT = {
   diagnostics: [],
   result: new Uint8Array([1, 2, 3]),
+}
+
+function okResponse(bodyBytes: Uint8Array = new Uint8Array([1, 2, 3, 4])) {
+  return {
+    ok: true,
+    headers: { get: () => String(bodyBytes.byteLength) },
+    body: null,
+    arrayBuffer: async () => bodyBytes.buffer,
+  }
 }
 
 let compileToPdf: typeof import("./typst")["compileToPdf"]
 let compileEquationPreview: typeof import("./typst")["compileEquationPreview"]
 let CompileErrorCls: typeof import("./typst")["CompileError"]
 let warmTypst: typeof import("./typst")["warmTypst"]
+let WASM_URLS: typeof import("./typst")["WASM_URLS"]
+let WASM_CACHE_NAME: typeof import("./typst")["WASM_CACHE_NAME"]
+let setTimeoutSpy: { mockRestore: () => void } | null = null
 
 beforeEach(async () => {
   vi.clearAllMocks()
   vi.resetModules()
+  setTimeoutSpy = null
   mockCompiler.compile.mockResolvedValue(SUCCESS_RESULT)
+  vi.stubGlobal("fetch", vi.fn(async () => okResponse()))
+  // The Cache Storage mock keeps a module-level map; clear it so tests that
+  // fetched the engine (or pre-seeded the cache) never leak into each other.
+  await caches.delete("typst-engine-cache-v1")
   const mod = await import("./typst")
   compileToPdf = mod.compileToPdf
   compileEquationPreview = mod.compileEquationPreview
   CompileErrorCls = mod.CompileError
   warmTypst = mod.warmTypst
+  WASM_URLS = mod.WASM_URLS
+  WASM_CACHE_NAME = mod.WASM_CACHE_NAME
 })
 
 afterEach(() => {
+  setTimeoutSpy?.mockRestore()
+  setTimeoutSpy = null
   vi.useRealTimers()
 })
 
@@ -228,8 +258,12 @@ describe("compileToPdf", () => {
 
   describe("timeout", () => {
     it("rejects with CompileError after 30 seconds", async () => {
+      // Warm the engine first so the only timer in play is the compile
+      // timeout (a cold engine registers its own load budget timer).
+      await compileToPdf("#warmup")
+
       let fireTimeout: () => void
-      vi.spyOn(globalThis, "setTimeout").mockImplementation(((cb: () => void, _ms: number) => {
+      setTimeoutSpy = vi.spyOn(globalThis, "setTimeout").mockImplementation(((cb: () => void, _ms: number) => {
         fireTimeout = cb
         return 0 as unknown as ReturnType<typeof setTimeout>
       }) as typeof setTimeout)
@@ -278,6 +312,160 @@ describe("compileToPdf", () => {
       const err = await promise.catch((e) => e)
       expect(err).toBeInstanceOf(DOMException)
       expect(err.name).toBe("AbortError")
+    })
+  })
+
+  describe("serialization", () => {
+    it("queues a second compile until the first settles", async () => {
+      let resolveFirst!: (v: unknown) => void
+      mockCompiler.compile.mockImplementationOnce(
+        () => new Promise((res) => { resolveFirst = res }),
+      )
+
+      const first = compileToPdf("= first")
+      await vi.waitFor(() => {
+        expect(mockCompiler.compile).toHaveBeenCalledTimes(1)
+      })
+
+      const second = compileToPdf("= second")
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(mockCompiler.compile).toHaveBeenCalledTimes(1)
+
+      resolveFirst(SUCCESS_RESULT)
+      const firstResult = await first
+      expect(firstResult.pdf).toEqual(new Uint8Array([1, 2, 3]))
+      await expect(second).resolves.toBeDefined()
+      expect(mockCompiler.compile).toHaveBeenCalledTimes(2)
+      expect(mockCompiler.addSource).toHaveBeenLastCalledWith(
+        expect.stringContaining(".typ"),
+        "= second",
+      )
+    })
+
+    it("runs the second compile after the first one fails", async () => {
+      mockCompiler.compile.mockRejectedValueOnce(new Error("first boom"))
+
+      const first = compileToPdf("= first")
+      await expect(first).rejects.toThrow("first boom")
+
+      mockCompiler.compile.mockResolvedValueOnce(SUCCESS_RESULT)
+      const second = await compileToPdf("= second")
+      expect(second.pdf).toEqual(new Uint8Array([1, 2, 3]))
+      expect(mockCompiler.compile).toHaveBeenCalledTimes(2)
+    })
+
+    it("aborts a queued compile before it touches the compiler", async () => {
+      let resolveFirst!: (v: unknown) => void
+      mockCompiler.compile.mockImplementationOnce(
+        () => new Promise((res) => { resolveFirst = res }),
+      )
+
+      const first = compileToPdf("= first")
+      await vi.waitFor(() => {
+        expect(mockCompiler.compile).toHaveBeenCalledTimes(1)
+      })
+
+      const controller = new AbortController()
+      const second = compileToPdf("= second", undefined, controller.signal)
+      controller.abort()
+
+      // The queued compile can only observe the abort once the first compile
+      // releases the lock.
+      resolveFirst(SUCCESS_RESULT)
+      await expect(first).resolves.toBeDefined()
+      await expect(second).rejects.toMatchObject({ name: "AbortError" })
+      expect(mockCompiler.compile).toHaveBeenCalledTimes(1)
+    })
+
+    it("aborts mid-image-mapping and never starts the compile", async () => {
+      let releaseBuffer!: (b: ArrayBuffer) => void
+      const img = {
+        id: "x",
+        file: {
+          name: "a.png",
+          arrayBuffer: () => new Promise<ArrayBuffer>((res) => { releaseBuffer = res }),
+        } as File,
+      }
+
+      const controller = new AbortController()
+      const promise = compileToPdf("#test", [img], controller.signal)
+      await vi.waitFor(() => {
+        expect(mockCompiler.addSource).toHaveBeenCalled()
+      })
+
+      controller.abort()
+      releaseBuffer(new ArrayBuffer(4))
+
+      await expect(promise).rejects.toMatchObject({ name: "AbortError" })
+      expect(mockCompiler.compile).not.toHaveBeenCalled()
+      expect(mockCompiler.mapShadow).not.toHaveBeenCalled()
+    })
+
+    it("waits for the previous compile to settle after an abort before starting the next", async () => {
+      let resolveCompile!: (v: unknown) => void
+      mockCompiler.compile.mockImplementationOnce(
+        () => new Promise((res) => { resolveCompile = res }),
+      )
+
+      const controller = new AbortController()
+      const first = compileToPdf("= first", undefined, controller.signal)
+      await vi.waitFor(() => {
+        expect(mockCompiler.compile).toHaveBeenCalledTimes(1)
+      })
+
+      controller.abort()
+      await expect(first).rejects.toMatchObject({ name: "AbortError" })
+
+      // The aborted compile's wasm promise is still pending, so the next
+      // compile must not touch the compiler until it settles.
+      mockCompiler.compile.mockResolvedValueOnce(SUCCESS_RESULT)
+      const second = compileToPdf("= second")
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(mockCompiler.reset).toHaveBeenCalledTimes(1)
+
+      resolveCompile(SUCCESS_RESULT)
+      await expect(second).resolves.toBeDefined()
+      expect(mockCompiler.reset).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  describe("shadow file cleanup", () => {
+    it("clears leftover shadow files before each compile", async () => {
+      await compileToPdf("#test")
+      expect(mockCompiler.resetShadow).toHaveBeenCalledTimes(1)
+      expect(mockCompiler.resetShadow.mock.invocationCallOrder[0]).toBeLessThan(
+        mockCompiler.reset.mock.invocationCallOrder[0],
+      )
+    })
+
+    it("clears shadow files mapped by the previous compile", async () => {
+      const img = {
+        id: "my-img",
+        file: { name: "photo.png", arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) } as File,
+      }
+      await compileToPdf("#test", [img])
+      expect(mockCompiler.mapShadow).toHaveBeenCalledTimes(1)
+
+      await compileToPdf("#test")
+      expect(mockCompiler.resetShadow).toHaveBeenCalledTimes(2)
+      expect(mockCompiler.resetShadow.mock.invocationCallOrder[1]).toBeLessThan(
+        mockCompiler.addSource.mock.invocationCallOrder[1],
+      )
+    })
+
+    it("still compiles when shadow cleanup fails", async () => {
+      const { logger } = await import("@/lib/client-logger")
+      mockCompiler.resetShadow.mockRejectedValueOnce(new Error("shadow gone"))
+      mockCompiler.compile.mockResolvedValueOnce(SUCCESS_RESULT)
+
+      const result = await compileToPdf("#test")
+      expect(result.pdf).toEqual(new Uint8Array([1, 2, 3]))
+      expect(logger.warn).toHaveBeenCalledWith(
+        "Failed to clear shadow files from a previous compile",
+        expect.objectContaining({ error: "shadow gone" }),
+      )
     })
   })
 
@@ -407,17 +595,141 @@ describe("compileToPdf", () => {
   })
 
   describe("init failure and retry", () => {
-    it("retries init when first attempt fails", async () => {
+    it("wraps engine load failures as a friendly engine error and retries on the next compile", async () => {
       mockTypst.getCompiler
         .mockRejectedValueOnce(new Error("WASM load failed"))
 
       const firstErr = await compileToPdf("#test").catch((e) => e)
-      expect(firstErr.message).toContain("WASM load failed")
+      expect(firstErr).toBeInstanceOf(CompileErrorCls)
+      expect(firstErr.kind).toBe("engine")
+      expect(firstErr.message).toBe("Couldn't load the PDF engine. Check your connection and try again.")
+      expect(firstErr.details).toContain("WASM load failed")
 
       mockTypst.getCompiler.mockResolvedValue(mockCompiler)
 
       const result = await compileToPdf("#test")
       expect(result.pdf).toBeInstanceOf(Uint8Array)
+    })
+  })
+
+  describe("engine loading", () => {
+    it("rejects with a friendly engine error when the download fails", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")))
+
+      const err = await compileToPdf("#test").catch((e) => e)
+
+      expect(err).toBeInstanceOf(CompileErrorCls)
+      expect(err.kind).toBe("engine")
+      expect(err.message).toBe("Couldn't load the PDF engine. Check your connection and try again.")
+      expect(err.details).toBe("Failed to fetch")
+    })
+
+    it("tries the next CDN when the first fails", async () => {
+      const fetchMock = vi.fn()
+        .mockRejectedValueOnce(new TypeError("network down"))
+        .mockResolvedValueOnce(okResponse())
+      vi.stubGlobal("fetch", fetchMock)
+
+      const result = await compileToPdf("#test")
+
+      expect(result.pdf).toEqual(new Uint8Array([1, 2, 3]))
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(fetchMock).toHaveBeenNthCalledWith(1, WASM_URLS[0])
+      expect(fetchMock).toHaveBeenNthCalledWith(2, WASM_URLS[1])
+    })
+
+    it("serves cached engine bytes without touching the network", async () => {
+      const fetchMock = vi.fn()
+      vi.stubGlobal("fetch", fetchMock)
+      const cache = (await caches.open(WASM_CACHE_NAME)) as unknown as {
+        put: (url: string, value: unknown) => Promise<void>
+      }
+      await cache.put(WASM_URLS[0], { arrayBuffer: async () => new Uint8Array([9, 9, 9]).buffer })
+
+      const result = await compileToPdf("#test")
+
+      expect(result.pdf).toEqual(new Uint8Array([1, 2, 3]))
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it("rejects a stalled cold load within a bounded time while the download continues in the background", async () => {
+      vi.useFakeTimers()
+      let resolveFetch!: (v: unknown) => void
+      vi.stubGlobal("fetch", vi.fn(() => new Promise((res) => { resolveFetch = res })))
+
+      const promise = compileToPdf("#test")
+      const errPromise = promise.catch((e) => e)
+      await vi.advanceTimersByTimeAsync(60_000)
+      const err = await errPromise
+
+      expect(err).toBeInstanceOf(CompileErrorCls)
+      expect(err.kind).toBe("engine")
+      expect(err.message).toMatch(/still downloading/i)
+
+      // The in-flight download lands after the compile gave up; the next
+      // compile must succeed without waiting on another load timeout.
+      resolveFetch(okResponse())
+      await vi.advanceTimersByTimeAsync(0)
+      const result = await compileToPdf("#test")
+      expect(result.pdf).toEqual(new Uint8Array([1, 2, 3]))
+    })
+
+    it("mirrors download progress and status in the compile store", async () => {
+      let resolveFirstRead!: (v: unknown) => void
+      let resolveSecondRead!: (v: unknown) => void
+      const fakeBody = {
+        getReader: () => {
+          let calls = 0
+          return {
+            read: () =>
+              new Promise((res) => {
+                if (calls++ === 0) resolveFirstRead = res
+                else resolveSecondRead = res
+              }),
+          }
+        },
+      }
+      vi.stubGlobal("fetch", vi.fn(async () => ({
+        ok: true,
+        headers: { get: () => "10" },
+        body: fakeBody,
+        arrayBuffer: async () => new Uint8Array([1]).buffer,
+      })))
+      const { useCompileStore } = await import("@/lib/compile-store")
+
+      const promise = compileToPdf("#test")
+
+      await vi.waitFor(() => {
+        expect(useCompileStore.getState().engineStatus).toBe("loading")
+      })
+      // The stream read begins inside the engine loader; wait for it before
+      // feeding a chunk.
+      await vi.waitFor(() => {
+        expect(typeof resolveFirstRead).toBe("function")
+      })
+      resolveFirstRead({ done: false, value: new Uint8Array([1, 2, 3]) })
+      await vi.waitFor(() => {
+        expect(useCompileStore.getState().engineProgress).toBe(0.3)
+      })
+      resolveSecondRead({ done: true, value: undefined })
+      await promise
+
+      expect(useCompileStore.getState().engineStatus).toBe("ready")
+      expect(useCompileStore.getState().engineProgress).toBeNull()
+    })
+
+    it("reports engine-ready and first-compile telemetry", async () => {
+      await compileToPdf("#test")
+      await compileToPdf("#test")
+
+      expect(mockAnalytics.typstEngineReady).toHaveBeenCalledTimes(1)
+      expect(mockAnalytics.typstEngineReady).toHaveBeenCalledWith(
+        expect.objectContaining({ durationMs: expect.any(Number), source: expect.any(String) }),
+      )
+      expect(mockAnalytics.firstCompile).toHaveBeenCalledTimes(1)
+      expect(mockAnalytics.firstCompile).toHaveBeenCalledWith(
+        expect.objectContaining({ initWaitMs: expect.any(Number), engineWasReady: false }),
+      )
     })
   })
 })
@@ -568,6 +880,26 @@ describe("warmTypst", () => {
     warmTypst()
 
     document.dispatchEvent(new Event("touchstart"))
+
+    await vi.waitFor(() => {
+      expect(mockTypst.setCompilerInitOptions).toHaveBeenCalled()
+    })
+  })
+
+  it("triggers init on keydown interaction", async () => {
+    warmTypst()
+
+    document.dispatchEvent(new Event("keydown"))
+
+    await vi.waitFor(() => {
+      expect(mockTypst.setCompilerInitOptions).toHaveBeenCalled()
+    })
+  })
+
+  it("triggers init on mousedown interaction", async () => {
+    warmTypst()
+
+    document.dispatchEvent(new Event("mousedown"))
 
     await vi.waitFor(() => {
       expect(mockTypst.setCompilerInitOptions).toHaveBeenCalled()

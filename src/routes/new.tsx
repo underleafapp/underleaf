@@ -1385,6 +1385,15 @@ function NewAssignment() {
       const message = err instanceof CompileError ? err.message : (err?.message || "Compilation failed")
       const details = err instanceof CompileError && err.details ? err.details : undefined
 
+      // Engine/network and timeout failures are not content problems — skip
+      // the per-block diagnosis pass (which recompiles) and surface the
+      // friendly message directly.
+      if (err instanceof CompileError && (err.kind === "timeout" || err.kind === "internal" || err.kind === "engine")) {
+        useCompileStore.getState().setError(details || message)
+        useCompileStore.getState().setCulprits(null)
+        return
+      }
+
       try {
         const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")
         const sourceMap = err instanceof CompileError ? err.sourceMap : undefined
@@ -1643,6 +1652,15 @@ function NewAssignment() {
       }
       const message = err instanceof CompileError ? err.message : (err?.message || "Compilation failed")
       const details = err instanceof CompileError && err.details ? err.details : undefined
+
+      // Engine/network and timeout failures are not content problems — skip
+      // the per-block diagnosis pass (which recompiles) and surface the
+      // friendly message directly.
+      if (err instanceof CompileError && (err.kind === "timeout" || err.kind === "internal" || err.kind === "engine")) {
+        useCompileStore.getState().setError(details || message)
+        useCompileStore.getState().setCulprits(null)
+        return
+      }
 
       try {
         const { diagnoseCompilationErrors } = await import("@/lib/compile-diagnostics")

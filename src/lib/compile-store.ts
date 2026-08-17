@@ -8,6 +8,13 @@ export interface ProposedFix {
   explanation: string
 }
 
+/**
+ * Lifecycle of the shared Typst WASM engine. `loading` means the engine
+ * binary (and fonts) are still being fetched on this device; the UI uses
+ * this to distinguish "downloading the engine" from actually compiling.
+ */
+export type EngineStatus = "idle" | "loading" | "ready"
+
 export interface CompileState {
   pdfUrl: string | null
   compileKey: number
@@ -19,6 +26,8 @@ export interface CompileState {
   isAiFixing: boolean
   proposedFixes: ProposedFix[] | null
   globalFixError: string | null
+  engineStatus: EngineStatus
+  engineProgress: number | null
 
   setPdfBlob: (pdf: Uint8Array<ArrayBuffer>) => void
   clearPdfUrl: () => void
@@ -31,6 +40,8 @@ export interface CompileState {
   setIsAiFixing: (v: boolean) => void
   setProposedFixes: (f: ProposedFix[] | null) => void
   setGlobalFixError: (e: string | null) => void
+  setEngineStatus: (s: EngineStatus) => void
+  setEngineProgress: (p: number | null) => void
   resetCompile: () => void
 }
 
@@ -58,6 +69,10 @@ export const useCompileStore = create<CompileState>()((set) => ({
   isAiFixing: initialIsAiFixing,
   proposedFixes: initialProposedFixes,
   globalFixError: initialGlobalFixError,
+  // The engine is app-level state (not per-draft), so these two are
+  // deliberately left untouched by resetCompile.
+  engineStatus: "idle",
+  engineProgress: null,
 
   setPdfBlob: (pdf: Uint8Array<ArrayBuffer>) => {
     if (currentUrlRef) {
@@ -87,6 +102,8 @@ export const useCompileStore = create<CompileState>()((set) => ({
   setIsAiFixing: (isAiFixing) => set({ isAiFixing }),
   setProposedFixes: (proposedFixes) => set({ proposedFixes }),
   setGlobalFixError: (globalFixError) => set({ globalFixError }),
+  setEngineStatus: (engineStatus) => set({ engineStatus }),
+  setEngineProgress: (engineProgress) => set({ engineProgress }),
 
   resetCompile: () => {
     if (currentUrlRef) {

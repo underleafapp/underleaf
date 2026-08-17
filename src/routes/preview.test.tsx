@@ -91,6 +91,8 @@ describe("PreviewPage", () => {
       pdf: new Uint8Array([37, 80, 68, 70]),
       diagnostics: [],
       elapsedMs: 10,
+      initWaitMs: 0,
+      engineWasReady: true,
     })
     mockUseAuth.mockReturnValue({ user: { id: "u1", email: "test@test.com", plan: "free" } })
   })

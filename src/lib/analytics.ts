@@ -87,6 +87,8 @@ export interface CompileFailureInfo {
   durationMs?: number
   message?: string
   errorCount?: number
+  initWaitMs?: number
+  engineWasReady?: boolean
 }
 
 export const Analytics = {
@@ -139,6 +141,8 @@ export const Analytics = {
     if (info?.durationMs !== undefined) properties.duration_ms = info.durationMs
     if (info?.message !== undefined) properties.error_message = info.message
     if (info?.errorCount !== undefined) properties.error_count = info.errorCount
+    if (info?.initWaitMs !== undefined) properties.init_wait_ms = info.initWaitMs
+    if (info?.engineWasReady !== undefined) properties.engine_was_ready = info.engineWasReady
     trackEvent("compile_failed", properties)
   },
 
@@ -320,6 +324,21 @@ export const Analytics = {
 
   codeBlockExecuted(language: string): void {
     trackEvent("code_block_executed", { language })
+  },
+
+  typstEngineReady(info: { durationMs: number; source: string; effectiveType?: string; downlinkMbps?: number }): void {
+    const properties: Record<string, unknown> = { duration_ms: info.durationMs, source: info.source }
+    if (info.effectiveType) properties.effective_type = info.effectiveType
+    if (info.downlinkMbps !== undefined) properties.downlink_mbps = info.downlinkMbps
+    trackEvent("typst_engine_ready", properties)
+  },
+
+  firstCompile(info: { ttfcMs: number; initWaitMs: number; engineWasReady: boolean }): void {
+    trackEvent("first_compile", {
+      ttfc_ms: info.ttfcMs,
+      init_wait_ms: info.initWaitMs,
+      engine_was_ready: info.engineWasReady,
+    })
   },
 
   codeBlockRunResult(language: string, result: { exitCode: number | null; timedOut: boolean; durationMs: number; artifacts: number; outputLines: number }): void {
