@@ -16,6 +16,7 @@ import { mkdirSync, promises as fsp, readFileSync, rmSync, writeFileSync } from 
 import path from "node:path"
 import { autoUpdater } from "electron-updater"
 import pty from "node-pty"
+import { createCodeRunManager } from "./code-run.ts"
 import {
   PathAuthorizer,
   type CommandContext,
@@ -353,6 +354,8 @@ function configureUpdater(): void {
   autoUpdater.setFeedURL({ provider: "generic", url: FEED_URL })
 }
 
+// Legacy code-block workspace (userData/code-blocks) from before runs moved
+// to Documents/Underleaf/Runs — wipe it once at startup.
 function cleanupStaleCodeBlocks(): void {
   try {
     rmSync(path.join(app.getPath("userData"), "code-blocks"), { recursive: true, force: true })
@@ -509,6 +512,8 @@ if (!hasSingleInstanceLock) {
       dialogs: dialogPort,
       system: systemPort,
       pty: ptyPort,
+      runs: createCodeRunManager(),
+      send: (channel, payload) => mainWindow?.webContents.send(channel, payload),
       updater: updaterPort,
       theme: {
         setThemeSource: (theme) => {
@@ -524,7 +529,7 @@ if (!hasSingleInstanceLock) {
         path.join(app.getPath("documents"), "Underleaf"),
         app.getPath("userData"),
       ),
-      codeBlocksDir: path.join(app.getPath("userData"), "code-blocks"),
+      runsDir: path.join(app.getPath("documents"), "Underleaf", "Runs"),
     }
     registerIpcHandlers(ipcMain, commandContext, () => mainWindow?.webContents ?? null)
 

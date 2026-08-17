@@ -31,6 +31,8 @@ function makeCtx(): CommandContext & {
     dialogs: { hasWindow: vi.fn(), showOpenDialog: vi.fn(), showSaveDialog: vi.fn() },
     system: { getPath: vi.fn(), shell: "/bin/zsh", openExternal: vi.fn(), getAccentColor: vi.fn() },
     pty: { isRunning: vi.fn(), start: vi.fn(), stop: vi.fn(), write: vi.fn(), resize: vi.fn() },
+    runs: { start: vi.fn(), kill: vi.fn(), isRunning: vi.fn() },
+    send: vi.fn(),
     updater: { checkForUpdates: vi.fn(), downloadAndInstall: vi.fn() },
     theme: { setThemeSource: vi.fn() },
     menu: { setChecked: vi.fn() },
@@ -39,7 +41,7 @@ function makeCtx(): CommandContext & {
     recents: { list: vi.fn(() => []), push: vi.fn(), clear: vi.fn() },
     openFile: { send: vi.fn() },
     authorizer: new PathAuthorizer(path.join("/Documents", "Underleaf"), "/UserData"),
-    codeBlocksDir: "/UserData/code-blocks",
+    runsDir: path.join("/Documents", "Underleaf", "Runs"),
   }
 }
 

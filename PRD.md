@@ -81,7 +81,9 @@ WASM loaded only on demand — never on page load.
 
 ### 4.7 Desktop app (Electron)
 - Native menus, macOS sidebar, vibrancy, tray, deep links, notifications, file associations.
-- Integrated terminals via `node-pty` (PTY codec, xterm), code runners.
+- Integrated terminals via `node-pty` (PTY codec, xterm), code runners with
+  captured stdout/stderr, timeout/kill controls, and PNG/JPEG artifact
+  insertion as output or figure blocks.
 - Open-file handling (import DOCX via mammoth), filesystem draft storage adapter.
 - Structured PDF reverse-import: deterministic text-layer extraction into blocks (headings,
   paragraphs, lists, tables, math, code, figures) with a review dialog; scanned/hybrid pages

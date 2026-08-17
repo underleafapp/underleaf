@@ -322,6 +322,17 @@ export const Analytics = {
     trackEvent("code_block_executed", { language })
   },
 
+  codeBlockRunResult(language: string, result: { exitCode: number | null; timedOut: boolean; durationMs: number; artifacts: number; outputLines: number }): void {
+    trackEvent("code_block_run_result", {
+      language,
+      exit_code: result.exitCode,
+      timed_out: result.timedOut,
+      duration_ms: result.durationMs,
+      artifact_count: result.artifacts,
+      output_lines: result.outputLines,
+    })
+  },
+
   offlineDetected(): void {
     trackEvent("offline_detected")
   },

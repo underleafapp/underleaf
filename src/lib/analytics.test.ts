@@ -458,6 +458,19 @@ describe("analytics", () => {
       expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "code_block_executed", { language: "python", ...ENV })
     })
 
+    it("codeBlockRunResult captures correct event", () => {
+      Analytics.codeBlockRunResult("python", { exitCode: 0, timedOut: false, durationMs: 412, artifacts: 2, outputLines: 14 })
+      expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "code_block_run_result", {
+        language: "python",
+        exit_code: 0,
+        timed_out: false,
+        duration_ms: 412,
+        artifact_count: 2,
+        output_lines: 14,
+        ...ENV,
+      })
+    })
+
     it("offlineDetected captures correct event", () => {
       Analytics.offlineDetected()
       expect(mockPosthog.capture).toHaveBeenNthCalledWith(1, "offline_detected", ENV)

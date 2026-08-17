@@ -18,6 +18,7 @@ import {
   writeTerminal,
   resizeTerminal,
   runCodeBlock,
+  killCodeBlockRun,
   cleanupCodeBlock,
   checkForUpdates,
   installUpdate,
@@ -32,7 +33,7 @@ import {
 } from "./commands.ts"
 
 function makeCtx(
-  overrides: Partial<Pick<CommandContext, "authorizer" | "codeBlocksDir">> = {},
+  overrides: Partial<Pick<CommandContext, "authorizer" | "runsDir">> = {},
 ): CommandContext & {
   fs: {
     readFileText: Mock
@@ -46,6 +47,8 @@ function makeCtx(
   dialogs: { hasWindow: Mock; showOpenDialog: Mock; showSaveDialog: Mock }
   system: { getPath: Mock; shell: string; openExternal: Mock; getAccentColor: Mock }
   pty: { isRunning: Mock; start: Mock; stop: Mock; write: Mock; resize: Mock }
+  runs: { start: Mock; kill: Mock; isRunning: Mock }
+  send: Mock
   updater: { checkForUpdates: Mock; downloadAndInstall: Mock }
   theme: { setThemeSource: Mock }
   menu: { setChecked: Mock }
@@ -81,6 +84,12 @@ function makeCtx(
     write: vi.fn(),
     resize: vi.fn(),
   }
+  const runs = {
+    start: vi.fn(),
+    kill: vi.fn(),
+    isRunning: vi.fn(() => false),
+  }
+  const send = vi.fn()
   const updater = {
     checkForUpdates: vi.fn(),
     downloadAndInstall: vi.fn(),
@@ -112,6 +121,8 @@ function makeCtx(
     dialogs,
     system,
     pty,
+    runs,
+    send,
     updater,
     theme,
     menu,
@@ -120,7 +131,7 @@ function makeCtx(
     recents,
     openFile,
     authorizer: new PathAuthorizer(path.join("/Documents", "Underleaf"), "/UserData"),
-    codeBlocksDir: path.join("/UserData", "code-blocks"),
+    runsDir: path.join("/Documents", "Underleaf", "Runs"),
     ...overrides,
   }
 }
@@ -449,55 +460,99 @@ describe("runCodeBlock", () => {
     const ctx = makeCtx()
     const dir = mkdtempSync(path.join(tmpdir(), "code-blocks-"))
     tempDirs.push(dir)
-    ctx.codeBlocksDir = dir
+    ctx.runsDir = dir
     return ctx
   }
 
-  it("writes the pty line and returns file_path + command", () => {
+  it("starts a captured run and returns run_id + file_path + short command", () => {
     const ctx = makeBlockCtx()
-    const result = runCodeBlock(ctx, { blockId: "my block!", code: "print(1)", language: "python", args: "" })
-    expect(ctx.pty.write).toHaveBeenCalledTimes(1)
-    expect(ctx.pty.write.mock.calls[0][0]).toContain("python3")
-    expect(ctx.pty.write.mock.calls[0][0]).toMatch(/sh -c "/)
-    expect(result.file_path).toContain("my_block_")
-    expect(result.command).toContain("python3")
+    const result = runCodeBlock(ctx, { blockId: "my block!", code: "print(1)", language: "python", args: "", draftTitle: "Lab Report", blockName: "Plot" })
+    expect(ctx.runs.start).toHaveBeenCalledTimes(1)
+    const request = ctx.runs.start.mock.calls[0][0]
+    expect(request.command).toBe("python3 'Plot.py'")
+    expect(request.cwd).toBe(path.join(ctx.runsDir, "Lab_Report", "Plot"))
+    expect(request.shell).toBe("/bin/zsh")
+    expect(request.timeoutMs).toBe(60_000)
+    expect(request.onOutput).toBeTypeOf("function")
+    expect(request.onResult).toBeTypeOf("function")
+    expect(typeof result.run_id).toBe("string")
+    expect(result.file_path).toContain("Plot.py")
+    expect(result.command).toBe("python3 'Plot.py'")
+    expect(ctx.pty.write).not.toHaveBeenCalled()
   })
 
-  it("starts the terminal when it is not running", () => {
+  it("falls back to untitled/blockId slugs when draftTitle/blockName are missing", () => {
     const ctx = makeBlockCtx()
-    ctx.pty.isRunning.mockReturnValueOnce(false).mockReturnValue(true)
-    runCodeBlock(ctx, { blockId: "b", code: "x", language: "python", args: "" })
-    expect(ctx.pty.start).toHaveBeenCalled()
-    expect(ctx.pty.write).toHaveBeenCalled()
+    runCodeBlock(ctx, { blockId: "b2", code: "x", language: "python", args: "" })
+    const request = ctx.runs.start.mock.calls[0][0]
+    expect(request.cwd).toBe(path.join(ctx.runsDir, "untitled", "b2"))
+    expect(request.command).toBe("python3 'b2.py'")
   })
 
-  it("throws when the terminal fails to start", () => {
+  it("streams output and results to the renderer via the send port", () => {
     const ctx = makeBlockCtx()
-    ctx.pty.isRunning.mockReturnValue(false)
-    expect(() => runCodeBlock(ctx, { blockId: "b", code: "x", language: "python", args: "" })).toThrow("Terminal was closed unexpectedly")
+    const { run_id } = runCodeBlock(ctx, { blockId: "b", code: "print(1)", language: "python", args: "" })
+    const request = ctx.runs.start.mock.calls[0][0]
+    request.onOutput("hello\n")
+    expect(ctx.send).toHaveBeenCalledWith("run-output", { run_id, data: Buffer.from("hello\n").toString("base64") })
+    const result = { exitCode: 0, timedOut: false, stdout: "hello\n", stderr: "", durationMs: 12, artifacts: [] }
+    request.onResult(result)
+    expect(ctx.send).toHaveBeenCalledWith("run-result", { run_id, language: "python", ...result })
+  })
+
+  it("rejects a run while another run is in progress", () => {
+    const ctx = makeBlockCtx()
+    ctx.runs.start.mockImplementation(() => {
+      throw new Error("A code run is already in progress")
+    })
+    expect(() => runCodeBlock(ctx, { blockId: "b", code: "x", language: "python", args: "" })).toThrow(
+      "A code run is already in progress",
+    )
   })
 
   it("validates code/language/args arguments", () => {
     const ctx = makeBlockCtx()
     expect(() => runCodeBlock(ctx, { blockId: "b", code: "x" })).toThrow('Missing or invalid "code"/"language"/"args" arguments')
     expect(() => runCodeBlock(ctx, { blockId: "b", language: "python", args: "" })).toThrow('Missing or invalid "code"/"language"/"args" arguments')
-    expect(ctx.pty.write).not.toHaveBeenCalled()
+    expect(ctx.runs.start).not.toHaveBeenCalled()
   })
 
-  it("keeps the sanitized block dir inside codeBlocksDir", () => {
+  it("keeps the sanitized block dir inside runsDir", () => {
     const ctx = makeBlockCtx()
     const { file_path } = runCodeBlock(ctx, { blockId: "../evil", code: "x", language: "python", args: "" })
     const resolved = path.resolve(file_path)
-    expect(resolved.startsWith(path.resolve(ctx.codeBlocksDir) + path.sep)).toBe(true)
+    expect(resolved.startsWith(path.resolve(ctx.runsDir) + path.sep)).toBe(true)
     expect(path.basename(path.dirname(file_path))).toBe(".._evil")
   })
 })
 
+describe("killCodeBlockRun", () => {
+  it("kills the active run", () => {
+    const ctx = makeCtx()
+    killCodeBlockRun(ctx)
+    expect(ctx.runs.kill).toHaveBeenCalled()
+  })
+
+  it("propagates the no-active-run error", () => {
+    const ctx = makeCtx()
+    ctx.runs.kill.mockImplementation(() => {
+      throw new Error("No code run in progress")
+    })
+    expect(() => killCodeBlockRun(ctx)).toThrow("No code run in progress")
+  })
+})
+
 describe("cleanupCodeBlock", () => {
-  it("removes the block dir recursively", async () => {
+  it("removes the run workspace recursively", async () => {
+    const ctx = makeCtx()
+    await cleanupCodeBlock(ctx, { blockId: "b1", draftTitle: "Lab", blockName: "Plot" })
+    expect(ctx.fs.rm).toHaveBeenCalledWith(path.join("/Documents/Underleaf/Runs", "Lab", "Plot"), { recursive: true, force: true })
+  })
+
+  it("falls back to untitled/blockId slugs when names are missing", async () => {
     const ctx = makeCtx()
     await cleanupCodeBlock(ctx, { blockId: "b1" })
-    expect(ctx.fs.rm).toHaveBeenCalledWith(path.join("/UserData", "code-blocks", "b1"), { recursive: true, force: true })
+    expect(ctx.fs.rm).toHaveBeenCalledWith(path.join("/Documents/Underleaf/Runs", "untitled", "b1"), { recursive: true, force: true })
   })
 
   it("wraps fs errors", async () => {
@@ -917,6 +972,7 @@ describe("dispatch", () => {
       "resize_terminal",
       "stop_terminal",
       "run_code_block",
+      "kill_code_run",
       "cleanup_code_block",
       "open_external",
       "check_for_updates",
@@ -1014,12 +1070,18 @@ describe("dispatch", () => {
     const ctx = makeCtx()
     const dir = mkdtempSync(path.join(tmpdir(), "code-blocks-dispatch-"))
     try {
-      ctx.codeBlocksDir = dir
+      ctx.runsDir = dir
       const result = await dispatch(ctx, "run_code_block", { blockId: "b", code: "x", language: "python", args: "" })
-      expect(result).toMatchObject({ file_path: expect.any(String), command: expect.stringContaining("python3") })
+      expect(result).toMatchObject({ run_id: expect.any(String), file_path: expect.any(String), command: expect.stringContaining("python3") })
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it("routes kill_code_run", async () => {
+    const ctx = makeCtx()
+    await dispatch(ctx, "kill_code_run", undefined)
+    expect(ctx.runs.kill).toHaveBeenCalled()
   })
 
   it("coerces non-object args to undefined", async () => {

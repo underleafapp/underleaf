@@ -33,7 +33,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 
 import { EditorToolbar } from "@/components/editor-toolbar"
-import { TerminalPanel, type TerminalPanelHandle } from "@/components/terminal-panel"
+import { TerminalPanel, type TerminalPanelHandle, type RunResultPayload, type RunState, parseRunResult } from "@/components/terminal-panel"
 
 import {
   Sheet,
@@ -100,6 +100,8 @@ import { exportBlockPng, exportBlockSvg } from "@/lib/export-block"
 import { exportToMarkdownBlob, exportToHtmlBlob } from "@/lib/export-markdown"
 import { isDesktop as isDesktopEnv, isMacOS } from "@/lib/desktop-env"
 import { invoke, on } from "@/lib/desktop-bridge"
+import { shouldConfirmRun } from "@/lib/code-run-safety"
+import { useDraftImageUpload } from "@/hooks/use-draft-image-upload"
 import type { MenuAction } from "@/lib/desktop-menu-actions"
 
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -427,6 +429,21 @@ function NewAssignment() {
   }
   const [showTerminal, setShowTerminal] = useState(false)
   const terminalRef = useRef<TerminalPanelHandle>(null)
+  const [runState, setRunState] = useState<RunState | null>(null)
+  const [confirmRun, setConfirmRun] = useState<{
+    blockId: string
+    code: string
+    language: string
+    args: string
+    reasons: string[]
+  } | null>(null)
+  const imageUpload = useDraftImageUpload()
+  const pendingRunResultsRef = useRef(new Map<string, RunResultPayload>())
+  const runStateRef = useRef<RunState | null>(null)
+  const updateRunState = (next: RunState | null) => {
+    runStateRef.current = next
+    setRunState(next)
+  }
   const blocksRef = useRef(blocks)
   useEffect(() => { blocksRef.current = blocks }, [blocks])
   const userRef = useRef(user)
@@ -952,7 +969,7 @@ function NewAssignment() {
     for (const block of removed) {
       Analytics.blockRemoved(block.type, blocks.length - removed.length)
       if (isDesktopEnv() && block.type === "code") {
-        invoke("cleanup_code_block", { blockId: block.id }).catch((err) => {
+        invoke("cleanup_code_block", { blockId: block.id, draftTitle: title, blockName: block.name ?? "" }).catch((err) => {
           logger.warn(`[new] cleanup_code_block failed for ${block.id}: ${err instanceof Error ? err.message : String(err)}`)
         })
       }
@@ -1658,17 +1675,142 @@ function NewAssignment() {
     }
   }
 
-  const handleRunCodeBlock = async (blockId: string, code: string, language: string, args: string) => {
+  const startCodeBlockRun = async (blockId: string, code: string, language: string, args: string) => {
     if (!isDesktopEnv()) return
     Analytics.codeBlockExecuted(language)
+    setShowTerminal(true)
     try {
-      await invoke("run_code_block", { blockId, code, language, args })
-      setShowTerminal(true)
+      const source = findBlockById(blocksRef.current, blockId)
+      const outcome = await invoke<{ run_id: string; file_path: string; command: string }>("run_code_block", {
+        blockId,
+        code,
+        language,
+        args,
+        draftTitle: title,
+        blockName: source?.name ?? "",
+      })
+      if (typeof outcome?.run_id !== "string" || typeof outcome.command !== "string") {
+        throw new Error("Code runner did not return a valid run id")
+      }
+      const nextState: RunState = {
+        blockId,
+        runId: outcome.run_id,
+        command: outcome.command,
+        status: "running",
+      }
+      const pendingResult = pendingRunResultsRef.current.get(outcome.run_id)
+      if (pendingResult) {
+        pendingRunResultsRef.current.delete(outcome.run_id)
+        updateRunState(finishRunState(nextState, pendingResult))
+      } else {
+        updateRunState(nextState)
+      }
     } catch (err: any) {
       toast.error(err?.toString() || "Failed to run code block")
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "codeBlockRun" })
     }
   }
+
+  const handleRunCodeBlock = async (blockId: string, code: string, language: string, args: string) => {
+    if (!isDesktopEnv()) return
+    const check = shouldConfirmRun(language, code)
+    if (check.confirm) {
+      setConfirmRun({ blockId, code, language, args, reasons: check.reasons })
+      return
+    }
+    await startCodeBlockRun(blockId, code, language, args)
+  }
+
+  const handleConfirmRun = () => {
+    if (!confirmRun) return
+    const { blockId, code, language, args } = confirmRun
+    setConfirmRun(null)
+    void startCodeBlockRun(blockId, code, language, args)
+  }
+
+  const handleKillRun = () => {
+    invoke("kill_code_run").catch((err: unknown) => {
+      logger.warn(`[new] kill_code_run failed: ${err instanceof Error ? err.message : String(err)}`)
+    })
+  }
+
+  const handleInsertRunOutput = (result: RunResultPayload) => {
+    if (!runState) return
+    if (!canAddBlocks(blocks, 1)) return
+    const output = result.stdout + (result.stderr ? `\n${result.stderr}` : "")
+    pushUndo()
+    const newBlock: Block = {
+      id: crypto.randomUUID(),
+      type: "code",
+      name: "Run output",
+      data: { language: "plaintext", code: output.trim() === "" ? "(no output)" : output, variant: "terminal" },
+    }
+    setBlocks((prev) => insertBlockAtOperation(prev, runState.blockId, newBlock, 1))
+    Analytics.blockAdded("code", blocks.length + 1)
+    updateRunState(null)
+  }
+
+  const handleInsertRunFigures = async (result: RunResultPayload) => {
+    if (!runState) return
+    if (result.artifacts.length === 0) return
+    if (!canAddImages(blocks, result.artifacts.length)) return
+    pushUndo()
+    const newBlocks: Block[] = result.artifacts.map((artifact) => ({
+      id: crypto.randomUUID(),
+      type: "image",
+      name: artifact.name,
+      data: { ...getDefaultData("image"), preview: artifact.dataUrl, filename: artifact.name } as ImageBlockData,
+    }))
+    setBlocks((prev) => {
+      let next = prev
+      newBlocks.forEach((block, index) => {
+        next = insertBlockAtOperation(next, runState.blockId, block, index + 1)
+      })
+      return next
+    })
+    for (const b of newBlocks) {
+      try {
+        const preview = (b.data as ImageBlockData).preview
+        const blob = await (await fetch(preview)).blob()
+        const file = new File([blob], (b.name ?? "figure.png").replace(/[^a-zA-Z0-9._-]/g, "_") || "figure.png", {
+          type: blob.type || "image/png",
+        })
+        await imageUpload.mutateAsync({ blockId: b.id, file, draftId })
+      } catch (err) {
+        logger.warn(`[new] figure upload failed: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
+    Analytics.blockAdded("image", blocks.length + newBlocks.length)
+    updateRunState(null)
+  }
+
+  const finishRunState = (state: RunState, result: RunResultPayload): RunState => {
+    const output = result.stdout + (result.stderr ? `\n${result.stderr}` : "")
+    const outputLines = output.trim() === "" ? 0 : output.split("\n").length
+    Analytics.codeBlockRunResult(result.language ?? "unknown", {
+      exitCode: result.exitCode,
+      timedOut: result.timedOut,
+      durationMs: result.durationMs,
+      artifacts: result.artifacts.length,
+      outputLines,
+    })
+    return { ...state, status: "done", result }
+  }
+
+  // Listen for code run results arriving from the main process.
+  useEffect(() => {
+    if (!isDesktopEnv()) return
+    return on("run-result", (payload) => {
+      const result = parseRunResult(payload)
+      if (!result) return
+      const current = runStateRef.current
+      if (!current || current.runId !== result.run_id) {
+        pendingRunResultsRef.current.set(result.run_id, result)
+        return
+      }
+      updateRunState(finishRunState(current, result))
+    })
+  }, [])
 
   const handleExportDocx = async () => {
     if (userPlan === "anonymous") {
@@ -3518,8 +3660,38 @@ function NewAssignment() {
       </div>
 
       {isDesktopEnv() && (
-        <TerminalPanel ref={terminalRef} visible={showTerminal} onClose={() => setShowTerminal(false)} />
+        <TerminalPanel
+          ref={terminalRef}
+          visible={showTerminal}
+          onClose={() => setShowTerminal(false)}
+          runState={runState}
+          onKillRun={handleKillRun}
+          onInsertOutput={handleInsertRunOutput}
+          onInsertFigures={(result) => void handleInsertRunFigures(result)}
+          onDismissResult={() => updateRunState(null)}
+        />
       )}
+
+      <Dialog open={confirmRun !== null} onOpenChange={(open: boolean) => { if (!open) setConfirmRun(null) }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Run this code block?</DialogTitle>
+            <DialogDescription>
+              {confirmRun?.reasons && confirmRun.reasons.length > 0 && (
+                <>
+                  This code needs a second look: {confirmRun.reasons.join(", ")}.
+                  <br />
+                </>
+              )}
+              Code blocks run on your computer with your account's permissions. Only run code you trust.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setConfirmRun(null)}>Cancel</Button>
+            <Button variant="destructive" onClick={handleConfirmRun}>Run anyway</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={showUpgradeDialog !== null} onOpenChange={(open: boolean) => { if (!open) setShowUpgradeDialog(null); else if (showUpgradeDialog) Analytics.upgradeDialogViewed(showUpgradeDialog) }}>
         <DialogContent className="sm:max-w-md">

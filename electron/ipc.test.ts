@@ -31,6 +31,12 @@ function makeCtx(): CommandContext {
       write: vi.fn(),
       resize: vi.fn(),
     },
+    runs: {
+      start: vi.fn(),
+      kill: vi.fn(),
+      isRunning: vi.fn(() => false),
+    },
+    send: vi.fn(),
     updater: {
       checkForUpdates: vi.fn(),
       downloadAndInstall: vi.fn(),
@@ -58,7 +64,7 @@ function makeCtx(): CommandContext {
       send: vi.fn(),
     },
     authorizer: new PathAuthorizer("/Documents/Underleaf", "/UserData"),
-    codeBlocksDir: "/UserData/code-blocks",
+    runsDir: "/Documents/Underleaf/Runs",
   }
 }
 

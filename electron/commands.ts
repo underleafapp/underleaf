@@ -1,5 +1,8 @@
+import { randomUUID } from "node:crypto"
 import path from "node:path"
-import { formatPtyLine, formatRunCommand, sanitizeFileName } from "./runner.ts"
+import { formatRunCommand, sanitizeFileName } from "./runner.ts"
+import { slugifyFileName } from "../src/lib/code-runners.ts"
+import type { CodeRunManager } from "./code-run.ts"
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
@@ -113,6 +116,8 @@ export interface CommandContext {
   dialogs: DialogPort
   system: SystemPort
   pty: PtyPort
+  runs: CodeRunManager
+  send: (channel: string, payload?: unknown) => void
   updater: UpdaterPort
   theme: ThemePort
   menu: MenuPort
@@ -121,7 +126,7 @@ export interface CommandContext {
   recents: RecentsPort
   openFile: OpenFilePort
   authorizer: PathAuthorizer
-  codeBlocksDir: string
+  runsDir: string
 }
 
 export function isInside(base: string, target: string): boolean {
@@ -400,10 +405,30 @@ export function setAgentBadge(
   ctx.window.setAgentBadge(count)
 }
 
+export const DEFAULT_RUN_TIMEOUT_MS = 60_000
+
+export interface RunCodeBlockOutcome {
+  run_id: string
+  file_path: string
+  command: string
+}
+
+function runWorkspaceFor(
+  ctx: CommandContext,
+  draftTitle: unknown,
+  blockName: unknown,
+  blockId: string,
+): { dir: string; name: string } {
+  const draftSlug = slugifyFileName(typeof draftTitle === "string" && draftTitle.trim() !== "" ? draftTitle.trim() : "untitled")
+  const rawName = typeof blockName === "string" && blockName.trim() !== "" ? blockName.trim() : blockId
+  const name = slugifyFileName(rawName)
+  return { dir: path.join(ctx.runsDir, draftSlug, name), name }
+}
+
 export function runCodeBlock(
   ctx: CommandContext,
   args: Record<string, unknown> | undefined,
-): { file_path: string; command: string } {
+): RunCodeBlockOutcome {
   const blockId = sanitizeFileName(
     typeof args?.blockId === "string" && args.blockId !== "" ? args.blockId : "block",
   )
@@ -414,17 +439,27 @@ export function runCodeBlock(
     throw new Error('Missing or invalid "code"/"language"/"args" arguments')
   }
 
-  const blockDir = path.join(ctx.codeBlocksDir, blockId)
-  const { filePath, command } = formatRunCommand(language, code, argString, blockDir)
+  const workspace = runWorkspaceFor(ctx, args?.draftTitle, args?.blockName, blockId)
+  const { filePath, command } = formatRunCommand(language, code, argString, workspace.dir, workspace.name)
+  const runId = randomUUID()
+  ctx.runs.start({
+    runId,
+    cwd: workspace.dir,
+    command,
+    shell: ctx.system.shell,
+    timeoutMs: DEFAULT_RUN_TIMEOUT_MS,
+    onOutput: (chunk) => {
+      ctx.send("run-output", { run_id: runId, data: Buffer.from(chunk, "utf8").toString("base64") })
+    },
+    onResult: (result) => {
+      ctx.send("run-result", { run_id: runId, language, ...result })
+    },
+  })
+  return { run_id: runId, file_path: filePath, command }
+}
 
-  if (!ctx.pty.isRunning()) {
-    ctx.pty.start()
-  }
-  if (!ctx.pty.isRunning()) {
-    throw new Error("Terminal was closed unexpectedly")
-  }
-  ctx.pty.write(formatPtyLine(command))
-  return { file_path: filePath, command }
+export function killCodeBlockRun(ctx: CommandContext): void {
+  ctx.runs.kill()
 }
 
 export async function cleanupCodeBlock(
@@ -434,11 +469,11 @@ export async function cleanupCodeBlock(
   const blockId = sanitizeFileName(
     typeof args?.blockId === "string" && args.blockId !== "" ? args.blockId : "block",
   )
-  const blockDir = path.join(ctx.codeBlocksDir, blockId)
+  const blockDir = runWorkspaceFor(ctx, args?.draftTitle, args?.blockName, blockId).dir
   try {
     await ctx.fs.rm(blockDir, { recursive: true, force: true })
   } catch (err) {
-    throw new Error(`Failed to clean up code block: ${(err as Error).message}`)
+    throw new Error(`Failed to clean up code block: ${errorMessage(err)}`)
   }
 }
 
@@ -477,6 +512,7 @@ export const COMMANDS = new Set([
   "resize_terminal",
   "stop_terminal",
   "run_code_block",
+  "kill_code_run",
   "cleanup_code_block",
   "open_external",
   "check_for_updates",
@@ -523,6 +559,9 @@ export async function dispatch(
       return undefined
     case "run_code_block":
       return runCodeBlock(ctx, args)
+    case "kill_code_run":
+      killCodeBlockRun(ctx)
+      return undefined
     case "cleanup_code_block":
       return cleanupCodeBlock(ctx, args)
     case "open_external":

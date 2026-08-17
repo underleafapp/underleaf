@@ -1,8 +1,8 @@
 import { describe, it, expect, afterAll } from "vitest"
-import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { sanitizeFileName, shellEscape, shWrap, formatPtyLine, formatRunCommand } from "./runner.ts"
+import { sanitizeFileName, shellEscape, formatRunCommand } from "./runner.ts"
 import { LANGUAGE_RUNNERS, getRunner } from "../src/lib/code-runners.ts"
 
 const tempDirs: string[] = []
@@ -44,8 +44,14 @@ describe("sanitizeFileName", () => {
     expect(sanitizeFileName("")).toBe("block")
   })
 
-  it("keeps underscores for non-empty input that would otherwise be discarded", () => {
+  it("neutralizes traversal-only ids", () => {
+    expect(sanitizeFileName(".")).toBe("block")
+    expect(sanitizeFileName("..")).toBe("block")
+  })
+
+  it("keeps underscore results that are not traversal", () => {
     expect(sanitizeFileName("///")).toBe("___")
+    expect(sanitizeFileName("...")).toBe("...")
   })
 })
 
@@ -74,41 +80,21 @@ describe("shellEscape", () => {
   })
 })
 
-describe("shWrap", () => {
-  it("wraps the command in sh -c double quotes", () => {
-    expect(shWrap("ls -la")).toBe('sh -c "ls -la"')
-  })
-
-  it("escapes double quotes, dollar signs, backslashes and backticks", () => {
-    expect(shWrap('echo "$HOME"')).toBe('sh -c "echo \\"\\$HOME\\""')
-    expect(shWrap("`date`")).toBe('sh -c "\\`date\\`"')
-    expect(shWrap("a\\b")).toBe('sh -c "a\\\\b"')
-  })
-
-  it("leaves single quotes untouched", () => {
-    expect(shWrap("echo 'hi'")).toBe('sh -c "echo \'hi\'"')
-  })
-})
-
-describe("formatPtyLine", () => {
-  it("wraps the command in sh -c and appends a newline", () => {
-    expect(formatPtyLine("ls -la")).toBe('sh -c "ls -la"\n')
-  })
-
-  it("escapes shell metacharacters inside the wrap", () => {
-    expect(formatPtyLine('echo "$x"')).toBe('sh -c "echo \\"\\$x\\""\n')
-  })
-})
-
 describe("formatRunCommand", () => {
-  it("writes the code file at ${blockDir}/source.<ext> with the exact code", () => {
+  it("writes the code file at ${blockDir}/<fileName>.<ext> with the exact code", () => {
     const dir = makeTempDir()
     const code = "print('hello')"
-    const { filePath } = formatRunCommand("python", code, "", dir)
+    const { filePath } = formatRunCommand("python", code, "", dir, "results")
 
-    expect(filePath).toBe(path.join(dir, "source.py"))
+    expect(filePath).toBe(path.join(dir, "results.py"))
     expect(existsSync(filePath)).toBe(true)
     expect(readFileSync(filePath, "utf8")).toBe(code)
+  })
+
+  it("defaults the file name to source when none is given", () => {
+    const dir = makeTempDir()
+    const { filePath } = formatRunCommand("python", "print(1)", "", dir)
+    expect(filePath).toBe(path.join(dir, "source.py"))
   })
 
   it("writes a correct file for every supported language in code-runners", () => {
@@ -116,71 +102,86 @@ describe("formatRunCommand", () => {
     for (const [language, runner] of Object.entries(LANGUAGE_RUNNERS)) {
       if (!runner) continue
       const dir = makeTempDir()
-      const { filePath } = formatRunCommand(language, code, "", dir)
-      expect(filePath).toBe(path.join(dir, `source${runner.extension}`))
+      const { filePath } = formatRunCommand(language, code, "", dir, "blk")
+      expect(filePath).toBe(path.join(dir, `blk${runner.extension}`))
       expect(existsSync(filePath)).toBe(true)
       expect(readFileSync(filePath, "utf8")).toBe(code)
     }
   })
 
-  it("builds the expected command template for each supported language", () => {
-    const code = "print(1)"
+  it("builds a short relative command for each supported language", () => {
     for (const [language, runner] of Object.entries(LANGUAGE_RUNNERS)) {
       if (!runner) continue
       const dir = makeTempDir()
-      const file = shellEscape(path.join(dir, `source${runner.extension}`))
-      const name = shellEscape(path.join(dir, "source"))
-      const expectedRun = runner.command
-        .replaceAll("{file}", file)
-        .replaceAll("{name}", name)
-        .replaceAll("{out}", name)
-        .replaceAll("{dir}", shellEscape(dir))
-        .replaceAll("{args}", "")
-      const expected = runner.compile
-        ? `${runner.compile.command
-            .replaceAll("{file}", file)
-            .replaceAll("{name}", name)
-            .replaceAll("{out}", name)
-            .replaceAll("{dir}", shellEscape(dir))
-            .replaceAll("{args}", "")} && ${expectedRun}`
-        : expectedRun
-
-      const { command } = formatRunCommand(language, code, "", dir)
-      expect(command).toBe(expected)
+      const { command } = formatRunCommand(language, "print(1)", "", dir, "blk")
+      expect(command).not.toContain(dir)
+      if (runner.compile) {
+        expect(command).toContain(`./blk`)
+        expect(command).toContain("&&")
+      } else {
+        expect(command).toContain(`blk${runner.extension}`)
+      }
+      expect(command.trim().endsWith("{args}")).toBe(false)
     }
   })
 
-  it("shell-escapes a single args string into the command", () => {
+  it("appends shell-escaped args to the run command", () => {
     const dir = makeTempDir()
-    const { command } = formatRunCommand("python", "print(1)", "hello world", dir)
-    expect(command).toBe(`python3 '${path.join(dir, "source.py")}' 'hello world'`)
+    const { command } = formatRunCommand("python", "print(1)", "hello world", dir, "blk")
+    expect(command).toBe("python3 'blk.py' 'hello world'")
   })
 
-  it("shell-escapes args containing single quotes", () => {
+  it("escapes single quotes inside args", () => {
     const dir = makeTempDir()
-    const { command } = formatRunCommand("python", "print(1)", "it's", dir)
-    expect(command).toBe(`python3 '${path.join(dir, "source.py")}' 'it'\\''s'`)
+    const { command } = formatRunCommand("python", "print(1)", "it's", dir, "blk")
+    expect(command).toBe("python3 'blk.py' 'it'\\''s'")
   })
 
   it("leaves the command un-args-suffixed when args are empty or whitespace", () => {
     const dir = makeTempDir()
-    expect(formatRunCommand("python", "print(1)", "", dir).command).toBe(`python3 '${path.join(dir, "source.py")}' `)
-    expect(formatRunCommand("python", "print(1)", "   ", dir).command).toBe(`python3 '${path.join(dir, "source.py")}' `)
+    expect(formatRunCommand("python", "print(1)", "", dir, "blk").command).toBe("python3 'blk.py'")
+    expect(formatRunCommand("python", "print(1)", "   ", dir, "blk").command).toBe("python3 'blk.py'")
   })
 
   it("chains compile + run with && for compiled languages", () => {
     const dir = makeTempDir()
-    const { command } = formatRunCommand("cpp", "int main(){}", "run me", dir)
-    expect(command).toBe(
-      `g++ -o '${path.join(dir, "source")}' '${path.join(dir, "source.cpp")}' && '${path.join(dir, "source")}' 'run me'`,
-    )
+    const { command } = formatRunCommand("cpp", "int main(){}", "run me", dir, "blk")
+    expect(command).toBe("g++ -o './blk' 'blk.cpp' && './blk' 'run me'")
   })
 
-  it("escapes the block dir path into the command", () => {
+  it("escapes the file name into the command", () => {
+    const dir = makeTempDir()
+    const { command } = formatRunCommand("bash", "echo hi", "", dir, "my blocks")
+    expect(command).toBe("bash 'my blocks.sh'")
+  })
+
+  it("escapes single quotes, dollar signs, and backticks in the file name", () => {
+    const dir = makeTempDir()
+    const name = `quo'te $HOME \`whoami\``
+    const { command } = formatRunCommand("bash", "echo hi", "", dir, name)
+    expect(command).toBe(`bash ${shellEscape(`${name}.sh`)}`)
+    expect(command).toContain("\\'")
+  })
+
+  it("writes code verbatim into the file even with shell metacharacters", () => {
+    const dir = makeTempDir()
+    const code = 'echo "$HOME"; `rm -rf /`; $(id)'
+    const { filePath, command } = formatRunCommand("bash", code, "", dir, "blk")
+    expect(readFileSync(filePath, "utf8")).toBe(code)
+    expect(command).not.toContain("rm -rf")
+  })
+
+  it("propagates fs errors when the block dir is an existing file", () => {
     const base = makeTempDir()
-    const dir = path.join(base, "my blocks")
-    const { command } = formatRunCommand("bash", "echo hi", "", dir)
-    expect(command).toBe(`bash '${path.join(dir, "source.sh")}' `)
+    const fileLikeDir = path.join(base, "blocked")
+    writeFileSync(fileLikeDir, "x")
+    expect(() => formatRunCommand("python", "print(1)", "", fileLikeDir)).toThrow()
+  })
+
+  it("escapes newlines and single quotes inside args", () => {
+    const dir = makeTempDir()
+    const { command } = formatRunCommand("python", "print(1)", "line1\nline2 'x'", dir, "blk")
+    expect(command).toBe("python3 'blk.py' 'line1\nline2 '\\''x'\\'''")
   })
 
   it("throws for unsupported languages", () => {

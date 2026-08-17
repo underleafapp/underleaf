@@ -140,6 +140,18 @@ vi.mock("@/lib/use-compile", () => ({
   }),
 }))
 
+vi.mock("@/hooks/use-draft-image-upload", () => ({
+  useDraftImageUpload: () => ({
+    mutate: vi.fn(),
+    mutateAsync: vi.fn().mockResolvedValue(undefined),
+    isPending: false,
+  }),
+  useBatchImageUpload: () => ({
+    uploadBatch: vi.fn(),
+    isPending: false,
+  }),
+}))
+
 vi.mock("@/lib/use-media-query", () => ({
   useBreakpoint: () => mockUseBreakpoint(),
 }))
@@ -167,6 +179,7 @@ const { mockAnalytics } = vi.hoisted(() => ({
     autoTitleGenerated: vi.fn(),
     blockReordered: vi.fn(),
     codeBlockExecuted: vi.fn(),
+    codeBlockRunResult: vi.fn(),
     compileStarted: vi.fn(),
     compileSucceeded: vi.fn(),
     downloadSignInRequired: vi.fn(),
@@ -1628,7 +1641,12 @@ describe("/new route", () => {
         expect(mockUseDraftFns.saveNow).toHaveBeenCalledWith(true)
       })
 
-      it("runs a code block via the pty bridge", async () => {
+      it("runs a code block via the desktop bridge", async () => {
+        mockDesktopInvoke.mockImplementation((cmd: string) =>
+          cmd === "run_code_block"
+            ? Promise.resolve({ run_id: "run-1", file_path: "/Runs/Test_Document/Second_Block/Second_Block.py", command: "python3 'Second_Block.py'" })
+            : Promise.resolve(undefined),
+        )
         await renderNewRoute()
         await waitFor(() => expect(screen.getByTestId("editor-menubar")).toBeInTheDocument())
         await waitFor(() => expect(screen.getAllByTestId("sortable-block")).toHaveLength(3))
@@ -1640,8 +1658,11 @@ describe("/new route", () => {
             code: "x = 1",
             language: "python",
             args: "",
+            draftTitle: "Test Document",
+            blockName: "Second Block",
           })
         })
+        expect(screen.queryByText("Run this code block?")).toBeNull()
       })
 
       it("prompts to install when an update is available", async () => {
@@ -1722,7 +1743,11 @@ describe("/new route", () => {
           expect(container.querySelector("[data-block-id='b2']")).not.toBeInTheDocument()
         })
         await waitFor(() => {
-          expect(mockDesktopInvoke).toHaveBeenCalledWith("cleanup_code_block", { blockId: "b2" })
+          expect(mockDesktopInvoke).toHaveBeenCalledWith("cleanup_code_block", {
+            blockId: "b2",
+            draftTitle: "Test Document",
+            blockName: "Second Block",
+          })
         })
       })
 

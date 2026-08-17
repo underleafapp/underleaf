@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron"
 
-const ALLOWED_CHANNELS = new Set(["pty-output", "pty-close", "menu-action", "open-file-request"])
+const ALLOWED_CHANNELS = new Set(["pty-output", "pty-close", "run-output", "run-result", "menu-action", "open-file-request"])
 
 contextBridge.exposeInMainWorld("underleafDesktop", {
   platform: process.platform,

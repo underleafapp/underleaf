@@ -51,7 +51,7 @@ import "react-image-crop/dist/ReactCrop.css"
 
 import { useAuth } from "@/lib/auth"
 import type { Block, BlockType, CoverBlockData, SectionBlockData, CodeBlockData, ImageBlockData, ProblemBlockData, TableBlockData, TocBlockData, AppendixBlockData, HrBlockData, MathBlockData, BarChartBlockData, MermaidBlockData, DrawingBlockData, CalloutBlockData, BlockquoteBlockData, DefinitionBlockData, ContactBlockData, ExperienceBlockData, EducationBlockData, ProjectBlockData, ShapeBlockData, ListBlockData, FootnoteBlockData, RefBlockData, BibliographyBlockData, Alignment, HeadingLevel } from "@/types/block"
-import { getRunner } from "@/lib/code-runners"
+import { getRunner, previewCommand, slugifyFileName } from "@/lib/code-runners"
 import { isDesktop } from "@/lib/desktop-env"
 import { getDefaultBlockName } from "@/types/block"
 import { renderMermaid } from "@/lib/mermaid"
@@ -507,7 +507,13 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
     if (!syntaxHighlighting) return code
     const cached = highlightCacheRef.current
     if (cached && cached.language === d.language && cached.code === code) return cached.html
-    const lang = Prism.languages[d.language] || Prism.languages.javascript
+    // Unknown languages (e.g. "plaintext" run output) render verbatim instead
+    // of being mis-highlighted as JavaScript.
+    const lang = Prism.languages[d.language]
+    if (!lang) {
+      highlightCacheRef.current = { language: d.language, code, html: code }
+      return code
+    }
     const html = Prism.highlight(code, lang, d.language)
     highlightCacheRef.current = { language: d.language, code, html }
     return html
@@ -516,6 +522,7 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
   const runner = getRunner(d.language || "python")
   const isDesktopEnv = isDesktop()
   const canRun = isDesktopEnv && runner !== null && localCode.trim().length > 0
+  const commandPreview = previewCommand(d.language || "python", slugifyFileName(block.name ?? "code"))
 
   const handleRun = async () => {
     if (!onRunCodeBlock || !localCode.trim()) return
@@ -570,7 +577,7 @@ function CodeEditor({ block, onUpdate, syntaxHighlighting, onRunCodeBlock }: Blo
                   {running ? "Running" : "Run"}
                 </Button>
                 <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                  <span className="font-mono text-[11px] text-muted-foreground/60">{runner?.command || ""}</span>
+                  <span className="font-mono text-[11px] text-muted-foreground/60">{commandPreview ?? ""}</span>
                   <InputBorderless
                     value={cliArgs}
                     onChange={(e) => setCliArgs(e.target.value)}

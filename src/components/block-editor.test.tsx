@@ -84,6 +84,8 @@ vi.mock("@/lib/typst", () => ({
 
 vi.mock("@/lib/code-runners", () => ({
   getRunner: vi.fn(),
+  previewCommand: vi.fn(() => null),
+  slugifyFileName: vi.fn((value: string) => value),
 }))
 
 vi.mock("@/lib/desktop-env", () => ({

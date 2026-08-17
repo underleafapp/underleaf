@@ -27,3 +27,34 @@ export const LANGUAGE_RUNNERS: Record<string, RunnerConfig | null> = {
 export function getRunner(language: string): RunnerConfig | null {
   return LANGUAGE_RUNNERS[language] ?? null
 }
+
+/**
+ * Sanitizes a user-controlled name (draft title, block name, block id) into a
+ * safe file/directory segment. Used on both sides: the main process for real
+ * run workspaces and the renderer for command previews.
+ */
+export function slugifyFileName(id: string): string {
+  const cleaned = id.replace(/[^a-zA-Z0-9._-]/g, "_")
+  if (cleaned === "" || cleaned === "." || cleaned === "..") return "block"
+  return cleaned
+}
+
+/**
+ * Builds a short, human-readable preview of the command that will run for a
+ * block, e.g. `python3 results.py` or `g++ -o ./results ./results.cpp && ./results`.
+ * Returns null for languages without a runner.
+ */
+export function previewCommand(language: string, fileName: string): string | null {
+  const runner = getRunner(language)
+  if (!runner) return null
+  const file = `${fileName}${runner.extension}`
+  const name = runner.compile ? `./${fileName}` : fileName
+  const substitute = (cmd: string) =>
+    cmd
+      .replaceAll("{file}", file)
+      .replaceAll("{name}", name)
+      .replaceAll("{out}", name)
+      .replace(/\s*\{args\}\s*$/, "")
+  const run = substitute(runner.command)
+  return runner.compile ? `${substitute(runner.compile.command)} && ${run}` : run
+}
