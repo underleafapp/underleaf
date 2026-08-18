@@ -45,7 +45,16 @@ export interface CompileState {
   resetCompile: () => void
 }
 
-let currentUrlRef: string | null = null
+// The most recently created blob URLs, oldest first. react-pdf tears down the
+// previous document asynchronously after pdfUrl changes, so revoking a URL it
+// is still reading would fail its in-flight fetch and flash a spurious load
+// error. Keep the two most recent URLs alive and only revoke older ones.
+let liveUrls: string[] = []
+
+function revokeAllUrls() {
+  for (const url of liveUrls) URL.revokeObjectURL(url)
+  liveUrls = []
+}
 
 const initialPdfUrl: string | null = null
 const initialCompileKey = 0
@@ -75,20 +84,17 @@ export const useCompileStore = create<CompileState>()((set) => ({
   engineProgress: null,
 
   setPdfBlob: (pdf: Uint8Array<ArrayBuffer>) => {
-    if (currentUrlRef) {
-      URL.revokeObjectURL(currentUrlRef)
-    }
     const blob = new Blob([pdf], { type: "application/pdf" })
     const url = URL.createObjectURL(blob)
-    currentUrlRef = url
+    liveUrls.push(url)
+    while (liveUrls.length > 2) {
+      URL.revokeObjectURL(liveUrls.shift()!)
+    }
     set({ pdfUrl: url })
   },
 
   clearPdfUrl: () => {
-    if (currentUrlRef) {
-      URL.revokeObjectURL(currentUrlRef)
-      currentUrlRef = null
-    }
+    revokeAllUrls()
     set({ pdfUrl: null })
   },
 
@@ -106,10 +112,7 @@ export const useCompileStore = create<CompileState>()((set) => ({
   setEngineProgress: (engineProgress) => set({ engineProgress }),
 
   resetCompile: () => {
-    if (currentUrlRef) {
-      URL.revokeObjectURL(currentUrlRef)
-      currentUrlRef = null
-    }
+    revokeAllUrls()
     set({
       pdfUrl: initialPdfUrl,
       compileKey: initialCompileKey,

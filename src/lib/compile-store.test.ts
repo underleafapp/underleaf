@@ -9,6 +9,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   useCompileStore.getState().resetCompile()
+  vi.clearAllMocks()
 })
 
 describe("compile-store", () => {
@@ -36,6 +37,49 @@ describe("compile-store", () => {
     useCompileStore.getState().setPdfBlob(new Uint8Array([1, 2, 3]))
     expect(useCompileStore.getState().pdfUrl).toBe("blob:mock")
     useCompileStore.getState().clearPdfUrl()
+    expect(useCompileStore.getState().pdfUrl).toBeNull()
+  })
+
+  it("keeps the two most recent blob URLs alive and revokes older ones", () => {
+    const createObjectURL = vi.mocked(URL.createObjectURL)
+    let n = 0
+    createObjectURL.mockImplementation(() => `blob:mock-${++n}`)
+
+    try {
+      useCompileStore.getState().setPdfBlob(new Uint8Array([1]))
+      useCompileStore.getState().setPdfBlob(new Uint8Array([2]))
+      useCompileStore.getState().setPdfBlob(new Uint8Array([3]))
+
+      expect(useCompileStore.getState().pdfUrl).toBe("blob:mock-3")
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:mock-1")
+      expect(URL.revokeObjectURL).not.toHaveBeenCalledWith("blob:mock-2")
+      expect(URL.revokeObjectURL).not.toHaveBeenCalledWith("blob:mock-3")
+    } finally {
+      createObjectURL.mockReturnValue("blob:mock")
+    }
+  })
+
+  it("revokes every live URL on clearPdfUrl", () => {
+    useCompileStore.getState().setPdfBlob(new Uint8Array([1]))
+    useCompileStore.getState().setPdfBlob(new Uint8Array([2]))
+
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+
+    useCompileStore.getState().clearPdfUrl()
+
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2)
+    expect(useCompileStore.getState().pdfUrl).toBeNull()
+  })
+
+  it("revokes every live URL on resetCompile", () => {
+    useCompileStore.getState().setPdfBlob(new Uint8Array([1]))
+    useCompileStore.getState().setPdfBlob(new Uint8Array([2]))
+    useCompileStore.getState().setPdfBlob(new Uint8Array([3]))
+
+    useCompileStore.getState().resetCompile()
+
+    // Two revokes from the retention cap (url 1) plus two from reset.
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(3)
     expect(useCompileStore.getState().pdfUrl).toBeNull()
   })
 

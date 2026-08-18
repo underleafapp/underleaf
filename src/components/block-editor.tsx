@@ -1579,7 +1579,6 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
   const d = block.data as MathBlockData
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const compileSeqRef = useRef(0)
-  const compileQueueRef = useRef<Promise<void>>(Promise.resolve())
   const [pdfBytes, setPdfBytes] = useState<Uint8Array<ArrayBuffer> | null>(null)
   const [compileError, setCompileError] = useState<string | null>(null)
 
@@ -1590,12 +1589,12 @@ function MathEditor({ block, onUpdate }: BlockEditorProps) {
     setCompileError(null)
     previewTimerRef.current = setTimeout(() => {
       if (!d.equation.trim()) return
-      // Serialize compiles on the shared WASM compiler instance: concurrent
-      // reset()/addSource() calls would corrupt each other. Stale results
-      // (equation changed mid-compile) are discarded via the seq guard.
-      compileQueueRef.current = compileQueueRef.current
-        .then(async () => {
-          const bytes = await compileEquationPreview(d.equation, d.isBlock)
+      // Compiles are serialized globally on the shared WASM compiler instance
+      // (compileCore's compile lock), so equation previews never race each
+      // other or a document compile. Stale results (equation changed
+      // mid-compile) are discarded via the seq guard.
+      compileEquationPreview(d.equation, d.isBlock)
+        .then((bytes) => {
           if (seq !== compileSeqRef.current) return
           setPdfBytes(bytes)
         })
