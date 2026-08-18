@@ -8,8 +8,8 @@ import { getBudgetRetryAfter, releaseBudget, reserveBudget } from "../utils/budg
 import { extractCleanTitle, compactPastSetBlocks, repairToolCallOrdering } from "./messages"
 import { runAgentLoop } from "./run-agent"
 import { readJsonBody, MAX_AGENT_BODY } from "../utils/limits"
-import { loadSession, createSession, saveSession } from "./session"
-import { MAX_MESSAGES } from "./constants"
+import { claimContinuation, commitContinuationClaim, createSession, loadSession, releaseContinuationClaim, saveSession } from "./session"
+import { CONTINUATION_CLAIM_LEASE_MS, MAX_MESSAGES } from "./constants"
 
 const corsHeaders = getCorsHeaders()
 
@@ -58,7 +58,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   let body: {
     sessionId?: string
     draftId?: string
-    message: string
+    message?: string
+    continuationToken?: string
     blocks?: unknown[]
     title?: string
     pdfOptions?: Record<string, unknown>
@@ -72,6 +73,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   let budgetReservation: Awaited<ReturnType<typeof reserveBudget>> | undefined
   let skipTotalSettlement = false
+  let continuationClaimId: string | null = null
+  let continuationSessionId: string | undefined
 
   const geminiApiKeys = typeof env.GEMINI_API_KEYS === "string"
     ? env.GEMINI_API_KEYS.split(",").map(k => k.trim()).filter(Boolean)
@@ -141,9 +144,21 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       hasBlocks: !!body.blocks?.length,
       blockCount: body.blocks?.length ?? 0,
       messagePreview: body.message?.slice(0, 200),
+      isContinuation: !!body.continuationToken,
     })
 
-    if (!body.message?.trim()) {
+    const isContinuationRequest = typeof body.continuationToken === "string" && body.continuationToken.length > 0
+    if (isContinuationRequest && !body.sessionId) {
+      return new Response(JSON.stringify({ error: "CONTINUATION_REQUIRES_SESSION" }), {
+        status: 400, headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+    if (isContinuationRequest && body.message?.trim()) {
+      return new Response(JSON.stringify({ error: "CONTINUATION_MESSAGE_CONFLICT" }), {
+        status: 400, headers: { "Content-Type": "application/json", ...corsHeaders },
+      })
+    }
+    if (!isContinuationRequest && !body.message?.trim()) {
       return new Response(JSON.stringify({ error: "message is required" }), {
         status: 400, headers: { "Content-Type": "application/json", ...corsHeaders },
       })
@@ -164,15 +179,15 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       body.message = cleaned
     }
 
-    if (body.message.length > MAX_MESSAGE_LENGTH) {
+    if ((body.message?.length ?? 0) > MAX_MESSAGE_LENGTH) {
       return new Response(JSON.stringify({ error: "Message exceeds " + MAX_MESSAGE_LENGTH.toLocaleString() + " character limit" }), {
         status: 400, headers: { "Content-Type": "application/json", ...corsHeaders },
       })
     }
 
     const MAX_ATTACHMENT_TEXT = 20000
-    if (body.message.length > MAX_ATTACHMENT_TEXT) {
-      body.message = body.message.slice(0, MAX_ATTACHMENT_TEXT) + "\n\n[... remaining attachment text truncated to " + MAX_ATTACHMENT_TEXT.toLocaleString() + " characters ...]"
+    if ((body.message?.length ?? 0) > MAX_ATTACHMENT_TEXT) {
+      body.message = body.message!.slice(0, MAX_ATTACHMENT_TEXT) + "\n\n[... remaining attachment text truncated to " + MAX_ATTACHMENT_TEXT.toLocaleString() + " characters ...]"
     }
 
     if (body.blocks && body.blocks.length > MAX_BLOCKS) {
@@ -182,7 +197,27 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
 
     let session: Session
-    if (body.sessionId) {
+    if (isContinuationRequest) {
+      continuationSessionId = body.sessionId
+      continuationClaimId = await claimContinuation(env.DB, userId, body.sessionId!, body.continuationToken!)
+      if (!continuationClaimId) {
+        return new Response(JSON.stringify({ error: "CONTINUATION_UNAVAILABLE" }), {
+          status: 409, headers: { "Content-Type": "application/json", ...corsHeaders },
+        })
+      }
+      const loaded = await loadSession(env.DB, userId, body.sessionId!, { draftId: body.draftId }, extractCleanTitle)
+      if (!loaded) {
+        await releaseContinuationClaim(env.DB, userId, body.sessionId!, continuationClaimId)
+        return new Response(JSON.stringify({ error: "Session not found" }), {
+          status: 404, headers: { "Content-Type": "application/json", ...corsHeaders },
+        })
+      }
+      session = loaded
+      session.agentContinuationClaimId = continuationClaimId
+      session.agentContinuationClaimedUntil = Date.now() + CONTINUATION_CLAIM_LEASE_MS
+      session.status = "active"
+      logger.info("[CONTINUATION CLAIMED]", { sessionId: body.sessionId, claimId: continuationClaimId })
+    } else if (body.sessionId) {
       const loaded = await loadSession(env.DB, userId, body.sessionId, body, extractCleanTitle)
       if (loaded) {
         session = loaded
@@ -208,8 +243,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     // injection below so its terminal-question walk sees clean history.
     session.messages = repairToolCallOrdering(session.messages)
 
-    // Process user message
-    let userMsgContent = body.message
+    // Process user message. Automatic continuations intentionally do not add a
+    // synthetic user message; the original request remains the active task.
+    let userMsgContent = body.message ?? ""
     if (typeof userMsgContent === "string" && userMsgContent.includes("data:image/")) {
       userMsgContent = userMsgContent.replace(/data:image\/[a-zA-Z0-9+\/]+;base64,[a-zA-Z0-9+\/=]+/g, "[image base64 hidden]")
     }
@@ -221,7 +257,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     // its tool-result away from its assistant and permanently brick the
     // session (providers reject the resulting ordering). The answer is written
     // IN PLACE so the tool-result stays directly after its assistant.
-    if (body.sessionId) {
+    if (body.sessionId && !isContinuationRequest) {
       let askUserIndex = -1
       for (let i = session.messages.length - 1; i >= 0; i--) {
         const msg = session.messages[i]
@@ -298,7 +334,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
     }
 
-    session.messages.push({ role: "user", content: userMsgContent })
+    if (!isContinuationRequest) {
+      session.agentContinuationToken = null
+      session.agentContinuationReason = null
+      session.agentContinuationCount = 0
+      session.agentContinuationExpiresAt = null
+      session.agentContinuationClaimId = null
+      session.agentContinuationClaimedUntil = null
+      session.turnIndex = (session.turnIndex ?? 0) + 1
+      session.messages.push({ role: "user", content: userMsgContent })
+    }
     session.status = "active"
 
     // Trim messages — use compaction to preserve meaning instead of blind splice
@@ -356,13 +401,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           headers: { "Content-Type": "application/json", ...corsHeaders },
         })
       }
-    } else if (!body.message?.startsWith("SYSTEM")) {
+    } else if (!isContinuationRequest && !body.message?.startsWith("SYSTEM")) {
       // User made manual changes — reset the fix counter
       session.compilationFixCount = 0
     }
 
     // SYSTEM messages that aren't compilation diagnoses don't trigger agent processing
-    if (typeof body.message === "string" && body.message.startsWith("SYSTEM") && !body.message.startsWith("SYSTEM: COMPILATION DIAGNOSIS")) {
+    if (!isContinuationRequest && typeof body.message === "string" && body.message.startsWith("SYSTEM") && !body.message.startsWith("SYSTEM: COMPILATION DIAGNOSIS")) {
       session.status = "waiting"
       session.updatedAt = Date.now()
       await saveSession(env.DB, userId, session, logger)
@@ -382,6 +427,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         skipTotalSettlement = true
       } else {
         await releaseBudget(env, budgetReservation, userPlan, userId)
+        if (continuationClaimId) {
+          await releaseContinuationClaim(env.DB, userId, body.sessionId!, continuationClaimId)
+        }
         const weekly = budgetReservation.failure === "user-weekly"
         const retryAfter = getBudgetRetryAfter(userPlan, weekly)
         const reason = budgetReservation.failure === "user" || weekly
@@ -399,36 +447,57 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
     }
 
+    if (continuationClaimId) {
+      if (!await commitContinuationClaim(env.DB, userId, body.sessionId!, continuationClaimId)) {
+        await releaseContinuationClaim(env.DB, userId, body.sessionId!, continuationClaimId)
+        if (budgetReservation) await releaseBudget(env, budgetReservation, userPlan, userId)
+        return new Response(JSON.stringify({ error: "CONTINUATION_UNAVAILABLE" }), {
+          status: 409, headers: { "Content-Type": "application/json", ...corsHeaders },
+        })
+      }
+      session.agentContinuationCount = 1
+    }
+
     // Create SSE stream
     const { readable, writable } = new TransformStream()
     const writer = writable.getWriter()
     const encoder = new TextEncoder()
+    let streamOpen = true
+    let sendQueue = Promise.resolve()
 
     const send = async (data: unknown) => {
-      const enriched = typeof data === "object" && data !== null
-        ? { ...(data as Record<string, unknown>), sessionId: session.id }
-        : data
-      const encoded = encoder.encode("data: " + JSON.stringify(enriched) + "\n\n")
-      // Backpressure handling: if the internal buffer is full, wait for the consumer to drain
-      try {
-        const backpressureLimit = 64 * 1024 // 64KB buffer threshold
-        if (writer.ready !== undefined) {
-          const ready = await Promise.race([
-            writer.ready,
-            new Promise<null>(resolve => setTimeout(() => resolve(null), 5000)),
-          ])
-          if (ready === null) {
-            // Timed out waiting for consumer — still write but log warning
-            console.warn("SSE write backpressure timeout, forcing write")
+      const write = sendQueue.then(async () => {
+        if (!streamOpen) return
+        const enriched = typeof data === "object" && data !== null
+          ? { ...(data as Record<string, unknown>), sessionId: session.id }
+          : data
+        const encoded = encoder.encode("data: " + JSON.stringify(enriched) + "\n\n")
+        // Backpressure handling: if the internal buffer is full, wait for the consumer to drain
+        try {
+          if (writer.ready !== undefined) {
+            const ready = await Promise.race([
+              writer.ready,
+              new Promise<null>(resolve => setTimeout(() => resolve(null), 5000)),
+            ])
+            if (ready === null) {
+              // Timed out waiting for consumer — still write but log warning
+              console.warn("SSE write backpressure timeout, forcing write")
+            }
           }
+          await writer.write(encoded)
+        } catch (err) {
+          // Stream may be closed, ignore write errors
+          if (String(err).includes("closed") || String(err).includes("lock")) return
+          throw err
         }
-        await writer.write(encoded)
-      } catch (err) {
-        // Stream may be closed, ignore write errors
-        if (String(err).includes("closed") || String(err).includes("lock")) return
-        throw err
-      }
+      })
+      sendQueue = write.catch(() => {})
+      return write
     }
+
+    const heartbeatId = setInterval(() => {
+      void send({ type: "heartbeat" }).catch(() => { logger.warn("[agent] heartbeat send failed") })
+    }, 15_000)
 
     context.waitUntil(
       runAgentLoop({
@@ -480,6 +549,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           await send({ type: "error", message: errMsg, retryAfter }).catch(() => { logger.warn("[agent] failed to send error to client") })
         } catch {}
         try { if (!writer.locked) await writer.close() } catch {}
+      }).finally(() => {
+        streamOpen = false
+        clearInterval(heartbeatId)
       })
     )
 
@@ -494,6 +566,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   } catch (err: unknown) {
     logger.error("Agent API error", { error: err, userPlan })
+    if (continuationClaimId && continuationSessionId) {
+      await releaseContinuationClaim(env.DB, userId, continuationSessionId, continuationClaimId).catch(() => {
+        logger.warn("[agent] failed to release continuation claim after request setup error")
+      })
+    }
     if (budgetReservation) {
       await releaseBudget(env, budgetReservation, userPlan, userId).catch(() => {
         logger.warn("[agent] failed to release budget after request setup error")

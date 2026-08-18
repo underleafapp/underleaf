@@ -1,5 +1,5 @@
 import { type Session, computeBlocksVersion } from "./types"
-import { MAX_MESSAGES, MAX_SESSION_BLOCKS } from "./constants"
+import { CONTINUATION_CLAIM_LEASE_MS, CONTINUATION_TOKEN_TTL_MS, MAX_AUTO_CONTINUATIONS, MAX_MESSAGES, MAX_SESSION_BLOCKS } from "./constants"
 import { repairToolCallOrdering } from "./messages"
 import type { Logger } from "../utils/logger"
 
@@ -61,6 +61,12 @@ export async function loadSession(
     compilationFixCount: 0,
     turnIndex: row.turn_index ?? 0,
     lessons,
+    agentContinuationToken: row.agent_continuation_token ?? null,
+    agentContinuationReason: row.agent_continuation_reason ?? null,
+    agentContinuationCount: row.agent_continuation_count ?? 0,
+    agentContinuationExpiresAt: row.agent_continuation_expires_at ? row.agent_continuation_expires_at * 1000 : null,
+    agentContinuationClaimId: row.agent_continuation_claim_id ?? null,
+    agentContinuationClaimedUntil: row.agent_continuation_claimed_until ? row.agent_continuation_claimed_until * 1000 : null,
   }
 
   if (body.draftId && !session.draftId) {
@@ -110,6 +116,7 @@ export function createSession(
     status: "active",
     updatedAt: Date.now(),
     compilationFixCount: 0,
+    agentContinuationCount: 0,
   }
 }
 
@@ -118,7 +125,7 @@ export async function saveSession(
   userId: string,
   session: Session,
   logger: Logger,
-): Promise<void> {
+): Promise<boolean> {
   try {
     // Defense in depth: never persist more messages/blocks than the caps allow,
     // even if a code path forgot to trim before saving. The front slice can cut
@@ -140,9 +147,12 @@ export async function saveSession(
 
     const turnIndex = session.turnIndex ?? 0
 
+    const continuationExpiresAt = session.agentContinuationExpiresAt ? Math.floor(session.agentContinuationExpiresAt / 1000) : null
+    const continuationClaimedUntil = session.agentContinuationClaimedUntil ? Math.floor(session.agentContinuationClaimedUntil / 1000) : null
+
     await db.prepare(
-      `INSERT INTO chat_sessions (id, user_id, draft_id, title, messages, blocks, pdf_options, block_defaults, status, updated_at, turn_index, lessons)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO chat_sessions (id, user_id, draft_id, title, messages, blocks, pdf_options, block_defaults, status, updated_at, turn_index, lessons, agent_continuation_token, agent_continuation_reason, agent_continuation_count, agent_continuation_expires_at, agent_continuation_claim_id, agent_continuation_claimed_until)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (user_id, id) DO UPDATE SET
          draft_id = COALESCE(excluded.draft_id, chat_sessions.draft_id),
          title = excluded.title,
@@ -153,14 +163,82 @@ export async function saveSession(
          status = excluded.status,
          updated_at = excluded.updated_at,
          turn_index = excluded.turn_index,
-         lessons = excluded.lessons`
+         lessons = excluded.lessons,
+         agent_continuation_token = excluded.agent_continuation_token,
+         agent_continuation_reason = excluded.agent_continuation_reason,
+         agent_continuation_count = excluded.agent_continuation_count,
+         agent_continuation_expires_at = excluded.agent_continuation_expires_at,
+         agent_continuation_claim_id = excluded.agent_continuation_claim_id,
+         agent_continuation_claimed_until = excluded.agent_continuation_claimed_until`
     ).bind(
       session.id, userId, draftId, session.title,
-      serializedMessages, serializedBlocks, pdfOptions, blockDefaults, session.status, now, turnIndex, lessons
+      serializedMessages, serializedBlocks, pdfOptions, blockDefaults, session.status, now, turnIndex, lessons,
+      session.agentContinuationToken ?? null,
+      session.agentContinuationReason ?? null,
+      session.agentContinuationCount ?? 0,
+      continuationExpiresAt,
+      session.agentContinuationClaimId ?? null,
+      continuationClaimedUntil,
     ).run()
+    return true
   } catch (err) {
     logger.error("Failed to save session", { sessionId: session.id, error: err })
+    return false
   }
+}
+
+export async function claimContinuation(
+  db: D1Database,
+  userId: string,
+  sessionId: string,
+  token: string,
+  nowMs = Date.now(),
+): Promise<string | null> {
+  const claimId = crypto.randomUUID()
+  const now = Math.floor(nowMs / 1000)
+  const claimedUntil = Math.floor((nowMs + CONTINUATION_CLAIM_LEASE_MS) / 1000)
+  const result = await db.prepare(
+    `UPDATE chat_sessions
+     SET agent_continuation_claim_id = ?, agent_continuation_claimed_until = ?, status = 'active', updated_at = ?
+     WHERE user_id = ? AND id = ?
+       AND agent_continuation_token = ?
+       AND agent_continuation_count < ?
+       AND agent_continuation_expires_at > ?
+       AND (agent_continuation_claim_id IS NULL OR agent_continuation_claimed_until <= ?)`
+  ).bind(
+    claimId, claimedUntil, now,
+    userId, sessionId, token,
+    MAX_AUTO_CONTINUATIONS, now, now,
+  ).run()
+  return result.meta.changes === 1 ? claimId : null
+}
+
+export async function commitContinuationClaim(
+  db: D1Database,
+  userId: string,
+  sessionId: string,
+  claimId: string,
+): Promise<boolean> {
+  const result = await db.prepare(
+    `UPDATE chat_sessions
+     SET agent_continuation_count = agent_continuation_count + 1, updated_at = ?
+     WHERE user_id = ? AND id = ? AND agent_continuation_claim_id = ?`
+  ).bind(Math.floor(Date.now() / 1000), userId, sessionId, claimId).run()
+  return result.meta.changes === 1
+}
+
+export async function releaseContinuationClaim(
+  db: D1Database,
+  userId: string,
+  sessionId: string,
+  claimId: string,
+): Promise<boolean> {
+  const result = await db.prepare(
+    `UPDATE chat_sessions
+     SET agent_continuation_claim_id = NULL, agent_continuation_claimed_until = NULL, status = 'waiting', updated_at = ?
+     WHERE user_id = ? AND id = ? AND agent_continuation_claim_id = ? AND agent_continuation_count < ?`
+  ).bind(Math.floor(Date.now() / 1000), userId, sessionId, claimId, MAX_AUTO_CONTINUATIONS).run()
+  return result.meta.changes === 1
 }
 
 export async function pruneSessions(db: D1Database, userId: string, userPlan: string): Promise<void> {

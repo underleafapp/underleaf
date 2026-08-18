@@ -461,7 +461,7 @@ describe("runAgentLoop", () => {
     expect(session.status).toBe("waiting")
   })
 
-  it("ends gracefully with a processing-limit question when the overall timeout fires", async () => {
+  it("does not claim saved progress when the overall timeout fires before any edit", async () => {
     vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
     vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
     vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
@@ -501,10 +501,10 @@ describe("runAgentLoop", () => {
     // No crash — the turn ended visibly instead of closing the stream silently
     expect(session.status).toBe("waiting")
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "question" }))
-    const hasProcessingNote = session.messages.some(
+    expect(session.agentContinuationToken).toBeNull()
+    expect(session.messages.some(
       m => typeof m.content === "string" && m.content.includes("processing limit")
-    )
-    expect(hasProcessingNote).toBe(true)
+    )).toBe(false)
   })
 
   it("does not save the session when the client disconnects", async () => {
@@ -536,6 +536,158 @@ describe("runAgentLoop", () => {
 
     // No DB write on disconnect — nothing to resume
     expect(env.DB.prepare).not.toHaveBeenCalled()
+  })
+
+  it("offers one persisted continuation after the complex step budget", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+
+    let call = 0
+    vi.mocked(model.streamOpenAI).mockImplementation(async () => ({
+      textContent: "Editing the document.",
+      reasoningText: "",
+      toolCalls: [{
+        id: `add-${++call}`,
+        name: "addBlock",
+        args: { type: "section", data: { heading: `Section ${call}`, content: "Content" }, reasoning: "Adding progress" },
+      }],
+      usage: { promptTokens: 5, completionTokens: 5, totalTokens: 10 },
+      finishReason: "tool_calls",
+    }))
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "create a detailed report" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
+    })
+
+    expect(call).toBe(16)
+    expect(session.status).toBe("waiting")
+    expect(session.agentContinuationToken).toEqual(expect.any(String))
+    expect(session.agentContinuationReason).toBe("step_limit")
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      type: "model_info",
+      complexity: "complex",
+      max_steps: 16,
+    }))
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      type: "continuation_available",
+      reason: "step_limit",
+      continuationToken: session.agentContinuationToken,
+    }))
+  })
+
+  it("advertises the larger approved-plan budget", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+    vi.mocked(model.streamOpenAI).mockResolvedValue({
+      textContent: "",
+      reasoningText: "",
+      toolCalls: [],
+      usage: { promptTokens: 5, completionTokens: 5, totalTokens: 10 },
+      finishReason: "stop",
+    })
+
+    const env = makeEnv()
+    const session = makeSession({
+      messages: [
+        { role: "assistant", content: [{ type: "tool-call", toolName: "askUser", toolCallId: "q1", input: { question: "Apply this plan?" } }] },
+        { role: "user", content: "yes" },
+      ],
+    })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
+    })
+
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      type: "model_info",
+      complexity: "approval",
+      max_steps: 20,
+    }))
+  })
+
+  it("offers a continuation after a timeout only when partial edits were saved", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+
+    vi.mocked(model.streamOpenAI)
+      .mockResolvedValueOnce({
+        textContent: "Adding a section.",
+        reasoningText: "",
+        toolCalls: [{ id: "add-1", name: "addBlock", args: { type: "section", data: { heading: "Intro", content: "Saved" }, reasoning: "Adding progress" } }],
+        usage: { promptTokens: 5, completionTokens: 5, totalTokens: 10 },
+        finishReason: "tool_calls",
+      })
+      .mockImplementationOnce(async () => {
+        await new Promise<void>(resolve => setTimeout(resolve, 1000))
+        return { textContent: "", reasoningText: "", toolCalls: [], usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, finishReason: "aborted" }
+      })
+
+    const env = makeEnv()
+    const session = makeSession({ messages: [{ role: "user", content: "create a report" }] })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
+      overallTimeoutMs: 25,
+    })
+
+    expect(session.blocks).toHaveLength(1)
+    expect(session.agentContinuationToken).toEqual(expect.any(String))
+    expect(session.agentContinuationReason).toBe("timeout")
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "continuation_available", reason: "timeout" }))
+  })
+
+  it("does not offer a second automatic continuation", async () => {
+    vi.mocked(model.getApiKeys).mockReturnValue(["sk-test"])
+    vi.mocked(model.selectProvider).mockReturnValue({ provider: "openai", modelName: "gpt-5.4-nano" })
+    vi.mocked(model.getDefaultModel).mockReturnValue("gpt-5.4-nano")
+    vi.mocked(model.generatePlanningText).mockResolvedValue("")
+    vi.mocked(model.streamOpenAI).mockImplementation(async () => ({
+      textContent: "Editing.",
+      reasoningText: "",
+      toolCalls: [{ id: "add", name: "addBlock", args: { type: "section", data: { heading: "More", content: "Content" }, reasoning: "Adding progress" } }],
+      usage: { promptTokens: 5, completionTokens: 5, totalTokens: 10 },
+      finishReason: "tool_calls",
+    }))
+
+    const env = makeEnv()
+    const session = makeSession({
+      messages: [{ role: "user", content: "continue the report" }],
+      agentContinuationCount: 1,
+      agentContinuationToken: "already-used",
+    })
+    const send = vi.fn().mockResolvedValue(undefined)
+    const writer = { write: vi.fn(), close: vi.fn().mockResolvedValue(undefined), ready: Promise.resolve(undefined), closed: Promise.resolve(undefined), locked: false } as any
+
+    await runAgentLoop({
+      env, session, userId: "user1", send, writer,
+      userPlan: "free", logger: mockLogger,
+      modelPreference: "auto", reasoningEffort: undefined,
+    })
+
+    expect(session.agentContinuationToken).toBeNull()
+    expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "continuation_available" }))
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "question", options: ["Continue"] }))
   })
 
   it("complete event carries a string title (never a Promise)", async () => {

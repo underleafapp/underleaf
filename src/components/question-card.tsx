@@ -8,6 +8,7 @@ export interface QuestionData {
   options?: string[]
   allowCustom?: boolean
   answered?: string
+  continuationToken?: string
 }
 
 interface QuestionCardProps extends QuestionData {

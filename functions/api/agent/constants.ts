@@ -1,2 +1,5 @@
 export const MAX_MESSAGES = 150
 export const MAX_SESSION_BLOCKS = 500
+export const MAX_AUTO_CONTINUATIONS = 1
+export const CONTINUATION_TOKEN_TTL_MS = 10 * 60 * 1000
+export const CONTINUATION_CLAIM_LEASE_MS = 4 * 60 * 1000

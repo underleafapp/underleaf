@@ -67,6 +67,12 @@ export interface Session {
   compilationFixCount?: number
   turnIndex?: number
   lessons?: string[]
+  agentContinuationToken?: string | null
+  agentContinuationReason?: "step_limit" | "timeout" | null
+  agentContinuationCount?: number
+  agentContinuationExpiresAt?: number | null
+  agentContinuationClaimId?: string | null
+  agentContinuationClaimedUntil?: number | null
 }
 
 export function computeBlocksVersion(blocks: unknown[]): number {

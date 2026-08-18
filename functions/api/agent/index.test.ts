@@ -31,6 +31,9 @@ vi.mock("./session", () => ({
   loadSession: vi.fn(),
   createSession: vi.fn(),
   saveSession: vi.fn(),
+  claimContinuation: vi.fn(),
+  commitContinuationClaim: vi.fn(),
+  releaseContinuationClaim: vi.fn(),
 }))
 
 import * as auth from "../utils/auth"
@@ -101,7 +104,10 @@ describe("onRequestPost", () => {
     } as any)
     vi.mocked(session.loadSession).mockResolvedValue(makeSession())
     vi.mocked(session.createSession).mockReturnValue(makeSession())
-    vi.mocked(session.saveSession).mockResolvedValue(undefined)
+    vi.mocked(session.saveSession).mockResolvedValue(true)
+    vi.mocked(session.claimContinuation).mockResolvedValue(null)
+    vi.mocked(session.commitContinuationClaim).mockResolvedValue(true)
+    vi.mocked(session.releaseContinuationClaim).mockResolvedValue(true)
     vi.mocked(budget.reserveBudget).mockResolvedValue({ totalReserved: true, freeReserved: false, userReserved: true, premiumDailyReserved: true, freeWeeklyReserved: false })
     vi.mocked(runAgent.runAgentLoop).mockResolvedValue(undefined)
     vi.mocked(rateLimit.isRateLimited).mockResolvedValue({ limited: false, retryAfter: null })
@@ -751,6 +757,60 @@ describe("onRequestPost", () => {
     expect(ctx.waitUntil).toHaveBeenCalled()
     const promise = ctx.waitUntil.mock.calls[0][0]
     expect(promise).toBeInstanceOf(Promise)
+  })
+
+  it("claims an automatic continuation without appending a fake user message or trusting client blocks", async () => {
+    const sess = makeSession({
+      messages: [{ role: "user", content: "create a report" }],
+      blocks: [{ id: "saved", type: "section", data: { heading: "Saved" } }],
+      agentContinuationToken: "token-1",
+      agentContinuationReason: "step_limit",
+      agentContinuationCount: 0,
+    })
+    vi.mocked(session.loadSession).mockResolvedValue(sess)
+    vi.mocked(session.claimContinuation).mockResolvedValue("claim-1")
+    vi.mocked(session.commitContinuationClaim).mockResolvedValue(true)
+
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId: "sess_1",
+          continuationToken: "token-1",
+          blocks: [{ id: "stale", type: "section", data: { heading: "Stale" } }],
+        }),
+      }),
+    })
+
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(200)
+    expect(session.loadSession).toHaveBeenCalledWith(
+      expect.anything(), "u1", "sess_1", { draftId: undefined }, expect.any(Function),
+    )
+    expect(sess.messages).toHaveLength(1)
+    expect(sess.agentContinuationCount).toBe(1)
+    expect(runAgent.runAgentLoop).toHaveBeenCalledWith(expect.objectContaining({
+      session: sess,
+      userId: "u1",
+    }))
+  })
+
+  it("rejects duplicate or invalid continuation claims before reserving budget", async () => {
+    vi.mocked(session.claimContinuation).mockResolvedValue(null)
+    const ctx = makeContext({
+      request: new Request("https://example.com/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: "sess_1", continuationToken: "already-used" }),
+      }),
+    })
+
+    const response = await onRequestPost(ctx)
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ error: "CONTINUATION_UNAVAILABLE" })
+    expect(budget.reserveBudget).not.toHaveBeenCalled()
+    expect(runAgent.runAgentLoop).not.toHaveBeenCalled()
   })
 
   it("handles malformed request body with 400", async () => {

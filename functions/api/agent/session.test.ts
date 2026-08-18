@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { createSession, loadSession, saveSession, pruneSessions } from "./session"
+import { claimContinuation, commitContinuationClaim, createSession, loadSession, releaseContinuationClaim, saveSession, pruneSessions } from "./session"
 import type { Session } from "./types"
 
 beforeEach(() => {
@@ -209,8 +209,33 @@ describe("saveSession", () => {
       title: "Test", pdfOptions: {}, status: "active",
       updatedAt: Date.now(), compilationFixCount: 0,
     }
-    await saveSession(db, "user1", session, mockLogger)
+    await expect(saveSession(db, "user1", session, mockLogger)).resolves.toBe(false)
     expect(mockLogger.error).toHaveBeenCalled()
+  })
+
+  it("returns true when session persistence succeeds", async () => {
+    const { db } = mockDb()
+    const session: Session = {
+      id: "sess_1", messages: [], blocks: [], blocksVersion: 0,
+      title: "Test", pdfOptions: {}, status: "waiting",
+      updatedAt: Date.now(), compilationFixCount: 0,
+      agentContinuationToken: "token-1",
+      agentContinuationReason: "step_limit",
+      agentContinuationExpiresAt: Date.now() + 60_000,
+    }
+    await expect(saveSession(db, "user1", session, mockLogger)).resolves.toBe(true)
+  })
+
+  it("claims, commits, and releases a continuation through guarded updates", async () => {
+    const { db, runMock } = mockDb()
+    runMock.mockResolvedValueOnce({ meta: { changes: 1 } })
+    await expect(claimContinuation(db, "user1", "sess_1", "token-1")).resolves.toEqual(expect.any(String))
+
+    runMock.mockResolvedValueOnce({ meta: { changes: 1 } })
+    await expect(commitContinuationClaim(db, "user1", "sess_1", "claim-1")).resolves.toBe(true)
+
+    runMock.mockResolvedValueOnce({ meta: { changes: 1 } })
+    await expect(releaseContinuationClaim(db, "user1", "sess_1", "claim-1")).resolves.toBe(true)
   })
 
   it("serializes blockDefaults when present", async () => {

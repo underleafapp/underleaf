@@ -568,6 +568,44 @@ function sequential(...responders: Array<() => unknown>): () => unknown {
   return () => responders[Math.min(i++, responders.length - 1)]()
 }
 
+function sseResponse(...events: Record<string, unknown>[]): Response {
+  let index = 0
+  return {
+    ok: true,
+    body: {
+      getReader: () => ({
+        read: () => {
+          if (index >= events.length) return Promise.resolve({ done: true, value: undefined })
+          const data = JSON.stringify(events[index++])
+          return Promise.resolve({ done: false, value: new TextEncoder().encode(`data: ${data}\n\n`) })
+        },
+        cancel: vi.fn(),
+        releaseLock: vi.fn(),
+      }),
+    },
+    headers: new Headers(),
+    json: vi.fn().mockRejectedValue(new Error("no json")),
+    text: vi.fn().mockRejectedValue(new Error("no text")),
+  } as unknown as Response
+}
+
+function continuationFetchMock() {
+  const agentPosts: Record<string, unknown>[] = []
+  let agentCall = 0
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    if (!String(input).includes("/api/agent")) {
+      return Promise.resolve({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve([]), text: () => Promise.resolve("") }) as Promise<Response>
+    }
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : {}
+    agentPosts.push(body)
+    agentCall++
+    return Promise.resolve(agentCall === 1
+      ? sseResponse({ type: "continuation_available", reason: "step_limit", continuationToken: "token-1", sessionId: "s1" })
+      : sseResponse({ type: "complete", message: "Finished", sessionId: "s1" }))
+  })
+  return { fetchMock, agentPosts }
+}
+
   it("handles SSE error event with model unavailable", async () => {
     const user = userEvent.setup()
     // The transient error repeats on every attempt: the first two are
@@ -602,6 +640,89 @@ function sequential(...responders: Array<() => unknown>): () => unknown {
       expect(screen.getByText(/temporarily overloaded/i)).toBeInTheDocument()
     }, { timeout: 5000 })
     expect(agentPosts).toHaveLength(3)
+  })
+
+  it("automatically continues once after the saved continuation event closes", async () => {
+    const user = userEvent.setup()
+    const { fetchMock, agentPosts } = continuationFetchMock()
+    globalThis.fetch = fetchMock
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+
+    await waitFor(() => expect(screen.getByText("Finished")).toBeInTheDocument(), { timeout: 5000 })
+    expect(agentPosts).toHaveLength(2)
+    expect(agentPosts[1]).toMatchObject({ sessionId: "s1", continuationToken: "token-1" })
+    expect(agentPosts[1]).not.toHaveProperty("message")
+    expect(agentPosts[1]).not.toHaveProperty("blocks")
+  })
+
+  it("does not duplicate an automatic continuation when the event repeats", async () => {
+    const user = userEvent.setup()
+    const agentPosts: Record<string, unknown>[] = []
+    let agentCall = 0
+    globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(input).includes("/api/agent")) {
+        return Promise.resolve({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve([]), text: () => Promise.resolve("") }) as Promise<Response>
+      }
+      agentPosts.push(typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : {})
+      agentCall++
+      return Promise.resolve(agentCall === 1
+        ? sseResponse(
+            { type: "continuation_available", reason: "timeout", continuationToken: "token-2", sessionId: "s1" },
+            { type: "continuation_available", reason: "timeout", continuationToken: "token-2", sessionId: "s1" },
+          )
+        : sseResponse({ type: "complete", message: "Finished once", sessionId: "s1" }))
+    })
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => expect(screen.getByText("Finished once")).toBeInTheDocument(), { timeout: 5000 })
+    expect(agentPosts).toHaveLength(2)
+  })
+
+  it("cancels a scheduled continuation when the user sends a new message", async () => {
+    const user = userEvent.setup()
+    const { fetchMock, agentPosts } = continuationFetchMock()
+    globalThis.fetch = fetchMock
+
+    render(<AgentChat {...defaultProps} embedded />)
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => expect(screen.getByTestId("chat-input")).toBeInTheDocument())
+    await user.click(screen.getByRole("button", { name: /send/i }))
+    await new Promise(resolve => setTimeout(resolve, 400))
+
+    expect(agentPosts).toHaveLength(2)
+    expect(agentPosts[1]).toHaveProperty("message", "test message")
+    expect(agentPosts[1]).not.toHaveProperty("continuationToken")
+  })
+
+  it("shows a reload recovery action without auto-running it", async () => {
+    const user = userEvent.setup()
+    const agentPosts: Record<string, unknown>[] = []
+    globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("/api/agent")) {
+        const body = typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : {}
+        agentPosts.push(body)
+        return Promise.resolve(sseResponse({ type: "complete", message: "Finished", sessionId: "s1" }))
+      }
+      if (String(input).includes("/api/sessions/s1")) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: () => Promise.resolve({ messages: [], status: "waiting", title: "Saved task", continuationAvailable: true, continuationToken: "recover-token" }),
+        }) as Promise<Response>
+      }
+      return Promise.resolve({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve([]), text: () => Promise.resolve("") }) as Promise<Response>
+    })
+
+    render(<AgentChat {...defaultProps} embedded sessionId="s1" />)
+    await waitFor(() => expect(screen.getByText(/saved partial progress/i)).toBeInTheDocument())
+    expect(agentPosts).toHaveLength(0)
+    await user.click(screen.getByRole("button", { name: "Continue" }))
+    await waitFor(() => expect(screen.getByText("Finished")).toBeInTheDocument(), { timeout: 5000 })
+    expect(agentPosts[0]).toMatchObject({ continuationToken: "recover-token" })
   })
 
   it("retries a transient SSE error and succeeds on the next attempt", async () => {

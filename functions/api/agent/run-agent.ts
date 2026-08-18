@@ -6,6 +6,7 @@ import { streamOpenAI, streamGemini, selectProvider, getApiKeys, getDefaultModel
 import { TOOL_DEFINITIONS, executeTool, type ToolResult } from "./tools"
 import { saveSession, pruneSessions } from "./session"
 import { SYSTEM_PROMPT, PLANNING_SYSTEM_PROMPT } from "./prompts"
+import { CONTINUATION_TOKEN_TTL_MS, MAX_AUTO_CONTINUATIONS } from "./constants"
 
 interface RunAgentParams {
   env: Env
@@ -24,8 +25,8 @@ interface RunAgentParams {
 }
 
 const MAX_STEPS_SIMPLE = 6
-const MAX_STEPS_COMPLEX = 12
-const MAX_STEPS_APPROVAL = 16
+const MAX_STEPS_COMPLEX = 16
+const MAX_STEPS_APPROVAL = 20
 const MAX_STEPS_ERROR_EXEMPTION = true
 const OVERALL_TIMEOUT_MS = 180_000
 const MAX_VERIFICATION_ATTEMPTS = 2
@@ -69,7 +70,10 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
   let verificationAttempts = 0
   let retriedWithoutToolChoice = false
   let retriedAfterRepair = false
-  let timedOut = false
+  let stopReason: "timeout" | "step_limit" | "tool_error_limit" | "model_stopped" | undefined
+  let pendingQuestion: { question: string; options?: string[]; allowCustom: boolean } | null = null
+  let pendingComplete: { message: string; blocks: unknown[]; title: string; pdfOptions: Record<string, unknown>; sessionTitle: string } | null = null
+  let pendingCompileRequest = false
 
   const getCurrentKey = () => keys[Math.min(apiKeyIndex, keys.length - 1)]
 
@@ -154,7 +158,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         // timeout instead ends the turn gracefully so the tail logic can
         // persist progress and tell the user what happened.
         if (clientSignal?.aborted) throw new Error("AGENT_ABORTED")
-        timedOut = true
+        stopReason = "timeout"
         logger.warn("Overall timeout reached, breaking loop")
         break
       }
@@ -366,7 +370,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
 
       if (overallAbortController.signal.aborted) {
         if (clientSignal?.aborted) throw new Error("AGENT_ABORTED")
-        timedOut = true
+        stopReason = "timeout"
         logger.warn("Overall timeout reached, breaking loop")
         break
       }
@@ -396,13 +400,11 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
           const question = (tc.args.question as string) || "Please provide more information."
           const options = tc.args.options as string[] | undefined
           session.status = "waiting"
-          await send({
-            type: "question",
+          pendingQuestion = {
             question,
             options: options?.length ? options : undefined,
             allowCustom: tc.args.allowCustom ?? true,
-            sessionId: session.id,
-          }).catch(() => { logger.warn("[agent] failed to send question") })
+          }
           // Add a synthetic tool result so the message history stays valid
           toolResults.set(tc.id, { toolName: "askUser", success: true, state: { status: "waiting" } as any })
           break
@@ -471,15 +473,13 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
               logger.warn("[agent] failed to generate session summary, using fallback title", { error: err })
             }
             session.title = summary
-            await send({
-              type: "complete",
+            pendingComplete = {
               message: (tc.args.message as string) || "Document completed!",
-              sessionId: session.id,
               blocks: session.blocks,
               title: session.title,
               sessionTitle: summary,
               pdfOptions: session.pdfOptions,
-            }).catch(() => { logger.warn("[agent] failed to send complete") })
+            }
           } else {
             await send({ type: "tool_error", toolName: "complete", error: result.error }).catch(() => { logger.warn("[agent] failed to send complete error") })
           }
@@ -488,13 +488,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
 
         if (tc.name === "compileDocument") {
           session.status = "waiting"
-          await send({
-            type: "compile_request",
-            sessionId: session.id,
-            blocks: session.blocks,
-            title: session.title,
-            pdfOptions: session.pdfOptions,
-          }).catch(() => { logger.warn("[agent] failed to send compile_request") })
+          pendingCompileRequest = true
           break
         }
 
@@ -544,6 +538,7 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         if (MAX_STEPS_ERROR_EXEMPTION) errorStepCount++
         if (consecutiveErrorCount >= 3) {
           logger.warn("3 consecutive error steps, breaking loop to prevent infinite retries")
+          stopReason = "tool_error_limit"
           if (session.status !== "complete") session.status = "waiting"
           break
         }
@@ -597,14 +592,13 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         // Text-only response — treat as conversational and break regardless
         // (tool_choice:required handles document-task enforcement)
         logger.info("Conversational response, breaking loop")
+        stopReason = "model_stopped"
         break
       }
     }
 
-    // Save session
-    if (session.status === "waiting") {
-      session.updatedAt = Date.now()
-      await saveSession(env.DB, userId, session, logger)
+    if (!stopReason && session.status !== "waiting" && session.status !== "complete" && effectiveStepCount() >= maxSteps) {
+      stopReason = "step_limit"
     }
 
     if (budgetReservation) {
@@ -612,39 +606,45 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       await settleBudget(env, userPlan, userId, 50_000, totalTokensUsed, { skipTotal: skipTotalSettlement })
     }
 
-    // If the loop ended without complete/askUser and some changes were made, set waiting
-    if (timedOut) {
-      // Overall timeout: the turn died without feedback (e.g. a provider that
-      // never responded). Persist progress and tell the user how to continue
-      // instead of closing the stream silently.
-      session.status = "waiting"
-      session.messages.push({
-        role: "user",
-        content: "SYSTEM: You were interrupted by a processing limit while working on this document. Progress has been saved. Continue working where you left off."
-      })
-      await send({
-        type: "question",
-        question: "I hit a processing limit while working on your document. Progress is saved — just tell me to continue.",
-        sessionId: session.id,
-      }).catch(() => { logger.warn("[agent] failed to send processing limit question") })
-    } else if (session.status !== "waiting" && session.status !== "complete") {
-      const hasChanges = JSON.stringify(session.blocks) !== initialBlocks ||
-        session.title !== initialTitle ||
-        JSON.stringify(session.pdfOptions) !== initialPdfOptions
+    let pendingContinuation: { token: string; reason: "step_limit" | "timeout" } | null = null
+    let pendingRecoveryQuestion: string | null = null
+    const hasChanges = JSON.stringify(session.blocks) !== initialBlocks ||
+      session.title !== initialTitle ||
+      JSON.stringify(session.pdfOptions) !== initialPdfOptions
 
-      if (!hasChanges) {
-        session.status = "waiting"
-      } else {
-        session.status = "waiting"
+    if (session.status !== "waiting" && session.status !== "complete") {
+      session.status = "waiting"
+      if ((stopReason === "timeout" || stopReason === "step_limit") && hasChanges &&
+          (session.agentContinuationCount ?? 0) < MAX_AUTO_CONTINUATIONS) {
+        const token = crypto.randomUUID()
+        const reason = stopReason
+        session.agentContinuationToken = token
+        session.agentContinuationReason = reason
+        session.agentContinuationExpiresAt = Date.now() + CONTINUATION_TOKEN_TTL_MS
+        session.agentContinuationClaimId = null
+        session.agentContinuationClaimedUntil = null
         session.messages.push({
           role: "user",
-          content: "SYSTEM: You were interrupted by a processing limit while working on this document. Progress has been saved. Continue working where you left off."
+          content: "SYSTEM: The previous execution window ended after partial progress. Continue the original user request from the current document state. Do not repeat successful edits; inspect the current state and finish and verify the requested work.",
         })
-        await send({
-          type: "question",
-          question: "I hit a processing limit while working on your document. Progress is saved — just tell me to continue.",
-          sessionId: session.id,
-        }).catch(() => { logger.warn("[agent] failed to send processing limit question") })
+        pendingContinuation = { token, reason }
+      } else if (stopReason === "timeout" || stopReason === "step_limit") {
+        session.agentContinuationToken = null
+        session.agentContinuationReason = null
+        session.agentContinuationExpiresAt = null
+        session.agentContinuationClaimId = null
+        session.agentContinuationClaimedUntil = null
+        pendingRecoveryQuestion = hasChanges
+          ? "I made partial progress but couldn’t safely finish this turn. You can ask me to continue."
+          : "I couldn’t get enough processing time to start this request. Please try again."
+      } else if (stopReason === "tool_error_limit") {
+        pendingRecoveryQuestion = hasChanges
+          ? "I made partial progress but hit repeated tool errors. Please ask me to continue and I’ll try a different approach."
+          : "I hit repeated tool errors before making progress. Please try again."
+      } else if (stopReason === "model_stopped") {
+        pendingRecoveryQuestion = hasChanges
+          ? "I stopped before finishing the requested edits. You can ask me to continue."
+          : "I stopped before making the requested edits. Please try again."
       }
     }
 
@@ -652,10 +652,72 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
       if (!session.title || session.title === "Untitled Chat") {
         session.title = generateAccomplishmentSummary(session)
       }
+      session.agentContinuationToken = null
+      session.agentContinuationReason = null
+      session.agentContinuationExpiresAt = null
+      session.agentContinuationClaimId = null
+      session.agentContinuationClaimedUntil = null
+    }
+
+    // An intentional question or compilation wait is a terminal state for
+    // this execution. Do not leave an old continuation token visible or
+    // claimable while the user is expected to respond or compile.
+    if (pendingQuestion || pendingCompileRequest) {
+      session.agentContinuationToken = null
+      session.agentContinuationReason = null
+      session.agentContinuationExpiresAt = null
+      session.agentContinuationClaimId = null
+      session.agentContinuationClaimedUntil = null
     }
 
     session.updatedAt = Date.now()
-    await saveSession(env.DB, userId, session, logger)
+    const saved = await saveSession(env.DB, userId, session, logger)
+    if (!saved) {
+      await send({
+        type: "persistence_error",
+        message: "I couldn’t confirm that the latest agent progress was saved. Please keep this tab open and try again manually.",
+      }).catch(() => { logger.warn("[agent] failed to send persistence error") })
+      return
+    }
+
+    if (pendingComplete) {
+      await send({
+        type: "complete",
+        message: pendingComplete.message,
+        blocks: pendingComplete.blocks,
+        title: pendingComplete.title,
+        sessionTitle: pendingComplete.sessionTitle,
+        pdfOptions: pendingComplete.pdfOptions,
+      }).catch(() => { logger.warn("[agent] failed to send complete") })
+    } else if (pendingQuestion) {
+      await send({
+        type: "question",
+        question: pendingQuestion.question,
+        options: pendingQuestion.options,
+        allowCustom: pendingQuestion.allowCustom,
+      }).catch(() => { logger.warn("[agent] failed to send question") })
+    } else if (pendingCompileRequest) {
+      await send({
+        type: "compile_request",
+        blocks: session.blocks,
+        title: session.title,
+        pdfOptions: session.pdfOptions,
+      }).catch(() => { logger.warn("[agent] failed to send compile_request") })
+    } else if (pendingContinuation) {
+      await send({
+        type: "continuation_available",
+        reason: pendingContinuation.reason,
+        continuationToken: pendingContinuation.token,
+        message: "I made partial progress and reached this turn’s safe processing limit. I’m continuing from the saved document state.",
+      }).catch(() => { logger.warn("[agent] failed to send continuation availability") })
+    } else if (pendingRecoveryQuestion) {
+      await send({
+        type: "question",
+        question: pendingRecoveryQuestion,
+        options: ["Continue"],
+        allowCustom: true,
+      }).catch(() => { logger.warn("[agent] failed to send recovery question") })
+    }
 
     if (session.status === "complete") {
       await pruneSessions(env.DB, userId, userPlan)
@@ -683,7 +745,13 @@ export async function runAgentLoop(params: RunAgentParams): Promise<void> {
         // can't keep the session bricked (see isToolOrderingError).
         session.messages = repairToolCallOrdering(session.messages)
         session.updatedAt = Date.now()
-        await saveSession(env.DB, userId, session, logger)
+        const savedAfterError = await saveSession(env.DB, userId, session, logger)
+        if (!savedAfterError) {
+          await send({
+            type: "persistence_error",
+            message: "I couldn’t confirm that the latest agent progress was saved after an error. Please try again manually.",
+          }).catch(() => { logger.warn("[agent] failed to send persistence error after agent error") })
+        }
       } catch (saveErr) {
         logger.warn("[agent] failed to save session after error", { error: saveErr })
       }

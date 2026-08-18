@@ -18,6 +18,7 @@ async function findSession(
     "SELECT * FROM chat_sessions WHERE user_id = ? AND id = ?"
   ).bind(userId, id).first<any>()
   if (!row) return null
+  const now = Math.floor(Date.now() / 1000)
   let messages: unknown[] = []
   try { messages = JSON.parse(row.messages) } catch { messages = [] }
   let blocks: unknown[] = []
@@ -37,6 +38,19 @@ async function findSession(
     blockDefaults,
     status: row.status,
     updatedAt: row.updated_at * 1000,
+    continuationAvailable: row.agent_continuation_count < 1
+      && typeof row.agent_continuation_token === "string"
+      && typeof row.agent_continuation_expires_at === "number"
+      && row.agent_continuation_expires_at > now
+      && (!row.agent_continuation_claimed_until || row.agent_continuation_claimed_until <= now),
+    continuationReason: row.agent_continuation_reason ?? undefined,
+    continuationToken: row.agent_continuation_count < 1
+      && typeof row.agent_continuation_token === "string"
+      && typeof row.agent_continuation_expires_at === "number"
+      && row.agent_continuation_expires_at > now
+      && (!row.agent_continuation_claimed_until || row.agent_continuation_claimed_until <= now)
+      ? row.agent_continuation_token
+      : undefined,
   }
 }
 

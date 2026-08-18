@@ -422,6 +422,7 @@ export function AgentChat({
   const [internalSessionId, setInternalSessionId] = useState<string | null>(null)
   const sessionId = propsSessionId !== undefined ? propsSessionId : internalSessionId
   const setSessionId = onSessionIdChange ?? setInternalSessionId
+  const sessionIdRef = useRef(sessionId)
   const untitledChatCounter = useRef(0)
   const [sessionName, setSessionName] = useState("Untitled Chat 1")
   const [historySessions, setHistorySessions] = useState<SessionListItem[]>([])
@@ -429,6 +430,7 @@ export function AgentChat({
   const [isLoadingChat, setIsLoadingChat] = useState(false)
   const loadingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const turnWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const continuationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [rateLimitDialog, setRateLimitDialog] = useState<{
     open: boolean
     type: "budget" | "model" | "both_models"
@@ -453,6 +455,10 @@ export function AgentChat({
   }, [userPlan])
 
   useEffect(() => {
+    sessionIdRef.current = sessionId
+  }, [sessionId])
+
+  useEffect(() => {
     latestBlocksRef.current = blocks
   }, [blocks])
 
@@ -472,6 +478,10 @@ export function AgentChat({
       if (turnWatchdogRef.current) {
         clearTimeout(turnWatchdogRef.current)
         turnWatchdogRef.current = null
+      }
+      if (continuationTimerRef.current) {
+        clearTimeout(continuationTimerRef.current)
+        continuationTimerRef.current = null
       }
     }
   }, [])
@@ -554,7 +564,19 @@ export function AgentChat({
       if (res.ok) {
         const data = await res.json()
         const { entries: newEntries } = reconstructEntries(data.messages || [], nextEntryId)
-        setEntries(newEntries)
+        const recoveredEntries = typeof data.continuationToken === "string" && data.continuationAvailable
+          ? [...newEntries, {
+              id: nextEntryId(),
+              type: "question" as const,
+              question: {
+                question: "This task has saved partial progress. Continue working from the saved document?",
+                options: ["Continue"],
+                allowCustom: false,
+                continuationToken: data.continuationToken as string,
+              },
+            }]
+          : newEntries
+        setEntries(recoveredEntries)
         loaded()
         if (typeof data.title === "string") {
           const truncated = data.title.length > 42 ? data.title.slice(0, 42) + "…" : data.title
@@ -647,6 +669,10 @@ export function AgentChat({
 
   const handleAbort = () => {
     wasAbortedRef.current = true
+    if (continuationTimerRef.current) {
+      clearTimeout(continuationTimerRef.current)
+      continuationTimerRef.current = null
+    }
     if (abortRef.current) {
       abortRef.current.abort()
       abortRef.current = null
@@ -664,6 +690,10 @@ export function AgentChat({
   }
 
   const newChat = () => {
+    if (continuationTimerRef.current) {
+      clearTimeout(continuationTimerRef.current)
+      continuationTimerRef.current = null
+    }
     if (abortRef.current) {
       abortRef.current.abort()
       abortRef.current = null
@@ -783,8 +813,15 @@ export function AgentChat({
   }
 
   const sendMessage = 
-    (text: string, isSystemSilent = false, preserveSnapshot = false, attachments?: AttachmentData[]) => {
-      if (!text.trim()) return
+    (text: string, isSystemSilent = false, preserveSnapshot = false, attachments?: AttachmentData[], continuationToken?: string) => {
+      const isAutoContinuation = typeof continuationToken === "string" && continuationToken.length > 0
+      if (!text.trim() && !isAutoContinuation) return
+      if (isAutoContinuation) wasAbortedRef.current = false
+
+      if (!isAutoContinuation && continuationTimerRef.current) {
+        clearTimeout(continuationTimerRef.current)
+        continuationTimerRef.current = null
+      }
 
       if (userPlan === "anonymous" && !isSystemSilent) {
         setSignInOpen(true)
@@ -801,7 +838,7 @@ export function AgentChat({
         compileFixAttemptsRef.current = 0
       }
 
-      if (!sessionId) {
+      if (!sessionId && !isAutoContinuation) {
         isCreatingNewSessionRef.current = true
         const truncated = text.length > 42 ? text.slice(0, 42) + "…" : text
         setSessionName(truncated)
@@ -847,8 +884,9 @@ export function AgentChat({
         blocksSnapshotRef.current = { blocks: latestBlocksRef.current.map(deepCloneBlock), title: latestTitleRef.current, pdfOptions: { ...latestPdfOptionsRef.current } }
       }
 
-      const controller = new AbortController()
-      abortRef.current = controller
+        const controller = new AbortController()
+        abortRef.current = controller
+        let continuationToSchedule: { token: string; reason?: string } | null = null
 
       const armTurnWatchdog = () => {
         if (turnWatchdogRef.current) clearTimeout(turnWatchdogRef.current)
@@ -919,17 +957,25 @@ export function AgentChat({
             "x-user-id": effectiveUserId,
             "x-user-plan": userPlan,
           },
-          body: JSON.stringify({
-            sessionId,
-            draftId,
-            message: messageToSend,
-            blocks: latestBlocksRef.current,
-            title: latestTitleRef.current,
-            pdfOptions: latestPdfOptionsRef.current,
-            blockDefaults,
-            modelPreference: "auto",
-            reasoningEffort: userPlan === "premium" ? reasoningEffort : undefined,
-          }),
+          body: JSON.stringify(isAutoContinuation
+            ? {
+                sessionId: sessionIdRef.current,
+                draftId,
+                continuationToken,
+                modelPreference: "auto",
+                reasoningEffort: userPlan === "premium" ? reasoningEffort : undefined,
+              }
+            : {
+                sessionId,
+                draftId,
+                message: messageToSend,
+                blocks: latestBlocksRef.current,
+                title: latestTitleRef.current,
+                pdfOptions: latestPdfOptionsRef.current,
+                blockDefaults,
+                modelPreference: "auto",
+                reasoningEffort: userPlan === "premium" ? reasoningEffort : undefined,
+              }),
           signal: controller.signal,
         })
 
@@ -971,6 +1017,20 @@ export function AgentChat({
             })
             return
           }
+          if (response.status === 409 && isAutoContinuation) {
+            turnResolvedRef.current = true
+            setStatus("idle")
+            setEntries((prev) => [
+              ...prev,
+              {
+                id: nextEntryId(),
+                type: "message",
+                role: "assistant",
+                content: "This saved continuation is no longer available. Please ask me to continue manually from the current document.",
+              },
+            ])
+            return
+          }
           const errBody = await response.json().catch(() => ({}))
           throw new Error(
             (errBody as Record<string, unknown>).error as string ||
@@ -1004,6 +1064,7 @@ export function AgentChat({
             eventsInAttempt += 1
 
             if (data.sessionId) {
+              sessionIdRef.current = data.sessionId as string
               setSessionId(data.sessionId as string)
             }
 
@@ -1114,14 +1175,30 @@ export function AgentChat({
                     {
                       id: nextEntryId(),
                       type: "question",
-                      question: {
-                        question: q,
-                        options: options && options.length > 0 ? options : undefined,
-                        allowCustom,
+                        question: {
+                          question: q,
+                          options: options && options.length > 0 ? options : undefined,
+                          allowCustom,
                       },
                       reasoning: reasoning || undefined,
                     },
                   ]
+                })
+                break
+              }
+              case "continuation_available": {
+                const token = data.continuationToken as string | undefined
+                if (!token || isAutoContinuation || continuationToSchedule) break
+                continuationToSchedule = { token, reason: data.reason as string | undefined }
+                turnResolvedRef.current = true
+                pendingReasoningRef.current = ""
+                setEntries((prev) => {
+                  const updated = [...prev]
+                  const last = updated[updated.length - 1]
+                  if (last?.type === "message" && last.isStreaming) {
+                    updated[updated.length - 1] = { ...last, isStreaming: false }
+                  }
+                  return updated
                 })
                 break
               }
@@ -1257,7 +1334,7 @@ export function AgentChat({
                 // means nothing has been applied to the document yet — safe
                 // to retry. Any other event ordering may have mutated state,
                 // so those keep the manual retry path below.
-                if (isTransientSseError(errMsg) && eventsInAttempt === 1 && attempt < AGENT_MAX_RETRIES && gen === generationRef.current && !wasAbortedRef.current) {
+                if (!isAutoContinuation && isTransientSseError(errMsg) && eventsInAttempt === 1 && attempt < AGENT_MAX_RETRIES && gen === generationRef.current && !wasAbortedRef.current) {
                   const retryAfter = typeof data.retryAfter === "number" ? data.retryAfter : (isTimeout ? 30 : 15)
                   retryDelayS = capRetryDelay(retryAfter)
                   willRetry = true
@@ -1319,6 +1396,23 @@ export function AgentChat({
                 setStatus("idle")
                 break
               }
+              case "persistence_error": {
+                turnResolvedRef.current = true
+                setStatus("idle")
+                applyPendingChanges(computeChanges(blocksSnapshotRef.current.blocks, latestBlocksRef.current))
+                setEntries((prev) => [
+                  ...prev,
+                  {
+                    id: nextEntryId(),
+                    type: "message",
+                    role: "assistant",
+                    content: typeof data.message === "string"
+                      ? data.message
+                      : "I couldn’t confirm that the latest agent progress was saved. Please try again manually.",
+                  },
+                ])
+                break
+              }
               case "heartbeat":
                 break
               default: {
@@ -1341,7 +1435,7 @@ export function AgentChat({
           willRetry = false
         }
         } catch (err: unknown) {
-        if (err instanceof TypeError && eventsInAttempt === 0 && attempt < AGENT_MAX_RETRIES && gen === generationRef.current && !wasAbortedRef.current) {
+        if (!isAutoContinuation && err instanceof TypeError && eventsInAttempt === 0 && attempt < AGENT_MAX_RETRIES && gen === generationRef.current && !wasAbortedRef.current) {
           // Network failure before any SSE event — retry the whole request.
           willRetry = true
           if (await waitForRetry(DEFAULT_RETRY_DELAY_S)) {
@@ -1499,8 +1593,18 @@ export function AgentChat({
           const msg = result.success
             ? `SYSTEM: COMPILATION RESULT: SUCCESS\nThe document compiled successfully with no errors.`
             : `SYSTEM: COMPILATION RESULT: ERROR\n${result.error ?? "Compilation failed"}`
-           sendMessage(msg, true, true)
+          sendMessage(msg, true, true)
         }
+      }
+
+      if (continuationToSchedule && gen === generationRef.current && !wasAbortedRef.current) {
+        const { token } = continuationToSchedule
+        if (continuationTimerRef.current) clearTimeout(continuationTimerRef.current)
+        continuationTimerRef.current = setTimeout(() => {
+          continuationTimerRef.current = null
+          if (gen !== generationRef.current || wasAbortedRef.current) return
+          sendMessage("", true, true, undefined, token)
+        }, 250)
       }
       }).catch((err: unknown) => logger.error("Agent chat promise failed", { error: err instanceof Error ? err.message : String(err) }))
     }
@@ -1916,7 +2020,11 @@ export function AgentChat({
                                 : e
                             )
                           )
-                          sendMessage(value)
+                          if (entry.question?.continuationToken) {
+                            sendMessage("", true, true, undefined, entry.question.continuationToken)
+                          } else {
+                            sendMessage(value)
+                          }
                         }}
                       />
                       </div>

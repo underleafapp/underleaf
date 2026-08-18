@@ -113,6 +113,25 @@ describe("onRequestGet", () => {
     expect(body.status).toBe("active")
   })
 
+  it("returns a live continuation token for recovery without exposing expired tokens", async () => {
+    const { db, firstMock } = chainableDb()
+    firstMock.mockResolvedValue({
+      id: "s1", user_id: "u1", title: "Saved", draft_id: null,
+      messages: "[]", blocks: "[]", pdf_options: "{}", block_defaults: null,
+      status: "waiting", updated_at: 1000,
+      agent_continuation_token: "recover-token",
+      agent_continuation_reason: "timeout",
+      agent_continuation_count: 0,
+      agent_continuation_expires_at: Math.floor(Date.now() / 1000) + 60,
+      agent_continuation_claimed_until: null,
+    })
+    const response = await onRequestGet(makeContext({ env: { DB: db } }))
+    const body = await response.json()
+    expect(body.continuationAvailable).toBe(true)
+    expect(body.continuationReason).toBe("timeout")
+    expect(body.continuationToken).toBe("recover-token")
+  })
+
   it("handles null blocks and pdf_options", async () => {
     const { db, firstMock } = chainableDb()
     firstMock.mockResolvedValue({
