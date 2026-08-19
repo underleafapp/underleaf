@@ -173,11 +173,30 @@ export function BlockCardContent({ block, nameSlot, showRichPreview }: { block: 
   )
 }
 
+export interface BlockRowActions {
+  select: (id: string, event: React.MouseEvent) => void
+  remove: (id: string) => void
+  duplicate?: (id: string) => void
+  rename?: (id: string, name: string) => void
+  toggleDisabled?: (id: string) => void
+  runCodeBlock?: (id: string, code: string, language: string) => void
+  exportBlock?: (id: string, format: "png" | "svg") => void
+  toggleCheck?: (id: string) => void
+  menuOpen?: (id: string) => void
+  moveToTop?: (id: string) => void
+  moveToBottom?: (id: string) => void
+  insertAbove?: (id: string) => void
+  insertBelow?: (id: string) => void
+}
+
 interface SortableBlockProps {
   block: Block
   isSelected: boolean
-  onSelect: (e: React.MouseEvent) => void
-  onRemove: () => void
+  actions?: BlockRowActions
+  /** @deprecated Prefer the stable, ID-based actions interface. */
+  onSelect?: (e: React.MouseEvent) => void
+  /** @deprecated Prefer the stable, ID-based actions interface. */
+  onRemove?: () => void
   onDuplicate?: () => void
   onRename?: (id: string, name: string) => void
   onToggleDisabled?: () => void
@@ -206,21 +225,80 @@ export const SortableBlock = memo(function SortableBlock(props: SortableBlockPro
 
   const { block, isSelected, isMultiSelected, isBeingMultiDragged, showCheckbox, isChecked, validationError, isModified, isCulprit, isInSelection, selectionCount } = props
 
-  const onSelect = useCallback((e: React.MouseEvent) => propsRef.current.onSelect(e), [])
-  const onRemove = useCallback(() => propsRef.current.onRemove(), [])
-  const onDuplicate = useCallback(() => propsRef.current.onDuplicate?.(), [])
-  const onRename = useCallback((id: string, name: string) => propsRef.current.onRename?.(id, name), [])
-  const onToggleDisabled = useCallback(() => propsRef.current.onToggleDisabled?.(), [])
-  const onRunCodeBlock = useCallback((code: string, language: string) => propsRef.current.onRunCodeBlock?.(code, language), [])
-  const onExportBlock = useCallback((format: "png" | "svg") => {
-    propsRef.current.onExportBlock?.(propsRef.current.block, format)
+  const onSelect = useCallback((e: React.MouseEvent) => {
+    const current = propsRef.current
+    if (current.actions) current.actions.select(current.block.id, e)
+    else current.onSelect?.(e)
   }, [])
-  const onToggleCheck = useCallback(() => propsRef.current.onToggleCheck?.(), [])
-  const onMenuOpen = useCallback(() => propsRef.current.onMenuOpen?.(), [])
-  const onMoveToTop = useCallback(() => propsRef.current.onMoveToTop?.(), [])
-  const onMoveToBottom = useCallback(() => propsRef.current.onMoveToBottom?.(), [])
-  const onInsertAbove = useCallback(() => propsRef.current.onInsertAbove?.(), [])
-  const onInsertBelow = useCallback(() => propsRef.current.onInsertBelow?.(), [])
+  const onRemove = useCallback(() => {
+    const current = propsRef.current
+    if (current.actions) current.actions.remove(current.block.id)
+    else current.onRemove?.()
+  }, [])
+  const onDuplicate = useCallback(() => {
+    const current = propsRef.current
+    if (current.actions?.duplicate) current.actions.duplicate(current.block.id)
+    else current.onDuplicate?.()
+  }, [])
+  const onRename = useCallback((id: string, name: string) => {
+    const current = propsRef.current
+    if (current.actions?.rename) current.actions.rename(id, name)
+    else current.onRename?.(id, name)
+  }, [])
+  const onToggleDisabled = useCallback(() => {
+    const current = propsRef.current
+    if (current.actions?.toggleDisabled) current.actions.toggleDisabled(current.block.id)
+    else current.onToggleDisabled?.()
+  }, [])
+  const onRunCodeBlock = useCallback((code: string, language: string) => {
+    const current = propsRef.current
+    if (current.actions?.runCodeBlock) current.actions.runCodeBlock(current.block.id, code, language)
+    else current.onRunCodeBlock?.(code, language)
+  }, [])
+  const onExportBlock = useCallback((format: "png" | "svg") => {
+    const current = propsRef.current
+    if (current.actions?.exportBlock) current.actions.exportBlock(current.block.id, format)
+    else current.onExportBlock?.(current.block, format)
+  }, [])
+  const onToggleCheck = useCallback(() => {
+    const current = propsRef.current
+    if (current.actions?.toggleCheck) current.actions.toggleCheck(current.block.id)
+    else current.onToggleCheck?.()
+  }, [])
+  const onMenuOpen = useCallback(() => {
+    const current = propsRef.current
+    if (current.actions?.menuOpen) current.actions.menuOpen(current.block.id)
+    else current.onMenuOpen?.()
+  }, [])
+  const onMoveToTop = useCallback(() => {
+    const current = propsRef.current
+    if (current.actions?.moveToTop) current.actions.moveToTop(current.block.id)
+    else current.onMoveToTop?.()
+  }, [])
+  const onMoveToBottom = useCallback(() => {
+    const current = propsRef.current
+    if (current.actions?.moveToBottom) current.actions.moveToBottom(current.block.id)
+    else current.onMoveToBottom?.()
+  }, [])
+  const onInsertAbove = useCallback(() => {
+    const current = propsRef.current
+    if (current.actions?.insertAbove) current.actions.insertAbove(current.block.id)
+    else current.onInsertAbove?.()
+  }, [])
+  const onInsertBelow = useCallback(() => {
+    const current = propsRef.current
+    if (current.actions?.insertBelow) current.actions.insertBelow(current.block.id)
+    else current.onInsertBelow?.()
+  }, [])
+
+  const canDuplicate = Boolean(props.actions?.duplicate || props.onDuplicate)
+  const canToggleDisabled = Boolean(props.actions?.toggleDisabled || props.onToggleDisabled)
+  const canRunCodeBlock = Boolean(props.actions?.runCodeBlock || props.onRunCodeBlock)
+  const canExport = Boolean(props.actions?.exportBlock || props.onExportBlock)
+  const canMoveToTop = Boolean(props.actions?.moveToTop || props.onMoveToTop)
+  const canMoveToBottom = Boolean(props.actions?.moveToBottom || props.onMoveToBottom)
+  const canInsertAbove = Boolean(props.actions?.insertAbove || props.onInsertAbove)
+  const canInsertBelow = Boolean(props.actions?.insertBelow || props.onInsertBelow)
 
   const multi = (selectionCount ?? 0) > 1 && Boolean(isInSelection)
 
@@ -377,27 +455,27 @@ export const SortableBlock = memo(function SortableBlock(props: SortableBlockPro
 
               <DropdownMenuSeparator />
 
-              {onInsertAbove && (
+              {canInsertAbove && (
                 <DropdownMenuItem onClick={() => { onInsertAbove(); setContextMenuOpen(false) }}>
                   <ArrowUpIcon className="size-4" />
                   Insert Above
                 </DropdownMenuItem>
               )}
-              {onInsertBelow && (
+              {canInsertBelow && (
                 <DropdownMenuItem onClick={() => { onInsertBelow(); setContextMenuOpen(false) }}>
                   <ArrowDownIcon className="size-4" />
                   Insert Below
                 </DropdownMenuItem>
               )}
 
-              {block.type === "code" && props.onRunCodeBlock && (
+              {block.type === "code" && canRunCodeBlock && (
                 <DropdownMenuItem onClick={() => { const d = block.data as any; onRunCodeBlock(d.code || "", d.language || "python"); setContextMenuOpen(false) }}>
                   <TerminalIcon className="size-4" />
                   Run in Terminal
                 </DropdownMenuItem>
               )}
 
-              {canExportBlock(block) && (
+              {canExport && canExportBlock(block) && (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={() => { onExportBlock("png"); setContextMenuOpen(false) }}>
@@ -415,13 +493,13 @@ export const SortableBlock = memo(function SortableBlock(props: SortableBlockPro
             </>
           )}
 
-          {onDuplicate && (
+          {canDuplicate && (
             <DropdownMenuItem onClick={() => { onDuplicate(); setContextMenuOpen(false) }}>
               <CopyIcon className="size-4" />
               {multi ? `Duplicate (${selectionCount})` : "Duplicate"}
             </DropdownMenuItem>
           )}
-          {onToggleDisabled && (
+          {canToggleDisabled && (
             <DropdownMenuItem onClick={() => { onToggleDisabled(); setContextMenuOpen(false) }}>
               {block.disabled
                 ? <><EyeIcon className="size-4" /> Enable</>
@@ -431,13 +509,13 @@ export const SortableBlock = memo(function SortableBlock(props: SortableBlockPro
 
           <DropdownMenuSeparator />
 
-          {onMoveToTop && (
+          {canMoveToTop && (
             <DropdownMenuItem onClick={() => { onMoveToTop(); setContextMenuOpen(false) }}>
               <ArrowFatLineUpIcon className="size-4" />
               Move to Top
             </DropdownMenuItem>
           )}
-          {onMoveToBottom && (
+          {canMoveToBottom && (
             <DropdownMenuItem onClick={() => { onMoveToBottom(); setContextMenuOpen(false) }}>
               <ArrowFatLineDownIcon className="size-4" />
               Move to Bottom
@@ -458,6 +536,7 @@ export const SortableBlock = memo(function SortableBlock(props: SortableBlockPro
     </div>
   )
 }, (prev, next) => {
+  if (prev.actions !== next.actions) return false
   if (prev.block.id !== next.block.id) return false
   if (prev.block.type !== next.block.type) return false
   if (prev.block.name !== next.block.name) return false
@@ -507,8 +586,8 @@ function ActionButton({
   )
 }
 
-export function SwipeableBlock(props: SortableBlockProps) {
-  const { block, showCheckbox, onDuplicate, onToggleDisabled, onRemove } = props
+export const SwipeableBlock = memo(function SwipeableBlock(props: SortableBlockProps) {
+  const { block, showCheckbox, actions, onDuplicate, onToggleDisabled, onRemove } = props
 
   const x = useMotionValue(0)
   const springX = useSpring(x, { stiffness: 300, damping: 30 })
@@ -547,22 +626,28 @@ export function SwipeableBlock(props: SortableBlockProps) {
     x.set(0)
   }
 
+  const duplicate = actions?.duplicate ? () => actions.duplicate?.(block.id) : onDuplicate
+  const toggleDisabled = actions?.toggleDisabled ? () => actions.toggleDisabled?.(block.id) : onToggleDisabled
+  const remove = actions ? () => actions.remove(block.id) : onRemove
+
   return (
     <div className="relative">
       <div className="absolute inset-y-0 right-0 flex items-center gap-0.5 pr-1 z-0">
-        {onDuplicate && (
-          <ActionButton onClick={() => handleAction(onDuplicate)}>
+        {duplicate && (
+          <ActionButton onClick={() => handleAction(duplicate)}>
             <CopyIcon className="size-4" />
           </ActionButton>
         )}
-        {onToggleDisabled && (
-          <ActionButton onClick={() => handleAction(onToggleDisabled)}>
+        {toggleDisabled && (
+          <ActionButton onClick={() => handleAction(toggleDisabled)}>
             {block.disabled ? <EyeIcon className="size-4" /> : <EyeSlashIcon className="size-4" />}
           </ActionButton>
         )}
-        <ActionButton onClick={() => handleAction(onRemove)} destructive>
-          <TrashIcon className="size-4" />
-        </ActionButton>
+        {remove && (
+          <ActionButton onClick={() => handleAction(remove)} destructive>
+            <TrashIcon className="size-4" />
+          </ActionButton>
+        )}
       </div>
       <div className="relative z-10 touch-pan-y" {...bind()}>
         <motion.div style={{ x: springX }}>
@@ -571,7 +656,7 @@ export function SwipeableBlock(props: SortableBlockProps) {
       </div>
     </div>
   )
-}
+})
 
 export function getPreview(block: Block): string {
   const d = block.data as any

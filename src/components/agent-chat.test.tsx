@@ -70,12 +70,12 @@ vi.mock("@/components/change-review", () => ({
 }))
 
 vi.mock("@/components/text-flip", () => ({
-  TextFlip: ({ children }: any) => <>{children}</>,
+  TextFlip: ({ children, play }: any) => <div data-testid="text-flip" data-play={String(play)}>{children}</div>,
 }))
 
 vi.mock("@/components/kibo-ui/marquee", () => ({
   Marquee: ({ children }: any) => <div>{children}</div>,
-  MarqueeContent: ({ children }: any) => <div>{children}</div>,
+  MarqueeContent: ({ children, play }: any) => <div data-testid="marquee-content" data-play={String(play)}>{children}</div>,
   MarqueeFade: ({ children }: any) => <div>{children}</div>,
   MarqueeItem: ({ children }: any) => <div>{children}</div>,
 }))
@@ -154,6 +154,7 @@ import { defaultPdfOptions } from "@/lib/api"
 
 beforeEach(() => {
   globalThis.fetch = vi.fn()
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" })
 })
 
 const defaultBlocks: Block[] = []
@@ -186,6 +187,45 @@ describe("AgentChat", () => {
   it("shows welcome message when no messages", () => {
     render(<AgentChat {...defaultProps} embedded />)
     expect(screen.getByText(/what can i help you with/i)).toBeInTheDocument()
+  })
+
+  it("bounds loaded chat history to 300 client entries and explains trimming", async () => {
+    const messages = Array.from({ length: 305 }, (_, index) => ({
+      role: "user",
+      content: `message-${index}`,
+    }))
+    globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
+      if (String(input).includes("/api/sessions/s1")) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve({ messages, title: "Long chat", status: "idle" }),
+        }) as Promise<Response>
+      }
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([]) }) as Promise<Response>
+    })
+
+    render(<AgentChat {...defaultProps} embedded sessionId="s1" />)
+
+    await waitFor(() => expect(screen.getAllByTestId("chat-message")).toHaveLength(300))
+    expect(screen.queryByText("message-4")).not.toBeInTheDocument()
+    expect(screen.getByText("message-5")).toBeInTheDocument()
+    expect(screen.getByText(/showing the most recent 300 messages/i)).toBeInTheDocument()
+  })
+
+  it("pauses decorative animations while the agent tab or document is hidden", () => {
+    const { rerender } = render(<AgentChat {...defaultProps} embedded active={false} />)
+    expect(screen.getAllByTestId("text-flip").every((node) => node.dataset.play === "false")).toBe(true)
+    expect(screen.getAllByTestId("marquee-content").every((node) => node.dataset.play === "false")).toBe(true)
+
+    rerender(<AgentChat {...defaultProps} embedded active />)
+    expect(screen.getAllByTestId("text-flip").every((node) => node.dataset.play === "true")).toBe(true)
+    expect(screen.getAllByTestId("marquee-content").every((node) => node.dataset.play === "true")).toBe(true)
+
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" })
+    fireEvent(document, new Event("visibilitychange"))
+    expect(screen.getAllByTestId("text-flip").every((node) => node.dataset.play === "false")).toBe(true)
+    expect(screen.getAllByTestId("marquee-content").every((node) => node.dataset.play === "false")).toBe(true)
   })
 
   it("sends message and displays SSE response", async () => {

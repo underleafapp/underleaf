@@ -261,6 +261,28 @@ describe("SortableBlock memo comparator", () => {
     rerender(<SortableBlock {...baseProps} isBeingMultiDragged />)
     expect(dropdownMenuCalls.current).toBe(5)
   })
+
+  it("does not re-render an unchanged sibling when another block changes", () => {
+    dropdownMenuCalls.current = 0
+    const first = block({ heading: "First", content: "A" }, { id: "first" })
+    const second = block({ heading: "Second", content: "B" }, { id: "second" })
+    const actions = { select: vi.fn(), remove: vi.fn() }
+    const { rerender } = render(
+      <>
+        <SwipeableBlock block={first} isSelected={false} actions={actions} />
+        <SwipeableBlock block={second} isSelected={false} actions={actions} />
+      </>,
+    )
+    expect(dropdownMenuCalls.current).toBe(2)
+
+    rerender(
+      <>
+        <SwipeableBlock block={block({ heading: "First edited", content: "A" }, { id: "first" })} isSelected={false} actions={actions} />
+        <SwipeableBlock block={second} isSelected={false} actions={actions} />
+      </>,
+    )
+    expect(dropdownMenuCalls.current).toBe(3)
+  })
 })
 
 describe("renderRichPreview image edge cases", () => {
@@ -290,6 +312,18 @@ describe("SortableBlock interactions", () => {
     renderBlock({ onSelect })
     fireEvent.click(screen.getByText("Section"))
     expect(onSelect).toHaveBeenCalledTimes(1)
+  })
+
+  it("routes stable actions by block ID", () => {
+    const select = vi.fn()
+    const remove = vi.fn()
+    renderBlock({ onSelect: undefined, onRemove: undefined, actions: { select, remove } })
+
+    fireEvent.click(screen.getByText("Section"))
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+
+    expect(select).toHaveBeenCalledWith("b1", expect.any(Object))
+    expect(remove).toHaveBeenCalledWith("b1")
   })
 
   it("removes the block via the menu", () => {

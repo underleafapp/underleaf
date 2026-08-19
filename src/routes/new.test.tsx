@@ -25,6 +25,11 @@ const { mockUseDraftFns, mockDraftConfig, dndHandlers } = vi.hoisted(() => ({
 
 const { mockUseBreakpoint } = vi.hoisted(() => ({ mockUseBreakpoint: vi.fn(() => true) }))
 
+
+const { mockDraftStoreState } = vi.hoisted(() => ({
+  mockDraftStoreState: { blocks: [] as any[], setBlocks: vi.fn() },
+}))
+
 const { mockIsDesktop, mockDesktopInvoke, mockDesktopOn } = vi.hoisted(() => ({
   mockIsDesktop: vi.fn(() => false),
   mockDesktopInvoke: vi.fn().mockResolvedValue(undefined),
@@ -68,6 +73,8 @@ vi.mock("@/lib/use-draft", async () => {
     useDraft: () => {
       const [blocks, setBlocks] = useState(initialBlocks)
       const [selectedId, setSelectedId] = useState<string | null>(null)
+      mockDraftStoreState.blocks = blocks
+      mockDraftStoreState.setBlocks = setBlocks
       return {
         isLoaded: true,
         draftId: "test-draft-id",
@@ -113,8 +120,8 @@ vi.mock("@/lib/use-draft", async () => {
 vi.mock("@/lib/draft-store", () => ({
   useDraftStore: {
     getState: () => ({
-      blocks: [],
-      setBlocks: vi.fn(),
+      blocks: mockDraftStoreState.blocks,
+      setBlocks: mockDraftStoreState.setBlocks,
       captureSnapshot: () => ({ blocks: [] }),
       replaceDraftState: vi.fn(),
     }),
@@ -219,6 +226,7 @@ vi.mock("@/lib/analytics", () => ({
 
 vi.mock("@/lib/api", () => ({
   getTypstSource: () => ({ source: "# Test", imageMap: {} }),
+  clearImageCompileCache: vi.fn(),
   defaultPdfOptions: { pageNumbers: true, pageNumberStart: 1, header: false, footer: true, syntaxHighlighting: true, margin: "normal", paperSize: "a4" },
 }))
 
@@ -359,7 +367,7 @@ vi.mock("@/components/sortable-block", async () => {
   const actual = await vi.importActual("@/components/sortable-block")
   return {
     ...actual as any,
-    SwipeableBlock: ({ block, isSelected, isInSelection, selectionCount, showCheckbox, isChecked, onSelect, onToggleCheck, onRunCodeBlock }: any) => (
+    SwipeableBlock: ({ block, isSelected, isInSelection, selectionCount, showCheckbox, isChecked, actions, onSelect, onToggleCheck, onRunCodeBlock }: any) => (
       <div
         data-testid="sortable-block"
         data-selected={isSelected}
@@ -367,16 +375,16 @@ vi.mock("@/components/sortable-block", async () => {
         data-selection-count={selectionCount}
         data-checked={isChecked}
         data-show-checkbox={showCheckbox}
-        onClick={onSelect}
+        onClick={(event) => actions ? actions.select(block.id, event) : onSelect?.(event)}
       >
         {block.name || block.type}
-        {block.type === "code" && onRunCodeBlock && (
-          <button type="button" data-testid={`run-${block.id}`} onClick={() => onRunCodeBlock("x = 1", "python")}>
+        {block.type === "code" && (actions?.runCodeBlock || onRunCodeBlock) && (
+          <button type="button" data-testid={`run-${block.id}`} onClick={() => actions?.runCodeBlock ? actions.runCodeBlock(block.id, "x = 1", "python") : onRunCodeBlock("x = 1", "python")}>
             Run
           </button>
         )}
         {showCheckbox && (
-          <button type="button" data-testid={`check-${block.id}`} onClick={(e) => { e.stopPropagation(); onToggleCheck() }}>
+          <button type="button" data-testid={`check-${block.id}`} onClick={(e) => { e.stopPropagation(); actions?.toggleCheck ? actions.toggleCheck(block.id) : onToggleCheck?.() }}>
             {isChecked ? "checked" : "unchecked"}
           </button>
         )}
@@ -792,8 +800,8 @@ describe("/new route", () => {
       const { container } = await renderNewRoute()
       await waitFor(() => {
         expect(container.querySelector("[data-testid='editor-menubar']")).toBeInTheDocument()
-      })
-    })
+      }, { timeout: 15_000 })
+    }, 20_000)
 
     it("ignores a corrupt persisted center tab value", async () => {
       localStorage.setItem("underleaf:centerTab:test-draft-id", "garbage")

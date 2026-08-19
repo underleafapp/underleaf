@@ -82,6 +82,7 @@ import { useUserDefaults } from "@/lib/user-defaults"
 import type { BlockDefaultsMap } from "@/lib/user-defaults"
 import { DropIndicator } from "@/components/drop-indicator"
 import { SwipeableBlock, BlockCardContent, icons, labels as blockLabels, blockColors, getPreview } from "@/components/sortable-block"
+import type { BlockRowActions } from "@/components/sortable-block"
 import { SwipeableChatItem } from "@/components/swipeable-chat-item"
 import { BlockPickerPopover } from "@/components/block-picker-popover"
 import { BlockPickerDock } from "@/components/block-picker-dock"
@@ -2563,6 +2564,65 @@ function NewAssignment() {
     return false
   }
 
+  const blockRowHandlersRef = useRef({
+    select: handleBlockClick,
+    selectionFor,
+    requestDeleteBlocks,
+    duplicateBlocks,
+    renameBlock,
+    toggleBlocksDisabled,
+    runCodeBlock: handleRunCodeBlock,
+    exportBlock: handleExportBlock,
+    toggleCheck,
+    menuOpen: handleBlockMenuOpen,
+    moveToTop: moveBlocksToTopFor,
+    moveToBottom: moveBlocksToBottomFor,
+    insertAbove: insertBlockAbove,
+    insertBelow: insertBlockBelow,
+    blocks,
+  })
+  blockRowHandlersRef.current = {
+    select: handleBlockClick,
+    selectionFor,
+    requestDeleteBlocks,
+    duplicateBlocks,
+    renameBlock,
+    toggleBlocksDisabled,
+    runCodeBlock: handleRunCodeBlock,
+    exportBlock: handleExportBlock,
+    toggleCheck,
+    menuOpen: handleBlockMenuOpen,
+    moveToTop: moveBlocksToTopFor,
+    moveToBottom: moveBlocksToBottomFor,
+    insertAbove: insertBlockAbove,
+    insertBelow: insertBlockBelow,
+    blocks,
+  }
+  const blockRowActionsRef = useRef<BlockRowActions | null>(null)
+  if (!blockRowActionsRef.current) {
+    blockRowActionsRef.current = {
+      select: (id, event) => blockRowHandlersRef.current.select(event, id),
+      remove: (id) => blockRowHandlersRef.current.requestDeleteBlocks(blockRowHandlersRef.current.selectionFor(id)),
+      duplicate: (id) => blockRowHandlersRef.current.duplicateBlocks(blockRowHandlersRef.current.selectionFor(id)),
+      rename: (id, name) => blockRowHandlersRef.current.renameBlock(id, name),
+      toggleDisabled: (id) => blockRowHandlersRef.current.toggleBlocksDisabled(blockRowHandlersRef.current.selectionFor(id)),
+      runCodeBlock: isDesktopEnv()
+        ? (id, code, language) => { void blockRowHandlersRef.current.runCodeBlock(id, code, language, "") }
+        : undefined,
+      exportBlock: (id, format) => {
+        const block = findBlockById(blockRowHandlersRef.current.blocks, id)
+        if (block) void blockRowHandlersRef.current.exportBlock(block, format)
+      },
+      toggleCheck: (id) => blockRowHandlersRef.current.toggleCheck(id),
+      menuOpen: (id) => blockRowHandlersRef.current.menuOpen(id),
+      moveToTop: (id) => blockRowHandlersRef.current.moveToTop(id),
+      moveToBottom: (id) => blockRowHandlersRef.current.moveToBottom(id),
+      insertAbove: (id) => blockRowHandlersRef.current.insertAbove(id),
+      insertBelow: (id) => blockRowHandlersRef.current.insertBelow(id),
+    }
+  }
+  const blockRowActions = blockRowActionsRef.current
+
   function renderBlockList(blockList: Block[], dropIndex?: number | null) {
     const blocks = blockList.map((block, i) => (
       <div key={block.id}>
@@ -2577,24 +2637,12 @@ function NewAssignment() {
             isBeingMultiDragged={multiDragBlockIds.has(block.id) && block.id !== activeId}
             isInSelection={selectedIdSet.has(block.id)}
             selectionCount={selectedIds.length}
-            onMenuOpen={() => handleBlockMenuOpen(block.id)}
-            onSelect={(e) => handleBlockClick(e, block.id)}
-            onRemove={() => requestDeleteBlocks(selectionFor(block.id))}
-            onDuplicate={() => duplicateBlocks(selectionFor(block.id))}
-            onRename={renameBlock}
-            onToggleDisabled={() => toggleBlocksDisabled(selectionFor(block.id))}
-            onRunCodeBlock={isDesktopEnv() ? (code, lang) => handleRunCodeBlock(block.id, code, lang, "") : undefined}
-            onExportBlock={(b, format) => handleExportBlock(b, format)}
+            actions={blockRowActions}
             showCheckbox={selectionMode}
             isChecked={selectedIdSet.has(block.id)}
-            onToggleCheck={() => toggleCheck(block.id)}
             validationError={validationErrors[block.id]}
             isModified={modifiedBlocks.has(block.id)}
             isCulprit={culpritIds.has(block.id)}
-            onMoveToTop={() => moveBlocksToTopFor(block.id)}
-            onMoveToBottom={() => moveBlocksToBottomFor(block.id)}
-            onInsertAbove={() => insertBlockAbove(block.id)}
-            onInsertBelow={() => insertBlockBelow(block.id)}
           />
         </div>
       </div>
@@ -3621,6 +3669,7 @@ function NewAssignment() {
           {pdfOptions.showAgentTab && (
             <TabsContent value="agent" keepMounted className="flex-1 flex flex-col min-h-0 outline-none transition-opacity duration-200 data-[state=inactive]:hidden data-[state=active]:animate-in data-[state=active]:fade-in-50">
               <AgentChat
+                active={centerTab === "agent"}
                 sessionId={agentSessionId}
                 onSessionIdChange={setAgentSessionId}
                 draftId={draftId}

@@ -21,9 +21,9 @@ vi.mock("react-pdf", () => ({
       </div>
     )
   },
-  Page: ({ pageNumber, width, onRenderSuccess }: any) => {
+  Page: ({ pageNumber, width, devicePixelRatio, onRenderSuccess }: any) => {
     pdfMocks.pageHandlers[pageNumber] = onRenderSuccess
-    return <div data-testid="pdf-page" data-page={pageNumber} data-width={width ?? "undefined"} />
+    return <div data-testid="pdf-page" data-page={pageNumber} data-width={width ?? "undefined"} data-dpr={devicePixelRatio} />
   },
   pdfjs: { GlobalWorkerOptions: { workerSrc: "" } },
 }))
@@ -122,14 +122,31 @@ describe("PdfViewer", () => {
     expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "1")
   })
 
-  it("renders all pages for multi-page PDF", () => {
+  it("renders all pages for a document at the short-document threshold", () => {
     render(<PdfViewer pdfUrl="blob:test" />)
-    triggerLoadSuccess(5)
+    triggerLoadSuccess(3)
     const pages = screen.getAllByTestId("pdf-page")
-    expect(pages).toHaveLength(5)
+    expect(pages).toHaveLength(3)
     pages.forEach((page, i) => {
       expect(page).toHaveAttribute("data-page", String(i + 1))
     })
+  })
+
+  it("virtualizes documents above three pages with a one-page buffer", () => {
+    render(<PdfViewer pdfUrl="blob:test" />)
+    triggerLoadSuccess(10)
+    expect(screen.getAllByTestId("pdf-page").map((page) => page.dataset.page)).toEqual(["1", "2"])
+  })
+
+  it("caps page rendering DPR in both short and windowed documents", () => {
+    Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3 })
+    const { rerender } = render(<PdfViewer pdfUrl="blob:short" />)
+    triggerLoadSuccess(3)
+    expect(screen.getAllByTestId("pdf-page").every((page) => page.dataset.dpr === "1.5")).toBe(true)
+
+    rerender(<PdfViewer pdfUrl="blob:long" />)
+    triggerLoadSuccess(10)
+    expect(screen.getAllByTestId("pdf-page").every((page) => page.dataset.dpr === "1.5")).toBe(true)
   })
 
   it("renders no pages when numPages is 0", () => {
@@ -313,7 +330,7 @@ describe("PdfViewer", () => {
       const onDocumentReady = vi.fn()
       render(<PdfViewer pdfUrl="blob:test" onDocumentReady={onDocumentReady} />)
       triggerLoadSuccess(10)
-      triggerPageRender(3)
+      triggerPageRender(2)
       expect(onDocumentReady).toHaveBeenCalledOnce()
       expect(onDocumentReady).toHaveBeenCalledWith("blob:test")
     })

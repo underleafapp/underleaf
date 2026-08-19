@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { memo, useState } from "react"
 import { CopyIcon, CheckIcon, CaretDownIcon, CaretRightIcon, FileTextIcon, ImageIcon, FileIcon, CursorIcon } from "@phosphor-icons/react"
 import { ErrorBoundary } from "@/components/error-boundary"
 import ReactMarkdown from "react-markdown"
@@ -302,7 +302,7 @@ export function ThoughtProcess({ reasoning, isStreaming }: { reasoning: string; 
   )
 }
 
-export function ChatMessage({ role, content, reasoning, timestamp, isStreaming, attachments }: ChatMessageProps) {
+export const ChatMessage = memo(function ChatMessage({ role, content, reasoning, timestamp, isStreaming, attachments }: ChatMessageProps) {
   const align = role === "user" ? "end" : "start"
   const variant = role === "user" ? "default" : "ghost"
   const cleanedContent = role === "assistant" ? stripAgentScaffolding(content) : content
@@ -339,5 +339,4 @@ export function ChatMessage({ role, content, reasoning, timestamp, isStreaming, 
       </MessageContent>
     </Message>
   )
-}
-
+})

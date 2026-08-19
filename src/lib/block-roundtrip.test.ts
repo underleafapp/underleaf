@@ -19,8 +19,6 @@ function mulberry32(seed: number): () => number {
   }
 }
 
-const rand = mulberry32(0xc0ffee)
-
 function pick<T>(rng: () => number, arr: readonly T[]): T {
   return arr[Math.floor(rng() * arr.length)]
 }
@@ -32,7 +30,9 @@ function randString(rng: () => number, maxLen = 8): string {
   const len = Math.floor(rng() * maxLen)
   let out = ""
   for (let i = 0; i < len; i++) {
-    out += rng() < 0.15 ? pick(rng, UNICODE_POOL) : pick(rng, ASCII_POOL)
+    out += rng() < 0.15
+      ? pick(rng, UNICODE_POOL)
+      : ASCII_POOL[Math.floor(rng() * ASCII_POOL.length)]
   }
   return out
 }
@@ -265,10 +265,10 @@ describe("deep nesting", () => {
     const block: Block = { id: "insane", type: "section", data: { heading: "h", content: "c", zz_deep: nested(50_000) } as any }
     const cloud = roundTripCloud([block])
     expect(cloud[0].id).toBe("insane")
-    expect(JSON.stringify(cloud[0].data.zz_deep)).toBe(JSON.stringify(jsonRoundTrip(block).data.zz_deep))
+    expect(JSON.stringify((cloud[0].data as any).zz_deep)).toBe(JSON.stringify((jsonRoundTrip(block).data as any).zz_deep))
     const file = await roundTripFile([block])
     expect(file.error).toBeUndefined()
-    expect(JSON.stringify(file.blocks[0].data.zz_deep)).toBe(JSON.stringify(jsonRoundTrip(block).data.zz_deep))
+    expect(JSON.stringify((file.blocks[0].data as any).zz_deep)).toBe(JSON.stringify((jsonRoundTrip(block).data as any).zz_deep))
   })
 })
 
@@ -403,22 +403,22 @@ describe("non-JSON values", () => {
     expect("content" in cloud[0].data).toBe(false)
     const file = await roundTripFile([block])
     expect(file.error).toBeUndefined()
-    expect(file.blocks[0].data.content).toBe("")
+    expect((file.blocks[0].data as any).content).toBe("")
   })
 
   it("NaN and Infinity become null in cloud and normalize to 0 on coerced import", async () => {
     const nanBlock: Block = { id: "n1", type: "image", data: { file: null, preview: "", caption: "", width: "100%", borderRadius: NaN } as any }
     const cloud = roundTripCloud([nanBlock])
-    expect(cloud[0].data.borderRadius).toBeNull()
+    expect((cloud[0].data as any).borderRadius).toBeNull()
 
     const file = await roundTripFile([nanBlock])
     expect(file.error).toBeUndefined()
-    expect(file.blocks[0].data.borderRadius).toBe(0)
+    expect((file.blocks[0].data as any).borderRadius).toBe(0)
 
     const infBlock: Block = { id: "n2", type: "shape", data: { shapeType: "rect", width: "100%", height: "50pt", fill: "", stroke: "#000000", strokeWidth: Infinity } as any }
     const file2 = await roundTripFile([infBlock])
     expect(file2.error).toBeUndefined()
-    expect(file2.blocks[0].data.strokeWidth).toBe(0)
+    expect((file2.blocks[0].data as any).strokeWidth).toBe(0)
   })
 
   it("NaN in drawing stroke points is rejected by import with a path", async () => {
@@ -431,23 +431,23 @@ describe("non-JSON values", () => {
   it("-0 normalizes to 0", async () => {
     const block: Block = { id: "z1", type: "problem", data: { number: -0, question: "q", solution: "s" } as any }
     const cloud = roundTripCloud([block])
-    expect(Object.is(cloud[0].data.number, -0)).toBe(false)
-    expect(cloud[0].data.number).toBe(0)
+    expect(Object.is((cloud[0].data as any).number, -0)).toBe(false)
+    expect((cloud[0].data as any).number).toBe(0)
   })
 
   it("Date objects serialize to ISO strings", async () => {
     const block: Block = { id: "d1", type: "section", data: { heading: "h", content: "c", zz_date: new Date("2020-01-02T03:04:05.000Z") } as any }
     const cloud = roundTripCloud([block])
-    expect(cloud[0].data.zz_date).toBe("2020-01-02T03:04:05.000Z")
+    expect((cloud[0].data as any).zz_date).toBe("2020-01-02T03:04:05.000Z")
   })
 
   it("a File placed on a non-image block becomes an empty object", async () => {
     const block: Block = { id: "f1", type: "section", data: { heading: "h", content: "c", zz_file: new File(["x"], "f.txt", { type: "text/plain" }) } as any }
     const cloud = roundTripCloud([block])
-    expect(cloud[0].data.zz_file).toEqual({})
+    expect((cloud[0].data as any).zz_file).toEqual({})
     const file = await roundTripFile([block])
     expect(file.error).toBeUndefined()
-    expect(file.blocks[0].data.zz_file).toEqual({})
+    expect((file.blocks[0].data as any).zz_file).toEqual({})
   })
 
   it("function values are dropped", async () => {
@@ -497,7 +497,7 @@ describe("unicode and extreme strings", () => {
     expect(fileBad.error).toContain("fontFamily")
 
     const cloud = roundTripCloud([tooLong])
-    expect(cloud[0].data.fontFamily).toBe("x".repeat(65))
+    expect((cloud[0].data as any).fontFamily).toBe("x".repeat(65))
   })
 })
 
@@ -596,12 +596,12 @@ describe("coercion drift", () => {
     const block: Block = { id: "l1", type: "section", data: { heading: "h", content: "c", level: "2" } as any }
 
     const cloud = roundTripCloud([block])
-    expect(cloud[0].data.level).toBe("2")
+    expect((cloud[0].data as any).level).toBe("2")
     expect(roundTripCloud(cloud)).toEqual(cloud)
 
     const file = await roundTripFile([block])
     expect(file.error).toBeUndefined()
-    expect(file.blocks[0].data.level).toBe(2)
+    expect((file.blocks[0].data as any).level).toBe(2)
     const file2 = await roundTripFile(file.blocks)
     expect(file2.error).toBeUndefined()
     expect(file2.blocks).toEqual(file.blocks)

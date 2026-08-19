@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect, useCallback } from "react"
+import { useState, useRef, useEffect, useCallback, useReducer } from "react"
+import type { SetStateAction } from "react"
 import {
   Sheet,
   SheetContent,
@@ -66,9 +67,9 @@ import { isDesktop } from "@/lib/desktop-env"
 
 type ToolCallName = "setBlocks" | "addBlock" | "insertBlock" | "updateBlock" | "patchBlockContent" | "removeBlock" | "reorderBlocks" | "setTitle" | "setPdfOption" | "selectTemplate" | "compileDocument" | "revertChanges" | "readBlocks" | "showChanges"
 
-// Cap how many chat entries are rendered at once so long sessions can never
-// blow up the DOM. The full history lives on the server and reloads on switch.
-const MAX_RENDER_ENTRIES = 300
+// The server remains the source of truth for full history. Keeping only the
+// newest entries client-side bounds both React state and the rendered DOM.
+const MAX_CLIENT_CHAT_ENTRIES = 300
 const MAX_STREAMING_CONTENT = 64_000
 const MAX_CLIENT_COMPILE_FIXES = 3
 // If no SSE event arrives for this long mid-turn, the request is considered
@@ -112,6 +113,25 @@ interface ChatEntry {
   reasoning?: string
   attachments?: AttachmentData[]
   question?: QuestionData
+}
+
+interface ChatEntriesState {
+  entries: ChatEntry[]
+  trimmed: boolean
+}
+
+function reduceChatEntries(
+  state: ChatEntriesState,
+  update: SetStateAction<ChatEntry[]>,
+): ChatEntriesState {
+  const next = typeof update === "function" ? update(state.entries) : update
+  if (next.length === 0) return { entries: [], trimmed: false }
+
+  const overflowed = next.length > MAX_CLIENT_CHAT_ENTRIES
+  return {
+    entries: overflowed ? next.slice(-MAX_CLIENT_CHAT_ENTRIES) : next,
+    trimmed: state.trimmed || overflowed,
+  }
 }
 
 interface RawMessage {
@@ -383,6 +403,7 @@ interface AgentChatProps {
   onComplete?: (blocks: Block[], title: string, pdfOptions: PdfOptions) => Promise<{ success: boolean; error?: string; sourceMap?: any; diagnostics?: any[] }>
   onAgentAcceptChanges?: () => void
   onAgentRejectChanges?: (blocks: Block[], title: string, pdfOptions: PdfOptions) => void
+  active?: boolean
 }
 
 export function AgentChat({
@@ -406,19 +427,33 @@ export function AgentChat({
   onComplete,
   onAgentAcceptChanges,
   onAgentRejectChanges,
+  active = true,
 }: AgentChatProps) {
   const { effectiveUserId, user } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
   const [isOpenInternal, setIsOpenInternal] = useState(false)
   const isOpen = openProp ?? isOpenInternal
   const setIsOpen = onOpenChange ?? setIsOpenInternal
-  const [entries, setEntries] = useState<ChatEntry[]>([])
+  const [{ entries, trimmed: historyTrimmed }, setEntries] = useReducer(reduceChatEntries, {
+    entries: [],
+    trimmed: false,
+  })
+  const [documentVisible, setDocumentVisible] = useState(
+    () => typeof document === "undefined" || document.visibilityState !== "hidden",
+  )
+  const animationsActive = active && documentVisible
   const [status, setStatus] = useState<"idle" | "thinking" | "waiting" | "compiling">("idle")
   const [retryIn, setRetryIn] = useState<number | null>(null)
 
   useEffect(() => {
     onStatusChange?.(status === "compiling" ? "thinking" : status)
   }, [status, onStatusChange])
+
+  useEffect(() => {
+    const handleVisibilityChange = () => setDocumentVisible(document.visibilityState !== "hidden")
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+    return () => document.removeEventListener("visibilitychange", handleVisibilityChange)
+  }, [])
   
   const [internalSessionId, setInternalSessionId] = useState<string | null>(null)
   const sessionId = propsSessionId !== undefined ? propsSessionId : internalSessionId
@@ -1777,8 +1812,6 @@ export function AgentChat({
 
 
 
-  const visibleEntries = entries.length > MAX_RENDER_ENTRIES ? entries.slice(-MAX_RENDER_ENTRIES) : entries
-
   const chatContent = (
     <>
       {!embedded && (
@@ -1872,6 +1905,7 @@ export function AgentChat({
                   </p>
                   <div className="text-xs text-muted-foreground h-5">
                     <TextFlip
+                      play={animationsActive}
                       as={motion.span}
                       interval={3}
                       transition={{ duration: 0.25, ease: "easeInOut" }}
@@ -1886,7 +1920,7 @@ export function AgentChat({
 
                   <Marquee className="mt-5">
                     <MarqueeFade side="left" />
-                    <MarqueeContent speed={40}>
+                    <MarqueeContent speed={40} play={animationsActive}>
                       <MarqueeItem>
                         <button type="button"
                           onClick={() => sendMessage("Create a cover page with title 'My Document'")}
@@ -1946,7 +1980,7 @@ export function AgentChat({
                   </Marquee>
                   <Marquee className="mt-2.5">
                     <MarqueeFade side="right" />
-                    <MarqueeContent speed={40} direction="right">
+                    <MarqueeContent speed={40} direction="right" play={animationsActive}>
                       <MarqueeItem>
                         <button type="button"
                           onClick={() => sendMessage("Add an image with a caption")}
@@ -2017,14 +2051,14 @@ export function AgentChat({
               )
             )}
 
-              {entries.length > MAX_RENDER_ENTRIES && (
+              {historyTrimmed && (
                 <div className="px-2 py-2 text-center text-xs text-muted-foreground border border-dashed border-border/60 rounded-lg mx-4">
-                  Showing the most recent {MAX_RENDER_ENTRIES} messages. Start a new chat to revisit the full conversation.
+                  Showing the most recent {MAX_CLIENT_CHAT_ENTRIES} messages. Start a new chat to revisit the full conversation.
                 </div>
               )}
-              {visibleEntries.map((entry, index) => {
+              {entries.map((entry, index) => {
                 if (entry.type === "tool_call") {
-                  const nextEntry = visibleEntries[index + 1]
+                  const nextEntry = entries[index + 1]
                   const hasBorder = nextEntry?.type !== "tool_call"
                   return (
                     <MessageScrollerItem

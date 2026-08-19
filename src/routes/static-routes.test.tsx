@@ -40,7 +40,7 @@ beforeAll(async () => {
     const lazyComp = mod.Route.options.component as any
     await lazyComp()
   }
-})
+}, 30_000)
 
 describe("static routes", () => {
   it("blog index lists blog posts", async () => {

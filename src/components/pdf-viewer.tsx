@@ -19,8 +19,9 @@ interface PdfViewerProps {
 
 // Render every page below this count. Above it we window to keep the DOM and
 // canvas memory bounded no matter how large the compiled PDF is.
-const SMALL_DOC_PAGES = 8
-const WINDOW_BUFFER = 2
+const SMALL_DOC_PAGES = 3
+const WINDOW_BUFFER = 1
+const MAX_RENDER_DPR = 1.5
 const PAGE_GAP = 16
 const PAGE_PADDING = 16
 const PAGE_ASPECT_RATIO = 1.4142
@@ -109,6 +110,7 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
   const pdfUrlRef = useRef(pdfUrl)
 
   const pageWidth = containerWidth ? (containerWidth - 32) * committedScale : undefined
+  const renderDpr = Math.min(window.devicePixelRatio || 1, MAX_RENDER_DPR)
 
   useEffect(() => {
     scaleRef.current = scale
@@ -424,6 +426,7 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
                       <Page
                         pageNumber={index + 1}
                         width={pageWidth}
+                        devicePixelRatio={renderDpr}
                         renderTextLayer={false}
                         renderAnnotationLayer={false}
                         onRenderSuccess={() => handlePageRender(index)}
@@ -442,6 +445,7 @@ export const PdfViewer = memo(function PdfViewer({ pdfUrl, scale = 1, onScaleCha
                   <Page
                     pageNumber={index + 1}
                     width={containerWidth ? (containerWidth - 32) * committedScale : undefined}
+                    devicePixelRatio={renderDpr}
                     renderTextLayer={false}
                     renderAnnotationLayer={false}
                     onRenderSuccess={() => handlePageRender(index)}
