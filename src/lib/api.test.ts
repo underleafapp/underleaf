@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest"
-import { defaultPdfOptions, getTypstSource, submitCompile, submitDocxExport, clearImageCompileCache } from "./api"
+import { defaultPdfOptions, getTypstSource, submitCompile, submitDocxExport, clearImageCompileCache, resolveBlockMedia, IMAGE_CACHE_MAX_BYTES } from "./api"
 import { CompileError } from "./typst"
 
 beforeAll(() => {
@@ -80,6 +80,11 @@ vi.mock("./drawing", async () => {
 })
 
 beforeEach(() => {
+  let uuidCounter = 0
+  Object.defineProperty(crypto, "randomUUID", {
+    configurable: true,
+    value: vi.fn(() => `00000000-0000-4000-8000-${String(++uuidCounter).padStart(12, "0")}`),
+  })
   mockCompileToPdf.mockReset()
   mockCompressImage.mockReset()
   mockApplyImageCrop.mockReset()
@@ -105,6 +110,50 @@ describe("defaultPdfOptions", () => {
     expect(defaultPdfOptions.pageNumberStart).toBe(1)
     expect(defaultPdfOptions.enforceMandatory).toBe(false)
     expect(defaultPdfOptions.imageCompression).toEqual({ enabled: false, level: 60 })
+  })
+})
+
+describe("compile image cache", () => {
+  function sizedImage(name: string, size: number): File {
+    const file = new File(["image"], name, { type: "image/png", lastModified: 1 })
+    Object.defineProperty(file, "size", { configurable: true, value: size })
+    return file
+  }
+
+  function imageBlock(id: string, file: File) {
+    return { id, type: "image", name: id, data: { file } } as any
+  }
+
+  it("hits cached images and clears them explicitly", async () => {
+    const block = imageBlock("cached", sizedImage("cached.png", 1024))
+    const first = await resolveBlockMedia(block, { compress: false })
+    const second = await resolveBlockMedia(block, { compress: false })
+    expect(second?.id).toBe(first?.id)
+
+    clearImageCompileCache()
+    const afterClear = await resolveBlockMedia(block, { compress: false })
+    expect(afterClear?.id).not.toBe(first?.id)
+  })
+
+  it("evicts the least-recently-used image when the byte budget is exceeded", async () => {
+    const thirtyMiB = 30 * 1024 * 1024
+    const a = imageBlock("a", sizedImage("a.png", thirtyMiB))
+    const b = imageBlock("b", sizedImage("b.png", thirtyMiB))
+    const c = imageBlock("c", sizedImage("c.png", thirtyMiB))
+    const firstA = await resolveBlockMedia(a, { compress: false })
+    const firstB = await resolveBlockMedia(b, { compress: false })
+    await resolveBlockMedia(a, { compress: false })
+    await resolveBlockMedia(c, { compress: false })
+
+    expect((await resolveBlockMedia(a, { compress: false }))?.id).toBe(firstA?.id)
+    expect((await resolveBlockMedia(b, { compress: false }))?.id).not.toBe(firstB?.id)
+  })
+
+  it("returns but never caches an entry larger than the byte budget", async () => {
+    const block = imageBlock("oversized", sizedImage("oversized.png", IMAGE_CACHE_MAX_BYTES + 1))
+    const first = await resolveBlockMedia(block, { compress: false })
+    const second = await resolveBlockMedia(block, { compress: false })
+    expect(second?.id).not.toBe(first?.id)
   })
 })
 

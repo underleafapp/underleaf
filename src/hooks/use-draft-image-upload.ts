@@ -6,6 +6,7 @@ import { loadDraft, saveDraft as saveDraftStorage } from "@/lib/draft-storage"
 import { toast } from "sonner"
 import type { Block, ImageBlockData } from "@/types/block"
 import { enqueueDraftSave } from "@/lib/draft-save-queue"
+import { releasePreviewUrl } from "@/lib/image-preview-lifecycle"
 import { useRef } from "react"
 
 interface UploadInput {
@@ -78,9 +79,7 @@ export function useDraftImageUpload() {
 
           const oldPreview = (current?.data as ImageBlockData | undefined)?.preview
           store.setBlocks(blocks)
-          if (oldPreview && oldPreview.startsWith("blob:")) {
-            URL.revokeObjectURL(oldPreview)
-          }
+          releasePreviewUrl(oldPreview)
 
           const snapshot = useDraftStore.getState()
           const revision = snapshot.globalRevision

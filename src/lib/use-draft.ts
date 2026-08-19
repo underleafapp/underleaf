@@ -20,6 +20,11 @@ import { createDefaultBlocks, getTemplate, getStartingTemplate, isTemplateDefini
 import { useDraftStore, type DraftSnapshot } from "./draft-store"
 import { getApiUrl } from "@/lib/api-url"
 import { enqueueDraftSave } from "@/lib/draft-save-queue"
+import {
+  blockPreviewUrls,
+  registerRetainedPreviewSource,
+  releasePreviewUrls,
+} from "@/lib/image-preview-lifecycle"
 
 const MAX_UNDO = 50
 
@@ -81,6 +86,39 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
   const canRedo = useDraftStore((s) => s.canRedo)
   const lastLoadedIdRef = useRef<string | null>(null)
 
+  const retainedPreviewUrls = (): Set<string> => {
+    const urls = blockPreviewUrls(useDraftStore.getState().blocks)
+    for (const snapshot of [...undoStack.current, ...redoStack.current]) {
+      for (const url of blockPreviewUrls(snapshot.blocks)) urls.add(url)
+    }
+    if (pendingUndoSnapshotRef.current) {
+      for (const url of blockPreviewUrls(pendingUndoSnapshotRef.current.blocks)) urls.add(url)
+    }
+    return urls
+  }
+
+  const releaseSnapshots = (snapshots: Iterable<DraftSnapshot | null>): void => {
+    const candidates = new Set<string>()
+    for (const snapshot of snapshots) {
+      if (!snapshot) continue
+      for (const url of blockPreviewUrls(snapshot.blocks)) candidates.add(url)
+    }
+    releasePreviewUrls(candidates)
+  }
+
+  const prepareDraftReplacement = (): Set<string> => {
+    const candidates = retainedPreviewUrls()
+    flushPendingUndo.cancel()
+    pendingUndoSnapshotRef.current = null
+    undoStack.current = []
+    redoStack.current = []
+    useDraftStore.getState().setVersions([])
+    updateUndoButtons()
+    return candidates
+  }
+
+  useEffect(() => registerRetainedPreviewSource(retainedPreviewUrls), [])
+
   const updateUndoButtons = () => {
     useDraftStore.getState().setCanUndo(undoStack.current.length > 0)
     useDraftStore.getState().setCanRedo(redoStack.current.length > 0)
@@ -124,6 +162,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
       }
 
       const hydrateDraft = (draft: NonNullable<Awaited<ReturnType<typeof storage.load>>>) => {
+        const discardedPreviews = prepareDraftReplacement()
         lastLoadedIdRef.current = draft.id
         useDraftStore.getState().replaceDraftState({
           draftId: draft.id,
@@ -135,6 +174,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
           variables: draft.variables || getDefaultVariables(),
           agentSessionId: null,
         })
+        releasePreviewUrls(discardedPreviews)
         syncDirtyTracking()
       }
 
@@ -192,6 +232,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
             ? { ...defaultPdfOptions, ...def.pdfDefaults }
             : defaultPdfOptions
           const newTitle = def.id === "blank" ? "Untitled Document" : def.name
+          const discardedPreviews = prepareDraftReplacement()
           lastLoadedIdRef.current = requestedDraftId
           useDraftStore.getState().replaceDraftState({
             draftId: requestedDraftId,
@@ -203,6 +244,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
             variables: getDefaultVariables(),
             agentSessionId: null,
           })
+          releasePreviewUrls(discardedPreviews)
           const createdRevision = useDraftStore.getState().globalRevision
           try {
             await storage.save(requestedDraftId, newTitle, mergedOptions, defaultBlocks, newSelectedId, def.id, undefined, maxDrafts, getDefaultVariables())
@@ -410,7 +452,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
     if (pendingUndoSnapshotRef.current) {
       undoStack.current.push(pendingUndoSnapshotRef.current)
       if (undoStack.current.length > MAX_UNDO) {
-        undoStack.current.shift()
+        releaseSnapshots([undoStack.current.shift() ?? null])
       }
       pendingUndoSnapshotRef.current = null
       updateUndoButtons()
@@ -419,19 +461,24 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
 
   const pushUndo = () => {
     flushPendingUndo.cancel()
+    const abandonedPending = pendingUndoSnapshotRef.current
     pendingUndoSnapshotRef.current = null
     const s = useDraftStore.getState()
     undoStack.current.push(s.captureSnapshot())
     if (undoStack.current.length > MAX_UNDO) {
-      undoStack.current.shift()
+      releaseSnapshots([undoStack.current.shift() ?? null])
     }
+    const discardedRedo = redoStack.current
     redoStack.current = []
+    releaseSnapshots([abandonedPending, ...discardedRedo])
     updateUndoButtons()
   }
 
   const clearPendingUndo = () => {
     flushPendingUndo.cancel()
+    const abandonedPending = pendingUndoSnapshotRef.current
     pendingUndoSnapshotRef.current = null
+    releaseSnapshots([abandonedPending])
   }
 
   const pushUndoDebounced = () => {
@@ -441,7 +488,9 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
     }
     flushPendingUndo()
     if (redoStack.current.length > 0) {
+      const discardedRedo = redoStack.current
       redoStack.current = []
+      releaseSnapshots(discardedRedo)
       updateUndoButtons()
     }
   }
@@ -456,7 +505,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
     if (pendingUndoSnapshotRef.current) {
       undoStack.current.push(pendingUndoSnapshotRef.current)
       if (undoStack.current.length > MAX_UNDO) {
-        undoStack.current.shift()
+        releaseSnapshots([undoStack.current.shift() ?? null])
       }
       pendingUndoSnapshotRef.current = null
       flushPendingUndo.cancel()
@@ -486,9 +535,12 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
   const loadVersions = async () => {
     const s = useDraftStore.getState()
     if (!s.draftId) return
+    const originatingDraftId = s.draftId
+    s.setVersions([])
     const storage = getStorage()
-    const snaps = await storage.getVersionSnapshots(s.draftId).catch(() => [])
-    s.setVersions(snaps)
+    const snaps = await storage.getVersionSnapshots(originatingDraftId).catch(() => [])
+    const current = useDraftStore.getState()
+    if (current.draftId === originatingDraftId) current.setVersions(snaps)
   }
 
   const restoreVersion = async (snapshot: VersionSnapshot) => {
@@ -516,10 +568,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
       return
     }
     if (!draft) return
-    clearPendingUndo()
-    undoStack.current = []
-    redoStack.current = []
-    updateUndoButtons()
+    const discardedPreviews = prepareDraftReplacement()
     lastLoadedIdRef.current = draft.id
     useDraftStore.getState().replaceDraftState({
       draftId: draft.id,
@@ -531,7 +580,8 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
       variables: draft.variables || getDefaultVariables(),
       agentSessionId: draft.agentSessionId ?? null,
     })
-    syncDirtyTracking()
+    releasePreviewUrls(discardedPreviews)
+    syncDirtyTracking(useDraftStore.getState().globalRevision)
     const metas = await storage.list().catch(() => [])
     useDraftStore.getState().setRecentDrafts(metas)
     Analytics.draftSwitched()
@@ -548,10 +598,6 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
             : getStartingTemplate()
           : getTemplate(templateOrId)
       const tid = def.id
-      clearPendingUndo()
-      undoStack.current = []
-      redoStack.current = []
-      updateUndoButtons()
       const newDraftId = genDraftId()
       const storage = getStorage()
       const cachedMetas = queryClient.getQueryData<DraftMeta[]>(["draft-metas"])
@@ -567,6 +613,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
         ? { ...defaultPdfOptions, ...def.pdfDefaults }
         : defaultPdfOptions
 
+      const discardedPreviews = prepareDraftReplacement()
       lastLoadedIdRef.current = newDraftId
       useDraftStore.getState().replaceDraftState({
         draftId: newDraftId,
@@ -578,6 +625,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
         variables: getDefaultVariables(),
         agentSessionId: null,
       })
+      releasePreviewUrls(discardedPreviews)
 
       const createdRevision = useDraftStore.getState().globalRevision
       await storage.save(newDraftId, newTitle, mergedOptions, defaultBlocks, newSelectedId, tid, undefined, maxDrafts, getDefaultVariables())

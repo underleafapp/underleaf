@@ -810,6 +810,16 @@ describe("BlockEditor", () => {
   })
 
   describe("image editor updates", () => {
+    it("does not revoke a preview when the selected editor unmounts", () => {
+      const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+      const { unmount } = render(<BlockEditor block={makeBlock("image", { data: { file: null, preview: "blob:selection-preview", caption: "", width: "100%" } } as any)} onUpdate={onUpdate} />)
+
+      unmount()
+
+      expect(revoke).not.toHaveBeenCalled()
+      revoke.mockRestore()
+    })
+
     it("calls onUpdate with the caption when the caption changes", () => {
       render(<BlockEditor block={makeBlock("image", { data: { file: null, preview: "", caption: "", width: "100%" } } as any)} onUpdate={onUpdate} />)
       fireEvent.change(screen.getByPlaceholderText("Image caption"), { target: { value: "Fig 1" } })

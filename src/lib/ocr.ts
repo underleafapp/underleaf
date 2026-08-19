@@ -1,14 +1,6 @@
 import Tesseract from "tesseract.js"
 import { isImageFile } from "@/lib/validation"
-
-async function getPdfjs() {
-  const [{ pdfjs }, { ensurePdfjsWorker }] = await Promise.all([
-    import("react-pdf"),
-    import("@/lib/pdfjs-setup"),
-  ])
-  ensurePdfjsWorker()
-  return pdfjs
-}
+import { logger } from "@/lib/client-logger"
 
 const MAX_OCR_ATTEMPTS = 3
 const OCR_BASE_DELAY_MS = 1000
@@ -35,8 +27,55 @@ function parseRetryAfter(headers: Headers | undefined): number | null {
 
 let worker: Tesseract.Worker | null = null
 let workerInit: Promise<Tesseract.Worker> | null = null
+let activeOcrJobs = 0
+let idleTerminationTimer: ReturnType<typeof setTimeout> | null = null
+let terminationRequested = false
+
+export const OCR_WORKER_IDLE_MS = 60_000
+
+function cancelIdleTermination(): void {
+  if (idleTerminationTimer !== null) {
+    clearTimeout(idleTerminationTimer)
+    idleTerminationTimer = null
+  }
+}
+
+async function terminateWorkerNow(): Promise<void> {
+  cancelIdleTermination()
+  terminationRequested = false
+  const workerToTerminate = worker
+  worker = null
+  workerInit = null
+  if (!workerToTerminate) return
+  try {
+    await workerToTerminate.terminate()
+  } catch (error) {
+    logger.warn("[ocr] Tesseract worker termination failed", {
+      error: error instanceof Error ? error.message : String(error),
+    })
+  }
+}
+
+export async function terminateOcrWorker(): Promise<void> {
+  cancelIdleTermination()
+  if (activeOcrJobs > 0) {
+    terminationRequested = true
+    return
+  }
+  await terminateWorkerNow()
+}
+
+function scheduleIdleTermination(): void {
+  cancelIdleTermination()
+  if (activeOcrJobs > 0 || (!worker && !workerInit)) return
+  idleTerminationTimer = setTimeout(() => {
+    idleTerminationTimer = null
+    void terminateOcrWorker()
+  }, OCR_WORKER_IDLE_MS)
+}
 
 async function getWorker(): Promise<Tesseract.Worker> {
+  cancelIdleTermination()
   if (worker) return worker
   if (!workerInit) {
     workerInit = Tesseract.createWorker("eng").then((w) => {
@@ -51,9 +90,26 @@ async function getWorker(): Promise<Tesseract.Worker> {
 }
 
 export async function ocrImage(file: File): Promise<string> {
-  const w = await getWorker()
-  const { data } = await w.recognize(file)
-  return data.text.trim()
+  cancelIdleTermination()
+  terminationRequested = false
+  activeOcrJobs++
+  try {
+    const activeWorker = await getWorker()
+    const { data } = await activeWorker.recognize(file)
+    return data.text.trim()
+  } finally {
+    activeOcrJobs--
+    if (activeOcrJobs === 0) {
+      if (terminationRequested) await terminateWorkerNow()
+      else scheduleIdleTermination()
+    }
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => {
+    void terminateOcrWorker()
+  })
 }
 
 async function fetchServerOcr(file: File): Promise<string | null> {
@@ -139,11 +195,18 @@ async function ocrPdfPage(page: unknown, scale = 2): Promise<string> {
   const canvas = document.createElement("canvas")
   canvas.width = viewport.width
   canvas.height = viewport.height
-  const ctx = canvas.getContext("2d")!
-  await pdfPage.render({ canvasContext: ctx, viewport }).promise
-  const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), "image/png"))
-  const file = new File([blob], "page.png", { type: "image/png" })
-  return ocrImage(file)
+  try {
+    const ctx = canvas.getContext("2d")
+    if (!ctx) throw new Error("Canvas 2D context unavailable")
+    await pdfPage.render({ canvasContext: ctx, viewport }).promise
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((value) => value ? resolve(value) : reject(new Error("Canvas toBlob failed")), "image/png")
+    })
+    return ocrImage(new File([blob], "page.png", { type: "image/png" }))
+  } finally {
+    canvas.width = 0
+    canvas.height = 0
+  }
 }
 
 export interface ExtractFileTextOptions {
@@ -170,16 +233,15 @@ export async function extractFileText(file: File, opts?: ExtractFileTextOptions)
       if (serverText) return serverText
     }
 
-    const pdfjs = await getPdfjs()
-    const arrayBuffer = await file.arrayBuffer()
-    const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise
-    const ocrResults: string[] = []
-    for (let i = 1; i <= pdf.numPages; i++) {
-      const page = await pdf.getPage(i)
-      const text = await ocrPdfPage(page)
-      ocrResults.push(text)
-    }
-    return ocrResults.join("\n\n")
+    const { withPdfDocument } = await import("@/lib/pdfjs-setup")
+    return withPdfDocument({ data: await file.arrayBuffer() }, async (pdf) => {
+      const ocrResults: string[] = []
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i)
+        ocrResults.push(await ocrPdfPage(page))
+      }
+      return ocrResults.join("\n\n")
+    })
   }
 
   if (name.endsWith(".docx")) {

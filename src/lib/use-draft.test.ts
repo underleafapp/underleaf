@@ -325,6 +325,27 @@ describe("useDraft", () => {
     mockStorage.getVersionSnapshots.mockResolvedValue([])
   })
 
+  it("does not apply a late version response to a different draft", async () => {
+    let resolveVersions!: (snapshots: any[]) => void
+    mockStorage.getVersionSnapshots.mockImplementation(() => new Promise((resolve) => {
+      resolveVersions = resolve
+    }))
+    const { result } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+    act(() => useDraftStore.getState().setVersions([{ id: "old" }] as any))
+
+    let loading!: Promise<void>
+    act(() => {
+      loading = result.current.loadVersions()
+    })
+    expect(result.current.versions).toEqual([])
+    act(() => useDraftStore.getState().setDraftId("another-draft"))
+    resolveVersions([{ id: "late" }])
+    await act(async () => loading)
+
+    expect(result.current.versions).toEqual([])
+  })
+
   it("switchDraft does not throw when listing drafts fails", async () => {
     const draft = {
       id: "draft-1", title: "Existing Draft", template: "blank", blocks: [],
@@ -425,6 +446,57 @@ describe("useDraft", () => {
     expect(result.current.blocks[0].type).toBe("image")
     const data = result.current.blocks[0].data as Record<string, unknown>
     expect(data.file).toBeDefined()
+  })
+
+  it("keeps undo previews alive until their snapshot is evicted", async () => {
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+    const { result } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    const preview = "blob:undo-eviction-preview"
+    const image = { id: "img-eviction", type: "image", data: { preview, file: null } } as any
+    act(() => result.current.setBlocks([image]))
+    act(() => result.current.pushUndo())
+    act(() => result.current.setBlocks([]))
+
+    for (let i = 0; i < 49; i++) {
+      act(() => result.current.pushUndo())
+    }
+    expect(revoke).not.toHaveBeenCalledWith(preview)
+
+    act(() => result.current.pushUndo())
+    expect(revoke).toHaveBeenCalledTimes(1)
+    expect(revoke).toHaveBeenCalledWith(preview)
+    revoke.mockRestore()
+  })
+
+  it("releases current and undo previews when switching drafts", async () => {
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+    const { result } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    const currentPreview = "blob:draft-discard-current"
+    const undoPreview = "blob:draft-discard-undo"
+    act(() => result.current.setBlocks([{ id: "undo-image", type: "image", data: { preview: undoPreview } } as any]))
+    act(() => result.current.pushUndo())
+    act(() => result.current.setBlocks([{ id: "current-image", type: "image", data: { preview: currentPreview } } as any]))
+    mockStorage.load.mockResolvedValue({
+      id: "next-draft",
+      title: "Next",
+      template: "blank",
+      blocks: [],
+      selectedId: null,
+      pdfOptions: {},
+      agentSessionId: null,
+      updatedAt: Date.now(),
+    })
+
+    await act(async () => result.current.switchDraft("next-draft"))
+
+    expect(revoke).toHaveBeenCalledTimes(2)
+    expect(revoke).toHaveBeenCalledWith(currentPreview)
+    expect(revoke).toHaveBeenCalledWith(undoPreview)
+    revoke.mockRestore()
   })
 
   it("undo stack does not exceed MAX_UNDO", async () => {

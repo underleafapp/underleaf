@@ -92,7 +92,7 @@ import { motion, AnimatePresence } from "motion/react"
 import { AgentChat } from "@/components/agent-chat"
 import { useCompile, useExportDocx } from "@/lib/use-compile"
 import { toast } from "sonner"
-import { type PdfOptions } from "@/lib/api"
+import { clearImageCompileCache, type PdfOptions } from "@/lib/api"
 import { getApiUrl } from "@/lib/api-url"
 import { createCheckoutSession, checkDocxExport } from "@/lib/payments"
 import { getStorage, desktopOpenFile, desktopSaveAs, exportToUnderleafBlob, downloadBlob, importFromUnderleafFile } from "@/lib/storage-adapter"
@@ -332,9 +332,11 @@ function NewAssignment() {
   }, [])
 
   useEffect(() => {
+    clearImageCompileCache()
     useCompileStore.getState().clearPdfUrl()
     useCompileStore.getState().setError(null)
     useCompileStore.getState().setCulprits(null)
+    return clearImageCompileCache
   }, [draftId])
 
 

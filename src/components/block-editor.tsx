@@ -41,6 +41,7 @@ import { FONT_CATALOG, FONT_CATEGORIES, DEFAULT_FONT_FAMILY, fontDisplayLabel, f
 import { useDraftImageUpload } from "@/hooks/use-draft-image-upload"
 import { useDraftStore } from "@/lib/draft-store"
 import { useUploadStore } from "@/lib/upload-store"
+import { releasePreviewUrl } from "@/lib/image-preview-lifecycle"
 import { toast } from "sonner"
 import { useCopyToClipboard } from "usehooks-ts"
 import { validateImageFile, validateChartData } from "@/lib/validation"
@@ -735,9 +736,10 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
       return
     }
     const file = f
-    if (d.preview) URL.revokeObjectURL(d.preview)
+    const previousPreview = d.preview
     const { preview, naturalWidth, naturalHeight } = await createImagePreview(file)
     onUpdate(block.id, { file, preview, naturalWidth, naturalHeight })
+    releasePreviewUrl(previousPreview)
 
     const { enrichImageBlock } = await import("@/lib/ocr")
     enrichImageBlock(file, isAuthenticated).then((meta) => {
@@ -793,12 +795,6 @@ function ImageEditor({ block, onUpdate, onNameChange }: BlockEditorProps) {
 
   // Image is shown from preview (local blob) or directly from remote URL.
   // No re-fetch needed — at compile time, resolveImageFile fetches from imageUrl.
-
-  useEffect(() => {
-    return () => {
-      if (d.preview) URL.revokeObjectURL(d.preview)
-    }
-  }, [])
 
   const handleDragOver = (e: React.DragEvent) => {
     if (e.dataTransfer.types.includes("Files")) {

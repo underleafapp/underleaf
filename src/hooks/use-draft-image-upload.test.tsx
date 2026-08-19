@@ -175,6 +175,9 @@ describe("useDraftImageUpload", () => {
     })
     vi.mocked(draftStorage.saveDraft).mockResolvedValue(undefined as any)
     const revoke = vi.spyOn(URL, "revokeObjectURL")
+    useDraftStore.setState({
+      blocks: [{ ...imageBlock, data: { ...imageBlock.data, preview: "blob:old-preview-second" } }],
+    })
 
     const { result } = renderHook(() => useDraftImageUpload(), { wrapper: Wrapper })
     const file = new File(["data"], "x.jpg", { type: "image/jpeg" })
@@ -182,7 +185,7 @@ describe("useDraftImageUpload", () => {
       await result.current.mutateAsync({ blockId: "b1", file, draftId: "draft_1" })
     })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(revoke).toHaveBeenCalledWith("blob:old-preview")
+    expect(revoke).toHaveBeenCalledWith("blob:old-preview-second")
   })
 
   it("sets error status and notifies on failure", async () => {

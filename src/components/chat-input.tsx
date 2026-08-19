@@ -56,6 +56,8 @@ interface Attachment {
   error?: string
   note?: string
   uploadProgress?: number
+  uploadedUrl?: string
+  uploadError?: string
 }
 
 const FILE_ACCEPT = ".pdf,.docx,image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,image/bmp,image/tiff"
@@ -387,46 +389,82 @@ export function ChatInput({
     if (doneAttachments.length > 0) {
       const imageAttachments = doneAttachments.filter((a) => isImageFile(a.file))
 
-      if (imageAttachments.length > 0 && onUploadImageRef.current) {
-        let results: { id: string; url: string | null }[] = []
+      if (imageAttachments.length > 0 && !onUploadImageRef.current) {
+        setAttachments((prev) => prev.map((attachment) =>
+          isImageFile(attachment.file)
+            ? { ...attachment, uploadError: "Image upload is unavailable. Retry after reconnecting." }
+            : attachment,
+        ))
+        return
+      }
+
+      if (imageAttachments.length > 0) {
+        const pendingUploads = imageAttachments.filter((attachment) => !attachment.uploadedUrl)
+        let results: { id: string; url: string | null; error?: string }[] = []
         setIsUploading(true)
-        const uploadingIds = new Set(imageAttachments.map((a) => a.id))
+        const uploadingIds = new Set(pendingUploads.map((a) => a.id))
         setAttachments((prev) =>
           prev.map((a) =>
             uploadingIds.has(a.id)
-              ? { ...a, status: "processing" as const, uploadProgress: 0 }
+              ? { ...a, status: "processing" as const, uploadProgress: 0, uploadError: undefined }
               : a,
           ),
         )
         try {
-          const uploads = imageAttachments.map(async (a) => {
+          const uploads = pendingUploads.map(async (a) => {
             try {
               const url = await onUploadImageRef.current!(a.file, a.id, (pct) => {
                 setAttachments((prev) =>
                   prev.map((x) => (x.id === a.id ? { ...x, uploadProgress: pct } : x)),
                 )
               })
+              if (!url || url.startsWith("blob:")) throw new Error("The upload did not return a durable image URL")
               return { id: a.id, url }
-            } catch {
-              return { id: a.id, url: null }
+            } catch (error) {
+              return {
+                id: a.id,
+                url: null,
+                error: error instanceof Error ? error.message : "Upload failed",
+              }
             }
           })
           results = await Promise.all(uploads)
         } finally {
           setIsUploading(false)
         }
-        const urlMap = new Map(results.map((r) => [r.id, r.url]))
+        const resultMap = new Map(results.map((result) => [result.id, result]))
+        const failedUploads = results.filter((result) => !result.url)
+        setAttachments((prev) => prev.map((attachment) => {
+          const result = resultMap.get(attachment.id)
+          if (!result) return attachment
+          return {
+            ...attachment,
+            status: "done" as const,
+            uploadProgress: undefined,
+            uploadedUrl: result.url ?? undefined,
+            uploadError: result.url ? undefined : `${result.error || "Upload failed"}. Retry sending to upload again.`,
+          }
+        }))
+        if (failedUploads.length > 0) return
+
+        const urlMap = new Map<string, string>()
+        for (const attachment of imageAttachments) {
+          const url = resultMap.get(attachment.id)?.url ?? attachment.uploadedUrl
+          if (url) urlMap.set(attachment.id, url)
+        }
 
         const attachmentTexts = doneAttachments
           .map((a) => {
             if (isImageFile(a.file)) {
-              const preview = urlMap.get(a.id) ?? URL.createObjectURL(a.file)
+              const preview = urlMap.get(a.id)
+              if (!preview) return ""
               inputAttachments.push({ id: a.id, filename: a.file.name, preview, text: a.text })
               return `--- From: ${a.file.name} ---\n${a.text}\n--- Image: ${preview} ---`
             }
             inputAttachments.push({ id: a.id, filename: a.file.name, preview: "", text: a.text })
             return `--- From: ${a.file.name} ---\n${a.text}`
           })
+          .filter(Boolean)
           .join("\n\n")
         if (message) {
           message = `${message}\n\n${attachmentTexts}`
@@ -568,7 +606,9 @@ export function ChatInput({
               <AttachmentContent>
                 <AttachmentTitle>{att.file.name}</AttachmentTitle>
                 <AttachmentDescription>
-                  {att.status === "error"
+                  {att.uploadError
+                    ? att.uploadError
+                    : att.status === "error"
                     ? att.error
                     : att.uploadProgress != null
                       ? `Uploading ${att.uploadProgress}%`

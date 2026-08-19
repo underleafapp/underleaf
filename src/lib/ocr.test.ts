@@ -1,17 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
-const { mockExtractTextFromPdf } = vi.hoisted(() => ({
+const { mockExtractTextFromPdf, mockCreateWorker, mockRecognize, mockTerminate } = vi.hoisted(() => ({
   mockExtractTextFromPdf: vi.fn(),
+  mockCreateWorker: vi.fn(),
+  mockRecognize: vi.fn(),
+  mockTerminate: vi.fn(),
 }))
 
 vi.mock("tesseract.js", () => ({
   default: {
-    createWorker: vi.fn(() =>
-      Promise.resolve({
-        recognize: vi.fn(() => Promise.resolve({ data: { text: "recognized text" } })),
-        terminate: vi.fn(),
-      })
-    ),
+    createWorker: mockCreateWorker,
   },
 }))
 
@@ -28,6 +26,7 @@ vi.mock("react-pdf", () => ({
     GlobalWorkerOptions: { workerSrc: "" },
     getDocument: vi.fn(() => ({
       promise: Promise.resolve({
+        destroy: vi.fn().mockResolvedValue(undefined),
         numPages: 2,
         getPage: vi.fn((n: number) => Promise.resolve({
           getViewport: () => ({ width: 100, height: 200 }),
@@ -68,14 +67,30 @@ vi.mock("@/lib/docx-extract", () => ({
   ),
 }))
 
-import { extractFileText, enrichImageBlock, serverOcrImage, serverPdfOcr, ocrImage } from "./ocr"
+import {
+  OCR_WORKER_IDLE_MS,
+  extractFileText,
+  enrichImageBlock,
+  serverOcrImage,
+  serverPdfOcr,
+  ocrImage,
+  terminateOcrWorker,
+} from "./ocr"
 
 const originalFetch = global.fetch
 
 describe("ocr", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await terminateOcrWorker()
     vi.clearAllMocks()
+    mockRecognize.mockResolvedValue({ data: { text: "recognized text" } })
+    mockTerminate.mockResolvedValue(undefined)
+    mockCreateWorker.mockImplementation(async () => ({
+      recognize: mockRecognize,
+      terminate: mockTerminate,
+    }))
     global.fetch = originalFetch
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({} as CanvasRenderingContext2D)) as unknown as typeof HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.toBlob = function (cb: BlobCallback) {
       cb(new Blob([], { type: "image/png" }))
     }
@@ -95,6 +110,61 @@ describe("ocr", () => {
       const file = new File(["fake"], "test.png", { type: "image/png" })
       const text = await ocrImage(file)
       expect(text).toBe("recognized text")
+    })
+
+    it("reuses one worker for sequential and concurrent recognition", async () => {
+      const file = new File(["fake"], "test.png", { type: "image/png" })
+      await Promise.all([ocrImage(file), ocrImage(file)])
+      await ocrImage(file)
+
+      expect(mockCreateWorker).toHaveBeenCalledOnce()
+      expect(mockRecognize).toHaveBeenCalledTimes(3)
+      expect(mockTerminate).not.toHaveBeenCalled()
+    })
+
+    it("terminates only after the final active recognition finishes", async () => {
+      let finishFirst!: () => void
+      let finishSecond!: () => void
+      mockRecognize
+        .mockImplementationOnce(() => new Promise((resolve) => {
+          finishFirst = () => resolve({ data: { text: "first" } })
+        }))
+        .mockImplementationOnce(() => new Promise((resolve) => {
+          finishSecond = () => resolve({ data: { text: "second" } })
+        }))
+      const file = new File(["fake"], "test.png", { type: "image/png" })
+      const first = ocrImage(file)
+      const second = ocrImage(file)
+      await vi.waitFor(() => expect(mockRecognize).toHaveBeenCalledTimes(2))
+
+      window.dispatchEvent(new Event("pagehide"))
+      expect(mockTerminate).not.toHaveBeenCalled()
+      finishFirst()
+      await first
+      expect(mockTerminate).not.toHaveBeenCalled()
+      finishSecond()
+      await second
+      expect(mockTerminate).toHaveBeenCalledOnce()
+    })
+
+    it("terminates after the idle timeout and recreates on later work", async () => {
+      vi.useFakeTimers()
+      const file = new File(["fake"], "test.png", { type: "image/png" })
+      await ocrImage(file)
+      await vi.advanceTimersByTimeAsync(OCR_WORKER_IDLE_MS)
+      expect(mockTerminate).toHaveBeenCalledOnce()
+
+      await ocrImage(file)
+      expect(mockCreateWorker).toHaveBeenCalledTimes(2)
+    })
+
+    it("logs no operational failure when termination rejects and still recreates", async () => {
+      const file = new File(["fake"], "test.png", { type: "image/png" })
+      await ocrImage(file)
+      mockTerminate.mockRejectedValueOnce(new Error("terminate failed"))
+      await expect(terminateOcrWorker()).resolves.toBeUndefined()
+      await expect(ocrImage(file)).resolves.toBe("recognized text")
+      expect(mockCreateWorker).toHaveBeenCalledTimes(2)
     })
   })
 

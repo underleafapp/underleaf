@@ -168,8 +168,10 @@ describe("ChatInput", () => {
     )
   })
 
-  it("falls back to a blob preview URL when the image upload fails", async () => {
-    const onUploadImage = vi.fn().mockRejectedValue(new Error("upload failed"))
+  it("does not send failed image uploads and retries them on the next send", async () => {
+    const onUploadImage = vi.fn()
+      .mockRejectedValueOnce(new Error("upload failed"))
+      .mockResolvedValueOnce("/api/uploads/retried-image")
     const onSend = vi.fn()
     const user = userEvent.setup()
     render(<ChatInput onSend={onSend} onUploadImage={onUploadImage} />)
@@ -180,11 +182,17 @@ describe("ChatInput", () => {
     await waitFor(() => expect(getSendButton()).toBeEnabled())
     await user.click(getSendButton())
 
-    await waitFor(() => expect(onSend).toHaveBeenCalled())
+    expect(await screen.findByText(/upload failed.*retry sending/i)).toBeInTheDocument()
+    expect(onSend).not.toHaveBeenCalled()
+    expect(onUploadImage).toHaveBeenCalledTimes(1)
+
+    await user.click(getSendButton())
+    await waitFor(() => expect(onSend).toHaveBeenCalledOnce())
     const [message, attachments] = onSend.mock.calls[0] as [string, Array<{ preview: string }>]
     expect(message).toContain("--- From: photo.png ---")
-    expect(message).toContain("--- Image: blob:")
-    expect(attachments[0].preview).toMatch(/^blob:/)
+    expect(message).toContain("--- Image: /api/uploads/retried-image ---")
+    expect(attachments[0].preview).toBe("/api/uploads/retried-image")
+    expect(onUploadImage).toHaveBeenCalledTimes(2)
   })
 
   it("disables all buttons when disabled", () => {

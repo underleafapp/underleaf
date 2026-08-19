@@ -16,6 +16,8 @@ interface ImageCacheEntry {
 
 const imageCompileCache = new Map<string, ImageCacheEntry>()
 const IMAGE_CACHE_MAX = 30
+export const IMAGE_CACHE_MAX_BYTES = 64 * 1024 * 1024
+let imageCompileCacheBytes = 0
 
 interface MermaidCacheEntry {
   hash: string
@@ -55,8 +57,33 @@ function computeImageBlockHash(block: Block, pdfOptions?: Partial<PdfOptions>, c
 
 export function clearImageCompileCache() {
   imageCompileCache.clear()
+  imageCompileCacheBytes = 0
   mermaidCompileCache.clear()
   drawingCompileCache.clear()
+}
+
+function touchCacheEntry<K, V>(cache: Map<K, V>, key: K, value: V): void {
+  cache.delete(key)
+  cache.set(key, value)
+}
+
+function cacheImageEntry(key: string, entry: ImageCacheEntry): void {
+  const previous = imageCompileCache.get(key)
+  if (previous) {
+    imageCompileCacheBytes -= previous.file.size
+    imageCompileCache.delete(key)
+  }
+  if (entry.file.size > IMAGE_CACHE_MAX_BYTES) return
+
+  imageCompileCache.set(key, entry)
+  imageCompileCacheBytes += entry.file.size
+  while (imageCompileCache.size > IMAGE_CACHE_MAX || imageCompileCacheBytes > IMAGE_CACHE_MAX_BYTES) {
+    const oldestKey = imageCompileCache.keys().next().value
+    if (oldestKey === undefined) break
+    const oldest = imageCompileCache.get(oldestKey)
+    imageCompileCache.delete(oldestKey)
+    if (oldest) imageCompileCacheBytes -= oldest.file.size
+  }
 }
 
 async function resolveMermaidRender(b: Block): Promise<{ svg: string; viewBox: { width: number; height: number } | null; png: File | null } | null> {
@@ -66,7 +93,10 @@ async function resolveMermaidRender(b: Block): Promise<{ svg: string; viewBox: {
 
   const hash = `${source}|${md?.theme ?? "default"}`
   const cached = mermaidCompileCache.get(b.id)
-  if (cached && cached.hash === hash) return { svg: cached.svg, viewBox: cached.viewBox, png: cached.png }
+  if (cached && cached.hash === hash) {
+    touchCacheEntry(mermaidCompileCache, b.id, cached)
+    return { svg: cached.svg, viewBox: cached.viewBox, png: cached.png }
+  }
 
   try {
     const rendered = await renderMermaid(source, md?.theme)
@@ -74,7 +104,7 @@ async function resolveMermaidRender(b: Block): Promise<{ svg: string; viewBox: {
       ? await rasterizeMermaidToPng(rendered.svg, b.id)
       : null
     const entry: MermaidCacheEntry = { hash, svg: rendered.svg, viewBox: rendered.viewBox, png }
-    mermaidCompileCache.set(b.id, entry)
+    touchCacheEntry(mermaidCompileCache, b.id, entry)
     if (mermaidCompileCache.size > MERMAID_CACHE_MAX) {
       const firstKey = mermaidCompileCache.keys().next().value
       if (firstKey) mermaidCompileCache.delete(firstKey)
@@ -125,6 +155,7 @@ async function resolveDrawingRender(b: Block): Promise<ResolvedDrawing | null> {
   const hash = JSON.stringify(strokes)
   let cached = drawingCompileCache.get(b.id)
   if (cached?.hash === hash && cached.svg !== null) {
+    touchCacheEntry(drawingCompileCache, b.id, cached)
     return { file: drawingSvgToFile(cached.svg), ext: "svg", viewBox: drawingViewBox }
   }
 
@@ -133,9 +164,10 @@ async function resolveDrawingRender(b: Block): Promise<ResolvedDrawing | null> {
       const file = await rasterizeDrawingToPng(strokes)
       if (cached?.hash === hash) {
         cached.png = file
+        touchCacheEntry(drawingCompileCache, b.id, cached)
       } else {
         cached = { hash, svg: null, png: file }
-        drawingCompileCache.set(b.id, cached)
+        touchCacheEntry(drawingCompileCache, b.id, cached)
       }
       evictDrawingCacheEntry()
       return { file, ext: "png", viewBox: drawingViewBox }
@@ -144,9 +176,10 @@ async function resolveDrawingRender(b: Block): Promise<ResolvedDrawing | null> {
     const file = drawingSvgToFile(rendered.svg)
     if (cached?.hash === hash) {
       cached.svg = rendered.svg
+      touchCacheEntry(drawingCompileCache, b.id, cached)
     } else {
       cached = { hash, svg: rendered.svg, png: null }
-      drawingCompileCache.set(b.id, cached)
+      touchCacheEntry(drawingCompileCache, b.id, cached)
     }
     evictDrawingCacheEntry()
     return { file, ext: "svg", viewBox: drawingViewBox }
@@ -165,6 +198,7 @@ async function resolveDrawingPng(b: Block): Promise<ResolvedDrawing | null> {
   const hash = JSON.stringify(strokes)
   let cached = drawingCompileCache.get(b.id)
   if (cached?.hash === hash && cached.png !== null) {
+    touchCacheEntry(drawingCompileCache, b.id, cached)
     return { file: cached.png, ext: "png", viewBox: drawingViewBox }
   }
 
@@ -172,9 +206,10 @@ async function resolveDrawingPng(b: Block): Promise<ResolvedDrawing | null> {
     const file = await rasterizeDrawingToPng(strokes)
     if (cached?.hash === hash) {
       cached.png = file
+      touchCacheEntry(drawingCompileCache, b.id, cached)
     } else {
       cached = { hash, svg: null, png: file }
-      drawingCompileCache.set(b.id, cached)
+      touchCacheEntry(drawingCompileCache, b.id, cached)
     }
     evictDrawingCacheEntry()
     return { file, ext: "png", viewBox: drawingViewBox }
@@ -284,6 +319,7 @@ export async function resolveBlockMedia(block: Block, opts: BlockMediaOptions = 
     const blockHash = computeImageBlockHash(block, opts.pdfOptions, opts.compress !== false)
     const cached = imageCompileCache.get(block.id)
     if (cached && cached.blockHash === blockHash) {
+      touchCacheEntry(imageCompileCache, block.id, cached)
       return { id: cached.localId, file: cached.file, ext: cached.file.name.split(".").pop() || "png" }
     }
 
@@ -332,11 +368,7 @@ export async function resolveBlockMedia(block: Block, opts: BlockMediaOptions = 
     }
 
     const imgId = crypto.randomUUID()
-    imageCompileCache.set(block.id, { blockHash, file, localId: imgId })
-    if (imageCompileCache.size > IMAGE_CACHE_MAX) {
-      const firstKey = imageCompileCache.keys().next().value
-      if (firstKey) imageCompileCache.delete(firstKey)
-    }
+    cacheImageEntry(block.id, { blockHash, file, localId: imgId })
     return { id: imgId, file, ext: file.name.split(".").pop() || "png" }
   }
 
