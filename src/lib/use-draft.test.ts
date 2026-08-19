@@ -582,6 +582,59 @@ describe("useDraft", () => {
     vi.useRealTimers()
   })
 
+  it("coalesces a pending typing burst with the discrete action that follows it", async () => {
+    const { result } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    vi.useFakeTimers()
+    act(() => { result.current.setTitle("Before") })
+    act(() => { result.current.pushUndoDebounced() })
+    act(() => { result.current.setTitle("Typed query") })
+    act(() => { result.current.pushUndo() })
+    act(() => { result.current.setTitle("Inserted block") })
+
+    act(() => { result.current.undo() })
+    expect(result.current.title).toBe("Before")
+    act(() => { result.current.redo() })
+    expect(result.current.title).toBe("Inserted block")
+    vi.useRealTimers()
+  })
+
+  it("keeps an explicit undo transaction atomic beyond the typing debounce", async () => {
+    const { result } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    vi.useFakeTimers()
+    act(() => { result.current.setTitle("Before") })
+    act(() => { result.current.beginUndoTransaction() })
+    act(() => {
+      result.current.setTitle("/section")
+      result.current.pushUndoDebounced()
+      vi.advanceTimersByTime(2_500)
+    })
+    act(() => { result.current.pushUndo() })
+    act(() => { result.current.setTitle("Inserted block") })
+
+    act(() => { result.current.undo() })
+    expect(result.current.title).toBe("Before")
+    act(() => { result.current.redo() })
+    expect(result.current.title).toBe("Inserted block")
+    vi.useRealTimers()
+  })
+
+  it("makes a cancelled explicit transaction undoable", async () => {
+    const { result } = renderDraft()
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    act(() => { result.current.setTitle("Before") })
+    act(() => { result.current.beginUndoTransaction() })
+    act(() => { result.current.setTitle("/literal") })
+    act(() => { result.current.cancelUndoTransaction() })
+    act(() => { result.current.undo() })
+
+    expect(result.current.title).toBe("Before")
+  })
+
   it("autosaves 1500ms after the last edit", async () => {
     const { result } = renderDraft()
     await waitFor(() => expect(result.current.isLoaded).toBe(true))

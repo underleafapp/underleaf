@@ -268,7 +268,7 @@ vi.mock("@/components/ui/color-picker", () => ({
 }))
 
 vi.mock("@/components/markdown-editor", () => ({
-  MarkdownEditor: ({ value, onChange }: any) => <textarea data-testid="markdown-editor" value={value} onChange={(e) => onChange(e.target.value)} />,
+  MarkdownEditor: ({ value, onChange, enableSlashCommands }: any) => <textarea data-testid="markdown-editor" data-slash-enabled={String(Boolean(enableSlashCommands))} value={value} onChange={(e) => onChange(e.target.value)} />,
 }))
 
 import { BlockEditor } from "./block-editor"
@@ -293,6 +293,18 @@ describe("BlockEditor", () => {
   it("renders section editor for section block", () => {
     render(<BlockEditor block={makeBlock("section", { data: { heading: "Test", content: "Content" } } as any)} onUpdate={onUpdate} />)
     expect(screen.getByDisplayValue("Test")).toBeInTheDocument()
+  })
+
+  it("enables slash commands only for document-body Markdown fields", () => {
+    const slashProps = { onInsertBlock: () => true, canInsertBlock: () => true }
+    const { rerender } = render(<BlockEditor block={makeBlock("section", { data: { heading: "Test", content: "" } } as any)} onUpdate={onUpdate} {...slashProps} />)
+    expect(screen.getByTestId("markdown-editor")).toHaveAttribute("data-slash-enabled", "true")
+
+    rerender(<BlockEditor block={makeBlock("appendix", { data: { title: "Appendix", content: "" } } as any)} onUpdate={onUpdate} {...slashProps} />)
+    expect(screen.getByTestId("markdown-editor")).toHaveAttribute("data-slash-enabled", "true")
+
+    rerender(<BlockEditor block={makeBlock("problem", { data: { number: 1, question: "", solution: "" } } as any)} onUpdate={onUpdate} {...slashProps} />)
+    expect(screen.getAllByTestId("markdown-editor").every((editor) => editor.getAttribute("data-slash-enabled") === "false")).toBe(true)
   })
 
   it("renders cover editor for cover block", () => {

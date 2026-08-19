@@ -1,5 +1,6 @@
-import { useEffect, useRef, type CSSProperties } from "react"
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { useEditor, EditorContent, type Editor } from "@tiptap/react"
+import type { EditorView } from "@tiptap/pm/view"
 import StarterKit from "@tiptap/starter-kit"
 import { DOMParser as ProseMirrorDOMParser } from "prosemirror-model"
 import LinkExtension from "@tiptap/extension-link"
@@ -16,6 +17,10 @@ import { marked } from "marked"
 import { logger } from "@/lib/client-logger"
 import TurndownService from "turndown"
 import { DynamicVariable } from "@/components/dynamic-variable-extension"
+import { SlashCommandMenu, SLASH_COMMAND_LIST_ID, type SlashMenuPosition } from "@/components/slash-command-menu"
+import { useSlashCommandActions } from "@/components/slash-command-context"
+import { filterSlashCommands } from "@/lib/slash-commands"
+import type { BlockType } from "@/types/block"
 import {
   TextBIcon, TextItalicIcon, TextUnderlineIcon as UnderlineIcon, CodeIcon, ListIcon, ListNumbersIcon,
   TextHOneIcon, TextHTwoIcon, TextHThreeIcon, LinkIcon, NotePencilIcon,
@@ -147,7 +152,173 @@ function Quote1(props: { className?: string }) {
 }
 
 export function RichTextEditor({ value, onChange, placeholder, minHeight = "200px", style }: RichTextEditorProps) {
+  const slashActions = useSlashCommandActions()
+  const slashActionsRef = useRef(slashActions)
+  slashActionsRef.current = slashActions
+  const onChangeRef = useRef(onChange)
+  onChangeRef.current = onChange
   const lastEmittedValueRef = useRef<string | null>(null)
+  const slashViewRef = useRef<EditorView | null>(null)
+  const slashCommitInProgressRef = useRef(false)
+  const [slashMenu, setSlashMenu] = useState<{
+    from: number
+    to: number
+    query: string
+    position: SlashMenuPosition
+  } | null>(null)
+  const slashMenuRef = useRef(slashMenu)
+  slashMenuRef.current = slashMenu
+  const [activeSlashType, setActiveSlashType] = useState<BlockType | null>(null)
+  const activeSlashTypeRef = useRef(activeSlashType)
+  activeSlashTypeRef.current = activeSlashType
+  const keyDownRef = useRef<(view: EditorView, event: KeyboardEvent) => boolean>(() => false)
+  const textInputRef = useRef<(view: EditorView, from: number, to: number, text: string) => boolean>(() => false)
+
+  const activateSlashType = (type: BlockType | null) => {
+    activeSlashTypeRef.current = type
+    setActiveSlashType(type)
+  }
+
+  const closeSlashMenu = () => {
+    if (slashMenuRef.current && !slashCommitInProgressRef.current) {
+      slashActionsRef.current?.cancelTransaction?.()
+    }
+    slashViewRef.current = null
+    slashMenuRef.current = null
+    setSlashMenu(null)
+    activateSlashType(null)
+  }
+
+  const availableSlashCommands = useMemo(() => {
+    if (!slashActions || !slashMenu) return []
+    return filterSlashCommands(slashMenu.query).filter((item) => slashActions.canInsertBlock(item.type))
+  }, [slashActions, slashMenu])
+
+  useEffect(() => {
+    if (!slashMenu) return
+    if (activeSlashType && availableSlashCommands.some((item) => item.type === activeSlashType)) return
+    activateSlashType(availableSlashCommands[0]?.type ?? null)
+  }, [activeSlashType, availableSlashCommands, slashMenu])
+
+  const syncSlashMenu = (view: EditorView) => {
+    if (slashCommitInProgressRef.current) return
+    const current = slashMenuRef.current
+    if (!current) return
+    const { selection, doc } = view.state
+    const to = selection.from
+    if (!selection.empty || to < current.from + 1 || current.from > doc.content.size) {
+      closeSlashMenu()
+      return
+    }
+    try {
+      if (!doc.resolve(current.from).sameParent(selection.$from)) {
+        closeSlashMenu()
+        return
+      }
+      const typed = doc.textBetween(current.from, to, "\n", "\n")
+      if (!typed.startsWith("/") || !/^\/[^\s/]{0,64}$/u.test(typed)) {
+        closeSlashMenu()
+        return
+      }
+      const query = typed.slice(1)
+      if (query !== current.query || to !== current.to) {
+        const next = { ...current, query, to }
+        slashMenuRef.current = next
+        setSlashMenu(next)
+      }
+    } catch {
+      closeSlashMenu()
+    }
+  }
+
+  const openSlashMenu = (view: EditorView, from: number, to: number): boolean => {
+    const actions = slashActionsRef.current
+    if (!actions || view.composing) return false
+    const { selection } = view.state
+    const parent = selection.$from.parent
+    if (!selection.empty || !parent.isTextblock || parent.type.name === "codeBlock" || parent.textContent.trim()) return false
+
+    let position: SlashMenuPosition
+    try {
+      const coordinates = view.coordsAtPos(from)
+      position = { left: coordinates.left, top: coordinates.top, bottom: coordinates.bottom }
+    } catch {
+      const rect = view.dom.getBoundingClientRect()
+      position = { left: rect.left + 12, top: rect.top + 12, bottom: rect.top + 32 }
+    }
+
+    actions.beginTransaction?.()
+    view.dispatch(view.state.tr.insertText("/", from, to))
+    slashViewRef.current = view
+    const next = { from, to: from + 1, query: "", position }
+    slashMenuRef.current = next
+    setSlashMenu(next)
+    activateSlashType(filterSlashCommands("").find((item) => actions.canInsertBlock(item.type))?.type ?? null)
+    return true
+  }
+
+  const selectSlashCommand = (type: BlockType) => {
+    const actions = slashActionsRef.current
+    const current = slashMenuRef.current
+    const view = slashViewRef.current
+    if (!actions || !current || !view || !actions.canInsertBlock(type)) return
+    const typedQuery = `/${current.query}`
+    slashCommitInProgressRef.current = true
+    try {
+      view.focus()
+      view.dispatch(view.state.tr.delete(current.from, current.to))
+      if (!actions.insertBlock(type)) {
+        view.dispatch(view.state.tr.insertText(typedQuery, current.from, current.from))
+        return
+      }
+      closeSlashMenu()
+    } finally {
+      slashCommitInProgressRef.current = false
+    }
+  }
+
+  keyDownRef.current = (view, event) => {
+    const current = slashMenuRef.current
+    if (current) {
+      const actions = slashActionsRef.current
+      const enabled = actions
+        ? filterSlashCommands(current.query).filter((item) => actions.canInsertBlock(item.type))
+        : []
+      const activeIndex = enabled.findIndex((item) => item.type === activeSlashTypeRef.current)
+      if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
+        event.preventDefault()
+        if (enabled.length === 0) return true
+        let nextIndex = activeIndex >= 0 ? activeIndex : 0
+        if (event.key === "ArrowDown") nextIndex = (nextIndex + 1) % enabled.length
+        if (event.key === "ArrowUp") nextIndex = (nextIndex - 1 + enabled.length) % enabled.length
+        if (event.key === "Home") nextIndex = 0
+        if (event.key === "End") nextIndex = enabled.length - 1
+        activateSlashType(enabled[nextIndex].type)
+        return true
+      }
+      if (event.key === "Enter") {
+        event.preventDefault()
+        const type = enabled.find((item) => item.type === activeSlashTypeRef.current)?.type
+        if (type) selectSlashCommand(type)
+        return true
+      }
+      if (event.key === "Escape") {
+        event.preventDefault()
+        closeSlashMenu()
+        return true
+      }
+      return false
+    }
+
+    if (event.key !== "/" || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return false
+    return openSlashMenu(view, view.state.selection.from, view.state.selection.to)
+  }
+
+  textInputRef.current = (view, from, to, text) => {
+    if (text !== "/" || slashMenuRef.current) return false
+    return openSlashMenu(view, from, to)
+  }
+
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -175,8 +346,11 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
       const html = editor.getHTML()
       const md = htmlToMarkdown(html)
       lastEmittedValueRef.current = md
-      onChange(md)
+      onChangeRef.current(md)
+      syncSlashMenu(editor.view)
     },
+    onSelectionUpdate: ({ editor }) => syncSlashMenu(editor.view),
+    onBlur: () => closeSlashMenu(),
     editorProps: {
       attributes: {
         class: "prose prose-sm dark:prose-invert max-w-none focus:outline-none min-h-[200px] px-3 py-2 cursor-text caret-foreground",
@@ -203,7 +377,9 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
           }
         }
         return false
-      }
+      },
+      handleKeyDown: (view, event) => keyDownRef.current(view, event),
+      handleTextInput: (view, from, to, text) => textInputRef.current(view, from, to, text),
     },
   })
 
@@ -217,6 +393,43 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
       lastEmittedValueRef.current = value
     }
   }, [value, editor])
+
+  useEffect(() => {
+    const dom = editor?.view.dom
+    if (!dom) return
+    if (slashMenu) {
+      dom.setAttribute("aria-controls", SLASH_COMMAND_LIST_ID)
+      dom.setAttribute("aria-expanded", "true")
+      if (activeSlashType) dom.setAttribute("aria-activedescendant", `slash-command-${activeSlashType}`)
+      else dom.removeAttribute("aria-activedescendant")
+    } else {
+      dom.removeAttribute("aria-controls")
+      dom.removeAttribute("aria-expanded")
+      dom.removeAttribute("aria-activedescendant")
+    }
+    return () => {
+      dom.removeAttribute("aria-controls")
+      dom.removeAttribute("aria-expanded")
+      dom.removeAttribute("aria-activedescendant")
+    }
+  }, [activeSlashType, editor, slashMenu])
+
+  useEffect(() => () => {
+    if (slashMenuRef.current && !slashCommitInProgressRef.current) {
+      slashActionsRef.current?.cancelTransaction?.()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!slashMenu) return
+    const close = () => closeSlashMenu()
+    window.addEventListener("resize", close)
+    window.addEventListener("scroll", close, true)
+    return () => {
+      window.removeEventListener("resize", close)
+      window.removeEventListener("scroll", close, true)
+    }
+  }, [slashMenu])
 
   return (
     <div
@@ -240,7 +453,17 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = "200p
       }}
     >
       <MenuBar editor={editor} />
-      <EditorContent editor={editor} className="flex-1 [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[200px] [&_.ProseMirror]:h-full [&_.ProseMirror]:cursor-text [&_.ProseMirror]:caret-foreground" style={style} />
+      <EditorContent editor={editor} data-editor-primary className="flex-1 [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[200px] [&_.ProseMirror]:h-full [&_.ProseMirror]:cursor-text [&_.ProseMirror]:caret-foreground" style={style} />
+      {slashMenu && slashActions && (
+        <SlashCommandMenu
+          query={slashMenu.query}
+          position={slashMenu.position}
+          activeType={activeSlashType}
+          canInsert={slashActions.canInsertBlock}
+          onActiveTypeChange={activateSlashType}
+          onSelect={selectSlashCommand}
+        />
+      )}
     </div>
   )
 }

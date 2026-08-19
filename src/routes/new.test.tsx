@@ -27,7 +27,10 @@ const { mockUseBreakpoint } = vi.hoisted(() => ({ mockUseBreakpoint: vi.fn(() =>
 
 
 const { mockDraftStoreState } = vi.hoisted(() => ({
-  mockDraftStoreState: { blocks: [] as any[], setBlocks: vi.fn() },
+  mockDraftStoreState: {
+    blocks: [] as any[],
+    setBlocks: (() => undefined) as (blocks: any[]) => void,
+  },
 }))
 
 const { mockIsDesktop, mockDesktopInvoke, mockDesktopOn } = vi.hoisted(() => ({
@@ -397,13 +400,23 @@ vi.mock("@/components/sortable-block", async () => {
 })
 
 vi.mock("@/components/block-editor", () => ({
-  BlockEditor: ({ block, onUpdate }: any) => (
+  BlockEditor: ({ block, onUpdate, onInsertBlock, canInsertBlock }: any) => (
     <div data-testid="block-editor" data-block-id={block.id}>
       <input
         data-testid="block-editor-input"
         value={block.data?.heading || ""}
         onChange={(e) => onUpdate(block.id, { heading: e.target.value })}
       />
+      {onInsertBlock && (
+        <button
+          type="button"
+          data-testid="slash-insert-section"
+          disabled={!canInsertBlock?.("section")}
+          onClick={() => onInsertBlock("section")}
+        >
+          Insert section below
+        </button>
+      )}
     </div>
   ),
 }))
@@ -946,6 +959,27 @@ describe("/new route", () => {
       await waitFor(() => {
         expect(screen.getByTestId("editor-menubar")).toBeInTheDocument()
       })
+    })
+
+    it("inserts a slash-command block immediately after the edited block", async () => {
+      await renderNewRoute()
+      fireEvent.click(screen.getAllByTestId("sortable-block")[0])
+      await waitFor(() => expect(screen.getByTestId("block-editor")).toHaveAttribute("data-block-id", "b1"))
+
+      fireEvent.click(screen.getByTestId("slash-insert-section"))
+
+      await waitFor(() => {
+        const rows = screen.getAllByTestId("sortable-block")
+        expect(rows).toHaveLength(4)
+        expect(rows.map((row) => row.textContent)).toEqual([
+          expect.stringContaining("First Block"),
+          expect.stringContaining("Section"),
+          expect.stringContaining("Second Block"),
+          expect.stringContaining("Third Block"),
+        ])
+        expect(screen.getByTestId("block-editor")).not.toHaveAttribute("data-block-id", "b1")
+      })
+      expect(mockUseDraftFns.pushUndo).toHaveBeenCalledTimes(1)
     })
 
     it("shows error state when compile fails", async () => {

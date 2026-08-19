@@ -63,6 +63,7 @@ import "drawesome/styles.css"
 import { serializeTableForAi, serializeChartForAi, displayTable, displayChart, bulletsToText, textToBullets } from "@/lib/inline-ai-format"
 import { InlineAiActions, MathInlineAi, InlineStructuredAi, MermaidInlineAi } from "@/components/inline-ai"
 import { ColorPicker } from "@/components/ui/color-picker"
+import { SlashCommandProvider } from "@/components/slash-command-context"
 
 const EquationPdfPreview = lazy(() => import("@/components/equation-pdf-preview").then((m) => ({ default: m.EquationPdfPreview })))
 
@@ -100,13 +101,27 @@ interface BlockEditorProps {
   onClearBlockDefaults?: (type: BlockType) => void
   blockDefaultsExist?: boolean
   availableLabels?: BlockLabel[]
+  onInsertBlock?: (type: BlockType) => boolean
+  canInsertBlock?: (type: BlockType) => boolean
+  onSlashCommandOpen?: () => void
+  onSlashCommandCancel?: () => void
 }
 
-export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory, syntaxHighlighting, onRunCodeBlock, onSaveBlockDefaults, onClearBlockDefaults, blockDefaultsExist, availableLabels }: BlockEditorProps) {
+export function BlockEditor({ block, onUpdate, onNameChange, enforceMandatory, syntaxHighlighting, onRunCodeBlock, onSaveBlockDefaults, onClearBlockDefaults, blockDefaultsExist, availableLabels, onInsertBlock, canInsertBlock, onSlashCommandOpen, onSlashCommandCancel }: BlockEditorProps) {
+  const slashActions = onInsertBlock && canInsertBlock
+    ? {
+        insertBlock: onInsertBlock,
+        canInsertBlock,
+        beginTransaction: onSlashCommandOpen,
+        cancelTransaction: onSlashCommandCancel,
+      }
+    : null
   return (
-    <div className="space-y-4" data-editor-block-id={block.id} tabIndex={-1}>
-      <BlockEditorInner block={block} onUpdate={onUpdate} onNameChange={onNameChange} enforceMandatory={enforceMandatory} syntaxHighlighting={syntaxHighlighting} onRunCodeBlock={onRunCodeBlock} onSaveBlockDefaults={onSaveBlockDefaults} onClearBlockDefaults={onClearBlockDefaults} blockDefaultsExist={blockDefaultsExist} availableLabels={availableLabels} />
-    </div>
+    <SlashCommandProvider actions={slashActions}>
+      <div className="space-y-4" data-editor-block-id={block.id} tabIndex={-1}>
+        <BlockEditorInner block={block} onUpdate={onUpdate} onNameChange={onNameChange} enforceMandatory={enforceMandatory} syntaxHighlighting={syntaxHighlighting} onRunCodeBlock={onRunCodeBlock} onSaveBlockDefaults={onSaveBlockDefaults} onClearBlockDefaults={onClearBlockDefaults} blockDefaultsExist={blockDefaultsExist} availableLabels={availableLabels} onInsertBlock={onInsertBlock} canInsertBlock={canInsertBlock} onSlashCommandOpen={onSlashCommandOpen} onSlashCommandCancel={onSlashCommandCancel} />
+      </div>
+    </SlashCommandProvider>
   )
 }
 
@@ -447,6 +462,7 @@ function SectionEditor({ block, onUpdate }: BlockEditorProps) {
             onChange={(v) => onUpdate(block.id, { content: v })}
             placeholder="Write in Markdown..."
             style={fontStyle(d.fontFamily)}
+            enableSlashCommands
           />
         </FieldContent>
       </Field>
@@ -1217,6 +1233,7 @@ function AppendixEditor({ block, onUpdate }: BlockEditorProps) {
             onChange={(v) => onUpdate(block.id, { content: v })}
             placeholder="Appendix content..."
             style={fontStyle(d.fontFamily)}
+            enableSlashCommands
           />
         </FieldContent>
       </Field>

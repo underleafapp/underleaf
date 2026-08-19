@@ -103,7 +103,7 @@ import { isDesktop as isDesktopEnv, isMacOS } from "@/lib/desktop-env"
 import { invoke, on } from "@/lib/desktop-bridge"
 import { shouldConfirmRun } from "@/lib/code-run-safety"
 import { useDraftImageUpload } from "@/hooks/use-draft-image-upload"
-import { subscribeToEditorNavigation } from "@/lib/editor-navigation"
+import { focusEditorBlock, subscribeToEditorNavigation } from "@/lib/editor-navigation"
 import type { MenuAction } from "@/lib/desktop-menu-actions"
 
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -245,7 +245,7 @@ function NewAssignment() {
   const { user, effectiveUserId, loading } = useAuth()
   const userPlan = user?.plan ?? "anonymous"
 
-  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, pushUndo, pushUndoDebounced, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan, fallbackTemplate)
+  const { isLoaded, draftId, blocks, setBlocks, selectedId, setSelectedId, title, setTitle, pdfOptions, setPdfOptions, variables, agentSessionId, setAgentSessionId, recentDrafts, switchDraft, createNewDraft, undo, redo, pushUndo, pushUndoDebounced, beginUndoTransaction, cancelUndoTransaction, saveNow, versions, loadVersions, restoreVersion } = useDraft(requestedDraftId, userPlan, fallbackTemplate)
   const isDesktop = useBreakpoint("desktop")
   const isWide = useBreakpoint("wide")
 
@@ -1077,18 +1077,34 @@ function NewAssignment() {
     setBlocks((prev) => moveBlocksToBottomOperation(prev, ids))
   }
 
-  const insertBlockAt = (id: string, type: BlockType, offset: number) => {
-    if (!canAddBlocks(blocks, 1)) return
-    if (type === "image" && !canAddImages(blocks, 1)) return
+  const canInsertBlockAt = (id: string, type: BlockType): boolean => {
+    const currentBlocks = useDraftStore.getState().blocks
+    return currentBlocks.some((block) => block.id === id)
+      && currentBlocks.length < getBlockLimit()
+      && (
+        type !== "image"
+        || userPlan === "premium"
+        || countImages(currentBlocks) < getImageLimitForPlan(userPlan)
+      )
+  }
+
+  const insertBlockAt = (id: string, type: BlockType, offset: number): string | null => {
+    const currentBlocks = useDraftStore.getState().blocks
+    if (!currentBlocks.some((block) => block.id === id)) return null
+    if (!canAddBlocks(currentBlocks, 1)) return null
+    if (type === "image" && !canAddImages(currentBlocks, 1)) return null
     pushUndo()
     const newId = crypto.randomUUID()
     const defaults = blockDefaults[type as keyof BlockDefaultsMap] as Record<string, unknown> | undefined
     const data = defaults ? { ...getDefaultData(type), ...defaults } : getDefaultData(type)
     const newBlock: Block = { id: newId, type, data, name: getDefaultBlockName(type) }
-    setBlocks((prev) => insertBlockAtOperation(prev, id, newBlock, offset))
+    useDraftStore.getState().setBlocks(insertBlockAtOperation(currentBlocks, id, newBlock, offset))
     setSelectedId(newId)
-    Analytics.blockAdded(type, blocks.length + 1)
+    setSelectedIds([])
+    setSelectionMode(false)
+    Analytics.blockAdded(type, currentBlocks.length + 1)
     window.dispatchEvent(new Event(TOUR_BLOCK_ADDED_EVENT))
+    return newId
   }
 
   const insertBlockAbove = (id: string) => {
@@ -3636,6 +3652,15 @@ function NewAssignment() {
                     tableLabels: pdfOptions.tableLabels,
                     mathLabels: pdfOptions.mathLabels,
                   })}
+                  canInsertBlock={(type) => canInsertBlockAt(selected.id, type)}
+                  onSlashCommandOpen={beginUndoTransaction}
+                  onSlashCommandCancel={cancelUndoTransaction}
+                  onInsertBlock={(type) => {
+                    const newId = insertBlockAt(selected.id, type, 1)
+                    if (!newId) return false
+                    focusEditorBlock(newId)
+                    return true
+                  }}
                 />
               </div>
             ) : (

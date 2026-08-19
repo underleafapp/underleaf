@@ -82,6 +82,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
   const undoStack = useRef<DraftSnapshot[]>([])
   const redoStack = useRef<DraftSnapshot[]>([])
   const pendingUndoSnapshotRef = useRef<DraftSnapshot | null>(null)
+  const activeUndoTransactionRef = useRef<DraftSnapshot | null>(null)
   const canUndo = useDraftStore((s) => s.canUndo)
   const canRedo = useDraftStore((s) => s.canRedo)
   const lastLoadedIdRef = useRef<string | null>(null)
@@ -93,6 +94,9 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
     }
     if (pendingUndoSnapshotRef.current) {
       for (const url of blockPreviewUrls(pendingUndoSnapshotRef.current.blocks)) urls.add(url)
+    }
+    if (activeUndoTransactionRef.current) {
+      for (const url of blockPreviewUrls(activeUndoTransactionRef.current.blocks)) urls.add(url)
     }
     return urls
   }
@@ -110,6 +114,7 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
     const candidates = retainedPreviewUrls()
     flushPendingUndo.cancel()
     pendingUndoSnapshotRef.current = null
+    activeUndoTransactionRef.current = null
     undoStack.current = []
     redoStack.current = []
     useDraftStore.getState().setVersions([])
@@ -461,27 +466,70 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
 
   const pushUndo = () => {
     flushPendingUndo.cancel()
-    const abandonedPending = pendingUndoSnapshotRef.current
+    const pendingSnapshot = pendingUndoSnapshotRef.current
     pendingUndoSnapshotRef.current = null
     const s = useDraftStore.getState()
-    undoStack.current.push(s.captureSnapshot())
+    // A discrete action immediately after typing belongs to the same user
+    // transaction. Preserve the pre-typing snapshot instead of abandoning it,
+    // otherwise the typing burst becomes impossible to undo.
+    undoStack.current.push(activeUndoTransactionRef.current ?? pendingSnapshot ?? s.captureSnapshot())
+    activeUndoTransactionRef.current = null
     if (undoStack.current.length > MAX_UNDO) {
       releaseSnapshots([undoStack.current.shift() ?? null])
     }
     const discardedRedo = redoStack.current
     redoStack.current = []
-    releaseSnapshots([abandonedPending, ...discardedRedo])
+    releaseSnapshots(discardedRedo)
     updateUndoButtons()
   }
 
   const clearPendingUndo = () => {
     flushPendingUndo.cancel()
     const abandonedPending = pendingUndoSnapshotRef.current
+    const abandonedTransaction = activeUndoTransactionRef.current
     pendingUndoSnapshotRef.current = null
-    releaseSnapshots([abandonedPending])
+    activeUndoTransactionRef.current = null
+    releaseSnapshots([abandonedPending, abandonedTransaction])
+  }
+
+  const beginUndoTransaction = () => {
+    if (activeUndoTransactionRef.current) return
+    flushPendingUndo.cancel()
+    if (pendingUndoSnapshotRef.current) {
+      undoStack.current.push(pendingUndoSnapshotRef.current)
+      pendingUndoSnapshotRef.current = null
+      if (undoStack.current.length > MAX_UNDO) {
+        releaseSnapshots([undoStack.current.shift() ?? null])
+      }
+    }
+    activeUndoTransactionRef.current = useDraftStore.getState().captureSnapshot()
+    updateUndoButtons()
+  }
+
+  const cancelUndoTransaction = () => {
+    const snapshot = activeUndoTransactionRef.current
+    if (!snapshot) return
+    activeUndoTransactionRef.current = null
+    undoStack.current.push(snapshot)
+    if (undoStack.current.length > MAX_UNDO) {
+      releaseSnapshots([undoStack.current.shift() ?? null])
+    }
+    const discardedRedo = redoStack.current
+    redoStack.current = []
+    releaseSnapshots(discardedRedo)
+    updateUndoButtons()
   }
 
   const pushUndoDebounced = () => {
+    if (activeUndoTransactionRef.current) {
+      if (redoStack.current.length > 0) {
+        const discardedRedo = redoStack.current
+        redoStack.current = []
+        releaseSnapshots(discardedRedo)
+        updateUndoButtons()
+      }
+      return
+    }
     if (!pendingUndoSnapshotRef.current) {
       const s = useDraftStore.getState()
       pendingUndoSnapshotRef.current = s.captureSnapshot()
@@ -502,8 +550,10 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
   }, [flushPendingUndo])
 
   const undo = () => {
-    if (pendingUndoSnapshotRef.current) {
-      undoStack.current.push(pendingUndoSnapshotRef.current)
+    const openTransaction = activeUndoTransactionRef.current
+    activeUndoTransactionRef.current = null
+    if (openTransaction || pendingUndoSnapshotRef.current) {
+      undoStack.current.push(openTransaction ?? pendingUndoSnapshotRef.current!)
       if (undoStack.current.length > MAX_UNDO) {
         releaseSnapshots([undoStack.current.shift() ?? null])
       }
@@ -707,6 +757,8 @@ export function useDraft(requestedDraftId?: string, plan: string = "anonymous", 
     canRedo,
     pushUndo,
     pushUndoDebounced,
+    beginUndoTransaction,
+    cancelUndoTransaction,
     saveStatus,
     saveNow,
     versions,
